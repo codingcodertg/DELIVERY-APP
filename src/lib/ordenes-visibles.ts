@@ -182,6 +182,9 @@ export const DIAS_DE_BORRADOR = 7;
 export function pasaLaVentana(d: Delivery, ctx: ContextoDeLista): boolean {
   const { teaching, veTodoElHistorial } = ctx;
   if (teaching || veTodoElHistorial) return true;
+  // D-1213: el manager ve lo pasado SOLO si lo busca en la barra (el dueño, 2026-11-28: «solamente si lo buscan directamente
+  // en el search bar»; Patricia no encontraba la 180450 para ver sus fotos). Navegando, la ventana de siempre.
+  if (ctx.me?.role === "manager" && (ctx.busqueda ?? "").trim()) return true;
   if (ctx.me?.role === "sales" && ctx.chip === "all") return enLaVentanaDeOrdenes(d, todayISO(), DIAS_ATRAS_DE_VENTAS_EN_TODAS);
   return enLaVentanaDeOrdenes(d);
 }
