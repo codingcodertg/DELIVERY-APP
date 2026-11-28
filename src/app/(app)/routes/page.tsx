@@ -155,7 +155,8 @@ import {
   type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type RutaDelGantt,
 } from "@/lib/arrastre-de-paradas";
 import { ETAPAS_FIJAS, ETAPAS_HECHAS, estaEnElCamion, hechasDelChofer, numeracionConHechas, puestoEn } from "@/lib/mover-parada";
-import { accionDeLaParadaEnRutas, NOTA_CANCELAR_REGRESO, NOTA_PEDIR_REGRESO, patchCancelarRegreso, patchPedirRegreso } from "@/lib/regreso-a-tienda";
+import { accionDeLaParadaEnRutas, NOTA_CANCELAR_REGRESO, NOTA_PEDIR_REGRESO, notaDejadaEnTienda, patchCancelarRegreso, patchDejadaEnTienda, patchPedirRegreso } from "@/lib/regreso-a-tienda";
+import { EVENTO_DEJADO } from "@/lib/leave-at-store";
 import { accionesDeEtapaParaAdmin, escrituraCambiarEtapaAdmin, preguntaCambiarEtapaAdmin, puedeCambiarEtapaAqui, type AccionDeEtapaAdmin } from "@/lib/cambiar-etapa-admin";
 import { hechasQueSePintan, horaReal, resumenDeEntregas, type FilaPintada } from "@/lib/hechas-del-gestor";
 import { cambiosDeEtas, claveDeEta, claveDelPlan, desvio, filasNuevasDeEtas, hechasFueraDeOrden, mapaDeEtasGuardadas, textoDelDesvio, type EtaGuardada, type FilaDeEta } from "@/lib/eta-del-plan";
@@ -2817,6 +2818,21 @@ export default function RoutesPage() {
     const hecho = await updateDelivery(d.id, patchCancelarRegreso());
     if (hecho) addNote(d.id, NOTA_CANCELAR_REGRESO);
   };
+  // D-1214 «✓ Ya devuelto»: el despachador cierra el regreso cuando la orden YA está en la tienda (el dueño, 2026-11-28: «darle
+  // la opción de ya devuelto para que no aparezca como recogido»). Lo mismo que «Dejada en tienda» del chofer: vuelve a
+  // `ready`, sin chofer ni puesto, a «Sin asignar». No es una entrega.
+  const yaDevueltaATienda = async (d: Delivery) => {
+    const ok = await confirmAction(
+      t(`Is ${facturaYId(d).principal} already back at ${d.store ?? "the store"}? It goes back to Ready, without driver, in Unassigned.`,
+        `¿${facturaYId(d).principal} ya está de vuelta en ${d.store ?? "la tienda"}? Vuelve a Listo, sin chofer, en Sin asignar.`),
+      { confirmLabel: t("Already returned", "Ya devuelto") },
+    );
+    if (!ok) return;
+    const quien = d.assigned_driver ?? "driver";
+    if (await setStage(d.id, "ready", `${notaDejadaEnTienda(quien)} (marked by dispatcher)`, patchDejadaEnTienda(), EVENTO_DEJADO)) {
+      notify(t("Back at the store — in Unassigned", "De vuelta en tienda — en Sin asignar"));
+    }
+  };
 
   // Drag-and-drop on the board: move an order to a driver column, or back to
   // the unassigned pool.
@@ -5220,6 +5236,9 @@ export default function RoutesPage() {
                                     {accion === "cancelar-regreso"
                                       ? <button data-accion-regreso="cancelar" className="btn btn-sm" style={{ padding: "2px 6px", minHeight: 0 }} onClick={() => void cancelarRegresoATienda(d)}>{t("Cancel return", "Cancelar regreso")}</button>
                                       : <button data-accion-regreso="pedir" className="btn btn-amber btn-sm" style={{ padding: "2px 6px", minHeight: 0 }} onClick={() => void pedirRegresoATienda(d)}>↩ {t("Return to store", "Regresar a tienda")}</button>}
+                                    <button data-accion-regreso="ya-devuelto" className="btn btn-sm" style={{ padding: "2px 6px", minHeight: 0 }}
+                                      title={t("It's already back at the store: back to Ready, in Unassigned", "Ya está en la tienda: vuelve a Listo, en Sin asignar")}
+                                      onClick={() => void yaDevueltaATienda(d)}>✓ {t("Returned", "Ya devuelto")}</button>
                                   </>
                                 );
                               })()}
