@@ -1336,7 +1336,7 @@ export function Tarjeta({ r, ctx, onCerrar, onCambio, onBorrado }: { r: Reporte;
  * recalcula la pérdida, revierte la aprobación (vuelve a «pendiente de firma») y borra las firmas por el trigger. Un
  * almacenista no ve este botón (la puerta es `puedeCorregirMerma`).
  */
-function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Contexto; onListo: (n: Reporte | null) => void }) {
+export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Contexto; onListo: (n: Reporte | null) => void }) {
   const { t, lang } = usePrefs();
   const txt = (v: unknown) => (v == null ? "" : String(v));
   const num = (v: number | null | undefined) => (v == null ? "" : String(v));
