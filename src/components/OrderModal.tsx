@@ -260,6 +260,9 @@ export function OrderModal({
   const [showEntregarYa, setShowEntregarYa] = useState(false);
   const [showDeshacer, setShowDeshacer] = useState(false);
   const [motivoDeSalto, setMotivoDeSalto] = useState("");
+  // D-1213: el admin, al «Marcar entregada ya», puede decir QUÉ DÍA (uno anterior) y QUÉ CHOFER la entregó.
+  const [diaDeEntrega, setDiaDeEntrega] = useState("");
+  const [choferDeEntrega, setChoferDeEntrega] = useState("");
   const [redeliverCharge, setRedeliverCharge] = useState("");
   /** Cuántos pallets faltan por entregar (D-618): la carga nueva se crea con ese tamaño. */
   const [redeliverPallets, setRedeliverPallets] = useState("");
@@ -1288,9 +1291,21 @@ export function OrderModal({
     if (!existing || !motivoDeSalto.trim()) return;
     setBusy(true);
     const nota = notaDelSalto("motivo_entrega", motivoDeSalto);
-    const ok = await setStage(existing.id, "delivered", t(nota.en, nota.es));
+    const admin = me.role === "admin";
+    const dia = admin && diaDeEntrega && diaDeEntrega <= todayISO() ? diaDeEntrega : "";
+    const chofer = admin ? choferDeEntrega.trim() : "";
+    const quien = [chofer && t(`by ${chofer}`, `por ${chofer}`), dia && t(`on ${dia}`, `el ${dia}`)].filter(Boolean).join(" ");
+    const ok = await setStage(existing.id, "delivered", t(nota.en, nota.es) + (quien ? ` (${t("delivered", "entregada")} ${quien})` : ""));
+    // D-1213: el día y el chofer, después de cerrarla (`setStage` sella la entrega con la hora de ahora). Fuera de la ruta.
+    if (ok && (dia || chofer)) {
+      await updateDelivery(existing.id, {
+        ...(chofer ? { assigned_driver: chofer } : {}),
+        ...(dia ? { delivery_date: dia, pod_delivered_at: new Date(`${dia}T17:00:00-06:00`).toISOString() } : {}),
+        route_seq: null, load_no: null,
+      });
+    }
     setBusy(false);
-    if (ok) { setShowEntregarYa(false); setMotivoDeSalto(""); notify(t("Marked delivered", "Marcada entregada")); }
+    if (ok) { setShowEntregarYa(false); setMotivoDeSalto(""); setDiaDeEntrega(""); setChoferDeEntrega(""); notify(t("Marked delivered", "Marcada entregada")); }
   };
 
   /**
@@ -3261,6 +3276,23 @@ export function OrderModal({
               placeholder={showEntregarYa
                 ? t("e.g. customer picked it up at the counter", "ej. el cliente se lo llevó del mostrador")
                 : t("e.g. marked by mistake", "ej. se marcó por error")} />
+            {showEntregarYa && me.role === "admin" && (
+              <div data-entregada-antes style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12 }}>
+                  {t("Delivered on (optional)", "Entregada el (opcional)")}
+                  <input type="date" className="inp" value={diaDeEntrega} max={todayISO()} onChange={(e) => setDiaDeEntrega(e.target.value)} />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12 }}>
+                  {t("Delivered by (optional)", "La entregó (opcional)")}
+                  <select className="inp" value={choferDeEntrega} onChange={(e) => setChoferDeEntrega(e.target.value)}>
+                    <option value="">{existing.assigned_driver ? `${existing.assigned_driver} (${t("current", "actual")})` : "—"}</option>
+                    {users.filter((u) => u.role === "driver" && u.full_name && u.full_name !== existing.assigned_driver)
+                      .sort((a, b) => a.full_name.localeCompare(b.full_name))
+                      .map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
+                  </select>
+                </label>
+              </div>
+            )}
             {showEntregarYa && (
               <div className="hint" style={{ color: "var(--amber-text)" }}>
                 ⚠ {t("No signature or GPS is recorded. The order closes as delivered and leaves the working queues.",
