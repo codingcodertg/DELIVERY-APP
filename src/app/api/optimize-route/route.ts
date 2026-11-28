@@ -114,7 +114,9 @@ export async function POST(req: Request) {
   // Sin sesión no hay servicio (D-172): esta ruta estaba abierta a internet.
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
-  const lim = await limita(req, { clave: "optimize-route", max: 30, ventanaSeg: 60 });
+  // D-1216: por USUARIO y 120/min. Por IP y 30/min, la oficina entera compartía el cupo: una pantalla pidió 62 medidas en
+  // un minuto y las que pasaron del límite se quedaron «sin medida» (28 nov).
+  const lim = await limita(req, { clave: "optimize-route", max: 120, ventanaSeg: 60, usuario: auth.user.id });
   if (!lim.ok) return respuesta429(lim.reset);
 
   let body: { stops?: RoutePoint[]; roundtrip?: boolean; date?: string | null; traffic_optimal?: boolean; optimize?: boolean };

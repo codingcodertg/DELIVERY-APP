@@ -132,9 +132,11 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
   /** Dónde termina (166): sin él, vuelve a la base; `null`, no vuelve; otro punto, acaba allí (`cuerpoDeLaMedida`). */
   fin?: [number, number] | null;
   coordsDeTienda: (nombre: string | null) => Coords | null; fecha: string;
-  pide: (url: string, init: RequestInit) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+  pide: (url: string, init: RequestInit) => Promise<{ ok: boolean; status?: number; headers?: { get: (n: string) => string | null }; json: () => Promise<unknown> }>;
   /** El instante en que se mide (para las pruebas) y lo que mueve las horas sin medir (`ExtrasDelReloj`). */
   ahora?: Date; extras?: ExtrasDelReloj;
+  /** Escala de la espera tras un 429 (pruebas: 0). */
+  esperaMs?: number;
 }): Promise<{ medida: MedidaDeLaRuta; proveedor: ProveedorDeRuta | null }> {
   const { base: depot } = e;
   // D-906: el camino se pide en el orden en que la ruta se está HACIENDO (lo hecho por su hora real, luego lo pendiente
@@ -161,13 +163,21 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
   const vacia: MedidaDeLaRuta = { miles: 0, seconds: 0, traces: [], stat: null, dayMinutes: 0, etas: {} };
   // Sin nada que medir (sin pins, o un solo punto sin base de la que salir): se queda sin números.
   if (!puntos.length || (puntos.length < 2 && !depot)) return { medida: vacia, proveedor: null };
-  const res = await e.pide("/api/optimize-route", {
+  const pideUnaVez = () => e.pide("/api/optimize-route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // The run's own date drives PREDICTIVE traffic: a route planned tonight
     // for tomorrow gets tomorrow-morning conditions, not tonight's empty roads.
     body: JSON.stringify(cuerpoDeLaMedida(puntos.map(({ id, lat, lng }) => ({ id, lat, lng })), depot, e.ordenes[0]?.delivery_date ?? e.fecha, e.fin)),
   });
+  // D-1216: «demasiadas peticiones» (429) no es un fallo de la ruta: se espera lo que dice el servidor y se pide otra vez
+  // (dos veces como mucho). Hasta aquí esa ruta se quedaba «sin medida» hasta que alguien pulsara ↻.
+  let res = await pideUnaVez();
+  for (let intento = 0; res.status === 429 && intento < 2; intento++) {
+    const seg = Math.min(60, Math.max(1, Number(res.headers?.get("Retry-After")) || 5));
+    await new Promise((ok) => setTimeout(ok, seg * 1000 * (e.esperaMs ?? 1)));
+    res = await pideUnaVez();
+  }
   const data = (await res.json()) as { error?: string; provider?: string; traffic?: boolean; legs?: number[]; geometry?: [number, number][]; miles: number; duration_seconds: number };
   if (!res.ok) throw new Error(data.error || "Route measurement failed");
   const proveedor: ProveedorDeRuta | null = data.provider ? { provider: data.provider, traffic: !!data.traffic } : null;
