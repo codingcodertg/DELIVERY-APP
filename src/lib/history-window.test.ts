@@ -251,7 +251,7 @@ describe("ver todo el historial es también una capacidad por persona (D-350)", 
     expect(tablero).not.toContain("withinRecent");
     expect(tablero).toContain('if (preset === "today" && !isToday(d.delivery_date)) return false;');
     expect(tablero).toContain('if (preset === "tomorrow" && !isTomorrow(d.delivery_date)) return false;');
-    expect(tablero).toContain('if (veTodoElHistorial && (q.trim() || preset === "all")) void ensureDeliveriesSince(null);');
+    expect(tablero).toContain('if ((veTodoElHistorial && (q.trim() || preset === "all")) || (me?.role === "manager" && q.trim())) void ensureDeliveriesSince(null);');
   });
 });
 
@@ -266,7 +266,7 @@ describe("los chips de etapa cuentan lo que el chip de fechas deja pasar (D-357)
     expect(filas).toContain("for (const d of enElPreset) c[d.stage] = (c[d.stage] ?? 0) + 1;");
     expect(filas).toContain("&& pasaElPreset(d));");
     expect(tablero).toContain("cuentasDeOrdenes(listas, filter, pasaElPreset,");
-    expect(tablero).toContain("filasDeOrdenes(listas, view === \"board\" ? PASTILLA_TODAS : filter, pasaElPreset,");
+    expect(tablero).toContain("filasDeOrdenes(listas, view === \"board\" || qDiferida.trim() ? PASTILLA_TODAS : filter, pasaElPreset,");
     // El preset se escribe una vez: la lista ya no lo repite.
     expect(tablero.split('preset === "today" && !isToday(d.delivery_date)').length - 1).toBe(1);
   });

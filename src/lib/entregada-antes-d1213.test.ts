@@ -16,3 +16,16 @@ describe("D-1213 · Marcar entregada ya: día anterior y chofer (admin)", () => 
     expect(modal).toContain("...(chofer ? { assigned_driver: chofer } : {})");
   });
 });
+
+describe("D-1213 · búsqueda global", () => {
+  const pagina = readFileSync(join(__dirname, "..", "app", "(app)", "page.tsx"), "utf8");
+  const visibles = readFileSync(join(__dirname, "ordenes-visibles.ts"), "utf8");
+  it("typing a search ignores the Today/Tomorrow chip and the stage pill", () => {
+    expect(pagina).toContain("if (qDiferida.trim()) return true;");
+    expect(pagina).toContain('view === "board" || qDiferida.trim() ? PASTILLA_TODAS : filter');
+  });
+  it("a manager sees past orders only when searching, and the full history loads for it", () => {
+    expect(visibles).toContain('if (ctx.me?.role === "manager" && (ctx.busqueda ?? "").trim()) return true;');
+    expect(pagina).toContain('(me?.role === "manager" && q.trim())');
+  });
+});

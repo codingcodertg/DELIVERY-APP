@@ -239,7 +239,7 @@ describe("la pantalla usa todo esto, y no una copia", () => {
 
   it("las cuentas y las filas salen de las mismas listas, con el mismo filtro y el mismo chip de fecha", () => {
     expect(pagina).toContain("() => cuentasDeOrdenes(listas, filter, pasaElPreset, settings.order_type_rules ?? {}),");
-    expect(pagina).toContain('() => filasDeOrdenes(listas, view === "board" ? PASTILLA_TODAS : filter, pasaElPreset, settings.order_type_rules ?? {}),');
+    expect(pagina).toContain('() => filasDeOrdenes(listas, view === "board" || qDiferida.trim() ? PASTILLA_TODAS : filter, pasaElPreset, settings.order_type_rules ?? {}),');
     // Y la pastilla se pinta con esas cuentas, no con otras.
     expect(pagina).toContain("cuentas: counts,");
   });

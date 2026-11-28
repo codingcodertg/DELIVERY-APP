@@ -53576,4 +53576,5 @@ Sello `deliveries` 1.676.0; repo 2.8.0.
 ## D-1213 · Ficha: «Marcar entregada ya» deja al admin elegir el día anterior y el chofer que la entregó (2026-11-28)
 
 El dueño, tras pedir a mano FX257 (Ernesto) y FX181 (Max) entregadas el miércoles: «crea una opción manual… en acciones… que me deje elegir una fecha anterior y el conductor que la entregó». En Acciones ▾ → «✓ Marcar entregada ya», el admin ve dos campos opcionales: «Entregada el» (hasta hoy) y «La entregó» (choferes). Tras cerrarla (`setStage`, con el motivo), se escriben el chofer, el día (`delivery_date`) y la hora de entrega (ese día, 5 pm Central), fuera de la ruta; la nota del historial lo dice. Ensayado como admin en la base (rollback): permitido.
+Y la búsqueda de Órdenes es GLOBAL: con algo escrito, no cuentan el chip Hoy/Mañana ni la pastilla de etapa (el dueño: «si estoy en hoy y la orden es de ayer no me aparece… que sea global»). El manager ve órdenes pasadas solo buscándolas (Patricia, ayuda 9c911760: no encontraba la 180450 para ver sus fotos; el dueño: «solamente si lo buscan directamente en el search bar»); navegando sigue su ventana.
 Sello `deliveries` 1.677.0; repo 2.9.0.

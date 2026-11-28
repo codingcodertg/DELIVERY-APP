@@ -137,8 +137,9 @@ describe("en Órdenes, quien no es admin ni logística no ve nada anterior a aye
 
     it(`${role}: buscando la factura de una orden de hace 10 días, no la encuentra`, () => {
       const { visibles, atrasadas } = ordenesVisibles(DIA, ctxDe(role, { busqueda: "F-vieja-abierta" }));
-      expect(ids(visibles)).toEqual([]);
-      expect(ids(atrasadas)).toEqual([]);
+      // D-1213: el manager SÍ la encuentra buscándola (el dueño, 2026-11-28).
+      expect(ids(visibles)).toEqual(role === "manager" ? ["vieja-abierta"] : []);
+      expect(ids(atrasadas)).toEqual(role === "manager" ? ["vieja-abierta"] : []);
       // Control: la misma búsqueda de la de ayer sí encuentra, en la lista normal (buscando, la
       // atrasada sale también ahí, D-384/D-404) y en «Outdated».
       const deAyer = ordenesVisibles(DIA, ctxDe(role, { busqueda: "F-ayer-abierta" }));
@@ -199,7 +200,7 @@ describe("la pantalla usa todo esto", () => {
   it("`pasaLaVentana` corta con `enLaVentanaDeOrdenes`, navegando y buscando", () => {
     const lib = plano(leer("src/lib/ordenes-visibles.ts"));
     // Hasta D-407 llevaba delante la exención de D-313 (`pendientesEntran`); ya no existe.
-    expect(lib).toContain("if (teaching || veTodoElHistorial) return true; if (ctx.me?.role === \"sales\" && ctx.chip === \"all\") return enLaVentanaDeOrdenes(d, todayISO(), DIAS_ATRAS_DE_VENTAS_EN_TODAS); return enLaVentanaDeOrdenes(d); }"); // D-803
+    expect(lib).toContain("if (teaching || veTodoElHistorial) return true; // D-1213: el manager ve lo pasado SOLO si lo busca en la barra (el dueño, 2026-11-28: «solamente si lo buscan directamente // en el search bar»; Patricia no encontraba la 180450 para ver sus fotos). Navegando, la ventana de siempre. if (ctx.me?.role === \"manager\" && (ctx.busqueda ?? \"\").trim()) return true; if (ctx.me?.role === \"sales\" && ctx.chip === \"all\") return enLaVentanaDeOrdenes(d, todayISO(), DIAS_ATRAS_DE_VENTAS_EN_TODAS); return enLaVentanaDeOrdenes(d); }"); // D-803
     expect(lib).not.toContain("pendientesEntran &&");
   });
 });

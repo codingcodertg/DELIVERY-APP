@@ -116,7 +116,7 @@ export default function OrdersPage() {
   // old one, so the first non-empty search asks for the whole history (once; idempotent). Sales
   // are capped at 30 days below anyway, well inside the window.
   // Y «Todas» con historial (D-350) pide lo mismo: la ventana del proveedor no llega a agosto.
-  useEffect(() => { if (veTodoElHistorial && (q.trim() || preset === "all")) void ensureDeliveriesSince(null); }, [q, preset, veTodoElHistorial, ensureDeliveriesSince]);
+  useEffect(() => { if ((veTodoElHistorial && (q.trim() || preset === "all")) || (me?.role === "manager" && q.trim())) void ensureDeliveriesSince(null); }, [q, preset, veTodoElHistorial, ensureDeliveriesSince, me?.role]);
   const [view, setView] = useState<"table" | "board">("table");
   const [open, setOpen] = useState<Delivery | null>(null);
   const [creating, setCreating] = useState(false);
@@ -459,6 +459,8 @@ export default function OrdersPage() {
   }, [me?.role, settings.manager_pending_cutoff, settings.sales_pending_cutoff]);
 
   const pasaElPreset = useCallback((d: Delivery): boolean => {
+    // D-1213: la búsqueda es GLOBAL (el dueño: «si estoy en hoy y la orden es de ayer no me aparece… que sea global»).
+    if (qDiferida.trim()) return true;
     if (preset === "today" && !isToday(d.delivery_date)) return false;
     if (preset === "tomorrow" && !isTomorrow(d.delivery_date)) return false;
     if (preset === "overdue" && !isOverdue(d)) return false;
@@ -467,7 +469,7 @@ export default function OrdersPage() {
     if (preset === "unassigned" && !awaitingDriver(d)) return false;
     if (preset === "mine" && orderOwner(d) !== me?.id) return false;
     return true;
-  }, [preset, me?.id]);
+  }, [preset, me?.id, qDiferida]);
 
   // Las cuentas y las filas salen de la MISMA función de `lib` y de las mismas tres listas (D-384):
   // antes eran dos `useMemo` escritos aquí, y cada pastilla con lista propia tenía que acordarse de
@@ -481,8 +483,8 @@ export default function OrdersPage() {
 
   const rows = useMemo(
     // The board shows every stage as its own column, so ignore the stage chip there.
-    () => filasDeOrdenes(listas, view === "board" ? PASTILLA_TODAS : filter, pasaElPreset, settings.order_type_rules ?? {}),
-    [listas, filter, view, pasaElPreset, settings.order_type_rules],
+    () => filasDeOrdenes(listas, view === "board" || qDiferida.trim() ? PASTILLA_TODAS : filter, pasaElPreset, settings.order_type_rules ?? {}),
+    [listas, filter, view, pasaElPreset, settings.order_type_rules, qDiferida],
   );
 
   // Lo que una solicitud de ayuda dirá de esta pantalla (D-901): vista, fechas, etapa, y qué hay abierto encima. La
