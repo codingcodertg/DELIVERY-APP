@@ -53588,3 +53588,8 @@ Sello `deliveries` 1.678.0; repo 2.10.0.
 
 El dueño: «cuando ya hicimos un grupo… la única forma de corregirlo es deshacer el grupo… quiero que antes de firmar todo se pueda editar desde ese mismo lugar», y que el gerente de tienda también pueda. Revisado: la base ya permitía editar una merma en grupo pendiente (ensayado con rollback: sigue en el grupo y se borran las firmas del grupo, trigger `warehouse_ops_wipe_sigs_on_edit`); la pantalla solo lo tenía escondido (folio → tarjeta → «Editar reporte»). Ahora cada fila del grupo pendiente lleva «✏️ Editar» para quien gestiona la tienda (admin, admin de tienda, gerente o supervisor de almacén de esa tienda: los 7 gerentes con tienda ya entran; Roberto Rodriguez no tiene tienda en su perfil), con el mismo formulario; al guardar la hoja se recarga y avisa que hay que volver a firmar. Una pista en la hoja lo dice.
 Sello `warehouse_ops` 0.72.0; repo 2.11.0.
+
+## D-1216 · Llegada «sin medida»: el límite de la medida de rutas pasa a ser por usuario (120/min) y un 429 se reintenta (2026-11-28)
+
+El dueño: «mira no me ha dado los eta» (Routes Manager, ruta de Maximo Garza, columna Llegada «sin medida» en todas las paradas). Causa medida en `rate_limits`: a las 20:54 UTC una IP pidió 62 medidas a `/api/optimize-route` en un minuto; el límite era 30/min POR IP (toda la oficina compartía el cupo). Las que recibieron 429 quedaban como `MEDIDA_FALLIDA` y no se volvían a pedir sin pulsar ↻. Ahora: cubo por usuario, 120/min; y `mideLaLista` espera el `Retry-After` (1–60 s) y reintenta hasta dos veces antes de dar la ruta por fallida. Prueba `medida-429-d1216.test.ts`.
+Sello `deliveries` 1.679.0; repo 2.12.0.
