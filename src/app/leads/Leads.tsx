@@ -18,7 +18,7 @@ import {
   poolsDe, POOL_TODAS, resumenDeTodas, tableroPorTienda, tableroPorVendedor, telUrl, TIPOS_DE_ACCION, type TipoDeAccion, type Etapa, valoresDe, vecesVisto,
   ORDEN_INICIAL, vigentes, enTodasLasEtapas, type EventoLead, type FiltroCategoria, type Lead, type Orden, type Persona, puedeVerEstadisticas,
   vendedoresDeLeads, leadsDeLaVista, type VistaDePool, origenDe, deOrigen, type FiltroDeOrigen,
-  GRUPOS_DE_ETAPA, grupoDeLaEtapa, type GrupoDeEtapa,
+  GRUPOS_DE_ETAPA, grupoDeLaEtapa, type GrupoDeEtapa, requiereNota, faltaNota,
 } from "@/lib/leads/reglas";
 import { pasaSemanaSTXP, poolDelFiltro, unirPoolUnico } from "@/lib/leads/pool-unico";
 import { parecidosDe, tituloDeOtros, type Parecido } from "@/lib/leads/parecidos";
@@ -36,7 +36,7 @@ import { enlaceDeBusqueda, sinTelefono, sinTelefonoPorPool, sugerenciaDeTelefono
 import { terminoLabel } from "@/lib/customers/terminos";
 
 type Estado = { tipo: "cargando" } | { tipo: "sinTabla" } | { tipo: "error"; texto: string } | { tipo: "listo" };
-type Pestana = "banco" | "admin" | "estadisticas";
+type Pestana = "banco" | "sin_nota" | "admin" | "estadisticas";
 type Dialogo =
   | { tipo: "nota"; lead: Lead }
   | { tipo: "cliente"; lead: Lead; cliente: ClienteCruzado };
@@ -239,6 +239,8 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
     }), { pool: null, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTelefono: sinTel, textoExtra, quien: vendedorElegido, origen, soloDeIds: soloPosibles ? idsPosibles : null }), orden),
     [delBanco, poolFiltro, elige, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTel, textoExtra, orden, vendedorElegido, origen, soloPosibles, idsPosibles],
   );
+  // D-1218: los leads del pool que se ve, en una etapa que pide nota y sin ella (pestaña «Missing Note»).
+  const sinNota = useMemo(() => ordenar(delPool.filter(faltaNota), orden), [delPool, orden]);
   // Las personas que han hecho algún último contacto en el banco que se ve (para el filtro «Vendedor»).
   const vendedoresBanco = useMemo(() => vendedoresDeLeads(delBanco), [delBanco]);
   useEffect(() => { setCuantos(TANDA); }, [pool, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTel, soloPosibles, orden, semanaFiltro, vendedorElegido, origen]);
@@ -336,6 +338,9 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
         {/* La pestaña única (primera): el GOV y el STXP juntos; cada lead lleva su etiqueta (D-1015 puso el STXP primero). */}
         <button type="button" role="tab" aria-selected={pestana === "banco"} className={`chip${pestana === "banco" ? " on" : ""}`} data-pestana="banco" onClick={() => cambiaPestana("banco")}>
           🏦 {t("Leads Pool", "Pool de leads")}
+        </button>
+        <button type="button" role="tab" aria-selected={pestana === "sin_nota"} className={`chip${pestana === "sin_nota" ? " on" : ""}`} data-pestana="sin_nota" onClick={() => cambiaPestana("sin_nota")}>
+          📝 {t("Missing Note", "Sin nota")} <span className="count-tag" data-cuenta-sin-nota>{sinNota.length}</span>
         </button>
         {yo.admin && (
           <button type="button" role="tab" aria-selected={pestana === "admin"} className={`chip${pestana === "admin" ? " on" : ""}`} data-pestana="admin" onClick={() => cambiaPestana("admin")}>
@@ -560,6 +565,18 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
             </>
           )}
 
+          {pestana === "sin_nota" && (
+            <div className="card" data-lista-sin-nota>
+              <h3 className="ld-titulo-de-lista">
+                {t("Leads in a stage with no note", "Leads en una etapa sin nota")} <span className="count-tag">{sinNota.length}</span>
+              </h3>
+              <p className="hint">{t("Every stage except Didn't Answer needs a note. Open each one and add what happened.", "Toda etapa, salvo No contestó, necesita una nota. Abre cada uno y anota qué pasó.")}</p>
+              {sinNota.length === 0
+                ? <p className="hint">{t("Nothing missing.", "No falta ninguna.")}</p>
+                : <div className="ld-lista">{sinNota.slice(0, cuantos).map(tarjeta)}</div>}
+              {sinNota.length > cuantos && <button type="button" className="btn btn-ghost" onClick={() => setCuantos((n) => n + TANDA)}>{t("Show more", "Ver más")}</button>}
+            </div>
+          )}
           {pestana === "admin" && yo.admin && (
             <Admin
               leads={leads} almacen={almacen} demo={demo}
@@ -949,9 +966,9 @@ function Accion({ dialogo, almacen, onCerrar, onHecho }: {
   const [nota, setNota] = useState("");
   const [etapa, setEtapa] = useState<TipoDeAccion | null>(null);
   const [enviando, setEnviando] = useState(false);
-  // Sin etapa, la nota es obligatoria (328); con etapa, puede ir vacía.
+  // D-1218: la nota es obligatoria siempre, salvo con «No contestó».
   const notaOk = notaLimpia(nota) !== null;
-  const puedeAnotar = etapa !== null || notaOk;
+  const puedeAnotar = notaOk || (etapa !== null && !requiereNota(etapa));
   const enviar = async (hace: () => Promise<Res<Lead>>, texto: string) => {
     setEnviando(true);
     await onHecho(l.id, await hace(), texto);
@@ -982,7 +999,7 @@ function Accion({ dialogo, almacen, onCerrar, onHecho }: {
           </>
         )}
         <label className="ld-nota">
-          {etapa !== null ? t("Note (optional)", "Nota (opcional)") : t("Note (required when no stage is picked)", "Nota (obligatoria si no eliges etapa)")}
+          {requiereNota(etapa) ? t("Note (required)", "Nota (obligatoria)") : t("Note (optional for Didn't Answer)", "Nota (opcional con No contestó)")}
           <textarea data-nota-texto value={nota} maxLength={NOTA_MAX} rows={4} onChange={(e) => setNota(e.target.value)}
             placeholder={t("What happened: who you spoke with, what they said, what is next…", "Qué pasó: con quién hablaste, qué dijeron, qué sigue…")} />
         </label>

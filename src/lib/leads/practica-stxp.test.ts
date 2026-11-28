@@ -48,7 +48,7 @@ describe("modo enseñanza: el STXP con etapas", () => {
     if (!r.ok) throw new Error("no lee");
     const libre = r.valor.leads.find((l) => esPrivado(l) && etapaDe(l) === "new")!;
     expect(libre).toBeDefined();
-    expect(await a.anotar(libre.id, "", "quote")).toMatchObject({ ok: true, valor: { follow_up_action: "quote", last_by: real.id, status: "free", holder: null } });
+    expect(await a.anotar(libre.id, "nota", "quote")).toMatchObject({ ok: true, valor: { follow_up_action: "quote", last_by: real.id, status: "free", holder: null } });
     const h = await a.historial(libre.id);
     expect(h.ok && h.valor.at(-1)).toMatchObject({ kind: "progress", action: "quote", actor: real.id });
   });

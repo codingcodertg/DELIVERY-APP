@@ -32,7 +32,7 @@ describe("el demo con etapas", () => {
     let yo = ana;
     const a = almacenDemo(() => yo);
     const libre = leads.find((l) => l.pool === "RDZ Brownsville" && l.follow_up_action === null && l.status === "free")!;
-    const r = await a.anotar(libre.id, "", "quote");
+    const r = await a.anotar(libre.id, "nota", "quote");
     expect(r).toMatchObject({ ok: true, valor: { follow_up_action: "quote", last_by: ana.id, status: "free", holder: null } });
     const h = await a.historial(libre.id);
     expect(h.ok && h.valor.at(-1)).toMatchObject({ kind: "progress", action: "quote", actor: ana.id });
@@ -41,8 +41,8 @@ describe("el demo con etapas", () => {
     let yo = beto;
     const a = almacenDemo(() => yo);
     const libre = leads.find((l) => l.pool === "RDZ Edinburg" && l.status === "free" && l.follow_up_action === null)!;
-    expect(await a.anotar(libre.id, "", "closed")).toMatchObject({ ok: true, valor: { status: "won", holder: beto.id } });
-    expect(await a.anotar(libre.id, "", "lost")).toMatchObject({ ok: true, valor: { status: "free", holder: null, follow_up_action: "lost" } });
+    expect(await a.anotar(libre.id, "nota", "closed")).toMatchObject({ ok: true, valor: { status: "won", holder: beto.id } });
+    expect(await a.anotar(libre.id, "nota", "lost")).toMatchObject({ ok: true, valor: { status: "free", holder: null, follow_up_action: "lost" } });
   });
   it("sin etapa, la nota es obligatoria; con una vacía no se guarda", async () => {
     const a = almacenDemo(() => ana);

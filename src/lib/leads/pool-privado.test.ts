@@ -95,7 +95,7 @@ describe("la base y la pantalla", () => {
   });
   it("la pestaña «Pool privado» solo para el admin, con los mismos filtros; el filtro «Coinciden con clientes»; Contratista y Propietario en la tarjeta", () => {
     const p = sinComentarios(leer("src/app/leads/Leads.tsx"));
-    expect(p).toContain('type Pestana = "banco" | "admin" | "estadisticas";');
+    expect(p).toContain('type Pestana = "banco" | "sin_nota" | "admin" | "estadisticas";');
     expect(p).not.toContain('data-pestana="privado"');
     // Una sola pestaña de leads (Leads Pool): la ven quienes ven el GOV; el STXP entra en su lista.
     expect(p).toContain('{pestana === "banco" && (');

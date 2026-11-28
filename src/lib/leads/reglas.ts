@@ -155,6 +155,17 @@ export function notaLimpia(nota: string | null | undefined): string | null {
 }
 export const NOTA_MAX = 2000;
 
+/** D-1218 (help f901cb11, Roberto: «All Lead stages should require a note from now on except Didn't Answer»): sin etapa
+ *  la nota ya era obligatoria (328); ahora también con cualquier etapa salvo «No contestó». */
+export const requiereNota = (accion: TipoDeAccion | null): boolean => accion !== "no_answer";
+
+/** ¿Le falta la nota? Un lead en una etapa que la pide (no «Abierto» ni «No contestó») y cuya última nota está vacía. */
+export function faltaNota(l: Pick<Lead, "follow_up_action" | "follow_up_note" | "status">): boolean {
+  if (l.status === "archived") return false;
+  const e = etapaDe(l);
+  return e !== "new" && e !== "no_answer" && notaLimpia(l.follow_up_note) === null;
+}
+
 export type Hecho<T> = { ok: true; valor: T } | { ok: false; motivo: Negativa };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -271,11 +282,11 @@ export function cuentaPorEtapa(leads: readonly Lead[]): Record<Etapa, number> {
 export function aplicarNota(lead: Lead, yo: Persona, nota: string, ahora: string, accion: TipoDeAccion | null = null): Hecho<Lead> {
   if (accion !== null && !esTipoDeAccion(accion)) return { ok: false, motivo: "dato_invalido" };
   const n = notaLimpia(nota);
-  if (!n && accion === null) return { ok: false, motivo: "falta_nota" };
   if ((nota ?? "").trim().length > NOTA_MAX) return { ok: false, motivo: "dato_invalido" };
   if (lead.status === "archived") return { ok: false, motivo: "no_existe" };
   // 328: una venta cerrada es de quien la cerró; solo esa persona o un admin le cambia la etapa (los demás, solo nota).
   if (accion !== null && lead.status === "won" && lead.holder !== yo.id && !yo.admin) return { ok: false, motivo: "sin_permiso" };
+  if (!n && requiereNota(accion)) return { ok: false, motivo: "falta_nota" };
   const venta = accion === "closed";
   const sinEtapa = accion === null;
   return {

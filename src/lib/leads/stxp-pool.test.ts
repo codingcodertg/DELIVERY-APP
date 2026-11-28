@@ -80,15 +80,15 @@ describe("el demo hace lo mismo que la base", () => {
     const antes = await privados();
     expect(antes).toHaveLength(3);
     expect(new Set(antes.map((l) => l.pool))).toEqual(new Set(["RDZ Weslaco"]));
-    for (const l of antes) expect((await a.anotar(l.id, "", "closed")).ok, l.id).toBe(true);
+    for (const l of antes) expect((await a.anotar(l.id, "nota", "closed")).ok, l.id).toBe(true);
     const despues = await privados();
     expect(new Set(despues.map((l) => l.pool))).toEqual(new Set(["RDZ Weslaco", "RDZ Pharr"]));
     const pharr = despues.filter((l) => l.pool === "RDZ Pharr" && l.status === "free");
     expect(pharr).toHaveLength(2);
-    expect((await a.anotar(pharr[0].id, "", "closed")).ok).toBe(true);
+    expect((await a.anotar(pharr[0].id, "nota", "closed")).ok).toBe(true);
     yo = beto;
     expect(await privados()).toEqual([]);
-    expect((await a.anotar(pharr[1].id, "", "quote")).ok).toBe(false);
+    expect((await a.anotar(pharr[1].id, "nota", "quote")).ok).toBe(false);
   });
 });
 
