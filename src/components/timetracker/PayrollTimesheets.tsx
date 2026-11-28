@@ -4,6 +4,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { BitacoraDelDia } from "./BitacoraDelDia";
 import { TablaReducida } from "./TablaReducida";
 import { HojaSemanal, type BloqueDeHoja } from "./HojaSemanal";
+import { Modal } from "./Modal";
+import { CapturasDeSesion } from "./CapturasDeSesion";
+import type { Session } from "@/lib/timetracker/types";
 import {
   addEntry, deleteEntry, editEntry, getPayrollPeriod,
   approveTimesheet, unapproveTimesheet, ownerSignoff, revokeSignoff,
@@ -14,6 +17,7 @@ import { estadoDeTrabajo, unionDeNomina } from "@/lib/timetracker/trabajando-pri
 import { minutosDeVentanas, modoDeComida, pagoDeComida, resumenDelBorrador, type BorradorTurno } from "@/lib/clockin/comida";
 import { utcToCentralInput } from "@/lib/clockin/tz";
 import { turnosPorDia } from "@/lib/clockin/turnos-por-dia";
+import { sesionesComoFichajes } from "@/lib/timetracker/remoto-en-hoja";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import { APP_SETTINGS, dateISO, fmtISOday, money, periodEndISO } from "@/lib/timetracker/helpers";
 import { combinaSemanas, diasDeLaSemana, type DatosDeSemana } from "@/lib/timetracker/rango-de-nomina";
@@ -83,7 +87,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   /** Avisa a la pantalla de lo que cargó (personas y tiendas), para los filtros. */
   alCargarDatos?: (datos: DatosDeSemana) => void;
   /** Las personas REMOTAS de la misma semana (lista única, 2026-11-25): cada una con su bloque tal como lo dibuja ManagerReports. */
-  remotos?: { id: string; nombre: string; nodo: React.ReactNode }[];
+  remotos?: { id: string; nombre: string; nodo: React.ReactNode; sesiones?: Session[] }[];
   /** Lo de arriba del remoto (periodo, exportar CSV, totales): va bajo la barra de esta pantalla. `null` si no hay remoto. */
   barraRemota?: React.ReactNode;
   /** Quién trabaja ahora (verde en el nombre). Lo calcula la pantalla de Nómina. */
@@ -119,6 +123,9 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [buscar, setBuscar] = useState("");
+  // D-1217 (help 73c5de57): el día que se abrió desde la hoja (sus fotos de fichaje o, si es remoto, sus capturas).
+  const [diaAbierto, setDiaAbierto] = useState<{ id: string; dia: string; tramos: readonly PayEntry[] } | null>(null);
+  const abreDia = useCallback((id: string, dia: string, tramos: readonly PayEntry[]) => setDiaAbierto({ id, dia, tramos }), []);
   const [editando, setEditando] = useState<string | null>(null);
   const [anadiendo, setAnadiendo] = useState<string | null>(null);
   const [draft, setDraft] = useState<BorradorTurno>({ clockIn: "", clockOut: "", modo: "horas", lunch: 0, lunchStart: "", lunchEnd: "", note: "" });
@@ -466,6 +473,13 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   const remotosVisibles = remotos.filter((r) => !buscar || r.nombre.toLowerCase().includes(buscar.toLowerCase()));
   const entradas = unionDeNomina(enSitioVisibles, remotosVisibles.map((r) => r.id), trabajando);
   const remotoDe = new Map(remotos.map((r) => [r.id, r]));
+  // D-1217: la hoja semanal del remoto, con sus sesiones como tramos (mismo diseño que la gente de tienda).
+  const hojaDelRemoto = (id: string): BloqueDeHoja[] => {
+    const r = remotoDe.get(id);
+    if (!r?.sesiones?.length) return [];
+    const dias = turnosPorDia(sesionesComoFichajes(id, r.sesiones));
+    return semanasDelPeriodo.map((semana) => ({ id, nombre: r.nombre, semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias }));
+  };
 
   // La caja de una persona de sitio (la de siempre, sin cambios): la usa la tabla de la lista única.
   const cajaDePersona = (id: string) => {
@@ -665,7 +679,8 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
           {vista === "hoja" ? (
             entradas.map((e) => (
               <Fragment key={e.id}>
-                {e.enSitio && <HojaSemanal bloques={bloquesDeHoja.filter((b) => b.id === e.id)} trabajando={trabajando} />}
+                {e.enSitio && <HojaSemanal bloques={bloquesDeHoja.filter((b) => b.id === e.id)} trabajando={trabajando} alAbrirDia={abreDia} />}
+                {e.remoto && !e.enSitio && <div data-hoja-remoto><HojaSemanal bloques={hojaDelRemoto(e.id)} trabajando={trabajando} alAbrirDia={abreDia} /></div>}
                 {e.remoto && remotoDe.get(e.id)?.nodo}
               </Fragment>
             ))
@@ -677,6 +692,22 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
               </Fragment>
             ))
           )}
+          {diaAbierto && (() => {
+            const nombre = gente.get(diaAbierto.id)?.name ?? remotoDe.get(diaAbierto.id)?.nombre ?? "—";
+            const ids = diaAbierto.tramos.map((x) => x.id);
+            if (ids.every((x) => x.startsWith("tt:"))) {
+              const sids = ids.map((x) => x.slice(3));
+              const sesiones = (remotoDe.get(diaAbierto.id)?.sesiones ?? []).filter((x) => sids.includes(x.id));
+              return <CapturasDeSesion nombre={nombre} etiqueta={fmtISOday(diaAbierto.dia)} dia={diaAbierto.dia} sesionIds={sids} sesiones={sesiones} onCerrar={() => setDiaAbierto(null)} />;
+            }
+            return (
+              <Modal title={`${nombre} · ${fmtISOday(diaAbierto.dia)}`} onClose={() => setDiaAbierto(null)}>
+                <div data-fotos-del-dia={diaAbierto.id}>
+                  {ids.map((x) => <BitacoraDelDia key={x} entryId={x} abierta />)}
+                </div>
+              </Modal>
+            );
+          })()}
           <p className="small muted" style={{ marginTop: 12 }}>
             People with no punches this period are not listed.
           </p>

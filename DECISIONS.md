@@ -53593,3 +53593,12 @@ Sello `warehouse_ops` 0.72.0; repo 2.11.0.
 
 El dueño: «mira no me ha dado los eta» (Routes Manager, ruta de Maximo Garza, columna Llegada «sin medida» en todas las paradas). Causa medida en `rate_limits`: a las 20:54 UTC una IP pidió 62 medidas a `/api/optimize-route` en un minuto; el límite era 30/min POR IP (toda la oficina compartía el cupo). Las que recibieron 429 quedaban como `MEDIDA_FALLIDA` y no se volvían a pedir sin pulsar ↻. Ahora: cubo por usuario, 120/min; y `mideLaLista` espera el `Retry-After` (1–60 s) y reintenta hasta dos veces antes de dar la ruta por fallida. Prueba `medida-429-d1216.test.ts`.
 Sello `deliveries` 1.679.0; repo 2.12.0.
+
+## D-1217 · Nómina: la lista de personas sigue a RH; remotos en la misma hoja; clic en un día abre sus fotos (2026-11-28)
+
+Tres solicitudes de Roberto (Control de Horas · Nómina), el dueño: «así como él lo pidió hazlo».
+- 0fb0f505 «employees are not updated»: la nómina salía solo de `clockin.employee_settings`, que nadie creaba ni daba de baja (faltaban 23 empleados con usuario, seguía Alberto Garza, baja 9 nov). Arreglo de datos con su OK: 23 fichas creadas (tienda traducida de RH) y Alberto inactivo. Código: `sincronizaConRH` (llave de servicio, solo el dueño) crea las que faltan y apaga las de quien tiene `date_left`; quién sale en una semana lo decide la fecha de salida de RH (`saleEnLaNomina`: sale hasta la semana de su baja), no el «activo» de Time Tracker.
+- e5fe7aa2: los remotos se pintan en la misma `HojaSemanal` (cada sesión cronometrada = un tramo sin comida, `sesionesComoFichajes`), con su bloque de pago debajo.
+- 73c5de57: clic en un día de la hoja abre una ventana: en tienda, la bitácora con las fotos de cada fichaje (`BitacoraDelDia abierta`); en remoto, las capturas de pantalla de esas sesiones (`CapturasDeSesion`).
+Pruebas `fichas-de-rh-d1217`, `remoto-en-hoja-d1217`. En el demo la bitácora no carga (no tiene datos de fotos, igual que antes en la vista de tabla).
+Sello `timetracker` 1.47.0; repo 2.13.0.
