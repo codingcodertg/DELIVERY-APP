@@ -53583,3 +53583,8 @@ Sello `deliveries` 1.677.0; repo 2.9.0.
 
 Ayuda del dueño (8ce63817): «le di regresar a tienda y rebota… y de paso darle la opción de ya devuelto para que no aparezca como recogido». Junto a «↩ Regresar a tienda» / «Cancelar regreso», «✓ Ya devuelto»: con confirmación, la orden vuelve a `ready`, sin chofer, puesto ni sellos del viaje, a «Sin asignar» — lo mismo que «Dejada en tienda» del chofer (`patchDejadaEnTienda`, evento `dropped_at_store`). Ensayado como admin (rollback): permitido. Lo de «rebota»: la base guardó las dos solicitudes (17:42:53 y 17:42:57) y FX573 tiene la marca puesta; no se reprodujo en el demo.
 Sello `deliveries` 1.678.0; repo 2.10.0.
+
+## D-1215 · Scrap: «✏️ Editar» en cada fila de la hoja de un grupo pendiente (2026-11-28)
+
+El dueño: «cuando ya hicimos un grupo… la única forma de corregirlo es deshacer el grupo… quiero que antes de firmar todo se pueda editar desde ese mismo lugar», y que el gerente de tienda también pueda. Revisado: la base ya permitía editar una merma en grupo pendiente (ensayado con rollback: sigue en el grupo y se borran las firmas del grupo, trigger `warehouse_ops_wipe_sigs_on_edit`); la pantalla solo lo tenía escondido (folio → tarjeta → «Editar reporte»). Ahora cada fila del grupo pendiente lleva «✏️ Editar» para quien gestiona la tienda (admin, admin de tienda, gerente o supervisor de almacén de esa tienda: los 7 gerentes con tienda ya entran; Roberto Rodriguez no tiene tienda en su perfil), con el mismo formulario; al guardar la hoja se recarga y avisa que hay que volver a firmar. Una pista en la hoja lo dice.
+Sello `warehouse_ops` 0.72.0; repo 2.11.0.

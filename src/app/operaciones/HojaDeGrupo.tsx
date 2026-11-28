@@ -22,7 +22,7 @@ import { FirmaPad } from "./FirmaPad";
 import { aprobarGrupoDePractica, borrarGrupoDePractica, esGrupoDePractica, firmarGrupoDePractica, grupoDePractica, quitarFirmaDePractica, sacarDeGrupoDePractica } from "@/lib/practica/grupos-de-practica";
 import { esAdminDeLaApp } from "@/lib/almacen-ops/nivel";
 import { VisorDeFotos } from "./VisorDeFotos";
-import { Tarjeta } from "./ListaDeReportes";
+import { EditarReporteDeMerma, Tarjeta } from "./ListaDeReportes";
 import type { Contexto } from "./Operaciones";
 import { SelectorDeColumnasDeHoja, useColumnasDeHoja } from "./ColumnasDeHoja";
 import { COLUMNAS_DE_HOJA, tramoDelTotal } from "@/lib/almacen-ops/columnas-de-hoja";
@@ -55,6 +55,9 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
   const [verReporte, setVerReporte] = useState<Reporte | null>(null);
   // 296: confirmar «Borrar grupo» en la propia hoja (los diálogos del navegador no se usan).
   const [confirmaBorrar, setConfirmaBorrar] = useState(false);
+  // D-1215: «✏️ Editar» en cada fila del grupo pendiente (el dueño, 2026-11-28: «antes de firmar todo se pueda editar desde
+  // ese mismo lugar»). Editar borra las firmas del grupo (lo hace la base): se vuelve a firmar lo corregido.
+  const [editando, setEditando] = useState<Reporte | null>(null);
 
   const practica = esGrupoDePractica(grupoId);
   const recarga = useCallback(async () => {
@@ -193,6 +196,7 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
           </div>
         )}
         {avisoB && <div className="hint no-imprimir" role="status" data-aviso-bloque-grupo>{avisoB}</div>}
+        {editaGrupo && !practica && <div className="hint no-imprimir" data-pista-editar-grupo>✏️ {t("Before signing, any row can be corrected here with «Edit»; no need to undo the group.", "Antes de firmar, cualquier fila se corrige aquí con «Editar»; no hace falta deshacer el grupo.")}</div>}
         {ajustB && bAjustar.elegibles.length > 0 && (
           <div className="no-imprimir">
             <AdjuntarYMarcar reportes={bAjustar.elegibles} ctx={ctx} etapa="adjusted" etiqueta={t("Choose the system screenshot (one photo for all)", "Elegir la captura del sistema (una foto para todas)")}
@@ -228,6 +232,9 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
                   {editaGrupo && <td className="no-imprimir">{r && (
                     <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => sacar(r)} data-accion="sacar-del-grupo" data-sacar={f.id}
                       title={t("Remove from the group (back to «Photographed»)", "Sacar del grupo (vuelve a «Fotografiada»)")}>↩ {t("Remove", "Sacar")}</button>
+                  )}{r && !practica && (
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => setEditando(r)} data-accion="editar-en-grupo" data-editar={f.id}
+                      title={t("Edit this report here (the group's signatures are cleared)", "Editar este reporte aquí (se borran las firmas del grupo)")}>✏️ {t("Edit", "Editar")}</button>
                   )}</td>}
                   <td>{n + 1}</td>
                   <td className="no-imprimir">
@@ -322,6 +329,21 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
         <button type="button" className="btn btn-primary" onClick={onSalir} data-accion="cerrar-grupo">✕ {t("Close", "Cerrar")}</button>
       </div>
 
+      {editando && (
+        <div className="overlay" onClick={() => setEditando(null)}>
+          <div className="modal ops-tarjeta-reporte" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" data-editar-en-grupo={editando.id}>
+            <CerrarX onCerrar={() => setEditando(null)} />
+            <h3>✏️ {editando.product_name ?? t("Edit report", "Editar reporte")}</h3>
+            <EditarReporteDeMerma r={editando} ctx={ctx} onListo={(n) => {
+              setEditando(null);
+              if (n) {
+                setAvisoB(t("Report edited. The group's signatures were cleared: sign again.", "Reporte editado. Las firmas del grupo se borraron: hay que volver a firmar."));
+                void recarga();
+              }
+            }} />
+          </div>
+        </div>
+      )}
       {fotosDe && <ModalDeFotos r={fotosDe} ctx={ctx} onCerrar={() => setFotosDe(null)} />}
       {verReporte && <Tarjeta r={verReporte} ctx={ctx} onCerrar={() => setVerReporte(null)}
         onCambio={(n) => { setVerReporte(n); setReportes((rs) => rs.map((x) => (x.id === n.id ? n : x))); }} />}
