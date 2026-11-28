@@ -33,7 +33,7 @@ describe("ManagerReports · sigue entero, y expone sus piezas", () => {
   it("expone enLista con barra, bloques, modales, cargando y error", () => {
     expect(rep).toContain("enLista?: (partes: {");
     expect(rep).toContain("barra: React.ReactNode;");
-    expect(rep).toContain("bloques: { id: string; nombre: string; nodo: React.ReactNode }[];");
+    expect(rep).toContain("bloques: { id: string; nombre: string; nodo: React.ReactNode; sesiones?: Session[] }[];");
     expect(rep).toContain("modales: React.ReactNode;");
     expect(rep).toContain("if (enLista) return <>{enLista(partes)}</>;");
   });

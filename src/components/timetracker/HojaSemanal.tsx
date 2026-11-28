@@ -93,8 +93,10 @@ function rotulo(clave: string): { en: string; es: string } {
   return { en: DICT.en[clave] ?? clave, es: DICT.es[clave] ?? clave };
 }
 
-export function HojaSemanal({ bloques, trabajando }: {
+export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
   bloques: BloqueDeHoja[];
+  /** D-1217: clic en un día con horas → sus fotos (tienda) o sus capturas (remoto). Recibe la persona, el día y sus tramos. */
+  alAbrirDia?: (id: string, dia: string, tramos: readonly PayEntry[]) => void;
   /** Quién trabaja ahora: su nombre va en verde; los demás, en gris. */
   trabajando?: ReadonlySet<string>;
 }) {
@@ -131,6 +133,7 @@ export function HojaSemanal({ bloques, trabajando }: {
               ordenInicial={{ clave: "dia", direccion: "asc" }}
               claseTabla="tt-hoja"
               claseDeFila={(r) => (r.hoy ? "tt-hoja-hoy" : undefined)}
+              onFila={alAbrirDia ? (r) => { const tr = b.dias.find((d) => d.dia === r.f.dia)?.entradas ?? []; if (tr.length) alAbrirDia(b.id, r.f.dia, tr); } : undefined}
               sinCaja
               vacio={t("hoja.noPunches")}
             />

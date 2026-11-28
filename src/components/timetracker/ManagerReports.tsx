@@ -87,7 +87,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
    */
   enLista?: (partes: {
     barra: React.ReactNode;
-    bloques: { id: string; nombre: string; nodo: React.ReactNode }[];
+    bloques: { id: string; nombre: string; nodo: React.ReactNode; sesiones?: Session[] }[];
     modales: React.ReactNode;
     cargando: boolean;
     error: string | null;
@@ -551,7 +551,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
           empTotal += b ? totalPagado(b) : totalConAjustes(pay, adjs);
           if (!b ? sec > 0 || adjs.length > 0 : !b.paid) hasUnpaid = true;
         });
-        return { id: uid, nombre: emp ? emp.fullName : "—", nodo: (
+        return { id: uid, nombre: emp ? emp.fullName : "—", sesiones: Array.from(groups.values()).flat(), nodo: (
           <details key={uid} style={{ marginTop: 12 }}>
             <summary className="emp-summary">
               <span className="tt-nombre-de-trabajo" data-trabajando={estadoDeTrabajo(uid, trabajando)} style={{ fontSize: 15 }}>{emp ? emp.fullName : "—"}</span>
@@ -593,7 +593,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
       <p className="small muted" style={{ marginTop: 14 }}>{t("mgr.rep.foot")}</p>
       </>
     ),
-    bloques: bloques.map((b) => ({ id: b.id, nombre: b.nombre, nodo: b.nodo })),
+    bloques: bloques.map((b) => ({ id: b.id, nombre: b.nombre, nodo: b.nodo, sesiones: b.sesiones })),
     modales: (
       <>
       {ajusteAbierto && (

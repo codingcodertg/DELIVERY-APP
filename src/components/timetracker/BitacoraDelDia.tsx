@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getEntryDayLog, type BitacoraResult } from "@/app/timetracker/clock-in/actions/bitacora";
 import type { DayPhoto } from "@/app/timetracker/clock-in/actions/photos";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
@@ -39,7 +39,7 @@ export function lineasDeLaBitacora(r: Extract<BitacoraResult, { ok: true }>, t: 
   return lineas.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export function BitacoraDelDia({ entryId }: { entryId: string }) {
+export function BitacoraDelDia({ entryId, abierta = false }: { entryId: string; /** D-1217: abre y carga al montar (ventana de fotos del día). */ abierta?: boolean }) {
   const t = useT();
   const lang = getLang() === "es" ? "es" : "en";
   const [estado, setEstado] = useState<"cerrada" | "cargando" | "lista" | "error">("cerrada");
@@ -55,12 +55,15 @@ export function BitacoraDelDia({ entryId }: { entryId: string }) {
     setEstado("lista");
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (abierta) void abrir(); }, [abierta, entryId]);
+
   const lineas = datos ? lineasDeLaBitacora(datos, t) : [];
   const urls = datos ? datos.photos.map((f) => f.url) : [];
   const credits = datos ? Object.fromEntries(datos.photos.map((f) => [f.url, { name: f.who, role: kindLabel(t, f.kind) }])) : {};
 
   return (
-    <details className="bitacora-del-dia" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void abrir(); }} data-bitacora={entryId}>
+    <details className="bitacora-del-dia" open={abierta || undefined} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void abrir(); }} data-bitacora={entryId}>
       <summary className="small muted" style={{ cursor: "pointer" }}>📒 {t("mgr.pay.daylog.title")}</summary>
       {estado === "cargando" && <div className="small muted">{t("mgr.pay.daylog.loading")}</div>}
       {estado === "error" && <div className="small muted">{t("mgr.pay.daylog.error")}</div>}

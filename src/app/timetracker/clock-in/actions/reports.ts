@@ -8,6 +8,7 @@ import { minutosDeVentanas, validaTurno, type VentanaComida } from "@/lib/clocki
 import { centralWallToUtc } from "@/lib/clockin/tz";
 import { canManageEmployee, isPeriodLocked, periodStartOf, type Me } from "@/lib/clockin/mgrScope";
 import { delEquipo, perfilesDeMiEquipo, personaDeMiEquipo } from "@/lib/clockin/equipo";
+import { saleEnLaNomina, sincronizaConRH } from "@/lib/clockin/fichas-de-rh";
 import { maybeNotifyStoreReady } from "@/lib/clockin/notify";
 import { isOverlapError, OVERLAP_MESSAGE } from "@/lib/clockin/overlap";
 import { attachLunch, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
@@ -410,12 +411,15 @@ export async function getPayrollPeriod(periodStart: string): Promise<
   // no aparece en la nómina de un gerente.
   // Una sola regla de alcance para toda la app (D-127): su tienda más las concedidas (358 la aplica).
   const suyas = visibleStores(me.role, me.store_id, me.extra_store_ids);
+  // D-1217: primero se ponen las fichas al día con RH (solo el dueño, que es quien lleva la nómina); luego, quién sale
+  // esa semana lo decide la fecha de salida de RH, no el «activo» de Time Tracker.
+  const rh = me.role === "owner" ? await sincronizaConRH(me.company_id) : new Map();
   const people = delEquipo(await perfilesDeMiEquipo(supabase), {
     companyId: me.company_id,
     tiendas: suyas,
-    soloActivos: true,
+    soloActivos: false,
     sinDuenos: me.role !== "owner",
-  });
+  }).filter((p) => saleEnLaNomina({ id: p.id as string, active: p.active === true }, rh, periodStart));
   const allowedIds = (people ?? []).map((p) => p.id as string);
   const inIds = allowedIds.length ? allowedIds : NO_MATCH;
 
