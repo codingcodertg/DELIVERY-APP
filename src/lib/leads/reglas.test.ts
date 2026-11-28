@@ -5,6 +5,7 @@ import {
   ordenar, POOL_SIN_TIENDA, POOL_TODAS, poolInicial, poolsDe, resumenDeTodas, tableroPorTienda, tableroPorVendedor, telUrl, TIPOS_DE_ACCION,
   valoresDe, vecesVisto, vigentes, origenDe, deOrigen, vendedoresDeLeads, leadsDeLaVista, type EventoLead, type Lead, type Persona,
   GRUPOS_DE_ETAPA, grupoDeLaEtapa,
+  faltaNota, requiereNota,
 } from "./reglas";
 
 const ahora = "2026-11-18T15:00:00.000Z";
@@ -73,9 +74,11 @@ describe("1 · las etapas", () => {
 });
 
 describe("2 · anotar: la nota de avance (lead_note)", () => {
-  it("con etapa, la nota es opcional y la etapa queda; quien anota queda como último contacto", () => {
-    const r = aplicarNota(lead(), ana, "", ahora, "appointment");
-    expect(r).toMatchObject({ ok: true, valor: { follow_up_action: "appointment", follow_up_note: null, last_by: "ana", last_by_name: "Ana", last_at: ahora, follow_up_at: ahora, status: "free", holder: null } });
+  it("D-1218: con etapa, la nota es obligatoria (salvo No contestó); la etapa queda; quien anota queda como último contacto", () => {
+    expect(aplicarNota(lead(), ana, "", ahora, "appointment")).toEqual({ ok: false, motivo: "falta_nota" });
+    expect(aplicarNota(lead(), ana, "", ahora, "no_answer").ok).toBe(true);
+    const r = aplicarNota(lead(), ana, "Cita el lunes", ahora, "appointment");
+    expect(r).toMatchObject({ ok: true, valor: { follow_up_action: "appointment", follow_up_note: "Cita el lunes", last_by: "ana", last_by_name: "Ana", last_at: ahora, follow_up_at: ahora, status: "free", holder: null } });
   });
   it("sin etapa, la nota es obligatoria (vacía o solo espacios no vale)", () => {
     expect(aplicarNota(lead(), ana, "", ahora, null)).toEqual({ ok: false, motivo: "falta_nota" });
@@ -87,13 +90,13 @@ describe("2 · anotar: la nota de avance (lead_note)", () => {
     expect(r).toMatchObject({ ok: true, valor: { status: "won", holder: "beto", follow_up_action: "closed", follow_up_note: "Llamé al cliente", last_by: "ana" } });
   });
   it("cerrar (closed) es venta: won, a nombre de quien la anota; el dueño anterior se va", () => {
-    const r = aplicarNota(lead({ follow_up_action: "negotiation" }), beto, "", ahora, "closed");
+    const r = aplicarNota(lead({ follow_up_action: "negotiation" }), beto, "Firmó", ahora, "closed");
     expect(r).toMatchObject({ ok: true, valor: { status: "won", holder: "beto", holder_name: "Beto", follow_up_action: "closed" } });
   });
   it("cualquier otra etapa deja el lead libre y sin dueño, aunque antes fuera una venta (suya)", () => {
     const venta = lead({ status: "won", holder: "beto", holder_name: "Beto", follow_up_action: "closed" });
     for (const e of ["lost", "bad_lead", "quote", "no_answer"] as const) {
-      expect(aplicarNota(venta, beto, "", ahora, e)).toMatchObject({ ok: true, valor: { status: "free", holder: null, holder_name: null, follow_up_action: e } });
+      expect(aplicarNota(venta, beto, "nota", ahora, e)).toMatchObject({ ok: true, valor: { status: "free", holder: null, holder_name: null, follow_up_action: e } });
     }
   });
   it("un perdido puede volver: cualquier nota nueva lo mueve otra vez", () => {
@@ -269,8 +272,8 @@ describe("328 · una venta cerrada es de quien la cerró", () => {
     expect(aplicarNota(venta, p("b"), "llamó de nuevo", "2026-11-18T00:00:00Z", null).ok).toBe(true);
   });
   it("quien la cerró y el admin sí", () => {
-    expect(aplicarNota(venta, p("a"), "", "2026-11-18T00:00:00Z", "lost").ok).toBe(true);
-    expect(aplicarNota(venta, p("c", true), "", "2026-11-18T00:00:00Z", "negotiation").ok).toBe(true);
+    expect(aplicarNota(venta, p("a"), "nota", "2026-11-18T00:00:00Z", "lost").ok).toBe(true);
+    expect(aplicarNota(venta, p("c", true), "nota", "2026-11-18T00:00:00Z", "negotiation").ok).toBe(true);
   });
 });
 
@@ -369,5 +372,18 @@ describe("los grupos de etapas: Pendiente, En progreso, Cerrado y No sirve", () 
     const con = [lead({ id: "x", follow_up_action: "no_answer" }), lead({ id: "z", follow_up_action: "quote" })];
     expect(filtrar(con, { ...TODAS, grupo: "no_sirve" }).map((l) => l.id)).toEqual(["x"]);
     expect(filtrar(con, { ...TODAS, grupo: null }).map((l) => l.id)).toEqual(["z"]);
+  });
+});
+
+describe("D-1218 · Missing Note", () => {
+  it("le falta nota a un lead en una etapa que la pide y sin nota; no a Abierto, No contestó ni archivado", () => {
+    expect(faltaNota({ follow_up_action: "quote", follow_up_note: null, status: "free" })).toBe(true);
+    expect(faltaNota({ follow_up_action: "quote", follow_up_note: "  ", status: "free" })).toBe(true);
+    expect(faltaNota({ follow_up_action: "quote", follow_up_note: "Mandé cotización", status: "free" })).toBe(false);
+    expect(faltaNota({ follow_up_action: "no_answer", follow_up_note: null, status: "free" })).toBe(false);
+    expect(faltaNota({ follow_up_action: null, follow_up_note: null, status: "free" })).toBe(false);
+    expect(faltaNota({ follow_up_action: "closed", follow_up_note: null, status: "archived" })).toBe(false);
+    expect(requiereNota("no_answer")).toBe(false);
+    expect(requiereNota(null)).toBe(true);
   });
 });

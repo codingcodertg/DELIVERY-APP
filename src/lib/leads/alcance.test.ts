@@ -198,13 +198,13 @@ describe("4 · el demo aplica la misma regla que la base", () => {
     if (!todo.ok) throw new Error("no lee");
     const deLaTienda = (pool: string, salto = 0) => todo.valor.leads.filter((x) => x.pool === pool && x.status !== "archived" && x.source !== "privado")[salto];
     yo = beto;
-    expect(await a.anotar(deLaTienda("RDZ Brownsville").id, "", "quote")).toMatchObject({ ok: false, motivo: "otra_tienda" });
-    expect((await a.anotar(deLaTienda("RDZ Edinburg").id, "", "quote")).ok).toBe(true);
+    expect(await a.anotar(deLaTienda("RDZ Brownsville").id, "nota", "quote")).toMatchObject({ ok: false, motivo: "otra_tienda" });
+    expect((await a.anotar(deLaTienda("RDZ Edinburg").id, "nota", "quote")).ok).toBe(true);
     yo = hugo;
-    expect(await a.anotar(deLaTienda("RDZ McAllen").id, "", "quote")).toMatchObject({ ok: false, motivo: "otra_tienda" });
+    expect(await a.anotar(deLaTienda("RDZ McAllen").id, "nota", "quote")).toMatchObject({ ok: false, motivo: "otra_tienda" });
     yo = gema;
-    expect((await a.anotar(deLaTienda("RDZ Weslaco").id, "", "quote")).ok).toBe(true);
-    expect((await a.anotar(deLaTienda("RDZ Brownsville", 1).id, "", "quote")).ok).toBe(true);
+    expect((await a.anotar(deLaTienda("RDZ Weslaco").id, "nota", "quote")).ok).toBe(true);
+    expect((await a.anotar(deLaTienda("RDZ Brownsville", 1).id, "nota", "quote")).ok).toBe(true);
   });
   it("el historial de un lead que no alcanza sale vacío; el de uno que sí, no", async () => {
     let yo = admin;

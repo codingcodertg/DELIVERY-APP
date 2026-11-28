@@ -53602,3 +53602,12 @@ Tres solicitudes de Roberto (Control de Horas · Nómina), el dueño: «así com
 - 73c5de57: clic en un día de la hoja abre una ventana: en tienda, la bitácora con las fotos de cada fichaje (`BitacoraDelDia abierta`); en remoto, las capturas de pantalla de esas sesiones (`CapturasDeSesion`).
 Pruebas `fichas-de-rh-d1217`, `remoto-en-hoja-d1217`. En el demo la bitácora no carga (no tiene datos de fotos, igual que antes en la vista de tabla).
 Sello `timetracker` 1.47.0; repo 2.13.0.
+
+## D-1218 · Leads: la nota es obligatoria en toda etapa salvo «No contestó», y pestaña «Missing Note» (2026-11-28)
+
+Help f901cb11 (Roberto, Leads · Pool de leads): «All Lead stages should require a note from now on except Didn't Answer… make a new tab called Missing Note». El dueño: «hazlas».
+- `requiereNota(accion)`: toda etapa la pide salvo `no_answer` (sin etapa ya la pedía, 328). `aplicarNota` (demo) la exige después de los permisos; el diálogo deshabilita «Guardar nota» y dice «Nota (obligatoria)».
+- Pestaña «📝 Missing Note» en la barra (con su cuenta): los leads del pool que se ve, en una etapa que pide nota (no Abierto, no No contestó) y con la última nota vacía (`faltaNota`). Al medir: 55 así (50 Perdido, 5 No es buen lead).
+- La función de la base `lead_note` NO se cambió (sería migración): un cliente viejo aún podría guardar etapa sin nota hasta que recargue.
+Pruebas viejas que anotaban etapa con nota vacía, actualizadas. Visto en el demo a 1280 px: la pestaña cabe en la barra; Guardar bloqueado con Hizo cotización sin nota, libre con No contestó.
+Sello `leads` 0.40.0; repo 2.14.0.
