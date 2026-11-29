@@ -121,7 +121,9 @@ function rotulo(clave: string): { en: string; es: string } {
   return { en: DICT.en[clave] ?? clave, es: DICT.es[clave] ?? clave };
 }
 
-export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
+export function HojaSemanal({ bloques, trabajando, alAbrirDia, sinSemana = false }: {
+  /** D-1223: con una sola semana, el rango ya va en la fila de filtros: aquí no se repite. */
+  sinSemana?: boolean;
   bloques: BloqueDeHoja[];
   /** D-1217: clic en un día con horas → sus fotos (tienda) o sus capturas (remoto). Recibe la persona, el día y sus tramos. */
   alAbrirDia?: (id: string, dia: string, tramos: readonly PayEntry[]) => void;
@@ -144,15 +146,19 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
         return (
           <section key={`${b.id}-${b.semana[0]}`} className="tt-hoja-bloque" data-hoja-de={b.id} data-sobre={String(b.hoja.sobre)}
             style={{ marginTop: 12 }}>
+            {/* D-1223: nombre, semana y tiendas van en la barra de la tabla, en el renglón de «⚙ Columnas». */}
+            {(() => { const cabecera = (
             <div className="tt-hoja-cabecera">
               <span className="tt-hoja-nombre tt-nombre-de-trabajo" data-trabajando={estadoDeTrabajo(b.id, trabajando)}
                 title={estadoDeTrabajo(b.id, trabajando) === "si" ? t("hoja.working") : t("hoja.notWorking")}>{b.nombre}</span>
-              <span className="small muted">{rotuloSemana(b.semana, lang)}</span>
+              {!sinSemana && <span className="small muted">{rotuloSemana(b.semana, lang)}</span>}
               {b.tiendas && b.tiendas.length > 0 && (
                 <span className="small muted">{t("hoja.stores")}: {b.tiendas.join(" · ")}</span>
               )}
             </div>
+            ); return (
             <TablaEstandar<FilaDeTabla>
+              barra={cabecera}
               id={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
               data-tabla={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
               columnas={b.remoto ? COLUMNAS_REMOTO : COLUMNAS}
@@ -165,6 +171,7 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
               sinCaja
               vacio={t("hoja.noPunches")}
             />
+            ); })()}
             <div className="tt-hoja-pie">
               <span className={b.hoja.sobre ? "tt-hoja-sobre" : "tt-hoja-neutro"}>
                 {b.hoja.sobre ? t("hoja.over") : t("hoja.atOrBelow")}
