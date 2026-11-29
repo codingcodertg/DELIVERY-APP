@@ -53611,3 +53611,8 @@ Help f901cb11 (Roberto, Leads · Pool de leads): «All Lead stages should requir
 - La función de la base `lead_note` NO se cambió (sería migración): un cliente viejo aún podría guardar etapa sin nota hasta que recargue.
 Pruebas viejas que anotaban etapa con nota vacía, actualizadas. Visto en el demo a 1280 px: la pestaña cabe en la barra; Guardar bloqueado con Hizo cotización sin nota, libre con No contestó.
 Sello `leads` 0.40.0; repo 2.14.0.
+
+## D-1219 · Hoja semanal: «Comida · regreso» es el inicio del SEGUNDO tramo, no del último (2026-11-29)
+
+Roberto (WhatsApp al dueño, Nómina, hoja de un remoto con 3–5 sesiones por día): «The hours don't make sense. For example it says 8pm to 11pm = 9 hours». «Fin · trabajado» suma todo lo que va después de la primera pausa, pero «Comida · regreso» enseñaba el inicio del ÚLTIMO tramo. Ahora es el del segundo: la fila se lee entrada → salida a comer (1.er tramo), regreso → salida (el resto), y «fuera» sigue sumando todos los huecos (con su «+N»). Los totales no cambian. Afecta también a quien ficha en tienda con 3+ tramos.
+Sello `timetracker` 1.47.1; repo 2.14.1.
