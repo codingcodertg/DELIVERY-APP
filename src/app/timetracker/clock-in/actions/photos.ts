@@ -4,7 +4,7 @@ import { clockinManagerCtx } from "@/lib/clockin/managerCtx";
 import { storeScope, NO_MATCH } from "@/lib/clockin/scope";
 import { delEquipo, perfilesDeMiEquipo } from "@/lib/clockin/equipo";
 import { centralWallToUtc, centralShiftMs } from "@/lib/clockin/tz";
-import { armarFotos, type EntradaTurno, type FilaExcepcion, type FilaFichaje, type FilaParada, type FotoCruda, type SitioFoto } from "@/lib/clockin/day-photos";
+import { armarFotos, type EntradaTurno, type FilaExcepcion, type FilaFichaje, type FilaParada, type FilaViaje, type FotoCruda, type SitioFoto } from "@/lib/clockin/day-photos";
 
 /**
  * Todas las fotos de un día, para revisarlas de una sentada.
@@ -80,10 +80,18 @@ export async function getDayPhotos(day: string): Promise<DayPhotosResult> {
     .not("photo_path", "is", null)
     .gte("arrived_at", from)
     .lt("arrived_at", to);
+  // Las fotos de salida y llegada de los viajes en vehículo: también son fotos del día.
+  let tripQ = supabase
+    .from("vehicle_trips")
+    .select("employee_id, reason, note, started_at, ended_at, start_photo_path, end_photo_path, start_lat, start_lng, end_lat, end_lng")
+    .eq("company_id", companyId)
+    .gte("started_at", from)
+    .lt("started_at", to);
   if (inEmp) {
     punchQ = punchQ.in("employee_id", inEmp);
     excQ = excQ.in("employee_id", inEmp);
     stopQ = stopQ.in("employee_id", inEmp);
+    tripQ = tripQ.in("employee_id", inEmp);
   }
 
   // El día más reciente que TIENE fotos. Sin esto, quien abre la pantalla un lunes ve "sin
@@ -123,10 +131,11 @@ export async function getDayPhotos(day: string): Promise<DayPhotosResult> {
     ultimaStopQ = ultimaStopQ.in("employee_id", inEmp);
   }
 
-  const [{ data: punches }, { data: excs }, { data: stops }, equipo, { data: ultimaPunch }, { data: ultimaExc }, { data: ultimaStop }, { data: sites }] = await Promise.all([
+  const [{ data: punches }, { data: excs }, { data: stops }, { data: trips }, equipo, { data: ultimaPunch }, { data: ultimaExc }, { data: ultimaStop }, { data: sites }] = await Promise.all([
     punchQ,
     excQ,
     stopQ,
+    tripQ,
     perfilesDeMiEquipo(supabase),
     ultimaPunchQ,
     ultimaExcQ,
@@ -170,6 +179,7 @@ export async function getDayPhotos(day: string): Promise<DayPhotosResult> {
     punches: filasPunch,
     excs: filasExc,
     stops: (stops ?? []) as unknown as FilaParada[],
+    trips: (trips ?? []) as unknown as FilaViaje[],
     sites: sitios,
     entradas,
     nombre: name,
