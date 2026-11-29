@@ -103,7 +103,9 @@
 .timetracker-module .tt-nomina-slot button{padding:5px 10px;font-size:13px}
 .timetracker-module .card > :first-child > .tt-hoja-bloque:first-child,.timetracker-module .card > [data-hoja-remoto]:first-child > div > .tt-hoja-bloque:first-child{margin-top:0 !important}
 .timetracker-module .tt-total-fila{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.timetracker-module .tt-total-fila .tt-total-num{font-size:28px;font-weight:800;line-height:1.1}
+.timetracker-module .tt-total-fila{font-size:14px}
+.timetracker-module .tt-total-fila .small{font-size:14px}
+.timetracker-module .tt-total-fila .tt-total-num{font-size:18px;font-weight:800;line-height:1.2}
 .timetracker-module .tt-total-fila .tt-total-pill{margin-left:auto;align-self:center}
 .timetracker-module .tt-total-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .timetracker-module .tt-total-acciones .tt-derecha{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
