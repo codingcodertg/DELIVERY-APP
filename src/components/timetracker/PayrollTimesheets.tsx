@@ -81,7 +81,9 @@ const fmtDia = (iso: string) =>
 const fmtHora = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: APP_SETTINGS.timeZone });
 
-export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, remotos = [], barraRemota = null, trabajando = new Set<string>() }: {
+export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, remotos = [], barraRemota = null, trabajando = new Set<string>(), buscar: buscarFuera, alBuscar }: {
+  buscar?: string;
+  alBuscar?: (v: string) => void;
   /** Las semanas de pago del rango (una sola = se puede aprobar, cerrar y pagar; varias = solo se ve). */
   semanas: string[];
   /** Ids con horas por las dos vías este periodo, de `period_hours.revisar` (D-190). */
@@ -126,7 +128,10 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [buscar, setBuscar] = useState("");
+  const [buscarPropio, setBuscarPropio] = useState("");
+  // D-1223: el buscador puede vivir arriba (PayrollTabs), para que los remotos tampoco los aten los filtros.
+  const buscar = buscarFuera ?? buscarPropio;
+  const setBuscar = alBuscar ?? setBuscarPropio;
   // D-1223: el hueco de la fila de filtros (FiltrosDeNomina) donde va la semana, la vista y el buscador.
   const [hueco, setHueco] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -206,14 +211,18 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   // Solo sale quien tenga fichajes en el periodo: una fila con cero horas no es información,
   // es ruido entre las que sí hay que revisar.
   const ids = [...porEmpleado.keys()]
-    .filter((id) => gente.has(id) && (!soloUids || !!buscar || soloUids.has(id))) // D-1223: el buscador es global (no lo atan los filtros)
+    .filter((id) => gente.has(id) && (!soloUids || soloUids.has(id)))
     .sort((a, b) => (gente.get(a)?.name ?? "").localeCompare(gente.get(b)?.name ?? ""));
+  // D-1223: el buscador es global: con algo escrito, las FILAS salen de todos (sin filtros); los totales siguen con `ids`.
+  const idsDeFilas = buscar
+    ? [...porEmpleado.keys()].filter((id) => gente.has(id)).sort((a, b) => (gente.get(a)?.name ?? "").localeCompare(gente.get(b)?.name ?? ""))
+    : ids;
 
   const visible = (id: string) =>
     !buscar || (gente.get(id)?.name ?? "").toLowerCase().includes(buscar.toLowerCase());
 
   const grupos = new Map<string, string[]>();
-  for (const id of ids) {
+  for (const id of idsDeFilas) {
     const k = gente.get(id)?.store ?? SIN_TIENDA;
     grupos.set(k, [...(grupos.get(k) ?? []), id]);
   }

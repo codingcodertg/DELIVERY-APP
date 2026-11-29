@@ -86,6 +86,8 @@ export function PayrollTabs({ semanas, recortado, eleccion, etiqueta, hoy, filtr
   // Demo: las dos primeras personas de la nómina trabajan ahora.
   const trabajando = useQuienTrabaja(datos ? datos.people.slice(0, 2).map((p) => p.id) : []);
   const unaSemana = semanas.length === 1;
+  // D-1223: el buscador de personas es global: con algo escrito, los remotos llegan sin el filtro de tienda/empleado.
+  const [buscar, setBuscar] = useState("");
   // Quién se ve con el filtro de tienda y de empleado; `null` = sin filtro (se ve todo).
   const soloUids = useMemo(() => {
     if (!filtro.tiendas.length && !filtro.empleados.length) return null;
@@ -105,10 +107,10 @@ export function PayrollTabs({ semanas, recortado, eleccion, etiqueta, hoy, filtr
       {recortado && <p className="small muted">{t("nomina.recortado")}</p>}
 
       {unaSemana ? (
-        <ManagerReports period={semanas[0]} soloUids={soloUids} trabajando={trabajando}
+        <ManagerReports period={semanas[0]} soloUids={buscar ? null : soloUids} trabajando={trabajando}
           enLista={(r) => (
             <>
-              <PayrollTimesheets semanas={semanas} revisar={revisar} soloUids={soloUids} alCargarDatos={setDatos}
+              <PayrollTimesheets semanas={semanas} revisar={revisar} soloUids={soloUids} alCargarDatos={setDatos} buscar={buscar} alBuscar={setBuscar}
                 trabajando={trabajando} remotos={r.bloques} barraRemota={r.barra} />
               {r.modales}
             </>
