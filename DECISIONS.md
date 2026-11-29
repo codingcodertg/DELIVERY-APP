@@ -53647,3 +53647,8 @@ Hojas de tiempo: sin el renglón del título; el nombre de cada persona va en el
 Ayuda: hasta 29 recuadros por captura (antes 9).
 Visto en el demo local en 1280 y 400 px.
 Sello timetracker 1.48.3; repo 2.15.3.
+
+## D-1224 · Nómina: la ventana del día enseña los viajes en vehículo y sus fotos (2026-11-29)
+
+El dueño: «faltan las fotos que toman cuando hacen viajes o visitas a clientes… los presenciales». La ventana del día (BitacoraDelDia / getEntryDayLog) ya traía entrada/salida, salir/volver y paradas (`trip_stops`), pero no `clockin.vehicle_trips`: 17 viajes, 8 con foto de salida y 2 de llegada, ninguna visible. Ahora getEntryDayLog lee los viajes del fichaje (por `time_entry_id`) y sus fotos (tipos `tripStart` / `tripEnd`, mismo bucket), y pinta un renglón de salida (motivo, dirección) y de llegada (dirección, millas si hay cuentakilómetros) cuando no hay foto. Auditoría → Fotos del día también las suma. Pruebas en day-photos y bitacora-del-dia. El demo no tiene viajes: no se vio en pantalla con datos.
+Sello timetracker 1.49.0; repo 2.16.0.

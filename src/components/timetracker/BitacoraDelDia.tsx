@@ -22,6 +22,8 @@ function kindLabel(t: ReturnType<typeof useT>, k: PhotoKind): string {
   if (k === "out") return t("mgr.photos.kindOut");
   if (k === "left") return t("mgr.photos.kindLeft");
   if (k === "stop") return t("mgr.photos.kindStop");
+  if (k === "tripStart") return t("mgr.photos.kindTripStart");
+  if (k === "tripEnd") return t("mgr.photos.kindTripEnd");
   return t("mgr.photos.kindBack");
 }
 
@@ -35,6 +37,14 @@ export function lineasDeLaBitacora(r: Extract<BitacoraResult, { ok: true }>, t: 
   }
   for (const p of r.paradas) {
     if (!p.conFoto) lineas.push({ at: p.arrivedAt, texto: `${t("mgr.pay.daylog.visit")}${p.label ? ` · ${p.label}` : ""}${p.address ? ` · ${p.address}` : ""}` });
+  }
+  // Un viaje: la salida (con su motivo y dónde) y la llegada (dónde, y cuántas millas si hay cuentakilómetros).
+  for (const v of r.viajes) {
+    if (!conFoto.has(v.startedAt)) lineas.push({ at: v.startedAt, texto: `${t("mgr.pay.daylog.tripStart")}${v.reason ? ` · ${v.reason}` : ""}${v.startAddress ? ` · ${v.startAddress}` : ""}` });
+    if (v.endedAt && !conFoto.has(v.endedAt)) {
+      const millas = v.startOdometer != null && v.endOdometer != null && v.endOdometer >= v.startOdometer ? Math.round(v.endOdometer - v.startOdometer) : null;
+      lineas.push({ at: v.endedAt, texto: `${t("mgr.pay.daylog.tripEnd")}${v.endAddress ? ` · ${v.endAddress}` : ""}${millas != null ? ` · ${t("mgr.pay.daylog.mi", { n: millas })}` : ""}` });
+    }
   }
   return lineas.sort((a, b) => a.at.localeCompare(b.at));
 }

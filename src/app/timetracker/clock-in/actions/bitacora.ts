@@ -2,7 +2,7 @@
 
 import { clockinManagerCtx } from "@/lib/clockin/managerCtx";
 import { canManageEmployee } from "@/lib/clockin/mgrScope";
-import { armarFotos, type EntradaTurno, type FilaExcepcion, type FilaFichaje, type FilaParada, type SitioFoto } from "@/lib/clockin/day-photos";
+import { armarFotos, type EntradaTurno, type FilaExcepcion, type FilaFichaje, type FilaParada, type FilaViaje, type SitioFoto } from "@/lib/clockin/day-photos";
 import type { DayPhoto } from "./photos";
 
 /**
@@ -20,8 +20,21 @@ import type { DayPhoto } from "./photos";
 export type SalidaDelTurno = { id: string; reason: string | null; note: string | null; leftAt: string; returnedAt: string | null };
 export type ParadaDelTurno = { label: string | null; address: string | null; note: string | null; arrivedAt: string; departedAt: string | null; conFoto: boolean };
 
+/** Un viaje en vehículo del turno (`clockin.vehicle_trips`): la salida y la llegada, con su cuentakilómetros. */
+export type ViajeDelTurno = {
+  id: string;
+  reason: string | null;
+  note: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  startAddress: string | null;
+  endAddress: string | null;
+  startOdometer: number | null;
+  endOdometer: number | null;
+};
+
 export type BitacoraResult =
-  | { ok: true; entryId: string; photos: DayPhoto[]; salidas: SalidaDelTurno[]; paradas: ParadaDelTurno[] }
+  | { ok: true; entryId: string; photos: DayPhoto[]; salidas: SalidaDelTurno[]; paradas: ParadaDelTurno[]; viajes: ViajeDelTurno[] }
   | { ok: false; message: string };
 
 export async function getEntryDayLog(entryId: string): Promise<BitacoraResult> {
@@ -40,7 +53,7 @@ export async function getEntryDayLog(entryId: string): Promise<BitacoraResult> {
   const fila = punch as unknown as FilaFichaje & { id: string };
   if (!(await canManageEmployee(supabase, ctx.me, fila.employee_id))) return { ok: false, message: "Not allowed." };
 
-  const [{ data: excs }, { data: stops }, { data: who }, { data: sites }] = await Promise.all([
+  const [{ data: excs }, { data: stops }, { data: who }, { data: sites }, { data: viajes }] = await Promise.all([
     supabase
       .from("exceptions")
       .select("id, employee_id, time_entry_id, type, reason, note, photo_path, returned_photo_path, left_at, returned_at, created_at, latitude, longitude, returned_lat, returned_lng")
@@ -56,16 +69,25 @@ export async function getEntryDayLog(entryId: string): Promise<BitacoraResult> {
     // Solo el nombre, y la persona ya pasó `canManageEmployee` arriba: la vista pública basta (290).
     supabase.schema("public").from("perfiles_publicos").select("id, full_name").eq("id", fila.employee_id).maybeSingle(),
     supabase.from("job_sites").select("id, name, latitude, longitude, radius_meters, boundary, padding_meters").eq("company_id", companyId),
+    // Los viajes en vehículo del turno (el de salir a visitar clientes): traen sus fotos de salida y llegada.
+    supabase
+      .from("vehicle_trips")
+      .select("id, employee_id, reason, note, started_at, ended_at, start_photo_path, end_photo_path, start_lat, start_lng, end_lat, end_lng, start_address, end_address, start_odometer, end_odometer")
+      .eq("company_id", companyId)
+      .eq("time_entry_id", entryId)
+      .order("started_at"),
   ]);
 
   const nombre = new Map([[fila.employee_id, ((who as { full_name?: string | null } | null)?.full_name ?? "—")]]);
   const entradas: EntradaTurno[] = [{ id: fila.id, employee_id: fila.employee_id, clock_in_at: fila.clock_in_at, clock_out_at: fila.clock_out_at, clock_in_site_id: fila.clock_in_site_id }];
   const filasExc = (excs ?? []) as unknown as (FilaExcepcion & { id: string })[];
   const filasStop = (stops ?? []) as unknown as (FilaParada & { departed_at: string | null })[];
+  const filasViaje = (viajes ?? []) as unknown as (FilaViaje & { id: string; start_address: string | null; end_address: string | null; start_odometer: unknown; end_odometer: unknown })[];
   const raw = armarFotos({
     punches: [fila],
     excs: filasExc,
     stops: filasStop.filter((s) => !!s.photo_path),
+    trips: filasViaje,
     sites: (sites ?? []) as unknown as SitioFoto[],
     entradas,
     nombre,
@@ -87,5 +109,11 @@ export async function getEntryDayLog(entryId: string): Promise<BitacoraResult> {
   const paradas: ParadaDelTurno[] = filasStop.map((s) => ({
     label: s.label ?? null, address: s.address ?? null, note: s.note ?? null, arrivedAt: s.arrived_at, departedAt: s.departed_at ?? null, conFoto: !!s.photo_path,
   }));
-  return { ok: true, entryId, photos, salidas, paradas };
+  const odometro = (x: unknown) => (x == null || x === "" ? null : Number(x));
+  const viajesDelTurno: ViajeDelTurno[] = filasViaje.map((v) => ({
+    id: v.id, reason: v.reason ?? null, note: v.note ?? null, startedAt: v.started_at, endedAt: v.ended_at ?? null,
+    startAddress: v.start_address ?? null, endAddress: v.end_address ?? null,
+    startOdometer: odometro(v.start_odometer), endOdometer: odometro(v.end_odometer),
+  }));
+  return { ok: true, entryId, photos, salidas, paradas, viajes: viajesDelTurno };
 }

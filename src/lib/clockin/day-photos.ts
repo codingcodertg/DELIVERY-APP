@@ -16,8 +16,11 @@
 
 import { haversine, pointInPolygon, distanceToPolygonMeters, type GeoSite } from "./geofence";
 
-/** `stop` = la foto de una visita o de una parada de viaje (`trip_stops`, D-455). */
-export type PhotoKind = "in" | "out" | "left" | "back" | "stop";
+/**
+ * `stop` = la foto de una visita o de una parada de viaje (`trip_stops`, D-455).
+ * `tripStart` / `tripEnd` = la foto de salida y de llegada de un viaje en vehículo (`vehicle_trips`).
+ */
+export type PhotoKind = "in" | "out" | "left" | "back" | "stop" | "tripStart" | "tripEnd";
 
 export type SitioFoto = GeoSite & { name: string };
 
@@ -90,6 +93,30 @@ export type FilaParada = {
   latitude: number | null;
   longitude: number | null;
 };
+
+/**
+ * Un viaje en vehículo (`clockin.vehicle_trips`). Sus dos fotos son el cuentakilómetros al salir
+ * y al llegar, con GPS y hora del servidor.
+ */
+export type FilaViaje = {
+  employee_id: string;
+  reason: string | null;
+  note: string | null;
+  started_at: string;
+  ended_at: string | null;
+  start_photo_path: string | null;
+  end_photo_path: string | null;
+  start_lat: number | null;
+  start_lng: number | null;
+  end_lat: number | null;
+  end_lng: number | null;
+};
+
+/** Lo que se lee bajo la foto de un viaje: el motivo y la nota, si los hay. */
+export function notaDeViaje(v: Pick<FilaViaje, "reason" | "note">): string | null {
+  const partes = [v.reason, v.note].map((x) => x?.trim()).filter((x): x is string => !!x);
+  return partes.length ? partes.join(" · ") : null;
+}
 
 /** Lo que se lee bajo la foto de una parada: a quién o qué visitó, y dónde. */
 export function notaDeParada(s: Pick<FilaParada, "label" | "note" | "address">): string | null {
@@ -166,8 +193,10 @@ export function armarFotos(input: {
   nombre: Map<string, string>;
   /** Las paradas con foto del día. Opcional: quien no las pida ve lo de siempre. */
   stops?: FilaParada[];
+  /** Los viajes en vehículo del turno o del día, con sus fotos de salida y de llegada. Opcional. */
+  trips?: FilaViaje[];
 }): FotoCruda[] {
-  const { punches, excs, sites, entradas, nombre, stops = [] } = input;
+  const { punches, excs, sites, entradas, nombre, stops = [], trips = [] } = input;
   const raw: FotoCruda[] = [];
   for (const p of punches) {
     const who = nombre.get(p.employee_id) ?? "—";
@@ -215,6 +244,20 @@ export function armarFotos(input: {
       offSite: null, note: notaDeParada(s),
       lat: s.latitude, lng: s.longitude, ...ubicar(s.latitude, s.longitude, null, sites),
     });
+  }
+  for (const v of trips) {
+    const who = nombre.get(v.employee_id) ?? "—";
+    // Un viaje no tiene sitio: como con las visitas, el que sale es el más cercano.
+    if (v.start_photo_path)
+      raw.push({
+        path: v.start_photo_path, who, at: v.started_at, kind: "tripStart", offSite: null, note: notaDeViaje(v),
+        lat: v.start_lat, lng: v.start_lng, ...ubicar(v.start_lat, v.start_lng, null, sites),
+      });
+    if (v.end_photo_path)
+      raw.push({
+        path: v.end_photo_path, who, at: v.ended_at ?? v.started_at, kind: "tripEnd", offSite: null, note: notaDeViaje(v),
+        lat: v.end_lat, lng: v.end_lng, ...ubicar(v.end_lat, v.end_lng, null, sites),
+      });
   }
   raw.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return raw;

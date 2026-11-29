@@ -146,3 +146,24 @@ describe("mutación: la acción selecciona las columnas de posición y pasa por 
     expect(pp).toMatch(/endLeave\(d\.leave!\.id, await ubicacionOpcional\(\)\)/);
   });
 });
+
+describe("viajes en vehículo: las fotos de salida y llegada", () => {
+  it("cada foto de viaje sale con su tipo, su hora y su motivo; sin foto no sale nada", () => {
+    const nombre = new Map([["u1", "Ana"]]);
+    const fotos = armarFotos({
+      punches: [], excs: [], sites: [], entradas: [], nombre,
+      trips: [
+        { employee_id: "u1", reason: "customer_visit", note: "Pérez", started_at: "2026-09-06T15:00:00Z", ended_at: "2026-09-06T16:00:00Z",
+          start_photo_path: "v/s.jpg", end_photo_path: "v/e.jpg", start_lat: 33.0, start_lng: -96.0, end_lat: null, end_lng: null },
+        { employee_id: "u1", reason: null, note: null, started_at: "2026-09-06T17:00:00Z", ended_at: null,
+          start_photo_path: null, end_photo_path: null, start_lat: null, start_lng: null, end_lat: null, end_lng: null },
+      ],
+    });
+    expect(fotos.map((f) => f.kind)).toEqual(["tripStart", "tripEnd"]);
+    expect(fotos[0].path).toBe("v/s.jpg");
+    expect(fotos[0].note).toBe("customer_visit · Pérez");
+    expect(fotos[1].at).toBe("2026-09-06T16:00:00Z");
+    expect(fotos[1].lat).toBeNull();
+    expect(fotos[0].who).toBe("Ana");
+  });
+});
