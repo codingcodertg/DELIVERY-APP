@@ -110,6 +110,10 @@ const COLUMNAS_REMOTO: readonly ColumnaEstandar<FilaDeTabla>[] = [
   { key: "r_entradas", en: "Entries", es: "Entradas", clase: "num", numerico: true, valor: (r) => r.f.tramos, celda: (r) => (r.f.tramos ? String(r.f.tramos) : "") },
   { key: "r_fuera", en: "Time off", es: "Tiempo fuera", clase: "num", numerico: true, valor: (r) => r.f.fuera, celda: (r) => (r.f.fuera ? hmm(r.f.fuera) : "—") },
   { key: "total", ...rotulo("hoja.c.total"), clase: "num tt-hoja-trabajo", numerico: true, valor: (r) => r.f.total, celda: (r) => hmm(r.f.total) },
+  /** D-1221: botón visible para ver las fotos del Work Diary del día (el clic sube a la fila, que abre las capturas). */
+  { key: "r_diario", en: "Diary", es: "Diario", valor: (r) => r.tramos.length, celda: (r) => (r.tramos.length
+      ? <button type="button" className="btn small" data-ver-diario={r.f.dia}>📷 {getLang() === "es" ? "Ver fotos" : "View photos"}</button>
+      : "") },
 ];
 
 /** Un rótulo bilingüe de una clave de i18n: `{ en, es }` para la tabla estándar. */

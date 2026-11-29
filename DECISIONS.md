@@ -53623,3 +53623,9 @@ El dueño: «yo tampoco registré comida… mis breaks son clock out… si entro
 La hoja del remoto (`remoto: true` en el bloque) usa sus columnas: Fecha, Día, Entrada → Salida (una pastilla por sesión con su tiempo), Entradas, Tiempo fuera (huecos entre sesiones) y Total; tabla estándar con id propio `tt-hoja-remota`. `sesionesComoFichajes` quita las sesiones de menos de 1 min y junta las pegadas (< 1 min entre una y otra, id «tt:a+b»; las capturas del día buscan cada id). La gente de tienda sigue con su hoja.
 El demo no tiene remotos: comprobado pintando la hoja en una prueba con el sábado 21 nov del dueño (6 pastillas, «8:22 PM → 11:06 PM», sin «Lunch»).
 Sello `timetracker` 1.48.0; repo 2.15.0.
+
+## D-1221 · Nómina: botón «Ver fotos» del Work Diary en la hoja del remoto (2026-11-29)
+
+El dueño: «agrégale un botón para ver las fotos del diary».
+La hoja del remoto suma la columna Diario con un botón «📷 View photos» en cada día con sesiones; abre las capturas del Work Diary de ese día (el mismo visor que el clic en la fila).
+Sello `timetracker` 1.48.1; repo 2.15.1.

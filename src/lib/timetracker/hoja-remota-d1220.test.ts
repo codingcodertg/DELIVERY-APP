@@ -22,6 +22,7 @@ describe("D-1220 · la hoja del remoto se pinta con sus entradas", () => {
     // La hora exacta depende del ICU de la máquina (CI la escribe distinto): se mira la forma «h:mm … → h:mm …».
     expect(html).toMatch(/\d{1,2}:22\W{0,3}[AP]M → \d{1,2}:06\W{0,3}[AP]M/);
     expect(html).toContain("Clock in → Clock out");
+    expect(html).toContain("View photos");
     expect(html).not.toMatch(/Lunch/i);
   });
 });
