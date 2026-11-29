@@ -210,6 +210,15 @@
 .timetracker-module .topbar .account-link:hover,.timetracker-module .topbar .account-link.active{background:rgba(255,255,255,.14)}
 .timetracker-module .col-menu .col-opt{background:transparent;color:var(--text);padding:6px 8px;font-size:13px;font-weight:500;border-radius:6px;text-decoration:none}
 .timetracker-module .col-menu .col-opt:hover{background:var(--card-hover);filter:none}
+/* D-1222: el menú de casillas (Tiendas / Empleados de Nómina y los filtros de tabla) sin las reglas generales del módulo
+   (label en bloque, input a lo ancho, botón azul grande): casilla y nombre en un renglón, buscador y botones compactos. */
+.timetracker-module .col-menu label.col-opt{display:flex;align-items:center;gap:8px;margin:0;color:var(--text)}
+.timetracker-module .col-menu input[type=checkbox],.timetracker-module .col-menu input[type=radio]{width:14px;height:14px;flex:0 0 auto;margin:0;padding:0}
+.timetracker-module .col-menu .col-menu-search{width:100%;padding:6px 8px;font-size:13px;margin:2px 0 4px}
+.timetracker-module .col-menu .col-menu-head button{padding:2px 8px;font-size:13px;line-height:1.2;border-radius:6px;background:transparent;color:var(--tt-muted);box-shadow:none}
+.timetracker-module .col-menu .col-menu-head button:hover{background:var(--tt-chip);color:var(--tt-txt);filter:none}
+.timetracker-module .col-menu .col-menu-actions button{padding:6px 10px;font-size:13px}
+.timetracker-module .tt-nomina-en-la-pagina .tt-nomina-fecha{width:auto;padding:6px 8px;font-size:13px}
 /* La tabla estándar (docs/ESTANDAR-DE-TABLAS.md): el ▾ y el nombre de cada cabecera son controles de la tabla, no
    botones de acción. Sin el azul de arriba: van con el color de cabecera del módulo (--tt-muted). Los ↑ ↓ del ⚙
    Columnas van como botoncitos con el borde del módulo. */

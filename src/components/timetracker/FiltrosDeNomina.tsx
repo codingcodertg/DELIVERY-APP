@@ -51,6 +51,8 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
 
   const [desdeMano, setDesdeMano] = useState(eleccion.desde);
   const [hastaMano, setHastaMano] = useState(eleccion.hasta || "");
+  // D-1222: «Rango personalizado» abre Desde / Hasta en cuanto se elige (antes esperaba a que la URL ya fuera un rango y nunca se abría).
+  const [aMano, setAMano] = useState(false);
 
   /** Navega con los parámetros dados (null quita el parámetro) y lo recuerda para la próxima visita. */
   function ir(cambios: Record<string, string | null>) {
@@ -78,8 +80,10 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
       // «Rango personalizado»: se abren Desde / Hasta; la URL cambia cuando las dos fechas cuadran.
       setDesdeMano(eleccion.desde);
       setHastaMano(eleccion.hasta);
+      setAMano(true);
       return;
     }
+    setAMano(false);
     const r = rangoDeLaEleccion({ atajo: a, desde: "", hasta: "" }, hoy);
     const p = r ? parametrosDeRango(r) : null;
     if (!p) return;
@@ -124,7 +128,7 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
   const bloque = (
     <div className="tt-nomina-en-la-pagina" data-nomina-en-la-pagina>
       <MenuDeFecha eleccion={eleccion} etiqueta={etiqueta} onElegir={elegirAtajo} lang={lang} titulo={t("nomina.periodo")} />
-      {eleccion.atajo === "otro" && (
+      {(aMano || eleccion.atajo === "otro") && (
         <>
           <input type="date" className="tt-nomina-fecha" data-rango-desde value={desdeMano} aria-label={t("nomina.desde")}
             onChange={(e) => cambiaRangoAMano(e.target.value, hastaMano)} />
