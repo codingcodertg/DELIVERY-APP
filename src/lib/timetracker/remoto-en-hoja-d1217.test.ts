@@ -25,3 +25,23 @@ describe("D-1217 · remotos en la hoja y fotos del día", () => {
     expect(leer("HojaSemanal.tsx")).toMatch(/onFila=\{alAbrirDia \?/);
   });
 });
+
+describe("D-1220 · hoja del remoto", () => {
+  const t = (h: number, m = 0) => Date.UTC(2026, 10, 23, h, m);
+  it("las de 0 minutos no salen y las pegadas (< 1 min) son una, con los dos ids", () => {
+    const f = sesionesComoFichajes("u", [
+      { id: "a", startMs: t(14), endMs: t(20, 2) },
+      { id: "b", startMs: t(20, 2), endMs: t(22, 48) },
+      { id: "c", startMs: t(26, 45), endMs: t(26, 45) },
+      { id: "d", startMs: t(26, 45), endMs: t(30, 28) },
+    ]);
+    expect(f.map((e) => e.id)).toEqual(["tt:a+b", "tt:d"]);
+    expect(f[0].clock_out_at).toBe(new Date(t(22, 48)).toISOString());
+  });
+  it("la hoja del remoto tiene sus propias columnas y no las de comida", () => {
+    const h = leer("HojaSemanal.tsx");
+    expect(h).toMatch(/columnas=\{b\.remoto \? COLUMNAS_REMOTO : COLUMNAS\}/);
+    expect(h).toMatch(/en: "Clock in → Clock out"/);
+    expect(leer("PayrollTimesheets.tsx")).toMatch(/dias, remoto: true \}/);
+  });
+});

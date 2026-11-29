@@ -25,10 +25,14 @@ export type BloqueDeHoja = {
   dias: readonly DiaDeTurnos[];
   /** Las tiendas en las que fichó esa semana (350, presencial en varias tiendas), por nombre. Vacío para los demás. */
   tiendas?: readonly string[];
+  /** D-1220: remoto (sesiones cronometradas): sin columnas de comida, cada entrada → salida en una pastilla. */
+  remoto?: boolean;
 };
 
 /** Id único de la tabla estándar de la hoja: todos los bloques lo comparten (vista y anchos por persona). */
 export const ID_DE_LA_HOJA = "tt-hoja-semanal";
+/** D-1220: la del remoto, aparte (otras columnas; sus anchos no se mezclan con los de tienda). */
+export const ID_DE_LA_HOJA_REMOTO = "tt-hoja-remota";
 
 const LOCALE = (lang: "en" | "es") => (lang === "es" ? "es-MX" : "en-US");
 
@@ -65,6 +69,8 @@ type FilaDeTabla = {
   hoy: boolean;
   /** Las horas de cada tramo, para la marca «+N» (`title`). */
   detalle: string;
+  /** Los tramos del día (la hoja del remoto los pinta uno por uno). */
+  tramos: readonly PayEntry[];
 };
 
 /** Las columnas, en el orden del Excel. Cada rótulo lleva su grupo («Inicio · Entrada», …). */
@@ -86,6 +92,24 @@ const COLUMNAS: readonly ColumnaEstandar<FilaDeTabla>[] = [
     celda: (r) => (r.f.abierta && !r.f.salida ? "…" : hora(r.f.salida)) },
   { key: "trabajoTarde", ...rotulo("hoja.c.finTrabajado"), clase: "num tt-hoja-trabajo", numerico: true, valor: (r) => r.f.trabajoTarde, celda: (r) => hmm(r.f.trabajoTarde) },
   { key: "total", ...rotulo("hoja.c.total"), clase: "num", numerico: true, valor: (r) => r.f.total, celda: (r) => hmm(r.f.total) },
+];
+
+/** D-1220: las columnas del remoto: fecha, día, sus entradas → salidas, cuántas, el tiempo fuera entre ellas y el total. */
+const COLUMNAS_REMOTO: readonly ColumnaEstandar<FilaDeTabla>[] = [
+  COLUMNAS[0], COLUMNAS[1],
+  { key: "r_tramos", en: "Clock in → Clock out", es: "Entrada → Salida", valor: (r) => r.f.entrada, celda: (r) => (
+      <span className="tt-hoja-pastillas">
+        {r.tramos.map((e) => (
+          <span key={e.id} className="tt-hoja-pastilla">
+            {hora(e.clock_in_at)} → {e.clock_out_at ? hora(e.clock_out_at) : "…"}
+            <i>{hmm(entryMinutes(e))}</i>
+          </span>
+        ))}
+      </span>
+    ) },
+  { key: "r_entradas", en: "Entries", es: "Entradas", clase: "num", numerico: true, valor: (r) => r.f.tramos, celda: (r) => (r.f.tramos ? String(r.f.tramos) : "") },
+  { key: "r_fuera", en: "Time off", es: "Tiempo fuera", clase: "num", numerico: true, valor: (r) => r.f.fuera, celda: (r) => (r.f.fuera ? hmm(r.f.fuera) : "—") },
+  { key: "total", ...rotulo("hoja.c.total"), clase: "num tt-hoja-trabajo", numerico: true, valor: (r) => r.f.total, celda: (r) => hmm(r.f.total) },
 ];
 
 /** Un rótulo bilingüe de una clave de i18n: `{ en, es }` para la tabla estándar. */
@@ -111,7 +135,7 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
         const filas: FilaDeTabla[] = b.hoja.filas.map((f) => {
           const p = partesDelDia(f.dia, lang);
           const tramos = b.dias.find((d) => d.dia === f.dia)?.entradas ?? [];
-          return { f, fecha: p.fecha, nombreDia: p.nombreDia, hoy: esDiaDeHoy(f.dia, hoy), detalle: detalleDeTramos(tramos) };
+          return { f, fecha: p.fecha, nombreDia: p.nombreDia, hoy: esDiaDeHoy(f.dia, hoy), detalle: detalleDeTramos(tramos), tramos };
         });
         return (
           <section key={`${b.id}-${b.semana[0]}`} className="tt-hoja-bloque" data-hoja-de={b.id} data-sobre={String(b.hoja.sobre)}
@@ -125,9 +149,9 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia }: {
               )}
             </div>
             <TablaEstandar<FilaDeTabla>
-              id={ID_DE_LA_HOJA}
-              data-tabla={ID_DE_LA_HOJA}
-              columnas={COLUMNAS}
+              id={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
+              data-tabla={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
+              columnas={b.remoto ? COLUMNAS_REMOTO : COLUMNAS}
               filas={filas}
               claveDe={(r) => r.f.dia}
               ordenInicial={{ clave: "dia", direccion: "asc" }}

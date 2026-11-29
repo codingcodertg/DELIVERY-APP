@@ -53616,3 +53616,10 @@ Sello `leads` 0.40.0; repo 2.14.0.
 
 Roberto (WhatsApp al dueño, Nómina, hoja de un remoto con 3–5 sesiones por día): «The hours don't make sense. For example it says 8pm to 11pm = 9 hours». «Fin · trabajado» suma todo lo que va después de la primera pausa, pero «Comida · regreso» enseñaba el inicio del ÚLTIMO tramo. Ahora es el del segundo: la fila se lee entrada → salida a comer (1.er tramo), regreso → salida (el resto), y «fuera» sigue sumando todos los huecos (con su «+N»). Los totales no cambian. Afecta también a quien ficha en tienda con 3+ tramos.
 Sello `timetracker` 1.47.1; repo 2.14.1.
+
+## D-1220 · Nómina: la hoja del remoto sin comida — cada entrada → salida en una pastilla (2026-11-29)
+
+El dueño: «yo tampoco registré comida… mis breaks son clock out… si entro a las 2pm y salgo a las 5pm y luego regreso hasta las 8 así deberían mostrarse las entradas»; vio la propuesta (artifact C6kVYTunvBjFSUaNwcYbTD, con sus sesiones del 20–26 nov) y dijo «yes thats better».
+La hoja del remoto (`remoto: true` en el bloque) usa sus columnas: Fecha, Día, Entrada → Salida (una pastilla por sesión con su tiempo), Entradas, Tiempo fuera (huecos entre sesiones) y Total; tabla estándar con id propio `tt-hoja-remota`. `sesionesComoFichajes` quita las sesiones de menos de 1 min y junta las pegadas (< 1 min entre una y otra, id «tt:a+b»; las capturas del día buscan cada id). La gente de tienda sigue con su hoja.
+El demo no tiene remotos: comprobado pintando la hoja en una prueba con el sábado 21 nov del dueño (6 pastillas, «8:22 PM → 11:06 PM», sin «Lunch»).
+Sello `timetracker` 1.48.0; repo 2.15.0.

@@ -478,7 +478,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
     const r = remotoDe.get(id);
     if (!r?.sesiones?.length) return [];
     const dias = turnosPorDia(sesionesComoFichajes(id, r.sesiones));
-    return semanasDelPeriodo.map((semana) => ({ id, nombre: r.nombre, semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias }));
+    return semanasDelPeriodo.map((semana) => ({ id, nombre: r.nombre, semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias, remoto: true }));
   };
 
   // La caja de una persona de sitio (la de siempre, sin cambios): la usa la tabla de la lista única.
@@ -696,7 +696,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
             const nombre = gente.get(diaAbierto.id)?.name ?? remotoDe.get(diaAbierto.id)?.nombre ?? "—";
             const ids = diaAbierto.tramos.map((x) => x.id);
             if (ids.every((x) => x.startsWith("tt:"))) {
-              const sids = ids.map((x) => x.slice(3));
+              const sids = ids.flatMap((x) => x.slice(3).split("+"));
               const sesiones = (remotoDe.get(diaAbierto.id)?.sesiones ?? []).filter((x) => sids.includes(x.id));
               return <CapturasDeSesion nombre={nombre} etiqueta={fmtISOday(diaAbierto.dia)} dia={diaAbierto.dia} sesionIds={sids} sesiones={sesiones} onCerrar={() => setDiaAbierto(null)} />;
             }
