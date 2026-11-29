@@ -527,3 +527,7 @@
   .timetracker-module .topbar .tabs a,.timetracker-module .topbar .tabs button{padding:5px 4px;font-size:11.5px}
   .timetracker-module .topbar .tt-campana>button{padding:5px 6px}
 }
+/* D-1220: la hoja del remoto — cada entrada → salida es una pastilla; se parten en renglones si no caben. */
+.timetracker-module table.tt-hoja .tt-hoja-pastillas{display:flex;flex-wrap:wrap;gap:6px}
+.timetracker-module table.tt-hoja .tt-hoja-pastilla{white-space:nowrap;border:1px solid var(--tt-line);background:var(--tt-hoja-crema);color:var(--tt-hoja-crema-txt);border-radius:6px;padding:2px 8px;font-size:13px;font-variant-numeric:tabular-nums}
+.timetracker-module table.tt-hoja .tt-hoja-pastilla i{font-style:normal;opacity:.7;margin-left:6px}

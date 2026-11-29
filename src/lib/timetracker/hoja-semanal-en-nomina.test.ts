@@ -30,7 +30,7 @@ describe("la hoja semanal usa la tabla estándar, un bloque por persona y semana
   it("las filas son un TablaEstandar con id compartido por todos los bloques", () => {
     expect(hoja).toContain("<TablaEstandar");
     expect(hoja).toContain('export const ID_DE_LA_HOJA = "tt-hoja-semanal";');
-    expect(hoja).toContain("id={ID_DE_LA_HOJA}");
+    expect(hoja).toContain("id={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}");
   });
 
   it("no tiene una <table> hecha a mano", () => {
