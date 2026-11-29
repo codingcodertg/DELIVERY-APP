@@ -22,7 +22,7 @@ export type RecuadroNumerado = { n: number; rect: Rect; texto: string };
 
 /** Más de esto no se lee en una captura: los números se tapan unos a otros y la lista deja de ser una
  *  lista. Nueve es lo que cabe en un dígito, que es lo que la etiqueta pinta cómoda. */
-export const MAX_RECUADROS = 9;
+export const MAX_RECUADROS = 29; // D-1223: el dueño pidió hasta 29 (antes 9).
 
 /** Los números son 1..N en el orden de la lista, siempre: quitar el 2 convierte al 3 en 2. Un hueco en
  *  la numeración haría que la imagen dijera «3» y el texto no tuviera 3. */

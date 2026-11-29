@@ -55,8 +55,8 @@ describe("la lista de recuadros: 1..N en el orden en que se dibujaron", () => {
     expect(escrito[1].rect).toEqual(rect(100));
   });
 
-  it(`al llegar a ${MAX_RECUADROS} no se añade más, y el tope es un dígito`, () => {
-    expect(MAX_RECUADROS).toBeLessThanOrEqual(9);
+  it(`al llegar a ${MAX_RECUADROS} no se añade más (D-1223: tope 29, dos dígitos caben en la etiqueta)`, () => {
+    expect(MAX_RECUADROS).toBe(29);
     let lista: RecuadroNumerado[] = [];
     for (let i = 0; i < MAX_RECUADROS + 3; i++) lista = agregaRecuadro(lista, rect(i));
     expect(lista).toHaveLength(MAX_RECUADROS);

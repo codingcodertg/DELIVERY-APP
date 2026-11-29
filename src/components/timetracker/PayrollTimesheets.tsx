@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { BitacoraDelDia } from "./BitacoraDelDia";
 import { TablaReducida } from "./TablaReducida";
 import { HojaSemanal, type BloqueDeHoja } from "./HojaSemanal";
@@ -53,6 +54,9 @@ const SIN_TIENDA = "__none__";
 
 /** Cómo se ven las horas de «Hojas de tiempo»: la hoja de Excel (por defecto) o la tabla de siempre. */
 type VistaDeHoras = "hoja" | "tabla";
+/** D-1223: «20 nov – 26 nov», la semana de pago en la fila de filtros. */
+const rangoCorto = (p: string) => `${fmtISOday(p)} – ${fmtISOday(periodEndISO(p, "weekly"))}`;
+
 const claveDeVista = (uid: string) => `tt-vista-de-horas:${uid}`;
 /** La vista recordada de esta persona en este navegador; «hoja» si no hay ninguna o no se puede leer. */
 function leerVistaDeHoras(uid: string): VistaDeHoras {
@@ -77,7 +81,9 @@ const fmtDia = (iso: string) =>
 const fmtHora = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: APP_SETTINGS.timeZone });
 
-export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, remotos = [], barraRemota = null, trabajando = new Set<string>() }: {
+export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, remotos = [], barraRemota = null, trabajando = new Set<string>(), buscar: buscarFuera, alBuscar }: {
+  buscar?: string;
+  alBuscar?: (v: string) => void;
   /** Las semanas de pago del rango (una sola = se puede aprobar, cerrar y pagar; varias = solo se ve). */
   semanas: string[];
   /** Ids con horas por las dos vías este periodo, de `period_hours.revisar` (D-190). */
@@ -122,7 +128,18 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [buscar, setBuscar] = useState("");
+  const [buscarPropio, setBuscarPropio] = useState("");
+  // D-1223: el buscador puede vivir arriba (PayrollTabs), para que los remotos tampoco los aten los filtros.
+  const buscar = buscarFuera ?? buscarPropio;
+  const setBuscar = alBuscar ?? setBuscarPropio;
+  // D-1223: el hueco de la fila de filtros (FiltrosDeNomina) donde va la semana, la vista y el buscador.
+  const [hueco, setHueco] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const buscaHueco = () => setHueco(document.querySelector<HTMLElement>("[data-nomina-slot]"));
+    buscaHueco();
+    const id = setTimeout(buscaHueco, 0);
+    return () => clearTimeout(id);
+  }, []);
   // D-1217 (help 73c5de57): el día que se abrió desde la hoja (sus fotos de fichaje o, si es remoto, sus capturas).
   const [diaAbierto, setDiaAbierto] = useState<{ id: string; dia: string; tramos: readonly PayEntry[] } | null>(null);
   const abreDia = useCallback((id: string, dia: string, tramos: readonly PayEntry[]) => setDiaAbierto({ id, dia, tramos }), []);
@@ -196,12 +213,16 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   const ids = [...porEmpleado.keys()]
     .filter((id) => gente.has(id) && (!soloUids || soloUids.has(id)))
     .sort((a, b) => (gente.get(a)?.name ?? "").localeCompare(gente.get(b)?.name ?? ""));
+  // D-1223: el buscador es global: con algo escrito, las FILAS salen de todos (sin filtros); los totales siguen con `ids`.
+  const idsDeFilas = buscar
+    ? [...porEmpleado.keys()].filter((id) => gente.has(id)).sort((a, b) => (gente.get(a)?.name ?? "").localeCompare(gente.get(b)?.name ?? ""))
+    : ids;
 
   const visible = (id: string) =>
     !buscar || (gente.get(id)?.name ?? "").toLowerCase().includes(buscar.toLowerCase());
 
   const grupos = new Map<string, string[]>();
-  for (const id of ids) {
+  for (const id of idsDeFilas) {
     const k = gente.get(id)?.store ?? SIN_TIENDA;
     grupos.set(k, [...(grupos.get(k) ?? []), id]);
   }
@@ -597,22 +618,36 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
     );
   };
 
+  // D-1223: la semana, Vista Hoja/Tabla y el buscador van en la fila de filtros de arriba (su hueco a la derecha).
+  const enLaFila = (
+    <>
+      {unaSemana && <span className="small muted" data-semana-en-fila>{rangoCorto(period)}</span>}
+      <span className="small muted">{t("hoja.view")}</span>
+      <button type="button" className={vista === "hoja" ? "btn-sm" : "btn-ghost btn-sm"} data-vista-de-horas="hoja"
+        aria-pressed={vista === "hoja"} onClick={() => elegirVista("hoja")}>{t("hoja.sheet")}</button>
+      <button type="button" className={vista === "tabla" ? "btn-sm" : "btn-ghost btn-sm"} data-vista-de-horas="tabla"
+        aria-pressed={vista === "tabla"} onClick={() => elegirVista("tabla")}>{t("hoja.table")}</button>
+      <input className="tt-nomina-buscar" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="🔍 search a person"
+        aria-label="search a person" data-buscar-persona />
+    </>
+  );
+
   return (
     <>
+      {hueco ? createPortal(enLaFila, hueco) : <div className="row" style={{ marginBottom: 8, alignItems: "center" }}>{enLaFila}</div>}
       <div className="card">
-        <div className="between">
-          <div>
-            <div className="small muted">Company total</div>
-            <div style={{ fontSize: 32, fontWeight: 800 }}>{hrs(cTot)} h</div>
-            <div className="small muted">
-              regular {hrs(cReg)} · overtime {hrs(cOt)} · {ids.length} people · {aprobados.size}/{ids.length} approved
-            </div>
-          </div>
-          <div>
+        {/* D-1223: todo en un renglón: rótulo, total, el desglose y «period open» siempre en la esquina. */}
+        <div className="tt-total-fila" data-total-fila>
+          <span className="small muted">Company total</span>
+          <span className="tt-total-num">{hrs(cTot)} h</span>
+          <span className="small muted">
+            regular {hrs(cReg)} · overtime {hrs(cOt)} · {ids.length} people · {aprobados.size}/{ids.length} approved
+          </span>
+          <span className="tt-total-pill">
             {d.signedOff
               ? <span className="pill on">🔒 period signed off</span>
               : <span className="pill wait">period open</span>}
-          </div>
+          </span>
         </div>
 
         {cAbiertos > 0 && (
@@ -623,7 +658,20 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
           </div>
         )}
 
-        <div className="row" style={{ marginTop: 12 }}>
+        {/* D-1223: un solo renglón de acciones: talones a la izquierda; exportar y cerrar a la derecha. */}
+        <div className="tt-total-acciones" data-total-acciones>
+          {esAdmin && (
+            // Los talones salen de un periodo CERRADO por el dueño: con el periodo abierto las horas aún
+            // pueden cambiar, y un talón guardado ya no cambia (D-538).
+            <>
+              <button className="btn-sm" disabled={busy || !unaSemana || !d.signedOff || ids.length === 0} onClick={() => void talonesDeLaSemana()}>
+                {t("mgr.stub.weekBtn")}
+              </button>
+              {!d.signedOff && <span className="small muted">{t("mgr.stub.needSignoff")}</span>}
+            </>
+          )}
+          {!d.isOwner && <span className="small muted">Only the owner closes the period.</span>}
+          <div className="tt-derecha">
           {/* Las exportaciones y el cierre van por UNA semana de pago: con un rango de varias, no salen. */}
           {unaSemana && <>
             <a className="btn btn-ghost btn-sm" href={`/timetracker/clock-in/api/reports/xlsx?week=${period}`}>⬇ Excel</a>
@@ -639,18 +687,8 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
               {d.signedOff ? "Reopen period" : "🔒 Sign off period"}
             </button>
           )}
-        </div>
-        {!d.isOwner && <p className="small muted" style={{ marginTop: 8 }}>Only the owner closes the period.</p>}
-        {esAdmin && (
-          // Los talones salen de un periodo CERRADO por el dueño: con el periodo abierto las horas aún
-          // pueden cambiar, y un talón guardado ya no cambia (D-538).
-          <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
-            <button className="btn-sm" disabled={busy || !unaSemana || !d.signedOff || ids.length === 0} onClick={() => void talonesDeLaSemana()}>
-              {t("mgr.stub.weekBtn")}
-            </button>
-            {!d.signedOff && <span className="small muted">{t("mgr.stub.needSignoff")}</span>}
           </div>
-        )}
+        </div>
         {aviso && <div className="banner warn" style={{ marginTop: 12 }}>{aviso}</div>}
         {err && <div className="banner err" style={{ marginTop: 12 }}>{err}</div>}
       </div>
@@ -659,28 +697,16 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
         <div className="card"><p className="muted">No punches in this period.</p></div>
       ) : (
         <div className="card">
-          <div className="between">
-            <h2 style={{ margin: 0 }}>Timesheets</h2>
-            <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="🔍 search a person"
-              style={{ width: "auto", minWidth: 200 }} />
-          </div>
           {!unaSemana && <div className="banner warn" style={{ marginTop: 10 }}>{t("nomina.soloUnaSemana")}</div>}
           {/* La barra del remoto (encabezado, totales, ajuste) solo si hay personas remotas que mostrar tras los filtros. */}
           {remotosVisibles.length > 0 && barraRemota}
 
-          <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
-            <span className="small muted">{t("hoja.view")}</span>
-            <button type="button" className={vista === "hoja" ? "btn-sm" : "btn-ghost btn-sm"} data-vista-de-horas="hoja"
-              aria-pressed={vista === "hoja"} onClick={() => elegirVista("hoja")}>{t("hoja.sheet")}</button>
-            <button type="button" className={vista === "tabla" ? "btn-sm" : "btn-ghost btn-sm"} data-vista-de-horas="tabla"
-              aria-pressed={vista === "tabla"} onClick={() => elegirVista("tabla")}>{t("hoja.table")}</button>
-          </div>
 
           {vista === "hoja" ? (
             entradas.map((e) => (
               <Fragment key={e.id}>
-                {e.enSitio && <HojaSemanal bloques={bloquesDeHoja.filter((b) => b.id === e.id)} trabajando={trabajando} alAbrirDia={abreDia} />}
-                {e.remoto && !e.enSitio && <div data-hoja-remoto><HojaSemanal bloques={hojaDelRemoto(e.id)} trabajando={trabajando} alAbrirDia={abreDia} /></div>}
+                {e.enSitio && <HojaSemanal bloques={bloquesDeHoja.filter((b) => b.id === e.id)} trabajando={trabajando} alAbrirDia={abreDia} sinSemana={unaSemana} />}
+                {e.remoto && !e.enSitio && <div data-hoja-remoto><HojaSemanal bloques={hojaDelRemoto(e.id)} trabajando={trabajando} alAbrirDia={abreDia} sinSemana={unaSemana} /></div>}
                 {e.remoto && remotoDe.get(e.id)?.nodo}
               </Fragment>
             ))

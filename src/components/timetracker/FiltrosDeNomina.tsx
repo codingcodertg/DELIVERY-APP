@@ -142,6 +142,8 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
       <MenuDeVarios dato="empleado" titulo={{ en: "Employees", es: "Empleados" }} lang={lang} texto={textoEmpleados} ayuda={ayudaEmpleados}
         elegidos={empleados} onCambia={cambiaEmpleados} disabled={!datos}
         opciones={personas.map((p) => ({ key: p.id, label: p.name }))} />
+      {/* D-1223: aquí, a la derecha, «Hojas de tiempo» pone la semana, Vista Hoja/Tabla y el buscador (portal). */}
+      <div className="tt-nomina-slot" data-nomina-slot />
     </div>
   );
 

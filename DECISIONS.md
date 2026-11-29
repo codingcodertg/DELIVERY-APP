@@ -53637,3 +53637,13 @@ Causa 1: las reglas generales del módulo (label en bloque, input a todo lo anch
 Causa 2: Desde / Hasta solo salían si la URL ya era un rango; ahora se abren al elegir «Rango personalizado» (aMano).
 Visto en el demo local (Tiendas abierto y Desde / Hasta visibles).
 Sello timetracker 1.48.2; repo 2.15.2.
+
+## D-1223 · Nómina más compacta: todo en sus renglones (solicitud de ayuda 494ad543) (2026-11-29)
+
+El dueño marcó 9 recuadros en Time Tracker → Nómina.
+Fila de filtros: a la derecha, la semana de pago, Vista Hoja/Tabla y el buscador (un portal al hueco `data-nomina-slot`). El buscador es global: mientras se escribe no lo atan los filtros de tienda/empleado (personas de tienda; los remotos siguen la lista ya filtrada).
+Company total: rótulo, total, desglose y «period open» (siempre en la esquina) en un renglón; talones a la izquierda y Excel / Summary / Detail / Sign off alineados a la derecha en el renglón de abajo.
+Hojas de tiempo: sin el renglón del título; el nombre de cada persona va en el renglón de «⚙ Columnas» y la semana no se repite con una sola semana.
+Ayuda: hasta 29 recuadros por captura (antes 9).
+Visto en el demo local en 1280 y 400 px.
+Sello timetracker 1.48.3; repo 2.15.3.
