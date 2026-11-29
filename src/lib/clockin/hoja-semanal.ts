@@ -21,7 +21,9 @@ export type FilaDeLaHoja = {
   salidaAComer: string | null;
   /** Minutos del primer tramo (`salidaAComer − entrada`); 0 si no hubo pausa. */
   trabajoManana: number;
-  /** ISO del inicio del último tramo (el regreso de la comida); null si hubo un solo tramo. */
+  /** ISO del inicio del SEGUNDO tramo (el regreso de la primera pausa); null si hubo un solo tramo. D-1219: era el del
+   *  último, y con 3+ tramos se leía «8:22 PM → 11:06 PM = 9:03» (Roberto, 29 nov): «Fin · trabajado» suma TODO lo que va
+   *  después de la primera pausa, así que su hora de inicio tiene que ser la de ese regreso. */
   regresoDeComer: string | null;
   /** Minutos fuera: la suma de TODOS los huecos entre tramos del día. */
   fuera: number;
@@ -73,7 +75,7 @@ function filaDelDia(dia: string, d: DiaDeTurnos | undefined): FilaDeLaHoja {
     entrada: primero.clock_in_at,
     salidaAComer: hayPausa ? primero.clock_out_at : null,
     trabajoManana,
-    regresoDeComer: hayPausa ? ultimo.clock_in_at : null,
+    regresoDeComer: hayPausa ? tramosDelDia[1].clock_in_at : null,
     fuera,
     salida: ultimo.clock_out_at,
     trabajoTarde,

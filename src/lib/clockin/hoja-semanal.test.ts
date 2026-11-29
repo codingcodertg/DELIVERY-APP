@@ -98,7 +98,7 @@ describe("hojaDeLaSemana · tres tramos", () => {
     expect(hmm(f.trabajoManana)).toBe("2:00");
     expect(hmm(f.trabajoTarde)).toBe("3:30");
     expect(hmm(f.fuera)).toBe("1:30");
-    expect(f.regresoDeComer).toBe("2026-12-01T19:00:00Z");
+    expect(f.regresoDeComer).toBe("2026-12-01T16:30:00Z"); // D-1219: el regreso de la PRIMERA pausa
     expect(f.salidaAComer).toBe("2026-12-01T16:00:00Z");
     expect(hmm(f.total)).toBe("5:30");
   });
