@@ -53629,3 +53629,11 @@ Sello `timetracker` 1.48.0; repo 2.15.0.
 El dueño: «agrégale un botón para ver las fotos del diary».
 La hoja del remoto suma la columna Diario con un botón «📷 View photos» en cada día con sesiones; abre las capturas del Work Diary de ese día (el mismo visor que el clic en la fila).
 Sello `timetracker` 1.48.1; repo 2.15.1.
+
+## D-1222 · Nómina: menús de Tiendas / Empleados en un renglón y «Rango personalizado» que sí abre (2026-11-29)
+
+El dueño (capturas de Time Tracker → Nómina): la casilla iba arriba del nombre, la ✕ era un botón azul enorme y «Rango personalizado» no hacía nada.
+Causa 1: las reglas generales del módulo (label en bloque, input a todo lo ancho, button azul grande) pisaban el .col-menu; timetracker.css ahora las deshace dentro del menú.
+Causa 2: Desde / Hasta solo salían si la URL ya era un rango; ahora se abren al elegir «Rango personalizado» (aMano).
+Visto en el demo local (Tiendas abierto y Desde / Hasta visibles).
+Sello timetracker 1.48.2; repo 2.15.2.
