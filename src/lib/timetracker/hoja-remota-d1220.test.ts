@@ -19,7 +19,8 @@ describe("D-1220 · la hoja del remoto se pinta con sus entradas", () => {
     const dias = turnosPorDia(sesionesComoFichajes("u", ses));
     const html = (renderToStaticMarkup(createElement(PrefsProvider, null, createElement(HojaSemanal, { bloques: [{ id: "u", nombre: "ANDRES UGARTE", semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias, remoto: true }] })))).replace(/[  ]/g, " ");
     expect((html.match(/tt-hoja-pastilla"/g) ?? []).length).toBe(6);
-    expect(html).toContain("8:22 PM → 11:06 PM");
+    // La hora exacta depende del ICU de la máquina (CI la escribe distinto): se mira la forma «h:mm … → h:mm …».
+    expect(html).toMatch(/\d{1,2}:22\W{0,3}[AP]M → \d{1,2}:06\W{0,3}[AP]M/);
     expect(html).toContain("Clock in → Clock out");
     expect(html).not.toMatch(/Lunch/i);
   });
