@@ -53652,3 +53652,17 @@ Sello timetracker 1.48.3; repo 2.15.3.
 
 El dueño: «faltan las fotos que toman cuando hacen viajes o visitas a clientes… los presenciales». La ventana del día (BitacoraDelDia / getEntryDayLog) ya traía entrada/salida, salir/volver y paradas (`trip_stops`), pero no `clockin.vehicle_trips`: 17 viajes, 8 con foto de salida y 2 de llegada, ninguna visible. Ahora getEntryDayLog lee los viajes del fichaje (por `time_entry_id`) y sus fotos (tipos `tripStart` / `tripEnd`, mismo bucket), y pinta un renglón de salida (motivo, dirección) y de llegada (dirección, millas si hay cuentakilómetros) cuando no hay foto. Auditoría → Fotos del día también las suma. Pruebas en day-photos y bitacora-del-dia. El demo no tiene viajes: no se vio en pantalla con datos.
 Sello timetracker 1.49.0; repo 2.16.0.
+
+## D-1225 · Monitor de fallas: rótulo de la petición, sin ruido de red y recarga de pestañas viejas (2026-11-29)
+
+El dueño pidió revisar las fallas del monitor (Admin → App errors) y luego «todas» las mejoras. De 11 fallas en 10 días: 44 «Server Action not found» eran una pestaña vieja (app de escritorio 0.0.46) llamando a una acción ya borrada tras D-1219; 8 «unexpected response»/«Failed to fetch» sin nada en los logs de Vercel (cortes, ruido).
+Ahora `instalarRastreoDeRed` envuelve fetch: cada falla lleva en el mensaje `[accion <12> en <ruta>]` o `[fetch <ruta>]`; los cortes de red no se registran si la pestaña está oculta, sin red, saliendo o recién recargada (`esRuidoDeRed`, src/lib/fallas/red.ts); una respuesta `x-nextjs-action-not-found` recarga la página una vez (guardián de stale-chunk, 10 min, solo si `safeToReload`) y solo la primera se registra. Probado en el demo (recarga una vez, la segunda no). Pruebas red.test.ts.
+
+## D-1226 · Error #185 con ráfagas de GPS: el almacén de ubicaciones avisa una vez por cuadro (2026-11-29)
+
+27 nov 22:01 UTC: #185 en /routes (admin) y /my-route (chofer) a la vez; un teléfono vació su cola: 200 posiciones en un segundo y 60 más. Cada una avisaba al useSyncExternalStore en síncrono. Ahora `crearAlmacenDeUbicaciones` guarda cada posición al instante pero publica a lo sumo una vez por cuadro (rAF; 16 ms con la pestaña oculta) y `leer` da el mismo objeto entre avisos; `useLiveLocation` marca «última vez» una sola vez al vaciar la cola. En el demo NO se reprodujo el #185 ni antes del cambio; tras él, 260 posiciones = 1 aviso, sin errores. Vigilar la próxima ráfaga real.
+
+## D-1227 · GPS: secreto propio GPS_TOKEN_SECRET con transición (2026-11-29)
+
+Vercel avisaba en cada subida que faltaba GPS_TOKEN_SECRET (se firmaba con la llave de servicio de Supabase). Puesto en Vercel (sensible, producción y preview). Las llaves nuevas se firman con él; `verificaLlaveDeGps` acepta también las firmadas con la llave de servicio hasta que caduquen (18 h). Quitar ese respaldo después del 2026-12-02. Pruebas gps-token.test.ts.
+Sello deliveries 1.680.0; repo 2.17.0.

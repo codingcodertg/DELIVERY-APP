@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { informarFalla, vaciarAlSalir } from "@/lib/fallas/cliente";
+import { informarFalla, instalarRastreoDeRed, vaciarAlSalir } from "@/lib/fallas/cliente";
 
 /**
  * El detector de fallas de la app (2026-11-25). Se monta UNA vez, en el layout raíz: escucha los errores no capturados
@@ -10,6 +10,7 @@ import { informarFalla, vaciarAlSalir } from "@/lib/fallas/cliente";
  */
 export function DetectorDeFallas() {
   useEffect(() => {
+    instalarRastreoDeRed();
     const alError = (ev: ErrorEvent) => {
       // Los errores de carga de recursos (imágenes, hojas) no pasan por aquí: no son fallas de código.
       if (!ev.error && !ev.message) return;

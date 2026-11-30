@@ -33,13 +33,35 @@ export function firmaLlaveDeGps(driverId: string, ahoraMs = Date.now(), clave = 
   return { token: `${payload}.${firma(payload, clave)}`, expira };
 }
 
-/** El chofer de una llave válida y vigente; null si está mal firmada, caducada o rota. */
-export function verificaLlaveDeGps(token: string | null | undefined, ahoraMs = Date.now(), clave = secreto()): string | null {
-  if (!token || !clave) return null;
+/**
+ * Claves con las que se aceptan llaves. TRANSICIÓN, quitar después del 2026-12-02: las llaves firmadas con la llave de
+ * servicio (antes de poner GPS_TOKEN_SECRET) siguen en los teléfonos hasta 18 h. Así que, con GPS_TOKEN_SECRET puesto,
+ * también se aceptan las firmadas con SUPABASE_SERVICE_ROLE_KEY. Después del 2026-12-02 se borra ese respaldo y solo
+ * vale GPS_TOKEN_SECRET.
+ */
+const clavesQueSeAceptan = (): string[] => {
+  const nueva = process.env.GPS_TOKEN_SECRET;
+  if (!nueva) return [secreto()];
+  const vieja = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return vieja && vieja !== nueva ? [nueva, vieja] : [nueva];
+};
+
+/**
+ * El chofer de una llave válida y vigente; null si está mal firmada, caducada o rota.
+ * Si se pasa `clave`, solo se verifica contra esa clave (para pruebas).
+ */
+export function verificaLlaveDeGps(token: string | null | undefined, ahoraMs = Date.now(), clave?: string): string | null {
+  if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
-  const esperada = Buffer.from(firma(payload, clave)), dada = Buffer.from(sig);
-  if (esperada.length !== dada.length || !timingSafeEqual(esperada, dada)) return null;
+  const dada = Buffer.from(sig);
+  const claves = clave !== undefined ? [clave] : clavesQueSeAceptan();
+  const firmaValida = claves.some((c) => {
+    if (!c) return false;
+    const esperada = Buffer.from(firma(payload, c));
+    return esperada.length === dada.length && timingSafeEqual(esperada, dada);
+  });
+  if (!firmaValida) return null;
   try {
     const { d, e } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { d?: unknown; e?: unknown };
     if (typeof d !== "string" || !d || typeof e !== "number" || e < ahoraMs) return null;
