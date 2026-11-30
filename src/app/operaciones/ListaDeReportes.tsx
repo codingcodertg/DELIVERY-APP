@@ -31,7 +31,7 @@ import { MAX_FOTOS, avisoDeRepetida, duplicadosPorHuella, etiquetaSinFoto, fotoP
 import { BotonesDeFoto } from "./BotonesDeFoto";
 import { detalleParaConsola, leerFotoDelTelefono, mensajeDeFotoFallida } from "@/lib/almacen-ops/foto-del-telefono";
 import { ORIGENES_DE_MERMA, TIPOS_DE_MERMA, MOTIVOS_VIEJOS, motivosDeMerma, costoDelCampo, type ProductoElegido } from "@/lib/almacen-ops/pasos";
-import { cuentaComoPerdida, perdidaDeMerma, repartoDeReporte } from "@/lib/almacen-ops/perdida";
+import { cuentaComoPerdida, cuentasDeEdicion, perdidaDeMerma, repartoAjustado, repartoAlCambiar, repartoDeReporte, tipoDeReparto } from "@/lib/almacen-ops/perdida";
 import { puedeCorregirMerma, puedeExportar, puedeVerReporte, veLosReportes } from "@/lib/almacen-ops/visibilidad";
 import { nivelDe } from "@/lib/almacen-ops/nivel";
 import { diaDelReporte, fmtDia, hoyEnTexas, ordenPorDia } from "@/lib/almacen-ops/fecha-del-dano";
@@ -1341,12 +1341,13 @@ export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Con
   const txt = (v: unknown) => (v == null ? "" : String(v));
   const num = (v: number | null | undefined) => (v == null ? "" : String(v));
   const [productName, setProductName] = useState(r.product_name ?? "");
-  const [scrapType, setScrapType] = useState(r.scrap_type ?? "");
+  const scrapType = r.scrap_type ?? "";
   const [boxes, setBoxes] = useState(num(r.boxes));
   const [perBox, setPerBox] = useState(num(r.pieces_per_box));
   const [loose, setLoose] = useState(num(r.loose_pieces));
-  const [damaged, setDamaged] = useState(num(r.damaged_pieces));
-  const [sample, setSample] = useState(num(r.sample_pieces));
+  // Reportes de antes de la 254 no traen el reparto: se parte del que se deduce del tipo.
+  const [damaged, setDamaged] = useState(r.damaged_pieces != null ? num(r.damaged_pieces) : String(repartoDeReporte(r).damaged));
+  const [sample, setSample] = useState(r.sample_pieces != null ? num(r.sample_pieces) : String(repartoDeReporte(r).sample));
   const [cost, setCost] = useState(num(r.unit_cost));
   const [returnType, setReturnType] = useState(r.return_type ?? "");
   const [reason, setReason] = useState(r.reason ?? "");
@@ -1369,21 +1370,42 @@ export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Con
   const opciones = (o: { v: string; en: string; es: string }) => (lang === "es" ? o.es : o.en);
   const personas = personasParaElegir(ctx.personas, r.store, "", true); // «quién lo rompió»: solo el piso
   const nEntero = (s: string) => (s.trim() === "" ? null : Math.trunc(Number(s)));
+  // Ayuda de Roberto (30 nov): total en vivo y dañadas + muestra = total (como el asistente y la base, split_shape).
+  const nNum = (s: string) => (s.trim() === "" ? null : Number(s));
+  const cuentas = cuentasDeEdicion({ boxes: nNum(boxes), perBox: nNum(perBox), loose: nNum(loose), damaged: nNum(damaged), sample: nNum(sample) });
+  const totalDe = (b: string, p: string, l: string) => cuentasDeEdicion({ boxes: nNum(b), perBox: nNum(p), loose: nNum(l), damaged: 0, sample: 0 }).total;
+  // Al cambiar cajas/piezas/sueltas: se conservan las de muestra (hasta el total) y el resto son dañadas.
+  const cambiaCantidad = (b: string, p: string, l: string) => {
+    setBoxes(b); setPerBox(p); setLoose(l);
+    const tot = totalDe(b, p, l);
+    if (tot != null && tot >= 1) { const s = repartoAjustado(tot, { sample: nNum(sample) ?? undefined }); setDamaged(String(s.damaged)); setSample(String(s.sample)); }
+  };
+  // Al escribir dañadas o muestra, el otro se llena con lo que falta.
+  const cambiaReparto = (campo: "damaged" | "sample", v: string) => {
+    if (campo === "damaged") setDamaged(v); else setSample(v);
+    const tot = cuentas.total, n = nNum(v);
+    if (tot != null && tot >= 1 && n != null && Number.isInteger(n) && n >= 0 && n <= tot) {
+      const s = repartoAlCambiar(tot, campo, n);
+      if (campo === "damaged") setSample(String(s.sample)); else setDamaged(String(s.damaged));
+    }
+  };
+  const tipoCalculado = cuentas.problema == null ? tipoDeReparto({ damaged: nNum(damaged)!, sample: nNum(sample)! }) : scrapType;
 
   const guarda = async () => {
+    if (cuentas.problema) { setError(cuentas.problema[lang === "es" ? "es" : "en"]); return; }
     setGuardando(true); setError(null);
     try {
       const nBoxes = nEntero(boxes), nPer = nEntero(perBox), nLoose = nEntero(loose);
       const total = (nBoxes ?? 0) * (nPer ?? 0) + (nLoose ?? 0);
       const parche: ParcheDeMerma = {};
       if (productName.trim() !== (r.product_name ?? "")) { parche.product_name = productName.trim(); parche.product_not_in_catalog = true; parche.product_id = null; parche.product_sku = null; }
-      if (scrapType !== (r.scrap_type ?? "")) parche.scrap_type = scrapType;
+      // El tipo sale del reparto (la base lo exige así): antes se mandaba el viejo y la base rechazaba el cambio.
+      if (tipoCalculado !== (r.scrap_type ?? "")) parche.scrap_type = tipoCalculado;
       if (nBoxes !== r.boxes) parche.boxes = nBoxes;
       if (nPer !== r.pieces_per_box) parche.pieces_per_box = nPer;
       if (nLoose !== r.loose_pieces) parche.loose_pieces = nLoose;
       if ((nBoxes !== r.boxes || nPer !== r.pieces_per_box || nLoose !== r.loose_pieces)) parche.total_pieces = total;
-      if (nEntero(damaged) !== r.damaged_pieces) parche.damaged_pieces = nEntero(damaged);
-      if (nEntero(sample) !== r.sample_pieces) parche.sample_pieces = nEntero(sample);
+      if (nEntero(damaged) !== r.damaged_pieces || nEntero(sample) !== r.sample_pieces) { parche.damaged_pieces = nEntero(damaged); parche.sample_pieces = nEntero(sample); }
       const nCost = cost.trim() === "" ? null : Number(cost);
       if (nCost !== r.unit_cost) parche.unit_cost = nCost;
       if (returnType !== (r.return_type ?? "")) parche.return_type = returnType;
@@ -1416,12 +1438,12 @@ export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Con
       <p className="hint ops-aviso-reeditar" data-aviso-reeditar>⚠️ {t("Editing clears the signatures: it will need to be approved again.", "Editar borra las firmas: habrá que aprobarlo de nuevo.")}</p>
       <div className="ops-editar-campos">
         <label>{t("Product / description", "Producto / descripción")}<input className="ops-campo" value={productName} onChange={(e) => setProductName(e.target.value)} maxLength={200} data-campo="editar-nombre" /></label>
-        <label>{t("Type", "Tipo")}<select className="ops-campo" value={scrapType} onChange={(e) => setScrapType(e.target.value)} data-campo="editar-tipo">{TIPOS_DE_MERMA.map((o) => <option key={o.v} value={o.v}>{opciones(o)}</option>)}</select></label>
-        <label>{t("Boxes", "Cajas")}<input className="ops-campo" type="number" inputMode="numeric" value={boxes} onChange={(e) => setBoxes(e.target.value)} data-campo="editar-cajas" /></label>
-        <label>{t("Pieces / box", "Piezas / caja")}<input className="ops-campo" type="number" inputMode="numeric" value={perBox} onChange={(e) => setPerBox(e.target.value)} data-campo="editar-por-caja" /></label>
-        <label>{t("Loose", "Sueltas")}<input className="ops-campo" type="number" inputMode="numeric" value={loose} onChange={(e) => setLoose(e.target.value)} data-campo="editar-sueltas" /></label>
-        <label>{t("Damaged", "Dañadas")}<input className="ops-campo" type="number" inputMode="numeric" value={damaged} onChange={(e) => setDamaged(e.target.value)} data-campo="editar-danadas" /></label>
-        <label>{t("Sample", "Muestra")}<input className="ops-campo" type="number" inputMode="numeric" value={sample} onChange={(e) => setSample(e.target.value)} data-campo="editar-muestra" /></label>
+        <label>{t("Type", "Tipo")}<select className="ops-campo" value={tipoCalculado} disabled title={t("Set automatically from damaged and sample", "Se calcula solo con dañadas y muestra")} data-campo="editar-tipo">{TIPOS_DE_MERMA.map((o) => <option key={o.v} value={o.v}>{opciones(o)}</option>)}</select></label>
+        <label>{t("Boxes", "Cajas")}<input className="ops-campo" type="number" inputMode="numeric" min={0} value={boxes} onChange={(e) => cambiaCantidad(e.target.value, perBox, loose)} data-campo="editar-cajas" /></label>
+        <label>{t("Pieces / box", "Piezas / caja")}<input className="ops-campo" type="number" inputMode="numeric" min={1} value={perBox} onChange={(e) => cambiaCantidad(boxes, e.target.value, loose)} data-campo="editar-por-caja" /></label>
+        <label>{t("Loose", "Sueltas")}<input className="ops-campo" type="number" inputMode="numeric" min={0} value={loose} onChange={(e) => cambiaCantidad(boxes, perBox, e.target.value)} data-campo="editar-sueltas" /></label>
+        <label>{t("Damaged", "Dañadas")}<input className="ops-campo" type="number" inputMode="numeric" min={0} value={damaged} onChange={(e) => cambiaReparto("damaged", e.target.value)} data-campo="editar-danadas" /></label>
+        <label>{t("Sample", "Muestra")}<input className="ops-campo" type="number" inputMode="numeric" min={0} value={sample} onChange={(e) => cambiaReparto("sample", e.target.value)} data-campo="editar-muestra" /></label>
         <label>{t("Price / piece", "Precio / pieza")}<input className="ops-campo" type="number" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} data-campo="editar-precio" /></label>
         <label>{t("Where from", "De dónde")}<select className="ops-campo" value={returnType} onChange={(e) => { const o = e.target.value; setReturnType(o); if (reason && !motivosDeMerma(o).some((m) => m.v === reason)) setReason(""); }} data-campo="editar-origen">{ORIGENES_DE_MERMA.map((o) => <option key={o.v} value={o.v}>{opciones(o)}</option>)}</select></label>
         <label>{t("Reason", "Motivo")}<select className="ops-campo" value={reason} onChange={(e) => setReason(e.target.value)} data-campo="editar-motivo"><option value="">—</option>{[...motivosDeMerma(returnType), ...MOTIVOS_VIEJOS.filter((o) => o.v === reason && !motivosDeMerma(returnType).some((m) => m.v === o.v))].map((o) => <option key={o.v} value={o.v}>{opciones(o)}</option>)}</select></label>
@@ -1429,6 +1451,10 @@ export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Con
         <label>{t("Date broken", "Fecha del daño")}<input className="ops-campo" type="date" value={brokenOn} onChange={(e) => setBrokenOn(e.target.value)} data-campo="editar-fecha" /></label>
         <label className="ops-editar-ancho">{t("Comments", "Comentarios")}<input className="ops-campo" value={comments} onChange={(e) => setComments(e.target.value)} data-campo="editar-comentarios" /></label>
       </div>
+      <p className={cuentas.problema ? "ops-aviso ops-aviso-error" : "hint"} role={cuentas.problema ? "alert" : undefined} data-editar-total={cuentas.total ?? ""}>
+        {t("Total pieces", "Piezas en total")}: <strong>{cuentas.total ?? "—"}</strong>
+        {cuentas.problema && <> · {cuentas.problema[lang === "es" ? "es" : "en"]}</>}
+      </p>
       <fieldset className="ops-editar-rotos" data-campo="editar-rompio">
         <legend>{t("Broken by", "Lo rompió")}</legend>
         {personas.map((p) => (
@@ -1450,10 +1476,10 @@ export function EditarReporteDeMerma({ r, ctx, onListo }: { r: Reporte; ctx: Con
           <button type="button" className="btn btn-sm" onClick={agregaEscrito} disabled={escribiendo.trim() === ""} data-accion="agregar-rompio-escrito">＋ {t("Add", "Agregar")}</button>
         </span>
       </fieldset>
-      {error && <p className="ops-aviso ops-aviso-error" role="alert" data-aviso="editar-fallo">{error}</p>}
+      {error && <p ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })} className="ops-aviso ops-aviso-error" role="alert" data-aviso="editar-fallo">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="btn" onClick={() => onListo(null)} disabled={guardando}>{t("Cancel", "Cancelar")}</button>
-        <button type="button" className="btn btn-primary" onClick={() => void guarda()} disabled={guardando} data-accion="guardar-edicion">{guardando ? t("Saving…", "Guardando…") : t("Save changes", "Guardar cambios")}</button>
+        <button type="button" className="btn btn-primary" onClick={() => void guarda()} disabled={guardando || cuentas.problema != null} data-accion="guardar-edicion">{guardando ? t("Saving…", "Guardando…") : t("Save changes", "Guardar cambios")}</button>
       </div>
     </div>
   );

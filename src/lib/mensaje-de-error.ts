@@ -24,6 +24,8 @@ const GENERICO: Record<Accion, Par> = {
   cargar: { en: "Could not load. Try again.", es: "No se pudo cargar. Intenta de nuevo." },
 };
 
+const SPLIT_SHAPE: Par = { en: "Damaged + sample must add up to the total pieces (boxes × pieces/box + loose).", es: "Dañadas + muestra deben sumar el total de piezas (cajas × piezas/caja + sueltas)." };
+
 /** Códigos de Postgres / PostgREST con frase propia. */
 const POR_CODIGO: Record<string, Par> = {
   "42501": { en: "You don't have permission to do this.", es: "No tienes permiso para hacer esto." },
@@ -149,6 +151,9 @@ export function mensajeDeError(e: unknown, lang: Idioma = idiomaDeLaPagina(), ac
     const par = RELEVOS[rel[1]] ?? RELEVOS[rel[1].replace(/_[A-Z]+$/, "")];
     if (par) return par[lang];
   }
+
+  // 1b. Ayuda de Roberto (30 nov): la regla de merma «dañadas + muestra = total» dicha tal cual (antes: «Uno de los datos no es válido»).
+  if (/warehouse_reports_split_shape/i.test(limpio)) { registra(e); return SPLIT_SHAPE[lang]; }
 
   // 2. Lo conocido de la base, por código y luego por texto.
   if (codigo && POR_CODIGO[codigo]) { if (!/^(ENSENANZA|CAPACITACION)$/.test(codigo)) registra(e); return POR_CODIGO[codigo][lang]; }
