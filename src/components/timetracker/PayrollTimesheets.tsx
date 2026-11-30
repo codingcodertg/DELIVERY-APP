@@ -693,7 +693,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
         {err && <div className="banner err" style={{ marginTop: 12 }}>{err}</div>}
       </div>
 
-      {ids.length === 0 ? (
+      {entradas.length === 0 ? (
         <div className="card"><p className="muted">No punches in this period.</p></div>
       ) : (
         <div className="card">
