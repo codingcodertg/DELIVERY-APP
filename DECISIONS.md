@@ -53666,3 +53666,8 @@ Ahora `instalarRastreoDeRed` envuelve fetch: cada falla lleva en el mensaje `[ac
 
 Vercel avisaba en cada subida que faltaba GPS_TOKEN_SECRET (se firmaba con la llave de servicio de Supabase). Puesto en Vercel (sensible, producción y preview). Las llaves nuevas se firman con él; `verificaLlaveDeGps` acepta también las firmadas con la llave de servicio hasta que caduquen (18 h). Quitar ese respaldo después del 2026-12-02. Pruebas gps-token.test.ts.
 Sello deliveries 1.680.0; repo 2.17.0.
+
+## D-1228 · Nómina: con el filtro en una persona remota ya sale su hoja (2026-11-29)
+
+El dueño: «no me puedo encontrar en nómina» (La semana pasada, filtro en ANDRES UGARTE; tenía 24 sesiones, 77 h). El aviso «No punches in this period» salía cuando no había gente de tienda (`ids`), y tapaba también la barra y la hoja de los remotos. Ahora depende de `entradas` (tienda + remotos visibles). Company total sigue contando solo a la gente de tienda. Prueba nomina-solo-remotos.test.ts. No visto en pantalla (el demo no tiene remotos).
+Sello timetracker 1.49.1; repo 2.17.1.
