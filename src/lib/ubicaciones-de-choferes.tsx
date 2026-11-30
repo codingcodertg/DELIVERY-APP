@@ -66,8 +66,29 @@ export interface AlmacenDeUbicaciones {
   pedir: () => () => void;
 }
 
-export function crearAlmacenDeUbicaciones(): AlmacenDeUbicaciones {
+/**
+ * Cuándo avisar a los oyentes. Por defecto, en el próximo cuadro de animación (o, con la pestaña oculta, en un
+ * temporizador corto): una ráfaga de cientos de posiciones en un segundo (un teléfono que vacía su cola sin señal)
+ * se convierte en UN repintado, no en cientos seguidos que tumban React con el error #185.
+ */
+export type Programador = (tarea: () => void) => void;
+
+export const programarPorCuadro: Programador = (tarea) => {
+  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function"
+    && typeof document !== "undefined" && !document.hidden) {
+    window.requestAnimationFrame(() => tarea());
+    return;
+  }
+  setTimeout(tarea, 16);
+};
+
+export function crearAlmacenDeUbicaciones(opciones?: { programar?: Programador }): AlmacenDeUbicaciones {
+  const programar = opciones?.programar ?? programarPorCuadro;
+  // `lista` recibe cada posición al instante; `publicada` es lo que ven los oyentes (getSnapshot): solo cambia
+  // al avisar, así React lee siempre el mismo objeto entre un aviso y el siguiente.
   let lista: DriverLocation[] = VACIA;
+  let publicada: DriverLocation[] = VACIA;
+  let avisoPendiente = false;
   let fuente: FuenteDeUbicaciones | null = null;
   let usos = 0;
   // Cada arranque lleva su número: la consulta de un arranque viejo, si llega tarde, no pisa al nuevo.
@@ -75,11 +96,20 @@ export function crearAlmacenDeUbicaciones(): AlmacenDeUbicaciones {
   let dejarDeEscuchar: (() => void) | null = null;
   const oyentes = new Set<() => void>();
 
-  const avisar = () => { for (const o of oyentes) o(); };
-  const poner = (nueva: DriverLocation[]) => {
+  const publicar = () => {
+    avisoPendiente = false;
+    if (publicada === lista) return;
+    publicada = lista;
+    for (const o of oyentes) o();
+  };
+  /** Cambia la lista ya; el aviso sale a lo sumo una vez por cuadro (o al instante con `ahora`). */
+  const poner = (nueva: DriverLocation[], ahora = false) => {
     if (nueva === lista) return;
     lista = nueva;
-    avisar();
+    if (ahora) { publicar(); return; }
+    if (avisoPendiente) return;
+    avisoPendiente = true;
+    programar(publicar);
   };
 
   const arrancar = () => {
@@ -97,11 +127,11 @@ export function crearAlmacenDeUbicaciones(): AlmacenDeUbicaciones {
     generacion++;
     dejarDeEscuchar?.();
     dejarDeEscuchar = null;
-    if (fuente) poner(VACIA);
+    if (fuente) poner(VACIA, true);
   };
 
   return {
-    leer: () => lista,
+    leer: () => publicada,
     suscribir: (cambio) => {
       oyentes.add(cambio);
       return () => { oyentes.delete(cambio); };

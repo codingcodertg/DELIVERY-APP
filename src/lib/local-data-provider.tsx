@@ -372,6 +372,10 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
   // Local demo mode: positions live only in this browser session, so the
   // driver view can be exercised without a backend. Van en su propio almacén (sin fuente: no hay base).
   const [almacenUbicaciones] = useState(() => crearAlmacenDeUbicaciones());
+  // Solo demo local: deja el almacén a mano para simular ráfagas de GPS desde el navegador (prueba del error #185).
+  useEffect(() => {
+    (window as unknown as { __almacenUbicaciones?: typeof almacenUbicaciones }).__almacenUbicaciones = almacenUbicaciones;
+  }, [almacenUbicaciones]);
   const marcaGpsDelTurno = useCallback<DataState["marcaGpsDelTurno"]>(async () => { /* demo: no hay turno en la base */ }, []);
   const pushLocation = useCallback<DataState["pushLocation"]>(async (fix) => {
     const row: DriverLocation = {

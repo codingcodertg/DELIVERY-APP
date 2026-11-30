@@ -55,19 +55,22 @@ function fuentePrueba() {
   };
 }
 
+/** En los tests del contador, avisar al instante (el agrupado por cuadro se prueba aparte). */
+const inmediato = (t: () => void) => t();
+
 const esperar = () => new Promise((r) => setTimeout(r, 0));
 
 describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
   it("sin nadie que la use, no escucha ni carga nada", () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     expect(p.llamadas).toEqual({ cargar: 0, escuchar: 0, soltar: 0 });
   });
 
   it("la primera petición arranca una sola vez; la última que se suelta para y vacía la lista", async () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     const soltar1 = almacen.pedir();
     const soltar2 = almacen.pedir();
@@ -87,7 +90,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
 
   it("soltar dos veces la misma petición no la cuenta dos veces", () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     const a = almacen.pedir();
     const b = almacen.pedir();
@@ -99,7 +102,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
 
   it("los pings que llegan se aplican a la lista mientras alguien mira", () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     almacen.pedir();
     p.llega(fila("z", "2026-11-16T10:00:00Z", 5));
@@ -108,7 +111,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
 
   it("una carga que llega después de soltar no vuelve a poblar la lista", async () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     const soltar = almacen.pedir();
     soltar();
@@ -119,7 +122,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
 
   it("una carga fallida (null) no toca la lista", async () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     almacen.pedir();
     p.llega(fila("a", "2026-11-16T10:00:00Z", 3));
@@ -130,7 +133,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
 
   it("la carga inicial no pisa una posición más nueva que llegó por realtime antes", async () => {
     const p = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p.fuente);
     almacen.pedir();
     p.llega(fila("a", "2026-11-16T10:09:00Z", 9));
@@ -144,7 +147,7 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
   it("cambiar la fuente mientras alguien mira la reengancha (suelta la anterior y carga la nueva)", () => {
     const p1 = fuentePrueba();
     const p2 = fuentePrueba();
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     almacen.fijarFuente(p1.fuente);
     almacen.pedir();
     almacen.fijarFuente(p2.fuente);
@@ -154,11 +157,70 @@ describe("crearAlmacenDeUbicaciones (contador de usos)", () => {
   });
 
   it("avisa a los oyentes solo cuando la lista cambia de verdad", () => {
-    const almacen = crearAlmacenDeUbicaciones();
+    const almacen = crearAlmacenDeUbicaciones({ programar: inmediato });
     let avisos = 0;
     almacen.suscribir(() => { avisos++; });
     almacen.aplicar(fila("a", "2026-11-16T10:05:00Z", 9));
     almacen.aplicar(fila("a", "2026-11-16T10:00:00Z", 1));
     expect(avisos).toBe(1);
+  });
+});
+
+describe("crearAlmacenDeUbicaciones (ráfagas: error #185)", () => {
+  /** Programador a mano: las tareas esperan hasta que el test diga "cuadro". */
+  function cuadros() {
+    const cola: (() => void)[] = [];
+    return { programar: (t: () => void) => { cola.push(t); }, cuadro: () => { for (const t of cola.splice(0)) t(); }, pendientes: () => cola.length };
+  }
+
+  it("una ráfaga de 260 posiciones avisa UNA vez por cuadro y gana la última de cada chofer", () => {
+    const c = cuadros();
+    const almacen = crearAlmacenDeUbicaciones({ programar: c.programar });
+    let avisos = 0;
+    almacen.suscribir(() => { avisos++; });
+    const t0 = Date.parse("2026-11-27T22:00:00Z");
+    for (let i = 0; i < 260; i++) almacen.aplicar(fila(i % 2 ? "a" : "b", new Date(t0 + i * 1000).toISOString(), i));
+    expect(avisos).toBe(0);
+    expect(c.pendientes()).toBe(1);
+    c.cuadro();
+    expect(avisos).toBe(1);
+    const out = almacen.leer();
+    expect(out.find((x) => x.driver_id === "a")?.lat).toBe(259);
+    expect(out.find((x) => x.driver_id === "b")?.lat).toBe(258);
+  });
+
+  it("leer() devuelve el mismo objeto entre avisos (getSnapshot estable)", () => {
+    const c = cuadros();
+    const almacen = crearAlmacenDeUbicaciones({ programar: c.programar });
+    const antes = almacen.leer();
+    almacen.aplicar(fila("a", "2026-11-16T10:00:00Z"));
+    expect(almacen.leer()).toBe(antes);
+    expect(almacen.leer()).toBe(almacen.leer());
+    c.cuadro();
+    const despues = almacen.leer();
+    expect(despues).not.toBe(antes);
+    expect(almacen.leer()).toBe(despues);
+  });
+
+  it("después de un cuadro, la siguiente posición programa otro aviso", () => {
+    const c = cuadros();
+    const almacen = crearAlmacenDeUbicaciones({ programar: c.programar });
+    let avisos = 0;
+    almacen.suscribir(() => { avisos++; });
+    almacen.aplicar(fila("a", "2026-11-16T10:00:00Z", 1));
+    c.cuadro();
+    almacen.aplicar(fila("a", "2026-11-16T10:01:00Z", 2));
+    c.cuadro();
+    expect(avisos).toBe(2);
+    expect(almacen.leer()[0].lat).toBe(2);
+  });
+
+  it("una posición vieja no programa ningún aviso", () => {
+    const c = cuadros();
+    const almacen = crearAlmacenDeUbicaciones({ programar: c.programar });
+    almacen.aplicar(fila("a", "2026-11-16T10:05:00Z", 9));
+    c.cuadro();
+    almacen.aplicar(fila("a", "2026-11-16T10:00:00Z", 1));
+    expect(c.pendientes()).toBe(0);
   });
 });
