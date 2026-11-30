@@ -53671,3 +53671,12 @@ Sello deliveries 1.680.0; repo 2.17.0.
 
 El dueño: «no me puedo encontrar en nómina» (La semana pasada, filtro en ANDRES UGARTE; tenía 24 sesiones, 77 h). El aviso «No punches in this period» salía cuando no había gente de tienda (`ids`), y tapaba también la barra y la hoja de los remotos. Ahora depende de `entradas` (tienda + remotos visibles). Company total sigue contando solo a la gente de tienda. Prueba nomina-solo-remotos.test.ts. No visto en pantalla (el demo no tiene remotos).
 Sello timetracker 1.49.1; repo 2.17.1.
+
+## D-1229 · Scrap: Editar cuadra dañadas + muestra con el total, el tipo sale solo y el error se dice claro (2026-11-30)
+
+Tres ayudas de Roberto (Operaciones de almacén · Scrap · hoja de un grupo pendiente, 29 nov).
+- 72527b97 «Wont let me save»: reproducido como él (transacción con rollback): la regla `warehouse_reports_split_shape` rechazaba porque el formulario de Editar mandaba el tipo viejo «Damaged» con muestra 3. No era permiso ni tienda (su perfil es admin). Ahora el tipo se deduce de dañadas/muestra (campo bloqueado) y ese error se lee «Dañadas + muestra deben sumar el total de piezas».
+- 462eb79f: Editar muestra el total (cajas × piezas/caja + sueltas) en vivo, llena dañadas o muestra con lo que falta (como el asistente de alta) y bloquea Guardar si no cuadra (`cuentasDeEdicion`).
+- 8455396c: el encabezado del folio cambia con el idioma («Report #» / «Folio»); la banda de pendiente sale solo en el idioma elegido.
+Visto en el demo a 1280 y 390 px el formulario de Editar; la hoja del grupo no carga en el demo. Prueba editar-cuentas-roberto-1130.test.ts.
+Sello warehouse_ops 0.73.0; repo 2.18.0.
