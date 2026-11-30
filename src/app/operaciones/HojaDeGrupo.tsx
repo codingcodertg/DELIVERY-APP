@@ -167,7 +167,7 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
             vacías de abajo son para firmar a mano. */}
         {!aprobado && (
           <p className="hoja-banda-pendiente" data-hoja-pendiente>
-            ⏳ {lang === "es" ? "PENDIENTE DE APROBACIÓN" : "PENDING APPROVAL — PENDIENTE DE APROBACIÓN"}
+            ⏳ {t("PENDING APPROVAL", "PENDIENTE DE APROBACIÓN")}
           </p>
         )}
         <header className="hoja-cabecera">
@@ -211,7 +211,7 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
               {conCasillas && <th className="no-imprimir" aria-label={t("Select", "Marcar")} />}
               {editaGrupo && <th className="no-imprimir" aria-label={t("Remove from group", "Sacar del grupo")} />}
               <th>#</th><th aria-label={t("Photos", "Fotos")} className="no-imprimir" />
-              {cols.ve("folio") && <th>{t("Folio", "Folio")}</th>}
+              {cols.ve("folio") && <th>{t("Report #", "Folio")}</th>}
               {cols.ve("dia") && <th>{t("Date broken", "Fecha del daño")}</th>}
               {cols.ve("producto") && <th>{t("Product", "Producto")}</th>}
               {cols.ve("danadas") && <th className="num">{t("Damaged pcs", "Dañadas (pzas)")}</th>}

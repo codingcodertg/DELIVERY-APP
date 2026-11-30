@@ -148,6 +148,26 @@ export function perdidaDeMerma(costoPorPieza: number | null | undefined, x: Repa
   return perdida(costoPorPieza, x.damaged);
 }
 
+/**
+ * Ayuda de Roberto (30 nov, Scrap · hoja del grupo · «Editar»): las cuentas del formulario de edición. Total =
+ * cajas × piezas/caja + sueltas; dañadas y muestra no negativas y dañadas + muestra = total (lo que exige la base,
+ * `warehouse_reports_split_shape`). Devuelve el total (o null si aún no se puede calcular) y el problema, si lo hay.
+ */
+export function cuentasDeEdicion(c: { boxes: number | null; perBox: number | null; loose: number | null; damaged: number | null; sample: number | null }):
+  { total: number | null; problema: null | { en: string; es: string } } {
+  const { boxes, perBox, loose, damaged, sample } = c;
+  const ok = (n: number | null, min: number) => n == null || (entero(n) && n >= min);
+  if (!ok(boxes, 0) || !ok(loose, 0)) return { total: null, problema: { en: "Boxes and loose pieces must be whole numbers, 0 or more.", es: "Cajas y sueltas deben ser números enteros, 0 o más." } };
+  if (perBox == null || !entero(perBox) || perBox < 1) return { total: null, problema: { en: "Pieces / box must be 1 or more.", es: "Piezas / caja debe ser 1 o más." } };
+  const total = (boxes ?? 0) * perBox + (loose ?? 0);
+  if (total < 1) return { total, problema: { en: "The total must be at least 1 piece.", es: "El total debe ser al menos 1 pieza." } };
+  if (damaged == null || sample == null || !entero(damaged) || !entero(sample) || damaged < 0 || sample < 0)
+    return { total, problema: { en: "Damaged and sample must be whole numbers, 0 or more.", es: "Dañadas y muestra deben ser números enteros, 0 o más." } };
+  if (damaged + sample !== total)
+    return { total, problema: { en: `Damaged + sample must equal the total (${total} pcs); now they add up to ${damaged + sample}.`, es: `Dañadas + muestra debe ser igual al total (${total} pzas); ahora suman ${damaged + sample}.` } };
+  return { total, problema: null };
+}
+
 /** Lo que va a `scrap_type`: todo dañado, todo muestra, o de los dos. */
 export function tipoDeReparto(x: Reparto): "damaged" | "sample" | "mixed" {
   return x.sample === 0 ? "damaged" : x.damaged === 0 ? "sample" : "mixed";
