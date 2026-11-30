@@ -129,14 +129,19 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
       // Drain in order. G-22 (D-200): `lastRef` (what the heartbeat trusts) advances only when a push got through or was
       // queued for replay; a rejection leaves it where it was.
       inFlightRef.current = true;
+      // Una ráfaga (cola de Android al despertar) marca "última vez" UNA vez al final, no una por posición.
+      let algunaSubio = false;
       try {
         while (pendingRef.current.length && !cancelled) {
           const next = pendingRef.current.shift()!;
           let ok = false;
           try { ok = await pushRef.current({ ...next, battery_pct: await batteryPct() }); } catch { ok = false; }
-          if (ok) { lastRef.current = { lat: next.lat, lng: next.lng, at: Date.now() }; setLastAt(new Date().toISOString()); }
+          if (ok) { lastRef.current = { lat: next.lat, lng: next.lng, at: Date.now() }; algunaSubio = true; }
         }
-      } finally { inFlightRef.current = false; }
+      } finally {
+        inFlightRef.current = false;
+        if (algunaSubio && !cancelled) setLastAt(new Date().toISOString());
+      }
     };
 
     // HEARTBEAT.
