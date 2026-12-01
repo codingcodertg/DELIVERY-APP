@@ -32,7 +32,7 @@ import { facturaNuevaAlEditar, notaAlJuntar, ofreceJuntar, parcheAlJuntar, puede
 import { useJuntarExistente } from "@/components/PreguntaJuntarExistente";
 import { agendaEnDiaPasado, AVISO_FECHA_PASADA, minFechaDeEntrega } from "@/lib/fecha-de-entrega";
 import { pideConfirmarMismoDia, preguntaMismoDia, fechaPorDefectoManana } from "@/lib/same-day";
-import { maxFechaDeEntrega, notaDeDomingo, problemaAlAgendar, SIN_CASO_ESPECIAL, textoDelProblema, usaCasoEspecial, type CasoEspecial } from "@/lib/dia-de-entrega";
+import { maxFechaDeEntrega, problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { AvisoDeFecha } from "@/components/AvisoDeFecha";
 import { alcanceDeEdicion, parcheSoloFecha, type AlcanceDeEdicion } from "@/lib/edicion-de-ventas";
 import { avisoDeFacturaEnOtraOrden, escrituraDeAgregarMaterial, facturasDeLaOrden, MAX_LARGO_FACTURA, notaDeAgregarMaterial, problemaDeFactura } from "@/lib/agregar-material";
@@ -116,6 +116,7 @@ import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
+import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
 
 /** El aviso de capacidad de programación (checkSchedule). Oculto por ahora a petición del dueño. */
 const MOSTRAR_CONFLICTO_DE_PROGRAMACION = false;
@@ -167,6 +168,15 @@ export function OrderModal({
     useData();
   const { lang, t } = usePrefs();
   const confirmAction = useConfirm();
+  // Cupo del día (calendario de choferes, 362): un día lleno o cerrado no se agenda; se ofrece el siguiente con lugar.
+  const choferesDelCupo = useChoferes();
+  const cupoNoDeja = async (fecha: string | null | undefined): Promise<boolean> => {
+    const r = await revisaCupoAlGuardar({ fecha, actual: existing?.delivery_date, excluir: existing?.id, rol: me?.role, es: lang === "es", deliveries, choferes: choferesDelCupo });
+    if (!r) return false;
+    if (r.siguiente && await confirmAction(r.aviso, { confirmLabel: t(`Use ${r.siguiente}`, `Usar el ${r.siguiente}`), cancelLabel: t("Cancel", "Cancelar") })) set("delivery_date", r.siguiente);
+    else if (!r.siguiente) notify(r.aviso);
+    return true;
+  };
   // Al duplicar, la ficha se queda abierta ENSEÑANDO LA COPIA (D-286). Antes se cerraba y dejaba un
   // aviso con el número: se pulsaba, desaparecía todo y parecía que no había pasado nada. La lista de
   // fuera sigue con la orden de origen; al cerrar, se vuelve a ella.
@@ -223,9 +233,6 @@ export function OrderModal({
   const [editing, setEditing] = useState(editable);
   // Una solicitud de ayuda mandada con esta ficha abierta dice de qué orden es (D-901), la abra la pantalla que la abra.
   useContextoDeAyuda("ficha-de-orden", [contextoDeOrden(existing, editing && !isNew)], { encima: true });
-  // «Caso especial: entregar en domingo» (D-658): la casilla y el motivo del aviso de fecha. Solo cuentan para oficina,
-  // gerente y admin (`problemaAlAgendar`); tras guardar, la nota al historial (`anotaDomingo`).
-  const [casoDomingo, setCasoDomingo] = useState<CasoEspecial>(SIN_CASO_ESPECIAL);
   // A rep assigned to a store starts new orders there (still changeable).
   const [d, setD] = useState<Draft>(existing ?? { ...EMPTY, ...(me.store ? { store: me.store } : {}) });
 
@@ -682,7 +689,7 @@ export function OrderModal({
 
   /** Domingo o año imposible al PONER la fecha (D-658): avisa y dice que no. La misma regla para todos los caminos de la ficha. */
   const fechaNoVale = (nueva: string | null | undefined): boolean => {
-    const p = problemaAlAgendar(nueva, existing?.delivery_date, { rol: me.role, caso: casoDomingo });
+    const p = problemaAlAgendar(nueva, existing?.delivery_date, { rol: me.role });
     if (!p) return false;
     const m = textoDelProblema(p, me.role);
     notify(t(m.en, m.es));
@@ -694,10 +701,6 @@ export function OrderModal({
    */
   const sigueParaHoy = async (nueva: string | null | undefined, { agenda = false }: { agenda?: boolean } = {}): Promise<boolean> =>
     !pideConfirmarMismoDia(nueva, existing?.delivery_date, { rol: me.role, agenda }) || preguntaMismoDia(confirmAction, t);
-  /** Tras guardar una fecha en domingo con el caso especial: la nota en el historial de la orden (D-658). */
-  const anotaDomingo = async (id: string, nueva: string | null | undefined, actual: string | null | undefined) => {
-    if (usaCasoEspecial(nueva, actual, { rol: me.role, caso: casoDomingo })) await addNote(id, notaDeDomingo(me.full_name, casoDomingo.motivo, lang));
-  };
 
   /** Shared pre-submit gate. Pallets/document hard-block (above); everything
    * else is listed and the rep chooses whether to continue. */
@@ -709,6 +712,7 @@ export function OrderModal({
     if (fechaNoVale(draft.delivery_date)) return false;
     // Para hoy (mismo día), quien no asigna: «¿Seguro? contacta a logística» (`same-day`). Una vez por envío.
     if (!(await sigueParaHoy(draft.delivery_date))) return false;
+    if (await cupoNoDeja(draft.delivery_date)) return false;
     // La tarifa mínima de la tienda, para ventas (D-546). Tope duro, sin «¿continuar?»: es lo que el dueño quitó.
     const bajoMinimo = bloqueoPorTarifaMinima({ rol: me.role, tienda: draft.store, tiendas: settings.stores, tipo: draft.order_type, reglas: settings.order_type_rules, tarifa: draft.delivery_fee });
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return false; }
@@ -883,9 +887,9 @@ export function OrderModal({
       if (d.delivery_date && agendaEnDiaPasado(d.delivery_date, existing!.delivery_date)) { notify(t(AVISO_FECHA_PASADA.en, AVISO_FECHA_PASADA.es)); return; }
       if (fechaNoVale(d.delivery_date)) return;
       if (!(await sigueParaHoy(d.delivery_date))) return;
+      if (await cupoNoDeja(d.delivery_date)) return;
       setBusy(true);
       const ok = await updateDelivery(existing!.id, parcheSoloFecha(d), { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
-      if (ok) await anotaDomingo(existing!.id, d.delivery_date, existing!.delivery_date);
       setBusy(false);
       if (ok) { notify(t("Delivery date saved", "Fecha de entrega guardada")); setEditing(false); }
       return;
@@ -933,7 +937,6 @@ export function OrderModal({
     setBusy(true);
     if (isNew) {
       const row = await addDelivery(payload);
-      if (row) await anotaDomingo(row.id, payload.delivery_date, null);
       setBusy(false);
       if (row) {
         // Un borrador NO queda programado, y hay que decirlo (D-531). Medido el 2026-10-12: un vendedor guardó el sábado
@@ -949,7 +952,6 @@ export function OrderModal({
     } else {
       // Lote 2: con la versión con la que se abrió; si otra persona la cambió, no se pisa (ver `versionAbierta`).
       const ok = await updateDelivery(existing!.id, payload, { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
-      if (ok) await anotaDomingo(existing!.id, payload.delivery_date, existing!.delivery_date);
       setBusy(false);
       if (ok) { notify(t("Saved", "Guardado")); setEditing(false); }
     }
@@ -2574,7 +2576,8 @@ export function OrderModal({
               <input type="checkbox" checked={fechaPendiente} onChange={(e) => alternarFechaPendiente(e.target.checked)} />
               <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
             </label>
-            {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} caso={casoDomingo} onCaso={setCasoDomingo} t={t} />}
+            {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
+            {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"} onElige={null}
               vaAAprobacion={() => false}
@@ -2664,7 +2667,8 @@ export function OrderModal({
                 <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
               </label>
             )}
-            {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} caso={casoDomingo} onCaso={setCasoDomingo} t={t} />}
+            {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
+            {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"}
               onElige={salesFields ? (v) => set("delivery_windows", v) : null}
@@ -3428,7 +3432,6 @@ export function OrderModal({
                       if (!(await passesChecks(payload, { facturaYaDecidida: !!conQuien }))) return;
                       setBusy(true);
                       const row = await addDelivery(payload, { motivo: motivoDeOficina });
-                      if (row) await anotaDomingo(row.id, payload.delivery_date, null);
                       setBusy(false);
                       if (row) {
                         notify(autoApprove

@@ -148,6 +148,9 @@ export const TABS: { id: string; label: string; label_es: string; href: string; 
   // a tab here at all — see D-056 and HUB_TOOLS below.
   // Personal work summary — not shown to sales/manager (redundant with their
   // Orders default view) or warehouse (outside its restricted nav).
+  // «Calendario de choferes» (2026-12-01): el dueño, «EL CALENDARIO LO ARMA ADMIN ONLY». Quién trabaja cada día, días
+  // cerrados y el tope de cada chofer; de ahí sale el cupo que ve ventas al elegir la fecha (migración 362).
+  { id: "calendar",  label: "🗓 Driver calendar", label_es: "🗓 Calendario de choferes", href: "/calendar", roles: ["admin"], group: "general" },
   { id: "summary",   label: "📈 Summary",   label_es: "📈 Resumen",    href: "/summary", roles: ["admin"], group: "general" },
   // After-the-fact view of where a truck actually went. Dispatch-side only —
   // it is a review tool, not something a driver needs mid-route.

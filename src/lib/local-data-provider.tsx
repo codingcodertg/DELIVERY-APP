@@ -24,7 +24,7 @@ import { capacidadDelChofer } from "@/lib/agregar-material-avisos";
 import { palletsDeLaOrden } from "@/lib/pallets";
 import { orderLabel } from "@/lib/utils";
 import { notaDeReprogramacion } from "@/lib/reprogramar-orden";
-import { notaDeDomingo, problemaAlAgendar, textoDelProblema, usaCasoEspecial } from "@/lib/dia-de-entrega";
+import { problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { conTelefonoEstandar } from "@/lib/telefono-de-la-orden";
 import { alPartir, ETAPAS_PARA_PARTIR as ETAPAS_DE_PARTIR, hayQuePartirla } from "./intertienda-cliente";
 import { ETAPAS_PARA_TOMAR, facturaParaBuscar, notaAlTomar, numerosDeFactura, sePuedeBuscar, sePuedeTomar, type OrdenParaTomar } from "@/lib/tomar-orden";
@@ -688,13 +688,13 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       return ok;
     },
     // El demo no tiene la función `reprogramar_orden` (173) ni guard: la fecha y la nota, como antes (D-500).
-    reprogramarOrden: async (id, fecha, nota, lang, caso, opciones) => {
+    reprogramarOrden: async (id, fecha, nota, lang, _sinCaso, opciones) => {
       const antes = storeRef.current.deliveries.find((c) => c.id === id)?.delivery_date ?? null;
       // D-861: el «Deshacer» del aviso vuelve a un estado que ya estuvo: sin las reglas de agendar (el demo no saca de la ruta).
       const deshacer = !!opciones?.deshacer;
       // La misma regla que el proveedor de verdad (D-658): ni domingo sin el caso especial ni un año imposible.
       // Una orden para hoy (mismo día): aquí no se bloquea; lo pregunta la pantalla (`ReprogramarOrden`, `same-day`).
-      const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role, caso });
+      const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role });
       if (problema) { const m = textoDelProblema(problema, me?.role); notify(lang === "es" ? m.es : m.en); return false; }
       // D-1018: la misma regla de fechas del relevo que el proveedor de verdad.
       if (!deshacer) {
@@ -709,7 +709,6 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       }
       const ok = await updateDelivery(id, { delivery_date: fecha });
       if (ok) await addNote(id, notaDeReprogramacion(antes, fecha, nota, lang));
-      if (ok && !deshacer && caso && usaCasoEspecial(fecha, antes, { rol: me?.role, caso })) await addNote(id, notaDeDomingo(me?.full_name, caso.motivo, lang));
       return ok;
     },
     // El demo no tiene las funciones de la 188: la misma búsqueda (con la copia de `numeros_de_factura`) y la misma
