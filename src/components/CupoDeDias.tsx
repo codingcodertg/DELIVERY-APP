@@ -6,7 +6,7 @@ import { avisoDeDiaSinCupo, masDias, siguienteDiaDisponible, textoDelDia, type E
 import { CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, useCupoDeDias, type ChoferDelCalendario } from "@/lib/usa-cupo-de-dias";
 import { todayISO } from "@/lib/utils";
 
-/** Quién puede llenar de más un día lleno: solo el admin (igual que la 362). Un día cerrado no lo pasa nadie. */
+/** El admin pasa días llenos Y cerrados (362 + 364; el dueño: «admin sí puede hacer lo que él quiera»). */
 export const PASA_DIA_LLENO = (rol: string | null | undefined) => rol === "admin";
 
 /** Los choferes activos (para el demo y la pantalla del admin). */
@@ -37,13 +37,13 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14 }: {
   const { dias } = useCupoDeDias(hoy, n, excluir, deliveries, choferes);
   if (!dias) return null;
   const elegido = dias.find((d) => d.fecha === (fecha ?? "").slice(0, 10));
-  const bloqueado = elegido && (elegido.estado === "cerrado" || (elegido.estado === "lleno" && !PASA_DIA_LLENO(rol)));
+  const bloqueado = elegido && !PASA_DIA_LLENO(rol) && elegido.estado !== "abierto";
   const siguiente = elegido ? siguienteDiaDisponible(dias, masDias(elegido.fecha, 1)) : null;
   return (
     <div className="card" data-cupo-de-dias style={{ marginTop: 10, marginBottom: 12, padding: 12 }}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>🚚 {es ? "Cupo de entregas por día" : "Delivery capacity by day"}</div>
       <div style={{ display: "flex", gap: 6, marginTop: 8, overflowX: "auto", paddingBottom: 4 }}>
-        {dias.map((d) => <ChipDelDia key={d.fecha} d={d} elegido={d.fecha === elegido?.fecha} onElige={onElige} es={es} />)}
+        {dias.map((d) => <ChipDelDia key={d.fecha} d={d} elegido={d.fecha === elegido?.fecha} onElige={onElige} es={es} admin={PASA_DIA_LLENO(rol)} />)}
       </div>
       {bloqueado && (
         <div role="alert" data-cupo-bloqueado style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: "var(--red-soft)", border: "1px solid var(--red)", fontSize: 13, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -62,16 +62,17 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14 }: {
 const DIAS_ES = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const DIAS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function ChipDelDia({ d, elegido, onElige, es }: { d: EstadoDelDia; elegido: boolean; onElige: ((f: string) => void) | null; es: boolean }) {
+export function ChipDelDia({ d, elegido, onElige, es, admin = false }: { d: EstadoDelDia; elegido: boolean; onElige: ((f: string) => void) | null; es: boolean; admin?: boolean }) {
+  const cerradoParaMi = d.estado === "cerrado" && !admin;
   const [y, m, dd] = d.fecha.split("-").map(Number);
   const dow = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
   const color = d.estado === "abierto" ? (d.quedan <= 2 ? "var(--amber)" : "var(--green)") : "var(--red)";
   return (
     <button type="button" data-dia={d.fecha} data-estado={d.estado} aria-pressed={elegido}
-      disabled={!onElige || d.estado === "cerrado"} onClick={onElige ? () => onElige(d.fecha) : undefined}
+      disabled={!onElige || cerradoParaMi} onClick={onElige ? () => onElige(d.fecha) : undefined}
       style={{
         flex: "0 0 auto", minWidth: 74, padding: "6px 8px", borderRadius: 8, font: "inherit", textAlign: "left",
-        cursor: onElige && d.estado !== "cerrado" ? "pointer" : "default",
+        cursor: onElige && !cerradoParaMi ? "pointer" : "default",
         border: `${elegido ? 2 : 1}px solid ${elegido ? "var(--accent)" : "var(--line)"}`,
         background: elegido ? "var(--accent-soft)" : d.estado === "abierto" ? "var(--card)" : "var(--red-chip-bg)",
         color: "var(--text)", opacity: d.estado === "cerrado" ? 0.7 : 1,
@@ -99,7 +100,7 @@ export async function revisaCupoAlGuardar(p: {
   } else dias = await cupoDeLaBase(fecha, 60, p.excluir);
   const d = dias?.[0];
   if (!dias || !d) return null;
-  if (d.estado === "abierto" || (d.estado === "lleno" && PASA_DIA_LLENO(p.rol))) return null;
+  if (d.estado === "abierto" || PASA_DIA_LLENO(p.rol)) return null;
   const siguiente = siguienteDiaDisponible(dias, masDias(fecha, 1));
   return { aviso: avisoDeDiaSinCupo(d, siguiente, p.es), siguiente };
 }
