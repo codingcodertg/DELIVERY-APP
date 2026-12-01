@@ -116,6 +116,7 @@ import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
+import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
 
 /** El aviso de capacidad de programación (checkSchedule). Oculto por ahora a petición del dueño. */
 const MOSTRAR_CONFLICTO_DE_PROGRAMACION = false;
@@ -167,6 +168,15 @@ export function OrderModal({
     useData();
   const { lang, t } = usePrefs();
   const confirmAction = useConfirm();
+  // Cupo del día (calendario de choferes, 362): un día lleno o cerrado no se agenda; se ofrece el siguiente con lugar.
+  const choferesDelCupo = useChoferes();
+  const cupoNoDeja = async (fecha: string | null | undefined): Promise<boolean> => {
+    const r = await revisaCupoAlGuardar({ fecha, actual: existing?.delivery_date, excluir: existing?.id, rol: me?.role, es: lang === "es", deliveries, choferes: choferesDelCupo });
+    if (!r) return false;
+    if (r.siguiente && await confirmAction(r.aviso, { confirmLabel: t(`Use ${r.siguiente}`, `Usar el ${r.siguiente}`), cancelLabel: t("Cancel", "Cancelar") })) set("delivery_date", r.siguiente);
+    else if (!r.siguiente) notify(r.aviso);
+    return true;
+  };
   // Al duplicar, la ficha se queda abierta ENSEÑANDO LA COPIA (D-286). Antes se cerraba y dejaba un
   // aviso con el número: se pulsaba, desaparecía todo y parecía que no había pasado nada. La lista de
   // fuera sigue con la orden de origen; al cerrar, se vuelve a ella.
@@ -709,6 +719,7 @@ export function OrderModal({
     if (fechaNoVale(draft.delivery_date)) return false;
     // Para hoy (mismo día), quien no asigna: «¿Seguro? contacta a logística» (`same-day`). Una vez por envío.
     if (!(await sigueParaHoy(draft.delivery_date))) return false;
+    if (await cupoNoDeja(draft.delivery_date)) return false;
     // La tarifa mínima de la tienda, para ventas (D-546). Tope duro, sin «¿continuar?»: es lo que el dueño quitó.
     const bajoMinimo = bloqueoPorTarifaMinima({ rol: me.role, tienda: draft.store, tiendas: settings.stores, tipo: draft.order_type, reglas: settings.order_type_rules, tarifa: draft.delivery_fee });
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return false; }
@@ -883,6 +894,7 @@ export function OrderModal({
       if (d.delivery_date && agendaEnDiaPasado(d.delivery_date, existing!.delivery_date)) { notify(t(AVISO_FECHA_PASADA.en, AVISO_FECHA_PASADA.es)); return; }
       if (fechaNoVale(d.delivery_date)) return;
       if (!(await sigueParaHoy(d.delivery_date))) return;
+      if (await cupoNoDeja(d.delivery_date)) return;
       setBusy(true);
       const ok = await updateDelivery(existing!.id, parcheSoloFecha(d), { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
       if (ok) await anotaDomingo(existing!.id, d.delivery_date, existing!.delivery_date);
@@ -2575,6 +2587,7 @@ export function OrderModal({
               <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
             </label>
             {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} caso={casoDomingo} onCaso={setCasoDomingo} t={t} />}
+            {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"} onElige={null}
               vaAAprobacion={() => false}
@@ -2665,6 +2678,7 @@ export function OrderModal({
               </label>
             )}
             {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} caso={casoDomingo} onCaso={setCasoDomingo} t={t} />}
+            {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"}
               onElige={salesFields ? (v) => set("delivery_windows", v) : null}
