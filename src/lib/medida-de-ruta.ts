@@ -17,7 +17,7 @@ export interface PuntoDeLaMedida { id: string; lat: number; lng: number }
  * `fin` (166, la tienda donde termina ESE día; `base-del-dia.ts`): sin él, o igual a la base, ida y vuelta como siempre;
  * otro punto, la ruta acaba ALLÍ (una parada más al final, `__fin__`, sin vuelta); `null`, no vuelve (acaba en la última).
  */
-export function cuerpoDeLaMedida(paradas: readonly PuntoDeLaMedida[], base: readonly [number, number] | null, fecha: string | null, fin?: readonly [number, number] | null) {
+export function cuerpoDeLaMedida(paradas: readonly PuntoDeLaMedida[], base: readonly [number, number] | null, fecha: string | null, fin?: readonly [number, number] | null, salidaMin?: number | null) {
   const vuelveALaBase = !!base && (fin === undefined || (fin != null && fin[0] === base[0] && fin[1] === base[1]));
   const otroFin = !!base && fin != null && !vuelveALaBase;
   return {
@@ -28,6 +28,8 @@ export function cuerpoDeLaMedida(paradas: readonly PuntoDeLaMedida[], base: read
     roundtrip: vuelveALaBase,
     date: fecha,
     optimize: false as const,
+    // 360: la hora de salida elegida para ese chofer ese día: el tráfico de Google se pide a esa hora. Sin ella, nada (08:00).
+    ...(salidaMin != null ? { salida_min: salidaMin } : {}),
   };
 }
 

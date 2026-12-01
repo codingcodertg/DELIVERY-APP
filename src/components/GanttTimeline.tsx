@@ -36,6 +36,8 @@ export interface GanttRow {
   bloqueada: boolean;
   /** El número de PARADA de cada entrega, el de la tabla y el mapa (D-485). Sin él, su puesto entre las entregas. */
   paradaDe?: ReadonlyMap<string, number>;
+  /** A qué hora sale esa ruta ese día (360), si no es la general (`arrastre.inicioMin`). */
+  inicioMin?: number;
 }
 
 /** Lo que la pantalla le da a la línea de tiempo para arrastrar (D-417). Sin esto, la línea solo pinta. */
@@ -147,7 +149,7 @@ export function GanttTimeline({ rows, t, arrastre }: { rows: GanttRow[]; t: (en:
       const pi = pistas.current.get(r.key)?.getBoundingClientRect();
       if (pi && x >= pi.left - 8 && x <= pi.right + 8 && y >= pi.top - 4 && y <= pi.bottom + 4) {
         const min = minutoEnLaPista(vista, x - pi.left, pi.width);
-        const h = huecoMasCercano(huecosDeLaFila(r.barras, id, arrastre.inicioMin), min);
+        const h = huecoMasCercano(huecosDeLaFila(r.barras, id, r.inicioMin ?? arrastre.inicioMin), min);
         if (!h) return null;
         const destino: Destino = { tipo: "hueco", ruta: r.key, viaje: h.viaje, puesto: h.puesto };
         return { fila: r.key, destino, plan: arrastre.previa(id, destino), marcaMin: h.min };

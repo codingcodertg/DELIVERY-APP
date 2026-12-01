@@ -402,7 +402,7 @@ describe("la pantalla: el Gestor", () => {
     expect(rutas).toContain("admite: admiteEnLaLista(lista, stops, capacidad), bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key)");
   });
   it("la línea pinta las barras de `barrasDeLaRuta` con la misma hora de salida que «Mejor lugar»", () => {
-    expect(pagina).toContain("barras: barrasDeLaRuta(r.viajes, r.base, DAY_START_MIN), bloqueada: r.bloqueada,");
+    expect(pagina).toContain("barras: barrasDeLaRuta(r.viajes, r.base, r.inicioMin ?? DAY_START_MIN), bloqueada: r.bloqueada, inicioMin: r.inicioMin,");
   });
   it("la vista previa y lo que se escribe salen del MISMO `planDeSoltar`", () => {
     expect(pagina).toContain("const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN);");
@@ -473,7 +473,7 @@ describe("la pantalla: el Gestor", () => {
 
 describe("la pantalla: la línea de tiempo", () => {
   it("el hueco bajo el puntero sale de `huecosDeLaFila` SIN la parada arrastrada, y de `huecoMasCercano`", () => {
-    expect(gantt).toContain("const h = huecoMasCercano(huecosDeLaFila(r.barras, id, arrastre.inicioMin), min);");
+    expect(gantt).toContain("const h = huecoMasCercano(huecosDeLaFila(r.barras, id, r.inicioMin ?? arrastre.inicioMin), min);");
   });
   it("soltar en el nombre es «Mejor lugar»", () => {
     expect(gantt).toContain('const destino: Destino = { tipo: "nombre", ruta: r.key };');

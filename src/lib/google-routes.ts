@@ -71,13 +71,13 @@ function parseSeconds(v: unknown): number {
  * Google rejects a departure time in the past, so a date that has already
  * started (or passed) falls back to now.
  */
-export function departureTimeFor(dateISO: string | null | undefined, hour = 8): string | undefined {
+export function departureTimeFor(dateISO: string | null | undefined, hour = 8, minute = 0): string | undefined {
   const soon = Date.now() + 60_000;
   if (!dateISO || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return undefined;
   // Find the UTC instant whose BUSINESS_TZ local time is `hour`:00 on that date.
   // Start from the same wall time in UTC, then correct by the zone's offset —
   // which also lands DST correctly, since the offset is read at that instant.
-  const guess = Date.parse(`${dateISO}T${String(hour).padStart(2, "0")}:00:00Z`);
+  const guess = Date.parse(`${dateISO}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00Z`);
   if (Number.isNaN(guess)) return undefined;
   const parts = formateadorDeFecha("en-US", {
     timeZone: BUSINESS_TZ, hour12: false,
@@ -107,6 +107,8 @@ interface ComputeArgs {
    * following, which is worse than no map at all.
    */
   optimize?: boolean;
+  /** Minutes after midnight (business time) the truck leaves, when that driver's start was changed for the day. Default 08:00. */
+  salidaMin?: number | null;
   apiKey: string;
 }
 
@@ -150,7 +152,7 @@ function roughDistance(a: RoutePoint, b: RoutePoint): number {
  * equivalent.
  */
 export async function computeRoute({
-  stops, roundtrip, dateISO, routingPreference = "TRAFFIC_AWARE", optimize = true, apiKey,
+  stops, roundtrip, dateISO, routingPreference = "TRAFFIC_AWARE", optimize = true, salidaMin, apiKey,
 }: ComputeArgs): Promise<ComputedRoute> {
   if (stops.length < 2) {
     return { order: stops.map((s) => s.id), miles: 0, seconds: 0, legs: [], geometry: [], provider: "google", traffic: false };
@@ -178,7 +180,7 @@ export async function computeRoute({
     throw new Error(`Too many stops for one optimized call (${middle.length} > ${MAX_OPTIMIZED_WAYPOINTS})`);
   }
 
-  const departureTime = departureTimeFor(dateISO);
+  const departureTime = salidaMin != null ? departureTimeFor(dateISO, Math.floor(salidaMin / 60), salidaMin % 60) : departureTimeFor(dateISO);
   const point = (p: RoutePoint) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
   const body: Record<string, unknown> = {
     origin: point(start),

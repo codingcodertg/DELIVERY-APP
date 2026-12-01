@@ -184,8 +184,8 @@ describe("2 · lo que se le pasa al optimizador: puntos, pallets, VENTANAS y min
     // **Puesto al día por la base del día (166, 2026-10-11)**: y dónde termina ese día (`fin`).
     // **Puesto al día por D-1029**: sale de la base a las 08:00 SALVO con la ruta de hoy ya a medias (de donde quedó el camión, a
     // la hora que es); y el orden lo decide `optimizaSinEmpeorar`, que nunca devuelve algo peor que lo que hay.
-    expect(optimizar).toContain("const arranque = arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops], fecha: date, hoy: ahoraDelNegocio(), salidaMin: DAY_START_MIN, coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha });");
-    expect(optimizar).toContain("const entrada = entradaDeOptimizar({ lista, ordenes: stops, base: arranque && base ? arranque.punto : base, fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre, capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : DAY_START_MIN, });");
+    expect(optimizar).toContain("const arranque = arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops], fecha: date, hoy: ahoraDelNegocio(), salidaMin: inicioDe(laneKey), coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha });");
+    expect(optimizar).toContain("const entrada = entradaDeOptimizar({ lista, ordenes: stops, base: arranque && base ? arranque.punto : base, fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre, capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : inicioDe(laneKey), });");
     expect(optimizar).toContain("const r = optimizaSinEmpeorar({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null });");
     expect(optimizar).not.toContain("optimizaLaLista(");
     // D-994: el paso b de un relevo espera a su paso a (+1 h).

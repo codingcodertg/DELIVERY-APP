@@ -38,7 +38,7 @@ export function ordenesDeLaRecogidaMedida(
   return p && p.tipo === "P" && deLaFila.every((id) => p.ordenes.includes(id)) ? p.ordenes : deLaFila;
 }
 
-export const DAY_START_MIN = 8 * 60; // 08:00
+export const DAY_START_MIN = 8 * 60 + 30; // 08:30 (el dueño, 2026-12-01: «por default es 8:30»)
 
 export function fmtMinutes(min: number): string {
   const m = Math.round(min);
@@ -135,6 +135,8 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
   pide: (url: string, init: RequestInit) => Promise<{ ok: boolean; status?: number; headers?: { get: (n: string) => string | null }; json: () => Promise<unknown> }>;
   /** El instante en que se mide (para las pruebas) y lo que mueve las horas sin medir (`ExtrasDelReloj`). */
   ahora?: Date; extras?: ExtrasDelReloj;
+  /** La hora de salida elegida para ese chofer ese día (360), solo para el tráfico de Google. Sin ella, las 08:00. */
+  salidaMin?: number | null;
   /** Escala de la espera tras un 429 (pruebas: 0). */
   esperaMs?: number;
 }): Promise<{ medida: MedidaDeLaRuta; proveedor: ProveedorDeRuta | null }> {
@@ -168,7 +170,7 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
     headers: { "Content-Type": "application/json" },
     // The run's own date drives PREDICTIVE traffic: a route planned tonight
     // for tomorrow gets tomorrow-morning conditions, not tonight's empty roads.
-    body: JSON.stringify(cuerpoDeLaMedida(puntos.map(({ id, lat, lng }) => ({ id, lat, lng })), depot, e.ordenes[0]?.delivery_date ?? e.fecha, e.fin)),
+    body: JSON.stringify(cuerpoDeLaMedida(puntos.map(({ id, lat, lng }) => ({ id, lat, lng })), depot, e.ordenes[0]?.delivery_date ?? e.fecha, e.fin, e.salidaMin)),
   });
   // D-1216: «demasiadas peticiones» (429) no es un fallo de la ruta: se espera lo que dice el servidor y se pide otra vez
   // (dos veces como mucho). Hasta aquí esa ruta se quedaba «sin medida» hasta que alguien pulsara ↻.
@@ -262,6 +264,8 @@ export interface EntradaDeLaMedida<T extends OrdenMedida> {
   buscaBases?: "siempre" | "si_falta";
   /** A qué hora sale ese chofer si aún no ha hecho nada (su turno, en minutos). Sin esto, las 08:00 (D-906). */
   salidaPrevistaDe?: (clave: string) => number | undefined;
+  /** La hora de salida ELEGIDA para ese chofer ese día (360), si la hay: el tráfico se pide a esa hora y cambiarla vuelve a medir. */
+  salidaDelDiaDe?: (clave: string) => number | undefined;
   /** La última posición del camión de ese chofer (TrackSolid), si la hay (D-906). Solo acorta el primer tramo. */
   camionDe?: (clave: string) => CamionDelReloj | null;
 }
@@ -351,7 +355,7 @@ export function useMedidaDeRutas<T extends OrdenMedida>(e: EntradaDeLaMedida<T>)
     return c ? { lat: c[0], lng: c[1] } : null;
   };
   /** De dónde sale y dónde termina, en texto: entra en la forma de la ruta (`firmaDeLaForma`). */
-  const extremosDe = (laneKey: string): string => `${tiendaBaseDe(laneKey)?.name ?? ""}>${tiendaDelFin(laneKey)?.name ?? "·"}`;
+  const extremosDe = (laneKey: string): string => { const s = e.salidaDelDiaDe?.(laneKey); return `${tiendaBaseDe(laneKey)?.name ?? ""}>${tiendaDelFin(laneKey)?.name ?? "·"}${s != null ? `@${s}` : ""}`; };
 
   // A driver's stops changed, so any earlier measured summary/trace is stale —
   // drop it rather than show a route that no longer matches. (It's measured again, in the NEW order.)
@@ -372,7 +376,7 @@ export function useMedidaDeRutas<T extends OrdenMedida>(e: EntradaDeLaMedida<T>)
     // Y dónde termina (166): la vuelta va a ESA tienda; sin tienda de fin, no vuelve.
     const tiendaFin = tiendaDelFin(laneKey), finC = finDeLaRuta(laneKey);
     const fin: [number, number] | null = !tiendaFin ? null : finC ? [finC.lat, finC.lng] : await getDepotCoords((tiendaFin.address ?? "").trim() || null);
-    const r = await mideLaLista({ lista: e.listaDe(laneKey, stopList), ordenes: stopList, base: depot, fin: depot ? fin : undefined, coordsDeTienda: e.coordsDeTienda, fecha: date, extras: extrasDe(laneKey), pide: (url, init) => fetch(url, init) });
+    const r = await mideLaLista({ lista: e.listaDe(laneKey, stopList), ordenes: stopList, base: depot, fin: depot ? fin : undefined, coordsDeTienda: e.coordsDeTienda, fecha: date, extras: extrasDe(laneKey), salidaMin: e.salidaDelDiaDe?.(laneKey) ?? null, pide: (url, init) => fetch(url, init) });
     if (r.proveedor) lastProviderRef.current = r.proveedor;
     return r.medida;
   };

@@ -119,7 +119,7 @@ export async function POST(req: Request) {
   const lim = await limita(req, { clave: "optimize-route", max: 120, ventanaSeg: 60, usuario: auth.user.id });
   if (!lim.ok) return respuesta429(lim.reset);
 
-  let body: { stops?: RoutePoint[]; roundtrip?: boolean; date?: string | null; traffic_optimal?: boolean; optimize?: boolean };
+  let body: { stops?: RoutePoint[]; roundtrip?: boolean; date?: string | null; traffic_optimal?: boolean; optimize?: boolean; salida_min?: number | null };
   try {
     body = await req.json();
   } catch {
@@ -133,12 +133,14 @@ export async function POST(req: Request) {
   // Default true (dispatch solves the order). A driver drawing the route
   // they were ASSIGNED passes false, so the line follows their plan.
   const optimize = body.optimize !== false;
+  // 360: la hora a la que sale ese chofer ESE día, si se cambió (minutos). Sin ella, las 08:00 de siempre para el tráfico.
+  const salidaMin = Number.isInteger(body.salida_min) && (body.salida_min as number) >= 0 && (body.salida_min as number) < 1440 ? (body.salida_min as number) : null;
 
   if (stops.length < 2) {
     return NextResponse.json({ order: stops.map((s) => s.id), miles: 0, duration_text: "", duration_seconds: 0, geometry: [], legs: [], provider: "none", traffic: false });
   }
 
-  const key = JSON.stringify([stops.map((s) => [s.id, s.lat.toFixed(5), s.lng.toFixed(5)]), roundtrip, dateISO, !!body.traffic_optimal, optimize]);
+  const key = JSON.stringify([stops.map((s) => [s.id, s.lat.toFixed(5), s.lng.toFixed(5)]), roundtrip, dateISO, !!body.traffic_optimal, optimize, ...(salidaMin != null ? [salidaMin] : [])]);
   const cached = cacheGet(key);
   if (cached) return NextResponse.json({ ...cached, cached: true });
 
@@ -150,6 +152,7 @@ export async function POST(req: Request) {
     trafficOptimal: !!body.traffic_optimal,
     optimize,
     cubeta: cubetaDeHora(),
+    salidaMin,
   });
   const persistida = await leeRutaOptimizada<Payload>(claveBase);
   if (persistida) {
@@ -168,6 +171,7 @@ export async function POST(req: Request) {
         dateISO,
         routingPreference: body.traffic_optimal ? "TRAFFIC_AWARE_OPTIMAL" : "TRAFFIC_AWARE",
         optimize,
+        salidaMin,
         apiKey,
       });
       const payload: Payload = {

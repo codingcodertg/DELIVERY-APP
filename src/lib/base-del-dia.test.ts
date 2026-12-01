@@ -289,7 +289,7 @@ describe("5 · el Gestor: la medida, el Optimizar, «Mejor lugar» y el mapa usa
     expect(firmaDeLaForma(DIA, "Chofer A", stops, lista, "McAllen>McAllen")).not.toBe(firmaDeLaForma(DIA, "Chofer A", stops, lista, "McAllen>Pharr"));
     const hook = plano(leer("src/lib/usa-medida-de-rutas.ts"));
     expect(hook).toContain("const firmaDe = (clave: string, stops: T[]): string => firmaDeLaForma(date, clave, stops, e.listaDe(clave, stops), extremosDe(clave));");
-    expect(hook).toContain("const extremosDe = (laneKey: string): string => `${tiendaBaseDe(laneKey)?.name ?? \"\"}>${tiendaDelFin(laneKey)?.name ?? \"·\"}`;");
+    expect(hook).toContain("const extremosDe = (laneKey: string): string => { const s = e.salidaDelDiaDe?.(laneKey); return `${tiendaBaseDe(laneKey)?.name ?? \"\"}>${tiendaDelFin(laneKey)?.name ?? \"·\"}${s != null ? `@${s}` : \"\"}`; };");
     // Y como cambiar la salida no cambia las paradas, los efectos que miden miran los extremos.
     expect(hook.split(", extremosAhora]);").length - 1).toBe(3);
   });
