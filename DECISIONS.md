@@ -53734,3 +53734,8 @@ El dueño: «cuando se contrata a alguien, que el sistema le active absolutament
 Migración 363 aplicada (re-crea el CHECK de hr_history desde la definición viva y añade employee_profile_synced).
 Visto en el demo a 1280 y 390 px. El camino real de crear cuenta y aplicar no se ha corrido; lo de Brian es la primera prueba real.
 Sello repo 2.22.0.
+
+## D-1238 · El admin pasa los días cerrados (2026-12-01)
+
+El dueño, al no poder reprogramar como admin al miércoles cerrado: «solo está cerrado para los demás, el admin sí puede hacer lo que él quiera». La 364 re-crea las dos funciones de bloqueo (361 y 362) desde su definición viva y añade la salida del admin; se probó antes en una transacción revertida. En la tira de días, el admin puede elegir días cerrados y guardar sin aviso. El domingo sigue bloqueado en la pantalla por la regla de fechas (dia-de-entrega). El jueves 3 también quedó cerrado a mano.
+Sello repo 2.22.1.
