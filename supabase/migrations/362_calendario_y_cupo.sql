@@ -129,7 +129,7 @@ create or replace function public.cupo_de_dias(p_desde date, p_hasta date, p_exc
 returns table(day date, estado text, motivo text, nota text, choferes int, quedan int,
               cap_ordenes int, cap_millas numeric, cap_minutos int,
               usado_ordenes int, usado_millas numeric, usado_minutos int)
-language plpgsql stable security definer set search_path = public as $
+language plpgsql stable security definer set search_path = public as $$
 declare rol text; adm boolean := false;
 begin
   select p.role into rol from public.profiles p where p.id = auth.uid();
@@ -148,7 +148,7 @@ begin
       case when adm then c.cap_ordenes end, case when adm then c.cap_millas end, case when adm then c.cap_minutos end,
       case when adm then c.usado_ordenes end, case when adm then c.usado_millas end, case when adm then c.usado_minutos end
     from public.cupo_de_dias_calc(p_desde, p_hasta, p_excluir) c;
-end $;
+end $$;
 revoke all on function public.cupo_de_dias(date, date, uuid) from public, anon;
 grant execute on function public.cupo_de_dias(date, date, uuid) to authenticated;
 
@@ -160,7 +160,7 @@ grant execute on function public.cupo_de_dias(date, date, uuid) to authenticated
 --    un alta directa en esas etapas o un salto desde borrador sí pasa por el tope.
 --  * Sin sesión (cron, llave de servicio): no se mira.
 create or replace function public.bloquea_dia_sin_cupo() returns trigger
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 declare r record; nuevo numeric; sig date; solo_millas boolean := false;
 begin
   if new.delivery_date is null or auth.uid() is null then return new; end if;
@@ -198,7 +198,7 @@ begin
       using errcode = 'P0001';
   end if;
   return new;
-end $;
+end $$;
 
 drop trigger if exists bloquea_dia_sin_cupo on public.deliveries;
 create trigger bloquea_dia_sin_cupo before insert or update of delivery_date, stage, is_training, route_miles on public.deliveries
