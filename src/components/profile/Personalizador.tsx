@@ -1,6 +1,10 @@
 "use client";
 
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { BotonCasa } from "@/components/BotonCasa";
+import { guardaModoDelTema } from "@/app/home/tema-actions";
+import type { ModoDelTema } from "@/lib/temas-del-hub";
 import { usePrefs } from "@/lib/prefs";
 import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
 
@@ -14,9 +18,11 @@ import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
  *
  * Cada grupo es un `radiogroup`: se ve cuál está puesto sin tener que adivinarlo por el color.
  */
-export function Personalizador({ onCerrar }: {
+export function Personalizador({ onCerrar, modoDelTema }: {
   /** D-765: dentro de la tarjeta del hub. Con `onCerrar`, el botón de arriba cierra en vez de «Volver al hub». */
   onCerrar?: () => void;
+  /** Solo para el admin (lo pasa el hub): el interruptor del tema de temporada de la página principal. */
+  modoDelTema?: ModoDelTema;
 } = {}) {
   const { t, lang, setLang, theme, setTheme } = usePrefs();
 
@@ -79,6 +85,48 @@ export function Personalizador({ onCerrar }: {
           ))}
         </div>
       </div>
+      {modoDelTema && <InterruptorDelTema modo={modoDelTema} />}
     </>
+  );
+}
+
+/** El tema de temporada del hub (Navidad, 1–25 dic), para TODOS: por eso solo el admin lo toca y nadie lo apaga para sí. */
+function InterruptorDelTema({ modo }: { modo: ModoDelTema }) {
+  const { t } = usePrefs();
+  const router = useRouter();
+  const [actual, setActual] = useState<ModoDelTema>(modo);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, empieza] = useTransition();
+  const opciones: { valor: ModoDelTema; emoji: string; en: string; es: string }[] = [
+    { valor: "auto", emoji: "📅", en: "Auto (Dec 1–25)", es: "Auto (1–25 dic)" },
+    { valor: "on", emoji: "🎄", en: "Always on", es: "Siempre encendido" },
+    { valor: "off", emoji: "⛔", en: "Off", es: "Apagado" },
+  ];
+  const cambia = (v: ModoDelTema) => empieza(async () => {
+    setError(null);
+    const r = await guardaModoDelTema(v);
+    if (!r.ok) { setError(r.message); return; }
+    setActual(v);
+    router.refresh();
+  });
+  return (
+    <div className="card" data-personalizar="tema-del-hub">
+      <h2>{t("Seasonal theme · hub home (admin)", "Tema de temporada · inicio del hub (admin)")}</h2>
+      <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+        {t(
+          "Christmas decorations on the hub's main page, for everyone. Auto turns them on from Dec 1 to Dec 25 (Texas time).",
+          "Adornos de Navidad en la página principal del hub, para todos. Auto los enciende del 1 al 25 de diciembre (hora de Texas).",
+        )}
+      </p>
+      <div className="pers-opciones" role="radiogroup" aria-label={t("Seasonal theme", "Tema de temporada")}>
+        {opciones.map((o) => (
+          <button key={o.valor} type="button" role="radio" aria-checked={actual === o.valor} disabled={guardando}
+            className={"pers-opcion" + (actual === o.valor ? " on" : "")} data-tema-modo={o.valor} onClick={() => cambia(o.valor)}>
+            <span aria-hidden>{o.emoji}</span> {t(o.en, o.es)}
+          </button>
+        ))}
+      </div>
+      {error && <p className="hint" style={{ color: "var(--red, #c8102e)", marginTop: 8 }}>{error}</p>}
+    </div>
   );
 }

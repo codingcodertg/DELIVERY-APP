@@ -9,6 +9,9 @@ import type { Profile } from "@/lib/types";
 import { ProfileReadError } from "@/components/ProfileReadError";
 import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
 import { identidadVisible } from "@/lib/profile-identity";
+import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
+import { temaActivo, type ModoDelTema } from "@/lib/temas-del-hub";
+import { leeModoDelTema } from "@/lib/temas-del-hub-servidor";
 import { CABECERA_DISPOSITIVO, appsEnElTelefono, dispositivoDeLaPeticion, type PuertaDeDispositivo } from "@/lib/security/reglas";
 
 // The hub. Landing here automatically vs. being ALLOWED to visit are two
@@ -28,12 +31,19 @@ import { CABECERA_DISPOSITIVO, appsEnElTelefono, dispositivoDeLaPeticion, type P
 /** El demo (`NEXT_PUBLIC_LOCAL_MODE`, D-940): sin base ni sesión. */
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
+/** El tema de hoy (fechas del negocio + interruptor) y el interruptor mismo, como props del hub. */
+function temaDelHub(modoDelTema: ModoDelTema) {
+  return { tema: temaActivo(ahoraDelNegocio().fecha, modoDelTema), modoDelTema };
+}
+
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  if (LOCAL_MODE) return <HomeSelector me={PERFIL_DEMO} suplantando={false} cuenta={CUENTA_DEMO} soloApps={null} />;
+  // Tema de temporada (Navidad, 1–25 dic): fechas del negocio + el interruptor del admin. Se decide aquí, en el
+  // servidor, para que el navegador no calcule fechas al pintar (y no haya diferencia de hidratación).
+  if (LOCAL_MODE) return <HomeSelector me={PERFIL_DEMO} suplantando={false} cuenta={CUENTA_DEMO} soloApps={null} {...temaDelHub(await leeModoDelTema())} />;
 
   const sp = await searchParams;
   const supabase = await createClient();
@@ -86,7 +96,10 @@ export default async function HomePage({
   // puerta que mira él; si no se puede leer, sin límite (la dirección segura).
   const h = await headers();
   const dispositivo = dispositivoDeLaPeticion({ cabecera: h.get(CABECERA_DISPOSITIVO), cookie: h.get("cookie") })?.id ?? "";
-  const { data: puerta } = await supabase.rpc("security_gate", { p_device: dispositivo }).single<PuertaDeDispositivo>();
+  const [{ data: puerta }, modoDelTema] = await Promise.all([
+    supabase.rpc("security_gate", { p_device: dispositivo }).single<PuertaDeDispositivo>(),
+    leeModoDelTema(),
+  ]);
   const soloApps = appsEnElTelefono(puerta ?? null, h.get("user-agent"));
-  return <HomeSelector me={me} suplantando={suplantando} cuenta={cuenta} soloApps={soloApps} />;
+  return <HomeSelector me={me} suplantando={suplantando} cuenta={cuenta} soloApps={soloApps} {...temaDelHub(modoDelTema)} />;
 }
