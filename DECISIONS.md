@@ -53680,3 +53680,12 @@ Tres ayudas de Roberto (Operaciones de almacén · Scrap · hoja de un grupo pen
 - 8455396c: el encabezado del folio cambia con el idioma («Report #» / «Folio»); la banda de pendiente sale solo en el idioma elegido.
 Visto en el demo a 1280 y 390 px el formulario de Editar; la hoja del grupo no carga en el demo. Prueba editar-cuentas-roberto-1130.test.ts.
 Sello warehouse_ops 0.73.0; repo 2.18.0.
+
+## D-1230 · Gestor de rutas: «Sin asignar» también debajo de las paradas del chofer (2026-11-30)
+
+El dueño (captura de la tabla de paradas): «quiero que ahí abajo esté el tab de las sin asignar para que sea más fácil asignar ahí».
+- En la pestaña Rutas, bajo la tabla de paradas del chofer abierto y sobre «Mostrar avisos ocultos», sale la sección «Sin asignar (N)», plegable y abierta de inicio. La dibuja la misma tablaDeOrdenes(vistaDeSinAsignar) de la pestaña, así que columnas, chips, buscador, selección, «Asignar a…», arrastrar a un chofer y la caja «Elige un chofer» son iguales.
+- Con filas marcadas y un chofer abierto sale «→ <chofer> (N)», que usa la asignación en bloque que ya existía. No hay escrituras nuevas.
+- Para no tener dos cajas de reparto, la caja de Rutas solo sale cuando no hay filas sin asignar marcadas.
+Visto en el demo a 1280 y 390 px: se asignó INV-3001 a Diego (paradas 10→12, sin asignar 57→56). No se probaron en pantalla arrastrar desde la sección nueva ni el modo de solo lectura.
+Sello deliveries 1.681.0; repo 2.19.0.
