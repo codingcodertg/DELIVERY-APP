@@ -53744,3 +53744,9 @@ Sello repo 2.22.1.
 
 El dueño escogió el jo jo jo #4 y pidió cascabeles («más bonito»). Las dos grabaciones son CC0 de freesound y van en public/sonidos/ con CREDITOS.txt. Los cascabeles entran 0.3 s antes que la voz (volúmenes 0.35 y 0.55) y se apagan entre 2.6 y 4 s. Solo suena con la pestaña visible, la ventana enfocada y en /home; antes sonaba en otras apps porque /home seguía abierta atrás. Vuelve el botón 🔔/🔕. El dueño lo escuchó en escuchar.html y le gustó.
 Sello repo 2.22.2.
+
+## D-1240 · Hora de salida del chofer por día, y por defecto a las 8:30 (2026-12-01)
+
+El dueño, 30 nov: «dame la opción para cambiar el start time del driver just for that day». En el Gestor de Rutas, la fila «Base: salida» de cada chofer tiene «08:30 ✎» para elegir la hora de ese día solamente, y ↺ regresa a la de siempre. Manda lo elegido ese día, luego la entrada de su turno, luego el valor por defecto. El dueño, 1 dic: «por default es 8:30», así que DAY_START_MIN pasa de 08:00 a 08:30 (coincide con la salida de la tienda que usa el calendario de cupo).
+Migración 360 aplicada (tabla driver_day_start_times, con las mismas políticas que la 166). La herramienta de migraciones se colgó, así que se aplicó con un script pg en una transacción.
+Sello repo 2.23.0.
