@@ -234,7 +234,7 @@ describe("la pantalla del Gestor usa «Mejor lugar»", () => {
     expect(cuerpo).toContain("let lista: ParadaDeLaLista[] = lecturaDe(laneKey, paradas).paradas;");
     expect(cuerpo).toContain("const cabe = admiteEnLaLista(lista, paradas, capacidad);");
     // **Puesto al día por la base del día (166, 2026-10-11)**: también le pasa dónde termina la ruta ese día (`finParaEstimar`).
-    expect(cuerpo).toContain("mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: DAY_START_MIN, admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })");
+    expect(cuerpo).toContain("mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: inicioDe(laneKey), admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })");
     expect(cuerpo).toContain("const capacidad = capacityFor(driverOf(laneKey));");
     expect(cuerpo).toContain("ventana: parseWindow(x.delivery_windows), servicioMin: serviceMin(x.delivery_duration)");
   });

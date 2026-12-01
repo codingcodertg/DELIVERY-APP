@@ -64,9 +64,11 @@ export function claveDeRuta(p: {
   trafficOptimal: boolean;
   optimize: boolean;
   cubeta: number;
+  /** La hora de salida del día (360), solo si se cambió: sin ella, la clave de siempre. */
+  salidaMin?: number | null;
 }): string {
   const paradas = p.paradas.map((s) => [s.id, s.lat.toFixed(5), s.lng.toFixed(5)]);
-  return hashClave(JSON.stringify([paradas, p.roundtrip, p.dateISO, p.trafficOptimal, p.optimize, p.cubeta]));
+  return hashClave(JSON.stringify([paradas, p.roundtrip, p.dateISO, p.trafficOptimal, p.optimize, p.cubeta, ...(p.salidaMin != null ? [p.salidaMin] : [])]));
 }
 
 /**

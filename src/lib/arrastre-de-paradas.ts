@@ -45,6 +45,8 @@ export interface RutaDelGantt {
   base: LatLng | null;
   /** Dónde termina ese día, si no es la base (166); `null` = no vuelve. Solo cambia las millas de «📍 Mejor lugar». */
   fin?: LatLng | null;
+  /** A qué hora sale esa ruta ese día (360), si no es la general. */
+  inicioMin?: number;
 }
 
 export type Destino =
@@ -186,7 +188,7 @@ export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, des
   let viaje: number;
   let puesto: number;
   if (destino.tipo === "nombre") {
-    const r = mejorLugar({ viajes: sin, nueva: laMovida, base: dest.base, fin: dest.fin, capacidad: dest.capacidad, inicioMin, admite: dest.admite ? (_v, puesto) => dest.admite!(puesto, laMovida.pallets || 0) : undefined });
+    const r = mejorLugar({ viajes: sin, nueva: laMovida, base: dest.base, fin: dest.fin, capacidad: dest.capacidad, inicioMin: dest.inicioMin ?? inicioMin, admite: dest.admite ? (_v, puesto) => dest.admite!(puesto, laMovida.pallets || 0) : undefined });
     if (!r.ok) return { ok: false, motivo: "sin_punto" };
     viaje = r.hueco.viaje;
     puesto = r.hueco.puesto;
@@ -224,15 +226,15 @@ export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, des
   const despues = fotoTrasReordenar({ ...antes, [movida]: { ...antes[movida], assigned_driver: dest.clave, load_no: loadNoById ? antes[movida].load_no : null } }, ids, loadNoById);
 
   // Vista previa: la ruta (o las dos) antes y después, como se van a pintar.
-  const antesD = tardePorParada(dest.viajes, dest.base, inicioMin);
-  const despuesD = tardePorParada(nuevos, dest.base, inicioMin);
+  const antesD = tardePorParada(dest.viajes, dest.base, dest.inicioMin ?? inicioMin);
+  const despuesD = tardePorParada(nuevos, dest.base, dest.inicioMin ?? inicioMin);
   let millasExtra = despuesD.millas - antesD.millas;
   let tardeExtra = despuesD.tardeMin - antesD.tardeMin;
   const tardeAntes = new Map(antesD.tarde);
   const tardeDespues = new Map(despuesD.tarde);
   if (origen.clave !== dest.clave) {
-    const antesO = tardePorParada(origen.viajes, origen.base, inicioMin);
-    const despuesO = tardePorParada(comoSePinta(origen, viajesSinLaMovida(origen.viajes, movida)), origen.base, inicioMin);
+    const antesO = tardePorParada(origen.viajes, origen.base, origen.inicioMin ?? inicioMin);
+    const despuesO = tardePorParada(comoSePinta(origen, viajesSinLaMovida(origen.viajes, movida)), origen.base, origen.inicioMin ?? inicioMin);
     millasExtra += despuesO.millas - antesO.millas;
     tardeExtra += despuesO.tardeMin - antesO.tardeMin;
     for (const [id, m] of antesO.tarde) tardeAntes.set(id, m);

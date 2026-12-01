@@ -77,6 +77,8 @@ import { diaFijoPorLaEntrega, diaQueSeGuarda, LARGO_MAX_QUIEN, notaDeEntregadaPo
 import { avisoDeOptimizar, entradaDeOptimizar, puntosDeLaEntrada, tiemposDeLaRuta, type TiemposPedidos } from "@/lib/optimizar-desde-el-gestor";
 import { basesPorNombreDelDia, extremosDeLaRuta, type BaseDelDia } from "@/lib/base-del-dia";
 import { useBasesDelDia } from "@/lib/usa-base-del-dia";
+import { useSalidasDelDia } from "@/lib/usa-salida-del-dia";
+import { minutosDeTexto, salidaTrasElCambio, salidasPorNombreDelDia, textoDeMinutos } from "@/lib/salida-del-dia";
 import { esVentanaDura, minutosDeHora } from "@/lib/route-settings";
 import { useBasesDeChofer } from "@/lib/usa-bases";
 import { useAjustesDeChofer } from "@/lib/usa-ajustes-de-chofer";
@@ -1007,6 +1009,53 @@ export default function RoutesPage() {
     const otra = fin.name !== sale.name, dir = (fin.address ?? "").trim() || fin.name;
     return { otra, texto: otra ? `${fin.name} — ${dir}` : dir };
   };
+  /** 360: la hora de salida de ESA ruta ESE día, en la fila «Base: salida». Clic → reloj; Enter/fuera guarda; ↺ vuelve a la de siempre. */
+  const deSiempreDe = (laneKey: string): number => entradaDelTurno.get(driverOf(laneKey).trim()) ?? DAY_START_MIN;
+  const guardaSalidaDe = async (laneKey: string, min: number | null) => {
+    setEditandoSalida(null);
+    const id = choferIdDe(driverOf(laneKey));
+    if (!id) return;
+    const valor = salidaTrasElCambio(min, deSiempreDe(laneKey));
+    if ((salidaElegidaDe(laneKey) ?? null) === valor) return;
+    const r = await salidasDelDia.guarda(id, valor);
+    if (!r.ok) notify(r.faltaLaTabla
+      ? t("Can't save the start time yet: the database is missing migration 360.", "Aún no se puede guardar la hora de salida: a la base le falta la migración 360.")
+      : t(`Start time not saved: ${r.detalle}`, `No se guardó la hora de salida: ${r.detalle}`), { ms: 8000 });
+  };
+  const controlDeSalida = (laneKey: string, hora: string | null) => {
+    const elegida = salidaElegidaDe(laneKey);
+    const puede = !soloLectura && modo === "dia" && !!me && ["admin", "logistics"].includes(me.role) && !!choferIdDe(driverOf(laneKey));
+    const texto = hora ?? textoDeMinutos(elegida ?? deSiempreDe(laneKey));
+    if (!puede) return <span>{texto}</span>;
+    const sinTabla = salidasDelDia.fuente === "sin_tabla" || salidasDelDia.fuente === "error";
+    if (editandoSalida === laneKey) {
+      return (
+        <span data-salida-del-dia="editando" style={{ display: "inline-flex", gap: 4, alignItems: "center", whiteSpace: "nowrap" }}>
+          <input type="time" aria-label={t("Start time for this day", "Hora de salida de este día")} autoFocus defaultValue={textoDeMinutos(elegida ?? deSiempreDe(laneKey))}
+            style={{ fontSize: 12, padding: "1px 2px", width: 96 }}
+            onKeyDown={(ev) => { if (ev.key === "Enter") void guardaSalidaDe(laneKey, minutosDeTexto(ev.currentTarget.value)); if (ev.key === "Escape") setEditandoSalida(null); }}
+            onBlur={(ev) => void guardaSalidaDe(laneKey, minutosDeTexto(ev.currentTarget.value))} />
+        </span>
+      );
+    }
+    return (
+      <span style={{ display: "inline-flex", gap: 4, alignItems: "center", whiteSpace: "nowrap" }}>
+        <button type="button" className="btn-link" data-salida-del-dia={elegida != null ? "cambiada" : "de-siempre"} disabled={sinTabla}
+          title={sinTabla
+            ? t("Changing the start time needs migration 360 in the database", "Cambiar la hora de salida necesita la migración 360 en la base")
+            : t("Change this driver's start time for this day only", "Cambiar la hora de salida de este chofer solo para este día")}
+          onClick={() => setEditandoSalida(laneKey)}
+          style={{ font: "inherit", fontWeight: 600, padding: 0, border: 0, background: "none", cursor: sinTabla ? "not-allowed" : "pointer", color: elegida != null ? "var(--blue, #2563eb)" : "inherit" }}>
+          {texto}{elegida == null ? " ✎" : ""}
+        </button>
+        {elegida != null && (
+          <button type="button" data-salida-del-dia-reset title={t(`Back to the usual start (${textoDeMinutos(deSiempreDe(laneKey))})`, `Volver a la hora de siempre (${textoDeMinutos(deSiempreDe(laneKey))})`)}
+            aria-label={t("Reset start time", "Restablecer hora de salida")} onClick={() => void guardaSalidaDe(laneKey, null)}
+            style={{ font: "inherit", fontSize: 12, padding: "0 2px", border: 0, background: "none", cursor: "pointer", color: "var(--ink-soft)" }}>↺</button>
+        )}
+      </span>
+    );
+  };
   const filaDeLaBase = (laneKey: string, cual: "salida" | "regreso", f: FilaDeCuenta, noCuadra: boolean) => (
     <tr key={`base-${cual}`} data-base={cual}>
       <td style={{ fontWeight: 700 }} title={t("Base", "Base")} aria-label={t("Base", "Base")}>🏠</td>
@@ -1025,9 +1074,10 @@ export default function RoutesPage() {
         const stat = routeStats[laneKey];
         const vuelve = !!tiendaBaseDe(laneKey) && !!tiendaFinDe(laneKey);
         const hora = !stat ? null : cual === "salida" ? stat.start : vuelve ? stat.end : null;
-        if (i < 0 || !hora) return <td colSpan={colsParadas.length} className="hint" style={{ margin: 0 }}>{direccion}</td>;
+        // 360: en la salida, la hora se cambia para ese día (sin columna «Llegada» o sin medida, el control va delante de la dirección).
+        if (i < 0 || !hora) return <td colSpan={colsParadas.length} className="hint" style={{ margin: 0 }}>{cual === "salida" ? <>{controlDeSalida(laneKey, null)} · </> : null}{direccion}</td>;
         const despues = colsParadas.length - i - 1;
-        const celdaHora = <td key="hora" data-hora-de-la-base={cual} style={{ fontWeight: 600 }}>{hora}</td>;
+        const celdaHora = <td key="hora" data-hora-de-la-base={cual} style={{ fontWeight: 600 }}>{cual === "salida" ? controlDeSalida(laneKey, hora) : hora}</td>;
         return (
           <>
             {i > 0 ? <td colSpan={i} className="hint" style={{ margin: 0 }}>{direccion}</td> : null}
@@ -1555,7 +1605,7 @@ export default function RoutesPage() {
   huellaVivaRef.current = huellaDeLaLane;
   /** La entrada del optimizador para UNA lista de la ruta (lo mismo que arma «Optimizar», sin el arranque ni el relevo). */
   const entradaDeLaRuta = (laneKey: string, lista: readonly ParadaDeLaLista[], ordenes: readonly Delivery[], base: { lat: number; lng: number } | null) =>
-    entradaDeOptimizar({ lista, ordenes, base, fin: finParaEstimar(laneKey), capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: DAY_START_MIN });
+    entradaDeOptimizar({ lista, ordenes, base, fin: finParaEstimar(laneKey), capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: inicioDe(laneKey) });
 
   /** Optimizar una ruta (el botón). Con 348: pregunta antes de pisar paradas fijadas a mano, no escribe un resultado que
    *  añada una regla dura que la ruta no rompía, y al guardar suelta las fijadas y marca la ruta como hecha. */
@@ -1573,11 +1623,11 @@ export default function RoutesPage() {
     const base = baseDeLaRuta(laneKey);
     // D-1029: con la ruta de HOY ya a medias, lo pendiente sale de donde quedó el camión y a la hora que es, no de la base a
     // las 08:00; y termina donde terminaba (la base, o el fin de ese día).
-    const arranque = arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops], fecha: date, hoy: ahoraDelNegocio(), salidaMin: DAY_START_MIN, coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha });
+    const arranque = arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops], fecha: date, hoy: ahoraDelNegocio(), salidaMin: inicioDe(laneKey), coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha });
     const finDeSiempre = finParaEstimar(laneKey);
     const entrada = entradaDeOptimizar({
       lista, ordenes: stops, base: arranque && base ? arranque.punto : base, fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre, capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda,
-      esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : DAY_START_MIN,
+      esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : inicioDe(laneKey),
     });
     // D-994: el paso b de un relevo no se recoge antes de que llegue su paso a (+1 h): esa recogida espera en la tienda.
     const desdeDelRelevo = recogidaDesdeDelRelevo(dayOrders, (id) => etaDeEntregaEn(routeEtas, id));
@@ -1707,7 +1757,7 @@ export default function RoutesPage() {
     const capacidad = capacityFor(driverOf(laneKey));
     const entregas = entregasDeLaLista(listaSinD, sinD);
     const cabe = admiteEnLaLista(listaSinD, sinD, capacidad);
-    const r = mejorLugar({ viajes: [entregas.map(paradaDeRuta)], nueva: paradaDeRuta(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: DAY_START_MIN, admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) });
+    const r = mejorLugar({ viajes: [entregas.map(paradaDeRuta)], nueva: paradaDeRuta(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: inicioDe(laneKey), admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) });
     return { r, entregas, listaSinD };
   };
 
@@ -2097,6 +2147,15 @@ export default function RoutesPage() {
   /** Dónde termina ese día (166); `null` = no vuelve (o no tiene salida). */
   const tiendaFinDe = (laneKey: string) => extremosDe(laneKey).fin?.tienda ?? null;
   const pickupAddressFor = (laneKey: string): string | null => (tiendaBaseDe(laneKey)?.address ?? "").trim() || null;
+  // 360 (el dueño, 2026-11-30: «dame la opción para cambiar el start time del driver, just for that day»): a qué hora SALE
+  // cada chofer el día que se mira, si se cambió para ese día (`salida-del-dia.ts`). Manda sobre su turno y sobre las 08:00
+  // en todo lo de esa ruta: llegadas, tarde/⚠, regreso, Optimizar, «📍 Mejor lugar», el horario y el tráfico de Google.
+  const salidasDelDia = useSalidasDelDia(date, modo === "dia");
+  const [editandoSalida, setEditandoSalida] = useState<string | null>(null);
+  const salidasDelDiaPorNombre = useMemo(() => (modo === "dia" ? salidasPorNombreDelDia(salidasDelDia.salidas, users) : new Map<string, number>()), [salidasDelDia.salidas, users, modo]);
+  const salidaElegidaDe = (laneKey: string): number | undefined => salidasDelDiaPorNombre.get(driverOf(laneKey).trim());
+  /** La hora a la que sale esa ruta para las cuentas en línea recta (Optimizar, Mejor lugar, horario): la del día, o las 08:00. */
+  const inicioDe = (laneKey: string): number => salidaElegidaDe(laneKey) ?? DAY_START_MIN;
 
   // Lo del día sin chofer. Es lo que cuentan el resumen, la pestaña y el tablero (y contaba «Auto-asignar», quitado en
   // D-437): el DÍA, sea cual sea el chip de la tabla. Hasta D-393 el chip «Atrasadas» cambiaba también esta lista, y con él el «Sin programar» del
@@ -2511,7 +2570,8 @@ export default function RoutesPage() {
   const { finDeLaRuta, routeInfo, routeStats, routeLines, routeEtas, routeSinHora, depotCoords, routerInfo, getDepotCoords, baseDeLaRuta, clearRouteFor, reintentaLaMedida, estadoDeLaMedida } = useMedidaDeRutas<Delivery>({
     date, porChofer: rutaDelDia, rutasAMedir, seMide,
     listaDe: (clave, delDia) => listaDelDia(diaDe(clave, pendientesDelDia(delDia), undefined, false).paradas),
-    salidaPrevistaDe: (clave) => entradaDelTurno.get(driverOf(clave).trim()),
+    salidaPrevistaDe: (clave) => salidaElegidaDe(clave) ?? entradaDelTurno.get(driverOf(clave).trim()),
+    salidaDelDiaDe: salidaElegidaDe,
     camionDe: (clave) => camionDelChofer.get(driverOf(clave).trim()) ?? null,
     tiendaBaseDe, coordsDeTienda,
     // Dónde termina cada ruta ese día (166): la vuelta va ahí. Cambiar la salida o el fin vuelve a medir esa ruta.
@@ -2552,7 +2612,7 @@ export default function RoutesPage() {
   const apuntaEtas = !soloLectura && date === todayISO() && !!me && ["admin", "logistics", "manager", "accounting"].includes(me.role);
   /** La clave del plan de una ruta, de su lista del DÍA tal como está (no cambia porque se haga una parada). */
   const planDeLaRuta = (clave: string): string =>
-    claveDelPlan(date, clave, `${tiendaBaseDe(clave)?.name ?? ""}>${tiendaFinDe(clave)?.name ?? "·"}`, listaDelDia(diaDe(clave, pendientesDelDia(delDiaDe(clave)), undefined, false).paradas));
+    claveDelPlan(date, clave, `${tiendaBaseDe(clave)?.name ?? ""}>${tiendaFinDe(clave)?.name ?? "·"}${salidaElegidaDe(clave) != null ? `@${salidaElegidaDe(clave)}` : ""}`, listaDelDia(diaDe(clave, pendientesDelDia(delDiaDe(clave)), undefined, false).paradas));
   useEffect(() => {
     if (!apuntaEtas || sinTablaDeEtas.current) return;
     const CONFLICTO = { onConflict: "delivery_id,plan_date,kind" } as const;
@@ -2711,7 +2771,7 @@ export default function RoutesPage() {
     const lista = lecturaDe(l.key, stops).paradas;
     return {
       clave: l.key, viajes: [entregasDeLaLista(lista, stops).map(aParadaDelGantt)], manual: true,
-      capacidad, admite: admiteEnLaLista(lista, stops, capacidad), bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key), fin: finParaEstimar(l.key),
+      capacidad, admite: admiteEnLaLista(lista, stops, capacidad), bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key), fin: finParaEstimar(l.key), inicioMin: inicioDe(l.key),
     };
   });
   // Una fila por ruta; cuáles se PINTAN lo decide `filasDelHorario`, abajo. `rutasDelGantt` sigue teniendo todas: el plan de
@@ -2724,7 +2784,7 @@ export default function RoutesPage() {
     const lectura = lecturaDe(r.clave, stops);
     return {
       key: r.clave, title: l.label, color: colorFor(l.driver), orders: stops,
-      barras: barrasDeLaRuta(r.viajes, r.base, DAY_START_MIN), bloqueada: r.bloqueada,
+      barras: barrasDeLaRuta(r.viajes, r.base, r.inicioMin ?? DAY_START_MIN), bloqueada: r.bloqueada, inicioMin: r.inicioMin,
       paradaDe: paradaDeCadaEntrega(lectura.filas, diaDe(r.clave, stops, lectura).dePendiente),
     };
   });
@@ -2929,7 +2989,7 @@ export default function RoutesPage() {
         const cabe = admiteEnLaLista(lista, paradas, capacidad);
         // De otro día (chip «Todas»), o sin pin: se asigna como «Asignar», al final, y se dice.
         const r = delDia.has(d.id)
-          ? mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: DAY_START_MIN, admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })
+          ? mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: inicioDe(laneKey), admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })
           : null;
         if (!r || !r.ok) {
           await assignTo(d.id, laneKey);
@@ -4429,8 +4489,8 @@ export default function RoutesPage() {
       {tab === "timeline" && (
         <div className="card" style={{ margin: 0 }}>
           <p className="hint" style={{ marginTop: 0 }}>
-            {t("Each driver's day in route order: every stop at its estimated arrival (straight-line estimate, leaving at 08:00), its window as the thin line underneath; ⚠ = late.",
-              "El día de cada chofer en el orden de su ruta: cada parada a su llegada estimada (en línea recta, saliendo a las 08:00), y su ventana en la raya fina de abajo; ⚠ = tarde.")}
+            {t("Each driver's day in route order: every stop at its estimated arrival (straight-line estimate, leaving at 08:00 unless that driver's start was changed for the day), its window as the thin line underneath; ⚠ = late.",
+              "El día de cada chofer en el orden de su ruta: cada parada a su llegada estimada (en línea recta, saliendo a las 08:00 salvo que se cambiara la salida de ese chofer ese día), y su ventana en la raya fina de abajo; ⚠ = tarde.")}
             {modo === "dia" && !soloLectura && <> {t("Drag a stop to another slot or driver, or onto a driver's name for 📍 Best fit. Ctrl+Z undoes.", "Arrastre una parada a otro hueco o chofer, o al nombre de un chofer para 📍 Mejor lugar. Ctrl+Z deshace.")}</>}
           </p>
           {filasDelGantt.length === 0
