@@ -53695,3 +53695,8 @@ Sello deliveries 1.681.0; repo 2.19.0.
 El dueño: «hay que hacer un roll out ya». Solo en /home, como capas encima, sin mover nada: nieve, foquitos, gorro de Santa en el logo, adornos en los cuadros de las apps, «¡Feliz Navidad, <nombre>!» y cuenta regresiva. Se prende del 1 al 25 de diciembre (hora de Chicago). El switch de admin (Auto / Siempre / Apagado) está en Personalizar y se guarda en timetracker.settings, fila id='hub_theme'. No hubo migración. Nadie puede apagarlo solo para sí.
 Visto en el demo a 1280 y 390 px, en inglés y español: los cuadros quedan en el mismo lugar con el tema prendido y apagado. No se ha probado el switch contra la base real.
 Sello repo 2.20.0.
+
+## D-1232 · La nieve de Navidad siempre cae (2026-12-01)
+
+El dueño: «falta la nieve cayendo». Con «reducir movimiento» (Windows con efectos de animación apagados) el canvas se escondía. Ahora siempre se pinta y cae, más despacio (×0.45) con esa preferencia. El canvas va encima (z-index 40, pointer-events: none) para que ningún fondo lo tape.
+Visto en el demo a 1280 con y sin «reducir movimiento». Sello repo 2.20.1.

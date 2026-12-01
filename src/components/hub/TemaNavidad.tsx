@@ -7,13 +7,14 @@ import type { TemaActivo } from "@/lib/temas-del-hub";
  * aquí ocupa sitio en el flujo, así que con el tema apagado o encendido las filas y las tarjetas quedan donde estaban. */
 
 /** 1 · Nieve sobre el fondo azul. Canvas fijo DETRÁS de la tarjeta (va antes en el DOM). Pausa con la pestaña oculta;
- *  con «reducir movimiento» no se pinta. */
+ *  con «reducir movimiento» cae más despacio. */
 export function NieveDelHub() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { cv.style.display = "none"; return; }
+    // El dueño la quiere cayendo siempre; con «reducir movimiento» (Windows con animaciones apagadas) cae más despacio.
+    const lenta = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0.45 : 1;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     let w = 0, h = 0, raf = 0, ultimo = 0;
@@ -33,7 +34,7 @@ export function NieveDelHub() {
       ctx.fillStyle = "rgba(255,255,255,.85)";
       ctx.beginPath();
       for (const c of copos) {
-        c.y += c.v * dt; c.d += dt; c.x += Math.sin(c.d) * 12 * dt;
+        c.y += c.v * lenta * dt; c.d += dt; c.x += Math.sin(c.d) * 12 * dt;
         if (c.y > h + 4) { c.y = -4; c.x = Math.random() * w; }
         ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
       }
