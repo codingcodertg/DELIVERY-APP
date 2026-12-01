@@ -53689,3 +53689,9 @@ El dueño (captura de la tabla de paradas): «quiero que ahí abajo esté el tab
 - Para no tener dos cajas de reparto, la caja de Rutas solo sale cuando no hay filas sin asignar marcadas.
 Visto en el demo a 1280 y 390 px: se asignó INV-3001 a Diego (paradas 10→12, sin asignar 57→56). No se probaron en pantalla arrastrar desde la sección nueva ni el modo de solo lectura.
 Sello deliveries 1.681.0; repo 2.19.0.
+
+## D-1231 · Tema de Navidad en la página principal del hub (2026-12-01)
+
+El dueño: «hay que hacer un roll out ya». Solo en /home, como capas encima, sin mover nada: nieve, foquitos, gorro de Santa en el logo, adornos en los cuadros de las apps, «¡Feliz Navidad, <nombre>!» y cuenta regresiva. Se prende del 1 al 25 de diciembre (hora de Chicago). El switch de admin (Auto / Siempre / Apagado) está en Personalizar y se guarda en timetracker.settings, fila id='hub_theme'. No hubo migración. Nadie puede apagarlo solo para sí.
+Visto en el demo a 1280 y 390 px, en inglés y español: los cuadros quedan en el mismo lugar con el tema prendido y apagado. No se ha probado el switch contra la base real.
+Sello repo 2.20.0.
