@@ -20,6 +20,7 @@ import { colocaColumna } from "@/lib/orden-de-columnas";
 import type { ClienteDePrefs } from "@/lib/user-prefs";
 import type { ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { CuentaDelHub, GorroDelHub, LucesDelHub, NieveDelHub, primerNombre } from "@/components/hub/TemaNavidad";
+import { TrineoDeSanta } from "@/components/hub/TrineoDeSanta";
 
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
@@ -129,6 +130,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
       <div className="auth-card" style={{ maxWidth: 480 }}>
         {tema && <LucesDelHub />}
         {tema && <CuentaDelHub tema={tema} t={t} />}
+        {tema && <TrineoDeSanta t={t} />}
         {/* D-1057: la marca de afuera es iFloor (escritorio, APK, app instalada); adentro todo sigue siendo RTG. Solo aquí. */}
         <div className="hint" data-marca-hub style={{ fontWeight: 700, letterSpacing: ".04em", marginBottom: 4 }}>{tema && <GorroDelHub />}RTG Hub by iFloor</div>
         <h1>
