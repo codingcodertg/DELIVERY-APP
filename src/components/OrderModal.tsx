@@ -72,6 +72,8 @@ import { mapaDeLaOrden } from "@/lib/orden-en-el-mapa";
 import { LeaveAtStore } from "@/components/LeaveAtStore";
 import { MenuDeAcciones } from "@/components/MenuDeAcciones";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
+import { ReportarFalta } from "@/components/ReportarFalta";
+import { puedeReportarFalta } from "@/lib/faltas-de-ventas";
 import { LOCAL_ZONE_LATLNG } from "@/lib/delivery-zone";
 import { esRespuestaVigente, millasImposibles, MAX_MILLAS_PLAUSIBLES } from "@/lib/distancia-plausible";
 import { buscarDireccionAlAbrir, fuenteAlAplicar, pinDraftParaGuardar, vistaDelSelector, type PinSource } from "@/lib/pin-draft";
@@ -299,6 +301,8 @@ export function OrderModal({
   // orden. Los pallets se precargan con los de ahora, porque lo que se teclea es el TOTAL nuevo y
   // no lo que se suma: «tengo 6 en total» es como lo dice quien lo mira.
   const [showAddMaterial, setShowAddMaterial] = useState(false);
+  // Faltas de ventas (kpi-ventas): el diálogo «⚠ Reportar».
+  const [showFalta, setShowFalta] = useState(false);
   const [matFactura, setMatFactura] = useState("");
   const [matPallets, setMatPallets] = useState("");
   // El plan PUBLICADO del día de la orden, solo con el diálogo abierto (D-342). Es la lectura que ya hace el
@@ -2051,6 +2055,8 @@ export function OrderModal({
       onReentrega={() => setShowRedeliver(true)}
       onDuplicate={() => void duplicate()}
       onDelete={() => void remove()}
+      reportaFalta={!teaching && puedeReportarFalta(me)}
+      onReportarFalta={() => setShowFalta(true)}
     />
   ) : null;
 
@@ -3637,6 +3643,9 @@ export function OrderModal({
 
         Dos campos y una sola escritura. NO es «editar la orden»: la dirección, la fecha y la tarifa
         no se tocan, y el guard de la 138 lo hace cumplir aunque alguien llegue por otro camino. */}
+    {showFalta && existing && (
+      <ReportarFalta pedido={existing} users={users} onClose={() => setShowFalta(false)} onSaved={(m) => notify(m)} />
+    )}
     {showAddMaterial && existing && (() => {
       const problema = matFactura.trim() ? problemaDeFactura(matFactura, existing) : null;
       const palletsAhora = existing.est_pallets ?? 0;
@@ -3892,6 +3901,7 @@ function StageActions({
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
   deshaceAqui, deshacerRecogida: deshacerLaRecogida, onDeshacerRecogida, sinListo,
   borraAqui, motivoDeSaltoAbierto, onEntregarYa, onDeshacer, reentregaAbierta, onReentrega, onDuplicate, onDelete,
+  reportaFalta, onReportarFalta,
 }: {
   me: Profile; stage: Stage; busy: boolean;
   /** El pedido, para las acciones que necesitan sus datos y no solo su etapa. */
@@ -3936,12 +3946,14 @@ function StageActions({
   /** El formulario de reentrega está abierto: su opción sale del menú. */
   reentregaAbierta: boolean; onReentrega: () => void;
   onDuplicate: () => void; onDelete: () => void;
+  /** «⚠ Reportar» una falta del vendedor (kpi-ventas). */
+  reportaFalta: boolean; onReportarFalta: () => void;
 }) {
   const { t } = usePrefs();
   // «Dejar en tienda» (D-224) se abre desde el menú; su formulario se pinta aquí, en el sitio de su botón de antes.
   const [dejarAbierto, setDejarAbierto] = useState(false);
   const fa = accionesDeLaFicha({
-    yo: me, pedido: { ...pedido, stage }, edicion, etapaDeEnvio, puedeRecibirla, deshaceAqui, borraAqui, ocupado: busy,
+    yo: me, pedido: { ...pedido, stage }, edicion, etapaDeEnvio, puedeRecibirla, deshaceAqui, borraAqui, ocupado: busy, reportaFalta,
     deshacerRecogida: deshacerLaRecogida,
     salidaEn: departedAt, llegadaEn: arrivedAt,
     abierto: {
@@ -3975,6 +3987,7 @@ function StageActions({
     reentrega: onReentrega,
     imprimir: onPrint,
     duplicar: onDuplicate,
+    reportar_falta: onReportarFalta,
     rechazar: () => setShowReject(true),
     anular: () => setShowCancel(true),
     eliminar: onDelete,

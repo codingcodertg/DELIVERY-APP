@@ -106,6 +106,7 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
       users: b("Users", "Usuarios"),
       permisos: b("Permissions", "Permisos"),
       "apps-usuarios": b("Users × apps", "Usuarios × apps"),
+      "sales-kpis": b("Sales KPIs", "KPIs de ventas"),
       "tt-empleados": b("Time tracking setup", "Ajustes de control de horas"),
       "tt-tarifas": b("Pay rates", "Tarifas de pago"),
     },
