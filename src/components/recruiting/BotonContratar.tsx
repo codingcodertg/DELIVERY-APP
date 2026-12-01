@@ -8,6 +8,8 @@ import { MODO_DEMO } from "@/lib/recruiting/modo-demo";
 import { useData } from "@/lib/recruiting-data-provider";
 import { ROLES_DE_INVITE, accionDeContratacion, precargaDeUsuario, puedeContratar, type RolDeInvite } from "@/lib/recruiting/contratar";
 import { closeUserRequestsForFile, fileIdDeCandidato, hireCandidate } from "@/app/recruiting/actions/contratar";
+import { aplicaAlta } from "@/app/recruiting/actions/alta-un-clic";
+import { perfilSugerido } from "@/lib/altas/perfiles-por-rol";
 import { correoEnUso } from "@/app/recruiting/actions/hr";
 import { esCorreoValido, mensajeCorreoEnUso } from "@/lib/recruiting/correo-unico";
 import { roleLabel } from "@/lib/constants";
@@ -96,11 +98,19 @@ export function BotonContratar({ c, onActivoChange }: { c: Candidate; onActivoCh
       return { ok: true, texto: t(` · user created, but NOT linked to the file (${e.error ?? link.status})`, ` · usuario creado, pero NO enlazado al expediente (${e.error ?? link.status})`) };
     }
     const cierre = await closeUserRequestsForFile(fileId);
+    // Alta en un clic: con la cuenta ya enlazada, el perfil de puesto entero (apps, permisos, tienda, expediente, fichaje).
+    let perfilTxt = "";
+    try {
+      const ap = await aplicaAlta(fileId, { perfil: perfilSugerido(c.role, rol), tienda: pre.store, timeTracker: false });
+      perfilTxt = "pasos" in ap
+        ? (ap.ok ? t(" · role profile applied ✓", " · perfil de puesto aplicado ✓") : t(" · role profile partly applied: use ⚡ Re-sync in the file", " · perfil aplicado a medias: usa ⚡ Re-sync en el expediente"))
+        : t(` · role profile NOT applied (${ap.message})`, ` · perfil NO aplicado (${ap.message})`);
+    } catch { perfilTxt = t(" · role profile NOT applied: use ⚡ Re-sync in the file", " · perfil NO aplicado: usa ⚡ Re-sync en el expediente"); }
     return {
       ok: true,
       texto: cierre.ok
-        ? t(" · user created and linked ✓", " · usuario creado y enlazado ✓")
-        : t(" · user created and linked ✓ (request still open)", " · usuario creado y enlazado ✓ (la solicitud sigue abierta)"),
+        ? t(" · user created and linked ✓", " · usuario creado y enlazado ✓") + perfilTxt
+        : t(" · user created and linked ✓ (request still open)", " · usuario creado y enlazado ✓ (la solicitud sigue abierta)") + perfilTxt,
     };
   }
 

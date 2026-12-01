@@ -37,6 +37,7 @@ import { COLUMNAS_DE_EMPLEADOS, coincideBusqueda, tablaParaExportar, valorDeEmpl
 import { tablaTodosLosCampos } from "@/lib/recruiting/exporta-todo";
 import { COLUMNAS_207, COLUMNAS_309, OPCIONES_1PW, TIENDA_REMOTA, alternaPuesto, costoMensual, dinero, hayCambios, parcheDeTienda, puestosParaElegir, tienePuesto, tiendaDelSelector } from "@/lib/recruiting/employee-file";
 import { PermisosDelEmpleado } from "@/components/recruiting/PermisosDelEmpleado";
+import { AltaUnClic } from "@/components/recruiting/AltaUnClic";
 import { ActivosDelEmpleado } from "@/components/recruiting/ActivosDelEmpleado";
 import { ChecklistDelEmpleado } from "@/components/recruiting/ChecklistDelEmpleado";
 import { QuitFormDelEmpleado } from "@/components/recruiting/QuitFormDelEmpleado";
@@ -581,6 +582,8 @@ function Ficha({
   const [saliendo, setSaliendo] = useState(false);
   // La ventana de permisos (la cuenta del hub y sus apps), encima del expediente.
   const [permisos, setPermisos] = useState(false);
+  // Alta en un clic: el perfil de puesto en todas las piezas (cuenta, apps, expediente, fichaje, activos heredados).
+  const [altaUnClic, setAltaUnClic] = useState(false);
   const [docs, setDocs] = useState<EmployeeDoc[] | null>(null);
   // Las tiendas para elegir (D-258). Vienen de `store_names()` y no de los Ajustes de Entregas,
   // porque RR. HH. no tiene por qué tener Entregas. Si falla, la lista queda vacía y el campo
@@ -780,6 +783,12 @@ function Ficha({
                 ? t("Role, store and apps of this person's hub account", "Rol, tienda y apps de la cuenta del hub de esta persona")
                 : t("Create this person's hub account", "Crear la cuenta del hub de esta persona")}>
               🔑 {t("Permissions", "Permisos")}
+            </button>
+          )}
+          {puedePermisos && !deBaja && (
+            <button className="btn btn-ghost btn-sm" data-accion="alta-un-clic" onClick={() => setAltaUnClic(true)}
+              title={t("Create or re-sync everything for this person from their role profile", "Crear o re-sincronizar todo de esta persona según su perfil de puesto")}>
+              ⚡ {persona.profile_id ? t("Re-sync", "Re-sync") : t("One-click setup", "Alta en un clic")}
             </button>
           )}
           {/* D-806 (227) / D-807 (228): «Acciones del empleado» → amonestación o reprimenda (Roberto: «a button that says
@@ -1200,6 +1209,10 @@ function Ficha({
       </Seccion>
 
         {/* Encima del expediente, dentro de su ventana: el clic en el fondo de esta no cierra aquella. */}
+        {altaUnClic && (
+          <AltaUnClic fileId={persona.id} nombre={persona.full_name ?? ""} puesto={persona.job_title ?? null}
+            onClose={() => setAltaUnClic(false)} onDone={onSaved} />
+        )}
         {permisos && hub && (
           <PermisosDelEmpleado persona={persona} hub={hub} onClose={() => setPermisos(false)} onEnlazado={onSaved} />
         )}

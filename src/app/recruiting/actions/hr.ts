@@ -584,6 +584,7 @@ export async function deactivateEmployee(
     const nota = notaConCredenciales(datos.nota, lib.liberadas);
     await tabla().update({ left_note: nota }).eq("id", fileId);
   }
+  await apagaFichasDeLaBaja(file.profile_id as string);
   await anotaBaja(true);
   return { ok: true, sinMotivo, accesoQuitado: true, liberadas: lib.liberadas, quitFormGuardado };
 }
@@ -630,6 +631,22 @@ export async function darDeBajaPorPerfil(profileId: string, motivo?: string | nu
     detail: `${hoy} · sin expediente · hub access removed`, data: { profileId, fecha: hoy, motivo: motivo ?? null, accesoQuitado: true },
   });
   return { ok: true };
+}
+
+/**
+ * Alta en un clic (hueco de la baja): la ficha de Time Tracker seguía `active` (Alberto Garza y Anthony Hernandez, medido
+ * 2026-12-01) y la de chofer seguía enrutable. Se apagan aquí. Sin borrar nada (su historial cuelga de esas filas) y sin
+ * hundir la baja si falla: la nómina ya filtra por la fecha de salida.
+ */
+async function apagaFichasDeLaBaja(profileId: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    await Promise.all([
+      admin.schema("timetracker").from("employee_settings").update({ active: false }).eq("id", profileId),
+      admin.schema("clockin").from("employee_settings").update({ active: false }).eq("id", profileId),
+      admin.from("driver_settings").update({ routable: false }).eq("profile_id", profileId),
+    ]);
+  } catch { /* sin llave de servicio: la baja ya está hecha */ }
 }
 
 /**

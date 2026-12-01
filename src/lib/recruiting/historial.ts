@@ -22,6 +22,8 @@ export const KINDS = [
   "employee_reprimand",
   // D-883 (247): los tres reportes de RR. HH. de Operaciones de almacén entran solos al expediente.
   "employee_insubordination", "employee_zone_infraction", "employee_positive_observation",
+  // Alta en un clic (363): se aplicó el perfil de puesto (cuenta, apps, expediente, fichaje…); el detalle dice qué.
+  "employee_profile_synced",
 ] as const;
 
 /** D-807: las dos acciones disciplinarias del menú «Acciones del empleado» (Roberto: «give warning or reprimand»). */
@@ -78,6 +80,7 @@ const ETIQUETAS: Record<TipoDeHistorial, { en: string; es: string }> = {
   employee_insubordination: { en: "Insubordination (warehouse)", es: "Insubordinación (almacén)" },
   employee_zone_infraction: { en: "Zone infraction (warehouse)", es: "Infracción de zona (almacén)" },
   employee_positive_observation: { en: "Positive observation", es: "Observación positiva" },
+  employee_profile_synced: { en: "Role profile applied", es: "Perfil de puesto aplicado" },
 };
 
 /** D-806: una amonestación necesita motivo (sin él no se registra); la nota es opcional. */

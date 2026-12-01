@@ -20,7 +20,7 @@ describe("la amonestación", () => {
     const sql = leer("supabase/migrations/228_rrhh_reprimendas.sql");
     expect(sql).toContain("'employee_reprimand'");
     // D-883 (247) suma tres tipos después y la 277 suma asset_reassigned; la 228 tiene todos los de antes.
-    for (const k of KINDS.filter((x) => !["employee_insubordination", "employee_zone_infraction", "employee_positive_observation", "asset_reassigned"].includes(x))) expect(sql, k).toContain(`'${k}'`);
+    for (const k of KINDS.filter((x) => !["employee_insubordination", "employee_zone_infraction", "employee_positive_observation", "asset_reassigned", "employee_profile_synced"].includes(x))) expect(sql, k).toContain(`'${k}'`);
   });
   it("la acción la dan admin y gerente (PUEDE), exige motivo y escribe la fila con quién y por qué", () => {
     const hr = leer("src/app/recruiting/actions/hr.ts");

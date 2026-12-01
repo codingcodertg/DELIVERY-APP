@@ -79,6 +79,8 @@ export const TABS: { id: string; label: string; href: string; adminOnly?: boolea
   { id: "tt-tarifas", label: "💲 Pay rates", href: "/recruiting/tt-tarifas", roles: ["admin"], grupo: "hr" },
   // D-946: el administrador de permisos se movió aquí desde Seguridad. Solo el admin (del hub; la página lo recomprueba).
   { id: "permisos", label: "🛡 Permissions", href: "/recruiting/permisos", roles: ["admin"], grupo: "hr" },
+  // Alta en un clic: usuarios × apps (pedido de Roberto), con lo que se aparta del perfil de puesto y «Re-sync».
+  { id: "apps-usuarios", label: "🧩 Users × apps", href: "/recruiting/apps-usuarios", roles: ["admin"], grupo: "hr" },
   // D-694 puso aquí «Crear usuarios»; D-720 la quitó: la cuenta y los permisos se dan desde el expediente («Permisos»).
   { id: "candidates", label: "👥 Candidates", href: "/recruiting", grupo: "recruiting" },
   { id: "board", label: "🗂 Board", href: "/recruiting/board", grupo: "recruiting" },
