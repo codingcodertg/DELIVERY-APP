@@ -76,7 +76,7 @@ import { MenuDeAcciones } from "@/components/MenuDeAcciones";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
 import { ReportarFalta } from "@/components/ReportarFalta";
 import { puedeReportarFalta } from "@/lib/faltas-de-ventas";
-import { LOCAL_ZONE_LATLNG } from "@/lib/delivery-zone";
+import { LOCAL_LATLNG as LOCAL_ZONE_LATLNG } from "@/lib/zonas-de-entrega";
 import { esRespuestaVigente, millasImposibles, MAX_MILLAS_PLAUSIBLES } from "@/lib/distancia-plausible";
 import { buscarDireccionAlAbrir, fuenteAlAplicar, pinDraftParaGuardar, vistaDelSelector, type PinSource } from "@/lib/pin-draft";
 import { avisoDireccionIncompleta, avisoFueraDeLaRegion, direccionCompleta, direccionesARevisar, puntoDentroDeLaRegion } from "@/lib/direccion-completa";

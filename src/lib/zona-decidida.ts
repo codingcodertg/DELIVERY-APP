@@ -1,4 +1,4 @@
-import type { FeeSuggestion, ZoneSource } from "@/lib/pricing";
+import type { DeliveryZone, FeeSuggestion, ZoneSource } from "@/lib/pricing";
 
 /**
  * UNA sola decisión de zona para todo lo que la pinta (D-920).
@@ -23,10 +23,12 @@ import type { FeeSuggestion, ZoneSource } from "@/lib/pricing";
 export type ZonaDecidida = {
   /** `null` = no se puede decidir (sin dirección). La pastilla no se pinta. */
   local: boolean | null;
+  /** Local / Regional / Outbound (tabla de 2026-11-30); "unknown" sin dirección. */
+  zona: DeliveryZone;
   source: ZoneSource;
   city: string;
   miles: number | null;
-  /** Aprobación POR LA ZONA. Siempre `local === false`, nunca otra cosa. */
+  /** Aprobación POR LA ZONA: solo outbound. */
   needsApproval: boolean;
   /** El motivo, en el idioma de la pantalla: «por el pin guardado», «por la ciudad de la dirección (Hidalgo) — …». */
   why: string;
@@ -44,10 +46,11 @@ export function zonaDecidida(
   const local = s.zone === "unknown" ? null : s.zone === "local";
   return {
     local,
+    zona: s.zone,
     source: s.zoneSource,
     city: s.city,
     miles: miles ?? null,
-    needsApproval: local === false,
+    needsApproval: s.zone === "outbound",
     why: motivoDeLaZona(s, t, pin),
   };
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { fmtMoney } from "@/lib/utils";
-import type { FeeBreakdown as Desglose, PasoTarifa } from "@/lib/pricing";
+import { nombreDeZona, type FeeBreakdown as Desglose, type PasoTarifa } from "@/lib/pricing";
 import { textoDelMinimo, textoDelRango, textoDeLaRegla, textoDelRedondeo } from "@/lib/fee-formula-text";
 
 /**
@@ -39,7 +39,7 @@ export function FeeBreakdownDetails({ desglose }: { desglose: Desglose }) {
       {abierto && (
         <div className="box" style={{ marginTop: 6, padding: 10 }}>
           <div className="small muted" style={{ marginBottom: 6 }}>
-            {desglose.local ? t("Local zone", "Zona local") : t("Outside the local zone", "Fuera de la zona local")}
+            {t("Zone: ", "Zona: ")}<strong>{nombreDeZona(desglose.zona, t)}</strong>
             {" · "}
             {t(`${desglose.miles} driving miles`, `${desglose.miles} millas de recorrido`)}
           </div>

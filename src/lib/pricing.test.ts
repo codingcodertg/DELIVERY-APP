@@ -8,7 +8,7 @@ import {
  * El suelo del tramo del medio de la LISTA. Estas pruebas miran `deliveryFee` sin pedir precio, que
  * es la lista; desde D-317 el descuento tiene el suyo (`TARIFA.discount.minimoMedio`) y no es este.
  */
-const MINIMO_MEDIO = TARIFA.list.minimoMedio;
+const MINIMO_MEDIO = 105; // la tabla de 2026-11-30 ya no tiene suelos; se conserva para conSuelo
 import { todayISO } from "@/lib/utils";
 
 describe("isLocalCity", () => {
@@ -65,8 +65,8 @@ describe("deliveryFee: un solo precio, redondeado a 5", () => {
     expect([deliveryFee(10.9), deliveryFee(11)]).toEqual([100, 115]);
   });
 
-  it("fuera de la zona local: 500 + 0,80 × millas", () => {
-    expect(deliveryFee(13, false)).toBe(510);  // 500 + 10,4 = 510,4 → 510
+  it("outbound (false = outbound): 400 + mi hasta 50, 500 + 0,80 × mi después", () => {
+    expect(deliveryFee(13, false)).toBe(415);  // 400 + 13
     expect(deliveryFee(60, false)).toBe(550);  // 500 + 48 = 548 → 550
   });
 });
@@ -118,14 +118,14 @@ describe("suggestDeliveryFee", () => {
     const s = suggestDeliveryFee({ delivery_address: "123 Main St, McAllen, TX 78501", route_miles: 13 });
     expect(s.zone).toBe("local");
     expect(s.list).toBe(115);      // 105 + 10,4 = 115,4 → 115
-    expect(s.discount).toBe(110);  // 100 + 10,4 = 110,4 → 110 (D-317: fila propia del descuento)
+    expect(s.discount).toBe(95);   // (105 + 10,4) − 20 = 95,4 → 95 (tabla 2026-11-30)
     expect(s.needsApproval).toBe(false);
   });
-  it("uses the not-local formula (500 + mi·0.8) and flags for approval", () => {
+  it("uses the outbound formula (50+ mi: 500 + mi·0.8 / 400 + mi) and flags for approval", () => {
     const s = suggestDeliveryFee({ delivery_address: "500 Ranch Rd, Falfurrias, TX", route_miles: 60 });
-    expect(s.zone).toBe("nonlocal");
+    expect(s.zone).toBe("outbound");
     expect(s.list).toBe(550);       // 500 + 48 = 548 → 550
-    expect(s.discount).toBe(450);   // 400 + 48 = 448 → 450 (D-317: deja de ser igual a la lista)
+    expect(s.discount).toBe(460);   // 400 + 60
     expect(s.needsApproval).toBe(true);
   });
   it("leaves the fee null until the route miles are known", () => {

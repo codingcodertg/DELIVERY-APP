@@ -13,14 +13,14 @@ const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8");
 const conBorrador = (d: Parameters<typeof suggestDeliveryFee>[0], pin: [number, number] | null) =>
   suggestDeliveryFee(pin ? { ...d, delivery_lat: pin[0], delivery_lng: pin[1] } : d);
 
-const DENTRO: [number, number] = [26.405, -97.795];   // suroeste de Lyford, el pin de la captura
+const DENTRO: [number, number] = [26.2034, -98.23];   // McAllen centro (Lyford quedó outbound con las zonas de 2026-11-30)
 const FUERA: [number, number] = [26.4806, -97.7828];  // Raymondville
 const DIR = "1 Palm Ave, McAllen, TX";
 
 describe("el punto que decide es el que el usuario tiene delante", () => {
   it("EL CASO DE LA CAPTURA: borrador dentro y pedido guardado fuera → local, sin aprobación", () => {
     const guardado = { delivery_address: DIR, route_miles: 30, delivery_lat: FUERA[0], delivery_lng: FUERA[1] };
-    expect(suggestDeliveryFee(guardado).zone).toBe("nonlocal");        // lo que se veía antes
+    expect(suggestDeliveryFee(guardado).zone).toBe("outbound");        // lo que se veía antes
     const s = conBorrador(guardado, DENTRO);
     expect(s.zone).toBe("local");
     expect(s.needsApproval).toBe(false);
@@ -35,7 +35,7 @@ describe("el punto que decide es el que el usuario tiene delante", () => {
     const guardado = { delivery_address: DIR, route_miles: 12, delivery_lat: DENTRO[0], delivery_lng: DENTRO[1] };
     expect(suggestDeliveryFee(guardado).zone).toBe("local");
     const s = conBorrador(guardado, FUERA);
-    expect(s.zone).toBe("nonlocal");
+    expect(s.zone).toBe("outbound");
     expect(s.needsApproval).toBe(true);
   });
   it("sin borrador manda el pin guardado", () => {
@@ -45,7 +45,7 @@ describe("el punto que decide es el que el usuario tiene delante", () => {
   });
   it("sin borrador y sin pin: el respaldo por ciudad, igual que antes", () => {
     expect(conBorrador({ delivery_address: DIR, route_miles: 12 }, null)).toMatchObject({ zone: "local", zoneSource: "city", city: "McAllen" });
-    expect(conBorrador({ delivery_address: "500 Ranch Rd, Falfurrias, TX", route_miles: 60 }, null)).toMatchObject({ zone: "nonlocal", zoneSource: "city" });
+    expect(conBorrador({ delivery_address: "500 Ranch Rd, Falfurrias, TX", route_miles: 60 }, null)).toMatchObject({ zone: "outbound", zoneSource: "city" });
   });
   it("sin dirección: `unknown` y sin fuente, como antes", () => {
     expect(conBorrador({ delivery_address: "", route_miles: 20 }, null)).toMatchObject({ zone: "unknown", zoneSource: "none" });
@@ -55,14 +55,14 @@ describe("el punto que decide es el que el usuario tiene delante", () => {
     const guardado = { delivery_address: DIR, route_miles: 30, delivery_lat: FUERA[0], delivery_lng: FUERA[1] };
 
     // 1. Antes de tocar nada: manda el pin guardado, que está fuera.
-    expect(conBorrador(guardado, null).zone).toBe("nonlocal");
+    expect(conBorrador(guardado, null).zone).toBe("outbound");
 
     // 2. Suelta el pin dentro: manda el borrador, y el aviso desaparece SIN guardar nada.
     expect(conBorrador(guardado, DENTRO)).toMatchObject({ zone: "local", needsApproval: false, zoneSource: "pin" });
 
     // 3. Cancela: el borrador se descarta (`setPinDraft(null)`) y vuelve lo guardado. Que esto
     //    funcione es lo que hacía falta arreglar: sin ello, un pin descartado seguiría mandando.
-    expect(conBorrador(guardado, null).zone).toBe("nonlocal");
+    expect(conBorrador(guardado, null).zone).toBe("outbound");
 
     // 4. Vuelve a soltarlo dentro y ahora sí guarda: el punto pasa al pedido, el selector se
     //    cierra y el borrador deja de contar… pero la zona ya no cambia, porque es el mismo punto.
@@ -144,7 +144,7 @@ describe("de dónde sale la zona se dice, no se adivina", () => {
   it("con el selector cerrado la zona vuelve al pin guardado, o a la ciudad", () => {
     // El mismo cálculo que hace la ficha cuando `pinVisible` es null.
     const guardado = { delivery_address: DIR, route_miles: 30, delivery_lat: FUERA[0], delivery_lng: FUERA[1] };
-    expect(conBorrador(guardado, null).zone).toBe("nonlocal");
+    expect(conBorrador(guardado, null).zone).toBe("outbound");
     expect(conBorrador({ delivery_address: DIR, route_miles: 12 }, null)).toMatchObject({ zone: "local", zoneSource: "city" });
   });
 });
@@ -161,7 +161,7 @@ describe("lo que no cambia", () => {
     // La firma creció con el precio que se pide (D-303): el canario se mueve con el código, no
     // se borra. `Precio` por defecto es la lista, así que quien llamaba con dos argumentos sigue
     // pidiendo lo mismo que antes.
-    expect(src).toMatch(/export function deliveryFee\(miles: number, local = true, precio: Precio = "list"\): number \{/);
-    expect(src).toMatch(/const local = porPunto \?\? isLocalCity\(city, s\);/);
+    expect(src).toMatch(/export function deliveryFee\(miles: number, zona: Zona \| boolean = "local", precio: Precio = "list"\): number \{/);
+    expect(src).toMatch(/const zona: Zona = porPunto \?\? zonaPorCiudad\(city, s\);/);
   });
 });

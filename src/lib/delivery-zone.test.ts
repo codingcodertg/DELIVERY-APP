@@ -194,18 +194,18 @@ describe("la tarifa usa el punto, y cae a la ciudad solo cuando no lo hay", () =
   });
   it("con punto fuera: no local, con aprobación — aunque la dirección diga «McAllen»", () => {
     const s = suggestDeliveryFee({ ...local, delivery_lat: 29.7604, delivery_lng: -95.3698 });
-    expect(s.zone).toBe("nonlocal");
+    expect(s.zone).toBe("outbound");
     expect(s.needsApproval).toBe(true);
   });
   it("el punto manda sobre la ciudad en los dos sentidos (es el bug que se arregla)", () => {
     const porCiudad = suggestDeliveryFee({ delivery_address: "algo, mcallen tx", route_miles: 13 });
     const porPunto = suggestDeliveryFee({ delivery_address: "algo, mcallen tx", route_miles: 13, delivery_lat: 25.8797, delivery_lng: -97.5044 });
-    expect(porPunto.zone).toBe("nonlocal");   // Matamoros: el punto gana
+    expect(porPunto.zone).toBe("outbound");   // Matamoros: el punto gana
     expect(porCiudad.zone).not.toBe(porPunto.zone);
   });
   it("sin punto: exactamente el comportamiento de antes (ciudad conocida → local)", () => {
     expect(suggestDeliveryFee(local).zone).toBe("local");
-    expect(suggestDeliveryFee({ delivery_address: "500 Ranch Rd, Falfurrias, TX", route_miles: 60 }).zone).toBe("nonlocal");
+    expect(suggestDeliveryFee({ delivery_address: "500 Ranch Rd, Falfurrias, TX", route_miles: 60 }).zone).toBe("outbound");
   });
   it("sin dirección sigue siendo `unknown`, y la ciudad se sigue enseñando como texto", () => {
     expect(suggestDeliveryFee({ delivery_address: "", route_miles: 20 }).zone).toBe("unknown");
@@ -220,7 +220,7 @@ describe("la tarifa usa el punto, y cae a la ciudad solo cuando no lo hay", () =
     const sinMirarPunto = suggestDeliveryFee({ delivery_address: "x, Brownsville, TX", route_miles: 10 });
     expect(sinMirarPunto.zone).toBe("local");
     const mirando = suggestDeliveryFee({ delivery_address: "x, Brownsville, TX", route_miles: 10, delivery_lat: 25.8797, delivery_lng: -97.5044 });
-    expect(mirando.zone).toBe("nonlocal");
+    expect(mirando.zone).toBe("outbound");
   });
 });
 
@@ -269,7 +269,7 @@ describe("el respaldo por ciudad queda intacto", () => {
     expect(src).toMatch(/export const LOCAL_CITIES_DEFAULT = \[/);
     expect(src).toMatch(/export function isLocalCity\(city: string, s\?: Partial<Settings> \| null\): boolean \{/);
     // Y la zona sigue siendo el respaldo, no el camino principal:
-    expect(src).toMatch(/const local = porPunto \?\? isLocalCity\(city, s\);/);
+    expect(src).toMatch(/const zona: Zona = porPunto \?\? zonaPorCiudad\(city, s\);/);
   });
   it("no hay ninguna migración ni columna nueva para el contorno", () => {
     expect(leer("src/lib/types.ts")).not.toMatch(/local_zone/);

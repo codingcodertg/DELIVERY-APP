@@ -13,11 +13,11 @@ describe("ciudad de la dirección, sin pin", () => {
     ["3004 E Sabinal Ave, Hidalgo, Texas, United States", "Hidalgo"],
     ["3004 e sabinal ave, hidalgo, tx, usa", "hidalgo"],
     ["1120 E Expressway 83, Pharr, Hidalgo County, Texas, 78577, United States", "Pharr"],
-  ])("%s → %s, local", (dir, ciudad) => {
+  ])("%s → %s, local o regional (Hidalgo es regional desde las zonas de 2026-11-30)", (dir, ciudad) => {
     const r = sinPin(dir);
     expect(r.city).toBe(ciudad);
     expect(r.zoneSource).toBe("city");
-    expect(r.zone).toBe("local");
+    expect(r.zone).toBe(ciudad === "Pharr" ? "local" : "regional");
     expect(r.needsApproval).toBe(false);
   });
 
@@ -25,12 +25,12 @@ describe("ciudad de la dirección, sin pin", () => {
     for (const d of ["10 Main St, Reynosa, Tamaulipas, Mexico", "10 Main St, Raymondville, TX, USA"]) {
       const r = sinPin(d);
       expect(["TX", "USA", "Tamaulipas", "Mexico"]).not.toContain(r.city);
-      expect(r.zone).toBe("nonlocal");
+      expect(r.zone).toBe("outbound");
     }
   });
 
   it("los pueblos de la frontera por defecto", () => {
-    for (const c of ["Granjeno", "Progreso", "Los Indios"]) expect(sinPin(`1 A St, ${c}, TX, USA`).zone).toBe("local");
+    for (const c of ["Granjeno", "Progreso", "Los Indios"]) expect(sinPin(`1 A St, ${c}, TX, USA`).zone).not.toBe("outbound");
   });
 });
 

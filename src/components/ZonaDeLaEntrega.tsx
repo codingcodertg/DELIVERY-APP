@@ -17,9 +17,9 @@ export function PastillaDeZona({ zona, t, children }: {
 }) {
   if (zona.local == null) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-zona={zona.local ? "local" : "nolocal"}>
-      <span className="sema" style={{ background: zona.local ? "var(--green)" : "var(--red)", color: "#fff" }}>
-        {zona.local ? t("LOCAL", "LOCAL") : t("NOT LOCAL", "NO LOCAL")}
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }} data-zona={zona.zona}>
+      <span className="sema" style={{ background: zona.zona === "local" ? "var(--green)" : zona.zona === "regional" ? "var(--amber)" : "var(--red)", color: "#fff" }}>
+        {zona.zona === "local" ? t("LOCAL", "LOCAL") : zona.zona === "regional" ? t("REGIONAL", "REGIONAL") : t("OUTBOUND", "OUTBOUND")}
       </span>
       {children}
     </div>
@@ -31,7 +31,7 @@ export function AvisoNoLocal({ zona, t }: { zona: ZonaDecidida; t: (en: string, 
   if (!zona.needsApproval) return null;
   return (
     <div className="hint" style={{ color: "var(--amber)", fontWeight: 600, marginTop: 6 }} data-no-local>
-      ⚠ {t("Not local — requires manager approval.", "No local — requiere aprobación del gerente.")}
+      ⚠ {t("Outbound — requires manager approval.", "Outbound — requiere aprobación del gerente.")}
       {zona.why && <span style={{ fontWeight: 400, opacity: 0.85 }}> · {zona.why}</span>}
     </div>
   );

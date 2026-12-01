@@ -13,7 +13,7 @@ import { FeeBreakdownDetails } from "@/components/FeeBreakdown";
 import { AvisoNoLocal, PastillaDeZona } from "@/components/ZonaDeLaEntrega";
 import { zonaDecidida } from "@/lib/zona-decidida";
 import { CampoDecimal } from "@/components/CampoDecimal";
-import { LOCAL_ZONE_LATLNG } from "@/lib/delivery-zone";
+import { LOCAL_LATLNG as LOCAL_ZONE_LATLNG } from "@/lib/zonas-de-entrega";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { tiendasParaElMapa } from "@/lib/store-pins";
 import { fmtMoney } from "@/lib/utils";
