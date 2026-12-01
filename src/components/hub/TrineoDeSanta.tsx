@@ -156,7 +156,7 @@ export function TrineoDeSanta({ t }: { t: (en: string, es: string) => string }) 
   useEffect(() => {
     const el = capa.current;
     if (!vuelo || !el) return;
-    if (!silencioRef.current) suenaJojojo();
+    // Sonido apagado (D-1236) hasta tener uno bueno; el trineo pasa en silencio.
     const lento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1.6 : 1;
     const ancho = el.offsetWidth, vw = window.innerWidth;
     const [a, b] = vuelo.derecha ? [-ancho - 20, vw + 20] : [vw + 20, -ancho - 20];
@@ -180,11 +180,7 @@ export function TrineoDeSanta({ t }: { t: (en: string, es: string) => string }) 
 
   return (
     <>
-      <button type="button" className="trineo-silencio" onClick={cambiaSilencio} data-trineo-silencio={silencio ? "1" : "0"}
-        title={silencio ? t("Santa's sound is off — click to turn on", "Sonido de Santa apagado — clic para encender") : t("Mute Santa's sound", "Silenciar a Santa")}
-        aria-label={silencio ? t("Turn Santa's sound on", "Encender sonido de Santa") : t("Mute Santa's sound", "Silenciar a Santa")}>
-        {silencio ? "🔕" : "🔔"}
-      </button>
+      {/* Sin sonido por ahora (D-1236): el dueño, «se escucha horrible». */}
       {vuelo && (
         <div key={vuelo.id} ref={capa} className={"trineo" + (vuelo.derecha ? "" : " is-izq")} style={{ top: `${vuelo.top}vh` }} aria-hidden data-trineo>
           <div className="trineo-globo">Ho ho ho!</div>
