@@ -278,7 +278,7 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
                   // eslint-disable-next-line @next/next/no-img-element
                   ? <img className="hoja-firma-img" src={fm!.signature_png!} alt={nombreDeSlot(slot, lang)} />
                   : <span className="hoja-linea" />}
-                <span>{slot === "gerente" ? t("Manager (approval)", "Gerente (autorización)") : t("Warehouse supervisor", "Supervisor de almacén")}</span>
+                <span>{slot === "gerente" ? t("Office (approval)", "Oficina (autorización)") : t("Warehouse supervisor", "Supervisor de almacén")}</span>
                 {fm && <span className="hoja-firma-quien" data-firmo={fm.signer_id ?? ""}>{fm.signer_name ?? ""}</span>}
                 {!fm && puede && (
                   <button type="button" className="btn btn-sm btn-primary no-imprimir" disabled={ocupado} data-accion="firmar-grupo" data-slot={slot}
@@ -295,7 +295,7 @@ export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: C
         </section>
 
         {firmando && (
-          <FirmaPad etiqueta={t(`Draw the ${nombreDeSlot(firmando, lang).toLowerCase()} signature`, `Dibuja la firma del ${nombreDeSlot(firmando, lang).toLowerCase()}`)}
+          <FirmaPad etiqueta={t(`Draw the ${nombreDeSlot(firmando, lang).toLowerCase()} signature`, `Dibuja la firma de ${nombreDeSlot(firmando, lang).toLowerCase()}`)}
             guardando={ocupado}
             onCancelar={() => setFirmando(null)}
             onFirmar={(png) => void corre(async () => {

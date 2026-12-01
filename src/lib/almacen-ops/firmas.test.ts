@@ -95,8 +95,8 @@ describe("mensajePendienteDeFirma", () => {
     expect(mensajePendienteDeFirma(soloGerente, "es")).toBe("Pendiente: firma del supervisor");
     expect(mensajePendienteDeFirma(soloGerente, "en")).toBe("Pending: supervisor signature");
     const ninguna = merma([]);
-    expect(mensajePendienteDeFirma(ninguna, "es")).toBe("Pendiente de firma (gerente y supervisor)");
-    expect(mensajePendienteDeFirma(ninguna, "en")).toBe("Pending signature (manager and supervisor)");
+    expect(mensajePendienteDeFirma(ninguna, "es")).toBe("Pendiente de firma (oficina y supervisor)");
+    expect(mensajePendienteDeFirma(ninguna, "en")).toBe("Pending signature (office and supervisor)");
   });
   it("sin pendiente → null", () => {
     expect(mensajePendienteDeFirma(merma([f("gerente", "u1"), f("supervisor", "u2")]), "es")).toBeNull();

@@ -251,10 +251,10 @@ describe("la hoja de aprobación impresa", () => {
     expect(HOJA).toContain("data-hoja-fecha");
     expect(HOJA).toContain("<strong>{RECORDATORIO_ES}</strong>");
     expect(HOJA).toContain("{RECORDATORIO_EN}");
-    for (const col of ['t("Folio", "Folio")', '"Date broken", "Fecha del daño"', '"Product", "Producto"', '"Damaged pcs", "Pzas dañadas"', '"Loss", "Pérdida"', '"Reason", "Motivo"', '"Broken by", "Lo rompió"', '"Reported by", "Lo reportó"']) {
+    for (const col of ['t("Report #", "Folio")', '"Date broken", "Fecha del daño"', '"Product", "Producto"', '"Damaged pcs", "Pzas dañadas"', '"Loss", "Pérdida"', '"Reason", "Motivo"', '"Broken by", "Lo rompió"', '"Reported by", "Lo reportó"']) {
       expect(HOJA).toContain(col);
     }
-    for (const firma of ['"Warehouse supervisor", "Supervisor de almacén"', '"Manager (approval)", "Gerente (autorización)"']) expect(HOJA).toContain(firma);
+    for (const firma of ['"Warehouse supervisor", "Supervisor de almacén"', '"Office (approval)", "Oficina (autorización)"']) expect(HOJA).toContain(firma);
     expect(HOJA.match(/className="hoja-firma"/g)).toHaveLength(3);
     // Imprimir con window.print() desde un botón, y el CSS deja solo la hoja.
     expect(lee("src/app/operaciones/reportes/hoja-de-aprobacion/BotonImprimir.tsx")).toContain("window.print()");

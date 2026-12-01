@@ -51,7 +51,7 @@ export function HojaImprimible({ reportes, ctx, onCerrar }: { reportes: Reporte[
           {filas.some((f) => f.producto.endsWith(" *")) && <p className="hoja-nota">* {t("Product not in the catalog (name as written).", "Producto fuera del catálogo (nombre tal como se escribió).")}</p>}
           <section className="hoja-firmas">
             <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Warehouse supervisor", "Supervisor de almacén")}</span></div>
-            <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Manager (approval)", "Gerente (autorización)")}</span></div>
+            <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Office (approval)", "Oficina (autorización)")}</span></div>
             <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Date", "Fecha")}</span></div>
           </section>
         </article>

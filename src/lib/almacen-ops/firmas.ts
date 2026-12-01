@@ -29,7 +29,7 @@ export interface FirmaDeMerma {
 }
 
 export const ETIQUETA_DE_SLOT: Record<SlotDeFirma, { en: string; es: string }> = {
-  gerente: { en: "Manager", es: "Gerente" },
+  gerente: { en: "Office", es: "Oficina" },
   supervisor: { en: "Supervisor", es: "Supervisor" },
 };
 
@@ -115,9 +115,9 @@ export function mensajePendienteDeFirma(
   const faltan = firmasFaltantes(r.firmas);
   const nombres = faltan.map((s) => nombreDeSlot(s, lang));
   if (lang === "es") {
-    return faltan.length === 2 ? "Pendiente de firma (gerente y supervisor)" : `Pendiente: firma del ${nombres[0].toLowerCase()}`;
+    return faltan.length === 2 ? "Pendiente de firma (oficina y supervisor)" : `Pendiente: firma ${faltan[0] === "gerente" ? "de oficina" : "del supervisor"}`;
   }
-  return faltan.length === 2 ? "Pending signature (manager and supervisor)" : `Pending: ${nombres[0].toLowerCase()} signature`;
+  return faltan.length === 2 ? "Pending signature (office and supervisor)" : `Pending: ${nombres[0].toLowerCase()} signature`;
 }
 
 /** Valida que un dibujo de firma sea un data URL de imagen no vacío (lo que acepta la base). */

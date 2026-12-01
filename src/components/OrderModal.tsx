@@ -1116,6 +1116,20 @@ export function OrderModal({
     if (!(d.delivery_address || "").trim()) await geocodePin(lat, lng);
   };
 
+  // Ayuda de Roberto (1 dic, «When address is inputted, show the pin on the map»): con el mapa abierto, la dirección se
+  // buscaba solo al abrirlo; si se tecleaba (o se cambiaba) después, el mapa seguía en el valle entero. Ahora, con el
+  // selector abierto y sin pin, cada dirección nueva se busca (con pausa, como la ruta) y el mapa salta encima de ella.
+  const direccionBuscada = useRef<string | null>(null);
+  useEffect(() => {
+    if (!showPinPicker) { direccionBuscada.current = null; return; }
+    const texto = (d.delivery_address || "").trim();
+    if (direccionBuscada.current === null) { direccionBuscada.current = texto; return; } // al abrir ya se buscó
+    if (texto === direccionBuscada.current) return;
+    const timer = setTimeout(() => { direccionBuscada.current = texto; void buscarDireccionDelSelector(); }, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPinPicker, d.delivery_address]);
+
   // Auto-calculate the route as soon as both ends of the trip are known.
   // Debounced so we route once the user stops typing, and skipped if this
   // exact address pair was already resolved.
