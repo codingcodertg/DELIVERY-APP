@@ -53715,3 +53715,10 @@ Sello repo 2.20.2.
 El dueño: que cada 5 a 10 minutos, al azar, pase el trineo de Santa diciendo «jo jo jo» y que se escuche. En /home con el tema prendido pasa un dibujo SVG original (Santa con 4 renos) volando arriba, con globo «Ho ho ho!». La primera vez sale entre 20 y 60 s después de cargar. El sonido se hace con Web Audio, sin archivos, y suena después del primer clic de la persona. Hay un botón 🔔/🔕 por navegador para silenciarlo.
 Visto en el demo a 1280 y 390 px. No se ha escuchado el sonido.
 Sello repo 2.20.3.
+
+## D-1235 · Calendario de choferes y cupo por día (2026-12-01)
+
+El dueño: un sistema de recepción de órdenes para que ventas no sobrecargue un día. Admin arma en /calendar qué choferes trabajan cada día y puede cerrar días. El cupo es la suma de los choferes del día y se llena con lo primero que se acabe: órdenes, millas de ida y vuelta o minutos de turno (L–V 8:30–18:00, sábado 8:30–16:00). Los límites salen del historial (p80 por chofer). Los pickups y las intertiendas cuentan; las órdenes sin chofer también, por ahora (el dueño: «eso es eventual»). En un día lleno, ventas queda bloqueado y se le ofrece el siguiente día con cupo; admin sí puede. Domingo siempre cerrado, y se quitó la casilla del caso especial (D-658). Las 26 órdenes del 2 de diciembre se quedan; el día sigue cerrado (361).
+Migración 362 aplicada con el sí del dueño, después de probarla en una transacción revertida. La regla también está en un trigger de la base. cupo_de_dias es la única entrada, definer, y falla cerrada.
+Visto en el demo a 1280 y 390 px. No se ha probado en el hub real con un salesperson.
+Sello repo 2.21.0.
