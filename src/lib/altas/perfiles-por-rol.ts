@@ -66,9 +66,9 @@ export const PERFILES: readonly PerfilDePuesto[] = [
   },
   {
     // Los 8 del dueño (MODULOS_DE_GERENTE, petición 9). OJO: los gerentes de tienda medidos tienen timetracker_role
-    // 'employee' pero NO el módulo 'timetracker' en module_access: el perfil sigue la lista del dueño.
+    // 'employee' pero NO el módulo 'timetracker'; el dueño (2026-12-01): el gerente NO lleva la app de Time Tracker.
     clave: "gerente_tienda", nombre_en: "Store manager", nombre_es: "Gerente de tienda", role: "manager",
-    module_access: MODULOS_DE_GERENTE, permissions: ["leads_all_stores", "leads_private_pool"], recruiting_role: "store_manager",
+    module_access: MODULOS_DE_GERENTE.filter((m) => m !== "timetracker"), permissions: ["leads_all_stores", "leads_private_pool"], recruiting_role: "store_manager",
     timetracker_role: "employee", erp_role: null, customers_role: null, warehouse_ops_role: null, tiendaEnPerfil: true,
     remoto: false, department: "Oficina", job_title: "Store Manager", chofer: false, timeTrackerPorDefecto: false,
   },
