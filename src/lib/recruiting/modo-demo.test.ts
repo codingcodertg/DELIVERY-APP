@@ -75,6 +75,7 @@ describe("ningún componente de RR. HH. llama al servidor sin la guarda del demo
 
   it("la lista de los que tocan el servidor es la conocida (si entra uno nuevo, que pase por aquí)", () => {
     expect(conServidor.sort()).toEqual([
+      "src/app/recruiting/(recruiting)/apps-usuarios/page.tsx",
       "src/app/recruiting/(recruiting)/assets/page.tsx",
       "src/app/recruiting/(recruiting)/employees/acciones.tsx",
       "src/app/recruiting/(recruiting)/employees/page.tsx",
@@ -84,6 +85,7 @@ describe("ningún componente de RR. HH. llama al servidor sin la guarda del demo
       "src/app/recruiting/(recruiting)/settings/OutlookIndeedCard.tsx",
       "src/app/recruiting/(recruiting)/settings/page.tsx",
       "src/components/recruiting/ActivosDelEmpleado.tsx",
+      "src/components/recruiting/AltaUnClic.tsx",
       "src/components/recruiting/BotonContratar.tsx",
       "src/components/recruiting/ChecklistDelEmpleado.tsx",
       "src/components/recruiting/DocumentosDeIngreso.tsx",

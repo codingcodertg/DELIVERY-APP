@@ -635,3 +635,26 @@
 
 /* Igual que la hoja de conteo de Operaciones: las barras de botones de abajo dejan libre la columna de la burbuja. */
 .recruiting-module .compare-bar, .recruiting-module .docs-barra { padding-right: var(--fab-libre, 78px); }
+
+/* Alta en un clic y «Usuarios × apps» (rama alta-un-clic). */
+.recruiting-module .alta-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.recruiting-module .alta-casillas { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; font-size: 13px; }
+.recruiting-module .alta-casillas span { display: inline-flex; align-items: center; gap: 6px; }
+.recruiting-module .alta-casillas input { width: auto; }
+.recruiting-module .alta-casillas label { display: inline; text-transform: none; letter-spacing: 0; font-size: 13px; margin: 0; color: var(--ink); }
+.recruiting-module .alta-diff { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 2px; font-size: 13px; }
+.recruiting-module .alta-diff li { display: grid; grid-template-columns: minmax(160px, 1.4fr) 1fr auto 1fr; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.recruiting-module .alta-diff .antes { color: var(--ink-soft); overflow-wrap: anywhere; }
+.recruiting-module .alta-diff .despues { overflow-wrap: anywhere; font-weight: 600; }
+.recruiting-module .alta-diff li[data-tipo="quita"] .despues { color: var(--red); }
+@media (max-width: 560px) { .recruiting-module .alta-diff li { grid-template-columns: 1fr auto 1fr; } .recruiting-module .alta-diff .que { grid-column: 1 / -1; } }
+.recruiting-module .alta-manuales, .recruiting-module .alta-checklist { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 4px; font-size: 13px; }
+.recruiting-module .alta-error { color: var(--red); margin: 8px 0; }
+.recruiting-module .apps-usuarios-barra { flex-wrap: nowrap; gap: 12px; }
+.recruiting-module .apps-usuarios-filtros { display: flex; gap: 6px; align-items: center; overflow-x: auto; white-space: nowrap; }
+.recruiting-module .apps-usuarios-filtros .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; background: var(--card); color: var(--ink); }
+.recruiting-module .apps-usuarios-filtros .chip.on { background: var(--accent); color: var(--card); border-color: var(--accent); }
+.recruiting-module table.apps-usuarios .app-celda { display: inline-block; min-width: 2.2em; text-align: center; border-radius: 6px; padding: 1px 6px; }
+.recruiting-module table.apps-usuarios .app-celda.falta { background: var(--red-tint); outline: 1px dashed var(--red); }
+.recruiting-module table.apps-usuarios .app-celda.sobra { background: var(--amber-soft); color: var(--amber-text); }
+.recruiting-module table.apps-usuarios .desvio { color: var(--red); font-weight: 600; }
