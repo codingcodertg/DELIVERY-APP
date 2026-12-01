@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  aniosValidos, cambiaLaFecha, esDomingo, maxFechaDeEntrega, notaDeDomingo, problemaAlAgendar, problemaDeFecha,
-  puedeAutorizarDomingo, saltaDomingo, textoDelProblema, usaCasoEspecial, type CasoEspecial,
+  aniosValidos, cambiaLaFecha, esDomingo, maxFechaDeEntrega, problemaAlAgendar, problemaDeFecha,
+  saltaDomingo, textoDelProblema,
 } from "./dia-de-entrega";
 import { mapRowsToDrafts, parseCSV } from "./csv-import";
 import { fechaPropuesta } from "./reprogramar-orden";
@@ -18,7 +18,6 @@ const HOY = "2026-10-23"; // viernes
 const DOMINGO = "2026-09-27";
 const SABADO = "2026-09-26";
 const LUNES = "2026-09-28";
-const CON_MOTIVO: CasoEspecial = { marcado: true, motivo: "obra con grúa solo el domingo" };
 const leer = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
 describe("esDomingo: el día del calendario, sin zona horaria", () => {
@@ -82,24 +81,12 @@ describe("problemaDeFecha: año imposible y domingo", () => {
   });
 });
 
-describe("problemaAlAgendar: el caso especial es de oficina, gerente y admin, con motivo", () => {
-  it("quién lo puede dar", () => {
-    for (const r of ["accounting", "manager", "admin"]) expect(puedeAutorizarDomingo(r)).toBe(true);
-    for (const r of ["sales", "driver", "warehouse", "logistics", null, undefined]) expect(puedeAutorizarDomingo(r)).toBe(false);
+describe("problemaAlAgendar: el domingo está siempre cerrado (2026-12-01, se quitó el caso especial D-658)", () => {
+  it("ningún rol pone domingo, ni el admin", () => {
+    for (const rol of ["accounting", "manager", "admin", "sales", "driver", "warehouse", "logistics"]) expect(problemaAlAgendar(DOMINGO, null, { rol, hoy: HOY })).toBe("domingo");
   });
-  it("oficina, gerente y admin, con la casilla y el motivo, ponen domingo", () => {
-    for (const rol of ["accounting", "manager", "admin"]) expect(problemaAlAgendar(DOMINGO, null, { rol, caso: CON_MOTIVO, hoy: HOY })).toBeNull();
-  });
-  it("vendedor, chofer, almacén y logística no, aunque marquen la casilla", () => {
-    for (const rol of ["sales", "driver", "warehouse", "logistics"]) expect(problemaAlAgendar(DOMINGO, null, { rol, caso: CON_MOTIVO, hoy: HOY })).toBe("domingo");
-  });
-  it("sin casilla, domingo; con la casilla y sin motivo (o «x»), pide el motivo", () => {
-    expect(problemaAlAgendar(DOMINGO, null, { rol: "manager", hoy: HOY })).toBe("domingo");
-    expect(problemaAlAgendar(DOMINGO, null, { rol: "manager", caso: { marcado: false, motivo: "con motivo" }, hoy: HOY })).toBe("domingo");
-    expect(problemaAlAgendar(DOMINGO, null, { rol: "manager", caso: { marcado: true, motivo: "  x " }, hoy: HOY })).toBe("domingo_sin_motivo");
-  });
-  it("el año imposible no tiene excepción, ni para el admin", () => {
-    expect(problemaAlAgendar("22026-10-11", null, { rol: "admin", caso: CON_MOTIVO, hoy: HOY })).toBe("fecha_imposible");
+  it("el año imposible sigue siendo imposible", () => {
+    expect(problemaAlAgendar("22026-10-11", null, { rol: "admin", hoy: HOY })).toBe("fecha_imposible");
   });
   it("una orden que YA estaba en domingo se edita sin tocarle la fecha (como D-532); cambiarla a otro domingo, no", () => {
     expect(cambiaLaFecha(DOMINGO, DOMINGO)).toBe(false);
@@ -110,50 +97,25 @@ describe("problemaAlAgendar: el caso especial es de oficina, gerente y admin, co
   });
 });
 
-describe("la nota del historial", () => {
-  it("solo cuando se pone un domingo con el caso especial", () => {
-    expect(usaCasoEspecial(DOMINGO, null, { rol: "accounting", caso: CON_MOTIVO, hoy: HOY })).toBe(true);
-    expect(usaCasoEspecial(DOMINGO, LUNES, { rol: "admin", caso: CON_MOTIVO, hoy: HOY })).toBe(true);
-    // La casilla quedó marcada, pero la fecha es un lunes: no hay nada que autorizar.
-    expect(usaCasoEspecial(LUNES, null, { rol: "accounting", caso: CON_MOTIVO, hoy: HOY })).toBe(false);
-    // El domingo que ya tenía: no se escribe la fecha, no hay nota.
-    expect(usaCasoEspecial(DOMINGO, DOMINGO, { rol: "accounting", caso: CON_MOTIVO, hoy: HOY })).toBe(false);
-    expect(usaCasoEspecial(DOMINGO, null, { rol: "sales", caso: CON_MOTIVO, hoy: HOY })).toBe(false);
-    expect(usaCasoEspecial(DOMINGO, null, { rol: "manager", caso: { marcado: true, motivo: "" }, hoy: HOY })).toBe(false);
-  });
-  it("dice quién y por qué", () => {
-    expect(notaDeDomingo("Persona Uno", "  obra   con grúa ", "es")).toBe("Entrega en domingo autorizada por Persona Uno: obra con grúa");
-    expect(notaDeDomingo("Persona Uno", "crane job", "en")).toBe("Sunday delivery authorized by Persona Uno: crane job");
-  });
-});
-
 describe("los avisos", () => {
-  it("al vendedor: pídeselo a la oficina; a la oficina: la casilla; donde no hay casilla, dónde está", () => {
-    expect(textoDelProblema("domingo", "sales", { hoy: HOY }).es).toBe("Los domingos no hay entregas. Si es un caso especial, pídeselo a la oficina.");
-    expect(textoDelProblema("domingo", "accounting", { hoy: HOY }).es).toContain("marca «Caso especial: entregar en domingo»");
-    expect(textoDelProblema("domingo", "manager", { hoy: HOY, sinCasilla: true }).es).toContain("usa «📅 Reprogramar» o la ficha");
-    expect(textoDelProblema("domingo", "sales", { hoy: HOY, sinCasilla: true }).es).toContain("pídeselo a la oficina");
+  it("el mismo aviso para todos: el domingo está cerrado", () => {
+    for (const rol of ["sales", "accounting", "admin"]) expect(textoDelProblema("domingo", rol, { hoy: HOY }).es).toBe("Los domingos no hay entregas. Los domingos siempre están cerrados.");
     expect(textoDelProblema("fecha_imposible", "admin", { hoy: HOY }).es).toBe("Esa fecha de entrega no es válida: el año tiene que estar entre 2025 y 2028.");
   });
-  const pinta = (rol: string, fecha: string, caso: CasoEspecial = { marcado: false, motivo: "" }, actual: string | null = null) =>
-    renderToStaticMarkup(createElement(AvisoDeFecha, { fecha, actual, rol, caso, onCaso: () => {}, t: (_en: string, es: string) => es, hoy: HOY }));
-  it("en pantalla: el vendedor ve el aviso sin casilla; la oficina, la casilla y, marcada, el motivo", () => {
-    const vendedor = pinta("sales", DOMINGO);
-    expect(vendedor).toContain('data-aviso-fecha="domingo"');
-    expect(vendedor).toContain("pídeselo a la oficina");
-    expect(vendedor).not.toContain("data-caso-especial");
-    const oficina = pinta("accounting", DOMINGO);
-    expect(oficina).toContain("data-caso-especial");
-    expect(oficina).toContain("Caso especial: entregar en domingo");
-    expect(oficina).not.toContain("data-motivo-domingo");
-    expect(pinta("accounting", DOMINGO, CON_MOTIVO)).toContain("data-motivo-domingo");
+  const pinta = (rol: string, fecha: string, actual: string | null = null) =>
+    renderToStaticMarkup(createElement(AvisoDeFecha, { fecha, actual, rol, t: (_en: string, es: string) => es, hoy: HOY }));
+  it("en pantalla: nadie ve la casilla del caso especial", () => {
+    for (const rol of ["sales", "accounting", "admin"]) {
+      const html = pinta(rol, DOMINGO);
+      expect(html).toContain('data-aviso-fecha="domingo"');
+      expect(html).not.toContain("data-caso-especial");
+      expect(html).not.toContain("Caso especial");
+    }
   });
-  it("en pantalla: nada en lunes ni en el domingo que ya tenía; el año imposible, sin casilla", () => {
+  it("en pantalla: nada en lunes ni en el domingo que ya tenía; el año imposible, su aviso", () => {
     expect(pinta("accounting", LUNES)).toBe("");
-    expect(pinta("accounting", DOMINGO, CON_MOTIVO, DOMINGO)).toBe("");
-    const malo = pinta("admin", "2023-08-13");
-    expect(malo).toContain('data-aviso-fecha="imposible"');
-    expect(malo).not.toContain("data-caso-especial");
+    expect(pinta("accounting", DOMINGO, DOMINGO)).toBe("");
+    expect(pinta("admin", "2023-08-13")).toContain('data-aviso-fecha="imposible"');
   });
 });
 
@@ -188,7 +150,7 @@ describe("la importación CSV rechaza la fila, con su motivo", () => {
     const { drafts, warnings } = mapRowsToDrafts(rows, HOY);
     expect(drafts.map((d) => d.account)).toEqual(["Cuenta Tres"]);
     expect(warnings).toEqual([
-      `Row 2: skipped (delivery date ${DOMINGO}). There are no deliveries on Sundays. If it's a special case, ask the office.`,
+      `Row 2: skipped (delivery date ${DOMINGO}). There are no deliveries on Sundays. Sundays are always closed.`,
       "Row 3: skipped (delivery date 22026-10-11). That delivery date isn't valid: the year has to be between 2025 and 2028.",
       "Row 5: skipped (delivery date 2023-08-12). That delivery date isn't valid: the year has to be between 2025 and 2028.",
     ]);
@@ -206,39 +168,36 @@ describe("todos los sitios que escriben delivery_date usan la regla", () => {
     expect(save).toContain('if ((payload.stage ?? "draft") === "draft" && fechaNoVale(payload.delivery_date)) return;');
     const soloFecha = save.slice(save.indexOf('alcance === "solo_fecha"'), save.indexOf("parcheSoloFecha(d)"));
     expect(soloFecha).toContain("if (fechaNoVale(d.delivery_date)) return;");
-    // `fechaNoVale` pasa la fecha actual de la orden y la casilla, y avisa con el texto del rol.
-    expect(modal).toContain("const p = problemaAlAgendar(nueva, existing?.delivery_date, { rol: me.role, caso: casoDomingo });");
+    // `fechaNoVale` pasa la fecha actual de la orden; sin casilla del domingo (quitada 2026-12-01).
+    expect(modal).toContain("const p = problemaAlAgendar(nueva, existing?.delivery_date, { rol: me.role });");
   });
-  it("la ficha: la nota tras cada escritura (crear con los dos botones, guardar cambios, solo la fecha)", () => {
-    expect(modal).toContain("if (usaCasoEspecial(nueva, actual, { rol: me.role, caso: casoDomingo })) await addNote(id, notaDeDomingo(me.full_name, casoDomingo.motivo, lang));");
-    expect(modal.split("if (row) await anotaDomingo(row.id, payload.delivery_date, null);").length - 1).toBe(2);
-    expect(modal).toContain("if (ok) await anotaDomingo(existing!.id, payload.delivery_date, existing!.delivery_date);");
-    expect(modal).toContain("if (ok) await anotaDomingo(existing!.id, d.delivery_date, existing!.delivery_date);");
+  it("la casilla del domingo (D-658) ya no existe: ni estado, ni nota, ni props", () => {
+    for (const s of ["casoDomingo", "anotaDomingo", "usaCasoEspecial", "notaDeDomingo", "onCaso"]) expect(modal).not.toContain(s);
   });
-  it("la ficha: los dos selectores llevan `max` y el aviso con la casilla; duplicar no nace en domingo", () => {
+  it("la ficha: los dos selectores llevan `max` y el aviso; duplicar no nace en domingo", () => {
     expect(modal.split("min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />").length - 1).toBe(2);
-    expect(modal.split("<AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} caso={casoDomingo} onCaso={setCasoDomingo} t={t} />").length - 1).toBe(2);
+    expect(modal.split("<AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />").length - 1).toBe(2);
     // Duplicar nace para mañana (`fechaPorDefectoManana`, que salta el domingo), como toda orden nueva (same-day).
     expect(modal).toContain("borradorDuplicado(existing, fechaPorDefectoManana())");
   });
-  it("«📅 Reprogramar»: el cuadro no se enciende con domingo sin caso especial y manda la casilla", () => {
+  it("«📅 Reprogramar»: el cuadro no se enciende con domingo", () => {
     const cuadro = leer("src/components/ReprogramarOrden.tsx");
-    expect(cuadro).toContain("&& !problemaAlAgendar(fecha, pedido.delivery_date, { rol, caso, hoy });");
-    expect(cuadro).toContain("await reprogramarOrden(pedido.id, fecha, nota, lang, caso);");
-    expect(cuadro).toContain("<AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} caso={caso} onCaso={setCaso} t={t} />");
+    expect(cuadro).toContain("&& !problemaAlAgendar(fecha, pedido.delivery_date, { rol, hoy });");
+    expect(cuadro).toContain("await reprogramarOrden(pedido.id, fecha, nota, lang);");
+    expect(cuadro).toContain("<AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} t={t} />");
   });
-  it("los dos proveedores (y con ellos «Reprogramar a …» de Recomendaciones) paran el domingo y anotan el caso especial", () => {
+  it("los dos proveedores (y con ellos «Reprogramar a …» de Recomendaciones) paran el domingo (sin caso especial)", () => {
     for (const p of ["src/lib/data-provider.tsx", "src/lib/local-data-provider.tsx"]) {
       const f = leer(p);
       const i = f.indexOf("reprogramarOrden");
       // Nota D-861: sexto argumento `opciones` (el «Deshacer» del aviso, que vuelve a la fecha de antes sin la regla).
-      const cuerpo = f.slice(f.indexOf("async (id, fecha, nota, lang, caso, opciones) => {", i));
+      const cuerpo = f.slice(f.indexOf("async (id, fecha, nota, lang, _sinCaso, opciones) => {", i));
       const antesDeEscribir = cuerpo.slice(0, cuerpo.indexOf("updateDelivery(id, { delivery_date: fecha })"));
-      expect(antesDeEscribir).toContain("const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role, caso });");
+      expect(antesDeEscribir).toContain("const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role });");
       expect(antesDeEscribir).toContain("if (problema) {");
       // D-1018: el cuerpo creció con la regla de fechas del relevo, que va ANTES de escribir.
       expect(antesDeEscribir).toContain("planDeFechaDelRelevo(paso, fecha, ");
-      expect(cuerpo.slice(0, 3200)).toContain("notaDeDomingo(me?.full_name, caso.motivo, lang)");
+      expect(f).not.toContain("notaDeDomingo");
     }
   });
   it("el Gestor (celda de fecha) y la fecha en bloque de Órdenes, sin casilla", () => {

@@ -49,7 +49,7 @@ export function maxFechaDeEntrega(hoy: string = todayISO()): string {
   return `${aniosValidos(hoy).hasta}-12-31`;
 }
 
-export type ProblemaDeFecha = "fecha_imposible" | "domingo" | "domingo_sin_motivo";
+export type ProblemaDeFecha = "fecha_imposible" | "domingo";
 
 /** Lo mínimo que se acepta como motivo del caso especial: tres letras, como la nota de «Reprogramar». */
 export const MINIMO_MOTIVO_DOMINGO = 3;
@@ -75,15 +75,6 @@ export function problemaDeFecha(
   return null;
 }
 
-/** ¿Quién puede autorizar una entrega en domingo? Oficina, gerente de oficina y admin. */
-export function puedeAutorizarDomingo(rol: string | null | undefined): boolean {
-  return ordersLikeOfficeManager(rol) || rol === "admin";
-}
-
-/** La casilla «Caso especial: entregar en domingo» y su motivo, tal como están en la pantalla. */
-export type CasoEspecial = { marcado: boolean; motivo: string };
-export const SIN_CASO_ESPECIAL: CasoEspecial = { marcado: false, motivo: "" };
-
 /** ¿La escritura PONE esta fecha? Solo si es nueva o cambia (D-532): la misma fecha de siempre no es agendar. */
 export function cambiaLaFecha(nueva: string | null | undefined, actual: string | null | undefined): boolean {
   if (!nueva) return false;
@@ -91,40 +82,21 @@ export function cambiaLaFecha(nueva: string | null | undefined, actual: string |
 }
 
 /**
- * La regla de una escritura: qué problema tiene PONER `nueva` donde había `actual`, para este rol y esta casilla.
- * La excepción solo cuenta con el rol que la puede dar, la casilla marcada y un motivo.
+ * La regla de una escritura: qué problema tiene PONER `nueva` donde había `actual`. Los domingos siempre cerrados: el
+ * dueño, 2026-12-01, «DOMINGOS NO SE ABRE». La casilla «Caso especial: entregar en domingo» (D-658) ya no existe.
  */
 export function problemaAlAgendar(
   nueva: string | null | undefined,
   actual: string | null | undefined,
-  { rol, caso = SIN_CASO_ESPECIAL, hoy = todayISO() }: { rol: string | null | undefined; caso?: CasoEspecial; hoy?: string },
+  { hoy = todayISO() }: { rol?: string | null | undefined; hoy?: string } = {},
 ): ProblemaDeFecha | null {
   if (!cambiaLaFecha(nueva, actual)) return null;
-  const autoriza = puedeAutorizarDomingo(rol) && caso.marcado;
-  const p = problemaDeFecha(nueva, { excepcion: autoriza && limpio(caso.motivo).length >= MINIMO_MOTIVO_DOMINGO, hoy });
-  if (p === "domingo" && autoriza) return "domingo_sin_motivo";
-  return p;
-}
-
-/** ¿Esta escritura usa la excepción? Entonces, tras guardar, va la nota al historial. */
-export function usaCasoEspecial(
-  nueva: string | null | undefined,
-  actual: string | null | undefined,
-  { rol, caso = SIN_CASO_ESPECIAL, hoy = todayISO() }: { rol: string | null | undefined; caso?: CasoEspecial; hoy?: string },
-): boolean {
-  return cambiaLaFecha(nueva, actual) && esDomingo(nueva) && problemaAlAgendar(nueva, actual, { rol, caso, hoy }) === null;
-}
-
-/** La nota del historial: quién la autorizó y por qué. */
-export function notaDeDomingo(quien: string | null | undefined, motivo: string, lang: "en" | "es"): string {
-  const q = limpio(quien) || (lang === "es" ? "alguien sin nombre" : "someone without a name");
-  return lang === "es"
-    ? `Entrega en domingo autorizada por ${q}: ${limpio(motivo)}`
-    : `Sunday delivery authorized by ${q}: ${limpio(motivo)}`;
+  return problemaDeFecha(nueva, { hoy });
 }
 
 /**
- * El aviso de cada problema, para este rol. `sinCasilla`: el sitio no tiene la casilla del caso especial (la celda del
+ * El aviso de cada problema. `rol` y `sinCasilla` ya no cambian el texto (la casilla del domingo se quitó); se dejan
+ * para no tocar a quien llama. Antes: `sinCasilla` = el sitio no tenía la casilla del caso especial (la celda del
  * Gestor, la fecha en bloque): a quien puede darlo se le dice dónde está.
  */
 export function textoDelProblema(
@@ -139,27 +111,11 @@ export function textoDelProblema(
       es: `Esa fecha de entrega no es válida: el año tiene que estar entre ${desde} y ${hasta}.`,
     };
   }
-  if (p === "domingo_sin_motivo") {
-    return {
-      en: "There are no deliveries on Sundays. For a special case, write the reason.",
-      es: "Los domingos no hay entregas. Para el caso especial, escribe el motivo.",
-    };
-  }
-  if (puedeAutorizarDomingo(rol) && sinCasilla) {
-    return {
-      en: "There are no deliveries on Sundays. For a special case, use «📅 Reschedule» or the order's form.",
-      es: "Los domingos no hay entregas. Para un caso especial, usa «📅 Reprogramar» o la ficha de la orden.",
-    };
-  }
-  return puedeAutorizarDomingo(rol)
-    ? {
-        en: "There are no deliveries on Sundays. For a special case, tick «Special case: deliver on Sunday» and write the reason.",
-        es: "Los domingos no hay entregas. Para un caso especial, marca «Caso especial: entregar en domingo» y escribe el motivo.",
-      }
-    : {
-        en: "There are no deliveries on Sundays. If it's a special case, ask the office.",
-        es: "Los domingos no hay entregas. Si es un caso especial, pídeselo a la oficina.",
-      };
+  void rol; void sinCasilla;
+  return {
+    en: "There are no deliveries on Sundays. Sundays are always closed.",
+    es: "Los domingos no hay entregas. Los domingos siempre están cerrados.",
+  };
 }
 
 /** El siguiente día que no es domingo (para proponer fechas). */

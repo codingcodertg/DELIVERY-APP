@@ -82,6 +82,8 @@ export default function CalendarioPage() {
       {sinBase && <div className="empty">{t("The calendar tables are not in the database yet (migration 362).", "Las tablas del calendario aún no están en la base (migración 362).")}</div>}
       {dias && (
         <div className="card" style={{ padding: 10 }}>
+          {/* En el teléfono la celda mide ~46 px: el estado baja de tamaño para que «Closed» / «Cerrado» quepa entero. */}
+          <style>{".cal-estado{font-size:11px}@media (max-width:480px){.cal-estado{font-size:9px;letter-spacing:-.2px}[data-dia-calendario]{padding:3px!important}}"}</style>
           <div data-calendario style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4 }}>
             {(es ? DIAS_ES : DIAS_EN).map((d) => <div key={d} style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", textAlign: "center" }}>{d}</div>)}
             {Array.from({ length: hueco }, (_, i) => <div key={"h" + i} />)}
@@ -96,7 +98,7 @@ export default function CalendarioPage() {
                     background: d.estado === "cerrado" ? "var(--red-chip-bg)" : d.estado === "lleno" ? "var(--amber-soft)" : "var(--card)", color: "var(--text)",
                   }}>
                   <div style={{ fontWeight: 700, fontSize: 13 }}>{Number(d.fecha.slice(8))}</div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: d.estado === "abierto" ? "var(--green)" : "var(--red)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div className="cal-estado" style={{ fontWeight: 700, color: d.estado === "abierto" ? "var(--green)" : "var(--red)", whiteSpace: "nowrap" }}>
                     {d.estado === "abierto" ? `${d.usado.ordenes}/${d.capacidad.ordenes}` : d.estado === "lleno" ? t("Full", "Lleno") : t("Closed", "Cerrado")}
                   </div>
                   <div className="cal-nombres" style={{ fontSize: 10, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.estado === "cerrado" && d.motivo === "cerrado" ? "" : nombres.join(", ")}</div>

@@ -99,7 +99,7 @@ describe("la pregunta y el aviso, en los dos idiomas", () => {
 describe("el aviso debajo del selector (AvisoDeFecha)", () => {
   const pinta = (rol: string, fecha: string, ahora: Date) =>
     renderToStaticMarkup(createElement(AvisoDeFecha, {
-      fecha, actual: null, rol, caso: { marcado: false, motivo: "" }, onCaso: () => {}, t: (_en: string, es: string) => es, hoy: "2026-11-06", ahora,
+      fecha, actual: null, rol, t: (_en: string, es: string) => es, hoy: "2026-11-06", ahora,
     }));
   it("a quien no asigna, hoy sale como consejo (ámbar); mañana, o a logística/admin, nada", () => {
     const html = pinta("sales", "2026-11-06", CST("2026-11-06", "09:00"));

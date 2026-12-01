@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useConfirm } from "@/lib/confirm";
 import { fechaPropuesta, reprogramacionValida } from "@/lib/reprogramar-orden";
-import { maxFechaDeEntrega, problemaAlAgendar, SIN_CASO_ESPECIAL, type CasoEspecial } from "@/lib/dia-de-entrega";
+import { maxFechaDeEntrega, problemaAlAgendar } from "@/lib/dia-de-entrega";
 import { AvisoDeFecha } from "@/components/AvisoDeFecha";
 import { pideConfirmarMismoDia, preguntaMismoDia } from "@/lib/same-day";
 import { todayISO, nombreDeLaOrden } from "@/lib/utils";
@@ -19,14 +19,14 @@ import { fotoAntesDeReprogramar, MS_AVISO_CON_DESHACER, notaDeDeshacer, type Fot
  * la fecha y deja la nota; sin ella, `updateDelivery` + `addNote` como antes). También en la ficha, arriba a la derecha.
  */
 export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notify, compacto = false }: {
-  /** El rol de quien reprograma: decide si sale la casilla del caso especial de domingo (D-658). */
+  /** El rol de quien reprograma: decide el aviso de mismo día y el cupo del día. */
   rol: string | null | undefined;
   /** Solo el icono 📅, en línea con el número de factura (D-572): en una fila de tabla el botón con texto hacía la fila más alta. */
   compacto?: boolean;
   pedido: Delivery;
   lang: "en" | "es";
   t: (en: string, es: string) => string;
-  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", caso?: CasoEspecial, opciones?: { deshacer?: FotoDeReprogramacion }) => Promise<boolean>;
+  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", _sinCaso?: undefined, opciones?: { deshacer?: FotoDeReprogramacion }) => Promise<boolean>;
   notify: (msg: string, opciones?: OpcionesDelAviso) => void;
 }) {
   const hoy = todayISO();
@@ -34,14 +34,13 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
   const [fecha, setFecha] = useState(() => fechaPropuesta(pedido.delivery_date, hoy));
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
-  const [caso, setCaso] = useState<CasoEspecial>(SIN_CASO_ESPECIAL);
   const confirmAction = useConfirm();
   const { deliveries } = useData();
   const choferes = useChoferes();
-  // Ni domingo sin el caso especial ni un año imposible (D-658): el botón no se enciende, y el aviso dice por qué.
-  const valida = reprogramacionValida(fecha, pedido.delivery_date, hoy, nota) && !problemaAlAgendar(fecha, pedido.delivery_date, { rol, caso, hoy });
+  // Ni domingo (siempre cerrado) ni un año imposible: el botón no se enciende, y el aviso dice por qué.
+  const valida = reprogramacionValida(fecha, pedido.delivery_date, hoy, nota) && !problemaAlAgendar(fecha, pedido.delivery_date, { rol, hoy });
 
-  const abrir = () => { setFecha(fechaPropuesta(pedido.delivery_date, hoy)); setNota(""); setCaso(SIN_CASO_ESPECIAL); setAbierto(true); };
+  const abrir = () => { setFecha(fechaPropuesta(pedido.delivery_date, hoy)); setNota(""); setAbierto(true); };
   const guardar = async () => {
     if (!valida || guardando) return;
     // Quien no asigna, reprogramando para HOY: «¿Seguro? contacta a logística» (`same-day`). Logística y admin, sin aviso.
@@ -56,7 +55,7 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
     setGuardando(true);
     // D-861: la foto de ANTES, para el «Deshacer» del aviso (fecha y, si la 172 la saca de la ruta, chofer y posición).
     const foto = fotoAntesDeReprogramar(pedido);
-    const ok = await reprogramarOrden(pedido.id, fecha, nota, lang, caso);
+    const ok = await reprogramarOrden(pedido.id, fecha, nota, lang);
     if (ok) {
       // Deshacer: la misma función de vuelta a la fecha de antes (permisos, RLS e historial), sin la pregunta del mediodía
       // (D-848): vuelve a un estado que ya estuvo. Una sola vez: el aviso quita el botón al tocarlo.
@@ -99,7 +98,7 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
               <label>{t("New date", "Nueva fecha")}</label>
               <input type="date" data-nueva-fecha value={fecha} min={hoy} max={maxFechaDeEntrega(hoy)} onChange={(e) => setFecha(e.target.value)} />
             </div>
-            <AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} caso={caso} onCaso={setCaso} t={t} />
+            <AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} t={t} />
             <CupoDeDias fecha={fecha} excluir={pedido.id} rol={rol} es={lang === "es"} onElige={setFecha} dias={10} />
             <div className="field">
               <label>{t("Note (required)", "Nota (obligatoria)")}</label>

@@ -48,7 +48,7 @@ import { entraEnElCamion, mensajeDelRelevo, pasosDelRelevo as pasosDeLaFamilia, 
 import { capacidadDelChofer } from "@/lib/agregar-material-avisos";
 import { argumentosDeReprogramar, caminoTrasReprogramar, notaDeReprogramacion } from "@/lib/reprogramar-orden";
 import { planDeDeshacer, type FotoDeReprogramacion } from "@/lib/deshacer-reprogramar";
-import { notaDeDomingo, problemaAlAgendar, textoDelProblema, usaCasoEspecial, type CasoEspecial } from "@/lib/dia-de-entrega";
+import { problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { blankDelivery } from "@/lib/blank-delivery";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
@@ -162,9 +162,9 @@ export interface DataState {
    * que cambia SOLO la fecha y deja la nota en el historial. Sin la función, como antes: `updateDelivery` + `addNote`.
    * `nota` es lo que escribió la persona, sin componer. `true` si quedó guardada.
    */
-  /** `caso`: la casilla «Caso especial: entregar en domingo» del cuadro (D-658). Sin ella, el domingo no pasa. */
+  /** El 5.º argumento era la casilla del domingo (D-658), quitada el 2026-12-01: se deja vacío para no mover `opciones`. */
   /** `opciones.deshacer` (D-861): es el «Deshacer» del aviso; vuelve a la foto de antes, sin las preguntas de agendar. */
-  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", caso?: CasoEspecial, opciones?: { deshacer?: FotoDeReprogramacion }) => Promise<boolean>;
+  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", _sinCaso?: undefined, opciones?: { deshacer?: FotoDeReprogramacion }) => Promise<boolean>;
   /**
    * El chofer busca una factura en TODAS las órdenes por recoger (D-625, 188: `buscar_factura_para_recoger`), también en
    * las que no son suyas y que la RLS no le deja leer. `null` si falló (y lo avisa).
@@ -2129,11 +2129,11 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // «📅 Reprogramar» por la función de la base (D-549, 173). Qué hacer con la respuesta lo decide `caminoTrasReprogramar`:
   // sin la función (la migración va después de fusionar), el camino de antes, `updateDelivery` + `addNote`.
   const reprogramarOrden = useCallback<DataState["reprogramarOrden"]>(
-    async (id, fecha, nota, lang, caso, opciones) => {
+    async (id, fecha, nota, lang, _sinCaso, opciones) => {
       const antes = deliveries.find((c) => c.id === id)?.delivery_date ?? null;
       const deshacer = opciones?.deshacer;
       // D-861: el «Deshacer» vuelve a un estado que ya estuvo; no se le vuelve a juzgar como una fecha nueva.
-      const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role, caso });
+      const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role });
       // Ni domingo sin el caso especial ni un año imposible (D-658). Aquí pasan el 📅 de cada fila y «Reprogramar a …»
       // de Recomendaciones: un solo sitio para los dos. La función de la base (173) no lo mira.
       // Una orden para hoy (mismo día): aquí no se bloquea; lo pregunta la pantalla (`ReprogramarOrden`, `same-day`).
@@ -2158,11 +2158,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         const plan = planDeDeshacer(deshacer, ahora as { assigned_driver: string | null }, me?.role, lang);
         return plan.parcheDeRuta ? updateDelivery(id, plan.parcheDeRuta) : true;
       };
-      const domingo = !deshacer && usaCasoEspecial(fecha, antes, { rol: me?.role, caso });
       const comoAntes = async () => {
         const ok = await updateDelivery(id, { delivery_date: fecha });
         if (ok) await addNote(id, notaDeReprogramacion(antes, fecha, nota, lang));
-        if (ok && domingo && caso) await addNote(id, notaDeDomingo(me?.full_name, caso.motivo, lang));
         if (ok && !teaching) await avisaAlVendedor();
         return ok;
       };
@@ -2180,7 +2178,6 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       informarErrorDeEscritura("reprogramar_orden", error);
       if (camino === "error") { notify("Error: " + (error?.message ?? "")); return false; }
       await avisaAlVendedor();
-      if (domingo && caso) await addNote(id, notaDeDomingo(me?.full_name, caso.motivo, lang));
       await reloadTables(["deliveries", "order_events"]);
       if (deshacer) { const ok = await devuelveLaRuta(); if (ok) await reloadTables(["deliveries", "order_events"]); return ok; }
       return true;
