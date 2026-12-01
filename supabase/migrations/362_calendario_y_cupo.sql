@@ -76,14 +76,29 @@ $$;
 
 -- Cupo de un rango de días. Security definer: ventas solo ve SUS órdenes (RLS) y así el cupo nunca se le llenaría.
 -- Devuelve números, no órdenes. p_excluir = la propia orden al editarla.
--- Cálculo interno (sin permiso para clientes): lo usan el disparador y la envoltura pública de abajo.
+-- Cálculo (la ÚNICA función que se eleva: security definer, para contar órdenes que ventas no ve por RLS).
+-- La llaman el disparador (corre como dueño) y la envoltura pública (corre como `authenticated`). Llamada directa por un
+-- cliente (current_user = 'authenticated') se protege sola: rol que agenda, p_excluir solo si es suya, y totales en null
+-- fuera del admin. `quedan` = órdenes medias (24 mi / 52 min) que caben.
 create or replace function public.cupo_de_dias_calc(p_desde date, p_hasta date, p_excluir uuid default null)
-returns table(day date, estado text, motivo text, nota text, choferes int,
+returns table(day date, estado text, motivo text, nota text, choferes int, quedan int,
               cap_ordenes int, cap_millas numeric, cap_minutos int,
               usado_ordenes int, usado_millas numeric, usado_minutos int)
-language plpgsql stable security definer set search_path = public as $
-declare d date; turno int; f numeric;
+language plpgsql stable security definer set search_path = public as $$
+declare d date; turno int; f numeric; cliente boolean := current_user = 'authenticated'; rol text; adm boolean := true;
 begin
+  if cliente then
+    rol := public.current_user_role();
+    if auth.uid() is null or coalesce(rol, '') not in ('sales','manager','logistics','admin') then
+      raise exception 'Not allowed.' using errcode = '42501';
+    end if;
+    adm := rol = 'admin';
+    -- p_excluir: ventas solo puede excluir SUS órdenes (las que crea o tiene asignadas); oficina de despacho, cualquiera.
+    if p_excluir is not null and rol = 'sales' and not exists (
+         select 1 from public.deliveries x where x.id = p_excluir and (x.created_by = auth.uid() or x.assigned_sales_rep = auth.uid())) then
+      p_excluir := null;
+    end if;
+  end if;
   if p_hasta < p_desde or p_hasta - p_desde > 120 then raise exception 'Bad range.' using errcode = '22023'; end if;
   d := p_desde;
   while d <= p_hasta loop
@@ -112,43 +127,36 @@ begin
       estado := 'lleno'; motivo := null;
     else estado := 'abierto'; motivo := null;
     end if;
+    quedan := case when estado = 'abierto' then greatest(1, least(cap_ordenes - usado_ordenes,
+      floor((cap_millas - usado_millas) / 24)::int, (cap_minutos - usado_minutos) / 52)) else 0 end;
+    if not adm then
+      nota := null; choferes := null; cap_ordenes := null; cap_millas := null; cap_minutos := null;
+      usado_ordenes := null; usado_millas := null; usado_minutos := null;
+    end if;
     return next;
     d := d + 1;
   end loop;
 end $$;
-revoke all on function public.cupo_de_dias_calc(date, date, uuid) from public, anon, authenticated;
+revoke all on function public.cupo_de_dias_calc(date, date, uuid) from public, anon;
+grant execute on function public.cupo_de_dias_calc(date, date, uuid) to authenticated;
 
--- ¿Ve quien llama esta orden con SU RLS? Security invoker a propósito: así p_excluir no sirve de oráculo.
-create or replace function public.cupo_puede_ver_orden(p_id uuid) returns boolean
-language sql stable security invoker set search_path = public as $
-  select exists (select 1 from public.deliveries d where d.id = p_id)
-$;
-revoke all on function public.cupo_puede_ver_orden(uuid) from public, anon;
-grant execute on function public.cupo_puede_ver_orden(uuid) to authenticated;
-
--- Envoltura pública: solo quien agenda órdenes (ventas, gerente, logística, admin). Fuera del admin, solo estado y cuántas
--- órdenes caben (`quedan`, con una orden media de 24 mi / 52 min); los totales crudos van en null.
+-- Envoltura pública: SECURITY INVOKER, así su chequeo de p_excluir corre con el RLS de quien llama (un exists sobre
+-- deliveries que solo ve lo suyo). Rol que agenda; totales en null fuera del admin (también los pone en null el cálculo).
 create or replace function public.cupo_de_dias(p_desde date, p_hasta date, p_excluir uuid default null)
 returns table(day date, estado text, motivo text, nota text, choferes int, quedan int,
               cap_ordenes int, cap_millas numeric, cap_minutos int,
               usado_ordenes int, usado_millas numeric, usado_minutos int)
-language plpgsql stable security definer set search_path = public as $
-declare rol text := public.current_user_role(); adm boolean;
+language plpgsql stable security invoker set search_path = public as $$
+declare rol text := public.current_user_role();
 begin
   if auth.uid() is null or coalesce(rol, '') not in ('sales','manager','logistics','admin') then
     raise exception 'Not allowed.' using errcode = '42501';
   end if;
-  adm := rol = 'admin';
-  -- La función corre como su dueño, pero el chequeo de abajo corre con el RLS de quien llama (security invoker).
-  if p_excluir is not null and not public.cupo_puede_ver_orden(p_excluir) then p_excluir := null; end if;
-  return query
-    select c.day, c.estado, c.motivo, case when adm then c.nota end, case when adm then c.choferes end,
-      case when c.estado = 'abierto' then greatest(1, least(c.cap_ordenes - c.usado_ordenes,
-        floor((c.cap_millas - c.usado_millas) / 24)::int, (c.cap_minutos - c.usado_minutos) / 52)) else 0 end,
-      case when adm then c.cap_ordenes end, case when adm then c.cap_millas end, case when adm then c.cap_minutos end,
-      case when adm then c.usado_ordenes end, case when adm then c.usado_millas end, case when adm then c.usado_minutos end
-    from public.cupo_de_dias_calc(p_desde, p_hasta, p_excluir) c;
-end $;
+  if p_excluir is not null and not exists (select 1 from public.deliveries x where x.id = p_excluir) then
+    p_excluir := null;
+  end if;
+  return query select * from public.cupo_de_dias_calc(p_desde, p_hasta, p_excluir);
+end $$;
 revoke all on function public.cupo_de_dias(date, date, uuid) from public, anon;
 grant execute on function public.cupo_de_dias(date, date, uuid) to authenticated;
 
