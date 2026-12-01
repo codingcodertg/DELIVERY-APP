@@ -53700,3 +53700,12 @@ Sello repo 2.20.0.
 
 El dueño: «falta la nieve cayendo». Con «reducir movimiento» (Windows con efectos de animación apagados) el canvas se escondía. Ahora siempre se pinta y cae, más despacio (×0.45) con esa preferencia. El canvas va encima (z-index 40, pointer-events: none) para que ningún fondo lo tape.
 Visto en el demo a 1280 con y sin «reducir movimiento». Sello repo 2.20.1.
+
+## D-1233 · Ayudas del 1 de diciembre (2026-12-01)
+
+- Carlos (2619bb52), Warehouse Ops, Todos los reportes: «Manager» → «Office/Oficina» en hojas, botón y avisos. La hoja queda blanca en modo oscuro y el pad de firma siempre blanco con trazo oscuro.
+- Carlos (89c63e38), Warehouse Ops, Reportes: el rango por defecto pasa a «Últimos 30 días».
+- Roberto (006ebbbc), Deliveries, Routes Manager: aparece el 📷 cuando el chofer sube fotos. A la celda de etapa le faltaba saber quién mira.
+- Roberto (1ba2456b), Deliveries, Nueva orden: con el mapa abierto, al escribir la dirección el pin se mueve solo. No se probó con geocodificación real.
+- 8455396c, 462eb79f y 72527b97 ya estaban en D-1229. Se tradujeron dos «Folio» que faltaban.
+Sello repo 2.20.2.
