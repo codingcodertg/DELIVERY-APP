@@ -150,7 +150,7 @@ describe("la pantalla", () => {
   const pagina = plano(leer("src/app/(app)/routes/page.tsx"));
   const corta = (desde: string, hasta: string) => { const i = pagina.indexOf(desde); const j = i < 0 ? -1 : pagina.indexOf(hasta, i + desde.length); return j < 0 ? "" : pagina.slice(i, j); };
   const barra = corta("<div data-barra-de-vistas", "{incidenciasAbiertas && (");
-  const comun = corta("const tablaDeOrdenes = (vista: VistaDeOrdenes) => {", "const vistaDeSinAsignar: VistaDeOrdenes = {");
+  const comun = corta("const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean }) => {", "const vistaDeSinAsignar: VistaDeOrdenes = {");
   const fila = corta("const fila = (d: Delivery) => {", "return ( <div className=\"card\" data-tabla-de-ordenes={vista.clave}");
 
   it("la pestaña «Todas (N)» está entre «Sin asignar» y «Tablero», y respeta el orden de la barra (D-459)", () => {
@@ -190,7 +190,9 @@ describe("la pantalla", () => {
   it("UNA tabla para las dos pestañas: `tablaDeOrdenes` se pinta con cada vista, y el marcado de la tabla está una sola vez", () => {
     expect(pagina).toContain('{tab === "orders" && tablaDeOrdenes(vistaDeSinAsignar)}');
     expect(pagina).toContain('{tab === "todas" && tablaDeOrdenes(vistaDeTodas)}');
-    expect(pagina.split("tablaDeOrdenes(").length - 1).toBe(2);
+    // Y la de «Sin asignar» otra vez bajo las paradas de «Rutas» (2026-11-30), sin su recuadro de reparto (ya sale abajo).
+    expect(pagina).toContain("{tablaDeOrdenes(vistaDeSinAsignar, { sinRecuadroDeReparto: true })}");
+    expect(pagina.split("tablaDeOrdenes(").length - 1).toBe(3);
     expect(pagina.split('<table className="orders tbl-resize" style={anchoDeTabla(').length - 1).toBe(1);
     expect(pagina.split("data-elige-conductor role=\"group\"").length - 1).toBe(1);
     expect(pagina.split('data-chip={f}').length - 1).toBe(1);

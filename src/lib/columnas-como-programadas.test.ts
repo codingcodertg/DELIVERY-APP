@@ -157,7 +157,7 @@ describe("ordenar y filtrar por las columnas de paradas (`valorDelGestor`)", () 
 describe("la pantalla", () => {
   const plano = (s: string) => s.replace(/\s+/g, " ");
   const pagina = plano(readFileSync(join(process.cwd(), "src/app/(app)/routes/page.tsx"), "utf8").split("\r\n").join("\n"));
-  const comun = pagina.slice(pagina.indexOf("const tablaDeOrdenes = (vista: VistaDeOrdenes) => {"), pagina.indexOf("const vistaDeSinAsignar: VistaDeOrdenes = {"));
+  const comun = pagina.slice(pagina.indexOf("const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean }) => {"), pagina.indexOf("const vistaDeSinAsignar: VistaDeOrdenes = {"));
 
   it("las dos vistas toman `columnasDeLasOrdenes` y el ⚙ de paradas, con sus rótulos y sus flechas", () => {
     expect(pagina).toContain('const colsSinAsignar = columnasDeLasOrdenes("sinAsignar", colsGestor, ordenGestor);');

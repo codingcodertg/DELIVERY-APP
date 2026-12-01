@@ -103,7 +103,7 @@ describe("el Gestor de Rutas usa el menú en «Sin asignar» y abre la orden des
   };
   // Puesto al día por D-462: la tabla de «Sin asignar» y la de «Todas» son UNA (`tablaDeOrdenes`), que recibe en `vista.orden`
   // el estado de cada una; `ordenSinAsignar` sigue siendo el de «Sin asignar», y se lo pasa.
-  const sinAsignar = () => entre("const tablaDeOrdenes = (vista: VistaDeOrdenes) => {", "const vistaDeSinAsignar: VistaDeOrdenes = {");
+  const sinAsignar = () => entre("const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean }) => {", "const vistaDeSinAsignar: VistaDeOrdenes = {");
 
   it("un estado sobre las filas que la tabla ya tenía", () => {
     expect(pagina).toContain("const ordenSinAsignar = useOrdenYFiltro(unassignedShown, valorDelGestorAqui);");
