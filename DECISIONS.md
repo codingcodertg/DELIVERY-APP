@@ -53722,3 +53722,8 @@ El dueño: un sistema de recepción de órdenes para que ventas no sobrecargue u
 Migración 362 aplicada con el sí del dueño, después de probarla en una transacción revertida. La regla también está en un trigger de la base. cupo_de_dias es la única entrada, definer, y falla cerrada.
 Visto en el demo a 1280 y 390 px. No se ha probado en el hub real con un salesperson.
 Sello repo 2.21.0.
+
+## D-1236 · El trineo de Santa pasa sin sonido (2026-12-01)
+
+El dueño: «quita ese ruido de jojojo, se escucha horrible». El jo-jo-jo sintetizado y el botón 🔔/🔕 se quitan; el trineo y su globo siguen igual. Queda buscar un sonido bonito y alegre, con licencia libre, y enseñárselo antes de ponerlo.
+Sello repo 2.21.1.
