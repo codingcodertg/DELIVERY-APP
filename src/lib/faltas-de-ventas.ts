@@ -53,6 +53,28 @@ export function responsableDeLaOrden(o: { assigned_sales_rep?: string | null; cr
   return o.assigned_sales_rep || o.created_by || null;
 }
 
+/** Los roles a los que se les puede cargar una falta elegida a mano. */
+export const ROLES_RESPONSABLES: readonly string[] = ["sales", "manager", "accounting"];
+
+/**
+ * ¿Se le puede cargar la falta a esta persona? (revisión de seguridad): el vendedor asignado o quien creó la orden; o
+ * un perfil ACTIVO (`left_at` nulo) con rol de ventas, gerente u oficina. Nunca un admin ni quien reporta.
+ */
+export function motivoResponsableInvalido(args: {
+  candidato: { id: string; role: string | null; left_at: string | null } | null;
+  orden: { assigned_sales_rep?: string | null; created_by?: string | null };
+  reportaId: string;
+}): string | null {
+  const c = args.candidato;
+  if (!c) return "That salesperson does not exist.";
+  if (c.id === args.reportaId) return "You can't report a fault against yourself.";
+  if ((c.role ?? "") === "admin") return "A fault can't be charged to an admin.";
+  if (c.id === args.orden.assigned_sales_rep || c.id === args.orden.created_by) return null;
+  if (c.left_at) return "That person is no longer active.";
+  if (!ROLES_RESPONSABLES.includes(c.role ?? "")) return "Pick a salesperson, store manager or office person.";
+  return null;
+}
+
 export const MAX_NOTA = 1000;
 export function notaLimpia(s: string | null | undefined): string | null {
   const t = (s ?? "").trim().replace(/\s+/g, " ");

@@ -6,7 +6,7 @@ import { tieneAccesoAEntregas } from "@/lib/constants";
 import type { UserRole } from "@/lib/types";
 import {
   KIND_FALTA_DE_VENTAS, NOMBRES_DEMO, diaDe, calculaKpis, detalleDeFalta, esTipoDeFalta, faltasDemo, notaLimpia, ordenesDemo,
-  periodoAnterior, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
+  motivoResponsableInvalido, periodoAnterior, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
   type DatosDeFalta, type Falta, type FilaDeKpi, type OrdenParaKpi, type TipoDeFalta,
 } from "@/lib/faltas-de-ventas";
 
@@ -49,10 +49,14 @@ export async function reportSalesFault(input: NuevaFalta): Promise<{ ok: true; s
   let admin;
   try { admin = createAdminClient(); } catch (e) { return { ok: false, message: (e as Error).message }; }
   const [{ data: perfil }, { data: file }] = await Promise.all([
-    admin.from("profiles").select("id, full_name").eq("id", vendedor).maybeSingle(),
+    admin.from("profiles").select("id, full_name, role, left_at").eq("id", vendedor).maybeSingle(),
     admin.schema("recruiting").from("employee_files").select("id, full_name").eq("profile_id", vendedor).order("date_left", { ascending: true, nullsFirst: true }).limit(1).maybeSingle(),
   ]);
-  if (!perfil) return { ok: false, message: "That salesperson does not exist." };
+  const invalido = motivoResponsableInvalido({
+    candidato: perfil ? { id: String(perfil.id), role: (perfil.role as string | null) ?? null, left_at: (perfil.left_at as string | null) ?? null } : null,
+    orden: o as { assigned_sales_rep: string | null; created_by: string | null }, reportaId: yo.userId,
+  });
+  if (invalido || !perfil) return { ok: false, message: invalido ?? "That salesperson does not exist." };
 
   const datos: DatosDeFalta = {
     fault_type: input.faultType as TipoDeFalta,

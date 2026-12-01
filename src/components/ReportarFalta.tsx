@@ -56,7 +56,7 @@ export function ReportarFalta({ pedido, users, onClose, onSaved }: {
         <label style={{ display: "block", marginTop: 10 }}>{t("Fault type", "Tipo de falta")} <span className="req-star">*</span></label>
         <div role="radiogroup" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 6, marginTop: 4 }}>
           {FAULT_TYPES.map((f) => (
-            <label key={f.id} data-tipo-falta={f.id} className={"btn btn-sm " + (tipo === f.id ? "btn-primary" : "btn-ghost")} style={{ justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal" }}>
+            <label key={f.id} data-tipo-falta={f.id} className={"btn btn-sm " + (tipo === f.id ? "btn-primary" : "btn-ghost")} style={{ position: "relative", justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal" }}>
               <input type="radio" name="tipo-falta" value={f.id} checked={tipo === f.id} onChange={() => setTipo(f.id)} style={{ position: "absolute", opacity: 0, pointerEvents: "none" }} />
               {f[lang]}
             </label>

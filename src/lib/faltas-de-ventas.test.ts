@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  FAULT_TYPES, KIND_FALTA_DE_VENTAS, calculaKpis, detalleDeFalta, esTipoDeFalta, periodoAnterior, puedeReportarFalta, puedeVerFaltas,
+  FAULT_TYPES, KIND_FALTA_DE_VENTAS, motivoResponsableInvalido, calculaKpis, detalleDeFalta, esTipoDeFalta, periodoAnterior, puedeReportarFalta, puedeVerFaltas,
   rangoPorDefecto, rangoValido, responsableDeLaOrden, textoDeTendencia, type Falta, type OrdenParaKpi,
 } from "./faltas-de-ventas";
 import { accionesDeLaFicha, type EntradaDeAcciones } from "./acciones-de-la-ficha";
@@ -113,6 +113,33 @@ describe("faltas de ventas: los tipos se extienden en un solo sitio", () => {
     expect(esTipoDeFalta("wrong_address")).toBe(true);
     expect(esTipoDeFalta("otra")).toBe(false);
     expect(detalleDeFalta({ fault_type: "duplicate_order", order_label: "123", order_date: "2026-11-30", customer: "ACME" })).toBe("Duplicate order · #123 · 2026-11-30 · ACME");
+  });
+});
+
+describe("faltas de ventas: a quién se le puede cargar (servidor)", () => {
+  const orden = { assigned_sales_rep: "rep", created_by: "creador" };
+  const p = (id: string, role: string | null, left_at: string | null = null) => ({ id, role, left_at });
+  const v = (c: ReturnType<typeof p> | null, reportaId = "yo") => motivoResponsableInvalido({ candidato: c, orden, reportaId });
+  it("el asignado o el creador de la orden, aunque ya no esté activo", () => {
+    expect(v(p("rep", "sales"))).toBeNull();
+    expect(v(p("creador", "warehouse", "2026-11-01"))).toBeNull();
+  });
+  it("otro perfil: activo y de ventas, gerente u oficina", () => {
+    for (const r of ["sales", "manager", "accounting"]) expect(v(p("x", r)), r).toBeNull();
+    for (const r of ["driver", "warehouse", "logistics", null]) expect(v(p("x", r)), String(r)).not.toBeNull();
+    expect(v(p("x", "sales", "2026-11-01"))).toMatch(/no longer active/);
+  });
+  it("nunca un admin, ni quien reporta, ni un id que no existe", () => {
+    expect(v(p("x", "admin"))).toMatch(/admin/);
+    expect(v(p("rep", "admin"))).toMatch(/admin/);
+    expect(v(p("yo", "sales"))).toMatch(/yourself/);
+    expect(v(p("rep", "sales"), "rep")).toMatch(/yourself/);
+    expect(v(null)).toMatch(/does not exist/);
+  });
+  it("la acción lo usa antes de escribir", () => {
+    const src = leer("src/app/(app)/faltas-de-ventas-actions.ts");
+    expect(src.indexOf("motivoResponsableInvalido({")).toBeGreaterThan(-1);
+    expect(src.indexOf("motivoResponsableInvalido({")).toBeLessThan(src.indexOf('from("hr_history").insert'));
   });
 });
 
