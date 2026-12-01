@@ -3586,7 +3586,7 @@ export default function RoutesPage() {
       </div>
     );
   };
-  const tablaDeOrdenes = (vista: VistaDeOrdenes) => {
+  const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean }) => {
     const { columnas, menu, orden, panel } = vista;
     // «Seleccionar todo» es lo que se VE (con un filtro de columna puesto, solo esas filas, D-360) y se puede marcar: una ya
     // hecha no se marca (en «Sin asignar» no hay ninguna).
@@ -3864,7 +3864,7 @@ export default function RoutesPage() {
             {seleccionMarcada.length > 0 && seccionDeReparto(false)}
           </div>
         )}
-        {!soloLectura && poolSelectedCount === 0 && seleccionMarcada.length > 0 && recuadroDeReparto()}
+        {!soloLectura && !opciones?.sinRecuadroDeReparto && poolSelectedCount === 0 && seleccionMarcada.length > 0 && recuadroDeReparto()}
         </>}
       </div>
     );
@@ -5261,7 +5261,23 @@ export default function RoutesPage() {
       )}
       {/* «Asignar a…» varios choferes desde las tarjetas (D-474): con algo marcado, el recuadro pegado abajo, como el de
           «Elige conductor» en «Sin asignar». */}
-      {!soloLectura && tab === "routes" && seleccionMarcada.length > 0 && recuadroDeReparto()}
+      {/* «Sin asignar» también aquí abajo, bajo las paradas (el dueño, 2026-11-30: «quiero que ahí abajo esté el tab de las
+          sin asignar para que sea más fácil asignar ahí»). La misma tabla de la pestaña «Sin asignar» (nunca están las dos a la
+          vez): su recuadro «Elige conductor» sale dentro con algo del pool marcado; el «Asignar a…» de abajo, solo sin pool
+          marcado, para que no salgan dos recuadros. Con una ruta abierta, «→ chofer» manda lo marcado a esa ruta. */}
+      {tab === "routes" && (
+        <div data-sin-asignar-bajo-paradas style={{ marginTop: 14 }}>
+          {!soloLectura && rutaDesplegada && poolSelectedCount > 0 && (
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+              <button className="btn btn-primary btn-sm" data-asignar-a-la-ruta-abierta disabled={asignando} onClick={() => bulkAssign(rutaDesplegada)}>
+                → {laneLabel(rutaDesplegada)} ({poolSelectedCount})
+              </button>
+            </div>
+          )}
+          {tablaDeOrdenes(vistaDeSinAsignar, { sinRecuadroDeReparto: true })}
+        </div>
+      )}
+      {!soloLectura && tab === "routes" && poolSelectedCount === 0 && seleccionMarcada.length > 0 && recuadroDeReparto()}
       </div>
       </div>
 
