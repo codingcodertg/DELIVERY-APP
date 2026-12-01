@@ -34,7 +34,7 @@ do $$ declare t text; begin
   foreach t in array array['delivery_driver_week','delivery_driver_day','driver_day_capacity'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists %I on public.%I', t||'_read', t);
-    execute format('create policy %I on public.%I for select to authenticated using (true)', t||'_read', t);
+    execute format('create policy %I on public.%I for select to authenticated using (public.is_admin())', t||'_read', t);
     execute format('drop policy if exists %I on public.%I', t||'_admin', t);
     execute format('create policy %I on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())', t||'_admin', t);
   end loop;
@@ -118,6 +118,14 @@ begin
 end $$;
 revoke all on function public.cupo_de_dias_calc(date, date, uuid) from public, anon, authenticated;
 
+-- ¿Ve quien llama esta orden con SU RLS? Security invoker a propósito: así p_excluir no sirve de oráculo.
+create or replace function public.cupo_puede_ver_orden(p_id uuid) returns boolean
+language sql stable security invoker set search_path = public as $
+  select exists (select 1 from public.deliveries d where d.id = p_id)
+$;
+revoke all on function public.cupo_puede_ver_orden(uuid) from public, anon;
+grant execute on function public.cupo_puede_ver_orden(uuid) to authenticated;
+
 -- Envoltura pública: solo quien agenda órdenes (ventas, gerente, logística, admin). Fuera del admin, solo estado y cuántas
 -- órdenes caben (`quedan`, con una orden media de 24 mi / 52 min); los totales crudos van en null.
 create or replace function public.cupo_de_dias(p_desde date, p_hasta date, p_excluir uuid default null)
@@ -131,6 +139,8 @@ begin
     raise exception 'Not allowed.' using errcode = '42501';
   end if;
   adm := rol = 'admin';
+  -- La función corre como su dueño, pero el chequeo de abajo corre con el RLS de quien llama (security invoker).
+  if p_excluir is not null and not public.cupo_puede_ver_orden(p_excluir) then p_excluir := null; end if;
   return query
     select c.day, c.estado, c.motivo, case when adm then c.nota end, case when adm then c.choferes end,
       case when c.estado = 'abierto' then greatest(1, least(c.cap_ordenes - c.usado_ordenes,
@@ -146,14 +156,23 @@ grant execute on function public.cupo_de_dias(date, date, uuid) to authenticated
 -- borrador / anulada / rechazada, deja de ser de práctica, o le suben las millas.
 --  * Día cerrado (domingo, cerrado a mano, sin choferes): bloquea a TODOS los roles.
 --  * Día lleno: bloquea a todos menos admin.
---  * Órdenes ya en la calle (picked_up / delivered) no se miran: el chofer que entrega o recoge no se topa con esto.
+--  * picked_up / delivered: solo se saltan si la orden ya ocupaba cupo ese día (el chofer que entrega no se topa con esto);
+--    un alta directa en esas etapas o un salto desde borrador sí pasa por el tope.
 --  * Sin sesión (cron, llave de servicio): no se mira.
 create or replace function public.bloquea_dia_sin_cupo() returns trigger
 language plpgsql security definer set search_path = public as $
 declare r record; nuevo numeric; sig date; solo_millas boolean := false;
 begin
   if new.delivery_date is null or auth.uid() is null then return new; end if;
-  if new.stage in ('canceled','rejected','draft','picked_up','delivered') or coalesce(new.is_training, false) then return new; end if;
+  if new.stage in ('canceled','rejected','draft') or coalesce(new.is_training, false) then return new; end if;
+  -- En la calle (picked_up / delivered): solo se salta en un UPDATE de una orden que YA ocupaba cupo ese día (etapa previa
+  -- contada, misma fecha, no de práctica). Un alta, o un salto desde borrador/anulada/rechazada, pasa por el tope.
+  if tg_op = 'UPDATE' and new.stage in ('picked_up','delivered')
+     and old.stage in ('pending','approved','fulfilling','ready','picked_up','delivered')
+     and not coalesce(old.is_training, false)
+     and new.delivery_date is not distinct from old.delivery_date then
+    return new;
+  end if;
   if tg_op = 'UPDATE' then
     if new.delivery_date is not distinct from old.delivery_date
        and old.stage not in ('canceled','rejected','draft')
