@@ -2358,3 +2358,15 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .auth-card h1 .tema-saludo { right: 0; font-size: min(24px, 5.6vw); }
 }
 @media (prefers-reduced-motion: reduce) { .tema-bombilla { animation: none; } }
+/* Trineo de Santa: cruza arriba, encima de todo, sin tocar nada. Dibujado mirando a la derecha; .is-izq lo voltea. */
+.trineo { position: fixed; left: 0; width: min(360px, 78vw); pointer-events: none; z-index: 45; will-change: transform; transform: translateX(-200vw); }
+.trineo-svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
+.trineo.is-izq .trineo-svg { transform: scaleX(-1); }
+.trineo-globo { position: absolute; left: 8%; top: -34px; padding: 5px 12px; border-radius: 14px; background: #fff; color: #c8102e; font-weight: 800; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.25); animation: trineo-globo 1.2s ease-in-out infinite alternate; }
+.trineo-globo::after { content: ""; position: absolute; left: 22px; bottom: -7px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.trineo.is-izq .trineo-globo { left: auto; right: 8%; }
+@keyframes trineo-globo { from { transform: scale(1); } to { transform: scale(1.08); } }
+.trineo-reno { animation: trineo-galope .45s ease-in-out infinite alternate; }
+@keyframes trineo-galope { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+.trineo-silencio { position: absolute; top: 72px; right: 18px; width: 30px; height: 26px; padding: 0; border: 1px solid #f2c4cc; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1; cursor: pointer; z-index: 2; }
+@media (max-width: 480px) { .trineo-silencio { top: 25px; right: 104px; width: 28px; height: 22px; font-size: 12px; } .trineo-globo { font-size: 13px; top: -28px; } }

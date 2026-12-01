@@ -53709,3 +53709,9 @@ Visto en el demo a 1280 con y sin «reducir movimiento». Sello repo 2.20.1.
 - Roberto (1ba2456b), Deliveries, Nueva orden: con el mapa abierto, al escribir la dirección el pin se mueve solo. No se probó con geocodificación real.
 - 8455396c, 462eb79f y 72527b97 ya estaban en D-1229. Se tradujeron dos «Folio» que faltaban.
 Sello repo 2.20.2.
+
+## D-1234 · Trineo de Santa en el tema de Navidad (2026-12-01)
+
+El dueño: que cada 5 a 10 minutos, al azar, pase el trineo de Santa diciendo «jo jo jo» y que se escuche. En /home con el tema prendido pasa un dibujo SVG original (Santa con 4 renos) volando arriba, con globo «Ho ho ho!». La primera vez sale entre 20 y 60 s después de cargar. El sonido se hace con Web Audio, sin archivos, y suena después del primer clic de la persona. Hay un botón 🔔/🔕 por navegador para silenciarlo.
+Visto en el demo a 1280 y 390 px. No se ha escuchado el sonido.
+Sello repo 2.20.3.
