@@ -51,7 +51,7 @@ describe("los atajos dan el rango esperado, contado desde hoy en Texas", () => {
     expect(rangoDeAtajo("ayer", "2026-11-11")).toEqual({ desde: "2026-11-10", hasta: "2026-11-10" });
     expect(rangoDeAtajo("ayer", "2026-11-01")).toEqual({ desde: "2026-10-31", hasta: "2026-10-31" });
     for (const a of ATAJOS) { expect(NOMBRE_DE_ATAJO[a].en).toBeTruthy(); expect(NOMBRE_DE_ATAJO[a].es).toBeTruthy(); }
-    expect(ATAJO_INICIAL).toBe("mes");
+    expect(ATAJO_INICIAL).toBe("30-dias");
     expect(esAtajo("mes")).toBe(true);
     expect(esAtajo("ayer")).toBe(true);
     expect(esAtajo("anteayer")).toBe(false);
@@ -79,21 +79,21 @@ describe("el rango a mano", () => {
 });
 
 describe("la URL", () => {
-  it("sin nada abre con este mes; con un atajo, ese; «otro» trae Desde y Hasta", () => {
-    expect(eleccionDeUrl(null)).toEqual({ atajo: "mes", desde: "", hasta: "" });
-    expect(eleccionDeUrl(params({}))).toEqual({ atajo: "mes", desde: "", hasta: "" });
+  it("sin nada abre con los últimos 30 días; con un atajo, ese; «otro» trae Desde y Hasta", () => {
+    expect(eleccionDeUrl(null)).toEqual({ atajo: "30-dias", desde: "", hasta: "" });
+    expect(eleccionDeUrl(params({}))).toEqual({ atajo: "30-dias", desde: "", hasta: "" });
     expect(eleccionDeUrl(params({ rango: "semana-pasada" }))).toEqual({ atajo: "semana-pasada", desde: "", hasta: "" });
     expect(eleccionDeUrl(params({ rango: "otro", desde: "2026-10-01", hasta: "2026-10-31" }))).toEqual({ atajo: "otro", desde: "2026-10-01", hasta: "2026-10-31" });
   });
   it("un atajo que no existe o días mal escritos no rompen nada", () => {
-    expect(eleccionDeUrl(params({ rango: "anteayer", desde: "2026-10-01" }))).toEqual({ atajo: "mes", desde: "", hasta: "" });
+    expect(eleccionDeUrl(params({ rango: "anteayer", desde: "2026-10-01" }))).toEqual({ atajo: "30-dias", desde: "", hasta: "" });
     expect(eleccionDeUrl(params({ rango: "otro", desde: "x", hasta: "2026-13-01" }))).toEqual({ atajo: "otro", desde: "", hasta: "" });
     // Con un atajo puesto, Desde/Hasta sueltos se ignoran.
     expect(eleccionDeUrl(params({ rango: "hoy", desde: "2020-01-01" }))).toEqual({ atajo: "hoy", desde: "", hasta: "" });
   });
   it("ida y vuelta: lo que se escribe se vuelve a leer igual; el atajo inicial no deja rastro", () => {
-    expect(eleccionAUrl({ atajo: "mes", desde: "", hasta: "" })).toEqual({});
-    expect(eleccionAUrl({ atajo: "30-dias", desde: "", hasta: "" })).toEqual({ rango: "30-dias" });
+    expect(eleccionAUrl({ atajo: "30-dias", desde: "", hasta: "" })).toEqual({});
+    expect(eleccionAUrl({ atajo: "mes", desde: "", hasta: "" })).toEqual({ rango: "mes" });
     expect(eleccionAUrl({ atajo: "otro", desde: "2026-10-01", hasta: "" })).toEqual({ rango: "otro", desde: "2026-10-01" });
     for (const e of [{ atajo: "otro" as const, desde: "2026-10-01", hasta: "2026-10-31" }, { atajo: "semana" as const, desde: "", hasta: "" }]) {
       expect(eleccionDeUrl(params(eleccionAUrl(e)))).toEqual(e);

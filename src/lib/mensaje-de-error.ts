@@ -87,7 +87,7 @@ const WAREHOUSE_EN: [RegExp, string][] = [
   [/^su grupo ya est[aá] aprobado/, "Its group is already approved; undo the approval first."],
   [/^ese espacio ya lo firm[oó] otra persona/, "Someone else already signed that line."],
   [/^ya firmaste el otro espacio/, "You already signed the other line; someone else must sign this one."],
-  [/^faltan las dos firmas/, "Both signatures are needed (manager and supervisor), from different people."],
+  [/^faltan las dos firmas/, "Both signatures are needed (office and supervisor), from different people."],
   [/^solo el admin deshace/, "Only an admin can undo, one step at a time."],
   [/^solo el admin/, "Only an admin can do this."],
   [/^solo el gerente|^solo gerencia|^solo quien gestiona/, "Only the store's manager can do this."],

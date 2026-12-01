@@ -55,9 +55,9 @@ export function estadoDelGrupo(g: EstadoFirmas, lang: Lang): string {
   if (faltan.length === 0) return lang === "es" ? "Listo para aprobar" : "Ready to approve";
   const nombres = faltan.map((s) => nombreDeSlot(s, lang));
   if (lang === "es") {
-    return faltan.length === 2 ? "Pendiente de firma (gerente y supervisor)" : `Pendiente: firma del ${nombres[0].toLowerCase()}`;
+    return faltan.length === 2 ? "Pendiente de firma (oficina y supervisor)" : `Pendiente: firma ${faltan[0] === "gerente" ? "de oficina" : "del supervisor"}`;
   }
-  return faltan.length === 2 ? "Pending signature (manager and supervisor)" : `Pending: ${nombres[0].toLowerCase()} signature`;
+  return faltan.length === 2 ? "Pending signature (office and supervisor)" : `Pending: ${nombres[0].toLowerCase()} signature`;
 }
 
 export type FiltroDeGrupos = "todos" | "pendientes" | "aprobados";

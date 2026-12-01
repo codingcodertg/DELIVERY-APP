@@ -95,7 +95,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
           <thead>
             <tr>
               <th>#</th>
-              <th>{t("Folio", "Folio")}</th>
+              <th>{t("Report #", "Folio")}</th>
               <th>{t("Date broken", "Fecha del daño")}</th>
               <th>{t("Product", "Producto")}</th>
               <th className="num">{t("Damaged pcs", "Pzas dañadas")}</th>
@@ -129,7 +129,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
 
         <section className="hoja-firmas">
           <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Warehouse supervisor", "Supervisor de almacén")}</span></div>
-          <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Manager (approval)", "Gerente (autorización)")}</span></div>
+          <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Office (approval)", "Oficina (autorización)")}</span></div>
           <div className="hoja-firma"><span className="hoja-linea" /><span>{t("Date", "Fecha")}</span></div>
         </section>
         <p className="hoja-pie">{t("Once signed, attach a photo or scan of this sheet to each report in the app (Scrap tab → select → Attach signed sheet); the reports turn Approved.",

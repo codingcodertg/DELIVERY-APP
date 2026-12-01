@@ -47,6 +47,6 @@ describe("grupos de aprobación de merma", () => {
     expect(estadoDelGrupo(grupo({ approved_at: "2026-11-10T01:00:00Z" }), "en")).toBe("Approved");
     expect(estadoDelGrupo(grupo({ firmas: [firma("gerente", "a"), firma("supervisor", "b")] }), "es")).toBe("Listo para aprobar");
     expect(estadoDelGrupo(grupo({ firmas: [firma("gerente", "a")] }), "es")).toBe("Pendiente: firma del supervisor");
-    expect(estadoDelGrupo(grupo({ firmas: [] }), "en")).toBe("Pending signature (manager and supervisor)");
+    expect(estadoDelGrupo(grupo({ firmas: [] }), "en")).toBe("Pending signature (office and supervisor)");
   });
 });

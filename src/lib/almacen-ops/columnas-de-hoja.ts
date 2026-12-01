@@ -6,7 +6,7 @@
 export type ClaveDeHoja = "folio" | "dia" | "producto" | "danadas" | "cajas" | "perdida" | "motivo" | "rompio" | "reporto";
 
 export const COLUMNAS_DE_HOJA: readonly { key: ClaveDeHoja; en: string; es: string; num?: true }[] = [
-  { key: "folio", en: "Folio", es: "Folio" },
+  { key: "folio", en: "Report #", es: "Folio" },
   { key: "dia", en: "Date broken", es: "Fecha del daño" },
   { key: "producto", en: "Product", es: "Producto" },
   { key: "danadas", en: "Damaged pcs", es: "Pzas dañadas", num: true },

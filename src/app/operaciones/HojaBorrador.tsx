@@ -88,7 +88,7 @@ export function HojaBorrador({ borradorId, ctx, reportesDisponibles, onSalir, on
           {SLOTS_DE_FIRMA.map((slot) => (
             <div className="hoja-firma" key={slot}>
               <span className="hoja-linea" />
-              <span>{slot === "gerente" ? t("Manager (approval)", "Gerente (autorización)") : t("Warehouse supervisor", "Supervisor de almacén")}</span>
+              <span>{slot === "gerente" ? t("Office (approval)", "Oficina (autorización)") : t("Warehouse supervisor", "Supervisor de almacén")}</span>
               <button type="button" className="btn btn-sm no-imprimir" disabled title={t("Save the group to sign", "Guarda el grupo para firmar")}>✍ {t("Save the group to sign", "Guarda el grupo para firmar")}</button>
             </div>
           ))}

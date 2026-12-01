@@ -17,7 +17,8 @@ export const ATAJOS = ["hoy", "ayer", "semana", "semana-pasada", "mes", "mes-pas
 export const ATAJOS_DEL_MENU: readonly Atajo[] = ["otro", "hoy", "ayer", "semana", "semana-pasada", "mes", "mes-pasado", "30-dias"];
 export type Atajo = (typeof ATAJOS)[number];
 /** Con lo que abre la pantalla si la URL no dice otra cosa. */
-export const ATAJO_INICIAL: Atajo = "mes";
+// Ayuda de Carlos (1 dic): abre en «Últimos 30 días» (antes «Este mes», que el día 1 salía casi vacío).
+export const ATAJO_INICIAL: Atajo = "30-dias";
 
 export const NOMBRE_DE_ATAJO: Record<Atajo, { en: string; es: string }> = {
   hoy: { en: "Today", es: "Hoy" },

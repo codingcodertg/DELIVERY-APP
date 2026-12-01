@@ -399,10 +399,13 @@ table.orders.ops-tabla-excel { min-width: 1480px; font-size: 12px; }
 .ops-seleccion .btn { margin-left: auto; }
 
 /* Firmas de aprobación (280): el pad de firma dibujada, el aviso de pendiente y las firmas en la tarjeta. */
-.ops-firma-pad { color: var(--fg); }
+/* Ayuda de Carlos (1 dic): en modo oscuro el pad salía oscuro y el trazo negro no se veía. El pad es SIEMPRE una hoja
+   blanca con trazo oscuro (el color lo lee FirmaPad del canvas): se ve en los dos temas y el PNG guardado (fondo
+   transparente, trazo oscuro) se lee igual en la hoja blanca, la tarjeta y el PDF. */
+.ops-firma-pad { color: var(--text); }
 .ops-firma-canvas {
   width: 100%; height: 160px; touch-action: none; cursor: crosshair; display: block;
-  background: var(--card); border: 1px dashed var(--line); border-radius: 10px; color: var(--fg);
+  background: #fff; border: 1px dashed #9aa6b8; border-radius: 10px; color: #111;
 }
 .ops-firma-aviso {
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
