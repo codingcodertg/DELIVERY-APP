@@ -2320,3 +2320,41 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .toast.toast-error { background: var(--red); }
 .hub-interruptor { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
 .hub-interruptor input { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
+
+/* ---------- Tema de temporada del hub: Navidad (página principal, /home) ----------
+   Todo cuelga de [data-tema="navidad"] y es ENCIMA: absoluto/fijo, pointer-events: none, sin cambiar filas ni tamaños.
+   `position: relative` sin z-index no crea capa nueva ni mueve nada. */
+[data-tema="navidad"] .auth-card { position: relative; }
+[data-tema="navidad"] .auth-card h1 { position: relative; }
+.tema-nieve { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+.tema-luces { position: absolute; left: 14px; right: 14px; top: -7px; width: calc(100% - 28px); height: 26px; pointer-events: none; overflow: visible; }
+.tema-bombilla { animation: tema-parpadeo 1.4s infinite alternate; filter: drop-shadow(0 0 3px currentColor); }
+@keyframes tema-parpadeo { from { opacity: 1; } to { opacity: .3; } }
+[data-tema="navidad"] [data-marca-hub] { position: relative; }
+.tema-gorro { position: absolute; left: -16px; top: -13px; width: 22px; height: 20px; transform: rotate(-18deg); pointer-events: none; }
+.tema-saludo-hueco { visibility: hidden; }
+.auth-card h1 .tema-saludo { position: absolute; left: 0; top: 0; right: 86px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c8102e; pointer-events: none; }
+.tema-cuenta { position: absolute; top: 16px; right: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 78px; min-height: 52px; padding: 4px 6px; border-radius: 10px; border: 1px solid #f2c4cc; background: linear-gradient(135deg, #fdf0f2, #eef7f1); text-align: center; line-height: 1.1; pointer-events: none; z-index: 1; }
+.tema-cuenta b { font-size: 22px; color: #1d6b46; font-variant-numeric: tabular-nums; }
+.tema-cuenta span { font-size: 10.5px; color: #5b6175; }
+.tema-cuenta-corto { display: none; }
+.tema-cuenta.is-hoy { font-size: 12px; font-weight: 700; color: #c8102e; }
+[data-tema="navidad"] .module-pick-card { position: relative; }
+[data-tema="navidad"] .module-pick-card::after { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; pointer-events: none; content: "🎄"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+2)::after { content: "🎁"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+3)::after { content: "⭐"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+4)::after { content: "❄️"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+5)::after { content: "🔔"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+6)::after { content: "🎅"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+7)::after { content: "🧦"; }
+[data-tema="navidad"] .module-pick-card:nth-child(8n+8)::after { content: "⛄"; }
+@media (max-width: 480px) {
+  /* En el teléfono la cuenta va en una píldora a la altura de la marca, para que el saludo tenga todo el ancho. */
+  .tema-cuenta { flex-direction: row; gap: 4px; width: auto; min-height: 0; top: 26px; right: 14px; padding: 2px 8px; border-radius: 999px; }
+  .tema-cuenta b { font-size: 14px; }
+  .tema-cuenta span { font-size: 11px; }
+  .tema-cuenta-largo { display: none; }
+  .tema-cuenta-corto { display: inline; }
+  .auth-card h1 .tema-saludo { right: 0; font-size: min(24px, 5.6vw); }
+}
+@media (prefers-reduced-motion: reduce) { .tema-bombilla { animation: none; } .tema-nieve { display: none; } }

@@ -18,14 +18,14 @@ describe("el hub", () => {
     expect(hub).toContain('<div className="overlay" data-hub-tarjeta={tarjeta} onClick={() => setTarjeta(null)}>');
     expect(hub).toContain('<div className="modal hub-tarjeta" role="dialog" aria-modal="true" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>');
     expect(hub).toContain("<ProfileView id={me.id} nombre={me.full_name} correo={cuenta?.correo ?? null} usuario={cuenta?.usuario ?? null} onCerrar={() => setTarjeta(null)} onPersonalizar={() => setTarjeta(\"personalizar\")} />");
-    expect(hub).toContain("<Personalizador onCerrar={() => setTarjeta(null)} />");
+    expect(hub).toContain("<Personalizador onCerrar={() => setTarjeta(null)}");
     expect(hub).toContain('if (e.key === "Escape") setTarjeta(null);');
   });
   it("el servidor manda lo que Mi perfil enseña: correo o usuario, por identidadVisible", () => {
     const p = sinComentarios(leer("src/app/home/page.tsx"));
     expect(p).toContain('.select("id, full_name, role, module_access, username")');
     expect(p).toContain("const cuenta = identidadVisible({ email: user.email, username: me.username });");
-    expect(p).toContain("<HomeSelector me={me} suplantando={suplantando} cuenta={cuenta} soloApps={soloApps} />");
+    expect(p).toContain("<HomeSelector me={me} suplantando={suplantando} cuenta={cuenta} soloApps={soloApps}");
   });
 });
 

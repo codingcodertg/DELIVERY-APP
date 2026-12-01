@@ -18,10 +18,16 @@ import { RUTA_MAPA_DE_LA_EMPRESA, veElMapa } from "@/lib/mapa-de-apps";
 import { guardaOrdenDelHub, leeOrdenDelHub, puedeOrdenarElHub, tarjetasDelHub } from "@/lib/orden-del-hub";
 import { colocaColumna } from "@/lib/orden-de-columnas";
 import type { ClienteDePrefs } from "@/lib/user-prefs";
+import type { ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
+import { CuentaDelHub, GorroDelHub, LucesDelHub, NieveDelHub, primerNombre } from "@/components/hub/TemaNavidad";
 
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
-export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null }: { me: Profile; suplantando?: boolean; cuenta?: { correo: string | null; usuario: string | null };
+export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null, tema = null, modoDelTema = "auto" }: { me: Profile; suplantando?: boolean; cuenta?: { correo: string | null; usuario: string | null };
+  /** El tema de temporada que toca hoy (lo decide el servidor: fechas del negocio + interruptor del admin); null = ninguno. */
+  tema?: TemaActivo | null;
+  /** El interruptor (auto / on / off), para enseñarlo al admin en Personalizar. */
+  modoDelTema?: ModoDelTema;
   /** D-811: en un teléfono aprobado con la regla encendida, solo estas apps; `null` = sin límite. Lo decide el servidor. */
   soloApps?: string[] | null;
 }) {
@@ -117,13 +123,21 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null 
   const sinLeerDe = (key: string) => (key === "my-help" ? sinLeer.mias : key === "help-requests" ? sinLeer.ajenas : 0);
 
   return (
-    <div className="auth-wrap">
+    <div className="auth-wrap" data-tema={tema?.id}>
+      {/* Tema de temporada (Navidad): todo encima, sin ocupar sitio. La nieve va antes que la tarjeta para quedar detrás. */}
+      {tema && <NieveDelHub />}
       <div className="auth-card" style={{ maxWidth: 480 }}>
+        {tema && <LucesDelHub />}
+        {tema && <CuentaDelHub tema={tema} t={t} />}
         {/* D-1057: la marca de afuera es iFloor (escritorio, APK, app instalada); adentro todo sigue siendo RTG. Solo aquí. */}
-        <div className="hint" data-marca-hub style={{ fontWeight: 700, letterSpacing: ".04em", marginBottom: 4 }}>RTG Hub by iFloor</div>
+        <div className="hint" data-marca-hub style={{ fontWeight: 700, letterSpacing: ".04em", marginBottom: 4 }}>{tema && <GorroDelHub />}RTG Hub by iFloor</div>
         <h1>
-          {t("Hi, ", "Hola, ")}
-          {me.full_name}
+          {/* Con tema, el «Hola» sigue en su sitio (invisible) y marca la altura; el saludo va encima, en la misma caja. */}
+          <span className={tema ? "tema-saludo-hueco" : undefined}>
+            {t("Hi, ", "Hola, ")}
+            {me.full_name}
+          </span>
+          {tema && <span className="tema-saludo" data-tema-saludo>{t(`Merry Christmas, ${primerNombre(me.full_name)}!`, `¡Feliz Navidad, ${primerNombre(me.full_name)}!`)}</span>}
         </h1>
         {/* Mi perfil (D-265): una cuenta y una contraseña para todas las apps, así que su sitio
             es el lobby y no ninguna de ellas. Para todos los roles que llegan aquí; el chofer, que
@@ -142,7 +156,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null 
             <div className="modal hub-tarjeta" role="dialog" aria-modal="true" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
               {tarjeta === "perfil"
                 ? <ProfileView id={me.id} nombre={me.full_name} correo={cuenta?.correo ?? null} usuario={cuenta?.usuario ?? null} onCerrar={() => setTarjeta(null)} onPersonalizar={() => setTarjeta("personalizar")} />
-                : <Personalizador onCerrar={() => setTarjeta(null)} />}
+                : <Personalizador onCerrar={() => setTarjeta(null)} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} />}
             </div>
           </div>
         )}
