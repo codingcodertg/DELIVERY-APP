@@ -53727,3 +53727,10 @@ Sello repo 2.21.0.
 
 El dueño: «quita ese ruido de jojojo, se escucha horrible». El jo-jo-jo sintetizado y el botón 🔔/🔕 se quitan; el trineo y su globo siguen igual. Queda buscar un sonido bonito y alegre, con licencia libre, y enseñárselo antes de ponerlo.
 Sello repo 2.21.1.
+
+## D-1237 · Alta en un clic, perfiles por puesto y Usuarios × apps (2026-12-01)
+
+El dueño: «cuando se contrata a alguien, que el sistema le active absolutamente todo con un clic». src/lib/altas/perfiles-por-rol.ts es ahora la única fuente de qué lleva cada puesto (Sales, Ventas remoto, Gerente de tienda, Supervisor de almacén, Almacén, Chofer, Oficina, Logística). Ningún perfil da admin. Contratar en HR aplica el perfil solo. En el expediente, ⚡ Re-sync enseña la diferencia antes de aplicar y tiene «Toma lo de» (correo, extensión y buzón de quien se fue). La baja ahora también apaga el Time Tracker y el fichaje, y deja al chofer fuera de rutas. Petición de Roberto (9d76b0bd): tabla Usuarios × apps en HR con filtro por puesto, comparar y Re-sync. El dueño: el gerente NO lleva la app de Time Tracker.
+Migración 363 aplicada (re-crea el CHECK de hr_history desde la definición viva y añade employee_profile_synced).
+Visto en el demo a 1280 y 390 px. El camino real de crear cuenta y aplicar no se ha corrido; lo de Brian es la primera prueba real.
+Sello repo 2.22.0.
