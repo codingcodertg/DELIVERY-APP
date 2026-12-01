@@ -118,12 +118,18 @@ export default function CalendarioPage() {
           <h3 style={{ marginTop: 0 }}>{t("Weekly pattern", "Patrón de la semana")}</h3>
           <p className="hint" style={{ marginTop: 0 }}>{t("Who works each weekday by default. A single day can be changed in its card.", "Quién trabaja cada día por defecto. Un día suelto se cambia en su tarjeta.")}</p>
           <div style={{ overflowX: "auto" }}>
-            <table className="tbl" data-patron-semana style={{ minWidth: 420 }}>
-              <thead><tr><th>{t("Driver", "Chofer")}</th>{[1, 2, 3, 4, 5, 6].map((d) => <th key={d} style={{ textAlign: "center" }}>{(es ? DIAS_ES : DIAS_EN)[d]}</th>)}</tr></thead>
+            {/* A 390 px cabe entera: letra corta del día en el teléfono y celdas angostas; el nombre se corta con «…». */}
+            <style>{".pat-largo{display:inline}.pat-corto{display:none}@media (max-width:480px){.pat-largo{display:none}.pat-corto{display:inline}[data-patron-semana] th,[data-patron-semana] td{padding:6px 2px!important}}"}</style>
+            <table className="tbl" data-patron-semana style={{ width: "100%", tableLayout: "fixed" }}>
+              <thead><tr><th style={{ width: "34%", textAlign: "left" }}>{t("Driver", "Chofer")}</th>{[1, 2, 3, 4, 5, 6].map((d) => (
+                <th key={d} style={{ textAlign: "center" }}>
+                  <span className="pat-largo">{(es ? DIAS_ES : DIAS_EN)[d]}</span>
+                  <span className="pat-corto">{(es ? ["D", "L", "M", "X", "J", "V", "S"] : ["S", "M", "T", "W", "T", "F", "S"])[d]}</span>
+                </th>))}</tr></thead>
               <tbody>
                 {choferes.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.nombre}</td>
+                    <td style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c.nombre}>{c.nombre}</td>
                     {[1, 2, 3, 4, 5, 6].map((dow) => {
                       const on = cal.semana.some((s) => s.dow === dow && s.driver_id === c.id);
                       return <td key={dow} style={{ textAlign: "center" }}><input type="checkbox" checked={on} aria-label={`${c.nombre} ${DIAS_EN[dow]}`}
