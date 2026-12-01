@@ -4,11 +4,11 @@ import type { Profile } from "./types";
  * A qué hora SALE cada chofer, UN día concreto (migración 360, `driver_day_start_times`).
  *
  * El dueño, 2026-11-30: «dame la opción para cambiar el start time del driver, just for that day». Hasta aquí la ruta de
- * cada chofer salía de la base a las 08:00 (`DAY_START_MIN`) o a la entrada de su turno (Ajustes → Rutas). Ahora el
+ * cada chofer salía de la base a las 08:30 (`DAY_START_MIN`) o a la entrada de su turno (Ajustes → Rutas). Ahora el
  * gerente de logística (o el admin) la cambia para UN chofer y UN día desde su ruta en el Gestor (la fila «Base: salida»).
  * Los demás días y los demás choferes siguen como siempre.
  *
- * **Qué manda**: la hora elegida para ese día > la entrada de su turno > las 08:00.
+ * **Qué manda**: la hora elegida para ese día > la entrada de su turno > las 08:30.
  *
  * Mismo modelo que `base-del-dia.ts` (166): una fila por (día, chofer); sin fila, lo de siempre; volver a lo de siempre es
  * BORRAR la fila. Sin la tabla (la 360 sin aplicar), todo como siempre y el control lo dice.
@@ -24,7 +24,7 @@ export type OrigenDeLaHora = "dia" | "turno" | "defecto";
 /** ¿Son minutos de un día válidos para salir (00:00–23:59, enteros)? */
 export const esMinutoValido = (m: unknown): m is number => typeof m === "number" && Number.isInteger(m) && m >= 0 && m < 24 * 60;
 
-/** QUÉ MANDA para un chofer y un día: lo elegido ese día > su turno > el valor por defecto (las 08:00). */
+/** QUÉ MANDA para un chofer y un día: lo elegido ese día > su turno > el valor por defecto (las 08:30). */
 export function horaDeSalida(a: { delDia?: number | null; turno?: number | null; defecto: number }): { min: number; origen: OrigenDeLaHora } {
   if (esMinutoValido(a.delDia)) return { min: a.delDia, origen: "dia" };
   if (esMinutoValido(a.turno)) return { min: a.turno, origen: "turno" };
@@ -46,7 +46,7 @@ export function textoDeMinutos(min: number): string {
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 
-/** Lo que queda guardado tras elegir una hora: la misma que la de siempre (turno o 08:00) es «lo de siempre» → `null` (se borra). */
+/** Lo que queda guardado tras elegir una hora: la misma que la de siempre (turno o 08:30) es «lo de siempre» → `null` (se borra). */
 export function salidaTrasElCambio(nueva: number | null, deSiempre: number): number | null {
   return esMinutoValido(nueva) && nueva !== deSiempre ? nueva : null;
 }

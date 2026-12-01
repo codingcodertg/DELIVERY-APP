@@ -38,7 +38,7 @@ export function ordenesDeLaRecogidaMedida(
   return p && p.tipo === "P" && deLaFila.every((id) => p.ordenes.includes(id)) ? p.ordenes : deLaFila;
 }
 
-export const DAY_START_MIN = 8 * 60; // 08:00
+export const DAY_START_MIN = 8 * 60 + 30; // 08:30 (el dueño, 2026-12-01: «por default es 8:30»)
 
 export function fmtMinutes(min: number): string {
   const m = Math.round(min);
