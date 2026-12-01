@@ -3,70 +3,57 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /* Trineo de Santa (tema Navidad): cruza la parte de arriba de la pantalla cada 5–10 min al azar (el primero a los
- * 20–60 s), con globo «Ho ho ho!» y un jo-jo-jo sintetizado con Web Audio (sin archivos). Encima de todo,
+ * 20–60 s), con globo «Ho ho ho!», cascabeles y jo-jo-jo (archivos CC0 en public/sonidos, ver CREDITOS.txt). Solo suena
+ * si la persona está viendo /home (pestaña visible y con foco); si no, pasa en silencio. Encima de todo,
  * pointer-events: none, no mueve nada. Pausa con la pestaña oculta. Silencio recordado en localStorage. */
 
 const CLAVE_SILENCIO = "rtg_trineo_silencio";
-let ctxAudio: AudioContext | null = null;
+const VOL_VOZ = 0.55, VOL_CAMPANAS = 0.35, ADELANTO_CAMPANAS = 0.3, FADE_DESDE = 2.6, FADE_DURA = 1.4;
+let voz: HTMLAudioElement | null = null, campanas: HTMLAudioElement | null = null, desbloqueado = false;
 
-function audio(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  if (!ctxAudio) {
-    const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!C) return null;
-    try { ctxAudio = new C(); } catch { return null; }
-  }
-  return ctxAudio;
+function sonidos() {
+  if (typeof window === "undefined" || typeof Audio === "undefined") return null;
+  if (!voz) { voz = new Audio("/sonidos/santa-hohoho.mp3"); voz.preload = "auto"; }
+  if (!campanas) { campanas = new Audio("/sonidos/santa-campanas.mp3"); campanas.preload = "auto"; }
+  return { voz, campanas };
 }
 
-/** «Ho ho ho»: tres golpes de voz grave (sierra filtrada con formantes de la «o») y cascabeles. */
+/** Primer gesto: reproduce en mudo y pausa, así el navegador deja sonar después. */
+function desbloquea() {
+  if (desbloqueado) return;
+  const s = sonidos();
+  if (!s) return;
+  desbloqueado = true;
+  for (const el of [s.voz, s.campanas]) {
+    el.muted = true;
+    el.play().then(() => { if (el.muted) { el.pause(); el.currentTime = 0; el.muted = false; } }).catch(() => { el.muted = false; desbloqueado = false; });
+  }
+}
+
+/** Solo suena si la persona está viendo la página principal del hub. */
+function estaMirando() {
+  return document.visibilityState === "visible" && document.hasFocus() && window.location.pathname === "/home";
+}
+
+/** Cascabeles primero, «ho ho ho» 0,3 s después encima, y los cascabeles se apagan suave. */
 function suenaJojojo() {
-  const ac = audio();
-  if (!ac || ac.state !== "running") return; // bloqueado: el trineo pasa en silencio
-  const t0 = ac.currentTime + 0.05;
-  const salida = ac.createGain();
-  salida.gain.value = 0.35;
-  salida.connect(ac.destination);
-  for (let i = 0; i < 3; i++) {
-    const t = t0 + i * 0.42;
-    const osc = ac.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(150, t);
-    osc.frequency.exponentialRampToValueAtTime(i === 2 ? 95 : 115, t + 0.3);
-    const env = ac.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(1, t + 0.03);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-    // «h» al empezar: un soplo de ruido corto
-    const ruido = ac.createBufferSource();
-    const buf = ac.createBuffer(1, Math.round(ac.sampleRate * 0.06), ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let k = 0; k < d.length; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / d.length) * 0.4;
-    ruido.buffer = buf;
-    for (const [f, q, g] of [[450, 6, 1], [800, 8, 0.5], [2600, 10, 0.08]] as const) {
-      const bp = ac.createBiquadFilter();
-      bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
-      const gg = ac.createGain(); gg.gain.value = g;
-      osc.connect(bp); bp.connect(gg); gg.connect(env);
-      if (f === 800) ruido.connect(bp);
-    }
-    env.connect(salida);
-    osc.start(t); osc.stop(t + 0.36);
-    ruido.start(t - 0.02);
-  }
-  // Cascabeles: pitidos agudos cortos al azar
-  for (let i = 0; i < 14; i++) {
-    const t = t0 + 1.35 + i * 0.09 + Math.random() * 0.04;
-    const o = ac.createOscillator();
-    o.type = "triangle";
-    o.frequency.value = 2400 + Math.random() * 1600;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.12, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-    o.connect(g); g.connect(salida);
-    o.start(t); o.stop(t + 0.16);
-  }
+  const s = sonidos();
+  if (!s || !desbloqueado || !estaMirando()) return;
+  const { voz: v, campanas: c } = s;
+  c.pause(); v.pause();
+  c.currentTime = 0; v.currentTime = 0;
+  c.muted = false; v.muted = false; // si el desbloqueo aún no terminó, que no pause este sonido
+  c.volume = VOL_CAMPANAS; v.volume = VOL_VOZ;
+  c.play().catch(() => {});
+  window.setTimeout(() => { v.play().catch(() => {}); }, ADELANTO_CAMPANAS * 1000);
+  window.setTimeout(() => {
+    const inicio = performance.now();
+    const paso = window.setInterval(() => {
+      const k = Math.min(1, (performance.now() - inicio) / (FADE_DURA * 1000));
+      c.volume = VOL_CAMPANAS * (1 - k);
+      if (k >= 1) { window.clearInterval(paso); c.pause(); }
+    }, 50);
+  }, FADE_DESDE * 1000);
 }
 
 function DibujoTrineo() {
@@ -131,7 +118,7 @@ export function TrineoDeSanta({ t }: { t: (en: string, es: string) => string }) 
 
   // Desbloquea el audio con el primer gesto.
   useEffect(() => {
-    const abre = () => { const ac = audio(); if (ac && ac.state === "suspended") void ac.resume(); };
+    const abre = () => desbloquea();
     const ev = ["pointerdown", "keydown", "touchstart"] as const;
     ev.forEach((e) => window.addEventListener(e, abre, { passive: true }));
     return () => ev.forEach((e) => window.removeEventListener(e, abre));
@@ -156,7 +143,7 @@ export function TrineoDeSanta({ t }: { t: (en: string, es: string) => string }) 
   useEffect(() => {
     const el = capa.current;
     if (!vuelo || !el) return;
-    // Sonido apagado (D-1236) hasta tener uno bueno; el trineo pasa en silencio.
+    if (!silencioRef.current) suenaJojojo();
     const lento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1.6 : 1;
     const ancho = el.offsetWidth, vw = window.innerWidth;
     const [a, b] = vuelo.derecha ? [-ancho - 20, vw + 20] : [vw + 20, -ancho - 20];
@@ -175,12 +162,16 @@ export function TrineoDeSanta({ t }: { t: (en: string, es: string) => string }) 
     const s = !silencio;
     setSilencio(s); silencioRef.current = s;
     localStorage.setItem(CLAVE_SILENCIO, s ? "1" : "0");
-    if (!s) { const ac = audio(); if (ac && ac.state === "suspended") void ac.resume(); }
+    if (!s) desbloquea();
   };
 
   return (
     <>
-      {/* Sin sonido por ahora (D-1236): el dueño, «se escucha horrible». */}
+      <button type="button" className="trineo-silencio" onClick={cambiaSilencio} data-trineo-silencio={silencio ? "1" : "0"}
+        title={silencio ? t("Santa's sound is off — click to turn on", "Sonido de Santa apagado — clic para encender") : t("Mute Santa's sound", "Silenciar a Santa")}
+        aria-label={silencio ? t("Turn Santa's sound on", "Encender sonido de Santa") : t("Mute Santa's sound", "Silenciar a Santa")}>
+        {silencio ? "🔕" : "🔔"}
+      </button>
       {vuelo && (
         <div key={vuelo.id} ref={capa} className={"trineo" + (vuelo.derecha ? "" : " is-izq")} style={{ top: `${vuelo.top}vh` }} aria-hidden data-trineo>
           <div className="trineo-globo">Ho ho ho!</div>

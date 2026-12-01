@@ -53739,3 +53739,8 @@ Sello repo 2.22.0.
 
 El dueño, al no poder reprogramar como admin al miércoles cerrado: «solo está cerrado para los demás, el admin sí puede hacer lo que él quiera». La 364 re-crea las dos funciones de bloqueo (361 y 362) desde su definición viva y añade la salida del admin; se probó antes en una transacción revertida. En la tira de días, el admin puede elegir días cerrados y guardar sin aviso. El domingo sigue bloqueado en la pantalla por la regla de fechas (dia-de-entrega). El jueves 3 también quedó cerrado a mano.
 Sello repo 2.22.1.
+
+## D-1239 · El trineo de Santa vuelve a sonar, con cascabeles (2026-12-01)
+
+El dueño escogió el jo jo jo #4 y pidió cascabeles («más bonito»). Las dos grabaciones son CC0 de freesound y van en public/sonidos/ con CREDITOS.txt. Los cascabeles entran 0.3 s antes que la voz (volúmenes 0.35 y 0.55) y se apagan entre 2.6 y 4 s. Solo suena con la pestaña visible, la ventana enfocada y en /home; antes sonaba en otras apps porque /home seguía abierta atrás. Vuelve el botón 🔔/🔕. El dueño lo escuchó en escuchar.html y le gustó.
+Sello repo 2.22.2.
