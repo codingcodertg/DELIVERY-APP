@@ -439,3 +439,5 @@ begin
 end $function$;
 
 notify pgrst, 'reload schema';
+-- @ledger-below
+insert into public.schema_migrations (name, checksum) values ('367_cambio_con_regreso.sql', '20f3671c88d75295350911b79b1c138b81e7bbd0223e697b5698b1694669e48a') on conflict (name) do nothing;
