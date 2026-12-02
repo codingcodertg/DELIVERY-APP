@@ -68,3 +68,5 @@ begin
     raise exception '365: desaparecio hr_history_read de la 212';
   end if;
 end $chk$;
+-- @ledger-below
+insert into public.schema_migrations (name, checksum) values ('365_faltas_de_ventas_en_expediente.sql', '80fe60f3fde2ac28f93a12f5af5af27709f0e7a2c9e27b6942aa64c895a1cf11') on conflict (name) do nothing;
