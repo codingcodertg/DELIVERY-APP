@@ -4,7 +4,7 @@ import { TablaEstandar } from "@/components/TablaEstandar";
 import { CalendarioDeAusencias } from "@/components/timetracker/CalendarioDeAusencias";
 import { SeccionPlegable, useSeccionAbierta } from "@/components/timetracker/SeccionPlegable";
 import { useCallback, useEffect, useState } from "react";
-import { getPendingForInbox, reviewTimeOff } from "@/app/timetracker/clock-in/actions/timeoff";
+import { getDecidedTimeOff, getPendingForInbox, reviewTimeOff } from "@/app/timetracker/clock-in/actions/timeoff";
 import { resolveException } from "@/app/timetracker/clock-in/actions/exceptions";
 import { useT } from "@/lib/timetracker/i18n";
 
@@ -119,6 +119,7 @@ export function SeccionAusenciasFichaje({ bandeja }: { bandeja: Bandeja }) {
             ) : off.length === 0 ? (
               <p className="small muted" style={{ marginTop: 0 }}>{t("mgr.inbox.nothingPending")}</p>
             ) : (
+              <>
               <TablaEstandar id="tt-bandeja-ausencias" filas={off} claveDe={(r) => String(r.id)} anchoDeAcciones={170}
                 columnas={[
                   { key: "persona", en: t("mgr.inbox.colPerson"), es: t("mgr.inbox.colPerson"), ancho: 200, fija: true, valor: (r) => r.nombre },
@@ -135,10 +136,48 @@ export function SeccionAusenciasFichaje({ bandeja }: { bandeja: Bandeja }) {
                       onClick={() => act(r.id, () => reviewTimeOff({ id: r.id, decision: "denied" }))}>{t("mgr.inbox.deny")}</button>
                   </>
                 )} />
+                <AusenciasDecididas recarga={off.length} />
+              </>
             )}
           </>
         )}
     </SeccionPlegable>
+  );
+}
+
+/**
+ * Las ya decididas, debajo de las pendientes (2 dic 2026, Roberto: «no aparece»). Al aprobar, una ausencia salía de la
+ * lista de pendientes y no había otra lista donde verla. `recarga` = cuántas pendientes hay: al aprobar o denegar una,
+ * cambia y esta tabla se vuelve a pedir, así la recién decidida aparece aquí al momento.
+ */
+function AusenciasDecididas({ recarga }: { recarga: number }) {
+  const t = useT();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof getDecidedTimeOff>> | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    getDecidedTimeOff().then((r) => { if (vigente) setRows(r); });
+    return () => { vigente = false; };
+  }, [recarga]);
+  if (!rows) return null;
+  if (!rows.ok) return <div className="banner err">{rows.message}</div>;
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3 className="small" style={{ margin: "0 0 6px" }}>{t("mgr.inbox.decidedTitle")} ({rows.rows.length})</h3>
+      {rows.rows.length === 0 ? <p className="small muted" style={{ marginTop: 0 }}>{t("mgr.inbox.noneDecided")}</p> : (
+        <TablaEstandar id="tt-bandeja-ausencias-decididas" filas={rows.rows} claveDe={(r) => String(r.id)}
+          columnas={[
+            { key: "persona", en: t("mgr.inbox.colPerson"), es: t("mgr.inbox.colPerson"), ancho: 200, fija: true, valor: (r) => r.nombre },
+            { key: "tipo", en: t("mgr.inbox.colType"), es: t("mgr.inbox.colType"), ancho: 170, valor: (r) => offLabel(t, r.type) },
+            { key: "fechas", en: t("mgr.inbox.colDates"), es: t("mgr.inbox.colDates"), ancho: 230,
+              valor: (r) => r.start_date + (r.end_date !== r.start_date ? " → " + r.end_date : "") },
+            { key: "estado", en: t("mgr.req.colStatus"), es: t("mgr.req.colStatus"), ancho: 130,
+              valor: (r) => (r.status === "approved" ? t("mgr.req.approved") : t("mgr.req.rejected")),
+              celda: (r) => (r.status === "approved" ? <span className="pill on">{t("mgr.req.approved")}</span> : <span className="pill off">{t("mgr.req.rejected")}</span>) },
+            { key: "nota", en: t("mgr.inbox.colNote"), es: t("mgr.inbox.colNote"), ancho: 260, clase: "small muted", envuelve: true,
+              valor: (r) => [r.note, r.manager_comment].filter(Boolean).join(" · ") || null },
+          ]} />
+      )}
+    </div>
   );
 }
 

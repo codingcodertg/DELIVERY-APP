@@ -9,6 +9,25 @@
  */
 export const LATIDO_DB_MS = 120_000;
 
+/**
+ * Cada cuánto late el reloj EN EL APARATO (marca de reanudación, estado vivo y, si toca, la base).
+ *
+ * Antes era `el % 10 === 0`: el segundo transcurrido tenía que caer justo en múltiplo de diez. Con la pestaña visible
+ * el tick va cada segundo y siempre cae; con la pestaña en segundo plano Chrome estrangula los temporizadores a uno por
+ * minuto, alineados al minuto, y `el` avanza de 60 en 60: su resto entre 10 **no cambia nunca**, así que si no era 0
+ * no se guardaba nada mientras la pestaña siguiera oculta. A los 16 min la base cortaba la fila en su último latido
+ * (305, `closed:guard`) o la página la daba por huérfana al volver (`closed:orphan-page`): «el timer se para solo»
+ * (Nick Huerta, 22 y 23 nov, filas de ~10 min y horas pedidas a mano). Ahora se mide el tiempo desde el último latido.
+ */
+export const LATIDO_LOCAL_MS = 10_000;
+
+/** ¿Toca latir? Sí la primera vez y en cuanto pasaron `LATIDO_LOCAL_MS`, caiga el tick donde caiga. */
+export function tocaLatidoLocal(ultimoMs: number | null, ahoraMs: number, cadaMs: number = LATIDO_LOCAL_MS): boolean {
+  if (ultimoMs === null) return true;
+  if (ahoraMs < ultimoMs) return true;
+  return ahoraMs - ultimoMs >= cadaMs;
+}
+
 /** ¿Toca escribir en la base? Sí la primera vez (sin escritura previa) y cuando ya pasó el intervalo. */
 export function tocaGuardarEnBase(ultimoMs: number | null, ahoraMs: number, cadaMs: number = LATIDO_DB_MS): boolean {
   if (ultimoMs === null) return true;

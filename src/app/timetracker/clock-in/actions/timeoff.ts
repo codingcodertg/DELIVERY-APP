@@ -242,6 +242,57 @@ export async function getCalendarioDeAusencias(desde: string, hasta: string): Pr
 }
 
 /**
+ * Las solicitudes de tiempo libre ya decididas (aprobadas o denegadas), para la bandeja del gerente.
+ *
+ * Hallazgo (2 dic 2026, junta con Roberto): `getPendingForInbox` solo trae pendientes, y el historial de Auditoría
+ * solo lee `timetracker.requests` (horas), no `clockin.time_off_requests`. En cuanto un gerente aprobaba un tiempo
+ * libre —el de Roberto, 11–14 dic, lo aprobó él mismo a las cinco horas— la fila desaparecía de todas las listas y
+ * solo quedaba en el calendario, en el mes que toca. Misma puerta y mismo alcance que `getPendingForInbox`.
+ */
+export async function getDecidedTimeOff(): Promise<
+  | {
+      ok: true;
+      rows: {
+        id: string; nombre: string; type: string; start_date: string; end_date: string;
+        status: string; note: string | null; manager_comment: string | null; reviewed_at: string | null;
+      }[];
+    }
+  | { ok: false; message: string }
+> {
+  // Modo demo (sin base): una fila de muestra para ver la tabla en local.
+  if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true") {
+    return { ok: true, rows: [{ id: "demo-off-1", nombre: "Roberto Rodriguez Jr", type: "vacation", start_date: "2026-12-11",
+      end_date: "2026-12-14", status: "approved", note: "Work trip", manager_comment: null, reviewed_at: "2026-11-24T21:02:46Z" }] };
+  }
+  const ctx = await clockinManagerCtx();
+  if (!ctx.ok) return ctx;
+  const { ids } = await storeScope(ctx.supabase, ctx.companyId, ctx.role, ctx.storeId, ctx.me.extra_store_ids);
+  let q = ctx.supabase
+    .from("time_off_requests")
+    .select("id, employee_id, type, start_date, end_date, status, note, manager_comment, reviewed_at")
+    .in("status", ["approved", "denied"])
+    .order("reviewed_at", { ascending: false, nullsFirst: false })
+    .limit(40);
+  if (ids) q = q.in("employee_id", ids.length ? ids : NO_MATCH);
+  const { data, error } = await q;
+  if (error) return { ok: false, message: error.message };
+  const filas = (data ?? []) as {
+    id: string; employee_id: string; type: string; start_date: string; end_date: string;
+    status: string; note: string | null; manager_comment: string | null; reviewed_at: string | null;
+  }[];
+  const quienes = [...new Set(filas.map((r) => r.employee_id))];
+  const nombre = new Map<string, string>();
+  if (quienes.length) {
+    const { data: people } = await ctx.supabase.schema("public").from("perfiles_publicos").select("id, full_name").in("id", quienes);
+    for (const p of (people ?? []) as { id: string; full_name: string | null }[]) nombre.set(p.id, p.full_name ?? "—");
+  }
+  return {
+    ok: true,
+    rows: filas.map(({ employee_id, ...r }) => ({ ...r, nombre: nombre.get(employee_id) ?? "—" })),
+  };
+}
+
+/**
  * Mis propias solicitudes de tiempo libre, para "My Requests" de Time Tracker.
  *
  * `getPendingForInbox` contesta la pregunta del gerente —qué me falta por aprobar—. Esta
