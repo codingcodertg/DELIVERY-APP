@@ -99,7 +99,34 @@ export interface Falta extends DatosDeFalta {
   at: string;
   reporter_name: string | null;
   note: string | null;
+  /** Borrada por error (migración 368): la fila se queda en el expediente, marcada; los KPIs no la cuentan. */
+  voided_at?: string | null;
+  voided_by_name?: string | null;
+  voided_reason?: string | null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Borrar una falta puesta por error (rama kpi-borrar-falta, migración 368): borrado SUAVE. La fila de hr_history no se
+// quita: se marca con quién, cuándo y por qué (voided_*). Los KPIs y la tarjeta de la persona no la cuentan; el
+// expediente la sigue enseñando, tachada, con el motivo. Solo el admin del hub, con motivo obligatorio.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** ¿Está borrada? Sin la columna (368 sin aplicar) cuenta como viva. */
+export function estaAnulada(f: { voided_at?: unknown } | null | undefined): boolean {
+  return typeof f?.voided_at === "string" && f.voided_at !== "";
+}
+/** Las faltas que cuentan (las no borradas). */
+export function faltasVivas<T extends { voided_at?: unknown }>(faltas: readonly T[]): T[] {
+  return faltas.filter((f) => !estaAnulada(f));
+}
+export const MAX_MOTIVO_BORRADO = 500;
+/** El motivo del borrado, limpio; null si viene vacío (y entonces no se borra). */
+export function motivoDeBorrado(s: string | null | undefined): string | null {
+  const t = (s ?? "").trim().replace(/\s+/g, " ");
+  return t ? t.slice(0, MAX_MOTIVO_BORRADO) : null;
+}
+/** Quién puede borrar: el mismo que ve las faltas, el admin del hub. */
+export const puedeBorrarFalta = (u: { role?: string | null } | null | undefined): boolean => puedeVerFaltas(u);
 
 /** El texto del «detalle» del historial: «Orden duplicada · #1234 · 2026-11-30 · ACME». */
 export function detalleDeFalta(d: Pick<DatosDeFalta, "fault_type" | "order_label" | "order_date" | "customer">, lang: "en" | "es" = "en"): string {
@@ -238,7 +265,7 @@ export function textoDeTendencia(f: Pick<FilaDeKpi, "diferencia" | "cambioPct" |
 export function faltasDemo(ahora: Date = new Date()): Falta[] {
   const hoy = diaDe(ahora);
   const mk = (n: number, dias: number, tipo: TipoDeFalta, id: string, nombre: string, store: string, orden: string, cliente: string, nota: string | null): Falta => ({
-    id: "demo-falta-" + n, at: sumaDias(hoy, -dias) + "T16:00:00Z", fault_type: tipo, delivery_id: null,
+    id: "demo-falta-" + n, at: sumaDias(hoy, -dias) + "T16:00:00Z", fault_type: tipo, delivery_id: "demo-o-" + orden,
     order_label: orden, order_date: sumaDias(hoy, -dias + 1), customer: cliente, store, salesperson_id: id, salesperson_name: nombre,
     reporter_name: "Logistics Demo", note: nota,
   });

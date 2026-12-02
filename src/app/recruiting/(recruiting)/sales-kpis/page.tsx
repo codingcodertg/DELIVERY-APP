@@ -8,8 +8,10 @@ import { mensajeDeError } from "@/lib/mensaje-de-error";
 import { fmtDateTime } from "@/lib/utils";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import { salesKpis, type KpisDeVentas } from "@/app/(app)/faltas-de-ventas-actions";
+import { BorrarFalta } from "@/components/BorrarFalta";
+import { OrdenEnTarjeta } from "@/components/OrdenEnTarjeta";
 import {
-  FAULT_TYPES, NOMBRES_DEMO, calculaKpis, diaDe, enRango, etiquetaDeFalta, faltasDemo, ordenesDemo, rangoPorDefecto, rangoValido,
+  FAULT_TYPES, NOMBRES_DEMO, calculaKpis, detalleDeFalta, diaDe, enRango, etiquetaDeFalta, puedeBorrarFalta, faltasDemo, ordenesDemo, rangoPorDefecto, rangoValido,
   textoDeTendencia, type Falta, type FilaDeKpi,
 } from "@/lib/faltas-de-ventas";
 
@@ -26,13 +28,18 @@ export default function SalesKpisPage() {
   const [tienda, setTienda] = useState("");
   const [datos, setDatos] = useState<KpisDeVentas | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [abierta, setAbierta] = useState<FilaDeKpi | null>(null);
+  const [abiertaId, setAbiertaId] = useState<string | null>(null);
+  // Borrar una falta puesta por error (368) y abrir su orden en tarjeta, encima de la tarjeta de la persona.
+  const [borrando, setBorrando] = useState<Falta | null>(null);
+  const [orden, setOrden] = useState<{ id: string; etiqueta: string | null } | null>(null);
+  // Demo: las borradas viven en memoria (no hay base); al recargar la página vuelven.
+  const [borradasDemo, setBorradasDemo] = useState<ReadonlySet<string>>(() => new Set());
 
   const carga = useCallback(() => {
     if (!rangoValido(rango.desde, rango.hasta)) { setError(t("Invalid date range.", "Rango de fechas inválido.")); return; }
     setError(null);
     if (MODO_DEMO) {
-      const faltas = faltasDemo(), ordenes = ordenesDemo();
+      const faltas = faltasDemo().filter((f) => !borradasDemo.has(f.id)), ordenes = ordenesDemo();
       const tiendas = [...new Set(ordenes.map((o) => o.store).filter((s): s is string => !!s))].sort();
       setDatos({
         filas: calculaKpis({ faltas, ordenes, desde: rango.desde, hasta: rango.hasta, tienda, nombres: NOMBRES_DEMO }),
@@ -43,8 +50,10 @@ export default function SalesKpisPage() {
     void salesKpis({ desde: rango.desde, hasta: rango.hasta, tienda: tienda || null })
       .then((r) => (r.ok ? setDatos(r) : setError(r.message)))
       .catch((e: unknown) => setError(mensajeDeError(e)));
-  }, [rango, tienda, t]);
+  }, [rango, tienda, t, borradasDemo]);
   useEffect(() => { carga(); }, [carga]);
+
+  const abierta = abiertaId ? datos?.filas.find((f) => f.personaId === abiertaId) ?? null : null;
 
   const columnas: ColumnaEstandar<FilaDeKpi>[] = useMemo(() => [
     { key: "nombre", en: "Salesperson", es: "Vendedor", ancho: 190, fija: true, valor: (f) => f.nombre, celda: (f) => <b>{f.nombre}</b> },
@@ -94,30 +103,51 @@ export default function SalesKpisPage() {
           claveDe={(f) => f.personaId}
           columnas={columnas}
           barra={barra}
-          onFila={(f) => setAbierta(f)}
+          onFila={(f) => setAbiertaId(f.personaId)}
           ordenInicial={{ clave: "total", direccion: "desc" }}
           vacio={t("No faults or orders in this range.", "Sin faltas ni órdenes en este rango.")}
         />
       )}
       {abierta && datos && (
-        <FaltasDeLaPersona fila={abierta} faltas={datos.faltas.filter((f) => f.salesperson_id === abierta.personaId)} onClose={() => setAbierta(null)} />
+        <FaltasDeLaPersona fila={abierta} faltas={datos.faltas.filter((f) => f.salesperson_id === abierta.personaId)} onClose={() => setAbiertaId(null)}
+          puedeBorrar={MODO_DEMO || puedeBorrarFalta(hub)} onBorrar={setBorrando} onOrden={(f) => f.delivery_id && setOrden({ id: f.delivery_id, etiqueta: f.order_label })} />
       )}
+      {borrando && (
+        <BorrarFalta faltaId={borrando.id} resumen={`${borrando.salesperson_name ?? ""} · ${detalleDeFalta(borrando, lang)}`} onCerrar={() => setBorrando(null)}
+          onBorrada={() => {
+            const id = borrando.id;
+            setBorrando(null);
+            if (MODO_DEMO) setBorradasDemo((s) => new Set([...s, id])); else carga();
+          }} />
+      )}
+      {orden && <OrdenEnTarjeta deliveryId={orden.id} etiqueta={orden.etiqueta} onCerrar={() => setOrden(null)} />}
     </div>
   );
 }
 
-function FaltasDeLaPersona({ fila, faltas, onClose }: { fila: FilaDeKpi; faltas: Falta[]; onClose: () => void }) {
+function FaltasDeLaPersona({ fila, faltas, onClose, puedeBorrar, onBorrar, onOrden }: {
+  fila: FilaDeKpi; faltas: Falta[]; onClose: () => void; puedeBorrar: boolean; onBorrar: (f: Falta) => void; onOrden: (f: Falta) => void;
+}) {
   const { t, lang } = usePrefs();
   const columnas: ColumnaEstandar<Falta>[] = [
     { key: "cuando", en: "Reported", es: "Reportada", ancho: 150, valor: (f) => f.at, celda: (f) => <span style={{ whiteSpace: "nowrap" }}>{fmtDateTime(f.at)}</span> },
     { key: "tipo", en: "Fault", es: "Falta", ancho: 170, valor: (f) => etiquetaDeFalta(f.fault_type, lang), celda: (f) => <b>{etiquetaDeFalta(f.fault_type, lang)}</b> },
     { key: "orden", en: "Order", es: "Orden", ancho: 90, valor: (f) => f.order_label,
-      celda: (f) => (f.order_label ? (f.delivery_id ? <a href={"/?order=" + encodeURIComponent(f.delivery_id)} target="_blank" rel="noreferrer">#{f.order_label}</a> : "#" + f.order_label) : "—") },
+      // La orden se abre AQUÍ, en tarjeta (la ficha de Entregas), no en otra pestaña.
+      celda: (f) => (f.order_label ? (f.delivery_id
+        ? <button type="button" className="btn-link" data-abrir-orden onClick={(e) => { e.stopPropagation(); onOrden(f); }}
+            style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>#{f.order_label}</button>
+        : "#" + f.order_label) : "—") },
     { key: "fecha", en: "Order date", es: "Fecha de la orden", ancho: 110, valor: (f) => f.order_date },
     { key: "cliente", en: "Customer", es: "Cliente", ancho: 150, valor: (f) => f.customer },
     { key: "tienda", en: "Store", es: "Tienda", ancho: 120, valor: (f) => f.store },
     { key: "quien", en: "Reported by", es: "Reportó", ancho: 140, valor: (f) => f.reporter_name },
     { key: "nota", en: "Note", es: "Nota", ancho: 240, envuelve: true, valor: (f) => f.note },
+    ...(puedeBorrar ? [{ key: "borrar", en: "Delete", es: "Borrar", ancho: 90, valor: () => null,
+      celda: (f: Falta) => (
+        <button type="button" className="btn btn-ghost btn-sm" data-borrar-falta-boton title={t("Delete a fault reported by mistake", "Borrar una falta reportada por error")}
+          onClick={(e) => { e.stopPropagation(); onBorrar(f); }} style={{ color: "var(--red)" }}>🗑️ {t("Delete", "Borrar")}</button>
+      ) }] : []),
   ];
   return (
     <div className="overlay" data-faltas-de-la-persona onClick={onClose}>

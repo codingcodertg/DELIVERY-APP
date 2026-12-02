@@ -33,6 +33,7 @@ export async function listHistory(filtro: { employeeId?: string; assetId?: strin
       actor_id: txt(f.actor_id), actor_name: txt(f.actor_name),
       reason: txt(f.reason), detail: txt(f.detail),
       data: (f.data && typeof f.data === "object" ? f.data : {}) as Record<string, unknown>,
+      voided_at: txt(f.voided_at), voided_by_name: txt(f.voided_by_name), voided_reason: txt(f.voided_reason),
     })),
   };
 }

@@ -8,7 +8,10 @@ import { listHistory } from "@/app/recruiting/actions/historial";
 import { esDeEmpleado, etiquetaDeHistorial, type EntradaDeHistorial } from "@/lib/recruiting/historial";
 import { fmtDateTime } from "@/lib/utils";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
-import { KIND_FALTA_DE_VENTAS, detalleDeFalta, etiquetaDeFalta, faltasDemo } from "@/lib/faltas-de-ventas";
+import { KIND_FALTA_DE_VENTAS, detalleDeFalta, estaAnulada, etiquetaDeFalta, faltasDemo, puedeBorrarFalta } from "@/lib/faltas-de-ventas";
+import { useData } from "@/lib/recruiting-data-provider";
+import { BorrarFalta } from "@/components/BorrarFalta";
+import { OrdenEnTarjeta } from "@/components/OrdenEnTarjeta";
 
 /** Demo: unas faltas de ventas inventadas en el expediente, para ver cómo salen (sin base). */
 function historialDemo(employeeId?: string): EntradaDeHistorial[] {
@@ -19,16 +22,26 @@ function historialDemo(employeeId?: string): EntradaDeHistorial[] {
   }));
 }
 
-/** «Qué» de una falta de ventas: el tipo y el enlace a la orden (se abre en Entregas, en otra pestaña). */
-function QueDeFalta({ e, lang }: { e: EntradaDeHistorial; lang: "en" | "es" }) {
+/** «Qué» de una falta de ventas: el tipo y la orden (se abre AQUÍ, en tarjeta). Borrada (368): tachada, con quién y por qué. */
+function QueDeFalta({ e, lang, onOrden }: { e: EntradaDeHistorial; lang: "en" | "es"; onOrden: (id: string, etiqueta: string | null) => void }) {
   const d = e.data as Record<string, unknown>;
   const tipo = typeof d.fault_type === "string" ? etiquetaDeFalta(d.fault_type, lang) : "";
   const orden = typeof d.order_label === "string" ? d.order_label : null;
   const id = typeof d.delivery_id === "string" ? d.delivery_id : null;
+  const borrada = estaAnulada(e);
   return (
-    <span data-falta-de-ventas>
-      <b>📉 {etiquetaDeHistorial(e.kind, lang)}: {tipo}</b>
-      {orden && <> · {id ? <a href={"/?order=" + encodeURIComponent(id)} target="_blank" rel="noreferrer">#{orden}</a> : "#" + orden}</>}
+    <span data-falta-de-ventas data-borrada={borrada ? "" : undefined}>
+      <b style={borrada ? { textDecoration: "line-through", color: "var(--gray)" } : undefined}>📉 {etiquetaDeHistorial(e.kind, lang)}: {tipo}</b>
+      {orden && <> · {id
+        ? <button type="button" data-abrir-orden onClick={(ev) => { ev.stopPropagation(); onOrden(id, orden); }}
+            style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>#{orden}</button>
+        : "#" + orden}</>}
+      {borrada && (
+        <span className="hint" style={{ display: "block", margin: 0, color: "var(--red)" }} data-falta-borrada>
+          {lang === "es" ? "Borrada" : "Deleted"}{e.voided_by_name ? (lang === "es" ? " por " : " by ") + e.voided_by_name : ""}{e.voided_at ? " · " + fmtDateTime(e.voided_at) : ""}
+          {e.voided_reason ? " — " + e.voided_reason : ""}
+        </span>
+      )}
     </span>
   );
 }
@@ -42,6 +55,11 @@ export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = f
   employeeId?: string; assetId?: string; recarga?: number; compacto?: boolean;
 }) {
   const { t, lang } = usePrefs();
+  const { hub } = useData();
+  // Borrar una falta de ventas puesta por error (368): solo el admin del hub (profiles.role), no el rol de RR. HH.
+  const puedeBorrar = MODO_DEMO || puedeBorrarFalta(hub);
+  const [borrando, setBorrando] = useState<EntradaDeHistorial | null>(null);
+  const [orden, setOrden] = useState<{ id: string; etiqueta: string | null } | null>(null);
   const [rows, setRows] = useState<EntradaDeHistorial[] | null>(null);
   const [sinTabla, setSinTabla] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -64,11 +82,16 @@ export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = f
   const columnas: ColumnaEstandar<EntradaDeHistorial>[] = [
     { key: "cuando", en: "When", es: "Cuándo", ancho: 160, valor: (e) => e.at, celda: (e) => <span style={{ whiteSpace: "nowrap" }}>{fmtDateTime(e.at)}</span> },
     { key: "quien", en: "By", es: "Quién", ancho: 160, valor: (e) => e.actor_name ?? null },
-    { key: "que", en: "What", es: "Qué", ancho: 170, envuelve: true, valor: (e) => etiquetaDeHistorial(e.kind, lang), celda: (e) => e.kind === KIND_FALTA_DE_VENTAS ? <QueDeFalta e={e} lang={lang} /> : <b>{etiquetaDeHistorial(e.kind, lang)}</b> },
+    { key: "que", en: "What", es: "Qué", ancho: 170, envuelve: true, valor: (e) => etiquetaDeHistorial(e.kind, lang), celda: (e) => e.kind === KIND_FALTA_DE_VENTAS ? <QueDeFalta e={e} lang={lang} onOrden={(id, etiqueta) => setOrden({ id, etiqueta })} /> : <b>{etiquetaDeHistorial(e.kind, lang)}</b> },
     ...(employeeId ? [] : [{ key: "empleado", en: "Employee", es: "Empleado", ancho: 170, valor: (e: EntradaDeHistorial) => e.employee_name ?? (esDeEmpleado(e.kind) ? null : "") }]),
     ...(assetId ? [] : [{ key: "activo", en: "Asset", es: "Activo", ancho: 170, valor: (e: EntradaDeHistorial) => e.asset_text ?? null }]),
     ...(compacto ? [] : [{ key: "detalle", en: "Detail", es: "Detalle", ancho: 240, envuelve: true as const, valor: (e: EntradaDeHistorial) => e.detail ?? null }]),
     { key: "motivo", en: "Reason", es: "Motivo", ancho: 220, envuelve: true, valor: (e) => e.reason ?? null },
+    ...(puedeBorrar && rows.some((e) => e.kind === KIND_FALTA_DE_VENTAS) ? [{ key: "borrar", en: "Delete", es: "Borrar", ancho: 90, valor: () => null,
+      celda: (e: EntradaDeHistorial) => (e.kind === KIND_FALTA_DE_VENTAS && !estaAnulada(e)
+        ? <button type="button" className="btn btn-ghost btn-sm" data-borrar-falta-boton title={t("Delete a sales fault reported by mistake", "Borrar una falta de ventas reportada por error")}
+            onClick={(ev) => { ev.stopPropagation(); setBorrando(e); }} style={{ color: "var(--red)" }}>🗑️ {t("Delete", "Borrar")}</button>
+        : null) }] : []),
   ];
   return (
     <div data-historial-de-rrhh={variante}>
@@ -79,6 +102,16 @@ export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = f
         vacio={t("Nothing yet.", "Nada todavía.")}
         columnas={columnas}
       />
+      {borrando && (
+        <BorrarFalta faltaId={borrando.id} resumen={`${borrando.employee_name ?? ""} · ${borrando.detail ?? ""}`} onCerrar={() => setBorrando(null)}
+          onBorrada={(b) => {
+            const id = borrando.id;
+            setBorrando(null);
+            // La fila se queda, marcada (borrado suave); se pinta ya sin esperar a recargar.
+            setRows((rs) => (rs ?? []).map((r) => (r.id === id ? { ...r, ...b } : r)));
+          }} />
+      )}
+      {orden && <OrdenEnTarjeta deliveryId={orden.id} etiqueta={orden.etiqueta} onCerrar={() => setOrden(null)} />}
     </div>
   );
 }
