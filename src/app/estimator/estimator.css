@@ -1,3 +1,17 @@
+/* Foto «Materiales para ducha» (visualizador y calculadora de ducha) */
+.vis-vista { display: flex; gap: 6px; margin: 0 0 10px; }
+.vis-tarjeta-escena[hidden] { display: none; }
+.foto-reg { position: relative; display: block; padding: 0; border: 1px solid var(--border, #ddd); border-radius: 10px; overflow: hidden; background: #fff; cursor: zoom-in; width: 100%; }
+.foto-reg img { display: block; width: 100%; height: auto; }
+.foto-reg-mini { width: 220px; max-width: 100%; }
+.foto-reg-chip { position: absolute; top: 8px; left: 8px; background: #0f172a; color: #fff; font-weight: 700; padding: 4px 10px; border-radius: 999px; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.foto-reg-lupa { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(15,23,42,.75); color: #fff; font-size: 12px; padding: 3px 6px; text-align: center; }
+.calc-foto-regadera { margin: 0 0 10px; }
+.foto-reg-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.foto-reg-tarjeta { max-width: min(1200px, 100%); max-height: 100%; overflow: auto; margin: 0; }
+.foto-reg-tarjeta img { display: block; width: 100%; height: auto; }
+.foto-reg-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+
 /* El Estimador (T-0408). La pantalla usa las clases de siempre (card, grid, btn, field); aquí solo
    va lo propio: las líneas de producto y la hoja del cliente, en pantalla y al imprimir. */
 
