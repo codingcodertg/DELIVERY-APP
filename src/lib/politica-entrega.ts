@@ -89,11 +89,11 @@ export function cuerpoDePoliticaDeEntrega(idioma: IdiomaDePolitica, datos: Datos
 }
 
 export const CSS_DE_POLITICA = `
-  @page{size:letter}
+  @page{size:letter;margin:0}
   *{box-sizing:border-box}
   body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;background:#fff}
   .hoja{max-width:7.5in;margin:0 auto;padding:.2in .2in;font-size:12pt;line-height:1.4}
-  @media print{.hoja{padding:0}}
+  @media print{.hoja{padding:.5in .5in}}
   .marca{text-align:center;margin-bottom:6px}
   .logo{font-family:Georgia,'Times New Roman',serif;font-size:30pt;font-weight:700;letter-spacing:3px;line-height:1}
   .logo2{font-size:11pt;letter-spacing:8px;font-weight:700}
