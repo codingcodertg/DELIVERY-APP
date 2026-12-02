@@ -28,4 +28,12 @@ function estaProtegida(url) {
   return RUTAS_PROTEGIDAS.some((r) => ruta === r || ruta.startsWith(r + "/"));
 }
 
-module.exports = { RUTAS_PROTEGIDAS, estaProtegida };
+/**
+ * ¿Se protege esta URL para esta persona? El admin real queda exento (dueño, 2026-12-01: quiere compartir pantalla en
+ * Clientes). `esAdmin` tiene que ser exactamente `true`: cualquier otra cosa (no se supo, falló) protege.
+ */
+function esProtegidaPara(url, esAdmin) {
+  return estaProtegida(url) && esAdmin !== true;
+}
+
+module.exports = { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara };

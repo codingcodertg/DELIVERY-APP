@@ -96,6 +96,8 @@ web (`src/lib/pantallas-protegidas.ts`); la prueba `src/lib/desktop-protegidas.t
 añade una app sensible, se pone en las dos. La protección se decide en cada navegación y en cada cambio de
 ruta sin recargar (`did-navigate` y `did-navigate-in-page`).
 
+**Admins exentos (1.6.3):** tras cada navegación completa la ventana pregunta a `/api/escritorio/captura` con las cookies de la sesión; si contesta `{admin: true}` (admin real, sin suplantar) no se protege. Cualquier fallo protege.
+
 Limitación: es la protección que Windows ofrece para ventanas. Evita las capturas normales y las grabaciones
 de pantalla; no impide una foto con otro teléfono.
 

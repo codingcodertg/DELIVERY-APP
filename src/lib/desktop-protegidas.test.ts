@@ -4,9 +4,10 @@ import { RUTAS_CON_MARCA } from "@/lib/pantallas-protegidas";
 
 // `desktop/` es CommonJS y vive fuera de `src`: se carga con `require` (igual que `desktop-origins.test.ts`).
 const requerir = createRequire(import.meta.url);
-const { RUTAS_PROTEGIDAS, estaProtegida } = requerir("../../desktop/protegidas.js") as {
+const { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara } = requerir("../../desktop/protegidas.js") as {
   RUTAS_PROTEGIDAS: readonly string[];
   estaProtegida: (url: string) => boolean;
+  esProtegidaPara: (url: string, esAdmin: unknown) => boolean;
 };
 
 const BASE = "https://rtg-hub.vercel.app";
@@ -32,6 +33,12 @@ describe("ventana de escritorio: pantallas protegidas contra capturas", () => {
   it("compara por segmento: un prefijo parecido no cuenta", () => {
     expect(estaProtegida(BASE + "/erpista")).toBe(false);
     expect(estaProtegida(BASE + "/customersx")).toBe(false);
+  });
+
+  it("el admin real queda exento; cualquier otro valor protege (falla cerrado)", () => {
+    expect(esProtegidaPara(BASE + "/customers", true)).toBe(false);
+    for (const v of [false, undefined, null, "1", 1]) expect(esProtegidaPara(BASE + "/customers/x", v)).toBe(true);
+    expect(esProtegidaPara(BASE + "/home", false)).toBe(false);
   });
 
   it("una URL que no se puede leer no se protege", () => {
