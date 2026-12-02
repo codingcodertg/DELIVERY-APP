@@ -53800,3 +53800,8 @@ Sello repo 2.29.0.
 
 Aprobadas de vacaciones/enfermedad de choferes bajan el cupo (369; el ajuste manual del día gana). Solicitudes de no-gerentes solo entran pendientes. /calendar muestra quién falta, selector de tiempo libre y «Sale 08:30 ✎». El calendario de ausencias muestra la línea 🚚 de cupo.
 Sello repo 2.30.0.
+
+## D-1251 · Print delivery policy from new order form (2026-12-02)
+
+Botón «🖨 Print delivery policy» ES/EN en la ficha de orden nueva y en Acciones (formato de Roberto). Sin migración.
+Sello repo 2.31.0.

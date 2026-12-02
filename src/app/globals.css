@@ -2370,3 +2370,6 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 @keyframes trineo-galope { from { transform: translateY(0); } to { transform: translateY(-4px); } }
 .trineo-silencio { position: absolute; top: 72px; right: 18px; width: 30px; height: 26px; padding: 0; border: 1px solid #f2c4cc; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1; cursor: pointer; z-index: 2; }
 @media (max-width: 480px) { .trineo-silencio { top: 25px; right: 104px; width: 28px; height: 22px; font-size: 12px; } .trineo-globo { font-size: 13px; top: -28px; } }
+
+/* «Imprimir política de entrega» en la ficha nueva: en el teléfono solo el 🖨, para que el encabezado no se parta. */
+@media (max-width: 640px) { [data-politica-en-ficha] .politica-texto { display: none; } }
