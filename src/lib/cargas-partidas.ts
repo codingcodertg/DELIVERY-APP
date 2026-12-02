@@ -252,3 +252,125 @@ export function alJuntar(a: CargaMinima, b: CargaMinima, hermanasQueQuedan: numb
   const suma = (centesimas(palletsDeLaOrden(a)) + centesimas(palletsDeLaOrden(b))) / 100;
   return { ...(a.actual_pallets != null ? { actual_pallets: suma } : { est_pallets: suma }), order_suffix: hermanasQueQuedan <= 1 ? null : a.order_suffix ?? null };
 }
+
+
+// ---- Editar las cargas (366) ------------------------------------------------------------------------------------
+// El dueño, 2026-12-01, desde el Gestor (una orden partida en 10 y 4): «que uno también pueda cambiar esos montos a 8 y 6».
+// Cada carga lleva su número; el total de las cargas que se editan no cambia, y cada una lleva al menos 1 pallet. Solo
+// las cargas que siguen pendientes de ruta (las mismas etapas de `partir_carga` y `reparte_cargas`); una ya recogida o
+// entregada se enseña pero no se toca. La base lo repite (`reparte_cargas_varias`, 366).
+
+/** Lo mínimo por carga al editar. */
+export const MINIMO_POR_CARGA = 1;
+
+/** Las cargas de la familia que se pueden editar: pendientes de ruta y que no son pasos de relevo. */
+export function cargasEditables<T extends CargaMinima>(hermanas: readonly T[]): T[] {
+  if (hermanas.some(esPasoDeRelevo)) return [];
+  return hermanas.filter((h) => !!h.order_suffix && ruteable(h));
+}
+
+/** ¿Se pueden editar las cargas de la familia de `d`? Al menos dos editables, `d` entre ellas, y un rol que parte. */
+export function sePuedenEditarLasCargas(d: Pick<CargaMinima, "id">, hermanas: readonly CargaMinima[], rol: string | null | undefined): boolean {
+  if (!rol || !ROLES_QUE_PARTEN.includes(rol)) return false;
+  const ed = cargasEditables(hermanas);
+  return ed.length >= 2 && ed.some((h) => h.id === d.id);
+}
+
+/**
+ * Con DOS cargas, cambiar una mueve la otra: la otra se queda con lo que falta para el total. Con tres o más no se toca
+ * nada más (se valida la suma). `null` en un valor = el campo vacío mientras se escribe.
+ */
+export function ajustaAlCambiar(valores: readonly (number | null)[], indice: number, nuevo: number | null, total: number): (number | null)[] {
+  const out = valores.slice();
+  out[indice] = nuevo;
+  if (out.length === 2 && nuevo != null && Number.isFinite(nuevo)) {
+    out[1 - indice] = (centesimas(total) - centesimas(nuevo)) / 100;
+  }
+  return out;
+}
+
+export type ErrorDelReparto = "vacio" | "minimo" | "suma" | "sin_cambios" | "pocas";
+
+/** ¿Vale este reparto? Cada carga con un número ≥ 1, la suma igual al total de las cargas editadas, y algo que cambie. */
+export function validaReparto(actuales: readonly number[], nuevos: readonly (number | null)[]): { ok: true } | { ok: false; error: ErrorDelReparto; suma: number; total: number } {
+  const total = actuales.reduce((s, n) => s + centesimas(n), 0) / 100;
+  const suma = nuevos.reduce<number>((s, n) => s + (n != null && Number.isFinite(n) ? centesimas(n) : 0), 0) / 100;
+  const mal = (error: ErrorDelReparto) => ({ ok: false as const, error, suma, total });
+  if (actuales.length < 2 || nuevos.length !== actuales.length) return mal("pocas");
+  if (nuevos.some((n) => n == null || !Number.isFinite(n))) return mal("vacio");
+  if (nuevos.some((n) => centesimas(n!) < centesimas(MINIMO_POR_CARGA))) return mal("minimo");
+  if (centesimas(suma) !== centesimas(total)) return mal("suma");
+  if (nuevos.every((n, i) => centesimas(n!) === centesimas(actuales[i]))) return mal("sin_cambios");
+  return { ok: true };
+}
+
+/** Lo que cambia en cada carga: el campo en uso (recuento si lo hay, si no estimación), como `alRepartir`. Solo las que cambian. */
+export function cambiosDelReparto<T extends CargaMinima>(cargas: readonly T[], nuevos: readonly number[]): { id: string; cambio: Partial<Delivery> }[] {
+  return cargas.flatMap((c, i) => {
+    if (centesimas(palletsDeLaOrden(c)) === centesimas(nuevos[i])) return [];
+    const n = centesimas(nuevos[i]) / 100;
+    return [{ id: c.id, cambio: c.actual_pallets != null ? { actual_pallets: n } : { est_pallets: n } }];
+  });
+}
+
+/** El texto del error, para el cuadro. */
+export function textoDelErrorDelReparto(e: Exclude<ReturnType<typeof validaReparto>, { ok: true }>): { en: string; es: string } {
+  switch (e.error) {
+    case "vacio": return { en: "Enter a number on every load.", es: "Escribe un número en cada carga." };
+    case "minimo": return { en: `Each load needs at least ${MINIMO_POR_CARGA} pallet.`, es: `Cada carga lleva al menos ${MINIMO_POR_CARGA} pallet.` };
+    case "suma": return { en: `The loads add up to ${aLaDecima(e.suma)}; they must add up to ${aLaDecima(e.total)}.`, es: `Las cargas suman ${aLaDecima(e.suma)}; tienen que sumar ${aLaDecima(e.total)}.` };
+    case "sin_cambios": return { en: "Nothing changed.", es: "No cambió nada." };
+    default: return { en: "This order has no loads to edit.", es: "Esta orden no tiene cargas que editar." };
+  }
+}
+
+// ---- Partir otra carga y quitar una, en el mismo cuadro (366, `editar_cargas`) -------------------------------------
+// El dueño, 2026-12-01: «y la opción de poder partir otra carga en partial también». De 8/6 se parte el 6 en 4 + 2: tres
+// cargas, «carga 1 de 3», «2 de 3», «3 de 3» (la numeración sale de la familia, `cargaDe`). Y una carga se puede quitar
+// (vuelve a juntarse). El total no cambia nunca.
+
+/** Una fila del cuadro: una carga que ya existe (`id`) o una nueva (`id: null`). */
+export interface FilaDeCarga { id: string | null; pallets: number | null }
+
+/** «+ Partir otra carga»: parte la fila más grande en dos mitades (la nueva, la mitad entera de abajo). `null` si ninguna llega a 2. */
+export function parteOtraCarga(filas: readonly FilaDeCarga[]): FilaDeCarga[] | null {
+  let mayor = -1;
+  filas.forEach((f, i) => { if (f.pallets != null && f.pallets >= 2 && (mayor < 0 || f.pallets > filas[mayor].pallets!)) mayor = i; });
+  if (mayor < 0) return null;
+  const p = filas[mayor].pallets!;
+  const nueva = Math.floor(p / 2);
+  return [...filas.map((f, i) => (i === mayor ? { ...f, pallets: (centesimas(p) - centesimas(nueva)) / 100 } : f)), { id: null, pallets: nueva }];
+}
+
+/** Quitar una fila: sus pallets pasan a la primera de las que quedan (el total no cambia). Nunca deja cero filas. */
+export function quitaCarga(filas: readonly FilaDeCarga[], indice: number): FilaDeCarga[] {
+  if (filas.length <= 1) return filas.slice();
+  const quitada = filas[indice].pallets ?? 0;
+  const resto = filas.filter((_, i) => i !== indice);
+  return resto.map((f, i) => (i === 0 ? { ...f, pallets: f.pallets == null ? null : (centesimas(f.pallets) + centesimas(quitada)) / 100 } : f));
+}
+
+/** ¿Vale? Cada fila ≥ 1, la suma igual al total de antes, y algo cambia (un número, una nueva o una quitada). */
+export function validaEdicion(actuales: readonly { id: string; pallets: number }[], filas: readonly FilaDeCarga[]): ReturnType<typeof validaReparto> {
+  const total = actuales.reduce((s, a) => s + centesimas(a.pallets), 0) / 100;
+  const suma = filas.reduce<number>((s, f) => s + (f.pallets != null && Number.isFinite(f.pallets) ? centesimas(f.pallets) : 0), 0) / 100;
+  const mal = (error: ErrorDelReparto) => ({ ok: false as const, error, suma, total });
+  if (!filas.length || !actuales.length) return mal("pocas");
+  if (filas.some((f) => f.pallets == null || !Number.isFinite(f.pallets))) return mal("vacio");
+  if (filas.some((f) => centesimas(f.pallets!) < centesimas(MINIMO_POR_CARGA))) return mal("minimo");
+  if (centesimas(suma) !== centesimas(total)) return mal("suma");
+  const mismas = filas.length === actuales.length && filas.every((f, i) => f.id === actuales[i].id && centesimas(f.pallets!) === centesimas(actuales[i].pallets));
+  if (mismas) return mal("sin_cambios");
+  return { ok: true };
+}
+
+/** Lo que se le pide a la base: las que quedan (la primera, la que recibe y de la que nacen las nuevas), las quitadas y las nuevas. */
+export function pedidoDeEdicion(actuales: readonly { id: string }[], filas: readonly FilaDeCarga[]): { cargas: { id: string; pallets: number }[]; quitar: string[]; nuevas: number[] } {
+  const quedan = filas.filter((f): f is { id: string; pallets: number } => f.id != null && f.pallets != null);
+  const ids = new Set(quedan.map((f) => f.id));
+  return {
+    cargas: quedan.map((f) => ({ id: f.id, pallets: centesimas(f.pallets) / 100 })),
+    quitar: actuales.filter((a) => !ids.has(a.id)).map((a) => a.id),
+    nuevas: filas.filter((f) => f.id == null).map((f) => centesimas(f.pallets ?? 0) / 100),
+  };
+}

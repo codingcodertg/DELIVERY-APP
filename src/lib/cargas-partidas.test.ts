@@ -312,7 +312,8 @@ describe("las pantallas usan la regla (la prueba se alimenta de quien llama)", (
     expect(gestor).toContain("{sePuedePartir(d, capacidad) && (");
     expect(gestor).toContain("{carga && otra && sePuedenJuntar(d, otra, capacidad) && (");
     expect(gestor).toContain("data-juntar onClick={() => void juntaLaOrden(d, otra)}");
-    expect(gestor).toContain("data-reparte onClick={() => void reparteLaOrden(d, otra)}");
+    // 366: el ✎ ya no es un window.prompt de dos cargas: abre «Editar cargas» (todas las cargas pendientes de la familia).
+    expect(gestor).toContain("{carga && <EditarCargas pedido={d} compacto soloLectura={soloLectura} />}");
     expect(gestor).toContain("const id = await partirCarga(d.id, resto);");
   });
   it("«Mi ruta»: «carga 1 de 2» en la siguiente parada y en cada fila; el botón de marcar es el de siempre, por carga", () => {
