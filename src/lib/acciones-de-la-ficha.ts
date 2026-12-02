@@ -33,6 +33,8 @@ export type IdDeAccion =
   // Las del menú.
   | "editar" | "agregar_material" | "iniciar_viaje" | "llegue" | "dejar_en_tienda" | "desbloquear"
   | "entregar_ya" | "entregar_sin_recoger" | "deshacer" | "deshacer_recogida" | "reentrega" | "imprimir" | "duplicar"
+  // Faltas de ventas (rama kpi-ventas): «⚠ Reportar» una falta del vendedor. Solo si la ficha pasa `reportaFalta`.
+  | "reportar_falta"
   // Las destructivas: al final, en rojo.
   | "rechazar" | "anular" | "eliminar";
 
@@ -84,6 +86,9 @@ export interface EntradaDeAcciones {
   deshacerRecogida?: DeshacerRecogida;
   /** Puede borrarla (D-383, espejo de la 142). Necesita las tiendas: lo calcula la ficha. */
   borraAqui: boolean;
+  /** «⚠ Reportar» una falta del vendedor (kpi-ventas): admin, logística y gerente (`puedeReportarFalta`). Lo calcula la
+   *  ficha; sin él (u omitido) la acción no sale y el menú es el de siempre. */
+  reportaFalta?: boolean;
   /** Se está guardando algo: todos los botones que antes llevaban `disabled={busy}`, apagados. */
   ocupado: boolean;
   /** `departed_at` del chofer, si ya salió a recoger. */
@@ -150,7 +155,7 @@ export const ORDEN_DE_PRINCIPAL: readonly IdDeAccion[] = [
 export const ORDEN_DEL_MENU: readonly IdDeAccion[] = [
   ...ORDEN_DE_PRINCIPAL,
   "editar", "agregar_material", "iniciar_viaje", "llegue", "dejar_en_tienda",
-  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "reentrega", "imprimir", "duplicar",
+  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "reentrega", "imprimir", "duplicar", "reportar_falta",
   "rechazar", "anular", "eliminar",
 ];
 
@@ -324,6 +329,11 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
   if (canCreate(yo)) {
     hay.push({ id: "duplicar", texto: { en: "⧉ Duplicate", es: "⧉ Duplicar" }, estilo: "btn-ghost",
       titulo: { en: "Create a new draft order from this one", es: "Crear una nueva orden borrador a partir de esta" } });
+  }
+  // Faltas de ventas (kpi-ventas): interno, va al expediente del vendedor; él no se entera.
+  if (e.reportaFalta) {
+    hay.push({ id: "reportar_falta", texto: { en: "⚠ Report", es: "⚠ Reportar" }, estilo: "btn-ghost",
+      titulo: { en: "Report a salesperson fault on this order (internal, admins only)", es: "Reportar una falta del vendedor en esta orden (interno, solo admin)" } });
   }
   if (e.borraAqui) hay.push({ id: "eliminar", texto: { en: "Delete", es: "Eliminar" }, estilo: "btn-danger" });
 

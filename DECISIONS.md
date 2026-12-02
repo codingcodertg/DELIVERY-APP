@@ -53755,3 +53755,8 @@ Sello repo 2.23.0.
 
 El dueño: cambiar una orden partida de 10/4 a 8/6 y poder partir otra carga. «Editar cargas» (✎ junto a «carga n de m», en la tabla de paradas y en la ficha): con dos cargas, la otra toma el resto; con 3 o más, la suma tiene que dar el total; «+ Partir otra carga» y ✕ para juntar. Al menos 1 tarima por carga. Solo en las etapas en que ya se podía partir, y lo hacen los mismos roles. Migración 366 aplicada (reparte_cargas_varias y editar_cargas, sobre juntar_cargas y partir_carga vivas).
 Sello repo 2.24.0.
+
+## D-1242 · Internal sales KPIs (fault reports) (2026-12-01)
+
+El dueño: KPIs internos de los vendedores (orden duplicada, dirección mala, no reprogramó, etc.) que van a su expediente, sin avisarles y solo para administración. «⚠ Report» en el menú Acciones de la orden lo pueden usar admin, logística y gerente; los choferes todavía no. HR → 📉 Sales KPIs: por vendedor, conteo por tipo, por cada 100 órdenes y contra el periodo anterior. Cada falta queda en el historial del expediente (employee_sales_fault). Solo los admin la leen; la 365 añade políticas restrictivas en hr_history. Una falta solo puede ir al vendedor de la orden o a un empleado activo de ventas, gerencia u oficina, nunca a un admin ni a quien reporta.
+Sello repo 2.25.0.

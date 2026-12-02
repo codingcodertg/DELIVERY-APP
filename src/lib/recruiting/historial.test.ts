@@ -12,12 +12,12 @@ const entrada = (p: Partial<EntradaDeHistorial>): EntradaDeHistorial => ({
 });
 
 describe("historial de RR. HH. (D-734)", () => {
-  it("cada kind de la librería está en el check de la migración vigente (la 363, que repite la lista viva y suma employee_profile_synced), y al revés", () => {
-    // Alta en un clic (363): el check vigente es el de la 363 (la lista viva de la 277 + employee_profile_synced).
-    const sql = readFileSync(join(process.cwd(), "supabase/migrations/363_historial_perfil_aplicado.sql"), "utf8");
+  it("cada kind de la librería está en el check de la migración vigente (la 365, que repite la 363 y suma employee_sales_fault), y al revés", () => {
+    // Faltas de ventas (365): el check vigente es el de la 365 (la lista viva de la 363 + employee_sales_fault).
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/365_faltas_de_ventas_en_expediente.sql"), "utf8");
     const enSql = [...sql.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((k) => (KINDS as readonly string[]).includes(k) || k.includes("_"));
     for (const k of KINDS) expect(enSql, k).toContain(k);
-    const desde = sql.indexOf("hr_history_kind_check check (kind = any (array["); // la 363 escribe el check con «= any (array[».
+    const desde = sql.indexOf("hr_history_kind_check check (kind = any (array["); // la 363/365 escriben el check con «= any (array[».
     const check = sql.slice(desde, sql.indexOf("]", desde));
     const enCheck = [...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
     expect(enCheck.sort()).toEqual([...KINDS].sort());
