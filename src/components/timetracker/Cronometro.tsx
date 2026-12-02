@@ -20,7 +20,7 @@ import { isOverlapError } from "@/lib/timetracker/overlap";
 import { isSessionExpired, isAlreadyRunning, isAuthDenied } from "@/lib/session-guard";
 import { horaCorta, minutosSinGuardar } from "@/lib/timetracker/save-state";
 import {
-  backoffMs, CIERRES_AUTOMATICOS, cierreHuerfana, decisionReabrir, esHuerfana, markCovers, PAGE_ORPHAN_CLOSE_NOTE, parseResumeMark, resumeKey, RESUME_MAX_MS,
+  backoffMs, CAP_CLOSE_NOTE, CIERRES_AUTOMATICOS, cierreHuerfana, cierreTopeWeb, pasoElTopeWeb, sigueElLatido, TOPE_WEB_MS, decisionReabrir, esHuerfana, markCovers, PAGE_ORPHAN_CLOSE_NOTE, parseResumeMark, resumeKey, RESUME_MAX_MS,
   ultimoLatidoDe,
   tickContinuo,
 } from "@/lib/timetracker/live-session";
@@ -35,7 +35,7 @@ import {
   estadoVigia, parcheDeStop, pararPorCorteSiToca, tocaReintentar, tocaSonar, VIGIA_CADA_MS,
 } from "@/lib/timetracker/vigia";
 import { avisoDeSistema, sonarAlarma } from "@/lib/timetracker/alarma";
-import { accionDeEnergia, suenoEntreTicks, SALTO_QUE_CORTA_LA_BASE_MS } from "@/lib/timetracker/pausa-de-energia";
+import { accionDeEnergia, suenoEntreTicks } from "@/lib/timetracker/pausa-de-energia";
 import {
   filasPendientesKey, inicioDeContinuacion, inicioSinSolape, leerFilasPendientes, nuevoPendiente, planTrasLatido,
   pendienteConSueno, tocaReintentarPendiente, trasFallo, type FilaPendiente, type Pendiente,
@@ -417,6 +417,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   // `src/lib/timetracker/pausa-de-energia.ts`; aquí solo se obedece. Live refs (updated every
   // render, below) avoid both a stale closure and re-subscribing on every render.
   const stopRef = useRef<() => void>(() => {});
+  const topeRef = useRef(false);
   // Live mirror of remoteOwner, for the callbacks that run outside React's render (the lock/sleep
   // hook and the tick) and would otherwise close over a stale value.
   const remoteOwnerRef = useRef<"desktop" | "web" | null>(null);
@@ -584,11 +585,28 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         // de hace un momento, se continúa la misma sesión con los números que la app tenía en memoria
         // —sea la fila viva o huérfana— y el primer latido los lleva a la base. Nada que medir se
         // perdió: la app estuvo viva contando hasta que se recargó.
+        // 372: una fila web pasada de 10 h no se adopta: se cierra en el tope y Nómina la marca para revisar.
+        if (pasoElTopeWeb(mine, Date.now()) && mine.startMs) {
+          await updateSession(mine.id, cierreTopeWeb({ startMs: mine.startMs, lunchSeconds: mine.lunchSeconds, breakSeconds: mine.breakSeconds, idleSeconds: mine.idleSeconds })).catch(() => {});
+          try { localStorage.removeItem(LS_LIVE); localStorage.removeItem(LS_RESUME); localStorage.removeItem(LS_ESTADO_VIVO); } catch { /* ignore */ }
+          if (tickRef.current) { clearInterval(tickRef.current); tickRef.current = null; }
+          conduceRef.current = false;
+          sessionIdRef.current = null;
+          setRunning(false);
+          setWorked(0);
+          notify(t("track.capClosed"));
+          return;
+        }
+
         if (estadoVivoAplica(estadoVivoGuardado, mine.id) && !theirsDe(mine)) {
           if (await continuarConEstadoVivo(mine, estadoVivoGuardado)) return;
         }
 
-        if (esHuerfana(mine, Date.now())) {
+        // 372: la regla de huérfana es solo del escritorio. Una fila web (`timer`) cuenta del Start al Stop aunque
+        // el teléfono haya congelado la página horas: se adopta tal cual y el reloj sigue en `ahora − arranque`.
+        if (!sigueElLatido(mine.source)) {
+          // web: sin cierre por huérfana
+        } else if (esHuerfana(mine, Date.now())) {
           // **Antes de cerrar, mirar si hay que reabrir** (D-246). Este orden es el arreglo
           // entero: hasta aquí se cerraba y se borraba la marca en el mismo paso, así que la
           // reapertura tras una recarga era imposible aunque D-241 dijera que estaba permitida
@@ -1031,6 +1049,15 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         // actividad como un navegador —solo teclas y clics DENTRO de esta ventana— y salía con
         // 0 % mientras las capturas decían 40 o 60.
         const enEscritorio = isDesktop();
+        // 372: el tope de seguridad del cronómetro web. Pasadas 10 h desde el arranque se para en el tope (no en
+        // ahora) y la fila queda marcada para que el encargado la revise.
+        if (!enEscritorio && sessionIdRef.current && conduceRef.current && runningRef.current && !stoppedRef.current
+            && ahora - startMsRef.current > TOPE_WEB_MS) {
+          topeRef.current = true;
+          stopRef.current();
+          notify(t("track.capClosed"));
+          return;
+        }
         // Sueño (2026-11-13): el aviso del sistema llega tarde o no llega, pero el hueco entre
         // ticks sí. Con fila viva se corta aquí; con INSERT pendiente lo mira intentarPendiente.
         const sueno = suenoDesdeUltimoTick(ahora);
@@ -1368,10 +1395,10 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
    */
   function suenoDesdeUltimoTick(ahora: number) {
     if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora });
-    // D-1138: en el navegador una pestaña en segundo plano despierta cada minuto, así que el umbral del escritorio
-    // (5 min) no se usa. Pero pasado el salto que la base ya no acepta (migración 305: 16 min) la fila se cierra allí
-    // y el reloj web se quedaba parado. Mismo corte que el escritorio: se guarda hasta el último tick y sigue en fila nueva.
-    return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: SALTO_QUE_CORTA_LA_BASE_MS });
+    // 372 (2026-12-02): en el navegador ya no hay corte por hueco. Safari en iPhone congela la página con la pantalla
+    // bloqueada y el reloj se paraba solo; ahora cuenta del Start al Stop (tope de 10 h aparte) y la base ya no corta
+    // filas web por salto de latido. (Antes, D-1138: corte a los 16 min de `SALTO_QUE_CORTA_LA_BASE_MS`.)
+    return null;
   }
 
   /**
@@ -1869,6 +1896,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   }
 
   async function stop() {
+    // 372: `topeRef` lo pone el tick cuando el cronómetro web pasa de 10 h; se consume aquí.
+    const opts = { tope: topeRef.current }; topeRef.current = false;
     // The button is not rendered for a session the other client owns, but the lock/sleep hook
     // calls stopRef directly — locking this machine must not end a clock running on the other one.
     if (remoteOwnerRef.current) return;
@@ -1880,7 +1909,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       for (let i = arr.length - 1; i >= 0; i--) { if (!arr[i].end) { arr[i].end = now; break; } }
       onBreakRef.current = null; setOnBreak(null);
     }
-    const el = Math.floor((Date.now() - startMsRef.current) / 1000);
+    // 372: el tope web para en arranque + 10 h, no en ahora.
+    const finMs = opts.tope ? Math.min(Date.now(), startMsRef.current + TOPE_WEB_MS) : Date.now();
+    const el = Math.floor((finMs - startMsRef.current) / 1000);
     const id = sessionIdRef.current;
     // Read every accumulator before the reset below touches the UI.
     //
@@ -1892,7 +1923,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     const enVuelo = insertandoRef.current;
     pendienteRef.current = null;
     const patch = parcheDeStop(conduceRef.current, {
-      endMs: Date.now(),
+      endMs: finMs,
       durationSeconds: netSeconds(el),
       activeSeconds: activeSecondsRef.current,
       idleSeconds: idleRef.current,
@@ -1902,6 +1933,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       breakSeconds: brkRef.current,
       breakEvents: breakEventsPayload(),
     }) as Partial<Session>;
+    if (opts.tope && conduceRef.current) patch.liveNote = CAP_CLOSE_NOTE;
     conduceRef.current = false;
     ultimoGuardadoRef.current = null;
     if (sinGuardarDesdeRef.current !== null) { sinGuardarDesdeRef.current = null; setSinGuardarDesde(null); }

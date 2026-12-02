@@ -1,4 +1,4 @@
-import { CRON_CLOSE_NOTE, huerfanasDe, type SesionViva } from "./live-session";
+import { CRON_CLOSE_NOTE, huerfanasDe, sigueElLatido, type SesionViva } from "./live-session";
 
 /**
  * Parte B de D-195: cerrar las sesiones huérfanas desde un cron, no solo al abrir la pantalla.
@@ -44,7 +44,7 @@ export type CierreHuerfanas = {
   fallidas: string[];
 };
 
-type Row = { id: string; start_ms: number | string | null; end_ms: number | string | null };
+type Row = { id: string; start_ms: number | string | null; end_ms: number | string | null; source?: string | null };
 
 const num = (v: number | string | null | undefined): number | null => {
   if (v === null || v === undefined) return null;
@@ -63,12 +63,15 @@ export async function cerrarSesionesHuerfanas(opts: {
   const f: FetchLike = opts.fetchImpl ?? (fetch as unknown as FetchLike);
   const H = timetrackerRestHeaders(key);
 
-  const r = await f(`${url}/rest/v1/sessions?select=id,start_ms,end_ms&is_live=eq.true`, { headers: H, cache: "no-store" });
+  const r = await f(`${url}/rest/v1/sessions?select=id,start_ms,end_ms,source&is_live=eq.true`, { headers: H, cache: "no-store" });
   if (!r.ok) return { ok: false, vivas: 0, huerfanas: 0, cerradas: 0, fallidas: [] };
   const raw = await r.json();
   const rows = (Array.isArray(raw) ? raw : []) as Row[];
   const vivas: SesionViva[] = rows
     .filter((x) => x && typeof x.id === "string")
+    // 372: las filas del cronómetro web no se cierran por falta de latido (iPhone congela la página); su único
+    // cierre automático es el tope de 10 h, que hace la base (`tt-tope-web-10h`).
+    .filter((x) => sigueElLatido(x.source))
     .map((x) => ({ id: x.id, startMs: num(x.start_ms), endMs: num(x.end_ms) }));
 
   const huerfanas = huerfanasDe(vivas, now);
