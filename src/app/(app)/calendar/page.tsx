@@ -14,6 +14,11 @@ import {
   type Calendario, type CambioDelCalendario, type ChoferDelCalendario,
 } from "@/lib/usa-cupo-de-dias";
 import { todayISO } from "@/lib/utils";
+import { useSalidasDelDia } from "@/lib/usa-salida-del-dia";
+import { minutosDeTexto, salidaTrasElCambio, textoDeMinutos } from "@/lib/salida-del-dia";
+import { useAjustesDeChofer } from "@/lib/usa-ajustes-de-chofer";
+import { DAY_START_MIN } from "@/lib/usa-medida-de-rutas";
+import { minutosDeHora } from "@/lib/route-settings";
 
 /**
  * Calendario de choferes (solo admin). El dueño, 2026-12-01: «EL CALENDARIO LO ARMA ADMIN ONLY» · «DOMINGOS NO SE ABRE».
@@ -33,6 +38,8 @@ type VerAusencias = "choferes" | "todos" | "no";
 const CLAVE_VER = "rtg-calendario-ver-ausencias";
 const TIPO_EN: Record<string, string> = { vacation: "Vacation", sick: "Sick", schedule_change: "Schedule change", shift_swap: "Shift swap" };
 const TIPO_ES: Record<string, string> = { vacation: "Vacaciones", sick: "Enfermedad", schedule_change: "Cambio de horario", shift_swap: "Cambio de turno" };
+/** Cambio de horario o de turno: no saca a nadie del día; se ve con ⇄ como en Time Tracker. */
+const esTurno = (tipo: string) => tipo === "schedule_change" || tipo === "shift_swap";
 const tocaElDia = (a: FilaDelCalendario, f: string) => a.start_date.slice(0, 10) <= f && f <= a.end_date.slice(0, 10);
 /** Quién falta ese día según el filtro: choferes primero, luego los demás; aprobadas antes que pendientes. */
 function ausentesDelDia(todas: readonly FilaDelCalendario[], fecha: string, ver: VerAusencias, idsChoferes: ReadonlySet<string>): FilaDelCalendario[] {
@@ -80,11 +87,13 @@ export default function CalendarioPage() {
 
   const carga = useCallback(async () => {
     const [c, aus] = await Promise.all([leeCalendario(choferes), getCalendarioDeAusencias(inicio, masDias(inicio, nDias - 1))]);
+    if (!aus.ok) notify(t(`Time off could not be loaded: ${aus.message}`, `No se pudieron cargar las faltas: ${aus.message}`));
     const lista = aus.ok ? aus.ausencias : [];
     setAusencias(lista);
     setCal(c); setSinBase(!c);
     if (!c) { setDias(null); return; }
     setDias(CUPO_LOCAL ? cupoLocal(c, choferes, deliveries, inicio, nDias, null, lista) : await cupoDeLaBase(inicio, nDias));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choferes, deliveries, inicio, nDias]);
   useEffect(() => { void carga(); }, [carga]);
 
@@ -161,7 +170,7 @@ export default function CalendarioPage() {
                   {fuera.slice(0, 2).map((a) => (
                     <button key={a.id} type="button" data-ficha-ausencia={a.id} style={estiloDeFicha(a, idsChoferes.has(a.employee_id))}
                       title={`${a.nombre} · ${(es ? TIPO_ES : TIPO_EN)[a.type] ?? a.type} · ${a.status === "approved" ? t("Approved", "Aprobada") : t("Pending", "Pendiente")}`}
-                      onClick={(e) => { e.stopPropagation(); setSolicitud(a.id); }}>{a.nombre.split(" ")[0]}</button>
+                      onClick={(e) => { e.stopPropagation(); setSolicitud(a.id); }}>{esTurno(a.type) ? "⇄ " : ""}{a.nombre.split(" ")[0]}</button>
                   ))}
                   {fuera.length > 2 && <div style={{ fontSize: 10, color: "var(--muted)" }}>+{fuera.length - 2}</div>}
                 </div>
@@ -242,6 +251,23 @@ function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar, ausencias,
 }) {
   const domingo = diaDeLaSemana(d.fecha) === 0;
   const ids = choferesDelDia(d.fecha, cal.semana, cal.excepciones, ausencias);
+  // D-1240 (360): la hora de salida de cada chofer ESE día, la misma tabla y reglas que la fila «Base: salida» del Gestor
+  // de rutas: lo que se cambie aquí lo ve el Gestor y al revés. Lo de siempre = entrada del turno (Ajustes → Rutas) o 08:30.
+  const salidas = useSalidasDelDia(d.fecha, !domingo);
+  const ajustes = useAjustesDeChofer();
+  const [editaSalida, setEditaSalida] = useState<string | null>(null);
+  const { notify } = useData();
+  const deSiempre = (id: string) => minutosDeHora(ajustes.find((a) => a.profile_id === id)?.shift_start ?? null) ?? DAY_START_MIN;
+  const sinTablaSalidas = salidas.fuente === "sin_tabla" || salidas.fuente === "error";
+  const guardaSalida = async (id: string, min: number | null) => {
+    setEditaSalida(null);
+    const valor = salidaTrasElCambio(min, deSiempre(id));
+    if ((salidas.salidas[id] ?? null) === valor) return;
+    const r = await salidas.guarda(id, valor);
+    if (!r.ok) notify(r.faltaLaTabla
+      ? t("Can't save the start time yet: the database is missing migration 360.", "Aún no se puede guardar la hora de salida: a la base le falta la migración 360.")
+      : t(`Start time not saved: ${r.detalle}`, `No se guardó la hora de salida: ${r.detalle}`));
+  };
   const cerrado = cal.cerrados.find((c) => c.day === d.fecha);
   const [motivo, setMotivo] = useState(cerrado?.reason ?? "");
   const horas = (m: number) => `${Math.round(m / 6) / 10} h`;
@@ -273,6 +299,34 @@ function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar, ausencias,
                   <input type="checkbox" data-chofer-dia={c.id} checked={on} style={{ width: "auto" }}
                     onChange={(e) => void onCambia({ tipo: "dia", day: d.fecha, driver_id: c.id, works: e.target.checked === normal ? null : e.target.checked })} />
                   <span>{c.nombre}</span>
+                  {on && (() => {
+                    const elegida = salidas.salidas[c.id];
+                    const hora = textoDeMinutos(elegida ?? deSiempre(c.id));
+                    if (editaSalida === c.id) return (
+                      <span data-salida-calendario="editando" style={{ marginLeft: "auto", display: "inline-flex", gap: 4, alignItems: "center" }}>
+                        <input type="time" autoFocus defaultValue={hora} aria-label={t("Start time for this day", "Hora de salida de este día")} style={{ fontSize: 12, padding: "1px 2px", width: 96 }}
+                          onKeyDown={(ev) => { if (ev.key === "Enter") void guardaSalida(c.id, minutosDeTexto(ev.currentTarget.value)); if (ev.key === "Escape") setEditaSalida(null); }}
+                          onBlur={(ev) => void guardaSalida(c.id, minutosDeTexto(ev.currentTarget.value))} />
+                      </span>
+                    );
+                    return (
+                      <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4, alignItems: "center", whiteSpace: "nowrap", fontSize: 12 }}>
+                        <button type="button" data-salida-calendario={elegida != null ? "cambiada" : "de-siempre"} disabled={sinTablaSalidas}
+                          title={sinTablaSalidas ? t("Changing the start time needs migration 360 in the database", "Cambiar la hora de salida necesita la migración 360 en la base")
+                            : t("Change this driver's start time for this day only", "Cambiar la hora de salida de este chofer solo para este día")}
+                          onClick={(e) => { e.preventDefault(); setEditaSalida(c.id); }}
+                          style={{ font: "inherit", fontWeight: 600, padding: 0, border: 0, background: "none", cursor: sinTablaSalidas ? "not-allowed" : "pointer", color: elegida != null ? "var(--blue, #2563eb)" : "inherit" }}>
+                          {t("Leaves", "Sale")} {hora} ✎
+                        </button>
+                        {elegida != null && (
+                          <button type="button" data-salida-calendario-reset aria-label={t("Reset start time", "Restablecer hora de salida")}
+                            title={t(`Back to the usual start (${textoDeMinutos(deSiempre(c.id))})`, `Volver a la hora de siempre (${textoDeMinutos(deSiempre(c.id))})`)}
+                            onClick={(e) => { e.preventDefault(); void guardaSalida(c.id, null); }}
+                            style={{ font: "inherit", padding: "0 2px", border: 0, background: "none", cursor: "pointer", color: "var(--ink-soft, var(--muted))" }}>↺</button>
+                        )}
+                      </span>
+                    );
+                  })()}
                   {deFalta && !on && <span className="hint" data-de-falta style={{ margin: 0 }}>· {t("on time off", "de falta")}</span>}
                   {on !== normal && <span className="hint" style={{ margin: 0 }}>· {deFalta ? t("working despite time off", "trabaja aunque tiene falta") : t("only this day", "solo este día")}</span>}
                 </label>
@@ -285,7 +339,7 @@ function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar, ausencias,
                   <li key={a.id} style={{ padding: "2px 0" }}>
                     <button type="button" className="btn-ghost btn-sm" data-abre-solicitud={a.id} onClick={() => onSolicitud(a.id)}
                       style={{ textAlign: "left", padding: "2px 4px" }}>
-                      <b>{a.nombre}</b>
+                      <b>{esTurno(a.type) ? "⇄ " : ""}{a.nombre}</b>
                       <span className="hint" style={{ margin: 0 }}> · {idsChoferes.has(a.employee_id) ? t("Driver", "Chofer") + " · " : ""}{(es ? TIPO_ES : TIPO_EN)[a.type] ?? a.type} · {a.status === "approved" ? t("Approved", "Aprobada") : t("Pending", "Pendiente")}</span>
                     </button>
                   </li>
