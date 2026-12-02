@@ -177,3 +177,50 @@ export function demoMyDay() {
 
   };
 }
+
+/**
+ * Calendario de ausencias en modo demo (calendario-permisos): solicitudes INVENTADAS del mes en curso, de varios
+ * grupos y tiendas, con aprobadas, pendientes, una denegada y cambios de turno; un día con más de tres personas.
+ */
+type FilaDemoCal = {
+  id: string; employee_id: string; nombre: string; type: string; start_date: string; end_date: string; status: string;
+  note: string | null; manager_comment: string | null; grupo: string | null; tienda: string | null;
+};
+function filasDemoDelCalendario(): FilaDemoCal[] {
+  const mes = hoyISO().slice(0, 7);
+  const d = (n: number) => `${mes}-${String(n).padStart(2, "0")}`;
+  const gente = [
+    { id: "u-carla", nombre: "Carla Cajera", grupo: "sales", tienda: "RDZ McAllen" },
+    { id: "u-pedro", nombre: "Pedro Piso", grupo: "warehouse", tienda: "RDZ Pharr" },
+    { id: "u-lucia", nombre: "Lucia Logistica", grupo: "accounting", tienda: "RDZ Edinburg" },
+    { id: "u-mario", nombre: "Mario Manejo", grupo: "driver", tienda: "RDZ Pharr" },
+    { id: "u-sofia", nombre: "Sofia Ventas", grupo: "sales", tienda: "RDZ Brownsville" },
+    { id: "u-jorge", nombre: "Jorge Bodega", grupo: "warehouse", tienda: "RDZ Pharr" },
+  ];
+  const fila = (i: number, p: number, type: string, a: number, b: number, status: string, note: string | null = null): FilaDemoCal => ({
+    id: `demo-off-${i}`, employee_id: gente[p].id, nombre: gente[p].nombre, type, start_date: d(a), end_date: d(b), status,
+    note, manager_comment: null, grupo: gente[p].grupo, tienda: gente[p].tienda,
+  });
+  return [
+    fila(1, 0, "vacation", 21, 26, "approved", "Christmas with family"),
+    fila(2, 1, "vacation", 22, 24, "pending", "Trip to Monterrey"),
+    fila(3, 2, "sick", 9, 10, "approved"),
+    fila(4, 3, "vacation", 23, 23, "approved"),
+    fila(5, 4, "vacation", 23, 31, "pending", "Holidays"),
+    fila(6, 5, "vacation", 14, 16, "denied", "Asked late"),
+    fila(7, 3, "shift_swap", 12, 12, "pending", "Swap Saturday with Jorge"),
+    fila(8, 4, "schedule_change", 4, 4, "approved", "Comes in at 10:00"),
+    fila(9, 5, "sick", 2, 3, "approved"),
+  ];
+}
+export function demoCalendarioDeAusencias(desde: string, hasta: string): { ok: true; ausencias: FilaDemoCal[] } {
+  return { ok: true, ausencias: filasDemoDelCalendario().filter((f) => f.start_date <= hasta && f.end_date >= desde) };
+}
+/** La bandeja en demo: las pendientes del calendario demo y ninguna excepción. */
+export function demoPendientesDeBandeja() {
+  const timeOff = filasDemoDelCalendario().filter((f) => f.status === "pending")
+    .map((f) => ({ id: f.id, employee_id: f.employee_id, nombre: f.nombre, type: f.type, start_date: f.start_date, end_date: f.end_date, note: f.note }));
+  return { ok: true as const, timeOff, exceptions: [] as {
+    id: string; employee_id: string; nombre: string; type: string; reason: string | null; note: string | null; created_at: string; left_at: string | null;
+  }[] };
+}

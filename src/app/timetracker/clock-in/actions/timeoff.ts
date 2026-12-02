@@ -6,6 +6,9 @@ import { pushToManagers, pushToUser } from "@/lib/clockin/notify";
 import { clockinManagerCtx } from "@/lib/clockin/managerCtx";
 import { NO_MATCH, storeScope } from "@/lib/clockin/scope";
 import { perfilesDeMiEquipo } from "@/lib/clockin/equipo";
+import { demoCalendarioDeAusencias, demoPendientesDeBandeja } from "./demo-local";
+
+const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
 export type TimeOffResult = { ok: true } | { ok: false; message: string };
 
@@ -62,6 +65,8 @@ export async function reviewTimeOff(input: {
 }): Promise<TimeOffResult> {
   const corte = await corteDeCapacitacion();
   if (corte) return corte;
+  // Modo demo: no hay base; se contesta bien y no se escribe nada.
+  if (LOCAL_MODE) return { ok: true };
   const ctx = await authed();
   if (!ctx.ok) return ctx;
   if (ctx.profile.role !== "manager" && ctx.profile.role !== "owner") {
@@ -113,6 +118,7 @@ export async function getPendingForInbox(): Promise<
     }
   | { ok: false; message: string }
 > {
+  if (LOCAL_MODE) return demoPendientesDeBandeja();
   const ctx = await clockinManagerCtx();
   if (!ctx.ok) return ctx;
 
@@ -164,21 +170,23 @@ export async function getPendingForInbox(): Promise<
  * entra y `storeScope` acota a la cuadrilla con el mismo `extra_store_ids`. No hay una regla nueva
  * aquí: si cambia quién ve las ausencias, cambia en un solo sitio y las dos funciones lo siguen.
  *
- * Devuelve vacaciones y enfermedades aprobadas o pendientes. Los cambios de horario y los
- * intercambios de turno no sacan a nadie del día, y las denegadas o canceladas tampoco; el
- * filtro de tipos y estados lo aplica el calendario, que es quien decide qué es «fuera».
+ * Desde calendario-permisos (Roberto, 2 dic 2026, «ver las faltas de diciembre») devuelve los cuatro tipos
+ * (vacaciones, enfermedad, cambio de horario, intercambio de turno) y los estados aprobada, pendiente y denegada, con
+ * el grupo (rol del hub) y la tienda de cada persona para los filtros. Qué se enseña lo decide el calendario: las
+ * denegadas van ocultas por defecto. Las canceladas no salen nunca.
  */
+export type FilaDelCalendario = {
+  id: string; employee_id: string; nombre: string; type: string; start_date: string; end_date: string; status: string;
+  note: string | null; manager_comment: string | null; grupo: string | null; tienda: string | null;
+};
+
 export async function getCalendarioDeAusencias(desde: string, hasta: string): Promise<
-  | {
-      ok: true;
-      ausencias: {
-        id: string; nombre: string; type: string; start_date: string; end_date: string; status: string;
-      }[];
-    }
+  | { ok: true; ausencias: FilaDelCalendario[] }
   | { ok: false; message: string }
 > {
   const FECHA = /^\d{4}-\d{2}-\d{2}$/;
   if (!FECHA.test(desde) || !FECHA.test(hasta) || hasta < desde) return { ok: false, message: "Invalid range." };
+  if (LOCAL_MODE) return demoCalendarioDeAusencias(desde, hasta);
   const ctx = await clockinManagerCtx();
   if (!ctx.ok) return ctx;
 
@@ -186,9 +194,9 @@ export async function getCalendarioDeAusencias(desde: string, hasta: string): Pr
 
   let q = ctx.supabase
     .from("time_off_requests")
-    .select("id, employee_id, type, start_date, end_date, status")
-    .in("type", ["vacation", "sick"])
-    .in("status", ["approved", "pending"])
+    .select("id, employee_id, type, start_date, end_date, status, note, manager_comment")
+    .in("type", TYPES)
+    .in("status", ["approved", "pending", "denied"])
     // Cualquier solicitud que toque el rango: empieza antes del final y acaba después del principio.
     .lte("start_date", hasta)
     .gte("end_date", desde);
@@ -199,27 +207,37 @@ export async function getCalendarioDeAusencias(desde: string, hasta: string): Pr
 
   const filas = (off ?? []) as {
     id: string; employee_id: string; type: string; start_date: string; end_date: string; status: string;
+    note: string | null; manager_comment: string | null;
   }[];
-  // Nombres solo de las personas que salen en el rango, no de toda la compañía.
+  // Nombre, rol y tienda solo de las personas que salen en el rango, no de toda la compañía.
   const quienes = [...new Set(filas.map((r) => r.employee_id))];
-  const nombre = new Map<string, string>();
+  const persona = new Map<string, { nombre: string; grupo: string | null; tienda: string | null }>();
   if (quienes.length) {
-    // Solo nombres, de filas que ya acotó la consulta de arriba: la vista pública basta (290).
-    const { data: people } = await ctx.supabase.schema("public").from("perfiles_publicos").select("id, full_name").in("id", quienes);
-    for (const p of (people ?? []) as { id: string; full_name: string | null }[]) {
-      nombre.set(p.id, p.full_name ?? "—");
+    // De filas que ya acotó la consulta de arriba: la vista pública basta (290) y trae role y store.
+    const { data: people } = await ctx.supabase.schema("public").from("perfiles_publicos")
+      .select("id, full_name, role, store").in("id", quienes);
+    for (const p of (people ?? []) as { id: string; full_name: string | null; role: string | null; store: string | null }[]) {
+      persona.set(p.id, { nombre: p.full_name ?? "—", grupo: p.role ?? null, tienda: p.store ?? null });
     }
   }
   return {
     ok: true,
-    ausencias: filas.map((r) => ({
-      id: r.id,
-      nombre: nombre.get(r.employee_id) ?? "—",
-      type: r.type,
-      start_date: r.start_date,
-      end_date: r.end_date,
-      status: r.status,
-    })),
+    ausencias: filas.map((r) => {
+      const p = persona.get(r.employee_id);
+      return {
+        id: r.id,
+        employee_id: r.employee_id,
+        nombre: p?.nombre ?? "—",
+        type: r.type,
+        start_date: r.start_date,
+        end_date: r.end_date,
+        status: r.status,
+        note: r.note ?? null,
+        manager_comment: r.manager_comment ?? null,
+        grupo: p?.grupo ?? null,
+        tienda: p?.tienda ?? null,
+      };
+    }),
   };
 }
 
