@@ -63,6 +63,7 @@ export function useBandejaDeFichaje(opciones: { activa: boolean; onCount?: (n: n
   const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     const res = await getPendingForInbox();
@@ -84,15 +85,17 @@ export function useBandejaDeFichaje(opciones: { activa: boolean; onCount?: (n: n
     setBusy(null);
     if (!res.ok) { setErr(res.message ?? t("mgr.inbox.applyFail")); return; }
     await load();
+    // El calendario vuelve a pedir su mes: una aprobada en la lista cambia de rayada a llena allí también.
+    setVersion((v) => v + 1);
   }
 
-  return { loaded, off, exc, err, busy, act };
+  return { loaded, off, exc, err, busy, act, version };
 }
 
 /** Ausencias: la lista de solicitudes pendientes, o el calendario de quién falta. Empieza abierta si hay pendientes. */
 export function SeccionAusenciasFichaje({ bandeja }: { bandeja: Bandeja }) {
   const t = useT();
-  const { off, busy, act, loaded, err } = bandeja;
+  const { off, busy, act, loaded, err, version } = bandeja;
   const { abierta, alternar } = useSeccionAbierta("ausencias", true, off.length > 0);
   const [modo, setModo] = useState<"lista" | "calendario">("lista");
 
@@ -109,7 +112,11 @@ export function SeccionAusenciasFichaje({ bandeja }: { bandeja: Bandeja }) {
               <button type="button" className="tt-calendario-modo" aria-pressed={modo === "calendario"}
                 onClick={() => setModo("calendario")}>{t("mgr.inbox.viewCalendar")}</button>
             </div>
-            {modo === "calendario" ? <CalendarioDeAusencias /> : off.length === 0 ? (
+            {modo === "calendario" ? (
+              // Quien llega a esta sección ya pasó la puerta de gerente; aprobar usa la misma acción que la lista.
+              <CalendarioDeAusencias puedeDecidir recarga={version}
+                decidir={(id, decision) => act(id, () => reviewTimeOff({ id, decision }))} />
+            ) : off.length === 0 ? (
               <p className="small muted" style={{ marginTop: 0 }}>{t("mgr.inbox.nothingPending")}</p>
             ) : (
               <TablaEstandar id="tt-bandeja-ausencias" filas={off} claveDe={(r) => String(r.id)} anchoDeAcciones={170}

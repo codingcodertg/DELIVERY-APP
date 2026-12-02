@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ausentesPorDia, cuadriculaDelMes, mesVecino, recorteDeDia, sumarDias, type Ausencia } from "./calendario-de-ausencias";
+import { ausentesPorDia, cuadriculaDelMes, esCambioDeTurno, FILTROS_INICIALES, filtrarAusencias, mesVecino, opcionesDeFiltro, recorteDeDia, sumarDias, type Ausencia } from "./calendario-de-ausencias";
 
 const fila = (over: Partial<Ausencia>): Ausencia => ({
   id: "x", nombre: "Ana", type: "vacation", start_date: "2026-11-10", end_date: "2026-11-10", status: "approved", ...over,
@@ -75,19 +75,22 @@ describe("ausentesPorDia", () => {
   it("distingue pendiente de aprobada", () => {
     const m = ausentesPorDia([fila({ id: "a", status: "approved" }), fila({ id: "p", nombre: "Luis", status: "pending", type: "sick" })], ["2026-11-10"]);
     expect(m.get("2026-11-10")).toEqual([
-      { id: "a", nombre: "Ana", pendiente: false, tipo: "vacation" },
-      { id: "p", nombre: "Luis", pendiente: true, tipo: "sick" },
+      { id: "a", nombre: "Ana", pendiente: false, tipo: "vacation", estado: "approved" },
+      { id: "p", nombre: "Luis", pendiente: true, tipo: "sick", estado: "pending" },
     ]);
   });
 
-  it("deja fuera las denegadas, las canceladas, los cambios de horario y los intercambios de turno", () => {
+  it("deja fuera las canceladas y los tipos desconocidos; las denegadas y los cambios de turno pasan (los filtra el calendario)", () => {
     const m = ausentesPorDia([
       fila({ id: "d", status: "denied" }),
       fila({ id: "c", status: "cancelled" }),
       fila({ id: "h", type: "schedule_change" }),
       fila({ id: "s", type: "shift_swap" }),
+      fila({ id: "x", type: "otro" }),
     ], ["2026-11-10"]);
-    expect(m.size).toBe(0);
+    expect(m.get("2026-11-10")!.map((x) => x.id).sort()).toEqual(["d", "h", "s"]);
+    expect(esCambioDeTurno("shift_swap")).toBe(true);
+    expect(esCambioDeTurno("vacation")).toBe(false);
   });
 
   it("ordena por nombre dentro de un día", () => {
@@ -109,5 +112,32 @@ describe("recorteDeDia: el «+N más»", () => {
     const r = recorteDeDia(cinco.slice(0, 3));
     expect(r.visibles).toHaveLength(3);
     expect(r.restantes).toBe(0);
+  });
+});
+
+describe("filtrarAusencias y opcionesDeFiltro", () => {
+  const filas = [
+    fila({ id: "1", employee_id: "ana", nombre: "Ana", grupo: "sales", tienda: "RDZ Pharr", status: "approved" }),
+    fila({ id: "2", employee_id: "luis", nombre: "Luis", grupo: "driver", tienda: "RDZ McAllen", status: "pending" }),
+    fila({ id: "3", employee_id: "zoe", nombre: "Zoe", grupo: "warehouse", tienda: null, status: "denied" }),
+  ];
+
+  it("por defecto esconde las denegadas", () => {
+    expect(filtrarAusencias(filas, FILTROS_INICIALES).map((a) => a.id)).toEqual(["1", "2"]);
+  });
+
+  it("combina persona, grupo, tienda y estado", () => {
+    const todos = ["approved", "pending", "denied"];
+    expect(filtrarAusencias(filas, { ...FILTROS_INICIALES, estados: todos, personas: ["zoe"] }).map((a) => a.id)).toEqual(["3"]);
+    expect(filtrarAusencias(filas, { ...FILTROS_INICIALES, grupos: ["driver"] }).map((a) => a.id)).toEqual(["2"]);
+    expect(filtrarAusencias(filas, { ...FILTROS_INICIALES, estados: todos, tiendas: ["—"] }).map((a) => a.id)).toEqual(["3"]);
+    expect(filtrarAusencias(filas, { ...FILTROS_INICIALES, grupos: ["sales"], tiendas: ["RDZ McAllen"] })).toEqual([]);
+  });
+
+  it("las opciones salen de las filas, ordenadas, sin repetir", () => {
+    const o = opcionesDeFiltro([...filas, filas[0]], (g) => g.toUpperCase());
+    expect(o.personas.map((p) => p.etiqueta)).toEqual(["Ana", "Luis", "Zoe"]);
+    expect(o.grupos.map((g) => g.etiqueta)).toEqual(["DRIVER", "SALES", "WAREHOUSE"]);
+    expect(o.tiendas.map((s) => s.valor)).toEqual(["—", "RDZ McAllen", "RDZ Pharr"]);
   });
 });
