@@ -53810,3 +53810,8 @@ Sello repo 2.31.0.
 
 La hoja semanal solo llenaba Start·Out/Lunch·In si el día tenía dos turnos; el botón de lunch del celular deja el turno abierto y guarda el lunch en exceptions. Ahora el lunch parte el día (caso real: Francis Lestarpe). Total sin cambio. Sin migración.
 Sello repo 2.31.1.
+
+## D-1253 · Global order search under Unassigned orders (2026-12-02)
+
+El buscador de «Órdenes sin asignar» también busca en todas las órdenes (cualquier fecha, etapa o chofer): factura, SO, PO, cliente, dirección, teléfono. Hasta 20, desde 3 letras; clic abre la orden en tarjeta. Sin migración.
+Sello repo 2.32.0.
