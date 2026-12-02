@@ -6,7 +6,7 @@ import { tieneAccesoAEntregas } from "@/lib/constants";
 import type { UserRole } from "@/lib/types";
 import {
   KIND_FALTA_DE_VENTAS, NOMBRES_DEMO, diaDe, calculaKpis, detalleDeFalta, esTipoDeFalta, faltasDemo, notaLimpia, ordenesDemo,
-  motivoResponsableInvalido, periodoAnterior, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
+  motivoResponsableInvalido, motivoDeBorrado, periodoAnterior, puedeBorrarFalta, faltasVivas, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
   type DatosDeFalta, type Falta, type FilaDeKpi, type OrdenParaKpi, type TipoDeFalta,
 } from "@/lib/faltas-de-ventas";
 
@@ -89,6 +89,7 @@ function aFalta(f: Record<string, unknown>): Falta {
     fault_type: (s(d.fault_type) ?? "") as TipoDeFalta, delivery_id: s(d.delivery_id), order_label: s(d.order_label),
     order_date: s(d.order_date), customer: s(d.customer), store: s(d.store),
     salesperson_id: s(d.salesperson_id) ?? "", salesperson_name: s(d.salesperson_name) ?? s(f.employee_name),
+    voided_at: s(f.voided_at), voided_by_name: s(f.voided_by_name), voided_reason: s(f.voided_reason),
   };
 }
 
@@ -110,10 +111,10 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
     // Un día de margen a cada lado (UTC vs Brownsville); la cuenta filtra por el día de Brownsville.
     const desdeUtc = new Date(Date.parse(antes.desde + "T00:00:00Z") - 86_400_000).toISOString();
     const hastaUtc = new Date(Date.parse(args.hasta + "T00:00:00Z") + 2 * 86_400_000).toISOString();
-    const { data: fs, error: ef } = await admin.schema("recruiting").from("hr_history").select("id, at, actor_name, reason, employee_name, data")
+    const { data: fs, error: ef } = await admin.schema("recruiting").from("hr_history").select("*") /* «*»: las columnas voided_* (368) pueden no estar aún */
       .eq("kind", KIND_FALTA_DE_VENTAS).gte("at", desdeUtc).lt("at", hastaUtc).order("at", { ascending: false }).limit(5000);
     if (ef) return { ok: false, message: ef.message };
-    faltas = (fs ?? []).map(aFalta);
+    faltas = (fs ?? []).map((f) => aFalta(f as Record<string, unknown>));
     ordenes = [];
     const desdeO = new Date(Date.parse(args.desde + "T00:00:00Z") - 86_400_000).toISOString();
     for (let i = 0; i < 50; i++) {
@@ -133,6 +134,8 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
       for (const p of data ?? []) nombres.set(String(p.id), String(p.full_name ?? "—"));
     }
   }
+  // Las borradas por error (368) no cuentan: ni en el rango ni en el periodo anterior, ni en la tarjeta.
+  faltas = faltasVivas(faltas);
   const tiendas = [...new Set([...faltas.map((f) => f.store), ...ordenes.map((o) => o.store)].filter((s): s is string => !!s))].sort();
   const filas = calculaKpis({ faltas, ordenes, desde: args.desde, hasta: args.hasta, tienda: args.tienda, nombres });
   const enElRango = faltas.filter((f) => {
@@ -140,4 +143,35 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
     return dia >= args.desde && dia <= args.hasta && (!args.tienda || f.store === args.tienda);
   });
   return { ok: true, filas, faltas: enElRango, tiendas };
+}
+
+/**
+ * Borrar una falta puesta por error (rama kpi-borrar-falta, migración 368). Borrado SUAVE: la fila se queda en el
+ * expediente con quién, cuándo y por qué; los KPIs dejan de contarla. Solo el admin del hub, comprobado ANTES de la
+ * llave de servicio; el UPDATE va acotado a una falta de ventas viva (kind + voided_at nulo), nunca a otra fila.
+ */
+export async function voidSalesFault(input: { id: string; reason: string }): Promise<
+  { ok: true; voided_at: string; voided_by_name: string | null; voided_reason: string } | { ok: false; message: string }
+> {
+  const motivo = motivoDeBorrado(input.reason);
+  if (!motivo) return { ok: false, message: "Write why this fault is being deleted." };
+  const id = (input.id ?? "").trim();
+  if (!id) return { ok: false, message: "Fault not found." };
+  if (LOCAL_MODE) return { ok: true, voided_at: new Date().toISOString(), voided_by_name: "You (Admin)", voided_reason: motivo };
+  const yo = await quienSoy();
+  if (!yo) return { ok: false, message: "Not signed in." };
+  if (!puedeBorrarFalta(yo)) return { ok: false, message: "Only a hub admin can delete a sales fault." };
+  let admin;
+  try { admin = createAdminClient(); } catch (e) { return { ok: false, message: (e as Error).message }; }
+  const ahora = new Date().toISOString();
+  const { data, error } = await admin.schema("recruiting").from("hr_history")
+    .update({ voided_at: ahora, voided_by: yo.userId, voided_by_name: yo.nombre, voided_reason: motivo })
+    .eq("id", id).eq("kind", KIND_FALTA_DE_VENTAS).is("voided_at", null)
+    .select("id");
+  if (error) {
+    const pendiente = error.code === "42703" || error.code === "PGRST204";
+    return { ok: false, message: pendiente ? "Migration 368 pending: faults can't be deleted yet." : error.message };
+  }
+  if (!data || data.length === 0) return { ok: false, message: "Fault not found or already deleted." };
+  return { ok: true, voided_at: ahora, voided_by_name: yo.nombre, voided_reason: motivo };
 }

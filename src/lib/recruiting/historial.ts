@@ -50,6 +50,10 @@ export interface EntradaDeHistorial {
   reason: string | null;
   detail: string | null;
   data: Record<string, unknown>;
+  /** Falta de ventas borrada por error (migración 368): sigue aquí, marcada. */
+  voided_at?: string | null;
+  voided_by_name?: string | null;
+  voided_reason?: string | null;
 }
 
 /** Lo que se escribe (lo demás lo pone el servidor: quién, cuándo, los nombres). */
