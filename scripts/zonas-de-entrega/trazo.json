@@ -1,5 +1,5 @@
 {
- "_nota": "Definición de las zonas de entrega (boceto de Roberto, 2026-11-30). Coordenadas [lat, lng]. Regenerar con scripts/zonas-de-entrega/generar.mjs.",
+ "_nota": "Zonas de entrega v2 (junta 2026-12-02 con Roberto): Local = 5 mi alrededor de cada tienda + bloques rectos a lo largo de la autopista entre tiendas. Harlingen NO es local; Brownsville solo sus círculos. Coordenadas [lat, lng]. Regenerar con scripts/zonas-de-entrega/generar.mjs.",
  "radioMillas": 5,
  "tiendas": [
   {
@@ -52,211 +52,6 @@
    ]
   }
  ],
- "carreteras": [
-  {
-   "nombre": "US-83 / I-2 Palmview → Harlingen",
-   "linea": [
-    [
-     26.232,
-     -98.385
-    ],
-    [
-     26.214,
-     -98.325
-    ],
-    [
-     26.205,
-     -98.23
-    ],
-    [
-     26.198,
-     -98.18
-    ],
-    [
-     26.192,
-     -98.155
-    ],
-    [
-     26.186,
-     -98.12
-    ],
-    [
-     26.172,
-     -98.05
-    ],
-    [
-     26.166,
-     -97.99
-    ],
-    [
-     26.15,
-     -97.92
-    ],
-    [
-     26.163,
-     -97.83
-    ],
-    [
-     26.178,
-     -97.75
-    ],
-    [
-     26.196,
-     -97.69
-    ]
-   ]
-  },
-  {
-   "nombre": "I-69C Pharr → Edinburg",
-   "linea": [
-    [
-     26.198,
-     -98.18
-    ],
-    [
-     26.25,
-     -98.175
-    ],
-    [
-     26.3,
-     -98.165
-    ],
-    [
-     26.33,
-     -98.163
-    ]
-   ]
-  },
-  {
-   "nombre": "I-69E / US-77 Harlingen → Brownsville",
-   "linea": [
-    [
-     26.196,
-     -97.69
-    ],
-    [
-     26.15,
-     -97.66
-    ],
-    [
-     26.13,
-     -97.64
-    ],
-    [
-     26.07,
-     -97.58
-    ],
-    [
-     26.04,
-     -97.556
-    ],
-    [
-     26.005,
-     -97.53
-    ],
-    [
-     25.96,
-     -97.505
-    ],
-    [
-     25.92,
-     -97.49
-    ],
-    [
-     25.9,
-     -97.495
-    ]
-   ]
-  },
-  {
-   "nombre": "Harlingen → Rio Hondo (FM-106)",
-   "linea": [
-    [
-     26.196,
-     -97.69
-    ],
-    [
-     26.235,
-     -97.582
-    ]
-   ]
-  },
-  {
-   "nombre": "SH-4 Boca Chica Blvd (Brownsville este)",
-   "linea": [
-    [
-     25.905,
-     -97.49
-    ],
-    [
-     25.915,
-     -97.43
-    ],
-    [
-     25.94,
-     -97.36
-    ]
-   ]
-  },
-  {
-   "nombre": "SH-48 Brownsville → Port Isabel",
-   "linea": [
-    [
-     25.935,
-     -97.47
-    ],
-    [
-     25.975,
-     -97.38
-    ],
-    [
-     26.03,
-     -97.29
-    ],
-    [
-     26.07,
-     -97.21
-    ]
-   ]
-  }
- ],
- "bloqueEste": {
-  "nombre": "Brownsville – Los Fresnos – Port Isabel – South Padre (trazado del boceto)",
-  "anillo": [
-   [
-    26.2363,
-    -97.6152
-   ],
-   [
-    26.1137,
-    -97.5531
-   ],
-   [
-    26.1647,
-    -97.1092
-   ],
-   [
-    25.9624,
-    -97.1269
-   ],
-   [
-    25.9624,
-    -97.3311
-   ],
-   [
-    25.9226,
-    -97.4998
-   ],
-   [
-    25.9942,
-    -97.5797
-   ],
-   [
-    26.1296,
-    -97.7306
-   ]
-  ]
- },
  "regional": {
   "nombre": "Borde regional (línea roja) cerrado por el río",
   "anillo": [
@@ -393,5 +188,52 @@
     -98.475
    ]
   ]
- }
+ },
+ "anchoBloqueMillas": 2,
+ "bloques": [
+  {
+   "nombre": "I-2/US-83 Mission → McAllen",
+   "de": [
+    26.2551,
+    -98.3197
+   ],
+   "a": [
+    26.2083,
+    -98.2686
+   ]
+  },
+  {
+   "nombre": "I-2/US-83 McAllen → Pharr",
+   "de": [
+    26.2083,
+    -98.2686
+   ],
+   "a": [
+    26.2041,
+    -98.1686
+   ]
+  },
+  {
+   "nombre": "I-2/US-83 Pharr → Weslaco",
+   "de": [
+    26.2041,
+    -98.1686
+   ],
+   "a": [
+    26.1736,
+    -98.0014
+   ]
+  },
+  {
+   "nombre": "I-69C Pharr → Edinburg",
+   "de": [
+    26.2041,
+    -98.1686
+   ],
+   "a": [
+    26.3087,
+    -98.2085
+   ]
+  }
+ ]
 }

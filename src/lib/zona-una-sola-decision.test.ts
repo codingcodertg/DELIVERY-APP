@@ -105,11 +105,13 @@ describe("una sola decisión: la pastilla y el aviso no pueden contradecirse", (
     expect(dentro).toMatchObject({ zoneSource: "pin", zone: "local", needsApproval: false });
   });
 
-  it("Peñitas: en el río y en el polígono; sin pin, con o sin acento, LOCAL (FU185 en producción salía NO LOCAL)", () => {
+  it("Peñitas sin pin, con o sin acento: decide el polígono v2 (7.6 mi de Mission, fuera de los 5 mi) → REGIONAL, sin aprobación", () => {
     expect(LOCAL_CITIES_DEFAULT).toContain("Peñitas");
     for (const dir of ["17920 Royal Palm Drive, Penitas, TX, USA", "17920 Royal Palm Drive, Peñitas, TX 78576, USA", "17920 ROYAL PALM DRIVE, PENITAS, TX"]) {
-      expect(suggestDeliveryFee({ delivery_address: dir, route_miles: 28.7 }, { local_cities: [] })).toMatchObject({ zoneSource: "city", zone: "local", needsApproval: false });
+      expect(suggestDeliveryFee({ delivery_address: dir, route_miles: 28.7 }, { local_cities: [] })).toMatchObject({ zoneSource: "city", zone: "regional", needsApproval: false });
     }
+    // Harlingen (junta 2026-12-02): ya no es local.
+    expect(suggestDeliveryFee({ delivery_address: "1 Main St, Harlingen, TX", route_miles: 30 }, { local_cities: [] }).zone).toBe("regional");
     // Lo mismo si la lista de Ajustes lo escribe sin acento.
     expect(isLocalCity("Peñitas", { local_cities: ["Penitas"] })).toBe(true);
   });

@@ -1,25 +1,26 @@
 import { pointInPolygon } from "@/lib/geo";
-import { ANILLO_LOCAL, ANILLO_REGIONAL } from "@/lib/zonas-de-entrega-datos";
+import { ANILLOS_LOCAL, ANILLO_REGIONAL } from "@/lib/zonas-de-entrega-datos";
 
 // ============================================================
-// Las tres zonas de la tarifa de entrega (boceto de Roberto, 2026-11-30): **Local** (contorno negro: 5 mi alrededor
-// de cada tienda y a cada lado de la autopista, más Brownsville / Los Fresnos / Port Isabel / South Padre), **Regional**
-// (dentro de la línea roja, fuera de lo local) y **Outbound** (todo lo demás). Sustituye al polígono único de
-// `delivery-zone.ts` para la tarifa. Los anillos se generan con scripts/zonas-de-entrega/generar.mjs desde trazo.json.
+// Las tres zonas de la tarifa de entrega. v2 (junta 2026-12-02 con Roberto): **Local** = 5 mi alrededor de cada tienda +
+// bloques rectos a lo largo de la autopista entre tiendas (I-2/US-83, I-69C); Harlingen ya NO es local; Brownsville solo sus
+// círculos. **Regional** (dentro de la línea roja de Roberto, fuera de lo local) y **Outbound** (todo lo demás). Sustituye al
+// polígono único de `delivery-zone.ts` para la tarifa. Los anillos se generan con scripts/zonas-de-entrega/generar.mjs desde trazo.json.
 // Ejemplo del porqué: Hargill quedaba como local; queda fuera de la línea roja → outbound.
 // ============================================================
 
 export type Zona = "local" | "regional" | "outbound";
 
 const comoLatLng = (a: [number, number][]) => a.map(([lat, lng]) => ({ lat, lng }));
-export const LOCAL_LATLNG = comoLatLng(ANILLO_LOCAL);
+/** Lo local en piezas (Valle alto + Brownsville no se tocan). */
+export const LOCAL_LATLNG = ANILLOS_LOCAL.map(comoLatLng);
 export const REGIONAL_LATLNG = comoLatLng(ANILLO_REGIONAL);
 
 /** La zona del punto, o `null` si no se puede decidir (sin coordenadas o pin en 0,0). */
 export function zonaDelPunto(lat: number | null | undefined, lng: number | null | undefined): Zona | null {
   if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   if (lat === 0 && lng === 0) return null;
-  if (pointInPolygon(lat, lng, LOCAL_LATLNG)) return "local";
+  if (LOCAL_LATLNG.some((pieza) => pointInPolygon(lat, lng, pieza))) return "local";
   if (pointInPolygon(lat, lng, REGIONAL_LATLNG)) return "regional";
   return "outbound";
 }

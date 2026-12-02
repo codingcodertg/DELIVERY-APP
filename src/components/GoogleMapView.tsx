@@ -100,7 +100,7 @@ export function GoogleMapView({
   points?: MapPoint[];
   /** Contorno de la zona local, en verde y por debajo de todo (D-219). Opcional: sin él, este
    *  mapa se comporta exactamente igual que antes. */
-  zone?: { lat: number; lng: number }[];
+  zone?: { lat: number; lng: number }[] | { lat: number; lng: number }[][];
   lines?: MapLine[];
   stores?: StoreMarker[];
   liveDrivers?: LiveDriver[];
@@ -255,11 +255,13 @@ export function GoogleMapView({
     if (!ready || !maps || !map) return;
     zoneRef.current?.setMap(null);
     zoneRef.current = null;
-    if (!zone || zone.length < 3) return;
+    // Una zona puede venir en varias piezas (p. ej. Valle alto y Brownsville separados).
+    const piezas = (zone && zone.length && Array.isArray(zone[0]) ? zone : [zone ?? []]) as { lat: number; lng: number }[][];
+    if (!piezas.some((p) => p.length >= 3)) return;
     const color = colorZona();
     zoneRef.current = new maps.Polygon({
       map,
-      paths: zone.map((p) => ({ lat: p.lat, lng: p.lng })),
+      paths: piezas.filter((p) => p.length >= 3).map((pz) => pz.map((p) => ({ lat: p.lat, lng: p.lng }))),
       strokeColor: color,
       strokeWeight: ESTILO_ZONA.strokeWeight,
       strokeOpacity: ESTILO_ZONA.strokeOpacity,

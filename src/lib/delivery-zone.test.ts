@@ -243,7 +243,9 @@ describe("el verde y el contorno los comparten los dos mapas", () => {
   });
   it("y ninguno la dibuja si no se la pasan (los demás mapas quedan igual)", () => {
     for (const ruta of ["src/components/LeafletMap.tsx", "src/components/GoogleMapView.tsx"]) {
-      expect(leer(ruta), ruta).toMatch(/if \(!zone \|\| zone\.length < 3\) return;/);
+      // Zona en una o varias piezas: sin piezas de 3+ puntos no se dibuja nada.
+      expect(leer(ruta), ruta).toMatch(/zone && zone\.length && Array\.isArray\(zone\[0\]\) \? zone : \[zone \?\? \[\]\]/);
+      expect(leer(ruta), ruta).toMatch(/length >= 3/);
     }
   });
   it("los dos selectores de pin de la ficha la enseñan", () => {
