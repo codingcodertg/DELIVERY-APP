@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
+import { palletsDelRegreso, patchRegresoDejado, regresoPendiente, textoDeLaParadaR } from "@/lib/cambio-con-regreso";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
@@ -124,6 +125,12 @@ export default function MyRoutePage() {
   // D-469: el chofer mira su ruta de ayer, hoy o mañana. El dueño, 2026-10-04: «que los conductores puedan ver ayer, hoy y
   // mañana… en donde salen mis rutas». `dia` es un desfase (−1, 0, 1) y no una fecha, para que a medianoche «hoy» siga siendo hoy.
   const [desfase, setDesfase] = useState<-1 | 0 | 1>(0);
+  // 367: qué R se está marcando como dejada (un toque, sin doble envío).
+  const [dejandoRegreso, setDejandoRegreso] = useState<string | null>(null);
+  const dejaElRegreso = async (d: Delivery) => {
+    setDejandoRegreso(d.id);
+    try { await updateDelivery(d.id, patchRegresoDejado(me?.id ?? null, new Date().toISOString())); } finally { setDejandoRegreso(null); }
+  };
   // «Buscar factura #…» en Mi ruta (D-735): una orden sin chofer se agrega a la ruta de hoy desde aquí mismo.
   const [facturaBuscada, setFacturaBuscada] = useState("");
   const misIds = useMemo(() => new Set(deliveries.filter((d) => d.assigned_driver === driverName).map((d) => d.id)), [deliveries, driverName]);
@@ -417,8 +424,8 @@ export default function MyRoutePage() {
     // La fila ya no es un solo botón: lleva los suyos (D-487), y un botón dentro de otro no existe en HTML.
     // Tocar el número o el texto sigue abriendo la orden.
     return (
+      <Fragment key={d.id}>
       <div
-        key={d.id}
         className="acct-row"
         data-entrega={d.id}
         data-fila-de-ruta={fi}
@@ -444,6 +451,29 @@ export default function MyRoutePage() {
           {lineaDeCuenta}
           </button>
           {accionesDe(d, "D", llegadaSiEsDe(llegada, d.id), llevaBotonDeLlegada(llegada, d.id))}
+        </span>
+      </div>
+      {/* 367: la parada R, pegada a su entrega (en lo pendiente; ya entregada, va arriba en «Regresos por dejar»). */}
+      {!isDone && regresoPendiente(d) && filaDelRegreso(d)}
+      </Fragment>
+    );
+  };
+
+  /** 367 — la parada R: dejar en la tienda el material que devolvió el cliente. «✓ Dejado» pone la hora (solo tras entregar). */
+  const filaDelRegreso = (d: Delivery) => {
+    const entregada = d.stage === "delivered";
+    const n = palletsDelRegreso(d);
+    return (
+      <div key={`R-${d.id}`} className="acct-row" data-parada-r={d.id} data-tipo-de-fila="R" style={{ alignItems: "flex-start", background: "var(--amber-soft)" }}>
+        <span style={{ flex: "0 0 auto", minWidth: 26, textAlign: "center", fontWeight: 800 }}>R</span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ fontWeight: 700, display: "block" }}>🔁 {textoDeLaParadaR(d, lang === "es")}</span>
+          <span className="hint" style={{ display: "block" }}>
+            {nombraLaOrden(deliveries, d.id, lang === "es")}{n > 0 ? ` · ${numeroDePallets(n)} ${t("pallets back", "pallets de regreso")}` : ""}{d.return_note ? ` · ${d.return_note}` : ""}
+          </span>
+          <button type="button" className="btn btn-primary btn-sm" data-regreso-dejado={d.id} disabled={!entregada || dejandoRegreso === d.id}
+            style={{ marginTop: 6, minHeight: 44 }} title={entregada ? undefined : t("Deliver the order first", "Primero entregue la orden")}
+            onClick={() => void dejaElRegreso(d)}>✓ {t("Dropped at the store", "Dejado en la tienda")}</button>
         </span>
       </div>
     );
@@ -631,6 +661,12 @@ export default function MyRoutePage() {
                 </button>
               ))}
             </div>
+            {/* 367: entregadas con material de regreso aún sin dejar en la tienda: la R va primero. */}
+            {listaElegida === "pendientes" && stops.some((d) => d.stage === "delivered" && regresoPendiente(d)) && (
+              <div data-regresos-por-dejar className="bar-list" style={{ marginTop: 6 }}>
+                {stops.filter((d) => d.stage === "delivered" && regresoPendiente(d)).map(filaDelRegreso)}
+              </div>
+            )}
             {seccion("pendientes", secciones.pendientes, t("Nothing left to do on this day.", "No queda nada por hacer este día."))}
             {seccion("hechas", secciones.hechas, t("Nothing done yet.", "Aún no hay nada hecho."))}
           </div>

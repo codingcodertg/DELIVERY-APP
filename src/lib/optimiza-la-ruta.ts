@@ -97,7 +97,14 @@ export interface EntradaDeOptimizar {
    *  cuenta la TARJETA (manejo + parado, sin esperas), vale; cuenta como el peor de los excesos. Los pone
    *  `optimizaSinEmpeorar` con lo que mide la ruta tal como está. Sin ellos, como siempre. */
   topes?: { millas?: number | null; tarjetaMin?: number | null };
+  /** 367 — CAMBIO CON REGRESO: por parada, en el mismo orden. En una ENTREGA con regreso, tras descargar el camión sube lo
+   *  devuelto (`pallets`), maneja a `punto` (la tienda) y allí lo deja (`servicio` minutos): la R, pegada a su D. Sin la
+   *  lista, o `null` en una parada, nada cambia. */
+  regresos?: readonly (RegresoDeLaParada | null)[];
 }
+
+/** 367: la parada R que va pegada a una entrega. */
+export interface RegresoDeLaParada { punto: PuntoEnElMapa | null; pallets: number; servicio?: number | null }
 
 /** Lo que mide una lista en un orden dado. */
 export interface MedidaDeLaLista {
@@ -197,6 +204,11 @@ interface Problema {
   /** D-1029: los topes de «nunca peor», en centésimas de milla y en minutos de tarjeta. `Infinity`: sin tope. */
   topeCmi: number;
   topeTarjeta: number;
+  /** 367: por parada, la tienda del regreso (−1: sin regreso o sin punto), sus pallets (centésimas) y su servicio. */
+  regresoSitio: Int32Array;
+  regresoCarga: Int32Array;
+  regresoServicio: Int32Array;
+  hayRegresos: boolean;
   /** Cuántos tramos entre lugares distintos salieron de la matriz, y cuántos hubo que estimar. */
   reales: number;
   estimados: number;
@@ -250,6 +262,16 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
       }
     }
   });
+  const regresoSitio = new Int32Array(m).fill(-1), regresoCarga = new Int32Array(m), regresoServicio = new Int32Array(m);
+  let hayRegresos = false;
+  e.paradas.forEach((p, i) => {
+    const r = e.regresos?.[i];
+    if (p.tipo !== "D" || !r) return;
+    hayRegresos = true;
+    regresoSitio[i] = lugarDe(r.punto);
+    regresoCarga[i] = Math.max(0, centesimas(r.pallets));
+    regresoServicio[i] = entero(r.servicio);
+  });
   let cargaInicial = 0;
   e.paradas.forEach((p, i) => {
     if (p.tipo !== "D") return;
@@ -282,6 +304,7 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
     cargaInicial, tolerancia: e.tolerancia ?? TOLERANCIA_DE_PASO,
     topeCmi: e.topes?.millas != null && Number.isFinite(e.topes.millas) ? centesimas(e.topes.millas) : Infinity,
     topeTarjeta: e.topes?.tarjetaMin != null && Number.isFinite(e.topes.tarjetaMin) ? Math.round(e.topes.tarjetaMin) : Infinity,
+    regresoSitio, regresoCarga, regresoServicio, hayRegresos,
     reales, estimados,
   };
 }
@@ -330,6 +353,18 @@ function mide(pr: Problema, orden: ArrayLike<number>, n: number, nota: Nota, tar
       reloj = inicio + pr.servicio[i];
       carga += pr.cambio[i];
       if (cap != null && carga > cap) exceso += carga - cap;
+      // 367: la R pegada a la entrega: sube lo devuelto, maneja a la tienda con ello y lo deja.
+      if (pr.hayRegresos && (pr.regresoCarga[i] > 0 || pr.regresoSitio[i] >= 0)) {
+        carga += pr.regresoCarga[i];
+        if (cap != null && carga > cap) exceso += carga - cap;
+        const r = pr.regresoSitio[i];
+        if (r >= 0) {
+          if (sitio >= 0 && sitio !== r) { const t = pr.min[sitio * L + r]; reloj += t; manejo += t; cmi += pr.cmi[sitio * L + r]; if (carga > 0) paseo += carga * pr.cmi[sitio * L + r]; }
+          sitio = r;
+        }
+        reloj += pr.regresoServicio[i];
+        carga -= pr.regresoCarga[i];
+      }
       k++;
     }
   }
@@ -1049,7 +1084,10 @@ export function optimizaLaLista(e: EntradaDeOptimizar): ResultadoDeOptimizar {
   const cuenta: Cuenta = { medidas: 0, pasos: 0, tope: TOPE_DE_PASOS };
   let local: Hallado = e.sinBusquedaLocal ? { orden: actual, nota: antes.nota } : arranques(pr, actual, cuenta);
   const tope = e.topeDeLaExacta ?? TOPE_DE_LA_EXACTA;
-  const ex = exacta(pr, local.nota, tope);
+  // 367: la exacta no sabe de las R (su estado es «dónde quedó el camión» = el sitio de la última parada); con regresos, la
+  // búsqueda local, que mide con `mide` (que sí las cuenta).
+  const sinExacta = { completa: false, orden: null, etiquetas: 0 };
+  const ex = pr.hayRegresos ? sinExacta : exacta(pr, local.nota, tope);
   let elegida = local.orden, nota = local.nota, etiquetas = ex.etiquetas, etiquetasDeLaBanda = 0, completa = ex.completa, sinGarantia = false;
   // El mejor orden por la vara de siempre (jornada y millas), sin la carga: el ancla de la banda (D-464 y D-651).
   let ancla = local.nota;

@@ -56,7 +56,7 @@ describe("1 · la FACTURA nombra la orden en todas las tablas del Gestor, con el
     expect(celda).toContain(": { ...gesto.style, color: \"var(--gray)\" }");
     // D-1187: las cuatro filas de la tabla de PARADAS usan `facturaDeLaParada` (la PO bajo la factura, en vez del ID): la
     // recogida, la entrega, la entrega de otra carga y la ya hecha. «Sin asignar» y «Todas» siguen con `facturaConSuId` (el ID).
-    expect(pagina.split("{facturaDeLaParada(").length - 1).toBe(4);
+    expect(pagina.split("{facturaDeLaParada(").length - 1).toBe(5); // 367: + la fila R
     expect(pagina.split("{facturaConSuId(").length - 1).toBe(1);
     expect(pagina).toContain("<th data-columna-factura");
   });
@@ -193,7 +193,7 @@ describe("2 · arrastrar para armar rutas a mano", () => {
       // Nota D-529: con la ruta, para la etiqueta del DÍA.
       expect(arrastre).toContain("if (!r.ok) { if (r.motivo === \"precedencia\") avisaDeLaPrecedencia(a.ruta, stops, lectura, r.orden); return; }");
       expect(arrastre).toContain("if (!(await guardaLaLista(destino, stops, r.paradas, {");
-      expect(arrastre).toContain("const n = cuentaDePallets(cambiosDeLaLista(lista, suyas), capacityFor(driverOf(ruta))).totales.paradasConExceso;");
+      expect(arrastre).toContain("const n = excesosConRegresos(lista, suyas, capacityFor(driverOf(ruta)));"); // 367: cuenta lo devuelto
       expect(arrastre).toContain("const ex = avisoDeExceso(r.paradas, stops, destino);");
     });
     it("una parada a OTRO chofer: `listaConOrdenesEn`, y `guardaLaLista` la cambia de chofer y apunta las dos rutas para deshacer", () => {
@@ -452,7 +452,7 @@ describe("4 · la llegada estimada, SIEMPRE", () => {
     });
     it("la forma incluye la lista tal como se pinta: otra capacidad u otro plan publicado es otra forma", () => {
       // **Puesto al día por la base del día (166, 2026-10-11)**: la forma lleva también de dónde sale y dónde termina (`extremos`): cambiarlos es otra forma.
-      expect(medida).toContain("return `${firmaDeLaMedida(fecha, clave, stops)}|${lista.map((p) => (p.tipo === \"P\" ? `P${p.ordenes.join(\"+\")}` : `D${p.orden}`)).join(\",\")}${extremos ? `|${extremos}` : \"\"}`;");
+      expect(medida).toContain("return `${firmaDeLaMedida(fecha, clave, stops)}|${lista.map((p) => (p.tipo === \"P\" ? `P${p.ordenes.join(\"+\")}` : `D${p.orden}${r(p.orden)}`)).join(\",\")}${extremos ? `|${extremos}` : \"\"}`;"); // 367: con la R
       expect(medida).toContain("const firmaDe = (clave: string, stops: T[]): string => firmaDeLaForma(date, clave, stops, e.listaDe(clave, stops), extremosDe(clave));");
       // Nota D-584: la lista que firma la forma es la del día (`listaDelDia`), con las hechas delante.
       expect(pagina).toContain("listaDe: (clave, delDia) => listaDelDia(diaDe(clave, pendientesDelDia(delDia), undefined, false).paradas),");

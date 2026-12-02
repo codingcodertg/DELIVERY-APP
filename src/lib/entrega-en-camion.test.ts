@@ -70,7 +70,7 @@ describe("la entrega de una orden en el camión es una parada pendiente", () => 
   it("puerta: los carriles del Gestor incluyen lo recogido, la cuenta arranca con lo a bordo, y una entrega en el camión no se pasa a otro chofer; la 187 deja a logística mover su puesto", () => {
     const pagina = readFileSync(new URL("../app/(app)/routes/page.tsx", import.meta.url), "utf8");
     expect(pagina).toContain("const byDriver = useMemo(() => rutasPorChofer([...dayOrders, ...enElCamion.filter((d) => !dayOrders.some((x) => x.id === d.id))]), [dayOrders, enElCamion]);");
-    expect(pagina).toContain("const cuenta = cuentaDePallets(lectura.filas.map((f) => f.cambio), capacity, aBordoDe(stops));");
+    expect(pagina).toContain("cuentaConRegresos(lectura.filas.map((f) => f.cambio), devueltoTrasCadaFila(lectura.filas, porId), capacity, aBordoDe(stops)"); // 367
     expect(pagina).toContain("const pasar = acciones && movible && !enCamion && lanes.length > 1 && (");
     const sql = readFileSync(new URL("../../supabase/migrations/187_mover_entrega_en_camion.sql", import.meta.url), "utf8");
     expect(sql).toContain("if TG_OP = 'UPDATE' and old_stage = 'picked_up' and new_stage = 'picked_up'");

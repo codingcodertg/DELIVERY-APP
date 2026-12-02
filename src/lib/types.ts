@@ -219,6 +219,14 @@ export interface Delivery {
    * no hay solicitud. Opcionales: una base sin la 311 no las trae, y entonces no hay solicitud. */
   return_to_store_at?: string | null;
   return_to_store_by?: string | null;
+  /** 367 — CAMBIO CON REGRESO (otra cosa que lo de arriba): la orden es un cambio; tras entregar, el chofer recoge el material
+   * del cliente y lo deja en `return_store` (o la tienda de recogida). Opcionales: una base sin la 367 no las trae. */
+  has_return?: boolean | null;
+  return_pallets?: number | null;
+  return_store?: string | null;
+  return_note?: string | null;
+  return_dropped_at?: string | null;
+  return_dropped_by?: string | null;
   /** 340: la hora con la que se ORDENA una entrega ya hecha que el admin acomodó a mano (la real no cambia). */
   done_sort_at?: string | null;
 

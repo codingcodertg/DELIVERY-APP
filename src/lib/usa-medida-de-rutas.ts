@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { claveDelRegreso, MINUTOS_DE_LA_PARADA_R, regresoPendiente, tiendaDelRegreso } from "./cambio-con-regreso";
 import { ahoraDelNegocio, enOrdenDeEjecucion, fmtReloj, relojDeLaRuta, type CamionDelReloj, type CoordenadasDelReloj, type MotivoSinHora, type OrdenDelReloj, type PuntoDelReloj } from "./salida-de-la-medida";
 import { serviceMin, RELOAD_MIN } from "@/lib/trip-timing";
 import { MEDIDA_FALLIDA, cuerpoDeLaMedida, firmaDeLaMedida, siguienteMedida, type EstadoDeLaMedida } from "@/lib/medida-de-ruta";
@@ -117,6 +118,12 @@ export interface OrdenMedida extends OrdenDelReloj {
   delivery_date?: string | null;
   delivery_duration?: string | null;
   pickup_duration?: string | null;
+  /** 367: el regreso a tienda (la R pegada a su entrega). */
+  has_return?: boolean | null;
+  return_store?: string | null;
+  return_dropped_at?: string | null;
+  store?: string | null;
+  pickup_name?: string | null;
 }
 
 type Coords = { lat: number; lng: number };
@@ -157,6 +164,11 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
     if (p.tipo === "D") {
       const d = byId.get(p.orden);
       if (d?.delivery_lat != null && d.delivery_lng != null) puntos.push({ id: d.id, lat: d.delivery_lat, lng: d.delivery_lng, servicio: parado[i], tipo: "D", ordenes: [d.id] });
+      // 367: la R justo detrás: la tienda donde se deja lo devuelto. Sin órdenes (no tiene hora real que leer): siempre pendiente.
+      if (d && regresoPendiente(d)) {
+        const c = e.coordsDeTienda(tiendaDelRegreso(d));
+        if (c) puntos.push({ id: claveDelRegreso(d.id), lat: c.lat, lng: c.lng, servicio: MINUTOS_DE_LA_PARADA_R, tipo: "D", ordenes: [] });
+      }
     } else {
       const c = e.coordsDeTienda(p.tienda);
       if (c) puntos.push({ id: claveDeRecogida(p.ordenes), lat: c.lat, lng: c.lng, servicio: parado[i], tipo: "P", ordenes: p.ordenes });
@@ -235,7 +247,10 @@ export function firmaDeLaForma(fecha: string, clave: string, stops: readonly Ord
   // D-906: la forma es la del orden en que se está HACIENDO (`enOrdenDeEjecucion`, el que se le pide al router). Hacer una
   // parada en el orden de la lista no la cambia (D-584); hacerla fuera de orden sí, y esa ruta se vuelve a medir.
   const lista = enOrdenDeEjecucion(listaDeLaRuta, stops, fecha);
-  return `${firmaDeLaMedida(fecha, clave, stops)}|${lista.map((p) => (p.tipo === "P" ? `P${p.ordenes.join("+")}` : `D${p.orden}`)).join(",")}${extremos ? `|${extremos}` : ""}`;
+  const porId = new Map(stops.map((s) => [s.id, s]));
+  // 367: activar o quitar un regreso, o cambiar su tienda, es otra forma (la R entra o sale del camino).
+  const r = (id: string) => { const o = porId.get(id); return o && regresoPendiente(o) ? `R${tiendaDelRegreso(o) ?? ""}` : ""; };
+  return `${firmaDeLaMedida(fecha, clave, stops)}|${lista.map((p) => (p.tipo === "P" ? `P${p.ordenes.join("+")}` : `D${p.orden}${r(p.orden)}`)).join(",")}${extremos ? `|${extremos}` : ""}`;
 }
 
 export interface EntradaDeLaMedida<T extends OrdenMedida> {

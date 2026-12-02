@@ -1,6 +1,7 @@
 import { parseWindow } from "./dispatch";
 import { cambiosDeLaLista, type ParadaDeLaLista } from "./lista-unica";
-import type { EntradaDeOptimizar, PuntoEnElMapa, ResultadoDeOptimizar, TiemposDeLaRuta, VentanaDeEntrega } from "./optimiza-la-ruta";
+import { MINUTOS_DE_LA_PARADA_R, palletsDelRegreso, regresoPendiente, tiendaDelRegreso, type OrdenConRegreso } from "./cambio-con-regreso";
+import type { EntradaDeOptimizar, PuntoEnElMapa, RegresoDeLaParada, ResultadoDeOptimizar, TiemposDeLaRuta, VentanaDeEntrega } from "./optimiza-la-ruta";
 import { claveDePunto } from "./route-times/claves";
 import { serviceMin } from "./trip-timing";
 import type { DriverSettings, NamedLocation, Profile } from "./types";
@@ -54,7 +55,7 @@ export function tiendaBaseDelChofer(
 type OrdenDeLaRuta = {
   id: string; delivery_lat?: number | null; delivery_lng?: number | null; delivery_windows?: string | null;
   delivery_duration?: string | null; pickup_duration?: string | null; actual_pallets?: number | null; est_pallets?: number | null;
-};
+} & Partial<Omit<OrdenConRegreso, "id">>;
 
 /**
  * La lista de un chofer, lista para optimizar: el punto de cada parada (la tienda de la recogida, el pin de la entrega), lo que
@@ -76,7 +77,11 @@ export function entradaDeOptimizar(args: {
 }): EntradaDeOptimizar {
   const porId = new Map(args.ordenes.map((d) => [d.id, d]));
   const puntos: (PuntoEnElMapa | null)[] = [], ventanas: (VentanaDeEntrega | null)[] = [], servicios: number[] = [];
+  // 367: la R pegada a cada entrega con regreso pendiente: la tienda donde se deja y lo que pesa hasta allí.
+  const regresos: (RegresoDeLaParada | null)[] = [];
   for (const p of args.lista) {
+    const o = p.tipo === "D" ? porId.get(p.orden) : undefined;
+    regresos.push(o && regresoPendiente({ ...o, id: o.id }) ? { punto: args.coordsDeTienda(tiendaDelRegreso(o)), pallets: palletsDelRegreso(o), servicio: MINUTOS_DE_LA_PARADA_R } : null);
     if (p.tipo === "P") {
       puntos.push(args.coordsDeTienda(p.tienda));
       ventanas.push(null);
@@ -93,6 +98,7 @@ export function entradaDeOptimizar(args: {
     paradas: args.lista, puntos, cambios: cambiosDeLaLista(args.lista, args.ordenes), base: args.base, capacidad: args.capacidad,
     ...(args.fin !== undefined ? { fin: args.fin } : {}),
     ventanas, servicios, salidaMin: args.salidaMin,
+    ...(regresos.some(Boolean) ? { regresos } : {}),
   };
 }
 
@@ -103,10 +109,10 @@ export function entradaDeOptimizar(args: {
 export const MAX_PUNTOS_DE_UNA_RUTA = 60;
 
 /** Los puntos DISTINTOS de una ruta —la base y cada parada con punto—, por su clave (lat,lng a 5 decimales). */
-export function puntosDeLaEntrada(e: Pick<EntradaDeOptimizar, "base" | "fin" | "puntos">): PuntoEnElMapa[] {
+export function puntosDeLaEntrada(e: Pick<EntradaDeOptimizar, "base" | "fin" | "puntos" | "regresos">): PuntoEnElMapa[] {
   const vistos = new Map<string, PuntoEnElMapa>();
-  // El fin (166) también: sin su tramo, la vuelta se mediría en línea recta.
-  for (const p of [e.base, e.fin, ...e.puntos]) if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && !vistos.has(claveDePunto(p))) vistos.set(claveDePunto(p), { lat: p.lat, lng: p.lng });
+  // El fin (166) también: sin su tramo, la vuelta se mediría en línea recta. Y la tienda de cada R (367).
+  for (const p of [e.base, e.fin, ...e.puntos, ...(e.regresos ?? []).map((r) => r?.punto ?? null)]) if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && !vistos.has(claveDePunto(p))) vistos.set(claveDePunto(p), { lat: p.lat, lng: p.lng });
   return [...vistos.values()];
 }
 

@@ -23,6 +23,7 @@ import { esEnvioDeBorrador, etapaAlEnviar } from "@/lib/enviar-borrador";
 import { DIAS_DE_BORRADOR, esMia } from "@/lib/ordenes-visibles";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";
+import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, TEXTO_DEL_SUBTIPO, textoDeLosPasos } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
@@ -2086,6 +2087,7 @@ export function OrderModal({
               {isNew ? t("New delivery order", "Nueva orden de entrega") : `${t("Order", "Orden")} #${orderLabel(existing!)}`}
               {/* D-898 (256): un paso de transferencia por relevo lleva su pastilla junto al número («Orden #Tr-1111-a»). */}
               {!isNew && existing && <PastillaDeRelevo d={existing} lang={lang} style={{ marginLeft: 8 }} />}
+              {!isNew && existing && <PastillaDeRegreso d={existing} lang={lang} />}
               {!isNew && existing && <EtiquetaDelPasoAnterior d={existing} todas={deliveries} lang={lang} style={{ marginLeft: 8 }} />}
               {dirty && <span className="sema" style={{ background: "var(--amber)", color: "#fff", marginLeft: 8 }}>● {t("Unsaved", "Sin guardar")}</span>}
             </h3>
@@ -2207,6 +2209,8 @@ export function OrderModal({
         {/* ---------- VIEW MODE ---------- */}
         {!editing && existing && (
           <>
+            {/* 367: cambio con regreso a tienda (el interruptor; el chofer lo ve en Mi ruta como parada R). */}
+            {me.role !== "driver" && <CambioConRegreso pedido={existing} />}
             {me.role === "driver" ? (
               <DriverDeliveryScreen order={existing} settings={settings} notify={notify} t={t} actions={stageActions} />
             ) : showAllDetails ? (

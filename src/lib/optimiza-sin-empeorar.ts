@@ -91,6 +91,7 @@ export function entradaEnOrden(e: EntradaDeOptimizar, paradas: readonly ParadaDe
     ...e, paradas: [...paradas], puntos: lleva(e.puntos)!, cambios: lleva(e.cambios)!,
     ...(e.ventanas ? { ventanas: lleva(e.ventanas) } : {}), ...(e.servicios ? { servicios: lleva(e.servicios) } : {}),
     ...(e.recogidaDesde ? { recogidaDesde: lleva(e.recogidaDesde) } : {}),
+    ...(e.regresos ? { regresos: lleva(e.regresos) } : {}),
   };
 }
 
