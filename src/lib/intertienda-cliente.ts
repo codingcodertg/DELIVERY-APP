@@ -146,3 +146,29 @@ export function pasaACliente(
     ...(destinoEraTienda ? { delivery_name: "", delivery_address: "", delivery_lat: null, delivery_lng: null } : {}),
   };
 }
+
+/** El valor del desplegable «Tipo de orden» para «Intertienda · Customer». No se guarda nunca: al elegirlo la orden queda con el tipo de cliente. */
+export const SUFIJO_IT_CLIENTE = "::intertienda-customer";
+export type OpcionDeTipo = { value: string; label: string };
+
+/**
+ * Las entradas del desplegable «Tipo de orden»: el tipo tienda-a-tienda cuyo destino es la tienda que pide (`intertienda`)
+ * se parte en «Intertienda · Stock» (su valor de siempre) e «Intertienda · Customer» (valor virtual); si no hay
+ * tipo de cliente o no hay ese tipo, la lista queda igual.
+ */
+export function opcionesDeTipo(tipos: readonly string[], intertienda: string | null, tipoCliente: string | null): OpcionDeTipo[] {
+  const out: OpcionDeTipo[] = [];
+  for (const t of tipos) {
+    if (intertienda && tipoCliente && t === intertienda) {
+      out.push({ value: t, label: `${t} · Stock` }, { value: t + SUFIJO_IT_CLIENTE, label: `${t} · Customer` });
+    } else out.push({ value: t, label: t });
+  }
+  return out;
+}
+
+/** Qué entrada enseña el desplegable: la de «Intertienda · Customer» si la orden es del tipo de cliente y es (o se eligió como) Intertienda Customer. */
+export function valorDelTipo(tipo: string | null | undefined, intertienda: string | null, tipoCliente: string | null, esITCliente: boolean): string {
+  const v = tipo ?? "";
+  if (intertienda && tipoCliente && v === tipoCliente && esITCliente) return intertienda + SUFIJO_IT_CLIENTE;
+  return v;
+}

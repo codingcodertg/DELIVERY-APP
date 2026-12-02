@@ -25,7 +25,7 @@ import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";
 import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
-import { pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, TEXTO_DEL_SUBTIPO, textoDeLosPasos } from "@/lib/intertienda-cliente";
+import { opcionesDeTipo, pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, SUFIJO_IT_CLIENTE, TEXTO_DEL_SUBTIPO, textoDeLosPasos, valorDelTipo } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
 import { puedeReprogramar } from "@/lib/reprogramar-orden";
 import { PedirAsignacion } from "@/components/PedirAsignacion";
@@ -1068,6 +1068,29 @@ export function OrderModal({
     rol: me.role, miTienda: me.store, tipos: settings.order_types, tiendas: settings.stores, reglas: settings.order_type_rules,
   };
   const withTypeDefaults = (p: Draft, newType: string): Draft => aplicaTipo(p, newType, contextoDelUsuario);
+  // «Intertienda · Stock» / «Intertienda · Customer» como dos entradas del desplegable «Tipo de orden». Lo que se guarda no
+  // cambia: Stock = el tipo Intertienda; Customer = el tipo de cliente pasando por la tienda que vende (pasaACliente), igual que
+  // antes al pulsar el botón «Intertienda Customer» dentro de una Intertienda.
+  const tipoIntertienda = useMemo(() => (settings.order_types ?? []).find((x) => {
+    const r = orderTypeRule(x, settings.order_type_rules);
+    return isStoreToStore(x, settings.order_type_rules) && r.homeIsDestination === true;
+  }) ?? null, [settings.order_types, settings.order_type_rules]);
+  const opcionesTipo = useMemo(() => opcionesDeTipo(settings.order_types ?? [], tipoIntertienda, tipoCliente), [settings.order_types, tipoIntertienda, tipoCliente]);
+  const etiquetasTipo = useMemo(() => Object.fromEntries(opcionesTipo.map((o) => [o.value, o.label])), [opcionesTipo]);
+  const [eligioITCliente, setEligioITCliente] = useState(false);
+  const valorTipo = valorDelTipo(d.order_type, tipoIntertienda, tipoCliente,
+    eligioITCliente || !!pasaPorTienda || (!!existing && existing.order_type === d.order_type && subtipoDelExistente === "customer"));
+  const eligeTipo = (v: string) => {
+    if (tipoIntertienda && tipoCliente && v === tipoIntertienda + SUFIJO_IT_CLIENTE) {
+      setEligioITCliente(true);
+      setD((p) => { const it = withTypeDefaults(p, tipoIntertienda); return pasaACliente(it, aplicaTipo(it, tipoCliente, contextoDelUsuario), me.store, settings.stores ?? []); });
+      setShowFullForm(true);
+      return;
+    }
+    setEligioITCliente(false);
+    setD((p) => withTypeDefaults(p, v));
+    if (v && isStoreToStore(v, settings.order_type_rules)) setShowFullForm(true);
+  };
   // Which store the current delivery address belongs to (for the dropdown value).
   const deliveryStore = tiendaDestinoMostrada(d, settings.stores);
 
@@ -2478,15 +2501,7 @@ export function OrderModal({
           <>
             <div className="section-label" style={{ marginTop: 0 }}>{t("New order", "Nueva orden")}</div>
             <div className="grid g2">
-              <Sel
-                label={t("Order Type", "Tipo de Orden")}
-                val={d.order_type}
-                opts={settings.order_types}
-                on={(v) => { setD((p) => withTypeDefaults(p, v)); if (v && isStoreToStore(v, settings.order_type_rules)) setShowFullForm(true); }}
-                disabled={!salesFields}
-                placeholder={t("Select order type", "Seleccione tipo de orden")}
-                invalid={missingSet.has("order_type")}
-              />
+              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipo.map((o) => o.value)} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
               {!sinVenta && !(recogidaLibreDelTipo && !!d.store) && (
               <Sel
                 label={homeIsDestination ? t("What store are you buying from? (Sold From)", "¿A qué tienda le compras? (Vendido Desde)") : t("Store (Sold From)", "Tienda (Vendido Desde)")}
@@ -2883,25 +2898,12 @@ export function OrderModal({
 
             {/* ---- Order type · fee · pallets ---- */}
             <div className="grid g3">
-              <Sel label={t("Order Type", "Tipo de Orden")} val={d.order_type} opts={settings.order_types} on={(v) => setD((p) => withTypeDefaults(p, v))} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
+              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipo.map((o) => o.value)} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
               <Txt label={t("Delivery Fee charged ($)", "Costo de Entrega cobrado ($)")} type="number" val={d.delivery_fee ?? ""} on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable} placeholder="0.00" invalid={missingSet.has("delivery_fee")} />
               <Txt label={t("Est. Pallets (sales)", "Pallets Est. (ventas)")} type="number" val={d.est_pallets ?? ""} on={(v) => set("est_pallets", v === "" ? null : Number(v))} disabled={!salesFields} invalid={missingSet.has("est_pallets")} />
             </div>
 
-            {/* Intertienda Stock / Customer (346). Va AQUÍ, en el formulario completo: al elegir un tipo entre tiendas el
-                formulario salta del paso inicial a este, así que debajo del selector del paso inicial no se llegaba a ver. */}
-            {isNew && homeIsDestination && tipoCliente && (
-              <div className="field" data-subtipo-intertienda-control style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-                <button type="button" data-subtipo-intertienda="stock" className="btn btn-sm btn-primary" aria-pressed={true}
-                  onClick={() => undefined}>
-                  {t(TEXTO_DEL_SUBTIPO.stock.en, TEXTO_DEL_SUBTIPO.stock.es)}
-                </button>
-                <button type="button" data-subtipo-intertienda="customer" className="btn btn-sm btn-ghost" aria-pressed={false}
-                  onClick={() => { setD((p) => pasaACliente(p, aplicaTipo(p, tipoCliente, contextoDelUsuario), me.store, settings.stores ?? [])); setShowFullForm(true); }}>
-                  {t(TEXTO_DEL_SUBTIPO.customer.en, TEXTO_DEL_SUBTIPO.customer.es)}
-                </button>
-              </div>
-            )}
+            {/* Intertienda Stock / Customer (346): ahora son dos entradas del desplegable «Tipo de orden» de arriba. */}
             {/* ---- Local-zone fee suggestion ---- */}
             {/* Los botones de Lista y Descuento van con el mismo gate que el campo: teclear la tarifa a ciegas es peor. */}
             {tarifaEditable && (d.delivery_address || "").trim() && (
@@ -4784,8 +4786,8 @@ function WindowSel({ val, fecha, on, disabled, invalid, t }: {
   );
 }
 
-function Sel({ label, val, opts, on, disabled, placeholder, invalid }: {
-  label: string; val: unknown; opts: string[]; on: (v: string) => void; disabled?: boolean; placeholder?: string; invalid?: boolean;
+function Sel({ label, val, opts, on, disabled, placeholder, invalid, labels }: {
+  label: string; val: unknown; opts: string[]; on: (v: string) => void; disabled?: boolean; placeholder?: string; invalid?: boolean; labels?: Record<string, string>;
 }) {
   const list = useMemo(() => opts ?? [], [opts]);
   return (
@@ -4793,7 +4795,7 @@ function Sel({ label, val, opts, on, disabled, placeholder, invalid }: {
       <label>{label}{invalid && <span className="req-star"> *</span>}</label>
       <select className={invalid ? "invalid" : ""} value={(val as string) ?? ""} disabled={disabled} onChange={(e) => on(e.target.value)}>
         <option value="">{placeholder ?? "—"}</option>
-        {list.map((o) => <option key={o} value={o}>{o}</option>)}
+        {list.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
       </select>
     </div>
   );
