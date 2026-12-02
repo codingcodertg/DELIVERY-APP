@@ -53765,3 +53765,8 @@ Sello repo 2.25.0.
 
 El dueño: «for admin quita la restricción de share screen». La app de escritorio 1.6.3 ya no pone en negro Customers/Quote Builder/HR/ERP para un admin real que no esté suplantando. La app le pregunta a /api/escritorio/captura con la sesión y no lee una marca en la página, que se podría falsificar. Ante cualquier error se queda protegida. Vuelve a preguntar en cada carga completa de cualquier ventana y cuando cambian las cookies de sesión o de suplantación.
 Sello repo 2.25.1.
+
+## D-1244 · Shower materials photo in the visualizer and calculator (2026-12-01)
+
+El dueño: «en la parte del shower visualizer quiero esa foto» y «need this pic on the shower quote builder». Va la foto rotulada de 14 materiales (public/estimator/materiales-regadera.jpg). En el Visualizador hay un selector 📷 Foto / 🧊 3D, con la foto por defecto; al pasar sobre una capa se marca su número. En la calculadora de regadera, una miniatura sobre «02 · Materials to sell». Las dos abren en grande en una tarjeta. La hoja impresa no cambia. También se arregla la prueba de la versión de escritorio (1.6.3), que se había quedado en rojo con D-1243.
+Sello repo 2.25.2.
