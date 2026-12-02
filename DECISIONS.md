@@ -53780,3 +53780,8 @@ Sello repo 2.26.0.
 
 Un admin puede borrar una falta de ventas puesta por error, desde la tarjeta de la persona en Sales KPIs o desde el historial del expediente. Pide motivo y es un borrado suave: la fila se queda tachada, con quién la borró, cuándo y por qué, y deja de contar en los KPIs. El servidor comprueba que sea admin antes de usar la llave de servicio. Las órdenes de la lista de faltas se abren en una tarjeta en el mismo lugar (OrdenEnTarjeta), ya no en otra pestaña. Migración 368 aplicada (columnas voided_* en hr_history).
 Sello repo 2.26.1.
+
+## D-1247 · Time-off calendar with filters (2026-12-02)
+
+Roberto, en la junta del 2 dic: un calendario de las solicitudes de tiempo libre para ver las ausencias de diciembre. En Time Tracker → Requests, el botón «📅 Calendar» (se amplió el que ya había). Las aprobadas van en sólido, las pendientes a rayas, los cambios de turno con ⇄ y las negadas ocultas por defecto. Filtros en una barra oscura: persona, grupo (por rol del hub), tienda y estado. Al hacer clic se abre la solicitud en una tarjeta, con aprobar o negar solo si está pendiente. Sin migración.
+Sello repo 2.27.0.
