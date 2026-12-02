@@ -14,7 +14,9 @@
 --
 -- guard_delivery_stage se recrea DESDE LA DEFINICIÓN EN PRODUCCIÓN (2026-12-01) con dos bloques nuevos, marcados «367»:
 --   · ventas (en su orden) y logística ponen/quitan el regreso hasta «recogida», solo esas columnas;
---   · el chofer, en su orden con regreso, recogida o entregada, marca/desmarca «dejado en tienda», solo esas columnas.
+--   · el chofer, en su orden con regreso, recogida o entregada, marca/desmarca «dejado en tienda», solo esas columnas;
+--   · return_dropped_at/by los pone la base (now(), auth.uid()), nunca el cliente: en cualquier otra escritura o rol se
+--     quedan como estaban, y al crear van a nulo (como canceled_by/canceled_at).
 -- El admin ya pasa por la salida de admin; gerente y office, por su regla de misma etapa.
 
 alter table public.deliveries
@@ -69,6 +71,28 @@ begin
     NEW.canceled_by := auth.uid();
     NEW.canceled_at := now();
   end if;
+
+  -- 367: quién y cuándo dejó el material devuelto lo pone la BASE, no el cliente (como canceled_by/canceled_at). Solo el
+  -- chofer asignado, en su orden con regreso, lo marca (ahora, a su nombre) o lo desmarca (los dos a nulo); cualquier otra
+  -- escritura, de cualquier rol (también admin), deja lo que había; al crear, nulo.
+  if TG_OP = 'INSERT' then -- 367
+    NEW.return_dropped_at := null; -- 367
+    NEW.return_dropped_by := null; -- 367
+  elsif r = 'driver' and OLD.has_return
+     and OLD.assigned_driver = (select p.full_name from public.profiles p where p.id = auth.uid()) then -- 367
+    if NEW.return_dropped_at is not null and OLD.return_dropped_at is null then -- 367
+      NEW.return_dropped_at := now(); -- 367
+      NEW.return_dropped_by := auth.uid(); -- 367
+    elsif NEW.return_dropped_at is null and OLD.return_dropped_at is not null then -- 367
+      NEW.return_dropped_by := null; -- 367
+    else -- 367
+      NEW.return_dropped_at := OLD.return_dropped_at; -- 367
+      NEW.return_dropped_by := OLD.return_dropped_by; -- 367
+    end if; -- 367
+  else -- 367
+    NEW.return_dropped_at := OLD.return_dropped_at; -- 367
+    NEW.return_dropped_by := OLD.return_dropped_by; -- 367
+  end if; -- 367
 
   -- El motivo es historia: escrito una vez, no se reescribe. Se exceptua `entrando`, que es una
   -- anulacion nueva de una orden que un admin habia revivido; esa deja su motivo nuevo, y las dos

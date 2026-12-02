@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { conRegresos, cuentaConRegresos, devueltoTrasCadaFila, etiquetaDelRegreso, excesosConRegresos, patchDelRegreso, regresoPendiente, tiendaDelRegreso, textoDeLaParadaR } from "./cambio-con-regreso";
 import { cambiosDeLaLista, escrituraDeLaLista, listaDelChofer } from "./lista-unica";
@@ -100,5 +101,19 @@ describe("el optimizador y la medida cuentan la R", () => {
     const r = optimizaLaLista(entrada(ordenes));
     expect(r.paradas.every((p) => p.tipo === "P" || p.tipo === "D")).toBe(true);
     expect(r.paradas).toHaveLength(4);
+  });
+});
+
+describe("367: la base pone quién y cuándo se dejó lo devuelto", () => {
+  const sql = readFileSync("supabase/migrations/367_cambio_con_regreso.sql", "utf8").replace(/\s+/g, " ");
+  it("el chofer marca: la hora y el nombre los pone la base", () => {
+    expect(sql).toContain("NEW.return_dropped_at := now(); -- 367 NEW.return_dropped_by := auth.uid(); -- 367");
+  });
+  it("al crear, nulo; cualquier otro rol o escritura deja lo que había", () => {
+    expect(sql).toContain("if TG_OP = 'INSERT' then -- 367 NEW.return_dropped_at := null; -- 367 NEW.return_dropped_by := null;");
+    expect(sql).toContain("else -- 367 NEW.return_dropped_at := OLD.return_dropped_at; -- 367 NEW.return_dropped_by := OLD.return_dropped_by; -- 367 end if; -- 367");
+  });
+  it("va antes de la salida de admin (el admin tampoco lo escribe a mano)", () => {
+    expect(sql.indexOf("NEW.return_dropped_at := now()")).toBeLessThan(sql.indexOf("if r = 'admin' then return NEW; end if;"));
   });
 });
