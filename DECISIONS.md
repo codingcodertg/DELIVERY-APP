@@ -53785,3 +53785,8 @@ Sello repo 2.26.1.
 
 Roberto, en la junta del 2 dic: un calendario de las solicitudes de tiempo libre para ver las ausencias de diciembre. En Time Tracker → Requests, el botón «📅 Calendar» (se amplió el que ya había). Las aprobadas van en sólido, las pendientes a rayas, los cambios de turno con ⇄ y las negadas ocultas por defecto. Filtros en una barra oscura: persona, grupo (por rol del hub), tienda y estado. Al hacer clic se abre la solicitud en una tarjeta, con aprobar o negar solo si está pendiente. Sin migración.
 Sello repo 2.27.0.
+
+## D-1248 · Driver KPIs screen (2026-12-02)
+
+El dueño: «termina los KPIs de choferes». Deliveries → General → 🚚 Driver KPIs, solo para admin y logística. Por chofer: días, entregas, intertiendas, tarimas, millas (×2), % a tiempo (solo con hora real de POD), paradas por día, minutos por parada, % con prueba, fallidas o reentregas, incidentes y tiempo muerto estimado (huecos de más de 45 min); flechas contra el periodo anterior. Al hacer clic, el detalle día por día y las paradas abren la orden en su sitio. Sin migración. Llegadas y salidas casi nunca se marcan, así que los minutos por parada son aproximados.
+Sello repo 2.28.0.

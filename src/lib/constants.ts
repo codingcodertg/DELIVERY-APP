@@ -151,6 +151,9 @@ export const TABS: { id: string; label: string; label_es: string; href: string; 
   // «Calendario de choferes» (2026-12-01): el dueño, «EL CALENDARIO LO ARMA ADMIN ONLY». Quién trabaja cada día, días
   // cerrados y el tope de cada chofer; de ahí sale el cupo que ve ventas al elegir la fecha (migración 362).
   { id: "calendar",  label: "🗓 Driver calendar", label_es: "🗓 Calendario de choferes", href: "/calendar", roles: ["admin"], group: "general" },
+  // «KPIs de choferes» (2026-12-02): el dueño, «finish the drivers KPIs». Por chofer y rango: días, entregas, millas, a
+  // tiempo, paradas, minutos por parada, POD, fallidas, incidentes; su día a día en tarjeta. Admin y logística.
+  { id: "driver-kpis", label: "🚚 Driver KPIs", label_es: "🚚 KPIs de choferes", href: "/driver-kpis", roles: ["admin", "logistics"], group: "general" },
   { id: "summary",   label: "📈 Summary",   label_es: "📈 Resumen",    href: "/summary", roles: ["admin"], group: "general" },
   // After-the-fact view of where a truck actually went. Dispatch-side only —
   // it is a review tool, not something a driver needs mid-route.
