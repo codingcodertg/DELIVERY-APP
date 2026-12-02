@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { canOpenTab, roleHome } from "@/lib/constants";
 import { ChipDelDia, useChoferes } from "@/components/CupoDeDias";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
-import { choferesDelDia, diaDeLaSemana, type EstadoDelDia } from "@/lib/cupo-del-dia";
+import { choferesDelDia, diaDeLaSemana, estaFueraPorAusencia, masDias, type EstadoDelDia } from "@/lib/cupo-del-dia";
+import { getCalendarioDeAusencias, reviewTimeOff, type FilaDelCalendario } from "@/app/timetracker/clock-in/actions/timeoff";
 import {
   cambiaCalendario, CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, TOPE_DE_FLOTA,
   type Calendario, type CambioDelCalendario, type ChoferDelCalendario,
@@ -22,6 +23,38 @@ import { todayISO } from "@/lib/utils";
 const DIAS_ES = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const DIAS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/**
+ * Calendario 2 en 1 (el dueño, 2026-12-02: «el calendario así como lo tienes de los slots para órdenes… que se integre 2
+ * en 1»). Cada día enseña también quién falta (solicitudes de Time Tracker): choferes primero, luego los demás; aprobada =
+ * ficha llena, pendiente = rayada. El tiempo libre APROBADO de un chofer lo saca del cupo (369) salvo que el admin lo
+ * marque trabajando ese día. La tarjeta de la solicitud abre aquí encima y aprueba/deniega con la acción de Time Tracker.
+ */
+type VerAusencias = "choferes" | "todos" | "no";
+const CLAVE_VER = "rtg-calendario-ver-ausencias";
+const TIPO_EN: Record<string, string> = { vacation: "Vacation", sick: "Sick", schedule_change: "Schedule change", shift_swap: "Shift swap" };
+const TIPO_ES: Record<string, string> = { vacation: "Vacaciones", sick: "Enfermedad", schedule_change: "Cambio de horario", shift_swap: "Cambio de turno" };
+const tocaElDia = (a: FilaDelCalendario, f: string) => a.start_date.slice(0, 10) <= f && f <= a.end_date.slice(0, 10);
+/** Quién falta ese día según el filtro: choferes primero, luego los demás; aprobadas antes que pendientes. */
+function ausentesDelDia(todas: readonly FilaDelCalendario[], fecha: string, ver: VerAusencias, idsChoferes: ReadonlySet<string>): FilaDelCalendario[] {
+  if (ver === "no") return [];
+  return todas
+    .filter((a) => (a.status === "approved" || a.status === "pending") && tocaElDia(a, fecha))
+    .filter((a) => ver === "todos" || idsChoferes.has(a.employee_id))
+    .sort((a, b) => Number(!idsChoferes.has(a.employee_id)) - Number(!idsChoferes.has(b.employee_id))
+      || Number(a.status !== "approved") - Number(b.status !== "approved") || a.nombre.localeCompare(b.nombre));
+}
+/** Ficha compacta como la del calendario de ausencias: aprobada llena, pendiente rayada. */
+function estiloDeFicha(a: FilaDelCalendario, chofer: boolean): CSSProperties {
+  const color = chofer ? "var(--accent)" : "var(--muted)";
+  return {
+    font: "inherit", display: "block", width: "100%", minWidth: 0, margin: "1px 0 0", padding: "0 3px", borderRadius: 4, fontSize: 10, lineHeight: "14px",
+    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left", cursor: "pointer",
+    border: `1px ${a.status === "pending" ? "dashed" : "solid"} ${color}`,
+    background: a.status === "pending" ? `repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px)` : chofer ? "var(--accent-soft, var(--line))" : "var(--line)",
+    color: "var(--text)", fontStyle: a.status === "pending" ? "italic" : "normal",
+  };
+}
+
 export default function CalendarioPage() {
   const { me, deliveries, notify } = useData();
   const { lang, t } = usePrefs();
@@ -33,15 +66,25 @@ export default function CalendarioPage() {
   const [sinBase, setSinBase] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [tope, setTope] = useState<ChoferDelCalendario | null>(null);
+  const [ausencias, setAusencias] = useState<FilaDelCalendario[]>([]);
+  const [solicitud, setSolicitud] = useState<string | null>(null);
+  const [ver, setVer] = useState<VerAusencias>(() => {
+    try { const v = typeof localStorage !== "undefined" ? localStorage.getItem(CLAVE_VER) : null; if (v === "todos" || v === "no" || v === "choferes") return v; } catch { /* sin acceso */ }
+    return "choferes";
+  });
+  const cambiaVer = (v: VerAusencias) => { setVer(v); try { localStorage.setItem(CLAVE_VER, v); } catch { /* sin acceso */ } };
+  const idsChoferes = useMemo(() => new Set(choferes.map((c) => c.id)), [choferes]);
 
   const inicio = `${mes}-01`;
   const nDias = useMemo(() => { const [y, m] = mes.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); }, [mes]);
 
   const carga = useCallback(async () => {
-    const c = await leeCalendario(choferes);
+    const [c, aus] = await Promise.all([leeCalendario(choferes), getCalendarioDeAusencias(inicio, masDias(inicio, nDias - 1))]);
+    const lista = aus.ok ? aus.ausencias : [];
+    setAusencias(lista);
     setCal(c); setSinBase(!c);
     if (!c) { setDias(null); return; }
-    setDias(CUPO_LOCAL ? cupoLocal(c, choferes, deliveries, inicio, nDias) : await cupoDeLaBase(inicio, nDias));
+    setDias(CUPO_LOCAL ? cupoLocal(c, choferes, deliveries, inicio, nDias, null, lista) : await cupoDeLaBase(inicio, nDias));
   }, [choferes, deliveries, inicio, nDias]);
   useEffect(() => { void carga(); }, [carga]);
 
@@ -73,7 +116,16 @@ export default function CalendarioPage() {
     <>
       <div className="page-head" style={{ flexWrap: "wrap", gap: 8 }}>
         <h2 style={{ margin: 0 }}>🗓 {t("Driver calendar", "Calendario de choferes")}</h2>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "nowrap" }}>
+          <label className="hint" style={{ margin: 0, display: "flex", gap: 4, alignItems: "center", whiteSpace: "nowrap" }}>
+            <span className="cal-ver-rotulo">{t("Time off", "Faltas")}</span>
+            <select data-ver-ausencias value={ver} onChange={(e) => cambiaVer(e.target.value as VerAusencias)} style={{ width: "auto", padding: "2px 6px", fontSize: 12 }}
+              aria-label={t("Show time off", "Ver faltas")}>
+              <option value="choferes">{t("Drivers", "Choferes")}</option>
+              <option value="todos">{t("Everyone", "Todos")}</option>
+              <option value="no">{t("Off", "No")}</option>
+            </select>
+          </label>
           <button type="button" className="btn btn-sm" onClick={() => moverMes(-1)} aria-label={t("Previous month", "Mes anterior")}>‹</button>
           <b style={{ minWidth: 140, textAlign: "center", textTransform: "capitalize" }} data-mes>{tituloMes}</b>
           <button type="button" className="btn btn-sm" onClick={() => moverMes(1)} aria-label={t("Next month", "Mes siguiente")}>›</button>
@@ -88,25 +140,36 @@ export default function CalendarioPage() {
             {(es ? DIAS_ES : DIAS_EN).map((d) => <div key={d} style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", textAlign: "center" }}>{d}</div>)}
             {Array.from({ length: hueco }, (_, i) => <div key={"h" + i} />)}
             {dias.map((d) => {
-              const ids = cal ? choferesDelDia(d.fecha, cal.semana, cal.excepciones) : [];
+              const ids = cal ? choferesDelDia(d.fecha, cal.semana, cal.excepciones, ausencias) : [];
+              const fuera = ausentesDelDia(ausencias, d.fecha, ver, idsChoferes);
+              const avisoPendiente = ausencias.some((a) => a.status === "pending" && (a.type === "vacation" || a.type === "sick") && idsChoferes.has(a.employee_id) && tocaElDia(a, d.fecha) && ids.includes(a.employee_id));
               const nombres = ids.map((id) => choferes.find((c) => c.id === id)?.nombre.split(" ")[0] ?? "?");
               return (
-                <button key={d.fecha} type="button" data-dia-calendario={d.fecha} data-estado={d.estado} onClick={() => setAbierto(d.fecha)}
+                <div key={d.fecha} role="button" tabIndex={0} data-dia-calendario={d.fecha}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAbierto(d.fecha); } }} data-estado={d.estado} onClick={() => setAbierto(d.fecha)}
                   style={{
                     minWidth: 0, minHeight: 64, padding: 4, borderRadius: 8, font: "inherit", textAlign: "left", cursor: "pointer",
                     border: `1px solid ${d.fecha === todayISO() ? "var(--accent)" : "var(--line)"}`,
                     background: d.estado === "cerrado" ? "var(--red-chip-bg)" : d.estado === "lleno" ? "var(--amber-soft)" : "var(--card)", color: "var(--text)",
                   }}>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{Number(d.fecha.slice(8))}</div>
+                  <div style={{ fontWeight: 700, fontSize: 13, display: "flex", justifyContent: "space-between" }}>{Number(d.fecha.slice(8))}
+                    {avisoPendiente && <span data-aviso-pendiente title={t("A driver has pending time off this day", "Un chofer tiene una falta pendiente este día")}>⚠</span>}</div>
                   <div className="cal-estado" style={{ fontWeight: 700, color: d.estado === "abierto" ? "var(--green)" : "var(--red)", whiteSpace: "nowrap" }}>
                     {d.estado === "abierto" ? `${d.usado.ordenes}/${d.capacidad.ordenes}` : d.estado === "lleno" ? t("Full", "Lleno") : t("Closed", "Cerrado")}
                   </div>
                   <div className="cal-nombres" style={{ fontSize: 10, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.estado === "cerrado" && d.motivo === "cerrado" ? "" : nombres.join(", ")}</div>
-                </button>
+                  {fuera.slice(0, 2).map((a) => (
+                    <button key={a.id} type="button" data-ficha-ausencia={a.id} style={estiloDeFicha(a, idsChoferes.has(a.employee_id))}
+                      title={`${a.nombre} · ${(es ? TIPO_ES : TIPO_EN)[a.type] ?? a.type} · ${a.status === "approved" ? t("Approved", "Aprobada") : t("Pending", "Pendiente")}`}
+                      onClick={(e) => { e.stopPropagation(); setSolicitud(a.id); }}>{a.nombre.split(" ")[0]}</button>
+                  ))}
+                  {fuera.length > 2 && <div style={{ fontSize: 10, color: "var(--muted)" }}>+{fuera.length - 2}</div>}
+                </div>
               );
             })}
           </div>
           <p className="hint" style={{ marginBottom: 0 }}>
+            {ver !== "no" && <>{t("Chips = people off (solid approved, striped pending). A driver on approved time off leaves that day's capacity unless you mark them working in the day card. ⚠ = a driver has pending time off. ", "Fichas = quién falta (llena aprobada, rayada pendiente). Un chofer con falta aprobada sale del cupo de ese día salvo que lo marques trabajando en la tarjeta del día. ⚠ = un chofer tiene una falta pendiente. ")}</>}
             {t("Each day shows orders booked / capacity. A day fills with whichever runs out first: orders, miles (round trip) or shift hours. Sundays are always closed; a day with no drivers is closed.",
                "Cada día dice órdenes agendadas / cupo. El día se llena con lo primero que se acabe: órdenes, millas (ida y vuelta) u horas del turno. El domingo siempre está cerrado; un día sin choferes está cerrado.")}
           </p>
@@ -152,8 +215,18 @@ export default function CalendarioPage() {
       )}
 
       {elDia && cal && (
-        <TarjetaDelDia d={elDia} cal={cal} choferes={choferes} es={es} t={t} onCambia={cambia} onCerrar={() => setAbierto(null)} />
+        <TarjetaDelDia d={elDia} cal={cal} choferes={choferes} es={es} t={t} onCambia={cambia} onCerrar={() => setAbierto(null)}
+          ausencias={ausencias} fuera={ausentesDelDia(ausencias, elDia.fecha, ver === "no" ? "todos" : ver, idsChoferes)} idsChoferes={idsChoferes} onSolicitud={setSolicitud} />
       )}
+      {solicitud && (() => {
+        const s = ausencias.find((a) => a.id === solicitud);
+        return s ? <TarjetaDeSolicitud s={s} es={es} t={t} onCerrar={() => setSolicitud(null)}
+          onDecidir={async (decision) => {
+            const r = await reviewTimeOff({ id: s.id, decision });
+            if (!r.ok) { notify(r.message); return; }
+            setSolicitud(null); await carga();
+          }} /> : null;
+      })()}
       {tope && cal && (
         <TarjetaDeTope chofer={tope} cal={cal} t={t} onCerrar={() => setTope(null)}
           onGuardar={async (o, m) => { await cambia({ tipo: "tope", driver_id: tope.id, max_orders: o, max_miles: m }); setTope(null); }} />
@@ -162,12 +235,13 @@ export default function CalendarioPage() {
   );
 }
 
-function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar }: {
+function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar, ausencias, fuera, idsChoferes, onSolicitud }: {
   d: EstadoDelDia; cal: Calendario; choferes: ChoferDelCalendario[]; es: boolean;
   t: (en: string, es: string) => string; onCambia: (c: CambioDelCalendario) => Promise<void>; onCerrar: () => void;
+  ausencias: FilaDelCalendario[]; fuera: FilaDelCalendario[]; idsChoferes: ReadonlySet<string>; onSolicitud: (id: string) => void;
 }) {
   const domingo = diaDeLaSemana(d.fecha) === 0;
-  const ids = choferesDelDia(d.fecha, cal.semana, cal.excepciones);
+  const ids = choferesDelDia(d.fecha, cal.semana, cal.excepciones, ausencias);
   const cerrado = cal.cerrados.find((c) => c.day === d.fecha);
   const [motivo, setMotivo] = useState(cerrado?.reason ?? "");
   const horas = (m: number) => `${Math.round(m / 6) / 10} h`;
@@ -191,15 +265,33 @@ function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar }: {
             {choferes.map((c) => {
               const on = ids.includes(c.id);
               const enPatron = cal.semana.some((s) => s.dow === diaDeLaSemana(d.fecha) && s.driver_id === c.id);
+              // 369: con falta aprobada, lo normal ese día es NO trabajar; marcarlo escribe la excepción (works = true).
+              const deFalta = estaFueraPorAusencia(d.fecha, c.id, ausencias);
+              const normal = enPatron && !deFalta;
               return (
                 <label key={c.id} className="check" style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", cursor: "pointer" }}>
                   <input type="checkbox" data-chofer-dia={c.id} checked={on} style={{ width: "auto" }}
-                    onChange={(e) => void onCambia({ tipo: "dia", day: d.fecha, driver_id: c.id, works: e.target.checked === enPatron ? null : e.target.checked })} />
+                    onChange={(e) => void onCambia({ tipo: "dia", day: d.fecha, driver_id: c.id, works: e.target.checked === normal ? null : e.target.checked })} />
                   <span>{c.nombre}</span>
-                  {on !== enPatron && <span className="hint" style={{ margin: 0 }}>· {t("only this day", "solo este día")}</span>}
+                  {deFalta && !on && <span className="hint" data-de-falta style={{ margin: 0 }}>· {t("on time off", "de falta")}</span>}
+                  {on !== normal && <span className="hint" style={{ margin: 0 }}>· {deFalta ? t("working despite time off", "trabaja aunque tiene falta") : t("only this day", "solo este día")}</span>}
                 </label>
               );
             })}
+            <div className="section-label" style={{ marginTop: 12 }}>{t("Who is off", "Quién falta")}</div>
+            {fuera.length === 0 ? <p className="hint" style={{ marginTop: 0 }}>{t("Nobody is off this day.", "Nadie falta este día.")}</p> : (
+              <ul data-faltan-dia style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                {fuera.map((a) => (
+                  <li key={a.id} style={{ padding: "2px 0" }}>
+                    <button type="button" className="btn-ghost btn-sm" data-abre-solicitud={a.id} onClick={() => onSolicitud(a.id)}
+                      style={{ textAlign: "left", padding: "2px 4px" }}>
+                      <b>{a.nombre}</b>
+                      <span className="hint" style={{ margin: 0 }}> · {idsChoferes.has(a.employee_id) ? t("Driver", "Chofer") + " · " : ""}{(es ? TIPO_ES : TIPO_EN)[a.type] ?? a.type} · {a.status === "approved" ? t("Approved", "Aprobada") : t("Pending", "Pendiente")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="section-label" style={{ marginTop: 12 }}>{t("Close the day", "Cerrar el día")}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <input type="text" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={120} placeholder={t("Reason (optional)", "Motivo (opcional)")} style={{ flex: "1 1 180px", minWidth: 0 }} />
@@ -211,6 +303,38 @@ function TarjetaDelDia({ d, cal, choferes, es, t, onCambia, onCerrar }: {
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
           <button type="button" className="btn btn-primary" onClick={onCerrar}>{t("Done", "Listo")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TarjetaDeSolicitud({ s, es, t, onCerrar, onDecidir }: {
+  s: FilaDelCalendario; es: boolean; t: (en: string, es: string) => string;
+  onCerrar: () => void; onDecidir: (d: "approved" | "denied") => Promise<void>;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const f = (x: string) => new Date(`${x.slice(0, 10)}T12:00:00`).toLocaleDateString(es ? "es-MX" : "en-US", { weekday: "short", month: "short", day: "numeric" });
+  const decide = async (d: "approved" | "denied") => { setOcupado(true); try { await onDecidir(d); } finally { setOcupado(false); } };
+  return (
+    <div className="overlay" data-tarjeta-solicitud={s.id} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 420 }}>
+        <h3 style={{ marginTop: 0 }}>{s.nombre}</h3>
+        <div style={{ display: "grid", gap: 4, fontSize: 14 }}>
+          <div><span className="hint">{t("Type", "Tipo")}:</span> <b>{(es ? TIPO_ES : TIPO_EN)[s.type] ?? s.type}</b></div>
+          <div><span className="hint">{t("Dates", "Fechas")}:</span> {f(s.start_date)}{s.end_date !== s.start_date ? " → " + f(s.end_date) : ""}</div>
+          <div><span className="hint">{t("Status", "Estado")}:</span> <b style={{ color: s.status === "approved" ? "var(--green)" : s.status === "denied" ? "var(--red)" : "var(--amber, inherit)" }}>
+            {s.status === "approved" ? t("Approved", "Aprobada") : s.status === "denied" ? t("Denied", "Denegada") : t("Pending", "Pendiente")}</b></div>
+          {(s.grupo || s.tienda) && <div className="hint" style={{ margin: 0 }}>{[s.grupo, s.tienda].filter(Boolean).join(" · ")}</div>}
+          {s.note && <div><span className="hint">{t("Note", "Nota")}:</span> “{s.note}”</div>}
+          {s.manager_comment && <div className="hint" style={{ margin: 0 }}>{s.manager_comment}</div>}
+        </div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
+          {s.status === "pending" && <>
+            <button type="button" className="btn btn-danger" disabled={ocupado} data-deniega onClick={() => void decide("denied")}>{t("Deny", "Denegar")}</button>
+            <button type="button" className="btn btn-primary" disabled={ocupado} data-aprueba onClick={() => void decide("approved")}>{t("Approve", "Aprobar")}</button>
+          </>}
+          <button type="button" className="btn" onClick={onCerrar}>{t("Close", "Cerrar")}</button>
         </div>
       </div>
     </div>

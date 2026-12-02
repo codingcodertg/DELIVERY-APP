@@ -193,7 +193,8 @@ function filasDemoDelCalendario(): FilaDemoCal[] {
     { id: "u-carla", nombre: "Carla Cajera", grupo: "sales", tienda: "RDZ McAllen" },
     { id: "u-pedro", nombre: "Pedro Piso", grupo: "warehouse", tienda: "RDZ Pharr" },
     { id: "u-lucia", nombre: "Lucia Logistica", grupo: "accounting", tienda: "RDZ Edinburg" },
-    { id: "u-mario", nombre: "Mario Manejo", grupo: "driver", tienda: "RDZ Pharr" },
+    // Mismo id que el chofer demo de Entregas (demo-data, u-drv): en /calendar su vacación baja el cupo del día (369).
+    { id: "u-drv", nombre: "Diego Driver", grupo: "driver", tienda: "RDZ Pharr" },
     { id: "u-sofia", nombre: "Sofia Ventas", grupo: "sales", tienda: "RDZ Brownsville" },
     { id: "u-jorge", nombre: "Jorge Bodega", grupo: "warehouse", tienda: "RDZ Pharr" },
   ];

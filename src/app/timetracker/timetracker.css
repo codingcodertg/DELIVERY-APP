@@ -498,6 +498,11 @@
 .timetracker-module .tt-calendario-detalle ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 .timetracker-module .tt-calendario-num{font-size:12px;font-weight:700;color:var(--tt-txt)}
 .timetracker-module .tt-calendario-fuera{opacity:.4}
+/* Calendario 2 en 1 (2026-12-02): la línea de cupo de entregas, solo admin y logística. */
+.timetracker-module .tt-calendario-cupo{display:block;font-size:10px;font-weight:700;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tt-ok,#3fb950)}
+.timetracker-module .tt-calendario-cupo.tt-cupo-lleno{color:var(--tt-warn,#d29922)}
+.timetracker-module .tt-calendario-cupo.tt-cupo-cerrado{color:var(--tt-muted)}
+@media (max-width:480px){.timetracker-module .tt-calendario-cupo{font-size:8.5px;letter-spacing:-.2px}}
 .timetracker-module .tt-calendario-hoy{box-shadow:inset 0 0 0 2px var(--tt-accent)}
 .timetracker-module .tt-calendario-persona{display:block;min-width:0;padding:1px 4px;border-radius:4px;background:var(--tt-chip);
   font-size:11px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

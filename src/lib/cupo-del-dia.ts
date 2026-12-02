@@ -9,7 +9,10 @@
  *  - minutos del turno (8:30–18:00 lun–vie, 8:30–16:00 sáb), gastados por manejo (millas ÷ MPH) más la parada.
  * El sábado es más corto: sus topes de órdenes y millas se escalan por la proporción del turno.
  *
- * La MISMA cuenta vive en la base (migración 362, `cupo_de_dias` y el disparador `bloquea_dia_sin_cupo`): si cambias
+ * El tiempo libre aprobado de un chofer (vacaciones / enfermedad) lo saca del día salvo que el admin lo ponga a mano
+ * (369, `choferesDelDia`).
+ *
+ * La MISMA cuenta vive en la base (migración 362 y 369, `cupo_de_dias` y el disparador `bloquea_dia_sin_cupo`): si cambias
  * una constante aquí, cámbiala allí.
  */
 
@@ -107,15 +110,32 @@ export function choferesDelDia(
   fecha: string,
   semana: readonly { dow: number; driver_id: string }[],
   excepciones: readonly { day: string; driver_id: string; works: boolean }[],
+  ausencias: readonly AusenciaDeChofer[] = [],
 ): string[] {
   const dow = diaDeLaSemana(fecha);
   if (dow === 0) return [];
   const set = new Set(semana.filter((s) => s.dow === dow).map((s) => s.driver_id));
+  const puestosAMano = new Set<string>();
   for (const e of excepciones) {
     if (e.day.slice(0, 10) !== fecha) continue;
-    if (e.works) set.add(e.driver_id); else set.delete(e.driver_id);
+    if (e.works) { set.add(e.driver_id); puestosAMano.add(e.driver_id); } else set.delete(e.driver_id);
   }
+  // 369: tiempo libre aprobado lo saca, salvo que el admin lo haya puesto a trabajar ESE día (la excepción manda).
+  for (const id of [...set]) if (!puestosAMano.has(id) && estaFueraPorAusencia(fecha, id, ausencias)) set.delete(id);
   return [...set];
+}
+
+/**
+ * Calendario 2 en 1 (el dueño, 2026-12-02; migración 369): una solicitud de tiempo libre de Time Tracker. Solo las
+ * APROBADAS de vacaciones o enfermedad sacan al chofer del cupo; pendientes, denegadas y cambios de horario/turno no.
+ */
+export type AusenciaDeChofer = { employee_id: string; type: string; status: string; start_date: string; end_date: string };
+export const TIPOS_QUE_SACAN_DEL_DIA = ["vacation", "sick"] as const;
+
+export function estaFueraPorAusencia(fecha: string, id: string, ausencias: readonly AusenciaDeChofer[]): boolean {
+  return ausencias.some((a) => a.employee_id === id && a.status === "approved"
+    && (TIPOS_QUE_SACAN_DEL_DIA as readonly string[]).includes(a.type)
+    && a.start_date.slice(0, 10) <= fecha && fecha <= a.end_date.slice(0, 10));
 }
 
 export function estadoDelDia(p: {

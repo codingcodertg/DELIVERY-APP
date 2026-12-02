@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   choferesDelDia, estadoDelDia, masDias, ordenesQueQuedan, usadoDelDia,
-  type EstadoDelDia, type FilaParaCupo, type PerfilDeChofer,
+  type AusenciaDeChofer, type EstadoDelDia, type FilaParaCupo, type PerfilDeChofer,
 } from "@/lib/cupo-del-dia";
 
 /**
@@ -111,10 +111,10 @@ export function perfilesDe(cal: Calendario, choferes: readonly ChoferDelCalendar
 }
 
 /** La cuenta en el navegador (demo, y la pantalla del admin en el demo). */
-export function cupoLocal(cal: Calendario, choferes: readonly ChoferDelCalendario[], filas: readonly FilaParaCupo[], desde: string, n: number, excluir?: string | null): EstadoDelDia[] {
+export function cupoLocal(cal: Calendario, choferes: readonly ChoferDelCalendario[], filas: readonly FilaParaCupo[], desde: string, n: number, excluir?: string | null, ausencias: readonly AusenciaDeChofer[] = []): EstadoDelDia[] {
   return Array.from({ length: n }, (_, i) => {
     const fecha = masDias(desde, i);
-    const ids = choferesDelDia(fecha, cal.semana, cal.excepciones);
+    const ids = choferesDelDia(fecha, cal.semana, cal.excepciones, ausencias);
     return estadoDelDia({
       fecha, cerrado: cal.cerrados.find((c) => c.day === fecha) ?? null,
       choferes: perfilesDe(cal, choferes, ids), usado: usadoDelDia(filas, fecha, excluir),
