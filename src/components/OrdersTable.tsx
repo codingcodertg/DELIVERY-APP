@@ -12,6 +12,7 @@ import { PastillaDeMarca } from "@/components/PastillaDeMarca";
 import { motivoDeAnulacion, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { usePrefs } from "@/lib/prefs";
 import { useData } from "@/lib/data-provider";
+import { ingresoPorMilla, textoPorMilla, veIngresoPorMilla } from "@/lib/ingreso-por-milla";
 import { fmtDate, fmtDateShort, fmtMilitary, fmtMoney, fmtWindows, isOverdue, nombreDeLaOrden, nombresPorId, orderLabel, orderOwner, palletVariance, storeTag, todayISO } from "@/lib/utils";
 import { anchoDeTabla, useColWidthMap } from "@/lib/use-col-widths";
 import { ANCHO_MINIMO } from "@/lib/user-prefs";
@@ -42,7 +43,7 @@ import { etiquetaDePrioridad, prioridadDe, seDestaca, valorDePrioridad } from "@
 import { DocumentoPendiente } from "@/components/DocumentoPendiente";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo } from "@/components/RelevoDeLaOrden";
 import { BarraSuperior } from "@/components/BarraSuperior";
-import type { CancelReason, Delivery, Profile } from "@/lib/types";
+import type { CancelReason, Delivery, Profile, UserRole } from "@/lib/types";
 import { IconoDeFotos } from "@/components/IconoDeFotos";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
@@ -91,7 +92,12 @@ export interface OrderColumn {
    * (e.g. a date column keeps its ISO value as the sort/filter key but shows
    * the formatted date to the user). Defaults to String(value). */
   filterLabel?: (v: CellValue) => string;
+  /** Solo la ve el admin (Revenue/Mile): ni en la tabla ni en el selector para los demás. */
+  soloAdmin?: true;
 }
+
+/** Las columnas que puede ver este rol. */
+export const columnaVisiblePara = (c: Pick<OrderColumn, "soloAdmin">, rol: string | null | undefined): boolean => !c.soloAdmin || veIngresoPorMilla(rol as UserRole);
 
 export const ORDER_COLUMNS: OrderColumn[] = [
   // El VALOR (orden y filtro de columna) sigue siendo la etapa: «Received» va dentro de «Delivered» también
@@ -186,6 +192,11 @@ export const ORDER_COLUMNS: OrderColumn[] = [
       return fmtMoney(d.delivery_fee);
     },
   },
+  // Revenue / Mile (solo admin): tarifa ÷ millas de la orden. Ver `ingreso-por-milla.ts`.
+  { key: "rpm", en: "Revenue/Mile", es: "Ingreso/milla", soloAdmin: true,
+    value: (d) => ingresoPorMilla(d.delivery_fee, d.route_miles),
+    filterLabel: (v) => textoPorMilla(v == null ? null : Number(v)),
+    cell: (d) => textoPorMilla(ingresoPorMilla(d.delivery_fee, d.route_miles)) },
   { key: "driver", en: "Driver", es: "Chofer", value: (d) => d.assigned_driver, cell: (d) => d.assigned_driver || "—" },
   // El vendedor de la orden (D-652; Roberto: «Add rep column»): `orderOwner`, el asignado o, si no hay, quien la creó —la misma
   // regla que decide de quién es la orden para verla y para los avisos—. La base guarda el id; aquí sale el nombre.
@@ -479,7 +490,7 @@ export function OrdersTable({
   rows,
   onOpen,
   empty = "No orders here.",
-  visible = DEFAULT_COLUMNS,
+  visible: visibleDado = DEFAULT_COLUMNS,
   orden,
   selectable = false,
   selected,
@@ -551,6 +562,8 @@ export function OrdersTable({
 }) {
   const { lang, t } = usePrefs();
   const { me, settings, events, users } = useData();
+  // Revenue/Mile y cualquier otra `soloAdmin`: fuera de la tabla para los demás, se haya guardado lo que se haya guardado.
+  const visible = useMemo(() => visibleDado.filter((k) => { const c = ORDER_COLUMNS.find((x) => x.key === k); return !c || columnaVisiblePara(c, me?.role); }), [visibleDado, me?.role]);
   const nombreDe = useMemo(() => nombresPorId(users), [users]);
   // Which rows the driver has opened. Collapsed is the default, so this only
   // ever holds the handful they're actively looking at.

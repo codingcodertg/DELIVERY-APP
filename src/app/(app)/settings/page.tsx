@@ -311,7 +311,7 @@ export default function SettingsPage() {
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 2, maxWidth: 620 }}>
           {/* «Factura #» no se ofrece: para ventas repite lo que ya enseña la celda `#` (D-338). */}
-          {ORDER_COLUMNS.filter((c) => !COLUMNAS_QUE_VENTAS_NO_VE.includes(c.key)).map((c) => {
+          {ORDER_COLUMNS.filter((c) => !COLUMNAS_QUE_VENTAS_NO_VE.includes(c.key) && !c.soloAdmin).map((c) => {
             const active = settings.sales_columns ?? ROLE_DEFAULT_COLUMNS.sales ?? DEFAULT_COLUMNS;
             const checked = active.includes(c.key);
             return (

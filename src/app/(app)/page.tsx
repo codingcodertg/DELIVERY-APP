@@ -17,7 +17,7 @@ import { FiltrosGuardados, type RespuestaDeFiltro } from "@/components/FiltrosGu
 import { aplicaEnOrdenes, borraPlantilla, claveDePlantillasEnElNavegador, guardaPlantilla, persistePlantillas, plantillasDelNavegador, textoDelRechazo } from "@/lib/plantillas-de-columnas";
 import { PlantillasDeColumnas } from "@/components/PlantillasDeColumnas";
 import { faltaParaAnular, MOTIVO_POR_RETRASO, motivoDeAnulacion, motivosDeAnulacion, pideTextoLibre } from "@/lib/cancel-reasons";
-import { OrdersTable, ORDER_COLUMNS, DEFAULT_COLUMNS } from "@/components/OrdersTable";
+import { OrdersTable, ORDER_COLUMNS, DEFAULT_COLUMNS, columnaVisiblePara } from "@/components/OrdersTable";
 import { PESTANA_DOCUMENTO_PENDIENTE, presetAlElegirPastilla, tiendasDeQuienMira } from "@/lib/documento-pendiente";
 import { pastillasDeOrdenes, PASTILLA_TODAS } from "@/lib/pastillas-de-ordenes";
 import { esSuyaParaAnular, ordenesVisibles } from "@/lib/ordenes-visibles";
@@ -241,6 +241,24 @@ export default function OrdersPage() {
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.role, me?.id, settings.sales_columns]);
+
+  // Revenue/Mile (Roberto): el admin la ve sin tener que buscarla en el selector, y la puede quitar. Va aparte de las
+  // columnas guardadas (una marca en el navegador) para no pelear con la carga asíncrona de las preferencias de la base.
+  const MARCA_REV_MILE = "rtg_rev_mile_oculta";
+  const [revMileOculta, setRevMileOculta] = useState(false);
+  useEffect(() => { try { setRevMileOculta(localStorage.getItem(MARCA_REV_MILE) === "1"); } catch { /* ignore */ } }, []);
+  const verRevMile = me?.role === "admin" && !revMileOculta;
+  const colsQueSeVen = useMemo(() => {
+    const sin = cols.filter((k) => k !== "rpm");
+    if (!verRevMile) return sin;
+    const i = sin.indexOf("fee");
+    return i >= 0 ? [...sin.slice(0, i + 1), "rpm", ...sin.slice(i + 1)] : [...sin, "rpm"];
+  }, [cols, verRevMile]);
+  const alternaRevMile = () => {
+    const oculta = !revMileOculta;
+    setRevMileOculta(oculta);
+    try { localStorage.setItem(MARCA_REV_MILE, oculta ? "1" : "0"); } catch { /* ignore */ }
+  };
 
   const saveCols = (next: string[]) => {
     setCols(next);
@@ -789,13 +807,13 @@ export default function OrdersPage() {
                     {orden && <button className="notif-clear" onClick={() => guardaOrden(null)}>{t("Reset order", "Restablecer orden")}</button>}
                   </div>
                   <PlantillasDeColumnas plantillas={plantillas} onAplicar={aplicaPlantilla} onGuardar={guardaPlantillaActual} onBorrar={borraPlantillaGuardada} t={t} />
-                  {ordenDelSelector.map((k) => ORDER_COLUMNS.find((c) => c.key === k)!).map((c) => (
+                  {ordenDelSelector.map((k) => ORDER_COLUMNS.find((c) => c.key === k)!).map((c) => (!columnaVisiblePara(c, me.role) ? null : 
                     <div key={c.key} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                     <label className="col-opt" style={{ flex: 1 }}>
                       <input
                         type="checkbox"
-                        checked={cols.includes(c.key)}
-                        onChange={() => saveCols(cols.includes(c.key) ? cols.filter((k) => k !== c.key) : [...cols, c.key])}
+                        checked={c.key === "rpm" ? verRevMile : cols.includes(c.key)}
+                        onChange={() => c.key === "rpm" ? alternaRevMile() : saveCols(cols.includes(c.key) ? cols.filter((k) => k !== c.key) : [...cols, c.key])}
                       />
                       {lang === "es" ? c.es : c.en}
                     </label>
@@ -993,7 +1011,7 @@ export default function OrdersPage() {
                 "🏬 Sin tienda asignada: Factura pendiente enseña solo las órdenes de su tienda. Pida a un admin que se la asigne en Usuarios.")
               : t("No orders match this view.", "No hay órdenes en esta vista.")}
             vacio={vacioDeOrdenes}
-            visible={mananaDeTodos ? [...COLUMNAS_DE_MANANA_PARA_VENTAS] : cols}
+            visible={mananaDeTodos ? [...COLUMNAS_DE_MANANA_PARA_VENTAS] : colsQueSeVen}
             orden={me?.role === "sales" ? null : orden}
             // The checkbox column only earns its space for roles that have a
             // bulk action in the bar above (approve, cancel, reassign, set a

@@ -26,7 +26,7 @@ const DELANTE = ["pl_clase", "pl_ciudad_recogida", "pl_ciudad_entrega"];   // y 
 describe("las columnas: las de Órdenes, en el orden de Órdenes", () => {
   it("la tabla del plan tiene TODAS las de Órdenes (menos las SOLO_EN_ORDENES) en el orden de partida de Órdenes, y detrás las tres propias del plan", () => {
     // Desde D-434, delante, las dos que Órdenes no tiene. Desde el 11 nov, sin «Pick up» ni «Input Date» (solo de Órdenes).
-    expect([...SOLO_EN_ORDENES]).toEqual(["pickup_from", "input_date"]);
+    expect([...SOLO_EN_ORDENES]).toEqual(["pickup_from", "input_date", "rpm"]);   // «rpm»: Revenue/Mile, solo admin; en el Gestor va por ruta
     const heredadas = ORDEN_DE_PARTIDA.filter((k) => !SOLO_EN_ORDENES.has(k));
     expect(ORDEN_DE_PARTIDA_DEL_GESTOR.plan).toEqual([...DELANTE, ...heredadas.map((k) => `pl_${k}`), ...PROPIAS]);
     // Cada una pinta la celda de SU columna de Órdenes.

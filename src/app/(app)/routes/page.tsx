@@ -63,6 +63,7 @@ import { MARGEN_DEL_RELEVO_MIN, conRecogidaDesde, etaDeEntregaEn, etaDeRecogidaE
 import { carrilesDelDia, cargaDelPanel, encuadreDeLasRutas, lineasDeLasRutas, puntosDeLasRutas, rutaDeLaLinea, rutasPorChofer, type CarrilDeRuta } from "@/lib/mapa-de-rutas";
 import { listaDelDia, ordenesDeLaRutaDelDia, pendientesDelDia } from "@/lib/recogida-y-ruta-del-dia";
 import { PanelDeChoferes } from "@/components/PanelDeChoferes";
+import { ingresoDe, ingresoPorMilla, textoPorMilla, veIngresoPorMilla } from "@/lib/ingreso-por-milla";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";
 import { RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
@@ -4253,6 +4254,7 @@ export default function RoutesPage() {
             return {
               id: u.id, clave: u.key, etiqueta: u.label, color: colorFor(u.driver), paradas: stops.length, info: routeInfo[u.key],
               carga: cargaDelPanel(lecturaDe(u.key, stops), capacityFor(u.driver)), marcada: marcadasAProposito(selected).has(u.key), enVivo: liveNames.has(u.driver),
+              porMilla: veIngresoPorMilla(me?.role) && routeInfo[u.key] ? textoPorMilla(ingresoPorMilla(ingresoDe(stops), routeInfo[u.key]?.miles)) : undefined,
             };
           })}
           // Soltar aquí una fila de «Sin asignar» la asigna; una parada de otro chofer, la pasa a esta ruta (D-456).
@@ -4743,6 +4745,7 @@ export default function RoutesPage() {
         const resumenDeLaRuta = [
           stops.length > 0 ? `${dia.quedan} ${t("stops", "paradas")} · ${numeroDePallets(cuenta.totales.palletsMovidos)} ${t("pallets moved", "pallets movidos")} · ${t("peak load", "carga máxima")} ${numeroDePallets(cuenta.totales.cargaMaxima)}/${capacity}` : "",
           info ? `${info.miles} mi · ${info.dayText} ${t("day", "jornada")} (${info.duration_text} ${t("drive", "manejo")})` : "",
+          info && veIngresoPorMilla(me?.role) ? textoPorMilla(ingresoPorMilla(ingresoDe(stops), info.miles)) : "",
         ].filter(Boolean).join(" · ");
         const lateStops = stops.filter((d) => {
           const eta = routeEtas[u.key]?.[d.id];
@@ -4903,6 +4906,7 @@ export default function RoutesPage() {
                   )}
                 >
                   · {info.miles} mi · {info.dayText} {t("day", "jornada")} ({info.duration_text} {t("drive", "manejo")})
+                  {veIngresoPorMilla(me?.role) && <span data-ingreso-por-milla-ruta> · {textoPorMilla(ingresoPorMilla(ingresoDe(stops), info.miles))}</span>}
                 </span>
               )}
               {/* Measured against the WHOLE day. Judging an 8-hour shift on
