@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useData } from "@/lib/data-provider";
+import { usePrefs } from "@/lib/prefs";
+import { canOpenTab, roleHome } from "@/lib/constants";
+import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
+import { OrderModal } from "@/components/OrderModalLazy";
+import { cambio, HUECO_MUERTO_MIN, kpisDeChoferes, type DiaDeChofer, type KpiDeChofer } from "@/lib/kpi-de-choferes";
+import { periodoAnterior } from "@/lib/faltas-de-ventas";
+import { shiftDateISO, startOfMonthISO, endOfMonthISO, shiftMonthISO, todayISO, fmtMoney } from "@/lib/utils";
+import type { Delivery } from "@/lib/types";
+
+/**
+ * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
+ * defecto los últimos 30 días) con la flecha contra el periodo anterior; pulsar un chofer abre su día a día en una
+ * tarjeta, y pulsar una parada abre la orden ahí mismo. Las reglas de cada cifra: `lib/kpi-de-choferes.ts`.
+ */
+type Atajo = "30" | "7" | "mes" | "mesPasado" | "otro";
+
+const horaCorta = (iso: string | null, es: boolean) =>
+  iso ? new Date(iso).toLocaleTimeString(es ? "es-MX" : "en-US", { hour: "numeric", minute: "2-digit" }) : "—";
+const fechaCorta = (dia: string, es: boolean) =>
+  new Date(dia + "T12:00:00").toLocaleDateString(es ? "es-MX" : "en-US", { weekday: "short", month: "short", day: "numeric" });
+const n = (v: number | null | undefined, suf = "") => (v == null ? "—" : `${v}${suf}`);
+
+/** La flecha contra el periodo anterior. `mejorSiSube` decide el color. */
+function Flecha({ d, mejorSiSube = true, suf = "" }: { d: number | null; mejorSiSube?: boolean; suf?: string }) {
+  if (d == null || d === 0) return null;
+  const bueno = d > 0 === mejorSiSube;
+  return <span className="kpi-ch-flecha" style={{ color: bueno ? "var(--green)" : "var(--red)" }}>{d > 0 ? "▲" : "▼"}{Math.abs(d)}{suf}</span>;
+}
+
+export default function KpisDeChoferesPage() {
+  const { me, deliveries, shifts, incidents, users, settings, ensureDeliveriesSince } = useData();
+  const { lang, t } = usePrefs();
+  const es = lang === "es";
+  const hoy = todayISO();
+  const [desde, setDesde] = useState(() => shiftDateISO(hoy, -29));
+  const [hasta, setHasta] = useState(hoy);
+  const [atajo, setAtajo] = useState<Atajo>("30");
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const [orden, setOrden] = useState<Delivery | null>(null);
+
+  const anterior = useMemo(() => periodoAnterior(desde, hasta), [desde, hasta]);
+  useEffect(() => { void ensureDeliveriesSince(anterior.desde); }, [anterior.desde, ensureDeliveriesSince]);
+
+  const nombrePorId = useMemo(() => { const m = new Map(users.map((u) => [u.id, u.full_name])); return (id: string) => m.get(id); }, [users]);
+  const entrada = { ordenes: deliveries, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules };
+  const filas = useMemo(() => kpisDeChoferes({ ...entrada, desde, hasta }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, desde, hasta]);
+  const previas = useMemo(() => new Map(kpisDeChoferes({ ...entrada, desde: anterior.desde, hasta: anterior.hasta }).map((k) => [k.chofer, k])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, anterior]);
+
+  if (!me) return null;
+  if (!canOpenTab("driver-kpis", me)) {
+    return (
+      <div className="page-head"><h2>{t("Driver KPIs", "KPIs de choferes")}</h2>
+        <Link href={roleHome(me.role)} className="btn btn-primary">← {t("Back", "Volver")}</Link></div>
+    );
+  }
+
+  const eligeAtajo = (a: Atajo) => {
+    setAtajo(a);
+    if (a === "30") { setDesde(shiftDateISO(hoy, -29)); setHasta(hoy); }
+    if (a === "7") { setDesde(shiftDateISO(hoy, -6)); setHasta(hoy); }
+    if (a === "mes") { setDesde(startOfMonthISO()); setHasta(hoy); }
+    if (a === "mesPasado") {
+      const ancla = new Date(shiftMonthISO(startOfMonthISO(), -1) + "T12:00:00");
+      setDesde(startOfMonthISO(ancla)); setHasta(endOfMonthISO(ancla));
+    }
+  };
+
+  const conFlecha = (k: KpiDeChofer, campo: keyof KpiDeChofer, texto: ReactNode, mejorSiSube = true, suf = "") => {
+    const p = previas.get(k.chofer);
+    return <>{texto}<Flecha d={cambio(k[campo] as number | null, p ? (p[campo] as number | null) : null)} mejorSiSube={mejorSiSube} suf={suf} /></>;
+  };
+
+  const columnas: ColumnaEstandar<KpiDeChofer>[] = [
+    { key: "chofer", en: "Driver", es: "Chofer", fija: true, ancho: 170, valor: (k) => k.chofer, celda: (k) => <b>{k.chofer}</b> },
+    { key: "dias", en: "Days", es: "Días", numerico: true, ancho: 80, valor: (k) => k.dias, celda: (k) => conFlecha(k, "dias", k.dias) },
+    { key: "entregas", en: "Delivered", es: "Entregadas", numerico: true, ancho: 110, valor: (k) => k.entregas, celda: (k) => conFlecha(k, "entregas", k.entregas) },
+    { key: "traslados", en: "Transfers", es: "Traslados", numerico: true, ancho: 100, valor: (k) => k.traslados },
+    { key: "pallets", en: "Pallets", es: "Pallets", numerico: true, ancho: 90, valor: (k) => k.pallets },
+    { key: "millas", en: "Miles (×2)", es: "Millas (×2)", numerico: true, ancho: 110, valor: (k) => k.millas, celda: (k) => conFlecha(k, "millas", k.millas) },
+    { key: "atiempo", en: "On-time", es: "A tiempo", numerico: true, ancho: 110, valor: (k) => k.aTiempoPct,
+      celda: (k) => <span title={t(`${k.baseATiempo} deliveries with POD time`, `${k.baseATiempo} entregas con hora de POD`)}>{conFlecha(k, "aTiempoPct", n(k.aTiempoPct, "%"), true, "")}</span> },
+    { key: "paradasDia", en: "Stops / day", es: "Paradas / día", numerico: true, ancho: 110, valor: (k) => k.paradasPorDia, celda: (k) => conFlecha(k, "paradasPorDia", n(k.paradasPorDia)) },
+    { key: "minParada", en: "Min / stop", es: "Min / parada", numerico: true, ancho: 110, valor: (k) => k.minutosPorParada, celda: (k) => conFlecha(k, "minutosPorParada", n(k.minutosPorParada), false) },
+    { key: "pod", en: "POD complete", es: "POD completo", numerico: true, ancho: 120, valor: (k) => k.podPct, celda: (k) => conFlecha(k, "podPct", n(k.podPct, "%")) },
+    { key: "fallidas", en: "Failed / redel.", es: "Fallidas / reentr.", numerico: true, ancho: 130, valor: (k) => k.fallidas, celda: (k) => conFlecha(k, "fallidas", k.fallidas || "—", false) },
+    { key: "incidentes", en: "Incidents", es: "Incidentes", numerico: true, ancho: 110, valor: (k) => k.incidentes,
+      celda: (k) => (k.incidentes ? <span title={fmtMoney(k.costoIncidentes)}>{conFlecha(k, "incidentes", k.incidentes, false)}</span> : "—") },
+    { key: "muerto", en: "Idle (est.)", es: "Tiempo muerto (est.)", numerico: true, ancho: 140, valor: (k) => k.muertoMin,
+      celda: (k) => (k.muertoMin == null ? "—" : conFlecha(k, "muertoMin", `${Math.round(k.muertoMin / 6) / 10} h`, false)) },
+  ];
+
+  const elChofer = abierto ? filas.find((k) => k.chofer === abierto) ?? null : null;
+
+  return (
+    <div className="kpi-ch-app">
+      <style>{`
+        .kpi-ch-barra{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto;background:var(--nav-bg,#1f2937);color:#fff;border-radius:10px;padding:6px 10px;margin-bottom:10px;white-space:nowrap}
+        .kpi-ch-barra h2{margin:0;font-size:16px;color:#fff}
+        .kpi-ch-barra select,.kpi-ch-barra input[type=date]{width:auto;padding:4px 6px;font-size:13px}
+        .kpi-ch-barra .esp{flex:1}
+        .kpi-ch-barra .hint{color:#cbd5e1;margin:0;font-size:12px}
+        .kpi-ch-flecha{font-size:10px;font-weight:700;margin-left:4px}
+        @media (max-width:480px){.kpi-ch-barra h2 .largo{display:none}.kpi-ch-barra{gap:4px;padding:6px 6px}.kpi-ch-barra input[type=date]{width:106px;min-width:0;padding:4px 2px;font-size:12px}.kpi-ch-barra select{max-width:112px;font-size:12px;padding:4px 2px}.kpi-ch-barra .hint{display:none}}
+      `}</style>
+      <div className="kpi-ch-barra" data-kpi-choferes-barra>
+        <h2>🚚 <span className="largo">{t("Driver KPIs", "KPIs de choferes")}</span></h2>
+        <select value={atajo} aria-label={t("Period", "Periodo")} onChange={(e) => eligeAtajo(e.target.value as Atajo)}>
+          <option value="30">{t("Last 30 days", "Últimos 30 días")}</option>
+          <option value="7">{t("Last 7 days", "Últimos 7 días")}</option>
+          <option value="mes">{t("This month", "Este mes")}</option>
+          <option value="mesPasado">{t("Last month", "Mes pasado")}</option>
+          <option value="otro">{t("Custom", "Otro")}</option>
+        </select>
+        <input type="date" value={desde} max={hasta} aria-label={t("From", "Desde")} onChange={(e) => { if (e.target.value) { setDesde(e.target.value); setAtajo("otro"); } }} />
+        <input type="date" value={hasta} min={desde} max={hoy} aria-label={t("To", "Hasta")} onChange={(e) => { if (e.target.value) { setHasta(e.target.value); setAtajo("otro"); } }} />
+        <span className="esp" />
+        <span className="hint">{t("vs", "vs")} {fechaCorta(anterior.desde, es)} – {fechaCorta(anterior.hasta, es)}</span>
+      </div>
+
+      <TablaEstandar id="kpi-choferes" columnas={columnas} filas={filas} claveDe={(k) => k.chofer} onFila={(k) => setAbierto(k.chofer)}
+        ordenInicial={{ clave: "entregas", direccion: "desc" }}
+        vacio={<div className="empty">{t("No driver activity in this range.", "Sin actividad de choferes en este rango.")}</div>} />
+      <p className="hint">
+        {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length.`,
+           `Paradas = órdenes entregadas (clientes + traslados). Millas = millas de ruta × 2. A tiempo solo cuenta entregas con hora de POD. Tiempo muerto = huecos de más de ${HUECO_MUERTO_MIN} min entre marcas de recogida/POD (estimado). Las flechas comparan con el periodo anterior de la misma duración.`)}
+      </p>
+
+      {elChofer && (
+        <TarjetaDelChofer k={elChofer} es={es} t={t} ordenes={deliveries} onOrden={setOrden} onCerrar={() => setAbierto(null)} />
+      )}
+      {orden && <OrderModal me={me} existing={orden} startEditing={false} onClose={() => setOrden(null)} />}
+    </div>
+  );
+}
+
+function TarjetaDelChofer({ k, es, t, ordenes, onOrden, onCerrar }: {
+  k: KpiDeChofer; es: boolean; t: (en: string, es: string) => string; ordenes: readonly Delivery[];
+  onOrden: (d: Delivery) => void; onCerrar: () => void;
+}) {
+  const [dia, setDia] = useState<string | null>(null);
+  const paradasDelDia = dia
+    ? ordenes.filter((d) => d.assigned_driver === k.chofer && (d.delivery_date || d.input_date || d.created_at.slice(0, 10)) === dia && (d.stage === "delivered" || d.stage === "rejected"))
+        .sort((a, b) => (a.pod_delivered_at ?? "~").localeCompare(b.pod_delivered_at ?? "~"))
+    : [];
+  const columnas: ColumnaEstandar<DiaDeChofer>[] = [
+    { key: "fecha", en: "Day", es: "Día", fija: true, ancho: 120, valor: (d) => d.fecha, celda: (d) => fechaCorta(d.fecha, es) },
+    { key: "paradas", en: "Stops", es: "Paradas", numerico: true, ancho: 80, valor: (d) => d.paradas },
+    { key: "entregas", en: "Delivered", es: "Entregadas", numerico: true, ancho: 100, valor: (d) => d.entregas },
+    { key: "pallets", en: "Pallets", es: "Pallets", numerico: true, ancho: 80, valor: (d) => d.pallets },
+    { key: "millas", en: "Miles", es: "Millas", numerico: true, ancho: 80, valor: (d) => d.millas },
+    { key: "atiempo", en: "On-time", es: "A tiempo", numerico: true, ancho: 90, valor: (d) => (d.baseATiempo ? d.aTiempo / d.baseATiempo : null),
+      celda: (d) => (d.baseATiempo ? `${d.aTiempo}/${d.baseATiempo}` : "—") },
+    { key: "horario", en: "First → last", es: "Primera → última", ancho: 150, valor: (d) => d.primera, celda: (d) => (d.primera ? `${horaCorta(d.primera, es)} → ${horaCorta(d.ultima, es)}` : "—") },
+    { key: "minParada", en: "Min / stop", es: "Min / parada", numerico: true, ancho: 100, valor: (d) => d.minutosPorParada, celda: (d) => n(d.minutosPorParada) },
+    { key: "muerto", en: "Idle", es: "Muerto", numerico: true, ancho: 80, valor: (d) => d.muertoMin, celda: (d) => (d.muertoMin ? `${d.muertoMin}m` : "—") },
+    { key: "pod", en: "POD", es: "POD", numerico: true, ancho: 70, valor: (d) => d.podCompletas, celda: (d) => (d.paradas ? `${d.podCompletas}/${d.paradas}` : "—") },
+    { key: "fallidas", en: "Failed", es: "Fallidas", numerico: true, ancho: 80, valor: (d) => d.fallidas, celda: (d) => d.fallidas || "—" },
+    { key: "incidentes", en: "Incid.", es: "Incid.", numerico: true, ancho: 70, valor: (d) => d.incidentes, celda: (d) => d.incidentes || "—" },
+  ];
+  const cifra = (rotulo: string, valor: string) => (
+    <div className="card" style={{ padding: 8, margin: 0 }}><div className="hint" style={{ margin: 0 }}>{rotulo}</div><b>{valor}</b></div>
+  );
+  return (
+    <div className="overlay" data-tarjeta-chofer={k.chofer} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 980, width: "100%" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          <h3 style={{ margin: 0, flex: 1 }}>🚚 {k.chofer}</h3>
+          <button type="button" className="btn btn-sm" onClick={onCerrar} aria-label={t("Close", "Cerrar")}>✕</button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 6, marginBottom: 12 }} data-cifras-chofer>
+          {cifra(t("Days", "Días"), String(k.dias))}
+          {cifra(t("Delivered", "Entregadas"), String(k.entregas))}
+          {cifra(t("Miles", "Millas"), String(k.millas))}
+          {cifra(t("On-time", "A tiempo"), n(k.aTiempoPct, "%"))}
+          {cifra(t("Stops / day", "Paradas / día"), n(k.paradasPorDia))}
+          {cifra(t("Min / stop", "Min / parada"), n(k.minutosPorParada))}
+          {cifra(t("POD complete", "POD completo"), n(k.podPct, "%"))}
+          {cifra(t("Incidents", "Incidentes"), k.incidentes ? `${k.incidentes} · ${fmtMoney(k.costoIncidentes)}` : "0")}
+        </div>
+        <TablaEstandar id="kpi-choferes-dias" columnas={columnas} filas={k.detalle} claveDe={(d) => d.fecha}
+          onFila={(d) => setDia(d.fecha === dia ? null : d.fecha)} ordenInicial={{ clave: "fecha", direccion: "desc" }}
+          claseDeFila={(d) => (d.fecha === dia ? "fila-marcada" : undefined)} />
+        {dia && (
+          <div data-paradas-del-dia style={{ marginTop: 10 }}>
+            <div className="section-label">{fechaCorta(dia, es)} · {t("stops", "paradas")}</div>
+            {paradasDelDia.length === 0 && <div className="hint">{t("No stops this day.", "Sin paradas este día.")}</div>}
+            {paradasDelDia.map((d) => (
+              <button key={d.id} type="button" className="btn btn-ghost btn-sm" style={{ display: "flex", width: "100%", justifyContent: "space-between", gap: 8, textAlign: "left" }}
+                onClick={() => onOrden(d)}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>#{d.order_no} · {d.delivery_name ?? "—"}{d.stage === "rejected" ? ` · ${t("rejected", "rechazada")}` : ""}</span>
+                <span className="hint" style={{ margin: 0 }}>{horaCorta(d.pod_delivered_at, es)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
