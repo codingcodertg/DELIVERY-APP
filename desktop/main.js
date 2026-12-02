@@ -36,7 +36,7 @@ app.setPath("userData", require("path").join(app.getPath("appData"), "RTG Hub"))
 const path = require("node:path");
 const fs = require("node:fs");
 const { crearConfianza } = require("./origenes.js");
-const { estaProtegida } = require("./protegidas.js");
+const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 // La actualización automática (D-811): `electron-updater` pregunta a nuestro sitio (`/api/desktop-update/latest.yml`)
 // si hay una versión más nueva, la baja en silencio y la instala al cerrar —o ya, si la persona acepta—. Es lo que hace
 // que esta app NO haya que reinstalarla a mano tienda por tienda a partir de la 1.2.0. La 1.1.1 no la lleva: esa sí
@@ -207,17 +207,46 @@ function crearVentana() {
   // de `protegidas.js` (cotizaciones, RR. HH., ERP, clientes) y se apaga al salir de ellas. Va por la ruta y no por
   // toda la ventana porque el cliente de Time Tracker también vive en esta app y necesita capturar sus propios registros.
   // Se mira en cada navegación completa y en cada cambio de ruta sin recargar (el enrutado de Next.js).
-  const protegeSegunRuta = (url) => {
-    if (!win.isDestroyed()) win.setContentProtection(estaProtegida(url));
+  // El admin real queda exento (dueño, 2026-12-01). Lo pregunta el proceso principal al sitio con las cookies de la
+  // sesión (`/api/escritorio/captura`), no a la página: un atributo del DOM se falsifica con Ctrl+Shift+I. Primero se
+  // protege según la ruta (falla cerrado) y, si el sitio contesta que es admin, se quita. Se vuelve a preguntar en cada
+  // navegación completa (entrar, salir, cambiar de usuario son navegaciones completas).
+  let esAdmin = false;
+  let consulta = 0;
+  const preguntaAdmin = () => {
+    const n = ++consulta;
+    return win.webContents.session
+      .fetch(`${ORIGEN}/api/escritorio/captura`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { admin: false }))
+      .then((d) => d && d.admin === true)
+      .catch(() => false)
+      .then((si) => { if (n === consulta) esAdmin = si; });
   };
-  win.webContents.on("did-navigate", (_e, url) => protegeSegunRuta(url));
+  const aplica = (w, url) => { if (!w.isDestroyed()) w.setContentProtection(esProtegidaPara(url, esAdmin)); };
+  const protegeSegunRuta = (url) => aplica(win, url);
+  // Olvida la respuesta, protege TODAS las ventanas (principal e hijas) y vuelve a preguntar. Lo dispara cualquier
+  // navegación completa —de la principal o de una hija— y cualquier cambio de las cookies de sesión o de suplantación.
+  const todas = () => [win, ...hijas].filter((w) => !w.isDestroyed());
+  const reevalua = () => {
+    esAdmin = false;
+    for (const w of todas()) aplica(w, w.webContents.getURL());
+    preguntaAdmin().then(() => { for (const w of todas()) aplica(w, w.webContents.getURL()); });
+  };
+  win.webContents.session.cookies.on("changed", (_e, cookie) => {
+    if (cookie && esCookieDeSesion(cookie.name)) reevalua();
+  });
+  const hijas = new Set();
+  win.webContents.on("did-navigate", () => reevalua());
   win.webContents.on("did-navigate-in-page", (_e, url) => protegeSegunRuta(url));
+  win.webContents.on("did-finish-load", () => protegeSegunRuta(win.webContents.getURL()));
   // Las ventanas que se abren desde la app (window.open de una ruta nuestra) siguen la misma regla; si no, abrir una
   // cotización en ventana aparte se saltaría el negro.
   win.webContents.on("did-create-window", (hija) => {
-    const protegeHija = (url) => { if (!hija.isDestroyed()) hija.setContentProtection(estaProtegida(url)); };
+    hijas.add(hija);
+    hija.on("closed", () => hijas.delete(hija));
+    const protegeHija = (url) => aplica(hija, url);
     protegeHija(hija.webContents.getURL());
-    hija.webContents.on("did-navigate", (_e, url) => protegeHija(url));
+    hija.webContents.on("did-navigate", () => reevalua());
     hija.webContents.on("did-navigate-in-page", (_e, url) => protegeHija(url));
   });
 

@@ -53760,3 +53760,8 @@ Sello repo 2.24.0.
 
 El dueño: KPIs internos de los vendedores (orden duplicada, dirección mala, no reprogramó, etc.) que van a su expediente, sin avisarles y solo para administración. «⚠ Report» en el menú Acciones de la orden lo pueden usar admin, logística y gerente; los choferes todavía no. HR → 📉 Sales KPIs: por vendedor, conteo por tipo, por cada 100 órdenes y contra el periodo anterior. Cada falta queda en el historial del expediente (employee_sales_fault). Solo los admin la leen; la 365 añade políticas restrictivas en hr_history. Una falta solo puede ir al vendedor de la orden o a un empleado activo de ventas, gerencia u oficina, nunca a un admin ni a quien reporta.
 Sello repo 2.25.0.
+
+## D-1243 · Desktop app: admins can share screen on protected apps (2026-12-01)
+
+El dueño: «for admin quita la restricción de share screen». La app de escritorio 1.6.3 ya no pone en negro Customers/Quote Builder/HR/ERP para un admin real que no esté suplantando. La app le pregunta a /api/escritorio/captura con la sesión y no lee una marca en la página, que se podría falsificar. Ante cualquier error se queda protegida. Vuelve a preguntar en cada carga completa de cualquier ventana y cuando cambian las cookies de sesión o de suplantación.
+Sello repo 2.25.1.
