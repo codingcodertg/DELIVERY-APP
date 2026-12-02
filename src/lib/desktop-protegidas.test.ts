@@ -1,13 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
 import { RUTAS_CON_MARCA } from "@/lib/pantallas-protegidas";
+import { COOKIE_RETORNO } from "@/lib/impersonation-cookie";
 
 // `desktop/` es CommonJS y vive fuera de `src`: se carga con `require` (igual que `desktop-origins.test.ts`).
 const requerir = createRequire(import.meta.url);
-const { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara } = requerir("../../desktop/protegidas.js") as {
+const { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara, esCookieDeSesion } = requerir("../../desktop/protegidas.js") as {
   RUTAS_PROTEGIDAS: readonly string[];
   estaProtegida: (url: string) => boolean;
   esProtegidaPara: (url: string, esAdmin: unknown) => boolean;
+  esCookieDeSesion: (nombre: unknown) => boolean;
 };
 
 const BASE = "https://rtg-hub.vercel.app";
@@ -39,6 +41,13 @@ describe("ventana de escritorio: pantallas protegidas contra capturas", () => {
     expect(esProtegidaPara(BASE + "/customers", true)).toBe(false);
     for (const v of [false, undefined, null, "1", 1]) expect(esProtegidaPara(BASE + "/customers/x", v)).toBe(true);
     expect(esProtegidaPara(BASE + "/home", false)).toBe(false);
+  });
+
+  it("las cookies de sesión y de suplantación disparan la nueva pregunta", () => {
+    expect(esCookieDeSesion("sb-abc-auth-token")).toBe(true);
+    expect(esCookieDeSesion("sb-abc-auth-token.1")).toBe(true);
+    expect(esCookieDeSesion(COOKIE_RETORNO)).toBe(true);
+    for (const n of ["theme", "_vercel_jwt", undefined]) expect(esCookieDeSesion(n)).toBe(false);
   });
 
   it("una URL que no se puede leer no se protege", () => {

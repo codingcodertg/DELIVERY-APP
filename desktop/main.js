@@ -36,7 +36,7 @@ app.setPath("userData", require("path").join(app.getPath("appData"), "RTG Hub"))
 const path = require("node:path");
 const fs = require("node:fs");
 const { crearConfianza } = require("./origenes.js");
-const { esProtegidaPara } = require("./protegidas.js");
+const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 // La actualización automática (D-811): `electron-updater` pregunta a nuestro sitio (`/api/desktop-update/latest.yml`)
 // si hay una versión más nueva, la baja en silencio y la instala al cerrar —o ya, si la persona acepta—. Es lo que hace
 // que esta app NO haya que reinstalarla a mano tienda por tienda a partir de la 1.2.0. La 1.1.1 no la lleva: esa sí
@@ -224,17 +224,19 @@ function crearVentana() {
   };
   const aplica = (w, url) => { if (!w.isDestroyed()) w.setContentProtection(esProtegidaPara(url, esAdmin)); };
   const protegeSegunRuta = (url) => aplica(win, url);
-  const reevalua = (url) => {
+  // Olvida la respuesta, protege TODAS las ventanas (principal e hijas) y vuelve a preguntar. Lo dispara cualquier
+  // navegación completa —de la principal o de una hija— y cualquier cambio de las cookies de sesión o de suplantación.
+  const todas = () => [win, ...hijas].filter((w) => !w.isDestroyed());
+  const reevalua = () => {
     esAdmin = false;
-    protegeSegunRuta(url);
-    preguntaAdmin().then(() => {
-      if (win.isDestroyed()) return;
-      protegeSegunRuta(win.webContents.getURL());
-      for (const h of hijas) if (!h.isDestroyed()) aplica(h, h.webContents.getURL());
-    });
+    for (const w of todas()) aplica(w, w.webContents.getURL());
+    preguntaAdmin().then(() => { for (const w of todas()) aplica(w, w.webContents.getURL()); });
   };
+  win.webContents.session.cookies.on("changed", (_e, cookie) => {
+    if (cookie && esCookieDeSesion(cookie.name)) reevalua();
+  });
   const hijas = new Set();
-  win.webContents.on("did-navigate", (_e, url) => reevalua(url));
+  win.webContents.on("did-navigate", () => reevalua());
   win.webContents.on("did-navigate-in-page", (_e, url) => protegeSegunRuta(url));
   win.webContents.on("did-finish-load", () => protegeSegunRuta(win.webContents.getURL()));
   // Las ventanas que se abren desde la app (window.open de una ruta nuestra) siguen la misma regla; si no, abrir una
@@ -244,7 +246,7 @@ function crearVentana() {
     hija.on("closed", () => hijas.delete(hija));
     const protegeHija = (url) => aplica(hija, url);
     protegeHija(hija.webContents.getURL());
-    hija.webContents.on("did-navigate", (_e, url) => protegeHija(url));
+    hija.webContents.on("did-navigate", () => reevalua());
     hija.webContents.on("did-navigate-in-page", (_e, url) => protegeHija(url));
   });
 

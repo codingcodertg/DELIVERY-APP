@@ -36,4 +36,12 @@ function esProtegidaPara(url, esAdmin) {
   return estaProtegida(url) && esAdmin !== true;
 }
 
-module.exports = { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara };
+/**
+ * ¿Esta cookie cambia quién es la persona? Las de Supabase (`sb-…`, también en trozos `.0`, `.1`) y la de retorno de
+ * la suplantación (`rtg_impersonation_return`, igual que `COOKIE_RETORNO` en la web). Si cambia, se vuelve a preguntar.
+ */
+function esCookieDeSesion(nombre) {
+  return typeof nombre === "string" && (nombre.startsWith("sb-") || nombre === "rtg_impersonation_return");
+}
+
+module.exports = { RUTAS_PROTEGIDAS, estaProtegida, esProtegidaPara, esCookieDeSesion };
