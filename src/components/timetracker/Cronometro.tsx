@@ -1,6 +1,6 @@
 "use client";
 
-import { tocaGuardarEnBase } from "@/lib/timetracker/latido-db";
+import { tocaGuardarEnBase, tocaLatidoLocal } from "@/lib/timetracker/latido-db";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/timetracker-data-provider";
 import { useT } from "@/lib/timetracker/i18n";
@@ -1022,6 +1022,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       if (tickRef.current) clearInterval(tickRef.current);
       // D-1004: una fila (o una adopción) nueva guarda en su primer latido, sin esperar 120 s.
       ultimoLatidoDbRef.current = null;
+      ultimoLatidoLocalRef.current = null;
       tickRef.current = setInterval(async () => {
         const ahora = Date.now();
         // Se pregunta AHORA y no se lee el estado de React (D-470). El tick que arma la
@@ -1109,7 +1110,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   
         const liveNote = onBreakRef.current ? "break" : productiveNow ? (appLabel || "screen") : idleNow ? "idle" : "active";
   
-        if (el > 0 && el % 10 === 0 && sessionIdRef.current) {
+        // Por tiempo, no por `el % 10`: en segundo plano el tick va de minuto en minuto y el resto no cambia (latido-db.ts).
+        if (el > 0 && sessionIdRef.current && tocaLatidoLocal(ultimoLatidoLocalRef.current, ahora)) {
+          ultimoLatidoLocalRef.current = ahora;
           const id = sessionIdRef.current;
           // La marca de reanudación se refresca con cada latido (D-197), no solo en pagehide:
           // es la evidencia local de que este reloj no se ha detenido, y es lo que autoriza a
@@ -1191,6 +1194,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   const ultimoGuardadoRef = useRef<number | null>(null);
   // D-1004: cuándo fue el último latido mandado a la base (null = el próximo tick guarda).
   const ultimoLatidoDbRef = useRef<number | null>(null);
+  // Cuándo latió el reloj en el aparato por última vez (null = el próximo tick late).
+  const ultimoLatidoLocalRef = useRef<number | null>(null);
   const sinGuardarDesdeRef = useRef<number | null>(null);
   const [sinGuardarDesde, setSinGuardarDesde] = useState<number | null>(null);
 

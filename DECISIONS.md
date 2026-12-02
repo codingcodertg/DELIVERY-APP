@@ -53790,3 +53790,8 @@ Sello repo 2.27.0.
 
 El dueño: «termina los KPIs de choferes». Deliveries → General → 🚚 Driver KPIs, solo para admin y logística. Por chofer: días, entregas, intertiendas, tarimas, millas (×2), % a tiempo (solo con hora real de POD), paradas por día, minutos por parada, % con prueba, fallidas o reentregas, incidentes y tiempo muerto estimado (huecos de más de 45 min); flechas contra el periodo anterior. Al hacer clic, el detalle día por día y las paradas abren la orden en su sitio. Sin migración. Llegadas y salidas casi nunca se marcan, así que los minutos por parada son aproximados.
 Sello repo 2.28.0.
+
+## D-1249 · Web timer keeps saving in background tabs; decided time off visible (2026-12-02)
+
+Junta del 2 dic: «el temporizador se sigue deteniendo» (es el de Nick Huerta, en web: sesiones de 10–13 min). El cronómetro web solo guardaba cuando el contador caía justo en un múltiplo de 10 s; en una pestaña de fondo Chrome mueve el contador a saltos de unos 60 s, así que nunca guardaba y la 305 cerraba la sesión a los 16 min. Ahora guarda cada 10 s de reloj real (tocaLatidoLocal). La solicitud «del 11.3» de Roberto no existe; la suya del 11 al 14 de dic ya estaba aprobada y ninguna pantalla mostraba las decididas. Nueva sección «Tiempo libre ya decidido» en Requests. Sin migración.
+Sello repo 2.29.0.

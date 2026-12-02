@@ -4,7 +4,7 @@ import { TablaEstandar } from "@/components/TablaEstandar";
 import { CalendarioDeAusencias } from "@/components/timetracker/CalendarioDeAusencias";
 import { SeccionPlegable, useSeccionAbierta } from "@/components/timetracker/SeccionPlegable";
 import { useCallback, useEffect, useState } from "react";
-import { getPendingForInbox, reviewTimeOff } from "@/app/timetracker/clock-in/actions/timeoff";
+import { getDecidedTimeOff, getPendingForInbox, reviewTimeOff } from "@/app/timetracker/clock-in/actions/timeoff";
 import { resolveException } from "@/app/timetracker/clock-in/actions/exceptions";
 import { useT } from "@/lib/timetracker/i18n";
 
@@ -138,6 +138,49 @@ export function SeccionAusenciasFichaje({ bandeja }: { bandeja: Bandeja }) {
             )}
           </>
         )}
+    </SeccionPlegable>
+  );
+}
+
+/**
+ * Las ausencias ya decididas, en su propia sección con su cuenta (2 dic 2026, Roberto: «no aparece»). Al aprobar, una
+ * ausencia salía de la lista de pendientes y no había otra lista donde verla; dentro de la sección de pendientes
+ * tampoco servía, porque esa empieza cerrada y con un 0 cuando no hay nada pendiente. Esta se abre sola si tiene filas
+ * (y recuerda si la persona la cierra). Se vuelve a pedir cuando cambia el número de pendientes: la recién aprobada
+ * aparece aquí al momento.
+ */
+export function SeccionAusenciasDecididas({ bandeja }: { bandeja: Bandeja }) {
+  const t = useT();
+  const recarga = bandeja.off.length;
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof getDecidedTimeOff>> | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    getDecidedTimeOff().then((r) => { if (vigente) setRows(r); });
+    return () => { vigente = false; };
+  }, [recarga]);
+  const filas = rows && rows.ok ? rows.rows : [];
+  const { abierta, alternar } = useSeccionAbierta("ausencias-decididas", true, filas.length > 0);
+  return (
+    <SeccionPlegable seccion="ausencias-decididas" titulo={t("mgr.inbox.decidedTitle")} cuenta={rows ? filas.length : null}
+      abierta={abierta} alternar={alternar}>
+      {!rows ? <div className="hint">{t("mgr.inbox.loading")}</div> : !rows.ok ? <div className="banner err">{rows.message}</div> : (
+      <>
+      {filas.length === 0 ? <p className="small muted" style={{ marginTop: 0 }}>{t("mgr.inbox.noneDecided")}</p> : (
+        <TablaEstandar id="tt-bandeja-ausencias-decididas" filas={filas} claveDe={(r) => String(r.id)}
+          columnas={[
+            { key: "persona", en: t("mgr.inbox.colPerson"), es: t("mgr.inbox.colPerson"), ancho: 200, fija: true, valor: (r) => r.nombre },
+            { key: "tipo", en: t("mgr.inbox.colType"), es: t("mgr.inbox.colType"), ancho: 170, valor: (r) => offLabel(t, r.type) },
+            { key: "fechas", en: t("mgr.inbox.colDates"), es: t("mgr.inbox.colDates"), ancho: 230,
+              valor: (r) => r.start_date + (r.end_date !== r.start_date ? " → " + r.end_date : "") },
+            { key: "estado", en: t("mgr.req.colStatus"), es: t("mgr.req.colStatus"), ancho: 130,
+              valor: (r) => (r.status === "approved" ? t("mgr.req.approved") : t("mgr.req.rejected")),
+              celda: (r) => (r.status === "approved" ? <span className="pill on">{t("mgr.req.approved")}</span> : <span className="pill off">{t("mgr.req.rejected")}</span>) },
+            { key: "nota", en: t("mgr.inbox.colNote"), es: t("mgr.inbox.colNote"), ancho: 260, clase: "small muted", envuelve: true,
+              valor: (r) => [r.note, r.manager_comment].filter(Boolean).join(" · ") || null },
+          ]} />
+      )}
+      </>
+      )}
     </SeccionPlegable>
   );
 }
