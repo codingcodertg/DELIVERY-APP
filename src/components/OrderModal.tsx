@@ -50,7 +50,8 @@ import { ConfirmarTarifaAlComenzar } from "@/components/ConfirmarTarifaAlComenza
 import { ConfirmarPallets } from "@/components/ConfirmarPallets";
 import { escrituraAlAnular, notaDelSalto } from "@/lib/etapas-en-la-fila";
 import { escribeComenzar, escribeListo, type EscrituraAlMarcarListo } from "@/lib/pasos-de-bodega";
-import { printDeliverySlip } from "@/lib/slip";
+import { imprimeDocumento, printDeliverySlip } from "@/lib/slip";
+import { fechaDeHoy, htmlDePoliticaDeEntrega, type IdiomaDePolitica } from "@/lib/politica-entrega";
 import { documentoPrincipal, filaFacturaOEstimacion } from "@/lib/order-document";
 import { ofrecePasarACliente, pideVendedor, tipoDeCliente, vendedoresDeLaTienda, vendedoresParaLaOrden } from "@/lib/sales-reps";
 import { faltaParaAnular, motivoDeAnulacion, motivosDeAnulacion, pideTextoLibre } from "@/lib/cancel-reasons";
@@ -229,6 +230,15 @@ export function OrderModal({
     [existing, teaching],
   );
   const isNew = !existing;
+  // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en español (la hoja original).
+  const [idiomaPolitica, setIdiomaPolitica] = useState<IdiomaDePolitica>(existing?.customer_lang ?? "es");
+  const imprimePolitica = (idioma: IdiomaDePolitica, o: Partial<Delivery>) =>
+    imprimeDocumento(htmlDePoliticaDeEntrega(idioma, {
+      fecha: fechaDeHoy(),
+      factura: o.invoice_num,
+      nombre: o.contact || o.account,
+      telefono: o.delivery_phone,
+    }));
   const stage: Stage = existing?.stage ?? "draft";
   // Qué puede tocar esta persona en esta orden (D-480): el formulario entero, solo la fecha de entrega (ventas, en
   // una orden suya fuera del borrador) o nada. Una sola respuesta para el botón «Editar», los campos y lo que se guarda.
@@ -2014,6 +2024,7 @@ export function OrderModal({
       setShowCancel={setShowCancel}
       cancelListo={!faltaParaAnular(cancelReason, cancelNote, motivos, lang)}
       onPrint={() => printDeliverySlip(existing, settings, users, lang)}
+      onPrintPolicy={() => imprimePolitica(existing.customer_lang ?? lang, existing)}
       // D-527: el chofer, al pulsar «Marcar entregado», va siempre a la prueba de entrega. Nota D-637: ya NO abre la
       // cámara por su cuenta («no que se lo imponga»): la prueba enseña «📸 Varias fotos», «📷 Una foto» y «🖼 Galería»
       // y él elige. Los demás, como antes.
@@ -2190,6 +2201,20 @@ export function OrderModal({
             <span style={{ flex: "0 0 auto", display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }} data-pedir-asignacion-en-ficha>
               <PedirAsignacion pedido={existing} me={me} esSuya={esMia(existing, me)}
                 choferes={driverNames(users)} t={t} notify={notify} />
+            </span>
+          )}
+          {/* «🖨 Política de entrega» al crear (Roberto, 2026-12-02): la hoja que firma el cliente, con la dirección en blanco. */}
+          {isNew && editing && (
+            <span style={{ flex: "0 0 auto", display: "inline-flex", gap: 4, alignItems: "center" }} data-politica-en-ficha>
+              <button className="btn btn-ghost btn-sm" onClick={() => imprimePolitica(idiomaPolitica, d)} aria-label={t("Print delivery policy", "Imprimir política de entrega")}
+                title={t("Delivery policy the customer signs — the address stays blank so they write it.", "Política que firma el cliente — la dirección queda en blanco para que la escriba.")}>
+                🖨<span className="politica-texto"> {t("Print delivery policy", "Imprimir política de entrega")}</span>
+              </button>
+              <select aria-label={t("Policy language", "Idioma de la política")} value={idiomaPolitica} style={{ width: "auto", padding: "2px 4px" }}
+                onChange={(e) => setIdiomaPolitica(e.target.value as IdiomaDePolitica)}>
+                <option value="es">ES</option>
+                <option value="en">EN</option>
+              </select>
             </span>
           )}
           <button className="btn btn-sm" onClick={requestClose} style={{ flex: "0 0 auto" }}>✕</button>
@@ -3899,7 +3924,7 @@ function RoleNotes({ notes, me, onAdd, onRemove, t, lang }: {
  */
 function StageActions({
   me, stage, busy, pedido, onEdit, edicion, onMove, etapaDeEnvio, showReject, setShowReject, rejectReason,
-  showCancel, setShowCancel, cancelListo, onPrint, onRequestDeliver, podOpen,
+  showCancel, setShowCancel, cancelListo, onPrint, onPrintPolicy, onRequestDeliver, podOpen,
   onAddMaterial, onRequestStart, onRequestReady,
   pickupConfirmOpen, onRequestPickup, onConfirmPickup, onCancelPickup, onQuickPickup,
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
@@ -3920,7 +3945,7 @@ function StageActions({
   showCancel: boolean; setShowCancel: (v: boolean) => void;
   /** Si el motivo elegido (y su texto libre, cuando lo pide) ya permite confirmar la anulación. */
   cancelListo: boolean;
-  onPrint: () => void; onRequestDeliver: () => void; podOpen: boolean;
+  onPrint: () => void; onPrintPolicy: () => void; onRequestDeliver: () => void; podOpen: boolean;
   /** Abre el diálogo de «Agregar material» del vendedor dueño de la orden (D-339). */
   onAddMaterial: () => void;
   /** «Comenzar preparación» (D-450): abre la confirmación del monto, o mueve la etapa si el tipo no cobra tarifa. */
@@ -3990,6 +4015,7 @@ function StageActions({
     deshacer: onDeshacer,
     reentrega: onReentrega,
     imprimir: onPrint,
+    politica: onPrintPolicy,
     duplicar: onDuplicate,
     reportar_falta: onReportarFalta,
     rechazar: () => setShowReject(true),

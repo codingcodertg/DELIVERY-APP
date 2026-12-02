@@ -32,7 +32,7 @@ export type IdDeAccion =
   | "enviar" | "reenviar" | "aprobar" | "comenzar" | "marcar_listo" | "recoger" | "recoger_sin_listo" | "recibir" | "marcar_entregado"
   // Las del menú.
   | "editar" | "agregar_material" | "iniciar_viaje" | "llegue" | "dejar_en_tienda" | "desbloquear"
-  | "entregar_ya" | "entregar_sin_recoger" | "deshacer" | "deshacer_recogida" | "reentrega" | "imprimir" | "duplicar"
+  | "entregar_ya" | "entregar_sin_recoger" | "deshacer" | "deshacer_recogida" | "reentrega" | "imprimir" | "politica" | "duplicar"
   // Faltas de ventas (rama kpi-ventas): «⚠ Reportar» una falta del vendedor. Solo si la ficha pasa `reportaFalta`.
   | "reportar_falta"
   // Las destructivas: al final, en rojo.
@@ -155,7 +155,7 @@ export const ORDEN_DE_PRINCIPAL: readonly IdDeAccion[] = [
 export const ORDEN_DEL_MENU: readonly IdDeAccion[] = [
   ...ORDEN_DE_PRINCIPAL,
   "editar", "agregar_material", "iniciar_viaje", "llegue", "dejar_en_tienda",
-  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "reentrega", "imprimir", "duplicar", "reportar_falta",
+  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "reentrega", "imprimir", "politica", "duplicar", "reportar_falta",
   "rechazar", "anular", "eliminar",
 ];
 
@@ -190,6 +190,8 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
 
   // El comprobante imprimible. No para el chofer: no hay impresora en el camión.
   if (!esChofer) hay.push({ id: "imprimir", texto: { en: "🖨 Slip", es: "🖨 Comprobante" }, estilo: "btn-ghost" });
+  // «Política de entrega» (Roberto, 2026-12-02): la hoja que el cliente firma para la entrega adentro de la propiedad.
+  if (!esChofer) hay.push({ id: "politica", texto: { en: "🖨 Print delivery policy", es: "🖨 Imprimir política de entrega" }, estilo: "btn-ghost" });
 
   // «Editar» dice lo único que va a poder tocar (D-480): el formulario, o solo la fecha.
   if (e.edicion !== "nada") {

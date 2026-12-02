@@ -114,14 +114,14 @@ describe("el menú, en las fichas de todos los días", () => {
   it("gerente en una programada: «Comenzar preparación» fuera; siete opciones dentro y «Cancelar orden» la última", () => {
     const e = entrada("manager", "approved", { edicion: "todo", deshaceAqui: true });
     expect(principal(e)).toBe("comenzar");
-    expect(menu(e)).toEqual(["editar", "desbloquear", "entregar_ya", "deshacer", "imprimir", "duplicar", "anular"]);
+    expect(menu(e)).toEqual(["editar", "desbloquear", "entregar_ya", "deshacer", "imprimir", "politica", "duplicar", "anular"]);
   });
 
   it("gerente en una pendiente: «Aprobar» fuera; «Rechazar…» y «Cancelar orden» al final, en rojo", () => {
     const fa = accionesDeLaFicha(entrada("manager", "pending", { edicion: "todo" }));
     expect(fa.principal?.id).toBe("aprobar");
     expect(fa.menu.map((a) => [a.id, a.peligro])).toEqual([
-      ["editar", false], ["imprimir", false], ["duplicar", false], ["rechazar", true], ["anular", true],
+      ["editar", false], ["imprimir", false], ["politica", false], ["duplicar", false], ["rechazar", true], ["anular", true],
     ]);
   });
 
@@ -129,7 +129,7 @@ describe("el menú, en las fichas de todos los días", () => {
     const fa = accionesDeLaFicha(entrada("sales", "pending", { edicion: "solo_fecha" }));
     expect(fa.principal).toBeNull();
     // Nota D-656 (191): y «Cancelar orden», que es suya.
-    expect(fa.menu.map((a) => a.id)).toEqual(["editar", "agregar_material", "imprimir", "duplicar", "anular"]);
+    expect(fa.menu.map((a) => a.id)).toEqual(["editar", "agregar_material", "imprimir", "politica", "duplicar", "anular"]);
     expect(fa.menu[0].texto).toEqual({ en: "Edit date", es: "Editar fecha" });
   });
 
@@ -165,13 +165,13 @@ describe("el menú, en las fichas de todos los días", () => {
   it("almacén en una entregada de su tienda: «Deshacer etapa», «Registrar reentrega» y el comprobante", () => {
     const e = entrada("warehouse", "delivered", { deshaceAqui: true });
     expect(principal(e)).toBeNull();
-    expect(menu(e)).toEqual(["deshacer", "reentrega", "imprimir"]);
+    expect(menu(e)).toEqual(["deshacer", "reentrega", "imprimir", "politica"]);
   });
 
   it("admin en un borrador ajeno: «Eliminar» es la última, tras «Cancelar orden»", () => {
     const fa = accionesDeLaFicha(entrada("admin", "draft", { edicion: "todo", borraAqui: true }));
     expect(fa.principal?.id).toBe("enviar");
-    expect(fa.menu.map((a) => a.id)).toEqual(["editar", "imprimir", "duplicar", "anular", "eliminar"]);
+    expect(fa.menu.map((a) => a.id)).toEqual(["editar", "imprimir", "politica", "duplicar", "anular", "eliminar"]);
   });
 
   it("los textos son los de los botones de antes, en los dos idiomas", () => {
@@ -196,7 +196,7 @@ describe("pasos abiertos: su Atrás y su Confirmar a la vista, y la principal al
     const fa = accionesDeLaFicha(entrada("manager", "pending", { abierto: { ...CERRADO, anular: true } }));
     expect(fa.pasos).toEqual(["anular"]);
     expect(fa.principal).toBeNull();
-    expect(fa.menu.map((a) => a.id)).toEqual(["aprobar", "imprimir", "duplicar", "rechazar"]);
+    expect(fa.menu.map((a) => a.id)).toEqual(["aprobar", "imprimir", "politica", "duplicar", "rechazar"]);
   });
 
   it("rechazando: no queda ni «Rechazar…» ni «Aprobar» (antes los sustituían Atrás y Confirmar rechazo)", () => {
@@ -210,7 +210,7 @@ describe("pasos abiertos: su Atrás y su Confirmar a la vista, y la principal al
     const fa = accionesDeLaFicha(entrada("warehouse", "ready", { abierto: { ...CERRADO, recoger: true } }));
     expect(fa.pasos).toEqual(["recoger"]);
     expect(fa.principal).toBeNull();
-    expect(fa.menu.map((a) => a.id)).toEqual(["imprimir"]);
+    expect(fa.menu.map((a) => a.id)).toEqual(["imprimir", "politica"]);
   });
 
   it("dejando en tienda: su formulario fuera, y «Marcar entregado» al menú mientras tanto", () => {
@@ -250,7 +250,7 @@ describe("guardando: todo apagado y diciendo por qué", () => {
   it("cada opción y la principal llevan el motivo; la reentrega, que nunca se apagaba, sigue encendida", () => {
     const fa = accionesDeLaFicha(entrada("admin", "delivered", { ocupado: true, edicion: "todo", deshaceAqui: true }));
     expect(fa.menu.map((a) => [a.id, a.deshabilitada])).toEqual([
-      ["editar", MOTIVO_OCUPADO], ["deshacer", MOTIVO_OCUPADO], ["reentrega", null], ["imprimir", MOTIVO_OCUPADO], ["duplicar", MOTIVO_OCUPADO],
+      ["editar", MOTIVO_OCUPADO], ["deshacer", MOTIVO_OCUPADO], ["reentrega", null], ["imprimir", MOTIVO_OCUPADO], ["politica", MOTIVO_OCUPADO], ["duplicar", MOTIVO_OCUPADO],
     ]);
     expect(accionesDeLaFicha(entrada("driver", "picked_up", { ocupado: true })).principal?.deshabilitada).toEqual(MOTIVO_OCUPADO);
     expect(accionesDeLaFicha(entrada("driver", "picked_up")).principal?.deshabilitada).toBeNull();
@@ -268,7 +268,7 @@ describe("guardando: todo apagado y diciendo por qué", () => {
  */
 function botonesDeAntes(e: EntradaDeAcciones): Set<string> {
   const me = e.yo; const stage = e.pedido.stage; const ab = e.abierto; const b = new Set<string>();
-  if (me.role !== "driver") b.add("imprimir");
+  if (me.role !== "driver") { b.add("imprimir"); b.add("politica"); }
   if (e.edicion !== "nada") b.add("editar");
   if (canCreate(me)) { if (stage === "draft") b.add("enviar"); if (stage === "rejected") b.add("reenviar"); }
   // D-656 (191) le dio a ventas su orden pendiente o programada: la referencia lleva la misma dueñez que la ficha. D-676
@@ -406,7 +406,7 @@ describe("la ficha (OrderModal) pinta lo que dice la función", () => {
       "comenzar: onRequestStart,", "marcar_listo: onRequestReady,", 'recoger: me.role === "driver" ? onQuickPickup : onRequestPickup,',
       "recibir: onReceive,", "marcar_entregado: onRequestDeliver,", "editar: onEdit,", "agregar_material: onAddMaterial,",
       "iniciar_viaje: onDepart,", "llegue: onArrive,", "dejar_en_tienda: () => setDejarAbierto(true),", 'desbloquear: () => onMove("pending"),',
-      "entregar_ya: onEntregarYa,", "deshacer: onDeshacer,", "reentrega: onReentrega,", "imprimir: onPrint,", "duplicar: onDuplicate,",
+      "entregar_ya: onEntregarYa,", "deshacer: onDeshacer,", "reentrega: onReentrega,", "imprimir: onPrint,", "politica: onPrintPolicy,", "duplicar: onDuplicate,",
       "rechazar: () => setShowReject(true),", "anular: () => setShowCancel(true),", "eliminar: onDelete,",
     ]) expect(acciones, enchufe).toContain(enchufe);
     expect(ficha).toContain('onEntregarYa={() => { setMotivoDeSalto(""); setShowEntregarYa(true); }}');
