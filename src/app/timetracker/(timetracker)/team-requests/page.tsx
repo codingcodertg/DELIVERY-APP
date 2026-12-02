@@ -9,7 +9,7 @@ import type { OccupiedRange } from "@/lib/timetracker/timeOverlap";
 import { bloquesChocan, bloquesDeSolicitud, rangosDeBloques } from "@/lib/timetracker/dos-bloques";
 import type { RequestType } from "@/lib/timetracker/types";
 import { isOverlapError } from "@/lib/timetracker/overlap";
-import { SeccionAusenciasFichaje, SeccionExcepcionesFichaje, useBandejaDeFichaje } from "@/components/timetracker/ClockinApprovals";
+import { SeccionAusenciasDecididas, SeccionAusenciasFichaje, SeccionExcepcionesFichaje, useBandejaDeFichaje } from "@/components/timetracker/ClockinApprovals";
 import { SeccionPlegable, useSeccionAbierta } from "@/components/timetracker/SeccionPlegable";
 
 // Ported (D-071) from timetracker-clean's manager/ManagerRequests.jsx — the
@@ -209,6 +209,7 @@ export default function TeamRequestsPage() {
       </SeccionPlegable>
 
       <SeccionAusenciasFichaje bandeja={bandeja} />
+      <SeccionAusenciasDecididas bandeja={bandeja} />
 
       {/* Las dos colas de fichaje, aquí y no en una pantalla nueva (fusión de vistas #2).
           Un gerente tenía que mirar en TRES sitios lo que es una sola pregunta: "¿qué me

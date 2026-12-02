@@ -260,9 +260,9 @@ export async function getDecidedTimeOff(): Promise<
   | { ok: false; message: string }
 > {
   // Modo demo (sin base): una fila de muestra para ver la tabla en local.
-  if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true") {
-    return { ok: true, rows: [{ id: "demo-off-1", nombre: "Roberto Rodriguez Jr", type: "vacation", start_date: "2026-12-11",
-      end_date: "2026-12-14", status: "approved", note: "Work trip", manager_comment: null, reviewed_at: "2026-11-24T21:02:46Z" }] };
+  if (LOCAL_MODE) {
+    return { ok: true, rows: [{ id: "demo-off-1", nombre: "Carla Cajera", type: "vacation", start_date: "2026-12-11",
+      end_date: "2026-12-14", status: "approved", note: "Viaje", manager_comment: null, reviewed_at: "2026-11-24T21:02:46Z" }] };
   }
   const ctx = await clockinManagerCtx();
   if (!ctx.ok) return ctx;
