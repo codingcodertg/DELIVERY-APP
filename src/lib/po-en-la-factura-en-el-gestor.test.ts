@@ -37,7 +37,7 @@ describe("La PO bajo la factura en la lista de paradas del Gestor (D-1187)", () 
   });
 
   it("las cuatro filas de la tabla de paradas (recogida, entrega, otra carga, ya hecha) usan `facturaDeLaParada`", () => {
-    expect(pagina.split("{facturaDeLaParada(").length - 1).toBe(4);
+    expect(pagina.split("{facturaDeLaParada(").length - 1).toBe(5); // 367: + la fila R
     expect(pagina).toContain("{facturaDeLaParada(x)}{iconoDeReprogramar(x)}");
     expect(pagina).toContain('<td className="ordno">{facturaDeLaParada(d)}{etiquetaDeLaCarga(d)}</td>');
   });

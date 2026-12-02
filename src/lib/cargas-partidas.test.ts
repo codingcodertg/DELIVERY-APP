@@ -304,7 +304,7 @@ describe("las pantallas usan la regla (la prueba se alimenta de quien llama)", (
   });
   it("el Gestor: «carga 1 de 2» en las filas P y D, y ✂ ✎ ⤵ en la fila D con la capacidad de ESE camión", () => {
     // D-592: entre la factura y la etiqueta de carga va el 📅 de «Reprogramar» (la misma condición que la tabla de órdenes).
-    expect(gestor).toContain("<td className=\"ordno\">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}</td>");
+    expect(gestor).toContain("<td className=\"ordno\">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}<PastillaDeRegreso d={d} lang={lang} /></td>");
     expect(gestor).toContain("{facturaDeLaParada(x)}{iconoDeReprogramar(x)}{etiquetaDeLaCarga(x)}</Fragment>");
     // Puesto al día por D-481: los botones de carga, solo donde hay acciones (no en «Ruta de hoy» ni en la tarjeta compacta).
     expect(gestor).toContain("{flechas}{pasar}{acciones && botonesDeCarga(d, capacity)}");

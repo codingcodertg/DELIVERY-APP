@@ -196,7 +196,7 @@ describe("1 · lo ya hecho SIGUE en la lista de su chofer (D-433 lo contaba sin 
       // numera sobre el día entero; cada fila lleva su índice `k` en ella para su número.
       expect(pagina).toContain("diaDeLaRuta(lectura, stops, hechasDe(laneKey), capacityFor(driverOf(laneKey)), rutaAcomodadaDe(laneKey) ? null : paradasPublicadasDe(laneKey), comoIba);");
       expect(pagina).toContain("const dia = diaDe(u.key, stops, lectura, !rutaAcomodada); const pintadas = dia.pintadas;");
-      expect(pagina).toContain("{pintadas.map((fp, k) => { if (fp.hecha) return filaYaHecha(fp, k); const f = fp.fila; const fi = fp.i;");
+      expect(pagina).toContain("{pintadas.map((fp, k) => { const fila = ((): React.ReactNode => { if (fp.hecha) return filaYaHecha(fp, k); const f = fp.fila; const fi = fp.i;");
       expect(pagina).toContain("const shownDrivers = lanesDelFiltro.filter((u) => conAlgoQuePintar(u.key));");
       expect(pagina).toContain("const hayFilas = stops.length > 0 || hechas.length > 0;");
       expect(pagina).toContain("{hayFilas && ( <> <BarraSuperior caja={cajaDeParadas(u.key)} />");
@@ -219,7 +219,9 @@ describe("1 · lo ya hecho SIGUE en la lista de su chofer (D-433 lo contaba sin 
     });
     it("lo que mueve, cuenta y mide la ruta sigue trabajando SOLO sobre lo pendiente (el puesto de lo hecho es fijo, D-433)", () => {
       // La lectura, la cuenta de pallets, Optimizar y la medida salen de `stops` (lo pendiente), no de lo pintado.
-      expect(pagina).toContain("const cuenta = cuentaDePallets(lectura.filas.map((f) => f.cambio), capacity, aBordoDe(stops));");
+      // 367: la cuenta lleva las R (cambio con regreso); la base sigue saliendo de `lectura.filas` y lo a bordo.
+      expect(pagina).toContain("cuentaConRegresos(lectura.filas.map((f) => f.cambio), devueltoTrasCadaFila(lectura.filas, porId), capacity, aBordoDe(stops)");
+      expect(pagina).toContain("const cuenta = { ...conR.cuenta, paradas: conR.deFila };");
       const optimiza = trozo("const optimizaLaRuta = async (laneKey: string) => {", "// Friendly display name for a lane key.");
       expect(optimiza).toContain("const stops = byDriver.get(laneKey) ?? [];");
       expect(optimiza).toContain("const lista = lecturaDe(laneKey, stops).paradas;");
@@ -286,7 +288,7 @@ describe("2 · la celda de acciones es una celda de tabla: el flex va DENTRO («
     expect(pagina).toContain('<div className="acciones-de-parada">{flechas}{pasar}');
     // Puesto al día por D-481: los botones, solo donde hay acciones.
     expect(pagina).toContain('<div className="acciones-de-parada"> {flechas}{pasar}{acciones && botonesDeCarga(d, capacity)}');
-    expect(pagina.split('<td className="celda-acciones" />').length - 1).toBe(2); // D-1116: la hecha lleva ↑ ↓ del admin
+    expect(pagina.split('<td className="celda-acciones" />').length - 1).toBe(3); // D-1116: la hecha lleva ↑ ↓ del admin; 367: la fila R
     // La última celda de TODAS las filas de la tabla de paradas es `celda-acciones`: ninguna se quedó con un <td /> suelto.
     const tabla = trozo('<table className="orders tbl-resize tabla-de-paradas"', "</table>");
     expect(tabla).not.toContain("<td /> </tr>");

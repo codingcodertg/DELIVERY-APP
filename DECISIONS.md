@@ -53770,3 +53770,8 @@ Sello repo 2.25.1.
 
 El dueño: «en la parte del shower visualizer quiero esa foto» y «need this pic on the shower quote builder». Va la foto rotulada de 14 materiales (public/estimator/materiales-regadera.jpg). En el Visualizador hay un selector 📷 Foto / 🧊 3D, con la foto por defecto; al pasar sobre una capa se marca su número. En la calculadora de regadera, una miniatura sobre «02 · Materials to sell». Las dos abren en grande en una tarjeta. La hoja impresa no cambia. También se arregla la prueba de la versión de escritorio (1.6.3), que se había quedado en rojo con D-1243.
 Sello repo 2.25.2.
+
+## D-1245 · Exchange: return to store after delivery (2026-12-01)
+
+El dueño, sobre la orden 100747 (Julio, Edinburg→Edinburg): el chofer hace un cambio y tiene que volver a la tienda con el material que devuelve el cliente. En la orden hay una caja «🔁 Exchange / return to store» con tarimas que regresan, tienda y nota. En la ruta sale una parada R justo después de la D, con tarimas (D −entregadas +devueltas, R −devueltas) y capacidad. La medida y Optimize suman el tramo a la tienda más 15 min. El chofer ve «✓ Dropped at the store», y la base pone quién y cuándo. Build routes todavía no lo sabe, y R no se puede mover. Migración 367 aplicada (columnas has_return…, guard_delivery_stage re-creada desde la viva).
+Sello repo 2.26.0.

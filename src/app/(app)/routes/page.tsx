@@ -169,6 +169,8 @@ import {
   cabeEnElPuesto, cambiosDeLaLista, cuentaDePallets, escrituraDeLaLista, gruposDeMismoLugar as gruposDeMismoLugarSinDestino, listaConEntregasEn, listaConOrdenesEn, llevaEnLaLista, mueveEnLaLista, numeroDePallets,
   textoDeLaCuenta, textoDelExceso, tienePosicionDeRecogida, type FilaDeCuenta, type ParadaDeLaLista,
 } from "@/lib/lista-unica";
+import { PastillaDeRegreso } from "@/components/CambioConRegreso";
+import { claveDelRegreso, cuentaConRegresos, devueltoTrasCadaFila, etiquetaDelRegreso, excesosConRegresos, palletsDelRegreso, regresoPendiente, textoDeLaParadaR, tiendaDelRegreso } from "@/lib/cambio-con-regreso";
 import { flechaDelBloque, mueveBloque, ordenesDelBloque, type OpcionesDelBloque } from "@/lib/arrastre-multiple";
 import { gruposParaMarcar, mueveAParada, rangosDeParada, traeLaEntrega, velocidadDeAutoScroll } from "@/lib/mover-a-parada";
 import { cargaDe, etiquetaDeCarga, hermanasDe, laOtraCarga, restoPropuesto, sePuedenJuntar, sePuedePartir } from "@/lib/cargas-partidas";
@@ -1402,7 +1404,7 @@ export default function RoutesPage() {
     const nombre = movidas.map((d) => facturaYId(d).principal).join(" · ");
     /** «⚠ se pasa en N parada(s)»: la capacidad avisa, no bloquea. */
     const avisoDeExceso = (lista: readonly ParadaDeLaLista[], suyas: readonly Delivery[], ruta: string) => {
-      const n = cuentaDePallets(cambiosDeLaLista(lista, suyas), capacityFor(driverOf(ruta))).totales.paradasConExceso;
+      const n = excesosConRegresos(lista, suyas, capacityFor(driverOf(ruta)));
       return n > 0 ? { en: ` ⚠ over capacity at ${n} stop(s).`, es: ` ⚠ se pasa de la capacidad en ${n} parada(s).` } : { en: "", es: "" };
     };
     setMoviendo(true);
@@ -1519,7 +1521,7 @@ export default function RoutesPage() {
     if (!(await guardaLaLista(laneKey, stops, r.paradas, { en: `${que.en} → stop ${numero}`, es: `${que.es} → parada ${numero}` }))) return;
     senalaLaMovida(clave);
     fijaLasMovidas(r.ordenes);
-    const n = cuentaDePallets(cambiosDeLaLista(r.paradas, stops), capacityFor(driverOf(laneKey))).totales.paradasConExceso;
+    const n = excesosConRegresos(r.paradas, stops, capacityFor(driverOf(laneKey)));
     notify(t(`${que.en} → stop ${numero}.${n > 0 ? ` ⚠ over capacity at ${n} stop(s).` : ""}`, `${que.es} → parada ${numero}.${n > 0 ? ` ⚠ se pasa de la capacidad en ${n} parada(s).` : ""}`));
   };
   const traeEntregaYa = async (laneKey: string, clave: string) => {
@@ -4645,7 +4647,38 @@ export default function RoutesPage() {
           );
         };
         // La cuenta de pallets de cada fila, visible de partida: «+4 = 4», lo de la parada y el total a bordo (D-444).
-        const cuenta = cuentaDePallets(lectura.filas.map((f) => f.cambio), capacity, aBordoDe(stops));
+        // 367: con las R (cambio con regreso): en la D, −entregado +devuelto; en la R, −devuelto. Las R de órdenes ya
+        // entregadas que aún no dejaron lo devuelto van primero en lo pendiente, con eso a bordo desde la salida.
+        const rPrevias = hechas.filter(regresoPendiente);
+        const conR = cuentaConRegresos(lectura.filas.map((f) => f.cambio), devueltoTrasCadaFila(lectura.filas, porId), capacity, aBordoDe(stops), rPrevias.map(palletsDelRegreso));
+        const cuenta = { ...conR.cuenta, paradas: conR.deFila };
+        const primeraPendiente = pintadas.findIndex((fp) => !fp.hecha);
+        /** La fila R (367): dejar en la tienda lo que devolvió el cliente. Va pegada a su D; no se mueve sola. */
+        const filaDelRegreso = (d: Delivery, cu: FilaDeCuenta | null, etiquetaD: string | null) => {
+          const tienda = tiendaDelRegreso(d);
+          const etaR = routeEtas[u.key]?.[claveDelRegreso(d.id)];
+          const n = palletsDelRegreso(d);
+          return (
+            <tr key={`R-${d.id}`} data-regreso={d.id} className="fila-regreso" style={{ background: "var(--amber-soft)" }}>
+              <td style={{ borderLeft: `4px solid ${colorFor(u.driver)}`, fontWeight: 700, whiteSpace: "nowrap" }}>
+                <span className="numero-de-parada sigue" style={{ color: colorFor(u.driver) }} />{etiquetaD ? etiquetaDelRegreso(etiquetaD) : "R"}
+              </td>
+              <td className="ordno">{facturaDeLaParada(d)}</td>
+              <td data-cuenta style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 12 }}>
+                {cu ? textoDeLaCuenta(cu) : `−${numeroDePallets(n)}`}
+                {cu && cu.exceso > 0 && <div data-exceso style={{ color: "var(--red)", fontWeight: 700 }}>{textoDelExceso(cu, capacity, lang === "es")}</div>}
+              </td>
+              <td colSpan={colsParadas.length}>
+                <b>🔁 {textoDeLaParadaR(d, lang === "es")}</b>
+                {n > 0 && <span className="hint" style={{ margin: 0 }}> · {numeroDePallets(n)} {t("pallets back", "pallets de regreso")}</span>}
+                {d.return_note && <span className="hint" style={{ margin: 0 }}> · {d.return_note}</span>}
+                {etaR && <span data-llegada="hora" style={{ fontWeight: 600, marginLeft: 8 }}>{etaR}</span>}
+                {!tienda && <span className="hint" style={{ margin: 0, color: "var(--red)" }}> · {t("no store on the order", "la orden no dice la tienda")}</span>}
+              </td>
+              <td className="celda-acciones" />
+            </tr>
+          );
+        };
         // Filas SEGUIDAS en el mismo sitio (D-444): cada una en su fila, pintadas como grupo con un tono más fuerte.
         const grupos = gruposDeMismoLugar(lectura.paradas, stops);
         // La ruta por PARADAS (D-485): filas seguidas en el mismo sitio —la misma regla de los grupos— son una parada, con un
@@ -5069,6 +5102,7 @@ export default function RoutesPage() {
                     {filaDeLaBase(u.key, "salida", cuenta.salida, false)}
                     {/* Las pendientes, que son las de siempre (`lectura.filas`, con su índice), y las ya hechas, primero y en su hora real. */}
                     {pintadas.map((fp, k) => {
+                      const fila = ((): React.ReactNode => {
                       if (fp.hecha) return filaYaHecha(fp, k);
                       const f = fp.fila;
                       const fi = fp.i;
@@ -5259,7 +5293,7 @@ export default function RoutesPage() {
                           </td>
                           {/* La factura, subrayada: abre la orden (D-408); debajo, el ID (D-456; D-444 había dejado solo el ID); y
                               «carga 1 de 2» si es una carga de una orden partida (D-452). */}
-                          <td className="ordno">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}</td>
+                          <td className="ordno">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}<PastillaDeRegreso d={d} lang={lang} /></td>
                           {celdaDeCuenta}
                           {/* Cada celda por su CLAVE, en el orden de la persona (D-410). Las cinco de siempre se pintan a su
                               manera; las que vienen de Órdenes (D-376), con la celda de Órdenes. */}
@@ -5300,7 +5334,15 @@ export default function RoutesPage() {
                           </td>
                         </tr>
                       );
+                      })();
+                      // 367: la R pegada a su D (cambio con regreso), y las R de órdenes ya entregadas al principio de lo pendiente.
+                      const dR = !fp.hecha && fp.fila.tipo === "D" && !fp.fila.otraCarga ? porId.get(fp.fila.orden) : undefined;
+                      const filaR = fila && dR && regresoPendiente(dR) ? filaDelRegreso(dR, (fp.hecha ? null : conR.deRegreso[fp.i] ?? null), dia.etiqueta[k] ?? null) : null;
+                      const previas = k === primeraPendiente ? rPrevias.map((d, j) => filaDelRegreso(d, conR.previas[j] ?? null, null)) : [];
+                      if (!filaR && !previas.length) return fila;
+                      return <Fragment key={`con-R-${k}`}>{previas}{fila}{filaR}</Fragment>;
                     })}
+                    {primeraPendiente < 0 && rPrevias.map((d, j) => filaDelRegreso(d, conR.previas[j] ?? null, null))}
                     {filaDeLaBase(u.key, "regreso", cuenta.regreso, cuenta.totales.finalNoCero)}
                   </tbody>
                 </table>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { createPortal } from "react-dom";
 import { stageLabel } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
@@ -290,7 +291,7 @@ const ID_COLUMN: OrderColumn = {
                   driver shouldn't have to decode an abbreviation. */}
               {d.store && <span className="store-tag">{d.store}</span>}
             </span>
-            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} /></span>
+            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><PastillaDeRegreso d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} /></span>
             {/* D-1018: en el teléfono la rechazada dice por qué en su tarjeta (en la tabla va junto a la pastilla de etapa). */}
             {d.stage === "rejected" && (d.rejected_reason ?? "").trim() && (
               <span className="drv-motivo" data-motivo-de-rechazo>{lang === "es" ? "Motivo: " : "Reason: "}{(d.rejected_reason ?? "").trim()}</span>
@@ -301,7 +302,7 @@ const ID_COLUMN: OrderColumn = {
             #{orderLabel(d)}
             {accionEnLinea}
             {/* D-898 (256): un paso de transferencia por relevo, con su pastilla junto al número. */}
-            <PastillaDeRelevo d={d} lang={lang} style={{ marginLeft: 6 }} />
+            <PastillaDeRelevo d={d} lang={lang} style={{ marginLeft: 6 }} /><PastillaDeRegreso d={d} lang={lang} />
             <ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} />
             {/* Status stack, right-aligned: where the order stands, then what
                 it is. Mobile-only; desktop has its own Stage/Type/Store

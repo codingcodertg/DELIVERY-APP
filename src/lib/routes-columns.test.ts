@@ -264,7 +264,7 @@ describe("la página del Gestor", () => {
     // Número de parada y factura delante de las elegidas; las acciones, detrás.
     expect(pagina.indexOf('<col style={{ width: anchoDeParada("_factura") }} />')).toBeLessThan(col);
     expect(pagina.indexOf('<col style={{ width: anchoDeParada("_acciones") }} />')).toBeGreaterThan(col);
-    const factura = pagina.indexOf('<td className="ordno">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}</td>', th);
+    const factura = pagina.indexOf('<td className="ordno">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}{etiquetaDeLaCarga(d)}<PastillaDeRegreso d={d} lang={lang} /></td>', th);
     expect(factura).toBeGreaterThan(-1);
     expect(factura).toBeLessThan(td);
     // Las cinco de siempre, cada una por su clave, UNA vez (en `celdaDeParada`); y las de Órdenes con la celda de Órdenes.
@@ -280,7 +280,7 @@ describe("la página del Gestor", () => {
     // carga» ocupan justo las elegidas, tras las tres fijas.
     expect(pagina.split("<td colSpan={columnasDeParadas}").length - 1).toBe(1);
     // Desde D-444 la fila P pinta sus columnas (una orden por fila): quedan las Base y «otra carga».
-    expect(pagina.split("<td colSpan={colsParadas.length}").length - 1).toBe(2);
+    expect(pagina.split("<td colSpan={colsParadas.length}").length - 1).toBe(3); // 367: + la fila R
     expect(pagina).toContain('width: ["_n", "_factura", "_cuenta", ...colsParadas.map((c) => c.key), "_acciones"].reduce((sum, k) => sum + anchoDeParada(k), 0)');
   });
   it("D-410: los anchos de paradas van por CLAVE, en la llave nueva, sembrada antes de que el hook la lea", () => {
@@ -473,7 +473,9 @@ describe("la carga y lo libre del viaje van a la décima (D-355, generalizado en
   it("el Gestor ya no redondea a mano: usa las funciones compartidas, y ninguna suma de pallets queda cruda", () => {
     const pagina = leer("src/app/(app)/routes/page.tsx");
     // D-443: la carga de cada parada y lo libre salen de `cuentaDePallets` (lib/lista-unica), en centésimas.
-    expect(pagina).toContain("const cuenta = cuentaDePallets(lectura.filas.map((f) => f.cambio), capacity, aBordoDe(stops));");
+    // 367: la cuenta lleva las R (cambio con regreso); la base sigue saliendo de `lectura.filas` y lo a bordo.
+      expect(pagina).toContain("cuentaConRegresos(lectura.filas.map((f) => f.cambio), devueltoTrasCadaFila(lectura.filas, porId), capacity, aBordoDe(stops)");
+      expect(pagina).toContain("const cuenta = { ...conR.cuenta, paradas: conR.deFila };");
     // D-362: la página no vuelve a sumar pallets por su cuenta, ni redondeando ni sin redondear.
     expect(pagina).not.toMatch(new RegExp("reduce" + String.fromCharCode(92) + "([^)]*actual_pallets"));
     // Lo que el dueño vio: 12 − (4 + 0.4 + 0.03) en coma flotante.

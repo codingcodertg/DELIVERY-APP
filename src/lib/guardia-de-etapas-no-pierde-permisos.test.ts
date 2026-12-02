@@ -57,7 +57,11 @@ function marcas(cuerpo: string): Set<string> {
  * la da `lineas()`: sin sangrado ni `;`) con el número de la decisión que lo quitó. Sin entrada aquí, la prueba de
  * «no se pierde nada» falla. Hoy vacía: la 349 no quita ninguna línea de la anterior.
  */
-const QUITADAS_A_PROPOSITO: { linea: string; decision: string }[] = [];
+const QUITADAS_A_PROPOSITO: { linea: string; decision: string }[] = [
+  // 367: no es un permiso: es la línea de COMENTARIO de cabecera de la 349 («Cómo deshacer…») que el lector toma dentro del
+  // cuerpo. La 367 se recreó desde la definición en producción, que no lleva ese comentario.
+  { linea: "create or replace function public.guard_delivery_stage()` de la 346, y", decision: "367 (comentario, no permiso)" },
+];
 
 /** Lo que la última redefinición tiene que seguir diciendo, pase lo que pase con el resto del guard. */
 const PERMISOS_QUE_NO_SE_PUEDEN_PERDER = [
@@ -80,10 +84,10 @@ function de(n: string): Definicion {
 }
 
 describe("la guardia de etapas no pierde permisos al redefinirse", () => {
-  it("hay definiciones y la última es la 349 (control)", () => {
+  it("hay definiciones y la última es la 367 (control)", () => {
     expect(DEFINICIONES.length).toBeGreaterThanOrEqual(3);
-    expect(ULTIMA.fichero).toBe("349_guardia_recupera_permisos.sql");
-    expect(ANTERIOR.fichero).toBe("346_intertienda_cliente.sql");
+    expect(ULTIMA.fichero).toBe("367_cambio_con_regreso.sql");
+    expect(ANTERIOR.fichero).toBe("349_guardia_recupera_permisos.sql");
   });
 
   it("la última usa cada marca `rtg.*` que usa cualquier definición anterior", () => {
