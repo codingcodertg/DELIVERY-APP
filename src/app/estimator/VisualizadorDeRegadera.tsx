@@ -10,6 +10,7 @@ import { ESPEC_POR_DEFECTO, JUNTAS_IN, LECHADAS, PRESETS, type ColorLechada, typ
 import { EscenaRegadera, type EntradaEscena, type FotoSuperficie, type SuperficieId } from "@/lib/estimator/visualizador/escena";
 import type { TamanoDeLoseta } from "@/lib/estimator/calculadora-material";
 import { hoyCentral } from "@/lib/hoy-central";
+import FotoMaterialesRegadera from "./FotoMaterialesRegadera";
 
 type Override = { largoFt: number; anchoFt: number; altoFt: number; disposicion: Disposicion };
 
@@ -57,6 +58,8 @@ export default function VisualizadorDeRegadera() {
   const [corte, setCorte] = useState(false);
   const [reproduciendo, setReproduciendo] = useState(false);
   const [copiado, setCopiado] = useState<"ok" | "error" | null>(null);
+  const [vista, setVista] = useState<"foto" | "3d">("foto");
+  const [encima, setEncima] = useState<IdCapa | null>(null);
 
   const contenedor = useRef<HTMLDivElement>(null);
   const escenaRef = useRef<EscenaRegadera | null>(null);
@@ -228,9 +231,27 @@ export default function VisualizadorDeRegadera() {
         )}
       </div>
 
+      <div className="vis-vista" role="group" aria-label={t("View", "Vista")}>
+        <button type="button" className={"btn btn-sm " + (vista === "foto" ? "btn-primary" : "btn-ghost")} aria-pressed={vista === "foto"}
+          data-vista="foto" onClick={() => setVista("foto")}>📷 {t("Photo", "Foto")}</button>
+        <button type="button" className={"btn btn-sm " + (vista === "3d" ? "btn-primary" : "btn-ghost")} aria-pressed={vista === "3d"}
+          data-vista="3d" onClick={() => setVista("3d")}>🧊 3D</button>
+      </div>
+
       <div className="vis-grid">
         <div className="vis-columna-escena">
-          <div className="card vis-tarjeta-escena">
+          {vista === "foto" && (() => {
+            const c = encima ? capaDe(encima) : seleccionada;
+            return (
+              <div className="card vis-tarjeta-foto">
+                <FotoMaterialesRegadera resaltado={c?.numero ?? null} etiquetaResaltado={c ? (lang === "es" ? c.nombre.es : c.nombre.en) : undefined} />
+                <p className="hint" style={{ margin: "6px 0 0" }}>{t("Tap the photo to open it large. Hover or tap a layer below to see its number.",
+                  "Toca la foto para verla en grande. Pasa o toca una capa abajo para ver su número.")}</p>
+              </div>
+            );
+          })()}
+          {/* La escena 3D sigue montada aunque se vea la foto: se crea una sola vez. */}
+          <div className="card vis-tarjeta-escena" hidden={vista !== "3d"}>
             <div className="vis-lienzo" ref={contenedor} />
             {!escenaLista && (
               <p className="hint vis-aviso">{t("This browser cannot show 3D (WebGL is off).", "Este navegador no muestra 3D (WebGL está apagado).")}</p>
@@ -287,7 +308,8 @@ export default function VisualizadorDeRegadera() {
               {CAPAS.map((c) => {
                 const vis = visibles.has(c.id);
                 return (
-                  <li key={c.id} className={"vis-capa" + (seleccion === c.id ? " vis-capa-activa" : "")}>
+                  <li key={c.id} className={"vis-capa" + (seleccion === c.id || (encima === c.id && c.numero != null) ? " vis-capa-activa" : "")}
+                    onMouseEnter={() => setEncima(c.id)} onMouseLeave={() => setEncima((e) => (e === c.id ? null : e))}>
                     <button type="button" className="vis-capa-nombre" aria-pressed={seleccion === c.id}
                       onClick={() => setSeleccion((s) => (s === c.id ? null : c.id))}>
                       <span className="vis-num" style={{ background: c.color }}>{c.numero ?? "·"}</span>

@@ -11,6 +11,7 @@ import {
   type FilaCalculada, type Habitacion, type MetodoDePared, type TamanoDeLoseta, type TipoDeProyecto,
 } from "@/lib/estimator/calculadora-material";
 import { guardar, leeGuardado } from "@/lib/estimator/calculadora-guardado";
+import FotoMaterialesRegadera from "./FotoMaterialesRegadera";
 
 const TABLA_ID = "calculadora-material";
 
@@ -342,6 +343,9 @@ export function CalculadoraDeMaterial() {
           {t("The list copies each line as qty unit — material (only items with a quantity), under the name of the calculator. Rounding to whole packs is unavoidable.",
             "La lista copia cada línea como cantidad unidad — material (solo los que llevan cantidad), bajo el nombre de la calculadora. Redondear a paquetes enteros es inevitable.")}
         </p>
+        {tipo === "Shower" && (
+          <div className="calc-foto-regadera"><FotoMaterialesRegadera tamano="mini" /></div>
+        )}
         <TablaReducida id={TABLA_ID} columnas={columnas} filas={filasVisibles} claveDe={(f) => f.clave} />
         <div className="calc-notas">
           {tieneSalpicadero && (
