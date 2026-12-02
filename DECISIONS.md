@@ -53775,3 +53775,8 @@ Sello repo 2.25.2.
 
 El dueño, sobre la orden 100747 (Julio, Edinburg→Edinburg): el chofer hace un cambio y tiene que volver a la tienda con el material que devuelve el cliente. En la orden hay una caja «🔁 Exchange / return to store» con tarimas que regresan, tienda y nota. En la ruta sale una parada R justo después de la D, con tarimas (D −entregadas +devueltas, R −devueltas) y capacidad. La medida y Optimize suman el tramo a la tienda más 15 min. El chofer ve «✓ Dropped at the store», y la base pone quién y cuándo. Build routes todavía no lo sabe, y R no se puede mover. Migración 367 aplicada (columnas has_return…, guard_delivery_stage re-creada desde la viva).
 Sello repo 2.26.0.
+
+## D-1246 · Delete a mistaken sales fault; order opens in place (2026-12-01)
+
+Un admin puede borrar una falta de ventas puesta por error, desde la tarjeta de la persona en Sales KPIs o desde el historial del expediente. Pide motivo y es un borrado suave: la fila se queda tachada, con quién la borró, cuándo y por qué, y deja de contar en los KPIs. El servidor comprueba que sea admin antes de usar la llave de servicio. Las órdenes de la lista de faltas se abren en una tarjeta en el mismo lugar (OrdenEnTarjeta), ya no en otra pestaña. Migración 368 aplicada (columnas voided_* en hr_history).
+Sello repo 2.26.1.
