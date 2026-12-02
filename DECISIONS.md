@@ -53820,3 +53820,8 @@ Sello repo 2.32.0.
 
 Roberto (ayuda): «For admin, include the Revenue/Mile». Columna «Revenue/Mile» en Órdenes (delivery_fee ÷ route_miles, la misma base que el KPI rev/mile del tablero) y por ruta en el Routes Manager (suma de fees ÷ millas medidas). Solo admin; sin millas «—». Sin migración.
 Sello repo 2.33.0.
+
+## D-1255 · Intertienda Stock and Customer as separate order types (2026-12-02)
+
+El dueño: en «Tipo de orden» poner Intertienda · Stock e Intertienda · Customer por separado. Stock guarda lo mismo que «Intertienda»; Customer hace lo del antiguo botón (Customer que pasa por la tienda vendedora, pasos A/B). Se quitaron los botones Stock/Customer. Sin cambio de datos ni migración.
+Sello repo 2.34.0.
