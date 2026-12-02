@@ -23,6 +23,7 @@ export interface OrdenConRegreso {
   return_store?: string | null;
   return_note?: string | null;
   return_dropped_at?: string | null;
+  return_dropped_store?: string | null;
   store?: string | null;
   pickup_name?: string | null;
   stage?: string | null;
@@ -132,8 +133,13 @@ export function patchDelRegreso(x: { activo: boolean; pallets: number | null; ti
   return { has_return: true, return_pallets: p, return_store: (x.tienda ?? "").trim() || null, return_note: (x.nota ?? "").trim() || null };
 }
 
-/** Lo que escribe el chofer al dejar lo devuelto en la tienda (o al deshacerlo). */
-export const patchRegresoDejado = (quien: string | null, cuandoIso: string) => ({ return_dropped_at: cuandoIso, return_dropped_by: quien });
+/** Lo que escribe el chofer al dejar lo devuelto en la tienda (o al deshacerlo). Con `enTienda` distinta de la planeada
+ *  (371) dice también dónde lo dejó; si es la planeada, el parche es el mismo de la 367. */
+export const patchRegresoDejado = (quien: string | null, cuandoIso: string, enTienda?: string | null, planeada?: string | null) => {
+  const base = { return_dropped_at: cuandoIso, return_dropped_by: quien };
+  const t = (enTienda ?? "").trim();
+  return t && t !== (planeada ?? "").trim() ? { ...base, return_dropped_store: t } : base;
+};
 export const patchRegresoSinDejar = () => ({ return_dropped_at: null, return_dropped_by: null });
 
 /** El texto de la parada R para el chofer: «Drop returned material at RDZ Edinburg». */
@@ -141,3 +147,66 @@ export function textoDeLaParadaR(o: Pick<OrdenConRegreso, "return_store" | "stor
   const t = tiendaDelRegreso(o) ?? (es ? "la tienda" : "the store");
   return es ? `Dejar el material devuelto en ${t}` : `Drop returned material at ${t}`;
 }
+
+// ---------------- 371: regreso dejado en OTRA tienda ----------------
+// El dueño, 2026-12-02 (100747): Julio dejó lo devuelto en RDZ Pharr y no en Edinburg. Se dice en qué tienda se dejó de
+// verdad (`return_dropped_store`) y la app ofrece el Transfer de esa tienda a la planeada, con los pallets puestos.
+
+/** La tienda donde se dejó de verdad lo devuelto: la marcada (371), o la planeada. */
+export const tiendaRealDelRegreso = (o: Pick<OrdenConRegreso, "return_dropped_store" | "return_store" | "store" | "pickup_name">): string | null =>
+  (o.return_dropped_store ?? "").trim() || tiendaDelRegreso(o);
+
+/** ¿Lo devuelto quedó en otra tienda que la planeada? Entonces falta llevarlo de ahí a la planeada. */
+export const regresoEnOtraTienda = (o: Pick<OrdenConRegreso, "has_return" | "return_dropped_store" | "return_store" | "store" | "pickup_name">): boolean => {
+  if (!tieneRegreso(o)) return false;
+  const real = (o.return_dropped_store ?? "").trim();
+  return !!real && real !== (tiendaDelRegreso(o) ?? "");
+};
+
+/** Lo que se escribe al decir dónde se dejó: la planeada (o vacío) = null. */
+export const patchTiendaRealDelRegreso = (o: Pick<OrdenConRegreso, "return_store" | "store" | "pickup_name">, tienda: string | null): { return_dropped_store: string | null } => {
+  const t = (tienda ?? "").trim();
+  return { return_dropped_store: t && t !== (tiendaDelRegreso(o) ?? "") ? t : null };
+};
+
+export interface TiendaParaTraslado { name: string; address?: string | null; lat?: number | null; lng?: number | null }
+
+/**
+ * El Transfer de seguimiento: de la tienda donde quedó a la planeada, con los pallets del regreso, ligado a la orden
+ * (`return_of`). Sin chofer = sin asignar. `null` si no hace falta (sin regreso, misma tienda) o falta una tienda.
+ */
+export function trasladoDelRegreso(
+  o: OrdenConRegreso & { order_code?: string | null; invoice_num?: string | null; actual_pallets?: number | null; est_pallets?: number | null },
+  tiendas: readonly TiendaParaTraslado[],
+  x: { fecha: string; chofer?: string | null; es?: boolean },
+): Record<string, unknown> | null {
+  if (!regresoEnOtraTienda(o)) return null;
+  const de = tiendas.find((t) => t.name === tiendaRealDelRegreso(o));
+  const a = tiendas.find((t) => t.name === tiendaDelRegreso(o));
+  if (!de || !a || de.name === a.name) return null;
+  const pallets = palletsDelRegreso(o) || Number(o.actual_pallets ?? o.est_pallets ?? 0) || null;
+  const ref = [o.invoice_num ? `invoice ${o.invoice_num}` : null, o.order_code ? `#${o.order_code}` : null].filter(Boolean).join(" ");
+  const nota = `Return of ${ref || "order"}: left at ${de.name} instead of ${a.name}`;
+  return {
+    order_type: "Transfer", stage: "approved", return_of: o.id,
+    store: de.name, pickup_name: de.name, pickup_address: de.address ?? null,
+    delivery_name: a.name, account: a.name, contact: "", delivery_address: a.address ?? null,
+    delivery_lat: a.lat ?? null, delivery_lng: a.lng ?? null, delivery_pin_source: a.lat != null ? "geocoded" : null,
+    est_pallets: pallets, delivery_date: x.fecha, assigned_driver: (x.chofer ?? "").trim() || null,
+    delivery_notes: nota, estimate_num: o.invoice_num ? `Return of INV ${o.invoice_num}` : null,
+  };
+}
+
+/** El Transfer de seguimiento ya creado para esta orden, si lo hay: ligado por `return_of`, vivo, Transfer, y de la tienda
+ *  donde quedó a la planeada (un enlace que no cuadra no cuenta como hecho). */
+export const trasladoYaCreado = <T extends { return_of?: string | null; stage?: string | null; order_type?: string | null; store?: string | null; pickup_name?: string | null; delivery_name?: string | null }>(
+  o: Pick<OrdenConRegreso, "id" | "return_dropped_store" | "return_store" | "store" | "pickup_name">, todas: readonly T[],
+): T | undefined => {
+  const de = tiendaRealDelRegreso(o), a = tiendaDelRegreso(o);
+  return todas.find((d) => d.return_of === o.id && d.stage !== "canceled" && d.order_type === "Transfer"
+    && (d.pickup_name || d.store) === de && d.delivery_name === a);
+};
+
+/** Los argumentos de `crear_traslado_de_regreso` (371): el servidor arma la fila desde la orden. */
+export const argsDelTrasladoDeRegreso = (orden: string, fecha: string, choferId: string | null, codigo: string) =>
+  ({ p_order: orden, p_fecha: fecha, p_chofer: choferId || null, p_code: codigo });

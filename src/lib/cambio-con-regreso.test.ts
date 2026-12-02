@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { conRegresos, cuentaConRegresos, devueltoTrasCadaFila, etiquetaDelRegreso, excesosConRegresos, patchDelRegreso, regresoPendiente, tiendaDelRegreso, textoDeLaParadaR } from "./cambio-con-regreso";
+import { patchRegresoDejado, patchTiendaRealDelRegreso, regresoEnOtraTienda, tiendaRealDelRegreso, trasladoDelRegreso, trasladoYaCreado, argsDelTrasladoDeRegreso } from "./cambio-con-regreso";
 import { cambiosDeLaLista, escrituraDeLaLista, listaDelChofer } from "./lista-unica";
 import { mideLaLista, optimizaLaLista, type EntradaDeOptimizar } from "./optimiza-la-ruta";
 import { entradaDeOptimizar } from "./optimizar-desde-el-gestor";
@@ -115,5 +116,67 @@ describe("367: la base pone quién y cuándo se dejó lo devuelto", () => {
   });
   it("va antes de la salida de admin (el admin tampoco lo escribe a mano)", () => {
     expect(sql.indexOf("NEW.return_dropped_at := now()")).toBeLessThan(sql.indexOf("if r = 'admin' then return NEW; end if;"));
+  });
+});
+
+
+describe("regreso dejado en otra tienda (371)", () => {
+  const tiendas = [
+    { name: "RDZ Edinburg", address: "4201 W University Dr", lat: 26.3, lng: -98.2 },
+    { name: "RDZ Pharr", address: "1120 E Expressway 83", lat: 26.2, lng: -98.16 },
+  ];
+  const entregada = { id: "747", store: "RDZ Edinburg", pickup_name: "RDZ Edinburg", has_return: true, return_pallets: 4, stage: "delivered", order_code: "FY146", invoice_num: "100747" };
+  it("sin tienda real o con la planeada, no hay nada que llevar", () => {
+    expect(regresoEnOtraTienda(entregada)).toBe(false);
+    expect(regresoEnOtraTienda({ ...entregada, return_dropped_store: "RDZ Edinburg" })).toBe(false);
+    expect(regresoEnOtraTienda({ ...entregada, has_return: false, return_dropped_store: "RDZ Pharr" })).toBe(false);
+    expect(trasladoDelRegreso(entregada, tiendas, { fecha: "2026-12-02" })).toBeNull();
+  });
+  it("dejada en Pharr: el Transfer va de Pharr a Edinburg con los pallets y ligado a la orden", () => {
+    const o = { ...entregada, return_dropped_store: "RDZ Pharr" };
+    expect(regresoEnOtraTienda(o)).toBe(true);
+    expect(tiendaRealDelRegreso(o)).toBe("RDZ Pharr");
+    const t = trasladoDelRegreso(o, tiendas, { fecha: "2026-12-02", chofer: "Steven" })!;
+    expect(t).toMatchObject({ order_type: "Transfer", stage: "approved", return_of: "747", store: "RDZ Pharr", pickup_name: "RDZ Pharr",
+      delivery_name: "RDZ Edinburg", account: "RDZ Edinburg", est_pallets: 4, delivery_date: "2026-12-02", assigned_driver: "Steven" });
+    expect(String(t.delivery_notes)).toContain("100747");
+    expect(trasladoDelRegreso(o, tiendas, { fecha: "2026-12-02" })!.assigned_driver).toBeNull();
+  });
+  it("guardar la planeada escribe null; el parche del chofer no cambia si deja en la planeada", () => {
+    expect(patchTiendaRealDelRegreso(entregada, "RDZ Edinburg")).toEqual({ return_dropped_store: null });
+    expect(patchTiendaRealDelRegreso(entregada, "RDZ Pharr")).toEqual({ return_dropped_store: "RDZ Pharr" });
+    expect(patchRegresoDejado("u", "t")).toEqual({ return_dropped_at: "t", return_dropped_by: "u" });
+    expect(patchRegresoDejado("u", "t", "RDZ Edinburg", "RDZ Edinburg")).toEqual({ return_dropped_at: "t", return_dropped_by: "u" });
+    expect(patchRegresoDejado("u", "t", "RDZ Pharr", "RDZ Edinburg")).toEqual({ return_dropped_at: "t", return_dropped_by: "u", return_dropped_store: "RDZ Pharr" });
+  });
+  it("el traslado ya creado: ligado, vivo, Transfer y de la tienda real a la planeada", () => {
+    const o = { ...entregada, return_dropped_store: "RDZ Pharr" };
+    const ok = { return_of: "747", stage: "approved", order_type: "Transfer", store: "RDZ Pharr", pickup_name: "RDZ Pharr", delivery_name: "RDZ Edinburg" };
+    expect(trasladoYaCreado(o, [ok])).toBeTruthy();
+    expect(trasladoYaCreado(o, [{ ...ok, stage: "canceled" }])).toBeUndefined();
+    expect(trasladoYaCreado(o, [{ ...ok, order_type: "Customer" }])).toBeUndefined();
+    expect(trasladoYaCreado(o, [{ ...ok, pickup_name: "RDZ McAllen", store: "RDZ McAllen" }])).toBeUndefined();
+    expect(trasladoYaCreado(o, [{ ...ok, delivery_name: "RDZ Weslaco" }])).toBeUndefined();
+  });
+  it("la 371: el traslado lo arma una función con marca, y la guarda protege return_of / return_dropped_store", () => {
+    const sql = readFileSync("supabase/migrations/371_regreso_en_otra_tienda.sql", "utf8");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.crear_traslado_de_regreso(p_order uuid, p_fecha date, p_chofer uuid DEFAULT NULL, p_code text DEFAULT NULL)");
+    expect(sql).toContain("perform set_config('rtg.traslado_regreso', p_order::text, true);");
+    expect(sql).toContain("and current_setting('rtg.traslado_regreso', true) = NEW.return_of::text then -- 371");
+    expect(sql).toContain("NEW.return_of := OLD.return_of; -- 371");
+    expect(sql).toContain("not public.has_deliveries_access()");
+    expect(sql).toContain("vis text[] := public.tiendas_visibles();");
+    expect(sql).toContain("raise exception 'TRASLADO_NO_ENCONTRADA: order not found'");
+    expect(sql).toContain("where return_of is not null and stage <> 'canceled'");
+    expect(sql).not.toContain("if r = 'logistics' and NEW.order_type = 'Transfer'");
+    expect(argsDelTrasladoDeRegreso("747", "2026-12-02", "", "FY162")).toEqual({ p_order: "747", p_fecha: "2026-12-02", p_chofer: null, p_code: "FY162" });
+  });
+  it("la 371 recrea la guarda desde la viva sin perder la 367, con $$ y su registro", () => {
+    const sql = readFileSync("supabase/migrations/371_regreso_en_otra_tienda.sql", "utf8");
+    expect(sql).toContain("add column if not exists return_dropped_store text");
+    expect(sql).toContain("probe.return_dropped_store := OLD.return_dropped_store; -- 371");
+    expect(sql).toContain("NEW.return_dropped_at := now(); -- 367");
+    expect(sql).not.toContain("$function$");
+    expect(sql).toContain("-- @ledger-below");
   });
 });

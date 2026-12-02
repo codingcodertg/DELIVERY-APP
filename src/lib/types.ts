@@ -227,6 +227,10 @@ export interface Delivery {
   return_note?: string | null;
   return_dropped_at?: string | null;
   return_dropped_by?: string | null;
+  /** 371 — la tienda donde se dejó DE VERDAD lo devuelto (null = la planeada). Opcional: una base sin la 371 no la trae. */
+  return_dropped_store?: string | null;
+  /** 371 — en el Transfer de seguimiento: la orden con regreso de la que viene. */
+  return_of?: string | null;
   /** 340: la hora con la que se ORDENA una entrega ya hecha que el admin acomodó a mano (la real no cambia). */
   done_sort_at?: string | null;
 
