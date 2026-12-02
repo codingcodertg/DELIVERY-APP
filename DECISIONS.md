@@ -53750,3 +53750,8 @@ Sello repo 2.22.2.
 El dueño, 30 nov: «dame la opción para cambiar el start time del driver just for that day». En el Gestor de Rutas, la fila «Base: salida» de cada chofer tiene «08:30 ✎» para elegir la hora de ese día solamente, y ↺ regresa a la de siempre. Manda lo elegido ese día, luego la entrada de su turno, luego el valor por defecto. El dueño, 1 dic: «por default es 8:30», así que DAY_START_MIN pasa de 08:00 a 08:30 (coincide con la salida de la tienda que usa el calendario de cupo).
 Migración 360 aplicada (tabla driver_day_start_times, con las mismas políticas que la 166). La herramienta de migraciones se colgó, así que se aplicó con un script pg en una transacción.
 Sello repo 2.23.0.
+
+## D-1241 · Edit and re-split partial loads (2026-12-01)
+
+El dueño: cambiar una orden partida de 10/4 a 8/6 y poder partir otra carga. «Editar cargas» (✎ junto a «carga n de m», en la tabla de paradas y en la ficha): con dos cargas, la otra toma el resto; con 3 o más, la suma tiene que dar el total; «+ Partir otra carga» y ✕ para juntar. Al menos 1 tarima por carga. Solo en las etapas en que ya se podía partir, y lo hacen los mismos roles. Migración 366 aplicada (reparte_cargas_varias y editar_cargas, sobre juntar_cargas y partir_carga vivas).
+Sello repo 2.24.0.
