@@ -27,7 +27,7 @@
 import { ORDEN_DE_PARTIDA, mueveColumna, ordenEfectivo } from "./orden-de-columnas";
 
 /** Columnas de Órdenes que el plan del Gestor NO hereda (ver la tabla del plan). */
-export const SOLO_EN_ORDENES: ReadonlySet<string> = new Set(["pickup_from", "input_date"]);
+export const SOLO_EN_ORDENES: ReadonlySet<string> = new Set(["pickup_from", "input_date", "rpm"]);   // «rpm» (Revenue/Mile): solo admin, y en el Gestor va por ruta
 
 /**
  * Lo que la tabla del plan enseña de partida (D-434), en este orden tras el ID fijo. El dueño, 2026-09-28: «quiero que haya

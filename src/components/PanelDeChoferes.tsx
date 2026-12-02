@@ -33,6 +33,8 @@ export interface FilaDelPanel {
   carga: { pallets: number; cap: number; pct: number; over: boolean };
   marcada: boolean;
   enVivo: boolean;
+  /** Revenue/Mile de la ruta, ya en texto («$12.34/mi» o «—»). Solo llega para el admin; sin él no se pinta. */
+  porMilla?: string;
 }
 
 export function PanelDeChoferes(props: {
@@ -117,6 +119,7 @@ export function PanelDeChoferes(props: {
                     {/* Travel time & miles only appear once a route has been calculated. */}
                     {u.info && <span data-horas-del-panel title={u.info.duration_text}>⏱ {horasCortas(u.info.minutes)}</span>}
                     {u.info && <span data-millas-del-panel>⇥ {u.info.miles} mi</span>}
+                    {u.porMilla && <span data-ingreso-por-milla title={t("Revenue per mile (delivery fees ÷ route miles)", "Ingreso por milla (tarifas ÷ millas de la ruta)")}>{u.porMilla}</span>}
                   </div>
                 </div>
               </div>

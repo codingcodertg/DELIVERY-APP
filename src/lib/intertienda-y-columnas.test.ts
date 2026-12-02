@@ -151,7 +151,7 @@ describe("a · ventas no ve la factura dos veces", () => {
     const tabla = leer("src/components/OrdersTable.tsx");
     expect(tabla).toContain('<span className="inv-all">INV {invoice}</span>');
     expect(tabla).toContain('<DocumentoPendiente d={d} vacio={invoice ? null : "—"} />');
-    expect(leer("src/app/(app)/settings/page.tsx")).toContain("{ORDER_COLUMNS.filter((c) => !COLUMNAS_QUE_VENTAS_NO_VE.includes(c.key)).map((c) => {");
+    expect(leer("src/app/(app)/settings/page.tsx")).toContain("{ORDER_COLUMNS.filter((c) => !COLUMNAS_QUE_VENTAS_NO_VE.includes(c.key) && !c.soloAdmin).map((c) => {");   // y tampoco Revenue/Mile (solo admin)
   });
 });
 

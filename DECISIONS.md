@@ -53815,3 +53815,8 @@ Sello repo 2.31.1.
 
 El buscador de «Órdenes sin asignar» también busca en todas las órdenes (cualquier fecha, etapa o chofer): factura, SO, PO, cliente, dirección, teléfono. Hasta 20, desde 3 letras; clic abre la orden en tarjeta. Sin migración.
 Sello repo 2.32.0.
+
+## D-1254 · Revenue per mile for admin (orders and routes) (2026-12-02)
+
+Roberto (ayuda): «For admin, include the Revenue/Mile». Columna «Revenue/Mile» en Órdenes (delivery_fee ÷ route_miles, la misma base que el KPI rev/mile del tablero) y por ruta en el Routes Manager (suma de fees ÷ millas medidas). Solo admin; sin millas «—». Sin migración.
+Sello repo 2.33.0.
