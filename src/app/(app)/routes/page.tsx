@@ -22,6 +22,7 @@ import { useUbicacionesDeChoferes } from "@/lib/ubicaciones-de-choferes";
 import { FotoDeLaRuta } from "@/components/FotoDeLaRuta";
 import { lineasDeLaRuta, puntosDeLaRuta } from "@/lib/foto-de-la-ruta";
 import { OrderModal } from "@/components/OrderModalLazy";
+import { BuscadorGlobalDeOrdenes } from "@/components/BuscadorGlobalDeOrdenes";
 import { DispatchBoard, type BoardColumn } from "@/components/DispatchBoard";
 import { GanttTimeline, type GanttRow } from "@/components/GanttTimeline";
 import { printRouteManifest } from "@/lib/manifest";
@@ -3795,6 +3796,11 @@ export default function RoutesPage() {
             </>
           )}
         </div>
+        {/* Buscador global (la orden 172800 del dueño): debajo de la caja, cualquier fecha, etapa o chofer. */}
+        {vista.clave === "sinAsignar" && (
+          <BuscadorGlobalDeOrdenes texto={vista.busqueda} teaching={!!teaching} deshabilitado={SIN_BASE}
+            onAbrir={(d) => { const legible = soloLectura ? ordenLegible(d.id, deliveriesLeidas, me, { teaching }) : d; if (legible) setOpenOrder(legible); }} />
+        )}
         {vista.filas.length === 0 ? (
           <div className="empty">{vista.vacio}</div>
         ) : vista.conBusqueda.length === 0 ? (
