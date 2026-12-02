@@ -110,7 +110,7 @@ revoke execute on function public.reparte_cargas_varias(uuid[], numeric[]) from 
 grant execute on function public.reparte_cargas_varias(uuid[], numeric[]) to authenticated;
 
 create or replace function public.editar_cargas(p_cargas uuid[], p_pallets numeric[], p_quitar uuid[] default '{}', p_nuevas numeric[] default '{}')
-  returns void language plpgsql set search_path = public as $
+  returns void language plpgsql set search_path = public as $$
 declare
   k        public.deliveries;
   f        public.deliveries;
@@ -177,11 +177,11 @@ begin
   foreach n in array p_nuevas loop
     perform public.partir_carga(p_cargas[1], n);
   end loop;
-end $;
+end $$;
 revoke execute on function public.editar_cargas(uuid[], numeric[], uuid[], numeric[]) from public, anon;
 grant execute on function public.editar_cargas(uuid[], numeric[], uuid[], numeric[]) to authenticated;
 
-do $
+do $$
 declare
   f record;
 begin
@@ -194,4 +194,4 @@ begin
   if has_function_privilege('anon', f.oid, 'execute') then raise exception '366: anon puede ejecutar editar_cargas'; end if;
 end $$;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('366_editar_cargas.sql', '76cbbfd7ff5259c3dd934a955ea9e48bc233cfb2ae1729769b68faa3b6d6b10e') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('366_editar_cargas.sql', 'a33b3cee84e280d3ffc233020e40e20faca55db678197d247461c74c8f19e583') on conflict (name) do nothing;
