@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   cabe, capacidadDelDia, cargaDeOrden, choferesDelDia, estadoDelDia, masDias, minutosDelTurno, ordenesQueQuedan,
-  siguienteDiaDisponible, usadoDelDia, diaDeLaSemana, type PerfilDeChofer,
+  siguienteDiaDisponible, usadoDelDia, diaDeLaSemana, estaFueraPorAusencia, type AusenciaDeChofer, type PerfilDeChofer,
 } from "./cupo-del-dia";
 
 const julio: PerfilDeChofer = { id: "j", nombre: "Julio", maxOrdenes: 10, maxMillas: 208 };
@@ -91,5 +91,37 @@ describe("cupo del día", () => {
     expect(choferesDelDia(LUN, semana, [{ day: LUN, driver_id: "e", works: false }])).toEqual(["j"]);
     expect(choferesDelDia("2026-12-08", semana, [{ day: "2026-12-08", driver_id: "s", works: true }]).sort()).toEqual(["j", "s"]);
     expect(choferesDelDia(DOM, [{ dow: 0, driver_id: "j" }], [])).toEqual([]);
+  });
+
+  it("369: tiempo libre aprobado de un chofer baja el cupo; la excepción del día lo devuelve", () => {
+    const semana = [{ dow: 1, driver_id: "j" }, { dow: 1, driver_id: "e" }];
+    const vac: AusenciaDeChofer = { employee_id: "e", type: "vacation", status: "approved", start_date: "2026-12-05", end_date: LUN };
+    const perfiles = (ids: string[]) => [julio, ernesto].filter((p) => ids.includes(p.id));
+    const sinNada = { ordenes: 0, millas: 0, minutos: 0 };
+    const completo = estadoDelDia({ fecha: LUN, choferes: perfiles(choferesDelDia(LUN, semana, [])), usado: sinNada });
+    const conVacaciones = estadoDelDia({ fecha: LUN, choferes: perfiles(choferesDelDia(LUN, semana, [], [vac])), usado: sinNada });
+    expect(completo.capacidad.ordenes).toBe(19);
+    expect(conVacaciones.choferes).toBe(1);
+    expect(conVacaciones.capacidad).toEqual({ ordenes: 10, millas: 208, minutos: 570 });
+    // El admin lo pone a trabajar ese día a mano: la excepción manda y el cupo vuelve.
+    const aMano = choferesDelDia(LUN, semana, [{ day: LUN, driver_id: "e", works: true }], [vac]);
+    expect(estadoDelDia({ fecha: LUN, choferes: perfiles(aMano), usado: sinNada }).capacidad.ordenes).toBe(19);
+    // Fuera del rango de fechas, no cuenta.
+    expect(choferesDelDia("2026-12-14", [{ dow: 1, driver_id: "e" }], [], [vac])).toEqual(["e"]);
+  });
+
+  it("369: pendientes, denegadas y cambios de turno no tocan el cupo", () => {
+    const semana = [{ dow: 1, driver_id: "e" }];
+    const base = { employee_id: "e", start_date: LUN, end_date: LUN };
+    for (const a of [
+      { ...base, type: "vacation", status: "pending" },
+      { ...base, type: "sick", status: "denied" },
+      { ...base, type: "shift_swap", status: "approved" },
+      { ...base, type: "schedule_change", status: "approved" },
+    ]) {
+      expect(estaFueraPorAusencia(LUN, "e", [a])).toBe(false);
+      expect(choferesDelDia(LUN, semana, [], [a])).toEqual(["e"]);
+    }
+    expect(estaFueraPorAusencia(LUN, "e", [{ ...base, type: "sick", status: "approved" }])).toBe(true);
   });
 });

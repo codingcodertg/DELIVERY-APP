@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getCalendarioDeAusencias, type FilaDelCalendario } from "@/app/timetracker/clock-in/actions/timeoff";
+import { getCupoParaFichaje, type CupoParaFichaje } from "@/app/timetracker/clock-in/actions/cupo";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import { Modal } from "@/components/timetracker/Modal";
 import {
@@ -152,6 +153,20 @@ export function CalendarioDeAusencias({ puedeDecidir = false, decidir, recarga =
     return () => { vigente = false; };
   }, [desde, hasta, clave]);
 
+  // Calendario 2 en 1 (2026-12-02): el cupo de entregas por día, solo admin y logística (lo decide el servidor; a los
+  // demás les contesta «Not allowed.» y la línea no sale).
+  const [cupo, setCupo] = useState<{ clave: string; dias: Map<string, CupoParaFichaje> } | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    getCupoParaFichaje(desde, hasta).then((res) => {
+      if (vigente) setCupo(res.ok ? { clave, dias: new Map(res.dias.map((d) => [d.fecha, d])) } : null);
+    });
+    return () => { vigente = false; };
+  }, [desde, hasta, clave]);
+  const textoDeCupo = (c: CupoParaFichaje) => c.estado === "cerrado" ? t("mgr.inbox.calCapClosed")
+    : c.estado === "lleno" ? t("mgr.inbox.calCapFull")
+    : c.capacidad != null ? `${c.usado ?? 0}/${c.capacidad}` : t("mgr.inbox.calCapLeft", { n: c.quedan });
+
   const cargando = resultado === null || resultado.clave !== clave;
   // Mientras llega el mes nuevo se siguen viendo los datos de antes si son del mismo rango (tras aprobar).
   const todas = resultado && "ausencias" in resultado && resultado.clave.startsWith(desde + "|" + hasta + "|") ? resultado.ausencias : [];
@@ -235,6 +250,14 @@ export function CalendarioDeAusencias({ puedeDecidir = false, decidir, recarga =
                   data-dia={d.fecha} aria-pressed={elegido === d.fecha} onClick={() => setElegido(d.fecha)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setElegido(d.fecha); } }}>
                   <span className="tt-calendario-num">{d.dia}</span>
+                  {cupo?.dias.get(d.fecha) && (() => {
+                    const c = cupo.dias.get(d.fecha)!;
+                    return (
+                      <span className={"tt-calendario-cupo tt-cupo-" + c.estado} data-cupo-dia={d.fecha} title={t("mgr.inbox.calCapacity")}>
+                        🚚 {textoDeCupo(c)}
+                      </span>
+                    );
+                  })()}
                   {enCelda.map((a) => (
                     <button type="button" key={a.id} className={claseDeFicha(a)} data-solicitud={a.id}
                       title={`${a.nombre} · ${etiquetaDeTipo(t, a.tipo)} · ${etiquetaDeEstado(t, a.estado ?? "")}`}
@@ -256,6 +279,9 @@ export function CalendarioDeAusencias({ puedeDecidir = false, decidir, recarga =
             return (
               <div className="tt-calendario-detalle" data-detalle-del-dia={elegido}>
                 <b className="tt-calendario-detalle-fecha">{fechaLarga}</b>
+                {cupo?.dias.get(elegido) && (
+                  <span className="small muted" data-cupo-detalle>{t("mgr.inbox.calCapacity")}: {textoDeCupo(cupo.dias.get(elegido)!)}</span>
+                )}
                 {fuera.length === 0 ? (
                   <span className="small muted">{t("mgr.inbox.calNobody")}</span>
                 ) : (
