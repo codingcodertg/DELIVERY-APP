@@ -53805,3 +53805,8 @@ Sello repo 2.30.0.
 
 Botón «🖨 Print delivery policy» ES/EN en la ficha de orden nueva y en Acciones (formato de Roberto). Sin migración.
 Sello repo 2.31.0.
+
+## D-1252 · Payroll sheet shows phone lunches on single-shift days (2026-12-02)
+
+La hoja semanal solo llenaba Start·Out/Lunch·In si el día tenía dos turnos; el botón de lunch del celular deja el turno abierto y guarda el lunch en exceptions. Ahora el lunch parte el día (caso real: Francis Lestarpe). Total sin cambio. Sin migración.
+Sello repo 2.31.1.

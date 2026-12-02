@@ -63,6 +63,37 @@ function filaDelDia(dia: string, d: DiaDeTurnos | undefined): FilaDeLaHoja {
   const ultimo = tramosDelDia[tramosDelDia.length - 1];
   const hayPausa = tramosDelDia.length > 1;
 
+  // Un solo fichaje con comida marcada en el teléfono (el turno sigue abierto y la comida vive en
+  // `lunch_windows`): la comida parte el turno. Primera salida / último regreso; fuera = suma.
+  const comidas = (primero.lunch_windows ?? []).filter((w) => w && w.left);
+  if (!hayPausa && comidas.length > 0) {
+    const ordenadas = [...comidas].sort((a, b) => Date.parse(a.left) - Date.parse(b.left));
+    const salidaAComer = ordenadas[0].left;
+    const ultima = ordenadas[ordenadas.length - 1];
+    const regreso = ultima.returned || null;
+    const total = entryMinutes(primero);
+    const trabajoManana = Math.max(0, (Date.parse(salidaAComer) - Date.parse(primero.clock_in_at)) / 60000);
+    const fuera = ordenadas.reduce((s, w) => {
+      if (!w.returned) return s;
+      const m = (Date.parse(w.returned) - Date.parse(w.left)) / 60000;
+      return m > 0 ? s + m : s;
+    }, 0);
+    return {
+      dia,
+      entrada: primero.clock_in_at,
+      salidaAComer,
+      trabajoManana,
+      regresoDeComer: regreso,
+      fuera,
+      salida: primero.clock_out_at,
+      trabajoTarde: primero.clock_out_at ? Math.max(0, total - trabajoManana) : 0,
+      total,
+      tramos: 1,
+      abierta: !primero.clock_out_at,
+      sinFichaje: false,
+    };
+  }
+
   const trabajoManana = hayPausa ? entryMinutes(primero) : 0;
   const trabajoTarde = hayPausa
     ? tramosDelDia.slice(1).reduce((s, e) => s + entryMinutes(e), 0)

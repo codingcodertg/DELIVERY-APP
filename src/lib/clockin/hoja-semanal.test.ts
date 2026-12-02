@@ -179,3 +179,52 @@ describe("hoy en la hoja · el día de Texas, no el de UTC", () => {
     expect(esDiaDeHoy("", "")).toBe(false);
   });
 });
+
+describe("hojaDeLaSemana · comida marcada en el teléfono (un solo fichaje con lunch_windows)", () => {
+  // 9:09 AM → 6:03 PM, comida 11:27 → 12:25 (CST = UTC-6). Miércoles 2-dic.
+  const lunch = [{ left: "2026-12-02T17:27:00Z", returned: "2026-12-02T18:25:00Z" }];
+  const e = fichaje("w1", "2026-12-02T15:09:00Z", "2026-12-03T00:03:00Z", { lunch_windows: lunch, punched_lunch_min: 58 });
+  const f = hojaDeLaSemana(turnosPorDia([e]), SEMANA, 2400).filas[5];
+
+  it("la comida parte el turno: 2:18 / 0:58 / 5:38 / 7:56", () => {
+    expect(f.dia).toBe("2026-12-02");
+    expect(f.entrada).toBe("2026-12-02T15:09:00Z");
+    expect(f.salidaAComer).toBe("2026-12-02T17:27:00Z");
+    expect(f.regresoDeComer).toBe("2026-12-02T18:25:00Z");
+    expect(f.salida).toBe("2026-12-03T00:03:00Z");
+    expect(hmm(f.trabajoManana)).toBe("2:18");
+    expect(hmm(f.fuera)).toBe("0:58");
+    expect(hmm(f.trabajoTarde)).toBe("5:38");
+    expect(hmm(f.total)).toBe("7:56");
+    expect(f.total).toBe(summarize([e]).totalMin);
+    expect(f.tramos).toBe(1);
+  });
+
+  it("varias comidas: primera salida, último regreso, fuera = suma", () => {
+    const g = fichaje("w2", "2026-12-02T15:00:00Z", "2026-12-02T23:00:00Z", {
+      lunch_windows: [
+        { left: "2026-12-02T19:00:00Z", returned: "2026-12-02T19:15:00Z" },
+        { left: "2026-12-02T17:00:00Z", returned: "2026-12-02T17:30:00Z" },
+      ],
+      punched_lunch_min: 45,
+    });
+    const r = hojaDeLaSemana(turnosPorDia([g]), SEMANA, 2400).filas[5];
+    expect(r.salidaAComer).toBe("2026-12-02T17:00:00Z");
+    expect(r.regresoDeComer).toBe("2026-12-02T19:15:00Z");
+    expect(hmm(r.fuera)).toBe("0:45");
+    expect(hmm(r.trabajoManana)).toBe("2:00");
+    expect(hmm(r.total)).toBe("7:15");
+    expect(hmm(r.trabajoTarde)).toBe("5:15");
+  });
+
+  it("comida en curso: salida a comer sí, regreso vacío", () => {
+    const g = fichaje("w3", "2026-12-02T15:00:00Z", null, {
+      lunch_windows: [{ left: "2026-12-02T17:00:00Z", returned: "" }],
+    });
+    const r = hojaDeLaSemana(turnosPorDia([g]), SEMANA, 2400).filas[5];
+    expect(r.salidaAComer).toBe("2026-12-02T17:00:00Z");
+    expect(r.regresoDeComer).toBeNull();
+    expect(r.abierta).toBe(true);
+    expect(r.total).toBe(0);
+  });
+});
