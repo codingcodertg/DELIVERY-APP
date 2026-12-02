@@ -53795,3 +53795,8 @@ Sello repo 2.28.0.
 
 Junta del 2 dic: «el temporizador se sigue deteniendo» (es el de Nick Huerta, en web: sesiones de 10–13 min). El cronómetro web solo guardaba cuando el contador caía justo en un múltiplo de 10 s; en una pestaña de fondo Chrome mueve el contador a saltos de unos 60 s, así que nunca guardaba y la 305 cerraba la sesión a los 16 min. Ahora guarda cada 10 s de reloj real (tocaLatidoLocal). La solicitud «del 11.3» de Roberto no existe; la suya del 11 al 14 de dic ya estaba aprobada y ninguna pantalla mostraba las decididas. Nueva sección «Tiempo libre ya decidido» en Requests. Sin migración.
 Sello repo 2.29.0.
+
+## D-1250 · Calendar 2-in-1: driver time off lowers capacity; departure time pencil (2026-12-02)
+
+Aprobadas de vacaciones/enfermedad de choferes bajan el cupo (369; el ajuste manual del día gana). Solicitudes de no-gerentes solo entran pendientes. /calendar muestra quién falta, selector de tiempo libre y «Sale 08:30 ✎». El calendario de ausencias muestra la línea 🚚 de cupo.
+Sello repo 2.30.0.
