@@ -22,6 +22,7 @@ import { FranjasDelDia } from "@/components/FranjasDelDia";
 import { esEnvioDeBorrador, etapaAlEnviar } from "@/lib/enviar-borrador";
 import { DIAS_DE_BORRADOR, esMia } from "@/lib/ordenes-visibles";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
+import { EditarCargas } from "@/components/EditarCargas";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, TEXTO_DEL_SUBTIPO, textoDeLosPasos } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
@@ -2160,6 +2161,11 @@ export function OrderModal({
           {/* D-898 (256): «⇄ Transferencia por relevo». En un paso de relevo abre la tarjeta (el estado de la orden entera y
               cada paso con quién y cuándo); en cualquier otra orden, quien planifica rutas lo activa desde aquí (el componente
               decide si aplica). */}
+          {!editing && existing && (
+            <span style={{ flex: "0 0 auto" }} data-editar-cargas-en-ficha>
+              <EditarCargas pedido={existing} />
+            </span>
+          )}
           {!editing && existing && (
             <span style={{ flex: "0 0 auto" }} data-relevo-en-ficha>
               <RelevoDeLaOrden pedido={existing} />

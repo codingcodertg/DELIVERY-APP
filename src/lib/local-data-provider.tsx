@@ -18,7 +18,7 @@ import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria"
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
 import { DEMO_USERS, demoDeliveries, demoNotifications, demoSettings, uid } from "@/lib/demo-data";
-import { alJuntar, alRepartir, avisoDePartirSola, cargasAlGuardar, copiaParaLaCarga, hermanasDe, madreAlPartir, parteEnCadena, restosParaPartir, siguienteLetra } from "@/lib/cargas-partidas";
+import { alJuntar, alRepartir, cambiosDelReparto, validaReparto, avisoDePartirSola, cargasAlGuardar, copiaParaLaCarga, hermanasDe, madreAlPartir, parteEnCadena, restosParaPartir, siguienteLetra } from "@/lib/cargas-partidas";
 import { alActivar, alDeshacer, entraEnElCamion, notaDelRelevoYaRecogido, pasosDelRelevo as pasosDeLaFamilia, pasosParaVer, porQueNoSeActiva, porQueNoSeRecoge, primerDiaDelPasoB, puedeGestionarRelevo, relevoParaElAviso, TEXTO_NO_SE_ACTIVA } from "@/lib/relevo";
 import { capacidadDelChofer } from "@/lib/agregar-material-avisos";
 import { palletsDeLaOrden } from "@/lib/pallets";
@@ -310,6 +310,34 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     persist({ ...s, deliveries: s.deliveries.map((c) => (c.id === a.id ? { ...c, ...r.a, updated_at: ahora } : c.id === b.id ? { ...c, ...r.b, updated_at: ahora } : c)) });
     return true;
   }, [persist, notify]);
+  const editarCargas = useCallback<DataState["editarCargas"]>(async (lista, extra) => {
+    // Partir otra carga o quitar una (366): el mismo orden que `editar_cargas` en la base: juntar, repartir, partir.
+    if (extra && (extra.quitar.length || extra.nuevas.length)) {
+      const masNuevas = extra.nuevas.reduce((n, x) => n + x, 0);
+      for (const q of extra.quitar) if (!(await juntarCargasRef.current?.(lista[0].id, q))) return false;
+      const reparto = lista.map((x, i) => ({ id: x.id, pallets: i === 0 ? x.pallets + masNuevas : x.pallets }));
+      const s0 = storeRef.current;
+      const cambios = new Map(cambiosDelReparto(reparto.map((x) => s0.deliveries.find((c) => c.id === x.id)!).filter(Boolean), reparto.map((x) => x.pallets)).map((c) => [c.id, c.cambio]));
+      if (cambios.size) persist({ ...s0, deliveries: s0.deliveries.map((c) => (cambios.has(c.id) ? { ...c, ...cambios.get(c.id) } : c)) });
+      for (const n of extra.nuevas) if (!(await partirCarga(lista[0].id, n))) return false;
+      return true;
+    }
+    const s = storeRef.current;
+    const cargas = lista.map((x) => s.deliveries.find((c) => c.id === x.id));
+    const ok = cargas.every((c): c is Delivery => !!c && !!c.order_suffix && c.order_no === cargas[0]?.order_no)
+      && validaReparto(cargas.map((c) => palletsDeLaOrden(c!)), lista.map((x) => x.pallets)).ok;
+    if (!ok) { notify("Those loads can't be edited."); return false; }
+    const cambios = new Map(cambiosDelReparto(cargas as Delivery[], lista.map((x) => x.pallets)).map((c) => [c.id, c.cambio]));
+    const total = cargas.reduce((n, c) => n + palletsDeLaOrden(c!), 0);
+    const ahora = new Date().toISOString();
+    let next: Store = { ...s, deliveries: s.deliveries.map((c) => (cambios.has(c.id) ? { ...c, ...cambios.get(c.id), updated_at: ahora } : c)) };
+    for (const [i, c] of (cargas as Delivery[]).entries()) {
+      if (cambios.has(c.id)) next = { ...next, events: addEvent(next, c.id, "edited", `Loads re-split: #${orderLabel(c)} takes ${lista[i].pallets} of ${total} pallets`) };
+    }
+    persist(next);
+    return true;
+  }, [me, persist, notify, partirCarga]);   // `me`: `addEvent` firma con `me.id`
+  const juntarCargasRef = useRef<DataState["juntarCargas"] | null>(null);
   const juntarCargas = useCallback<DataState["juntarCargas"]>(async (idA, idB) => {
     const s = storeRef.current;
     const a = s.deliveries.find((c) => c.id === idA), b = s.deliveries.find((c) => c.id === idB);
@@ -321,6 +349,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     persist(next);
     return true;
   }, [me, persist, notify]);   // `me` en las dependencias: `addEvent` firma con `me.id` (D-373)
+  juntarCargasRef.current = juntarCargas;
 
   // ---- Transferencia por relevo (D-898, 256): el demo hace en memoria lo que `activar_relevo` y `deshacer_relevo` hacen
   // en la base, con las MISMAS reglas (`lib/relevo`): quién puede, qué orden lo admite, qué tienda, qué día.
@@ -736,7 +765,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       if (ok) await addNote(id, notaAlTomar({ yo, antes: d.assigned_driver, motivo, lang }));
       return ok;
     },
-    reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, setUserIdentity, resetUserPassword,
+    reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, setUserIdentity, resetUserPassword,
     saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability: store.availability ?? [], addAvailability, removeAvailability,
     shifts: store.shifts ?? [], clockIn, clockOut, marcaGpsDelTurno,
@@ -745,7 +774,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     // Local demo mode writes straight to this browser, so nothing is ever
     // waiting on a connection.
     pendingSync: 0, syncing: false,
-  }), [ready, me, store, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, deleteUser, addAvailability, removeAvailability, clockIn, clockOut, marcaGpsDelTurno, addIncident, removeIncident, pushLocation]);
+  }), [ready, me, store, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, deleteUser, addAvailability, removeAvailability, clockIn, clockOut, marcaGpsDelTurno, addIncident, removeIncident, pushLocation]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>

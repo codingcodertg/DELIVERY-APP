@@ -130,7 +130,7 @@ export const RPC_QUE_ESCRIBEN = [
   "propone_asociaciones", // 250 (D-886): añade o quita asociaciones (el admin) o crea solicitudes (los demás).
   "aprueba_asociacion", // 250 (D-886): el admin aprueba una solicitud de asociación.
   "reconcile_cycle_count", "record_cycle_count", "reentrega_como_carga", "reject_external_match",
-  "remove_product_relation", "reparte_cargas", "reprogramar_orden", "resolve_review_tag", "set_po_line_product",
+  "remove_product_relation", "reparte_cargas", "reparte_cargas_varias", "editar_cargas", "reprogramar_orden", "resolve_review_tag", "set_po_line_product",
   "set_request_ready", "tomar_orden_para_recoger", "update_product", "upsert_acknowledgment", "upsert_purchase_order",
 ] as const;
 

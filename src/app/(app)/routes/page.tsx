@@ -63,6 +63,7 @@ import { carrilesDelDia, cargaDelPanel, encuadreDeLasRutas, lineasDeLasRutas, pu
 import { listaDelDia, ordenesDeLaRutaDelDia, pendientesDelDia } from "@/lib/recogida-y-ruta-del-dia";
 import { PanelDeChoferes } from "@/components/PanelDeChoferes";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
+import { EditarCargas } from "@/components/EditarCargas";
 import { RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { IconoDeAvisos, type AvisoDeLaRuta } from "@/components/IconoDeAvisos";
 import { avisosDeRelevo, type AvisoDeRelevo } from "@/lib/relevo";
@@ -170,7 +171,7 @@ import {
 } from "@/lib/lista-unica";
 import { flechaDelBloque, mueveBloque, ordenesDelBloque, type OpcionesDelBloque } from "@/lib/arrastre-multiple";
 import { gruposParaMarcar, mueveAParada, rangosDeParada, traeLaEntrega, velocidadDeAutoScroll } from "@/lib/mover-a-parada";
-import { alRepartir, cargaDe, etiquetaDeCarga, hermanasDe, laOtraCarga, restoPropuesto, sePuedenJuntar, sePuedePartir } from "@/lib/cargas-partidas";
+import { cargaDe, etiquetaDeCarga, hermanasDe, laOtraCarga, restoPropuesto, sePuedenJuntar, sePuedePartir } from "@/lib/cargas-partidas";
 import { useRequisitosDelCamion } from "@/lib/usa-requisitos";
 import { useZonasDeChofer } from "@/lib/usa-zonas";
 import { esDeSuZona, zonaDeLaRecogida } from "@/lib/zonas";
@@ -262,7 +263,7 @@ export default function RoutesPage() {
   const soloLectura = soloLecturaDeclarada || miChofer != null;
   // «Mi ruta» monta ESTA pantalla y se queda solo con su mapa (D-514): el mismo mapa, no una copia. Manda su día.
   const soloElMapa = useSoloElMapa();
-  const { me, users, deliveries: deliveriesLeidas, settings, saveSettings, updateDelivery, reorderStops, partirCarga, reparteCargas, juntarCargas, addNote, reprogramarOrden, notify, setStage, availability, ready, incidents, addIncident, removeIncident, shifts, events, teaching, realRole, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta } = useData();
+  const { me, users, deliveries: deliveriesLeidas, settings, saveSettings, updateDelivery, reorderStops, partirCarga, juntarCargas, addNote, reprogramarOrden, notify, setStage, availability, ready, incidents, addIncident, removeIncident, shifts, events, teaching, realRole, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta } = useData();
   // «🔁 Cambiar etapa» (solo admin): la celda de ETAPA de cada parada ofrece Recogido / Entregado. Apagado por defecto; sin persistir.
   const [cambiarEtapa, setCambiarEtapa] = useState(false);
   // Las posiciones de los choferes: fuera del contexto principal, para que un ping de GPS no repinte toda la pantalla de datos.
@@ -2452,7 +2453,8 @@ export default function RoutesPage() {
   // activa. Un paso de relevo no es «carga 1 de 2» (`cargaDe` da `null`), así que nunca salen las dos cosas.
   const etiquetaDeLaCarga = (d: Delivery) => {
     const c = cargasDe(d).carga;
-    if (c) return <span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span>;
+    // 366: el ✎ junto a «carga 1 de 2» abre «Editar cargas» (el dueño lo pidió desde esa etiqueta).
+    if (c) return <><span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
     // Cualquier tipo de orden: el componente decide si el relevo aplica (un paso ya relevo, o una orden de quien planifica).
     return <RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} />;
   };
@@ -2467,14 +2469,6 @@ export default function RoutesPage() {
     // puesto, las dos salen provisionales y el orden entre ellas es el de llegada). Las flechas la ponen donde toque.
     notify(t(`#${orderLabel(d)} split in 2 loads: ${numeroDePallets(total - resto)} + ${numeroDePallets(resto)} pallets. The new load has no position yet: use the arrows to place it.`,
       `#${orderLabel(d)} partida en 2 cargas: ${numeroDePallets(total - resto)} + ${numeroDePallets(resto)} pallets. La carga nueva aún no tiene puesto: colócala con las flechas.`));
-  };
-  const reparteLaOrden = async (d: Delivery, otra: Delivery) => {
-    const total = palletsDeLaOrden(d) + palletsDeLaOrden(otra);
-    const v = window.prompt(t(`Pallets on this load #${orderLabel(d)} (of ${numeroDePallets(total)} in total):`, `Pallets de esta carga #${orderLabel(d)} (de ${numeroDePallets(total)} en total):`), numeroDePallets(palletsDeLaOrden(d)));
-    if (v == null) return;
-    const n = Number(v);
-    if (!Number.isFinite(n) || !alRepartir(d, otra, n)) { notify(t(`Enter a number above 0 and below ${numeroDePallets(total)}.`, `Escribe un número mayor que 0 y menor que ${numeroDePallets(total)}.`)); return; }
-    if (await reparteCargas(d.id, otra.id, n)) notify(t(`#${orderLabel(d)}: ${numeroDePallets(n)} pallets · #${orderLabel(otra)}: ${numeroDePallets(total - n)} pallets`, `#${orderLabel(d)}: ${numeroDePallets(n)} pallets · #${orderLabel(otra)}: ${numeroDePallets(total - n)} pallets`));
   };
   const juntaLaOrden = async (d: Delivery, otra: Delivery) => {
     if (!(await juntarCargas(d.id, otra.id))) return;
@@ -2491,9 +2485,7 @@ export default function RoutesPage() {
           <button className="btn btn-ghost btn-sm" style={estilo} data-partir onClick={() => void parteLaOrden(d, capacidad)}
             title={t(`Split in 2 loads: ${numeroDePallets(capacidad)} + ${numeroDePallets(restoPropuesto(palletsDeLaOrden(d), capacidad) ?? 0)} pallets (it doesn't fit in this truck)`, `Partir en 2 cargas: ${numeroDePallets(capacidad)} + ${numeroDePallets(restoPropuesto(palletsDeLaOrden(d), capacidad) ?? 0)} pallets (no cabe en este camión)`)}>✂</button>
         )}
-        {carga && otra && (
-          <button className="btn btn-ghost btn-sm" style={estilo} data-reparte onClick={() => void reparteLaOrden(d, otra)} title={t("Pallets on each load", "Pallets de cada carga")}>✎</button>
-        )}
+        {carga && <EditarCargas pedido={d} compacto soloLectura={soloLectura} />}
         {carga && otra && sePuedenJuntar(d, otra, capacidad) && (
           <button className="btn btn-ghost btn-sm" style={estilo} data-juntar onClick={() => void juntaLaOrden(d, otra)} title={t(`Join #${orderLabel(otra)} back into this load (it fits)`, `Juntar #${orderLabel(otra)} en esta carga (cabe)`)}>⤵</button>
         )}
@@ -4109,7 +4101,7 @@ export default function RoutesPage() {
           // de reprogramar y el ⇄ de relevo (la etiqueta de la carga no, que la tabla del plan ya dice «carga n de m»).
           colorDelChofer={(_, nombre) => colorFor(nombre)}
           choferes={choferesDelReparto.map((c) => ({ id: c.id, nombre: c.nombre, puede: c.puede, porque: c.motivo ? (lang === "es" ? textoDeNoRepartir(c.motivo).es : textoDeNoRepartir(c.motivo).en) : null }))}
-          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? null : <RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} />}</>)} />
+          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? <EditarCargas pedido={d} compacto soloLectura={soloLectura} /> : <RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} />}</>)} />
       )}
 
       {/* ---------- Drivers who stopped reporting ----------

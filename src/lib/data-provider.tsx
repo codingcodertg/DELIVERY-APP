@@ -204,6 +204,9 @@ export interface DataState {
   reentregaComoCarga: (id: string, pallets: number, motivo: string, cargo: number) => Promise<string | null>;
   /** Cambia cuántos pallets lleva cada una de dos cargas hermanas; la suma no cambia. */
   reparteCargas: (a: string, b: string, palletsA: number) => Promise<boolean>;
+  /** Cambia los pallets de VARIAS cargas hermanas a la vez (366, `reparte_cargas_varias`): la suma no cambia, cada una ≥ 1.
+   *  Sin la 366 aplicada, con dos cargas usa `reparte_cargas` (157). */
+  editarCargas: (cargas: { id: string; pallets: number }[], extra?: { quitar: string[]; nuevas: number[] }) => Promise<boolean>;
   /** Devuelve los pallets de `b` a `a` y borra `b` (queda en `deliveries_borradas`, 142). */
   juntarCargas: (a: string, b: string) => Promise<boolean>;
   /** TRANSFERENCIA POR RELEVO de una orden de tienda a tienda (D-898, migración 256; regla en `lib/relevo`). La orden pasa
@@ -1721,6 +1724,23 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     const { error } = await supabase.rpc("reparte_cargas", { p_a: a, p_b: b, p_pallets_a: palletsA });
     return trasLasCargas(error);
   }, [supabase, teaching, notify, trasLasCargas]);
+  const editarCargas = useCallback<DataState["editarCargas"]>(async (cargas, extra) => {
+    if (teaching) { notify("Not available in teaching mode."); return false; }
+    // Partir otra carga o quitar una (366): todo en `editar_cargas`, en una transacción.
+    if (extra && (extra.quitar.length || extra.nuevas.length)) {
+      const r = await supabase.rpc("editar_cargas", { p_cargas: cargas.map((c) => c.id), p_pallets: cargas.map((c) => c.pallets), p_quitar: extra.quitar, p_nuevas: extra.nuevas });
+      if (r.error && esFuncionAusente(r.error)) { notify("Adding or removing loads needs the database update (migration 366). Nothing was changed."); return false; }
+      return trasLasCargas(r.error);
+    }
+    const { error } = await supabase.rpc("reparte_cargas_varias", { p_cargas: cargas.map((c) => c.id), p_pallets: cargas.map((c) => c.pallets) });
+    // La 366 sin aplicar: con dos cargas, la función de siempre hace lo mismo (157).
+    if (error && esFuncionAusente(error) && cargas.length === 2) {
+      const r = await supabase.rpc("reparte_cargas", { p_a: cargas[0].id, p_b: cargas[1].id, p_pallets_a: cargas[0].pallets });
+      return trasLasCargas(r.error);
+    }
+    if (error && esFuncionAusente(error)) { notify("Editing three or more loads needs the database update (migration 366). Nothing was changed."); return false; }
+    return trasLasCargas(error);
+  }, [supabase, teaching, notify, trasLasCargas]);
   const juntarCargas = useCallback<DataState["juntarCargas"]>(async (a, b) => {
     if (teaching) { notify("Not available in teaching mode."); return false; }
     const { error } = await supabase.rpc("juntar_cargas", { p_a: a, p_b: b });
@@ -2863,14 +2883,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   const value: DataState = useMemo(() => ({
     ready, me: effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, deliveries: effectiveDeliveries, ensureDeliveriesSince, events: effectiveEvents, notifications, toast, notify,
     markNotifRead, markAllNotifsRead, pushNotifs,
-    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada,
+    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada,
     saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability, addAvailability, removeAvailability,
     shifts: shiftsView, clockIn, clockOut, marcaGpsDelTurno,
     incidents, addIncident, removeIncident,
     pushLocation,
     pendingSync: outbox.length, syncing,
-  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
+  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>
