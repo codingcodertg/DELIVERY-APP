@@ -101,7 +101,7 @@ describe("una sola decisión: la pastilla y el aviso no pueden contradecirse", (
     expect(fuera).toMatchObject({ city: "Rio Hondo", zoneSource: "pin", zone: "outbound", needsApproval: true });
     expect(motivoDeLaZona(fuera, es)).toBe("por el pin guardado");
     // Y al revés: una ciudad que no está en la lista con el pin dentro del polígono es LOCAL por el pin.
-    const dentro = suggestDeliveryFee({ delivery_address: "1 A St, Sullivan City, TX, USA", route_miles: 20, delivery_lat: 26.24, delivery_lng: -98.39 }, { local_cities: [] });
+    const dentro = suggestDeliveryFee({ delivery_address: "1 A St, Sullivan City, TX, USA", route_miles: 20, delivery_lat: 26.2034, delivery_lng: -98.23 }, { local_cities: [] }); // v3: pin en McAllen (dentro de la línea negra)
     expect(dentro).toMatchObject({ zoneSource: "pin", zone: "local", needsApproval: false });
   });
 
@@ -110,8 +110,8 @@ describe("una sola decisión: la pastilla y el aviso no pueden contradecirse", (
     for (const dir of ["17920 Royal Palm Drive, Penitas, TX, USA", "17920 Royal Palm Drive, Peñitas, TX 78576, USA", "17920 ROYAL PALM DRIVE, PENITAS, TX"]) {
       expect(suggestDeliveryFee({ delivery_address: dir, route_miles: 28.7 }, { local_cities: [] })).toMatchObject({ zoneSource: "city", zone: "regional", needsApproval: false });
     }
-    // Harlingen (junta 2026-12-02): ya no es local.
-    expect(suggestDeliveryFee({ delivery_address: "1 Main St, Harlingen, TX", route_miles: 30 }, { local_cities: [] }).zone).toBe("regional");
+    // Harlingen: la v2 (junta 2026-12-02) lo sacó de lo local; la v3 (línea negra de DEL FEE (1).xlsx) lo vuelve a meter.
+    expect(suggestDeliveryFee({ delivery_address: "1 Main St, Harlingen, TX", route_miles: 30 }, { local_cities: [] }).zone).toBe("local");
     // Lo mismo si la lista de Ajustes lo escribe sin acento.
     expect(isLocalCity("Peñitas", { local_cities: ["Penitas"] })).toBe(true);
   });

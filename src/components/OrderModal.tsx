@@ -814,6 +814,9 @@ export function OrderModal({
   const withDurations = (base: Draft): Draft => {
     const payload: Draft = { ...base, pickup_duration: pickupDur, delivery_duration: deliveryDur };
     if (payload.est_pallets === ("" as unknown)) payload.est_pallets = null;
+    // fee_discounted (374): sin marcar y en una fila que no trae la columna, no se manda. Así guardar no depende de que la
+    // 374 ya esté aplicada mientras nadie marque la casilla.
+    if (!payload.fee_discounted && !(existing && "fee_discounted" in existing)) delete payload.fee_discounted;
     // Input date + time are recorded automatically the moment the order is created.
     if (isNew) {
       payload.input_date = todayISO();
@@ -2596,6 +2599,7 @@ export function OrderModal({
                 dueño pidió el descuento de vuelta el mismo día. */}
             {/* Desde D-450 los botones son `BotonesDeTarifa`, el mismo componente en los tres sitios. */}
             <BotonesDeTarifa tarifa={d.delivery_fee} list={feeSuggestion.list} discount={descuentoOfrecido}
+              descontada={!!d.fee_discounted} alDescontar={(v) => set("fee_discounted", v)}
               elegir={(v) => set("delivery_fee", v)} t={t} />
             {/* Y aquí también (D-249). D-244 puso el desglose solo en el bloque de zona local,
                 y este es el que ve quien crea un pedido paso a paso — el dueño calculó la
@@ -2915,6 +2919,7 @@ export function OrderModal({
                 </PastillaDeZona>
                 {(feeSuggestion.list != null || feeSuggestion.discount != null) ? (
                   <BotonesDeTarifa tarifa={d.delivery_fee} list={feeSuggestion.list} discount={descuentoOfrecido}
+              descontada={!!d.fee_discounted} alDescontar={(v) => set("fee_discounted", v)}
                     elegir={(v) => set("delivery_fee", v)} t={t} />
                 ) : (
                   <div className="hint" style={{ marginTop: 6 }}>{t("Calculate the route below to price this delivery by miles.", "Calcule la ruta abajo para cotizar esta entrega por millas.")}</div>

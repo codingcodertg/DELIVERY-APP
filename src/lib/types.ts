@@ -169,6 +169,9 @@ export interface Delivery {
   pickup_duration: string | null;
   // What the salesperson is charging the customer for this delivery (USD).
   delivery_fee: number | null;
+  /** El vendedor eligió el precio CON DESCUENTO de la tabla (casilla «Discounted delivery fee», migración 374, dueño
+   *  2026-12-03). Opcional: las filas leídas antes de aplicar la 374 no lo traen; ausente = precio de lista. */
+  fee_discounted?: boolean;
   est_pallets: number | null;        // estimated by sales
   actual_pallets: number | null;      // revised/confirmed by warehouse
   assigned_driver: string | null;

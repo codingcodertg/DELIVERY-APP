@@ -61,7 +61,7 @@ export function ConfirmarTarifaAlComenzar({ pedido, sugerencia, adminReal, ocupa
             )}
           </div>
           <BotonesDeTarifa tarifa={tarifaAlComenzar} list={sugerencia.list} discount={sugerencia.discount}
-            elegir={setTarifaAlComenzar} t={t} />
+            descontada={!!pedido.fee_discounted} elegir={setTarifaAlComenzar} t={t} />
           {/* Donde sale «Tarifa sugerida» sale su desglose, para el admin real (D-249). */}
           {adminReal && sugerencia.breakdown && (
             <FeeBreakdownDetails desglose={sugerencia.breakdown} />

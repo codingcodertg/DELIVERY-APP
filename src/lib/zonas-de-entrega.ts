@@ -1,5 +1,5 @@
 import { pointInPolygon } from "@/lib/geo";
-import { ANILLOS_LOCAL, ANILLO_REGIONAL } from "@/lib/zonas-de-entrega-datos";
+import { ANILLOS_LOCAL, ANILLOS_REGIONAL } from "@/lib/zonas-de-entrega-datos";
 
 // ============================================================
 // Las tres zonas de la tarifa de entrega. v2 (junta 2026-12-02 con Roberto): **Local** = 5 mi alrededor de cada tienda +
@@ -14,14 +14,15 @@ export type Zona = "local" | "regional" | "outbound";
 const comoLatLng = (a: [number, number][]) => a.map(([lat, lng]) => ({ lat, lng }));
 /** Lo local en piezas (Valle alto + Brownsville no se tocan). */
 export const LOCAL_LATLNG = ANILLOS_LOCAL.map(comoLatLng);
-export const REGIONAL_LATLNG = comoLatLng(ANILLO_REGIONAL);
+/** Regional en piezas: la línea roja recortada por el río (v4) puede dejar más de una. */
+export const REGIONAL_LATLNG = ANILLOS_REGIONAL.map(comoLatLng);
 
 /** La zona del punto, o `null` si no se puede decidir (sin coordenadas o pin en 0,0). */
 export function zonaDelPunto(lat: number | null | undefined, lng: number | null | undefined): Zona | null {
   if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   if (lat === 0 && lng === 0) return null;
   if (LOCAL_LATLNG.some((pieza) => pointInPolygon(lat, lng, pieza))) return "local";
-  if (pointInPolygon(lat, lng, REGIONAL_LATLNG)) return "regional";
+  if (REGIONAL_LATLNG.some((pieza) => pointInPolygon(lat, lng, pieza))) return "regional";
   return "outbound";
 }
 

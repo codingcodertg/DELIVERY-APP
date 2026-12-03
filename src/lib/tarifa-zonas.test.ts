@@ -10,7 +10,7 @@ const hoja: Record<Zona, Record<Precio, (mi: number) => number>> = {
   },
   regional: {
     list: (mi) => (mi <= 50 ? 140 + 0.8 * mi : 350 + 0.8 * mi),
-    discount: (mi) => (mi < 11 ? 140 + 0.8 * mi : mi <= 50 ? 140 + 0.8 * mi - 20 : 140 + mi),
+    discount: (mi) => (mi <= 50 ? 140 + 0.8 * mi - 20 : 140 + mi), // v4: −20 también en 1–10 mi
   },
   outbound: {
     list: (mi) => (mi <= 50 ? 400 + mi : 500 + 0.8 * mi),
@@ -40,6 +40,23 @@ describe("tabla DEL FEE por zona, tramo y precio", () => {
     expect(deliveryFee(80, "regional")).toBe(415);
     expect(deliveryFee(80, "regional", "discount")).toBe(220);
     expect(deliveryFee(1, "regional")).toBe(140); // 140.8
+  });
+  // v4 (dueño, 2026-12-03): ejemplos resueltos por zona y tramo, lista y con descuento. mi = millas de IDA. 50+ PENDIENTE.
+  it.each([
+    // zona, millas, lista, descuento, cuenta
+    ["local", 6, 100, 80, "plano / plano"],
+    ["local", 25, 125, 105, "105+20=125 / 125−20"],
+    ["local", 50, 145, 125, "105+40=145 / 145−20"],
+    ["local", 60, 350, 165, "300+48=348→350 / 105+60=165"],
+    ["regional", 8, 145, 125, "140+6.4=146.4→145 / 126.4→125"],
+    ["regional", 30, 165, 145, "140+24=164→165 / 144→145"],
+    ["regional", 75, 410, 215, "350+60=410 / 140+75=215"],
+    ["outbound", 5, 405, 405, "400+5 / igual"],
+    ["outbound", 42, 440, 440, "400+42=442→440 / igual"],
+    ["outbound", 90, 570, 490, "500+72=572→570 / 400+90=490"],
+  ] as [Zona, number, number, number, string][])("%s %s mi → lista %s, descuento %s (%s)", (zona, mi, lista, desc) => {
+    expect(deliveryFee(mi, zona, "list")).toBe(lista);
+    expect(deliveryFee(mi, zona, "discount")).toBe(desc);
     expect(deliveryFee(10, "outbound")).toBe(410);
     expect(deliveryFee(80, "outbound")).toBe(565);
     expect(deliveryFee(80, "outbound", "discount")).toBe(480);
@@ -73,6 +90,12 @@ describe("zonas por punto", () => {
     ["Hidalgo", 26.1003, -98.2631, "regional"],
     ["La Joya", 26.247, -98.4814, "regional"],
     ["Hargill", 26.4431, -98.0, "outbound"],
+    // v4 (#6): al sur del río nunca hay local ni regional, aunque quede dentro de la línea roja recta.
+    ["Reynosa centro", 26.0922, -98.2779, "outbound"],
+    ["Matamoros centro", 25.8697, -97.5027, "outbound"],
+    ["Nuevo Progreso (Méx.)", 26.0586, -97.9531, "outbound"],
+    ["Río Bravo (Méx.), al sur de la recta pero en México", 25.9873, -98.0947, "outbound"],
+    ["Reynosa oriente: DENTRO de la recta roja pero al sur del río (el río sube por encima de la recta)", 26.0744, -98.1310, "outbound"],
     ["Lyford", 26.4128, -97.7897, "outbound"],
     ["Raymondville", 26.4815, -97.7831, "outbound"],
     ["Sullivan City", 26.2773, -98.5636, "outbound"],
@@ -120,4 +143,10 @@ describe("suggestDeliveryFee con zonas", () => {
   it("ciudad desconocida sin pin → outbound", () => {
     expect(suggestDeliveryFee({ delivery_address: "1 Road, Zzyzx, TX", route_miles: 5 }, {}).zone).toBe("outbound");
   });
+});
+
+describe("v4: los pueblos del río siguen del lado de EE. UU. tras el recorte", () => {
+  for (const c of ["Granjeno", "Los Indios", "Peñitas", "Hidalgo", "Progreso"]) {
+    it(c, () => expect(zonaDeCiudad(c)).not.toBe("outbound"));
+  }
 });

@@ -19,7 +19,7 @@ const TODAS_LAS_COLUMNAS: Record<keyof Delivery, true> = {
   order_type: true, store: true, po2: true, so_num: true, invoice_num: true, invoices_extra: true, estimate_num: true,
   input_date: true, input_time: true, delivery_date: true,
   pickup_name: true, pickup_address: true, pickup_duration: true,
-  delivery_fee: true, est_pallets: true, actual_pallets: true, assigned_driver: true,
+  delivery_fee: true, fee_discounted: true, est_pallets: true, actual_pallets: true, assigned_driver: true,
   route_seq: true, load_no: true, pickup_seq: true, route_fixed: true, load_auto: true, delivery_duration: true,
   delivery_name: true, delivery_address: true, delivered_address: true, delivery_windows: true,
   account: true, contact: true, delivery_phone: true, delivery_notes: true, role_notes: true, morning_priority: true,

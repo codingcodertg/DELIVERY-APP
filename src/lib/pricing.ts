@@ -9,9 +9,13 @@ import { zonaDelPunto, zonaDeCiudad, type Zona } from "@/lib/zonas-de-entrega";
 // tres zonas sacadas de su boceto (`zonas-de-entrega.ts`). Todo redondea al múltiplo de $5 más cercano.
 //
 //                 LOCAL                 REGIONAL              OUTBOUND
-//   1–10 mi       100      / 80         140+0.8mi / igual     400+mi    / igual
+//   1–10 mi       100      / 80         140+0.8mi / −20       400+mi    / igual
 //   11–50 mi      105+0.8mi / −20       140+0.8mi / −20       400+mi    / igual
-//   50+ mi        300+0.8mi / 105+mi    350+0.8mi / 140+mi    500+0.8mi / 400+mi
+//   50+ mi        300+0.8mi / 105+mi    350+0.8mi / 140+mi    500+0.8mi / 400+mi   ← PENDIENTE de confirmar (dueño, 2026-12-03)
+//
+// Respuestas del dueño (2026-12-03): mi = millas de IDA desde la tienda de origen (route_miles, como ya se medía);
+// el precio con descuento solo cuando el vendedor marca «Discounted delivery fee» en la orden (deliveries.fee_discounted);
+// outbound «400 + mi» (a $1/mi, sin 0.8) es a propósito. La fila 50+ se implementa tal cual, pendiente de confirmar.
 //
 // Outbound pide aprobación del gerente (lo que antes era «no local»). Regional no.
 // ============================================================
@@ -85,10 +89,10 @@ export const TARIFA: Record<Zona, Record<Banda, Record<Precio, Celda>>> = {
   local: {
     corto: { list: c(100, 0), discount: c(80, 0) },
     medio: { list: c(105, FACTOR_MILLA), discount: c(85, FACTOR_MILLA) },
-    largo: { list: c(300, FACTOR_MILLA), discount: c(105, 1) },
+    largo: { list: c(300, FACTOR_MILLA), discount: c(105, 1) }, // 50+: pendiente de confirmar
   },
   regional: {
-    corto: { list: c(140, FACTOR_MILLA), discount: c(140, FACTOR_MILLA) },
+    corto: { list: c(140, FACTOR_MILLA), discount: c(120, FACTOR_MILLA) }, // (140 + 0.8 × mi) − 20
     medio: { list: c(140, FACTOR_MILLA), discount: c(120, FACTOR_MILLA) },
     largo: { list: c(350, FACTOR_MILLA), discount: c(140, 1) },
   },
