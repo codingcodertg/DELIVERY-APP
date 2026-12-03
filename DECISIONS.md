@@ -53872,3 +53872,9 @@ Sello repo 2.41.1.
 El dueño (foto de la Hoja 6 de RDZ Pharr): con 7 reportes, el total y las firmas se iban a una segunda hoja. Al imprimir, la hoja va más compacta (celdas, recuadro, banda y firmas con menos aire) y, antes de imprimir, se mide al ancho de la carta apaisada; si no cabe a lo alto se encoge (zoom, mínimo 40 %) para que tabla, total y firmas queden en la misma página. Vale para la hoja impresa, la del grupo, el borrador y la página de hoja de aprobación. Sin migración.
 
 Sello repo 2.41.2.
+
+## D-1265 · Delivery fee zones v3 and discounted fee (2026-12-02)
+
+El dueño: zonas recortadas al lado de EE. UU. (línea recta y el río), solo cuenta lo que queda dentro de la zona. Tarifa de ida; Regional fija de 1 a 10 mi con descuento (140 + 0.8×mi) − 20 cuando se marca «Discounted delivery fee»; el vendedor elige a mano con el botón «Suggested fee». Las filas de 50+ mi siguen pendientes. Migración 374 (deliveries.fee_discounted) aplicada por el dueño.
+
+Sello repo 2.42.0.
