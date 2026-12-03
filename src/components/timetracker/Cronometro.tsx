@@ -1,7 +1,7 @@
 "use client";
 
 import { tocaGuardarEnBase, tocaLatidoLocal } from "@/lib/timetracker/latido-db";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/timetracker-data-provider";
 import { useT } from "@/lib/timetracker/i18n";
 import {
@@ -46,6 +46,7 @@ import {
 } from "@/lib/timetracker/recuperacion";
 import Link from "next/link";
 import { hrefDeTrackTime } from "@/lib/timetracker/pantalla-de-entrada";
+import { claveUltimoProyecto, proyectoPorDefecto, totalesPorProyecto } from "@/lib/timetracker/proyecto-por-defecto";
 
 // ============================================================
 // Track Time — the core screen. Ported (D-066) from timetracker-clean's
@@ -294,6 +295,37 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
 
   // Sin proyecto (`""`) también se guarda: si no, al recargar volvería el último proyecto elegido.
   useEffect(() => { try { if (assignmentId) localStorage.setItem(LS_A, assignmentId); else localStorage.removeItem(LS_A); } catch { /* ignore */ } }, [assignmentId, LS_A]);
+
+  // Proyecto por defecto (2026-12): quien tiene proyectos y no ha elegido «Sin proyecto» a
+  // propósito arranca con el último usado. Sin esto, las horas del dueño se guardaban sin
+  // proyecto desde el 30 nov y desaparecían de sus totales.
+  const LS_U = claveUltimoProyecto(me.id);
+  // «Sin proyecto» pulsado a propósito se recuerda al recargar (y entonces no se pone ninguno solo).
+  const LS_SIN = "tt_noProject_" + me.id;
+  const eligioSinProyectoRef = useRef((() => { try { return localStorage.getItem(LS_SIN) === "1"; } catch { return false; } })());
+  const elegirSinProyecto = (sin: boolean) => {
+    eligioSinProyectoRef.current = sin;
+    try { if (sin) localStorage.setItem(LS_SIN, "1"); else localStorage.removeItem(LS_SIN); } catch { /* ignore */ }
+  };
+  // El proyecto con el que arranca start(): el elegido, el de por defecto, o "elegir" si hay que pedirlo.
+  const proyectoAlArrancar = (): Assignment | undefined | "elegir" => {
+    if (selected || !assignments.length || eligioSinProyectoRef.current || selectorDeProyecto(me) === "tienda") return selected;
+    const d = proyectoDefecto();
+    return d === "elegir" ? d : assignments.find((a) => a.id === d);
+  };
+  const proyectoDefecto = (): string | null | "elegir" => {
+    let ultimo: string | null = null;
+    try { ultimo = localStorage.getItem(LS_U); } catch { /* ignore */ }
+    return proyectoPorDefecto({ asignaciones: assignments.map((a) => a.id), ultimoUsado: ultimo, sesiones: sessions });
+  };
+  useEffect(() => {
+    if (running || assignmentId || eligioSinProyectoRef.current || !assignments.length) return;
+    if (selectorDeProyecto(me) === "tienda") return;
+    const d = proyectoDefecto();
+    if (d && d !== "elegir") setAssignmentId(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignments, sessions, running, assignmentId]);
+  useEffect(() => { if (assignmentId) { try { localStorage.setItem(LS_U, assignmentId); } catch { /* ignore */ } } }, [assignmentId, LS_U]);
   useEffect(() => { try { localStorage.setItem(LS_M, memo); } catch { /* ignore */ } }, [memo, LS_M]);
   // La tienda de hoy (316): se recuerda por persona y fecha. Otro día no se arrastra.
   useEffect(() => {
@@ -1784,6 +1816,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     stoppedRef.current = false;
     setParadoSolo(null);
     try {
+    const selected = proyectoAlArrancar(); // sin elegir: el de por defecto, o "elegir" (2026-12)
+    if (selected === "elegir") { window.alert(t("track.pickProjectFirst")); return; }
+    if (selected && selected.id !== assignmentId) setAssignmentId(selected.id);
     try {
       const live = await listLiveSessions();
       const others = live.filter((s) => s.id !== sessionIdRef.current);
@@ -2139,7 +2174,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
             <label style={{ marginTop: 12 }}>{t("track.project")}</label>
             <div className="pbtns">
               {/* Opcional: sin elegir ninguno, la sesión va sin proyecto. */}
-              <button className={"pbtn" + (!assignmentId ? " sel" : "")} disabled={running} onClick={() => setAssignmentId("")}>
+              <button className={"pbtn" + (!assignmentId ? " sel" : "")} disabled={running} onClick={() => { elegirSinProyecto(true); setAssignmentId(""); }}>
                 <div className="pn">{t("track.sinProyecto")}</div>
               </button>
               {assignments.map((a) => (
@@ -2147,7 +2182,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
                   key={a.id}
                   className={"pbtn" + (assignmentId === a.id ? " sel" : "")}
                   disabled={running}
-                  onClick={() => setAssignmentId(a.id)}
+                  onClick={() => { elegirSinProyecto(false); setAssignmentId(a.id); }}
                 >
                   <div className="pn">{a.project.name}</div>
                   <div className="pm">
@@ -2265,41 +2300,71 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         )}
       </div>
 
-      <TrackedTotals sessions={sessions} selected={selected} />
+      <TrackedTotals sessions={sessions} selected={selected} assignments={assignments} />
       <LatestShot shot={latestScreenshot} signedUrl={screenshotSignedUrl} t={t} />
       </div>
     </>
   );
 }
 
-// Upwork-style "Total hours tracked" for the current contract (selected project).
-function TrackedTotals({ sessions, selected }: { sessions: Session[]; selected: Assignment | undefined }) {
+// Upwork-style "Total hours tracked". Lines per project plus a "No project" line and the week
+// total across everything, so hours saved without a project never seem to disappear (2026-12).
+function TrackedTotals({ sessions, selected, assignments }: { sessions: Session[]; selected: Assignment | undefined; assignments: Assignment[] }) {
+  const t = useT();
   const today = dateISO(new Date());
   const wsd = selected ? projectWeekStart(selected.project) : undefined;
   const wStart = weekStartISO(new Date(), wsd);
-  const aid = selected?.id;
-  const sumIf = (pred: (s: Session) => boolean) => sessions.filter(pred).reduce((n, s) => n + (s.durationSeconds || 0), 0);
-  const todaySec = sumIf((s) => s.date === today && (!aid || s.assignmentId === aid));
-  const weekSec = sumIf((s) => weekStartISO(s.date ?? "", wsd) === wStart && (!aid || s.assignmentId === aid));
+  const hoy = totalesPorProyecto(sessions, (s) => s.date === today);
+  const semana = totalesPorProyecto(sessions, (s) => weekStartISO(s.date ?? "", wsd) === wStart);
   const limit = selected && selected.weeklyLimit !== null && selected.weeklyLimit !== undefined ? Number(selected.weeklyLimit) : null;
   const weekday = new Date().toLocaleDateString(undefined, { weekday: "short" });
+  const h = (sec: number) => (sec / 3600).toFixed(2) + " h";
+  const lineas: { key: string; name: string; hoy: number; semana: number; sel: boolean }[] = [];
+  for (const a of assignments) {
+    const w = semana.porProyecto.get(a.id) ?? 0, d = hoy.porProyecto.get(a.id) ?? 0;
+    if (w || d || a.id === selected?.id) lineas.push({ key: a.id, name: a.project.name, hoy: d, semana: w, sel: a.id === selected?.id });
+  }
+  // Sessions on a project no longer assigned still count; group them under one line.
+  const conocidos = new Set(assignments.map((a) => a.id));
+  let otrosW = 0, otrosD = 0;
+  semana.porProyecto.forEach((v, k) => { if (!conocidos.has(k)) otrosW += v; });
+  hoy.porProyecto.forEach((v, k) => { if (!conocidos.has(k)) otrosD += v; });
+  if (otrosW || otrosD) lineas.push({ key: "_otros", name: "Other projects", hoy: otrosD, semana: otrosW, sel: false });
+  if (semana.sinProyecto || hoy.sinProyecto) lineas.push({ key: "_sin", name: t("track.sinProyecto"), hoy: hoy.sinProyecto, semana: semana.sinProyecto, sel: !selected });
+  const selHoy = selected ? hoy.porProyecto.get(selected.id) ?? 0 : hoy.total;
+  const selSemana = selected ? semana.porProyecto.get(selected.id) ?? 0 : semana.total;
   return (
     <div className="card">
       <h2 style={{ marginBottom: 4 }}>Total hours tracked</h2>
-      {!selected && <p className="small muted" style={{ marginTop: 0 }}>Pick a project to see its today / this-week totals.</p>}
+      {selected && <p className="small muted" style={{ marginTop: 0 }}>{selected.project.name}</p>}
       <div className="grid g2" style={{ marginTop: 10 }}>
         <div className="stat">
           <div className="l">Today ({weekday})</div>
-          <div className="n">{(todaySec / 3600).toFixed(2)} h</div>
+          <div className="n">{h(selHoy)}</div>
         </div>
         <div className="stat">
           <div className="l">This week</div>
           <div className="n">
-            {(weekSec / 3600).toFixed(2)} h
+            {h(selSemana)}
             {limit != null ? <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}> of {limit.toFixed(0)} h</span> : null}
           </div>
         </div>
       </div>
+      {(lineas.length > 1 || (lineas.length === 1 && !lineas[0].sel)) && (
+        <div className="small" style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr auto auto", columnGap: 16, rowGap: 4 }}>
+          <span className="muted">Project</span><span className="muted" style={{ textAlign: "right" }}>Today</span><span className="muted" style={{ textAlign: "right" }}>This week</span>
+          {lineas.map((l) => (
+            <Fragment key={l.key}>
+              <span style={l.sel ? { fontWeight: 700 } : undefined}>{l.name}</span>
+              <span style={{ textAlign: "right", fontWeight: l.sel ? 700 : undefined }}>{h(l.hoy)}</span>
+              <span style={{ textAlign: "right", fontWeight: l.sel ? 700 : undefined }}>{h(l.semana)}</span>
+            </Fragment>
+          ))}
+          <span style={{ fontWeight: 700, borderTop: "1px solid var(--tt-line)", paddingTop: 4 }}>All projects</span>
+          <span style={{ fontWeight: 700, borderTop: "1px solid var(--tt-line)", paddingTop: 4, textAlign: "right" }}>{h(hoy.total)}</span>
+          <span style={{ fontWeight: 700, borderTop: "1px solid var(--tt-line)", paddingTop: 4, textAlign: "right" }}>{h(semana.total)}</span>
+        </div>
+      )}
     </div>
   );
 }
