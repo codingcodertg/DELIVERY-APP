@@ -53840,3 +53840,8 @@ Sello repo 2.36.0.
 
 El dueño veía 30 h y llevaba 61: desde el 30 nov sus sesiones se guardaban sin proyecto y TrackedTotals solo sumaba el proyecto escogido. Ahora Start sin proyecto usa el único proyecto, el último usado (por usuario) o el de la sesión más reciente; con 2+ y ninguno, pide escoger. Debajo de los totales: una línea por proyecto, «No project», «Other projects» y «All projects». Datos: 13 sesiones del dueño (30 nov–2 dic) pasadas a CLAUDE DEVEOLPMENT (respaldo en respaldos-db). Sin migración.
 Sello repo 2.37.0.
+
+## D-1259 · Split any order into loads by hand (admin and logistics) (2026-12-02)
+
+El dueño: partir cualquier orden sin partir (2+ pallets, etapas pending/approved/fulfilling/ready) en 2 o 3+ cargas, solo admin y Logistics Manager: el ✎ «Editar cargas» sale también en órdenes sin partir. Migración 370 aplicada: editar_cargas exige admin/logistics si toca una carga sin letra.
+Sello repo 2.38.0.
