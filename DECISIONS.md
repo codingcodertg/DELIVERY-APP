@@ -53845,3 +53845,8 @@ Sello repo 2.37.0.
 
 El dueño: partir cualquier orden sin partir (2+ pallets, etapas pending/approved/fulfilling/ready) en 2 o 3+ cargas, solo admin y Logistics Manager: el ✎ «Editar cargas» sale también en órdenes sin partir. Migración 370 aplicada: editar_cargas exige admin/logistics si toca una carga sin letra.
 Sello repo 2.38.0.
+
+## D-1260 · Return dropped at a different store: record it and create the follow-up transfer (2026-12-02)
+
+Orden 100747: Julio dejó el regreso en Pharr y no en Edinburg. En la ficha, «Se dejó en» (admin/logística/gerente/oficina) y en Mi ruta del chofer; si es otra tienda, botón para crear la transferencia de esa tienda a la planeada (RPC crear_traslado_de_regreso, construida en el servidor, con chequeo de visibilidad por tienda). Migración 371 aplicada (return_dropped_store, return_of, índice único parcial, guardia). FY162 creada a mano para la 100747.
+Sello repo 2.39.0.

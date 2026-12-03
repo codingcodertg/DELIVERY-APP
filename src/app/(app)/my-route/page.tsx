@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useCallback, useMemo, useState } from "react";
-import { palletsDelRegreso, patchRegresoDejado, regresoPendiente, textoDeLaParadaR } from "@/lib/cambio-con-regreso";
+import { palletsDelRegreso, patchRegresoDejado, regresoPendiente, textoDeLaParadaR, tiendaDelRegreso } from "@/lib/cambio-con-regreso";
+import { hayTiendaRealDelRegreso } from "@/components/CambioConRegreso";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
@@ -127,9 +128,11 @@ export default function MyRoutePage() {
   const [desfase, setDesfase] = useState<-1 | 0 | 1>(0);
   // 367: qué R se está marcando como dejada (un toque, sin doble envío).
   const [dejandoRegreso, setDejandoRegreso] = useState<string | null>(null);
+  // 371: si el chofer lo deja en OTRA tienda que la planeada, la elige aquí antes de «✓ Dejado» (por orden).
+  const [tiendaDelDejado, setTiendaDelDejado] = useState<Record<string, string>>({});
   const dejaElRegreso = async (d: Delivery) => {
     setDejandoRegreso(d.id);
-    try { await updateDelivery(d.id, patchRegresoDejado(me?.id ?? null, new Date().toISOString())); } finally { setDejandoRegreso(null); }
+    try { await updateDelivery(d.id, patchRegresoDejado(me?.id ?? null, new Date().toISOString(), tiendaDelDejado[d.id], tiendaDelRegreso(d))); } finally { setDejandoRegreso(null); }
   };
   // «Buscar factura #…» en Mi ruta (D-735): una orden sin chofer se agrega a la ruta de hoy desde aquí mismo.
   const [facturaBuscada, setFacturaBuscada] = useState("");
@@ -471,6 +474,15 @@ export default function MyRoutePage() {
           <span className="hint" style={{ display: "block" }}>
             {nombraLaOrden(deliveries, d.id, lang === "es")}{n > 0 ? ` · ${numeroDePallets(n)} ${t("pallets back", "pallets de regreso")}` : ""}{d.return_note ? ` · ${d.return_note}` : ""}
           </span>
+          {hayTiendaRealDelRegreso(d) && (
+            <label className="hint" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+              {t("Dropped at", "Dejado en")}
+              <select data-tienda-del-dejado={d.id} value={tiendaDelDejado[d.id] ?? tiendaDelRegreso(d) ?? ""} disabled={soloLectura}
+                onChange={(e) => { const v = e.target.value; setTiendaDelDejado((m) => ({ ...m, [d.id]: v })); }} style={{ width: "auto", minHeight: 36 }}>
+                {[tiendaDelRegreso(d) ?? "", ...(settings.stores ?? []).map((s) => s.name).filter((x) => x && x !== tiendaDelRegreso(d))].filter(Boolean).map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+          )}
           <button type="button" className="btn btn-primary btn-sm" data-regreso-dejado={d.id} disabled={!entregada || dejandoRegreso === d.id}
             style={{ marginTop: 6, minHeight: 44 }} title={entregada ? undefined : t("Deliver the order first", "Primero entregue la orden")}
             onClick={() => void dejaElRegreso(d)}>✓ {t("Dropped at the store", "Dejado en la tienda")}</button>
