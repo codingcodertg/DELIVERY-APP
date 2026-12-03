@@ -512,6 +512,7 @@ declare
   nuevas    text[] := '{}';
   n         integer;
   norm_dir  text;
+  vis       text[];
 begin
   if auth.uid() is null or rol not in ('admin', 'logistics') or not public.has_deliveries_access() then
     raise exception 'JUNTAR_FORBIDDEN: only admin or logistics merge orders' using errcode = '42501';
@@ -529,7 +530,14 @@ begin
   -- Bloqueo en orden de id: dos llamadas cruzadas no se esperan una a la otra.
   perform 1 from public.deliveries d where d.id = any (ids) order by d.id for update;
   select * into m from public.deliveries d where d.id = p_principal;
-  if m.id is null or (select count(*) from public.deliveries d where d.id = any (ids)) <> array_length(ids, 1) then
+  -- Solo órdenes que quien llama puede VER: el mismo filtro de tiendas que la política «auth read deliveries»
+  -- (tiendas_visibles(); null = todas). Una oculta da el mismo error que una que no existe.
+  vis := public.tiendas_visibles();
+  if m.id is null or (select count(*) from public.deliveries d where d.id = any (ids)
+        and (d.is_training or vis is null or btrim(coalesce(d.store, '')) = ''
+             or lower(btrim(coalesce(d.store, ''))) = any (vis)
+             or lower(btrim(coalesce(d.pickup_name, ''))) = any (vis)
+             or lower(btrim(coalesce(d.delivery_name, ''))) = any (vis))) <> array_length(ids, 1) then
     raise exception 'JUNTAR_NO_EXISTE: an order was not found';
   end if;
 
@@ -650,4 +658,4 @@ do $chk$ begin
   end if;
 end $chk$;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('373_juntar_ordenes.sql', 'a0f206cbe7446995453eec0e4ec4a43dc49b7c48c6e2e4f73c7a62ff561efe92') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('373_juntar_ordenes.sql', 'ebec8aa9c93ee54765fe8b57a6e90f839cd85b2a3822e0e1d3f9656d89cb7354') on conflict (name) do nothing;

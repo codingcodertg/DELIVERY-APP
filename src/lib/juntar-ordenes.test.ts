@@ -65,6 +65,8 @@ describe("juntar órdenes (373)", () => {
     expect(sql).toMatch(/function public\.juntar_ordenes\(p_principal uuid, p_otras uuid\[\]\)\s+returns jsonb language plpgsql security definer/);
     expect(sql).toContain("rol not in ('admin', 'logistics') or not public.has_deliveries_access()");
     expect(sql).toContain("for update");
+    expect(sql).toContain("vis := public.tiendas_visibles();");
+    expect(sql).toContain("lower(btrim(coalesce(d.delivery_name, ''))) = any (vis)");
     expect(sql).toContain("current_setting('rtg.juntar_ordenes', true) = OLD.id::text");
     expect(sql).toContain("A delivered order is not canceled");
     expect(sql).toContain("revoke all on function public.juntar_ordenes(uuid, uuid[]) from public, anon;");
