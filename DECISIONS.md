@@ -53825,3 +53825,8 @@ Sello repo 2.33.0.
 
 El dueño: en «Tipo de orden» poner Intertienda · Stock e Intertienda · Customer por separado. Stock guarda lo mismo que «Intertienda»; Customer hace lo del antiguo botón (Customer que pasa por la tienda vendedora, pasos A/B). Se quitaron los botones Stock/Customer. Sin cambio de datos ni migración.
 Sello repo 2.34.0.
+
+## D-1256 · Web timer never stops on its own (2026-12-02)
+
+El dueño: a Nick (iPhone) que no se le pare el cronómetro; el corte solo con la app de escritorio del Time Tracker. iOS Safari congela la página bloqueada, así que el latido nunca llegaba y 305 partía la sesión. Ahora las sesiones source='timer' (web) cuentan de Start a Stop: sin corte por salto de latido ni cierre de huérfanas; tope de 10 h (closed:cap10h, etiqueta «revisar» en pagos; pg_cron tt-tope-web-10h cada 10 min). Escritorio igual que antes. Migración 372 aplicada por el dueño. El corte diario de las 18:30 (D-1138) sigue.
+Sello repo 2.35.0.
