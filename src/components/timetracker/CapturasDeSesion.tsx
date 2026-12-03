@@ -136,14 +136,18 @@ function CapturasReal({ sesionIds, onCambio, ...resto }: CapturasDeSesionProps) 
     const msg = s.sessionId ? t("mgr.shots.delConfirm", { d: fmtHM(forfeitSeconds) }) : t("mgr.shots.delConfirmNoSess");
     if (!confirm(msg)) return;
     try {
+      // Sin error no quiere decir borrada: RLS deja 0 filas en silencio. Se pide lo borrado y se comprueba.
+      const { data: borradas, error: errDel } = await supabase.from("screenshots").delete().eq("id", s.id).select("id");
+      if (errDel) throw errDel;
+      if (!borradas || borradas.length === 0) throw new Error("no se borró la captura (sin permiso o ya no existe)");
       if (s.path) { try { await supabase.storage.from("timetracker-screenshots").remove([s.path]); } catch { /* best-effort */ } }
-      await supabase.from("screenshots").delete().eq("id", s.id);
       if (s.sessionId && forfeitSeconds > 0) {
         const { data } = await supabase.from("sessions").select("duration_seconds,active_seconds").eq("id", s.sessionId).single();
         if (data) {
           const dur = Math.max(0, ((data.duration_seconds as number) || 0) - forfeitSeconds);
           const act = Math.max(0, Math.min((data.active_seconds as number) || 0, dur));
-          await supabase.from("sessions").update({ duration_seconds: dur, active_seconds: act }).eq("id", s.sessionId);
+          const { error: errSes } = await supabase.from("sessions").update({ duration_seconds: dur, active_seconds: act }).eq("id", s.sessionId);
+          if (errSes) throw errSes;
         }
       }
       setShots((prev) => prev.filter((x) => x.id !== s.id));
