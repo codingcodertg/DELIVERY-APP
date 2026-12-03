@@ -53835,3 +53835,8 @@ Sello repo 2.35.0.
 
 El dueño: los reportes de faltas de ventas solo los hacen admin y gerentes (manager); logística ya no, choferes no. ROLES_QUE_REPORTAN = admin, manager (UI y acción del servidor). Sin migración: la política de hr_history ya solo deja insertar al admin con su propia sesión.
 Sello repo 2.36.0.
+
+## D-1258 · Timer starts with last-used project; totals never hide hours (2026-12-02)
+
+El dueño veía 30 h y llevaba 61: desde el 30 nov sus sesiones se guardaban sin proyecto y TrackedTotals solo sumaba el proyecto escogido. Ahora Start sin proyecto usa el único proyecto, el último usado (por usuario) o el de la sesión más reciente; con 2+ y ninguno, pide escoger. Debajo de los totales: una línea por proyecto, «No project», «Other projects» y «All projects». Datos: 13 sesiones del dueño (30 nov–2 dic) pasadas a CLAUDE DEVEOLPMENT (respaldo en respaldos-db). Sin migración.
+Sello repo 2.37.0.

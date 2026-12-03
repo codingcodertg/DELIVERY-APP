@@ -306,7 +306,8 @@ describe("Cronometro: arrancar no exige proyecto", () => {
     expect(crono).toContain("if (!selected) return 0;");
   });
   it("«Sin proyecto» se puede elegir y se recuerda al recargar", () => {
-    expect(crono).toContain('onClick={() => setAssignmentId("")}');
+    expect(crono).toContain('onClick={() => { elegirSinProyecto(true); setAssignmentId(""); }}');
+    expect(crono).toContain('if (sin) localStorage.setItem(LS_SIN, "1");');
     expect(crono).toContain("else localStorage.removeItem(LS_A);");
   });
 });
