@@ -46,21 +46,21 @@ describe("la ciudad de una dirección de Google: la de delante del estado, nunca
 });
 
 describe("la orden de la captura", () => {
-  it("sin pin, por la ciudad: LOCAL, sin aprobación de zona, a 9.3 mi de RDZ Pharr", () => {
+  it("sin pin, por la ciudad: REGIONAL (zonas 2026-11-30), sin aprobación de zona, a 9.3 mi de RDZ Pharr", () => {
     const s = suggestDeliveryFee({ delivery_address: DIRECCION, route_miles: 9.3, store: RDZ_PHARR.name } as Parameters<typeof suggestDeliveryFee>[0], { local_cities: [] });
     expect(s.city).toBe("Hidalgo");
     expect(s.zoneSource).toBe("city");
-    expect(s.zone).toBe("local");
+    expect(s.zone).toBe("regional");
     expect(s.needsApproval).toBe(false);
     const z = zonaDecidida(s, 9.3, es);
-    expect(z).toMatchObject({ local: true, source: "city", city: "Hidalgo", miles: 9.3, needsApproval: false });
+    expect(z).toMatchObject({ local: false, zona: "regional", source: "city", city: "Hidalgo", miles: 9.3, needsApproval: false });
     expect(z.why).toBe("por la ciudad de la dirección (Hidalgo) — esta orden no tiene pin");
   });
 
-  it("con el pin que encuentra la búsqueda: LOCAL por el pin (el punto está al norte del río)", () => {
+  it("con el pin que encuentra la búsqueda: REGIONAL por el pin (al norte del río, fuera del contorno negro)", () => {
     expect(puntoEnZonaLocal(HIDALGO[0], HIDALGO[1])).toBe(true);
     const s = suggestDeliveryFee({ delivery_address: DIRECCION, route_miles: 9.3, delivery_lat: HIDALGO[0], delivery_lng: HIDALGO[1] }, { local_cities: [] });
-    expect(s.zone).toBe("local");
+    expect(s.zone).toBe("regional");
     expect(s.needsApproval).toBe(false);
     expect(zonaDecidida(s, 9.3, es, "geocoded").why).toBe("por el punto que encontró la búsqueda de dirección");
     expect(zonaDecidida(s, 9.3, en, null).why).toBe("from the saved pin");
@@ -88,9 +88,9 @@ describe("una sola decisión: la pastilla y el aviso no pueden contradecirse", (
   it.each(casos.map((c) => [c.delivery_address || "(sin dirección)", c] as const))("%s", (_n, c) => {
     const s = suggestDeliveryFee(c, { local_cities: [] });
     // La aprobación por zona ES «no local», ni más ni menos; las millas no la tocan.
-    expect(s.needsApproval).toBe(s.zone === "nonlocal");
+    expect(s.needsApproval).toBe(s.zone === "outbound");
     const z = zonaDecidida(s, c.route_miles, es);
-    expect(z.needsApproval).toBe(z.local === false);
+    expect(z.needsApproval).toBe(z.zona === "outbound");
     if (z.local == null) expect(z.why).toBe("");
     else expect(z.why).not.toBe("");
   });
@@ -98,18 +98,20 @@ describe("una sola decisión: la pastilla y el aviso no pueden contradecirse", (
   it("cuando el pin y la ciudad discrepan manda el pin, y el motivo lo dice", () => {
     // Rio Hondo está en la lista pero el pin cae fuera del polígono: NO LOCAL por el pin (FV603 en producción).
     const fuera = suggestDeliveryFee({ delivery_address: "33007 Marshall Hutts Road, Rio Hondo, TX, USA", route_miles: 31.1, delivery_lat: 26.3234, delivery_lng: -97.4539 }, { local_cities: [] });
-    expect(fuera).toMatchObject({ city: "Rio Hondo", zoneSource: "pin", zone: "nonlocal", needsApproval: true });
+    expect(fuera).toMatchObject({ city: "Rio Hondo", zoneSource: "pin", zone: "outbound", needsApproval: true });
     expect(motivoDeLaZona(fuera, es)).toBe("por el pin guardado");
     // Y al revés: una ciudad que no está en la lista con el pin dentro del polígono es LOCAL por el pin.
-    const dentro = suggestDeliveryFee({ delivery_address: "1 A St, Sullivan City, TX, USA", route_miles: 20, delivery_lat: 26.28, delivery_lng: -98.50 }, { local_cities: [] });
+    const dentro = suggestDeliveryFee({ delivery_address: "1 A St, Sullivan City, TX, USA", route_miles: 20, delivery_lat: 26.2034, delivery_lng: -98.23 }, { local_cities: [] }); // v3: pin en McAllen (dentro de la línea negra)
     expect(dentro).toMatchObject({ zoneSource: "pin", zone: "local", needsApproval: false });
   });
 
-  it("Peñitas: en el río y en el polígono; sin pin, con o sin acento, LOCAL (FU185 en producción salía NO LOCAL)", () => {
+  it("Peñitas sin pin, con o sin acento: decide el polígono v2 (7.6 mi de Mission, fuera de los 5 mi) → REGIONAL, sin aprobación", () => {
     expect(LOCAL_CITIES_DEFAULT).toContain("Peñitas");
     for (const dir of ["17920 Royal Palm Drive, Penitas, TX, USA", "17920 Royal Palm Drive, Peñitas, TX 78576, USA", "17920 ROYAL PALM DRIVE, PENITAS, TX"]) {
-      expect(suggestDeliveryFee({ delivery_address: dir, route_miles: 28.7 }, { local_cities: [] })).toMatchObject({ zoneSource: "city", zone: "local", needsApproval: false });
+      expect(suggestDeliveryFee({ delivery_address: dir, route_miles: 28.7 }, { local_cities: [] })).toMatchObject({ zoneSource: "city", zone: "regional", needsApproval: false });
     }
+    // Harlingen: la v2 (junta 2026-12-02) lo sacó de lo local; la v3 (línea negra de DEL FEE (1).xlsx) lo vuelve a meter.
+    expect(suggestDeliveryFee({ delivery_address: "1 Main St, Harlingen, TX", route_miles: 30 }, { local_cities: [] }).zone).toBe("local");
     // Lo mismo si la lista de Ajustes lo escribe sin acento.
     expect(isLocalCity("Peñitas", { local_cities: ["Penitas"] })).toBe(true);
   });

@@ -4,7 +4,7 @@ import { textoDelMinimo, textoDelRango, textoDeLaRegla, textoDelRedondeo, type T
 import { filasDeLaFormula, REDONDEO, UMBRAL_CORTO, UMBRAL_LARGO, FACTOR_MILLA, TARIFA } from "./pricing";
 
 /** El suelo del tramo del medio de la LISTA, que es el que estas pruebas usan de muestra. */
-const MINIMO_MEDIO = TARIFA.list.minimoMedio;
+const MINIMO_MEDIO = 105; // la tabla de 2026-11-30 ya no tiene suelos; se conserva para conSuelo
 import { fmtMoney } from "./utils";
 
 const en: Traducir = (a) => a;
@@ -49,7 +49,7 @@ describe("las reglas se dicen según el factor", () => {
       textoDeLaRegla(en, f.lista.base, f.lista.factor, f.lista.minimo),
       textoDeLaRegla(en, f.descuento.base, f.descuento.factor, f.descuento.minimo),
     ]);
-    expect(celdas).toHaveLength(12); // control: 4 filas × 3 celdas (rango, lista, descuento) desde D-303
+    expect(celdas).toHaveLength(27); // 9 filas (3 zonas × 3 tramos, tabla 2026-11-30) × 3 celdas
     for (const c of celdas) {
       expect(c, c).not.toMatch(/fijo|cualquier|menos de|más de|mín\./);
     }
@@ -95,7 +95,7 @@ describe("Ajustes enseña la fórmula una sola vez", () => {
     expect(src).toContain("filasDeLaFormula()");
     // Las dos filas: desde D-317 el descuento tiene sus propias bases, y tampoco pueden estar
     // escritas a mano en la pantalla.
-    for (const n of [...Object.values(TARIFA.list), ...Object.values(TARIFA.discount)].filter((x): x is number => x != null)) {
+    for (const n of Object.values(TARIFA).flatMap((z) => Object.values(z)).flatMap((b) => [b.list.base, b.discount.base])) {
       expect(src, `la constante ${n} no puede estar escrita en la pantalla`).not.toContain(`${n} + mi`);
     }
     expect(src).not.toContain("Fee formula (by driving miles)");

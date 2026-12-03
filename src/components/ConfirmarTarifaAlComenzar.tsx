@@ -7,7 +7,7 @@ import { BotonesDeTarifa } from "@/components/BotonesDeTarifa";
 import { CampoDecimal } from "@/components/CampoDecimal";
 import { FeeBreakdownDetails } from "@/components/FeeBreakdown";
 import { escrituraAlComenzar, llegaSinTarifa, type EscrituraAlComenzar } from "@/lib/confirmar-tarifa";
-import type { FeeSuggestion } from "@/lib/pricing";
+import { nombreDeZona, type FeeSuggestion } from "@/lib/pricing";
 import { fmtMoney } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
 
@@ -56,12 +56,12 @@ export function ConfirmarTarifaAlComenzar({ pedido, sugerencia, adminReal, ocupa
             {t("Sales charged:", "Ventas cobró:")} <strong>{fmtMoney(pedido.delivery_fee)}</strong>
             {sugerencia.list != null && (
               <>{" · "}{sugerencia.city || t("this address", "esta dirección")}{" · "}
-                {sugerencia.zone === "local" ? t("local", "local") : t("out of area", "fuera de zona")}
+                {nombreDeZona(sugerencia.zone, t)}
                 {pedido.route_miles != null ? ` · ${pedido.route_miles} mi` : ""}</>
             )}
           </div>
           <BotonesDeTarifa tarifa={tarifaAlComenzar} list={sugerencia.list} discount={sugerencia.discount}
-            elegir={setTarifaAlComenzar} t={t} />
+            descontada={!!pedido.fee_discounted} elegir={setTarifaAlComenzar} t={t} />
           {/* Donde sale «Tarifa sugerida» sale su desglose, para el admin real (D-249). */}
           {adminReal && sugerencia.breakdown && (
             <FeeBreakdownDetails desglose={sugerencia.breakdown} />

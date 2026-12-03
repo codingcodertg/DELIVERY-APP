@@ -146,7 +146,7 @@ export function LeafletMap({
   points?: MapPoint[];
   /** Contorno de la zona local, pintado en verde bajo todo lo demás (D-219). Opcional: los
    *  mapas que no la pasan quedan exactamente igual. */
-  zone?: { lat: number; lng: number }[];
+  zone?: { lat: number; lng: number }[] | { lat: number; lng: number }[][];
   /** Route traces drawn under the pins (e.g. per-driver optimized paths). */
   lines?: MapLine[];
   /** Store/branch locations — always drawn as blue houses on top (D-348). */
@@ -290,9 +290,12 @@ export function LeafletMap({
       if (cancelled || !mapRef.current) return;
       zoneRef.current?.remove();
       zoneRef.current = null;
-      if (!zone || zone.length < 3) return;
+      // Una zona puede venir en varias piezas (multipolígono: cada pieza en su propio arreglo, no como hueco).
+      const piezas = (zone && zone.length && Array.isArray(zone[0]) ? zone : [zone ?? []]) as { lat: number; lng: number }[][];
+      const validas = piezas.filter((p) => p.length >= 3);
+      if (!validas.length) return;
       const color = colorZona();
-      zoneRef.current = L.polygon(zone.map((p) => [p.lat, p.lng] as [number, number]), {
+      zoneRef.current = L.polygon(validas.map((pz) => [pz.map((p) => [p.lat, p.lng] as [number, number])]), {
         color,
         weight: ESTILO_ZONA.strokeWeight,
         opacity: ESTILO_ZONA.strokeOpacity,

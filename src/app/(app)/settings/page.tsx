@@ -8,9 +8,11 @@ import { DEFAULT_HELP_EMAIL, DELIVERY_WINDOW_PRESETS, ROLE_DEFAULT_COLUMNS, ROLE
 import { DEFAULT_COLUMNS, ORDER_COLUMNS } from "@/components/OrdersTable";
 import { COLUMNAS_QUE_VENTAS_NO_VE } from "@/lib/user-prefs";
 import dynamic from "next/dynamic";
-import { LOCAL_CITIES_DEFAULT, filasDeLaFormula, REDONDEO } from "@/lib/pricing";
+import { LOCAL_CITIES_DEFAULT, filasDeLaFormula, nombreDeZona, REDONDEO } from "@/lib/pricing";
 import { textoDelRango, textoDeLaRegla } from "@/lib/fee-formula-text";
-import { LOCAL_ZONE_DEFAULT, LOCAL_ZONE_LATLNG } from "@/lib/delivery-zone";
+import { LOCAL_LATLNG as LOCAL_ZONE_LATLNG } from "@/lib/zonas-de-entrega";
+import { ANILLOS_LOCAL } from "@/lib/zonas-de-entrega-datos";
+const LOCAL_ZONE_DEFAULT = ANILLOS_LOCAL.flat();
 import type { Settings, UserRole } from "@/lib/types";
 import { RouteEngineSettings } from "@/components/RouteEngineSettings";
 import { TablaEstandar } from "@/components/TablaEstandar";
@@ -754,7 +756,7 @@ function LocalZonePricing({ settings, saveSettings, notify, t }: {
         <div style={{ marginTop: 8 }}>
           <TablaEstandar id="ajustes-formula-tarifa" filas={filasDeLaFormula()} claveDe={(f) => f.tramo}
             columnas={[
-              { key: "zona", en: "Zone", es: "Zona", ancho: 150, fija: true, valor: (f) => (f.zona === "local" ? t("Local", "Local") : t("Not local", "No local")) },
+              { key: "zona", en: "Zone", es: "Zona", ancho: 150, fija: true, valor: (f) => nombreDeZona(f.zona, t) },
               { key: "distancia", en: "Distance", es: "Distancia", ancho: 200, valor: (f) => textoDelRango(t, f.desde, f.hasta) },
               { key: "lista", en: "List", es: "Lista", ancho: 220, valor: (f) => textoDeLaRegla(t, f.lista.base, f.lista.factor, f.lista.minimo) },
               { key: "descuento", en: "Discount", es: "Descuento", ancho: 220, valor: (f) => textoDeLaRegla(t, f.descuento.base, f.descuento.factor, f.descuento.minimo) },
@@ -762,8 +764,8 @@ function LocalZonePricing({ settings, saveSettings, notify, t }: {
         </div>
         <div className="hint" style={{ marginTop: 6 }}>
           {t(
-            "A not-local delivery also needs manager approval.",
-            "Una entrega no local además requiere aprobación del gerente.",
+            "An outbound delivery also needs manager approval.",
+            "Una entrega outbound además requiere aprobación del gerente.",
           )}
         </div>
       </div>

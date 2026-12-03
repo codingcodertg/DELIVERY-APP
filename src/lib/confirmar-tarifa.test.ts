@@ -103,7 +103,7 @@ describe("la ficha usa todo esto, y no otra cosa", () => {
     expect(dialogo).toContain("const escritura = escrituraAlComenzar(pedido.delivery_fee, tarifaAlComenzar);");
     expect(dialogo).toContain("useState<number | null>(pedido.delivery_fee ?? null)");
     expect(dialogo).toContain("<CampoDecimal value={tarifaAlComenzar} onValor={setTarifaAlComenzar}");
-    expect(dialogo).toContain("<BotonesDeTarifa tarifa={tarifaAlComenzar} list={sugerencia.list} discount={sugerencia.discount} elegir={setTarifaAlComenzar}");
+    expect(dialogo).toContain("<BotonesDeTarifa tarifa={tarifaAlComenzar} list={sugerencia.list} discount={sugerencia.discount} descontada={!!pedido.fee_discounted} elegir={setTarifaAlComenzar}");
     expect(dialogo).toContain("onClick={() => { if (escritura) onConfirmar(escritura); }} disabled={ocupado || !escritura}>");
     expect(dialogo).toContain("t(`Confirm ${fmtMoney(tarifaAlComenzar)} and start`, `Confirmar ${fmtMoney(tarifaAlComenzar)} y comenzar`)");
   });

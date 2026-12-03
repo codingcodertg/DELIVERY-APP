@@ -27,8 +27,8 @@ describe("la tarifa de la cotización es la de la ficha de Entregas (suggestDeli
   });
   it("con millas da lista y descuento, y el descuento es más barato (D-317)", () => {
     const s = tarifaDeLaCotizacion(entrega({ miles: 23.7 }), ajustes);
-    // Local, tramo del medio: lista round5(105 + 23.7·0.8) = 125; descuento round5(100 + 23.7·0.8) = 120.
-    expect([s.zone, s.list, s.discount]).toEqual(["local", 125, 120]);
+    // Local, 11–50 mi: lista round5(105 + 23.7·0.8) = 125; descuento round5(125 − 20 = 105 + 18.96 − 20) = 105.
+    expect([s.zone, s.list, s.discount]).toEqual(["local", 125, 105]);
   });
   it("sin millas no hay precio todavía, pero sí zona", () => {
     const s = tarifaDeLaCotizacion(entrega(), ajustes);
@@ -36,7 +36,7 @@ describe("la tarifa de la cotización es la de la ficha de Entregas (suggestDeli
   });
   it("fuera de zona pide aprobación del gerente, como en la ficha", () => {
     const s = tarifaDeLaCotizacion(entrega({ miles: 150, address: "1 Main St, Laredo, TX 78040" }), ajustes);
-    expect([s.zone, s.needsApproval, s.list, s.discount]).toEqual(["nonlocal", true, 620, 520]);
+    expect([s.zone, s.needsApproval, s.list, s.discount]).toEqual(["outbound", true, 620, 550]); // 500 + 0.8·150 / 400 + 150
   });
   it("el pin manda sobre la ciudad (D-219): un punto dentro de la zona verde es LOCAL aunque la dirección diga Laredo", () => {
     const s = tarifaDeLaCotizacion(entrega({ address: "1 Main St, Laredo, TX 78040", lat: 26.2461, lng: -98.2297 }), ajustes);
