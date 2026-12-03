@@ -36,9 +36,9 @@ export function etiquetaDeFalta(id: string, lang: "en" | "es"): string {
   return f ? f[lang] : id;
 }
 
-/** Quién puede REPORTAR: admin, logística y gerente (los roles de «Reportes de choferes», D-907), con Entregas.
- *  El chofer NO, por ahora. Ventas, almacén y oficina tampoco. */
-export const ROLES_QUE_REPORTAN: readonly UserRole[] = ["admin", "logistics", "manager"];
+/** Quién puede REPORTAR: admin y gerente (`manager`), con Entregas. Logística ya no (decisión del dueño, rama
+ *  faltas-roles). El chofer NO. Ventas, almacén y oficina tampoco. */
+export const ROLES_QUE_REPORTAN: readonly UserRole[] = ["admin", "manager"];
 export function puedeReportarFalta(u: { role?: string | null } | null | undefined): boolean {
   return !!u?.role && ROLES_QUE_REPORTAN.includes(u.role as UserRole);
 }

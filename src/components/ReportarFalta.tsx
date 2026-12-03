@@ -7,7 +7,7 @@ import { FAULT_TYPES, MAX_NOTA, responsableDeLaOrden, type TipoDeFalta } from "@
 import type { Delivery, Profile } from "@/lib/types";
 
 /**
- * «⚠ Reportar» una falta del vendedor sobre esta orden (rama kpi-ventas). Lo abren admin, logística y gerente desde la
+ * «⚠ Reportar» una falta del vendedor sobre esta orden (rama kpi-ventas). Lo abren admin y gerente desde la
  * ficha de la orden (también la que abre una parada del Gestor de rutas). Tipo, nota opcional y el vendedor responsable
  * (el asignado o quien la creó; se puede cambiar). Va al expediente de RR. HH. de esa persona; solo el admin lo ve.
  * El vendedor NO recibe aviso de nada.

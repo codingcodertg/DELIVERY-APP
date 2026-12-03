@@ -144,9 +144,9 @@ describe("faltas de ventas: a quién se le puede cargar (servidor)", () => {
 });
 
 describe("faltas de ventas: permisos", () => {
-  it("reportan admin, logística y gerente; no chofer, ventas, almacén ni oficina", () => {
-    for (const r of ["admin", "logistics", "manager"]) expect(puedeReportarFalta({ role: r }), r).toBe(true);
-    for (const r of ["driver", "sales", "warehouse", "accounting", "store_manager", "", null]) expect(puedeReportarFalta({ role: r }), String(r)).toBe(false);
+  it("reportan admin y gerente; no logística, chofer, ventas, almacén ni oficina", () => {
+    for (const r of ["admin", "manager"]) expect(puedeReportarFalta({ role: r }), r).toBe(true);
+    for (const r of ["logistics", "driver", "sales", "warehouse", "accounting", "store_manager", "", null]) expect(puedeReportarFalta({ role: r }), String(r)).toBe(false);
     expect(puedeReportarFalta(null)).toBe(false);
   });
   it("las VE solo el admin", () => {
