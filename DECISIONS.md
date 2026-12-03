@@ -53855,3 +53855,8 @@ Sello repo 2.39.0.
 
 El dueño: juntar órdenes del mismo cliente, misma dirección y mismo día, en cualquier etapa; solo admin y Logistics Manager. Órdenes → seleccionar 2+ → «🔗 Merge orders»: se escoge la principal; las facturas de las otras pasan a invoices_extra, se suman pallets y fees, se juntan PO/SO y notas; las otras quedan canceladas «Merged into #…». Una entregada solo puede ser la principal; misma tienda de recogida; no transferencias, intertienda, relevos ni cargas partidas. RPC juntar_ordenes con chequeo de visibilidad por tienda. Migración 373 aplicada por el dueño.
 Sello repo 2.40.0.
+
+## D-1262 · Deleting a screenshot removes it from the screen at once (2026-12-02)
+
+El dueño: «no me deja borrar esos screenshots». El borrado sí funcionaba (204), pero la lista esperaba un aviso de realtime de DELETE que Supabase no manda en canales filtrados; la tarjeta se quedaba hasta recargar. Ahora deleteScreenshot y CapturasDeSesion comprueban las filas borradas, quitan la tarjeta al momento y avisan si falla. Sin migración.
+Sello repo 2.41.0.
