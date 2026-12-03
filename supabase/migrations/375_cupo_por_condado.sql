@@ -26,8 +26,8 @@ language sql stable security definer set search_path = public as $$
     else 'Hidalgo'
   end
 $$;
-revoke all on function public.condado_de_tienda(text) from public, anon;
-grant execute on function public.condado_de_tienda(text) to authenticated;
+-- Solo para las funciones security definer de esta migración: ningún cliente la llama (la app usa src/lib/condado.ts).
+revoke all on function public.condado_de_tienda(text) from public, anon, authenticated;
 
 -- La orden: la tienda de recogida si es una tienda de Ajustes (un proveedor como «DALTILE» no lo es); si no, la que vendió.
 create or replace function public.condado_de_orden(p_recogida text, p_vendida text) returns text
@@ -39,8 +39,8 @@ language sql stable security definer set search_path = public as $$
     else p_recogida
   end)
 $$;
-revoke all on function public.condado_de_orden(text, text) from public, anon;
-grant execute on function public.condado_de_orden(text, text) to authenticated;
+-- Solo para las funciones security definer de esta migración: ningún cliente la llama (la app usa src/lib/condado.ts).
+revoke all on function public.condado_de_orden(text, text) from public, anon, authenticated;
 
 -- El chofer: su tienda base (la misma regla que tiendaBaseDelChofer: Ajustes → Rutas, si no la del perfil).
 create or replace function public.condado_del_chofer(p_chofer uuid) returns text
@@ -50,8 +50,8 @@ language sql stable security definer set search_path = public as $$
       from public.profiles p left join public.driver_settings ds on ds.profile_id = p.id
      where p.id = p_chofer))
 $$;
-revoke all on function public.condado_del_chofer(uuid) from public, anon;
-grant execute on function public.condado_del_chofer(uuid) to authenticated;
+-- Solo para las funciones security definer de esta migración: ningún cliente la llama (la app usa src/lib/condado.ts).
+revoke all on function public.condado_del_chofer(uuid) from public, anon, authenticated;
 
 -- Firma nueva: fuera las de tres argumentos (si no, una llamada con tres quedaría ambigua).
 drop function if exists public.cupo_de_dias(date, date, uuid);
@@ -162,7 +162,7 @@ CREATE OR REPLACE FUNCTION public.bloquea_dia_sin_cupo()
  SET search_path TO 'public'
 AS $function$
 declare r record; nuevo numeric; sig date; solo_millas boolean := false;
-  cond text; cambia_condado boolean := false;  -- 375
+  cond text; cambia_condado boolean := false; conds text[]; c_ text;  -- 375
 begin
   if new.delivery_date is null or auth.uid() is null then return new; end if;
   if new.stage in ('canceled','rejected','draft') or coalesce(new.is_training, false) then return new; end if;
@@ -189,15 +189,26 @@ begin
       solo_millas := true;
     end if;
   end if;
-  perform pg_advisory_xact_lock(hashtext('cupo_del_dia:' || new.delivery_date::text || ':' || cond));
+  -- 375, falla cerrada: si NI la recogida NI la que vendió son tiendas de Ajustes (texto libre), no se sabe el condado y
+  -- no se da por Hidalgo: se miran los DOS y basta que uno esté lleno o cerrado para bloquear. Tiendas conocidas: solo el suyo.
+  if exists (select 1 from public.settings st, jsonb_array_elements(coalesce(st.stores, '[]'::jsonb)) s
+              where s->>'name' in (new.pickup_name, new.store)) then
+    conds := array[cond];
+  else
+    conds := array['Cameron', 'Hidalgo'];  -- siempre en este orden: los candados se toman igual en todas las sesiones
+  end if;
+  foreach c_ in array conds loop
+    perform pg_advisory_xact_lock(hashtext('cupo_del_dia:' || new.delivery_date::text || ':' || c_));
+  end loop;
+  if public.current_user_role() = 'admin' then return new; end if;  -- 364: el admin pasa días llenos y cerrados (364:)
+  foreach cond in array conds loop
   select * into r from public.cupo_de_dias_calc(new.delivery_date, new.delivery_date, new.id, cond);
-  if public.current_user_role() = 'admin' then return new; end if;  -- 364: el admin pasa días llenos y cerrados
   if r.estado = 'cerrado' and not solo_millas then
     select min(c.day) into sig from public.cupo_de_dias_calc(new.delivery_date + 1, new.delivery_date + 60, new.id, cond) c where c.estado = 'abierto';
     raise exception 'Day % is closed for deliveries (% County). Next available day: %.', to_char(new.delivery_date,'Mon DD'), cond, coalesce(to_char(sig,'Mon DD'),'none')
       using errcode = 'P0001';
   end if;
-  if public.current_user_role() = 'admin' or r.estado = 'cerrado' then return new; end if;
+  if r.estado = 'cerrado' then continue; end if;  -- solo millas en un día cerrado: como antes, pasa
   nuevo := 2 * coalesce(nullif(new.route_miles, 0), 12);
   if r.usado_ordenes + 1 > r.cap_ordenes or r.usado_millas + nuevo > r.cap_millas
      or r.usado_minutos + round(nuevo / 45.0 * 60 + 20) > r.cap_minutos then
@@ -205,6 +216,7 @@ begin
     raise exception 'Day % is full for deliveries (% County). Next available day: %.', to_char(new.delivery_date,'Mon DD'), cond, coalesce(to_char(sig,'Mon DD'),'none')
       using errcode = 'P0001';
   end if;
+  end loop;
   return new;
 end $function$;
 
@@ -231,8 +243,18 @@ do $chk$ begin
   if not exists (select 1 from pg_proc where proname = 'bloquea_dia_sin_cupo' and prosrc like '%364:%' and prosrc like '%375:%') then
     raise exception '375: bloquea_dia_sin_cupo perdió la línea de la 364 o no tiene la del condado';
   end if;
+  if has_function_privilege('authenticated', 'public.condado_de_tienda(text)', 'execute')
+     or has_function_privilege('authenticated', 'public.condado_de_orden(text, text)', 'execute')
+     or has_function_privilege('authenticated', 'public.condado_del_chofer(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.condado_de_orden(text, text)', 'execute') then
+    raise exception '375: las funciones de condado quedaron abiertas a clientes';
+  end if;
+  if not exists (select 1 from pg_proc where proname = 'bloquea_dia_sin_cupo'
+                   and prosrc like '%array[''Cameron'', ''Hidalgo'']%' and prosrc like '%foreach cond in array conds%') then
+    raise exception '375: el disparador no falla cerrado con tiendas desconocidas';
+  end if;
 end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('375_cupo_por_condado.sql', 'a737d8835c6f2bc30ff9992fe2bc1cd1244942bfb9c443d5e72d1291be71c640') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('375_cupo_por_condado.sql', '5867da3934b326aa5f2400158cff2180708ec2325d7e539cb8282e84f64f683d') on conflict (name) do nothing;
