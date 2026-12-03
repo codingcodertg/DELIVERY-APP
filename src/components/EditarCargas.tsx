@@ -6,7 +6,7 @@ import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { aLaDecima, palletsDeLaOrden } from "@/lib/pallets";
 import {
-  ajustaAlCambiar, cargaDe, cargasEditables, etiquetaDeCarga, hermanasDe, parteOtraCarga, pedidoDeEdicion, quitaCarga, sePuedenEditarLasCargas, siguienteLetra,
+  ajustaAlCambiar, cargaDe, cargasEditables, etiquetaDeCarga, hermanasDe, parteOtraCarga, sePuedePartirAMano, pedidoDeEdicion, quitaCarga, sePuedenEditarLasCargas, siguienteLetra,
   textoDelErrorDelReparto, validaEdicion, type FilaDeCarga,
 } from "@/lib/cargas-partidas";
 import { stageLabel } from "@/lib/constants";
@@ -31,13 +31,15 @@ export function EditarCargas({ pedido, compacto = false, soloLectura = false }: 
   const { lang, t } = usePrefs();
   const es = lang === "es";
   const hermanas = useMemo(() => hermanasDe(deliveries, pedido), [deliveries, pedido]);
-  const editables = useMemo(() => cargasEditables(hermanas), [hermanas]);
+  // Una orden aún entera (370): admin y logística la parten a mano; el cuadro empieza con una carga = el total.
+  const entera = useMemo(() => sePuedePartirAMano(pedido, hermanas, me?.role), [pedido, hermanas, me?.role]);
+  const editables = useMemo(() => (entera ? [pedido] : cargasEditables(hermanas)), [entera, pedido, hermanas]);
   const [abierto, setAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [filas, setFilas] = useState<FilaDeCarga[]>([]);
   const [textos, setTextos] = useState<string[]>([]);
 
-  if (soloLectura || !sePuedenEditarLasCargas(pedido, hermanas, me?.role)) return null;
+  if (soloLectura || !(entera || sePuedenEditarLasCargas(pedido, hermanas, me?.role))) return null;
 
   const actuales = editables.map((c) => ({ id: c.id, pallets: palletsDeLaOrden(c) }));
   const total = aLaDecima(actuales.reduce((s, a) => s + a.pallets, 0));
@@ -74,7 +76,7 @@ export function EditarCargas({ pedido, compacto = false, soloLectura = false }: 
     <span className={compacto ? "accion-de-fila" : undefined} data-editar-cargas onClick={(e) => e.stopPropagation()}>
       {compacto ? (
         <button type="button" className="btn-icono-fila" data-abre-editar-cargas={pedido.id} onClick={abrir}
-          aria-label={t("Edit loads", "Editar cargas")} title={t("Edit the pallets of each load", "Editar los pallets de cada carga")}>✎</button>
+          aria-label={entera ? t("Split into loads", "Partir en cargas") : t("Edit loads", "Editar cargas")} title={entera ? t("Split this order into loads, choosing the pallets of each", "Partir esta orden en cargas, eligiendo los pallets de cada una") : t("Edit the pallets of each load", "Editar los pallets de cada carga")}>✎</button>
       ) : (
         <button type="button" className="btn btn-ghost btn-sm" data-abre-editar-cargas={pedido.id} onClick={abrir}
           title={t("Change how many pallets each load takes", "Cambiar cuántos pallets lleva cada carga")}>✎ {t("Edit loads", "Editar cargas")}</button>
@@ -86,7 +88,9 @@ export function EditarCargas({ pedido, compacto = false, soloLectura = false }: 
           <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 420 }}>
             <h3 style={{ marginTop: 0 }}>✎ {t("Edit loads", "Editar cargas")} · #{numero}</h3>
             <p className="hint" style={{ marginTop: 0 }}>
-              {filas.length === 2
+              {filas.length === 1
+                ? t(`${total} pallets in total. Use «Split another load» to split it, then choose the pallets of each load.`, `${total} pallets en total. Usa «Partir otra carga» para partirla y luego elige los pallets de cada carga.`)
+                : filas.length === 2
                 ? t(`${total} pallets in total. Change one load and the other takes the rest.`, `${total} pallets en total. Cambia una carga y la otra se queda con el resto.`)
                 : t(`${total} pallets in total. The loads must add up to ${total}, at least 1 each.`, `${total} pallets en total. Las cargas tienen que sumar ${total}, al menos 1 cada una.`)}
             </p>

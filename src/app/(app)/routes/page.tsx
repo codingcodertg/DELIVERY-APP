@@ -2460,7 +2460,8 @@ export default function RoutesPage() {
     // 366: el ✎ junto a «carga 1 de 2» abre «Editar cargas» (el dueño lo pidió desde esa etiqueta).
     if (c) return <><span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
     // Cualquier tipo de orden: el componente decide si el relevo aplica (un paso ya relevo, o una orden de quien planifica).
-    return <RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} />;
+    // Una orden entera: el ✎ para partirla a mano (solo admin y logística; el componente decide, 370).
+    return <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} /></>;
   };
   const parteLaOrden = async (d: Delivery, capacidad: number) => {
     const total = palletsDeLaOrden(d);
@@ -4110,7 +4111,7 @@ export default function RoutesPage() {
           // de reprogramar y el ⇄ de relevo (la etiqueta de la carga no, que la tabla del plan ya dice «carga n de m»).
           colorDelChofer={(_, nombre) => colorFor(nombre)}
           choferes={choferesDelReparto.map((c) => ({ id: c.id, nombre: c.nombre, puede: c.puede, porque: c.motivo ? (lang === "es" ? textoDeNoRepartir(c.motivo).es : textoDeNoRepartir(c.motivo).en) : null }))}
-          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? <EditarCargas pedido={d} compacto soloLectura={soloLectura} /> : <RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} />}</>)} />
+          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? <EditarCargas pedido={d} compacto soloLectura={soloLectura} /> : <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} /></>}</>)} />
       )}
 
       {/* ---------- Drivers who stopped reporting ----------

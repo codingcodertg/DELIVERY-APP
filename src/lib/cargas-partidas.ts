@@ -276,6 +276,18 @@ export function sePuedenEditarLasCargas(d: Pick<CargaMinima, "id">, hermanas: re
   return ed.length >= 2 && ed.some((h) => h.id === d.id);
 }
 
+/** Quién parte A MANO una orden aún entera desde «Editar cargas» (D-1241+, el dueño 2026-12-02: cualquier orden, en 2 o
+ *  3+ cargas, solo admin y gerente de logística). La base lo repite en `editar_cargas` (370). */
+export const ROLES_QUE_PARTEN_A_MANO: readonly string[] = ["admin", "logistics"];
+
+/** ¿Se puede partir a mano esta orden entera? Sin partir (sin letra ni hermanas), pendiente de ruta, no relevo, ≥ 2 pallets. */
+export function sePuedePartirAMano(d: CargaMinima, hermanas: readonly CargaMinima[], rol: string | null | undefined): boolean {
+  if (!rol || !ROLES_QUE_PARTEN_A_MANO.includes(rol)) return false;
+  if (d.order_suffix || esPasoDeRelevo(d) || !ruteable(d)) return false;
+  if (hermanas.some((h) => h.id !== d.id)) return false;
+  return centesimas(palletsDeLaOrden(d)) >= 200;
+}
+
 /**
  * Con DOS cargas, cambiar una mueve la otra: la otra se queda con lo que falta para el total. Con tres o más no se toca
  * nada más (se valida la suma). `null` en un valor = el campo vacío mientras se escribe.
