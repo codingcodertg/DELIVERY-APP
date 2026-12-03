@@ -53830,3 +53830,8 @@ Sello repo 2.34.0.
 
 El dueño: a Nick (iPhone) que no se le pare el cronómetro; el corte solo con la app de escritorio del Time Tracker. iOS Safari congela la página bloqueada, así que el latido nunca llegaba y 305 partía la sesión. Ahora las sesiones source='timer' (web) cuentan de Start a Stop: sin corte por salto de latido ni cierre de huérfanas; tope de 10 h (closed:cap10h, etiqueta «revisar» en pagos; pg_cron tt-tope-web-10h cada 10 min). Escritorio igual que antes. Migración 372 aplicada por el dueño. El corte diario de las 18:30 (D-1138) sigue.
 Sello repo 2.35.0.
+
+## D-1257 · Sales fault reports only by admin and managers (2026-12-02)
+
+El dueño: los reportes de faltas de ventas solo los hacen admin y gerentes (manager); logística ya no, choferes no. ROLES_QUE_REPORTAN = admin, manager (UI y acción del servidor). Sin migración: la política de hr_history ya solo deja insertar al admin con su propia sesión.
+Sello repo 2.36.0.
