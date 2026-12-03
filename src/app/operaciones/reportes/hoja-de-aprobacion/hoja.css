@@ -68,4 +68,12 @@
   .hoja-tabla { display: table; overflow: visible; }
   .hoja-firmas { grid-template-columns: repeat(3, minmax(0, 1fr)); page-break-inside: avoid; }
   .hoja-tabla tr { page-break-inside: avoid; }
+  /* Una sola hoja (2026-12-03): más compacta al imprimir y, si aún no cabe, encogida por `useHojaEnUnaPagina`. */
+  .hoja-aprobacion { zoom: var(--hoja-zoom, 1); }
+  .hoja-tabla th, .hoja-tabla td { padding: 3px 5px; }
+  .hoja-recordatorio { margin-bottom: 8px; padding: 6px 10px; }
+  .hoja-banda-pendiente { margin-bottom: 8px; padding: 4px 10px; }
+  .hoja-cabecera { padding-bottom: 6px; margin-bottom: 8px; }
+  .hoja-firmas { margin-top: 22px; break-before: avoid; }
+  .hoja-pie { margin-top: 10px; }
 }

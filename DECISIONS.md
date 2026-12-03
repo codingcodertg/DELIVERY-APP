@@ -53866,3 +53866,9 @@ Sello repo 2.41.0.
 El dueño: vació a Steven para el sábado y se vació también su ruta de hoy. clearLane recorría TODAS las fechas a propósito. Ahora solo las órdenes del día en vista; las de otras fechas se quedan con su chofer. Una ruta temporal se retira solo si no le quedan órdenes en otros días. Mismo tipo de fallo: renombrar una ruta temporal cambiaba solo el día en vista y dejaba las otras fechas con un nombre que ya no existe; ahora renombra en todas. Revisado el resto del Gestor: los demás movimientos (intercambiar, pasar ruta, deshacer) ya van por el día. Sin migración.
 
 Sello repo 2.41.1.
+
+## D-1264 · Scrap approval sheet always prints on one page (2026-12-02)
+
+El dueño (foto de la Hoja 6 de RDZ Pharr): con 7 reportes, el total y las firmas se iban a una segunda hoja. Al imprimir, la hoja va más compacta (celdas, recuadro, banda y firmas con menos aire) y, antes de imprimir, se mide al ancho de la carta apaisada; si no cabe a lo alto se encoge (zoom, mínimo 40 %) para que tabla, total y firmas queden en la misma página. Vale para la hoja impresa, la del grupo, el borrador y la página de hoja de aprobación. Sin migración.
+
+Sello repo 2.41.2.

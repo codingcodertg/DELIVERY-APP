@@ -1,5 +1,6 @@
 "use client";
 
+import { useHojaEnUnaPagina } from "@/lib/almacen-ops/hoja-en-una-pagina";
 import { mensajeDeError } from "@/lib/mensaje-de-error";
 import { useMemo, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
@@ -26,6 +27,7 @@ export function HojaBorrador({ borradorId, ctx, reportesDisponibles, onSalir, on
   borradorId: string; ctx: Contexto; reportesDisponibles: readonly Reporte[];
   onSalir: () => void; onGuardado: (grupoId: string) => void;
 }) {
+  useHojaEnUnaPagina();
   const { t, lang } = usePrefs();
   const cols = useColumnasDeHoja(ctx.yo.id);
   const [ocupado, setOcupado] = useState(false);
