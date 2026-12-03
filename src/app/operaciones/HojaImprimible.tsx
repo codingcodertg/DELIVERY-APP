@@ -1,5 +1,6 @@
 "use client";
 
+import { useHojaEnUnaPagina } from "@/lib/almacen-ops/hoja-en-una-pagina";
 import { usePrefs } from "@/lib/prefs";
 import { EMPRESA, RECORDATORIO_EN, RECORDATORIO_ES, filasDeHoja, tiendasDeHoja } from "@/lib/almacen-ops/etapas";
 import { etiquetaDeOpcion } from "@/lib/almacen-ops/pasos";
@@ -16,6 +17,7 @@ import { CerrarX } from "./CerrarX";
  * firmas quedan como líneas en blanco (se firman en papel, o se usa el grupo digital para firmar en la app).
  */
 export function HojaImprimible({ reportes, ctx, onCerrar }: { reportes: Reporte[]; ctx: Contexto; onCerrar: () => void }) {
+  useHojaEnUnaPagina();
   const { t, lang } = usePrefs();
   const nombre = (id: string) => ctx.personas.find((p) => p.id === id)?.full_name ?? "";
   const cols = useColumnasDeHoja(ctx.yo.id);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHojaEnUnaPagina } from "@/lib/almacen-ops/hoja-en-una-pagina";
 import { mensajeDeError } from "@/lib/mensaje-de-error";
 import { useCallback, useEffect, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
@@ -35,6 +36,7 @@ import "./reportes/hoja-de-aprobacion/hoja.css";
  * grupo y todas sus mermas pasan a aprobada. Sin las dos firmas, el botón de aprobar no aparece (y la base también lo exige).
  */
 export function HojaDeGrupo({ grupoId, ctx, onSalir }: { grupoId: string; ctx: Contexto; onSalir: () => void }) {
+  useHojaEnUnaPagina();
   const { t, lang } = usePrefs();
   // Ayuda de Roberto (12 nov): qué columnas lleva la hoja (las ocultas tampoco se imprimen).
   const cols = useColumnasDeHoja(ctx.yo.id);

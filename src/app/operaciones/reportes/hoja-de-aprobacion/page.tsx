@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HojaEnUnaPagina } from "@/lib/almacen-ops/hoja-en-una-pagina";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
@@ -69,6 +70,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
 
   return (
     <main className="hoja-aprobacion-pagina" data-hoja-de-aprobacion={filas.length}>
+      <HojaEnUnaPagina />
       <div className="hoja-barra no-imprimir">
         <Link href="/operaciones/reportes?pestana=merma" className="btn btn-ghost">← {t("Back to scrap", "Volver a la merma")}</Link>
         <BotonImprimir etiqueta={t("Print", "Imprimir")} />
