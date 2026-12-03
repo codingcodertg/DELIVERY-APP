@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { useData } from "@/lib/data-provider";
 import { avisoDeDiaSinCupo, masDias, siguienteDiaDisponible, textoDelDia, type EstadoDelDia } from "@/lib/cupo-del-dia";
-import { CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, useCupoDeDias, type ChoferDelCalendario } from "@/lib/usa-cupo-de-dias";
+import { CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, useCupoDeDias, type ChoferDelCalendario, type FiltroDeCondado } from "@/lib/usa-cupo-de-dias";
+import { condadoDeOrden, type Condado } from "@/lib/condado";
 import { todayISO } from "@/lib/utils";
 
 /** El admin pasa días llenos Y cerrados (362 + 364; el dueño: «admin sí puede hacer lo que él quiera»). */
@@ -14,17 +15,29 @@ export function useChoferes(): ChoferDelCalendario[] {
   const { users } = useData();
   return useMemo(() => (users ?? [])
     .filter((u) => u.role === "driver" && !u.left_at)
-    .map((u) => ({ id: u.id, nombre: u.full_name }))
+    .map((u) => ({ id: u.id, nombre: u.full_name, tienda: u.store ?? null }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre)), [users]);
+}
+
+/** El condado de una orden de la ficha (375), con las tiendas de Ajustes para leer la dirección. */
+export function useFiltroDeCondado(orden: { pickup_name?: string | null; store?: string | null } | null | undefined): FiltroDeCondado & { condado: Condado } {
+  const { settings } = useData();
+  const tiendas = settings.stores;
+  const condado = condadoDeOrden(orden, tiendas);
+  return useMemo(() => ({ condado, tiendas }), [condado, tiendas]);
 }
 
 /**
  * La tira «Cupo de los próximos días» debajo del selector de fecha de la orden: un botón por día con lo que queda
  * (Quedan 4 · Lleno · Cerrado), y pulsarlo pone esa fecha. El selector nativo no puede pintar días, por eso va aparte.
  * Sin migración 362 en la base, no sale nada.
+ * 375: el cupo es POR CONDADO (Hidalgo / Cameron): la tira enseña el de la tienda elegida en la ficha (`orden`: la de
+ * recogida; si no, la que vendió) y lo dice en el título.
  */
-export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14 }: {
+export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14, orden }: {
   fecha: string | null | undefined;
+  /** La tienda de recogida y la que vendió, tal como están en la ficha: deciden el condado. */
+  orden?: { pickup_name?: string | null; store?: string | null } | null;
   excluir?: string | null;
   onElige: ((fecha: string) => void) | null;
   rol: string | null | undefined;
@@ -34,14 +47,15 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14 }: {
   const { deliveries } = useData();
   const choferes = useChoferes();
   const hoy = todayISO();
-  const { dias } = useCupoDeDias(hoy, n, excluir, deliveries, choferes);
+  const filtro = useFiltroDeCondado(orden);
+  const { dias } = useCupoDeDias(hoy, n, excluir, deliveries, choferes, filtro);
   if (!dias) return null;
   const elegido = dias.find((d) => d.fecha === (fecha ?? "").slice(0, 10));
   const bloqueado = elegido && !PASA_DIA_LLENO(rol) && elegido.estado !== "abierto";
   const siguiente = elegido ? siguienteDiaDisponible(dias, masDias(elegido.fecha, 1)) : null;
   return (
     <div className="card" data-cupo-de-dias style={{ marginTop: 10, marginBottom: 12, padding: 12 }}>
-      <div style={{ fontWeight: 700, fontSize: 13 }}>🚚 {es ? "Cupo de entregas por día" : "Delivery capacity by day"}</div>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>🚚 {es ? "Cupo de entregas por día" : "Delivery capacity by day"} · {filtro.condado}</div>
       <div style={{ display: "flex", gap: 6, marginTop: 8, overflowX: "auto", paddingBottom: 4 }}>
         {dias.map((d) => <ChipDelDia key={d.fecha} d={d} elegido={d.fecha === elegido?.fecha} onElige={onElige} es={es} admin={PASA_DIA_LLENO(rol)} />)}
       </div>
@@ -90,14 +104,16 @@ export function ChipDelDia({ d, elegido, onElige, es, admin = false }: { d: Esta
 export async function revisaCupoAlGuardar(p: {
   fecha: string | null | undefined; actual: string | null | undefined; excluir?: string | null; rol: string | null | undefined; es: boolean;
   deliveries: Parameters<typeof cupoLocal>[2]; choferes: ChoferDelCalendario[];
+  /** 375: el condado de la orden (`useFiltroDeCondado`). Sin él, el cupo de toda la compañía. */
+  filtro?: FiltroDeCondado | null;
 }): Promise<{ aviso: string; siguiente: string | null } | null> {
   const fecha = (p.fecha ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha === (p.actual ?? "").slice(0, 10)) return null;
   let dias: EstadoDelDia[] | null;
   if (CUPO_LOCAL) {
     const cal = await leeCalendario(p.choferes);
-    dias = cal ? cupoLocal(cal, p.choferes, p.deliveries, fecha, 60, p.excluir) : null;
-  } else dias = await cupoDeLaBase(fecha, 60, p.excluir);
+    dias = cal ? cupoLocal(cal, p.choferes, p.deliveries, fecha, 60, p.excluir, [], p.filtro) : null;
+  } else dias = await cupoDeLaBase(fecha, 60, p.excluir, p.filtro?.condado);
   const d = dias?.[0];
   if (!dias || !d) return null;
   if (d.estado === "abierto" || PASA_DIA_LLENO(p.rol)) return null;

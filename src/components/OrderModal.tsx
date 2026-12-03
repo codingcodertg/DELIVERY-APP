@@ -122,6 +122,7 @@ import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos,
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
 import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
+import { condadoDeOrden } from "@/lib/condado";
 
 /** El aviso de capacidad de programación (checkSchedule). Oculto por ahora a petición del dueño. */
 const MOSTRAR_CONFLICTO_DE_PROGRAMACION = false;
@@ -176,7 +177,9 @@ export function OrderModal({
   // Cupo del día (calendario de choferes, 362): un día lleno o cerrado no se agenda; se ofrece el siguiente con lugar.
   const choferesDelCupo = useChoferes();
   const cupoNoDeja = async (fecha: string | null | undefined): Promise<boolean> => {
-    const r = await revisaCupoAlGuardar({ fecha, actual: existing?.delivery_date, excluir: existing?.id, rol: me?.role, es: lang === "es", deliveries, choferes: choferesDelCupo });
+    const r = await revisaCupoAlGuardar({ fecha, actual: existing?.delivery_date, excluir: existing?.id, rol: me?.role, es: lang === "es", deliveries, choferes: choferesDelCupo,
+      // 375: el cupo del condado de la tienda elegida en la ficha (recogida; si no, la que vendió).
+      filtro: { condado: condadoDeOrden(d, settings.stores), tiendas: settings.stores } });
     if (!r) return false;
     if (r.siguiente && await confirmAction(r.aviso, { confirmLabel: t(`Use ${r.siguiente}`, `Usar el ${r.siguiente}`), cancelLabel: t("Cancel", "Cancelar") })) set("delivery_date", r.siguiente);
     else if (!r.siguiente) notify(r.aviso);
@@ -2637,7 +2640,7 @@ export function OrderModal({
               <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
             </label>
             {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
-            {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
+            {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"} onElige={null}
               vaAAprobacion={() => false}
@@ -2728,7 +2731,7 @@ export function OrderModal({
               </label>
             )}
             {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
-            {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} />}
+            {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}
             <FranjasDelDia
               franjas={franjas} actual={d.delivery_windows} es={lang === "es"}
               onElige={salesFields ? (v) => set("delivery_windows", v) : null}
