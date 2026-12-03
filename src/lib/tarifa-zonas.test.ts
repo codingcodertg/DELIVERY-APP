@@ -59,14 +59,15 @@ describe("zonas por punto", () => {
     ["tienda Edinburg", 26.3087, -98.2085, "local"],
     ["tienda McAllen", 26.2083, -98.2686, "local"],
     ["tienda Brownsville", 25.9592, -97.5094, "local"],
-    // v2 (junta 2026-12-02): Harlingen y el bloque este ya no son locales; quedan dentro de la línea roja → regional.
-    ["Harlingen", 26.1906, -97.6961, "regional"],
-    ["San Benito", 26.1326, -97.6311, "regional"],
-    ["Port Isabel", 26.0734, -97.2086, "regional"],
-    ["South Padre Island", 26.1118, -97.1681, "regional"],
-    ["Los Fresnos", 26.0717, -97.4764, "regional"],
-    ["entrega real Brownsville junto al río (8 mi de la tienda)", 25.8804, -97.4112, "regional"],
-    ["Mercedes (fuera del bloque Pharr–Weslaco)", 26.1498, -97.9136, "regional"],
+    // v3 (hoja DEL FEE (1).xlsx): la línea negra abarca Harlingen, San Benito, Brownsville y la costa → local.
+    ["Harlingen", 26.1906, -97.6961, "local"],
+    ["San Benito", 26.1326, -97.6311, "local"],
+    ["Port Isabel", 26.0734, -97.2086, "local"],
+    ["South Padre Island", 26.1118, -97.1681, "local"],
+    ["Los Fresnos", 26.0717, -97.4764, "local"],
+    ["entrega real Brownsville junto al río (8 mi de la tienda)", 25.8804, -97.4112, "local"],
+    ["Mercedes", 26.1498, -97.9136, "local"],
+    ["Progreso (al sur de la línea negra)", 26.0920, -97.9570, "regional"],
     ["7 mi al norte del bloque Pharr–Weslaco", 26.29, -98.085, "regional"],
     ["Elsa", 26.2934, -97.9931, "regional"],
     ["Hidalgo", 26.1003, -98.2631, "regional"],
@@ -79,21 +80,12 @@ describe("zonas por punto", () => {
     ["Matamoros", 25.88, -97.504, "outbound"],
     ["Reynosa", 26.08, -98.29, "outbound"],
   ];
-  // 4.5 mi en las cuatro direcciones de cada tienda: dentro del círculo de 5 mi → local.
+  // v3: ya no hay círculo de 5 mi; cada tienda cae dentro de la línea negra.
   const tiendas: [string, number, number][] = [
     ["Mission (Palmhurst)", 26.2551, -98.3197], ["McAllen", 26.2083, -98.2686], ["Edinburg", 26.3087, -98.2085],
     ["Pharr (San Juan)", 26.2041, -98.1686], ["Weslaco", 26.1736, -98.0014], ["Brownsville", 25.9592, -97.5094], ["Bodega Azul", 25.9814, -97.5185],
   ];
-  for (const [n, lat, lng] of tiendas) {
-    const dLat = 4.5 / 69.05, dLng = 4.5 / (69.17 * Math.cos((lat * Math.PI) / 180));
-    // Se salta lo que cae fuera de la línea roja de Roberto (manda su dibujo): 4.5 mi al N de Edinburg pasa la línea roja,
-    // 4.5 mi al S de Brownsville ya es Matamoros.
-    const dirs = ([["N", lat + dLat, lng], ["S", lat - dLat, lng], ["E", lat, lng + dLng], ["O", lat, lng - dLng]] as const)
-      .filter(([d]) => !(n === "Edinburg" && d === "N") && !(n === "Brownsville" && d === "S"));
-    for (const [dir, la, ln] of dirs) {
-      it(`4.5 mi ${dir} de ${n} → local`, () => expect(zonaDelPunto(la, ln)).toBe("local"));
-    }
-  }
+  for (const [n, lat, lng] of tiendas) it(`tienda ${n} → local`, () => expect(zonaDelPunto(lat, lng)).toBe("local"));
   for (const [n, lat, lng, z] of casos) it(`${n} → ${z}`, () => expect(zonaDelPunto(lat, lng)).toBe(z));
   it("sin punto o 0,0 → null", () => {
     expect(zonaDelPunto(null, -98)).toBeNull();
@@ -102,7 +94,7 @@ describe("zonas por punto", () => {
   it("por ciudad", () => {
     expect(zonaDeCiudad("Hargill")).toBe("outbound");
     expect(zonaDeCiudad("Peñitas")).toBe("regional");
-    expect(zonaDeCiudad("Harlingen")).toBe("regional");
+    expect(zonaDeCiudad("Harlingen")).toBe("local");
     expect(zonaDeCiudad("Elsa")).toBe("regional");
     expect(zonaDeCiudad("McAllen")).toBe("local");
     expect(zonaDeCiudad("Nowhere")).toBeNull();

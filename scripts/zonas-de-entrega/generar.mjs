@@ -1,4 +1,4 @@
-// Genera las zonas de entrega (Local / Regional) desde trazo.json.
+// Genera las zonas de entrega (Local / Regional) desde trazo.json (v3: líneas negra y roja de DEL FEE (1).xlsx).
 // Turf no es dependencia del proyecto: instálalo en una carpeta aparte y pásala:
 //   node scripts/zonas-de-entrega/generar.mjs <carpeta-con-node_modules/@turf/turf>
 // Escribe src/lib/zonas-de-entrega.geojson y src/lib/zonas-de-entrega-datos.ts.
@@ -15,19 +15,8 @@ const ll = ([lat, lng]) => [lng, lat];
 const cierra = (a) => { const r = a.map(ll); r.push(r[0]); return r; };
 
 const regional = turf.polygon([cierra(t.regional.anillo)]);
-const piezas = [
-  ...t.tiendas.map((s) => turf.circle(ll(s.punto), t.radioMillas, { units: "miles", steps: 72 })),
-  // Bloque recto (rectángulo) de tienda a tienda, anchoBloqueMillas a cada lado de la línea.
-  ...t.bloques.map((b) => {
-    const A = ll(b.de), B = ll(b.a), rumbo = turf.bearing(A, B), w = t.anchoBloqueMillas, o = { units: "miles" };
-    const q = (p, d) => turf.destination(p, w, rumbo + d, o).geometry.coordinates;
-    const r = [q(A, -90), q(B, -90), q(B, 90), q(A, 90)]; r.push(r[0]);
-    return turf.polygon([r]);
-  }),
-];
-let local = turf.union(turf.featureCollection(piezas));
-local = turf.intersect(turf.featureCollection([local, regional]));
-local = turf.simplify(local, { tolerance: 0.0008, highQuality: true });
+// v3: lo local es la línea negra de la hoja del dueño, recortada al borde regional (río/costa).
+let local = turf.intersect(turf.featureCollection([turf.polygon([cierra(t.local.anillo)]), regional]));
 // Lo local puede quedar en varias piezas (el Valle alto y Brownsville no se tocan); ninguna con huecos.
 const polis = local.geometry.type === "Polygon" ? [local.geometry.coordinates] : local.geometry.coordinates;
 if (polis.some((p) => p.length !== 1)) throw new Error("Una pieza de la zona local tiene huecos");
@@ -47,8 +36,7 @@ writeFileSync(join(raiz, "src/lib/zonas-de-entrega.geojson"), JSON.stringify(fc)
 const fmt = (a) => "[\n" + a.map((p) => `  [${p[0]}, ${p[1]}],`).join("\n") + "\n]";
 writeFileSync(join(raiz, "src/lib/zonas-de-entrega-datos.ts"),
 `// GENERADO por scripts/zonas-de-entrega/generar.mjs desde trazo.json. No editar a mano.
-// Vértices [lat, lng]. Local = círculos de ${t.radioMillas} mi alrededor de las tiendas + bloques rectos de ${t.anchoBloqueMillas} mi a cada lado
-// de la autopista entre tiendas (I-2/US-83, I-69C), recortado al borde regional. Regional = la línea roja cerrada por el río.
+// Vértices [lat, lng]. Local = línea negra de la hoja DEL FEE (1).xlsx; Regional = línea roja cerrada por el río y la costa (lo local va dentro).
 
 // Una entrada por pieza separada de la zona local.
 export const ANILLOS_LOCAL: [number, number][][] = [

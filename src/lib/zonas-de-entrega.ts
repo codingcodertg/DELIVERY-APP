@@ -3,7 +3,7 @@ import { ANILLOS_LOCAL, ANILLO_REGIONAL } from "@/lib/zonas-de-entrega-datos";
 
 // ============================================================
 // Las tres zonas de la tarifa de entrega. v2 (junta 2026-12-02 con Roberto): **Local** = 5 mi alrededor de cada tienda +
-// bloques rectos a lo largo de la autopista entre tiendas (I-2/US-83, I-69C); Harlingen ya NO es local; Brownsville solo sus
+// bloques rectos a lo largo de la autopista entre tiendas (I-2/US-83, I-69C); v3: ver trazo.json (línea negra = local, roja = regional); antes:
 // círculos. **Regional** (dentro de la línea roja de Roberto, fuera de lo local) y **Outbound** (todo lo demás). Sustituye al
 // polígono único de `delivery-zone.ts` para la tarifa. Los anillos se generan con scripts/zonas-de-entrega/generar.mjs desde trazo.json.
 // Ejemplo del porqué: Hargill quedaba como local; queda fuera de la línea roja → outbound.
