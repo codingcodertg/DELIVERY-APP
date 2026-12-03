@@ -12,7 +12,7 @@ import {
 
 /**
  * Faltas de ventas (rama kpi-ventas, migración 365). Dos puertas, las dos en el servidor:
- *   · reportar: admin, logística o gerente con Entregas (`puedeReportarFalta`), sobre una orden que su sesión puede LEER
+ *   · reportar: admin o gerente con Entregas (logística ya no) (`puedeReportarFalta`), sobre una orden que su sesión puede LEER
  *     (la RLS de deliveries decide). Se escribe con la llave de servicio: el vendedor no recibe nada (ni aviso, ni
  *     evento en la orden, ni marca).
  *   · leer (KPIs y lista): solo el admin del hub (`puedeVerFaltas`), comprobado ANTES de usar la llave de servicio.
@@ -35,7 +35,7 @@ export async function reportSalesFault(input: NuevaFalta): Promise<{ ok: true; s
   const yo = await quienSoy();
   if (!yo) return { ok: false, message: "Not signed in." };
   if (!puedeReportarFalta(yo) || !tieneAccesoAEntregas({ role: yo.role as UserRole, module_access: yo.module_access })) {
-    return { ok: false, message: "Only admins, logistics and store managers can report a sales fault." };
+    return { ok: false, message: "Only admins and store managers can report a sales fault." };
   }
   // La orden, con la sesión de quien reporta: si no la puede leer, no la puede reportar.
   const { data: o, error: eo } = await yo.supabase.from("deliveries")

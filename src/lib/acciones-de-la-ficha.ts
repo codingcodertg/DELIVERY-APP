@@ -86,7 +86,7 @@ export interface EntradaDeAcciones {
   deshacerRecogida?: DeshacerRecogida;
   /** Puede borrarla (D-383, espejo de la 142). Necesita las tiendas: lo calcula la ficha. */
   borraAqui: boolean;
-  /** «⚠ Reportar» una falta del vendedor (kpi-ventas): admin, logística y gerente (`puedeReportarFalta`). Lo calcula la
+  /** «⚠ Reportar» una falta del vendedor (kpi-ventas): admin y gerente (`puedeReportarFalta`). Lo calcula la
    *  ficha; sin él (u omitido) la acción no sale y el menú es el de siempre. */
   reportaFalta?: boolean;
   /** Se está guardando algo: todos los botones que antes llevaban `disabled={busy}`, apagados. */
