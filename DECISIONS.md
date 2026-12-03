@@ -53860,3 +53860,9 @@ Sello repo 2.40.0.
 
 El dueño: «no me deja borrar esos screenshots». El borrado sí funcionaba (204), pero la lista esperaba un aviso de realtime de DELETE que Supabase no manda en canales filtrados; la tarjeta se quedaba hasta recargar. Ahora deleteScreenshot y CapturasDeSesion comprueban las filas borradas, quitan la tarjeta al momento y avisan si falla. Sin migración.
 Sello repo 2.41.0.
+
+## D-1263 · «Clear route» only clears the day in view (2026-12-02)
+
+El dueño: vació a Steven para el sábado y se vació también su ruta de hoy. clearLane recorría TODAS las fechas a propósito. Ahora solo las órdenes del día en vista; las de otras fechas se quedan con su chofer. Una ruta temporal se retira solo si no le quedan órdenes en otros días. Mismo tipo de fallo: renombrar una ruta temporal cambiaba solo el día en vista y dejaba las otras fechas con un nombre que ya no existe; ahora renombra en todas. Revisado el resto del Gestor: los demás movimientos (intercambiar, pasar ruta, deshacer) ya van por el día. Sin migración.
+
+Sello repo 2.41.1.
