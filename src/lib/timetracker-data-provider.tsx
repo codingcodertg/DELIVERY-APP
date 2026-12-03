@@ -941,9 +941,14 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   }, [supabase, me.id]);
 
   const deleteScreenshot = useCallback<DataState["deleteScreenshot"]>(async (id, path) => {
-    if (path) { try { await supabase.storage.from("timetracker-screenshots").remove([path]); } catch { /* best-effort */ } }
-    const { error } = await supabase.from("screenshots").delete().eq("id", id);
+    // La fila primero, pidiendo lo borrado: si RLS no deja, no hay error sino 0 filas, y eso es un fallo.
+    const { data, error } = await supabase.from("screenshots").delete().eq("id", id).select("id");
     if (error) throw error;
+    if (!data || data.length === 0) throw new Error("no se borró la captura (sin permiso o ya no existe)");
+    if (path) { try { await supabase.storage.from("timetracker-screenshots").remove([path]); } catch { /* best-effort */ } }
+    // Fuera de la lista local ya: el DELETE de Realtime con filtro (employee_uid=eq…) nunca llega —la fila
+    // vieja solo trae la llave—, así que esperar al canal dejaba la tarjeta en pantalla.
+    setScreenshots((prev) => prev.filter((x) => x.id !== id));
   }, [supabase]);
 
   const uploadScreenshot = useCallback<DataState["uploadScreenshot"]>(async ({ employeeUid, sessionId, blob, date, activityPercent }) => {
