@@ -67,6 +67,7 @@ import type { CampoDeDocumento } from "@/lib/order-document";
 import { checkSession } from "@/lib/session-guard";
 import { SessionExpired } from "@/components/SessionExpired";
 import { eventosVisibles } from "@/lib/eventos-visibles";
+import { mensajeDeJuntar } from "@/lib/juntar-ordenes";
 
 const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -209,6 +210,9 @@ export interface DataState {
   editarCargas: (cargas: { id: string; pallets: number }[], extra?: { quitar: string[]; nuevas: number[] }) => Promise<boolean>;
   /** Devuelve los pallets de `b` a `a` y borra `b` (queda en `deliveries_borradas`, 142). */
   juntarCargas: (a: string, b: string) => Promise<boolean>;
+  /** «Juntar órdenes» (373): `principal` se queda con las facturas, pallets y cargo de `otras`, que quedan anuladas
+   *  («Merged into #…»). Todo en `juntar_ordenes`, en una transacción; solo admin y logística. */
+  juntarOrdenes: (principal: string, otras: string[]) => Promise<boolean>;
   /** TRANSFERENCIA POR RELEVO de una orden de tienda a tienda (D-898, migración 256; regla en `lib/relevo`). La orden pasa
    *  a ser el paso a («Tr-1111-a», hasta la tienda de relevo) y nace el paso b («Tr-1111-b», de ahí al destino), que se
    *  recoge el día `fecha`. Devuelve el id del paso b (`null` si no se pudo: la base lo dice, o no tiene la 256). */
@@ -1746,6 +1750,18 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     const { error } = await supabase.rpc("juntar_cargas", { p_a: a, p_b: b });
     return trasLasCargas(error);
   }, [supabase, teaching, notify, trasLasCargas]);
+  const juntarOrdenes = useCallback<DataState["juntarOrdenes"]>(async (principal, otras) => {
+    if (teaching) { notify("Not available in teaching mode."); return false; }
+    const { error } = await supabase.rpc("juntar_ordenes", { p_principal: principal, p_otras: otras });
+    if (error) {
+      notify(esFuncionAusente(error)
+        ? "Merging orders needs the database update (migration 373). Nothing was changed."
+        : mensajeDeJuntar(error.message, lang) ?? "Error: " + error.message);
+      return false;
+    }
+    await reloadTables(["deliveries", "order_events"]);
+    return true;
+  }, [supabase, teaching, notify, reloadTables, lang]);
 
   // ---- Transferencia por relevo (D-898, 256): la base hace el trabajo (`activar_relevo`, `deshacer_relevo`) y dice por
   // qué no cuando no deja; aquí solo se llama, se traduce el error (`mensajeDelRelevo`) y se recarga.
@@ -2883,14 +2899,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   const value: DataState = useMemo(() => ({
     ready, me: effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, deliveries: effectiveDeliveries, ensureDeliveriesSince, events: effectiveEvents, notifications, toast, notify,
     markNotifRead, markAllNotifsRead, pushNotifs,
-    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada,
+    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada,
     saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability, addAvailability, removeAvailability,
     shifts: shiftsView, clockIn, clockOut, marcaGpsDelTurno,
     incidents, addIncident, removeIncident,
     pushLocation,
     pendingSync: outbox.length, syncing,
-  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
+  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>

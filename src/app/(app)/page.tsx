@@ -14,6 +14,7 @@ import { colocaColumna, mueveColumna, ordenEfectivo } from "@/lib/orden-de-colum
 import { CLAVE_DE_COLUMNAS, anchosDeUnRol, anchosValidos, claveDelNavegador, columnasDe, columnasDeVentas, guardaColumnas, hayQueSembrar, leeColumnas, semillaDelNavegador, valorDeColumnas, type AnchosPorRol, type ClienteDePrefs, type ColumnasPorRol, type FiltroGuardado, type PlantillaDeColumnas } from "@/lib/user-prefs";
 import { VISTA_VACIA, aplicaFiltroGuardado, borraFiltro, claveDeFiltrosEnElNavegador, coincideConLaVista, filtroLlamado, filtrosAlEntrar, filtrosDelNavegador, fotoDeOrdenes, guardaFiltro, persisteFiltros, renombraFiltro, textoDeLoIgnorado, textoDelRechazoDeFiltro, type VistaDeTabla } from "@/lib/filtros-guardados";
 import { FiltrosGuardados, type RespuestaDeFiltro } from "@/components/FiltrosGuardados";
+import { JuntarOrdenes } from "@/components/JuntarOrdenes";
 import { aplicaEnOrdenes, borraPlantilla, claveDePlantillasEnElNavegador, guardaPlantilla, persistePlantillas, plantillasDelNavegador, textoDelRechazo } from "@/lib/plantillas-de-columnas";
 import { PlantillasDeColumnas } from "@/components/PlantillasDeColumnas";
 import { faltaParaAnular, MOTIVO_POR_RETRASO, motivoDeAnulacion, motivosDeAnulacion, pideTextoLibre } from "@/lib/cancel-reasons";
@@ -976,6 +977,8 @@ export default function OrdersPage() {
               {t(`Set date ${fechaEnBloque}…`, `Fijar fecha ${fechaEnBloque}…`)}
             </button>
           )}
+          {/* 373: juntar órdenes del mismo cliente, dirección y fecha (admin y logística). */}
+          <JuntarOrdenes key={chosen.map((d) => d.id).join(",")} marcadas={chosen} onListo={() => setSelected(new Set())} />
           {me.role === "admin" && <button className="btn btn-ghost btn-sm" disabled={bulkBusy} onClick={exportSelected}>⬇ {t("Export", "Exportar")}</button>}
           <button className="btn btn-sm entregas-lote-cerrar" onClick={() => setSelected(new Set())} aria-label={t("Clear selection", "Quitar la selección")} title={t("Clear selection", "Quitar la selección")}>✕</button>
         </div>

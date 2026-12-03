@@ -53850,3 +53850,8 @@ Sello repo 2.38.0.
 
 Orden 100747: Julio dejó el regreso en Pharr y no en Edinburg. En la ficha, «Se dejó en» (admin/logística/gerente/oficina) y en Mi ruta del chofer; si es otra tienda, botón para crear la transferencia de esa tienda a la planeada (RPC crear_traslado_de_regreso, construida en el servidor, con chequeo de visibilidad por tienda). Migración 371 aplicada (return_dropped_store, return_of, índice único parcial, guardia). FY162 creada a mano para la 100747.
 Sello repo 2.39.0.
+
+## D-1261 · Merge orders into one (admin and logistics) (2026-12-02)
+
+El dueño: juntar órdenes del mismo cliente, misma dirección y mismo día, en cualquier etapa; solo admin y Logistics Manager. Órdenes → seleccionar 2+ → «🔗 Merge orders»: se escoge la principal; las facturas de las otras pasan a invoices_extra, se suman pallets y fees, se juntan PO/SO y notas; las otras quedan canceladas «Merged into #…». Una entregada solo puede ser la principal; misma tienda de recogida; no transferencias, intertienda, relevos ni cargas partidas. RPC juntar_ordenes con chequeo de visibilidad por tienda. Migración 373 aplicada por el dueño.
+Sello repo 2.40.0.
