@@ -50,7 +50,7 @@ describe("cerrarSesionesHuerfanas", () => {
     expect(out).toEqual({ ok: true, vivas: 4, huerfanas: 2, cerradas: 2, fallidas: [] });
 
     const get = calls[0];
-    expect(get.url).toBe(`${URL}/rest/v1/sessions?select=id,start_ms,end_ms&is_live=eq.true`);
+    expect(get.url).toBe(`${URL}/rest/v1/sessions?select=id,start_ms,end_ms,source&is_live=eq.true`);
     expect((get.init?.headers as Record<string, string>)["Accept-Profile"]).toBe("timetracker");
 
     const patches = calls.slice(1);

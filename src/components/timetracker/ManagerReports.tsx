@@ -14,6 +14,7 @@ import type { Assignment, Employee, Payroll, PayrollAdjustment, Session } from "
 import { sumaDeAjustes, totalConAjustes, totalPagado } from "@/lib/timetracker/total-de-nomina";
 import { necesitaProyecto, nombreDeLinea, nombreDeSesion, tiendaYPuesto } from "@/lib/timetracker/tienda-y-puesto";
 import { isOverlapError } from "@/lib/timetracker/overlap";
+import { CAP_CLOSE_NOTE } from "@/lib/timetracker/live-session";
 import { Modal } from "./Modal";
 import { CapturasDeSesion } from "./CapturasDeSesion";
 import { sesionesPorDia, type DiaDeSesiones } from "@/lib/timetracker/sesiones-por-dia";
@@ -372,7 +373,10 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
     const paid = b ? b.paid : false;
     const gid = uid + "__" + key;
     const when = b && paidAtMs(b) ? fmtDT(paidAtMs(b), { day: "2-digit", month: "short" }) : "";
-    const canPay = sec > 0 || adjs.length > 0;
+    // 372: una fila web viva puede llevar horas sin latido (iPhone) y su duración guardada va atrasada: no se paga
+    // hasta que se pare (Stop o el tope de 10 h). Pagarla además bloquearía su Stop (RLS: payroll_id is null).
+    const hayViva = !b && sess.some((s) => s.isLive);
+    const canPay = (sec > 0 || adjs.length > 0) && !hayViva;
     return (
       <div key={gid} className="box" style={{ marginTop: 10 }}>
         <div className="between">
@@ -384,7 +388,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
             <div className="small muted">{(sec / 3600).toFixed(2)} h ({fmtHM(sec)}) · {money(total)}{adjTotal ? t("mgr.rep.inclAdj") : ""}{b && b.method ? " · " + b.method : ""}</div>
           </div>
           <div className="row">
-            {!b && <button className="btn-ok btn-sm" disabled={busy || !canPay} onClick={() => markPaid(uid, sess, pay)}>{t("mgr.rep.markPaid")}</button>}
+            {!b && <button className="btn-ok btn-sm" disabled={busy || !canPay} title={hayViva ? t("mgr.rep.liveNoPay") : undefined} onClick={() => markPaid(uid, sess, pay)}>{t("mgr.rep.markPaid")}</button>}
             {b && <button className={paid ? "btn-ghost btn-sm" : "btn-ok btn-sm"} onClick={() => toggleBatch(b)}>{paid ? t("mgr.rep.markUnpaid") : t("mgr.rep.markPaid")}</button>}
             {b && <button className="btn-ghost btn-sm" onClick={() => openReceipt(uid, b, sess)}>{t("mgr.rep.receipt")}</button>}
             {b && b.paid && <button className="btn-ghost btn-sm" disabled={busy} onClick={() => printStub(uid, b, sess)}>{t("mgr.stub.btn")}</button>}
@@ -491,6 +495,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
                     <span className="small muted">
                       {s.memo || "—"}
                       {s.source === "adjusted" ? <span className="pill wait" style={{ marginLeft: 6 }}>{t("mgr.rep.adjusted")}</span> : s.source === "manual" ? <span className="pill on" style={{ marginLeft: 6 }}>{t("mgr.rep.added")}</span> : null}
+                      {s.liveNote === CAP_CLOSE_NOTE && <span className="pill wait" style={{ marginLeft: 6 }} title={t("mgr.rep.cap10hTip")}>{t("mgr.rep.cap10h")}</span>}
                       {breaksText(s) && <div className="small muted" style={{ marginTop: 2 }}>{breaksText(s)}</div>}
                       {((s.activeSeconds || 0) + (s.idleSeconds || 0)) > 0 && (
                         <div className="small muted" style={{ marginTop: 2 }}>

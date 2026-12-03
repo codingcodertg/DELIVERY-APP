@@ -220,7 +220,7 @@ describe("D-1138: corte solo para presenciales; el navegador corta en el salto d
     expect(suenoEntreTicks({ prevMs: t0, ahoraMs: t0 + 17 * 60_000, umbralMs })).toEqual({ ultimoLatidoMs: t0, fueraMs: 17 * 60_000 });
   });
 
-  it("el cronómetro: al remoto el corte ni le avisa ni le para, y el navegador ya mira el hueco", () => {
+  it("el cronómetro: al remoto el corte ni le avisa ni le para, y el navegador ya NO corta por hueco (372)", () => {
     const p = leer("src/components/timetracker/Cronometro.tsx");
     expect(p).toContain('const corteNoAplica = effWorkerType(me) === "remote";');
     const mirar = p.slice(p.indexOf("const mirar = () => {"), p.indexOf("const id = setInterval(mirar, 30_000);"));
@@ -228,7 +228,10 @@ describe("D-1138: corte solo para presenciales; el navegador corta en el salto d
     expect(mirar.indexOf("if (corteNoAplica) return;")).toBeGreaterThan(-1);
     expect(mirar.indexOf("if (corteNoAplica) return;")).toBeLessThan(mirar.indexOf("setCerca(true)"));
     expect(p).toContain("}, [notify, t, exentoDelCorte, corteNoAplica]);");
-    expect(p).toContain("umbralMs: SALTO_QUE_CORTA_LA_BASE_MS");
-    expect(p).not.toContain("return isDesktop() ? suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora }) : null;");
+    // 372 (2026-12-02): el cronómetro web cuenta del Start al Stop; el corte por hueco es solo del escritorio.
+    const sueno = p.slice(p.indexOf("function suenoDesdeUltimoTick("), p.indexOf("async function cortarPorSueno("));
+    expect(sueno).toContain("if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora });");
+    expect(sueno).not.toContain("umbralMs: SALTO_QUE_CORTA_LA_BASE_MS");
+    expect(sueno).toContain("return null;");
   });
 });

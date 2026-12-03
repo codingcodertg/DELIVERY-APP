@@ -105,6 +105,43 @@ export const CRON_CLOSE_NOTE = "closed:cron";
  */
 export const PAGE_ORPHAN_CLOSE_NOTE = "closed:orphan-page";
 
+// ---- Cronómetro web: sin corte por latido, tope de 10 h (migración 372, 2026-12-02) ---------------
+
+/**
+ * El `source` de las filas del cronómetro web. El cliente de escritorio de Time Tracker escribe `"desktop"`
+ * (Cronometro.tsx, al insertar, según `isDesktop()`), y es la única marca fiable de quién la creó.
+ *
+ * Decisión del dueño (2026-12-02): Safari en iPhone congela el JavaScript con la pantalla bloqueada, así que en
+ * la web no hay latidos fiables y el reloj **no se para solo**: cuenta del Start al Stop. Huérfanas, salto de
+ * latido (305) y corte por sueño solo valen para el escritorio. Una fila web que sigue viva `TOPE_WEB_MS` después
+ * de arrancar se cierra en el tope con `CAP_CLOSE_NOTE`, y Nómina la marca para revisar.
+ */
+export const WEB_SOURCE = "timer";
+export const TOPE_WEB_MS = 10 * 3600_000;
+/** La deja el tope de 10 h (pantalla, trigger de 372 o el job `tt-tope-web-10h`). NO se reabre nunca. */
+export const CAP_CLOSE_NOTE = "closed:cap10h";
+
+/** ¿A esta fila se le aplica la regla del latido (huérfana, 305, sueño)? A todas menos a las del cronómetro web. */
+export function sigueElLatido(source: string | null | undefined): boolean {
+  return source !== WEB_SOURCE;
+}
+
+/** ¿Es una fila web que ya pasó el tope? */
+export function pasoElTopeWeb(s: { source?: string | null; startMs?: number | null }, now: number): boolean {
+  return s.source === WEB_SOURCE && !!s.startMs && now - s.startMs > TOPE_WEB_MS;
+}
+
+/** El cierre en el tope: fin en arranque + 10 h, y 10 h menos comida, descansos e inactividad. Igual que la 372. */
+export function cierreTopeWeb(s: { startMs: number; lunchSeconds?: number | null; breakSeconds?: number | null; idleSeconds?: number | null }) {
+  const tope = TOPE_WEB_MS / 1000;
+  return {
+    isLive: false as const,
+    endMs: s.startMs + TOPE_WEB_MS,
+    durationSeconds: Math.max(0, tope - (s.lunchSeconds || 0) - (s.breakSeconds || 0) - (s.idleSeconds || 0)),
+    liveNote: CAP_CLOSE_NOTE,
+  };
+}
+
 /** Los cierres que decidió una máquina, no una persona. */
 export const CIERRES_AUTOMATICOS = [CRON_CLOSE_NOTE, PAGE_ORPHAN_CLOSE_NOTE];
 
