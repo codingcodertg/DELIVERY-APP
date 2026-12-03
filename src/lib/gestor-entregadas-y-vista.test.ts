@@ -260,7 +260,8 @@ describe("1 · lo ya hecho SIGUE en la lista de su chofer (D-433 lo contaba sin 
     });
     it("«Vaciar» no se lleva lo ya recogido o entregado", () => {
       const vaciar = trozo("const clearLane = async (laneKey: string) => {", "// Drivers on vacation/sick/maintenance");
-      expect(vaciar).toContain('const stops = deliveries.filter((d) => (d.assigned_driver || "") === laneKey && !ETAPAS_HECHAS.has(d.stage));');
+      expect(vaciar).toContain('const stops = deliveries.filter((d) => (d.assigned_driver || "") === laneKey && !ETAPAS_HECHAS.has(d.stage) && delDia.has(d.id));');
+      expect(vaciar).not.toContain("across ALL dates");
     });
     it("D-1144: «Vaciar» escribe cada orden UNA vez (estaba dos) y de 6 en 6, no todas a la vez", () => {
       const vaciar = trozo("const clearLane = async (laneKey: string) => {", "// Drivers on vacation/sick/maintenance");

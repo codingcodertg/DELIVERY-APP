@@ -1988,7 +1988,9 @@ export default function RoutesPage() {
       notify(t("That name is already taken.", "Ese nombre ya está en uso."));
       return;
     }
-    for (const d of [...(byDriver.get(oldName) ?? [])]) await updateDelivery(d.id, { assigned_driver: newName });
+    // El nombre de una ruta temporal es uno para todas las fechas (settings.route_buckets): renombrar solo el día en vista
+    // dejaba las órdenes de los otros días con un nombre que ya no existe (2026-12-03).
+    for (const d of deliveries.filter((x) => x.assigned_driver === oldName)) await updateDelivery(d.id, { assigned_driver: newName });
     saveSettings({ route_buckets: (settings.route_buckets ?? []).map((b) => (b === oldName ? newName : b)) });
     notify(t(`Renamed to ${newName}`, `Renombrado a ${newName}`));
   };
@@ -2071,7 +2073,9 @@ export default function RoutesPage() {
   const clearLane = async (laneKey: string) => {
     // Lo ya recogido o entregado NO se vacía (D-459): su puesto es fijo (D-433), sigue en la lista de su chofer, y
     // «devolver a Sin asignar» una orden entregada le quitaba quién la entregó. Hasta aquí Vaciar se las llevaba todas.
-    const stops = deliveries.filter((d) => (d.assigned_driver || "") === laneKey && !ETAPAS_HECHAS.has(d.stage));
+    // Solo el DÍA en vista (2026-12-03): vaciar a Steven el sábado vació también su ruta de hoy. Antes recorría TODAS las fechas.
+    const delDia = new Set(dayOrders.map((d) => d.id));
+    const stops = deliveries.filter((d) => (d.assigned_driver || "") === laneKey && !ETAPAS_HECHAS.has(d.stage) && delDia.has(d.id));
     const nombreDeLaRuta = laneLabel(laneKey);
     // La foto para deshacer (D-459): Vaciar es el error más caro de arreglar a mano, una orden cada vez.
     const antes = fotoDe(stops.map(aParadaDelGantt));
@@ -2083,9 +2087,7 @@ export default function RoutesPage() {
       { danger: true, confirmLabel: t("Clear route", "Vaciar ruta") },
     );
     if (!ok) return;
-    // Clear EVERY order on this lane across ALL dates, not just the day in view,
-    // so a stop left on another date can't rebuild the route on reload. Await all
-    // writes (and the bucket removal) so the cleared state is fully persisted.
+    // Solo las órdenes del día en vista; las de otras fechas se quedan con su chofer.
     // D-1144: UNA pasada, y de 6 en 6. Este bloque estaba dos veces (copia de una fusión vieja, v0.9.59) y todo salía a la
     // vez: vaciar dos rutas (29 órdenes) el 2026-11-23 fueron 240 escrituras en 10 s, la base se saturó y cortó lo
     // siguiente con «canceling statement due to statement timeout».
@@ -2096,7 +2098,9 @@ export default function RoutesPage() {
       await Promise.all(tanda.map((d) => addNote(d.id, `Unassigned (was ${laneKey})`)));
     }
     trasAsignar(cambiosDeLaLimpieza);
-    if (isBucket(laneKey)) await removeBucket(laneKey);
+    // Una ruta temporal se retira solo si ya no le quedan órdenes en otras fechas.
+    const vaciadas = new Set(stops.map((d) => d.id));
+    if (isBucket(laneKey) && !deliveries.some((d) => d.assigned_driver === laneKey && !vaciadas.has(d.id) && !ETAPAS_HECHAS.has(d.stage))) await removeBucket(laneKey);
     clearRouteFor(laneKey);
     const despues = Object.fromEntries(Object.entries(antes).map(([id, e]) => [id, { ...e, assigned_driver: null, route_seq: null, load_no: null }]));
     await anotaMovimiento({ en: `Clear ${nombreDeLaRuta}`, es: `Vaciar ${nombreDeLaRuta}` }, [laneKey], antes, despues);
