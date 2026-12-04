@@ -101,6 +101,10 @@ export function ChipDelDia({ d, elegido, onElige, es, admin = false }: { d: Esta
  * Al guardar: si la fecha nueva está cerrada (o llena, para quien no es despacho), no se guarda. Devuelve el aviso y el
  * siguiente día con lugar, que la ficha ofrece. Null = adelante (también sin migración: la base decide).
  */
+/** El dueño, 2026-12-03: «ya quita los bloqueos de los días». El cupo se sigue viendo (tira por condado) pero ya no
+ * impide guardar; la 376 quita el trigger `bloquea_dia_sin_cupo`. Para volver a bloquear: true aquí y recrear el trigger. */
+export const BLOQUEA_POR_CUPO = false;
+
 export async function revisaCupoAlGuardar(p: {
   fecha: string | null | undefined; actual: string | null | undefined; excluir?: string | null; rol: string | null | undefined; es: boolean;
   deliveries: Parameters<typeof cupoLocal>[2]; choferes: ChoferDelCalendario[];
@@ -116,7 +120,7 @@ export async function revisaCupoAlGuardar(p: {
   } else dias = await cupoDeLaBase(fecha, 60, p.excluir, p.filtro?.condado);
   const d = dias?.[0];
   if (!dias || !d) return null;
-  if (d.estado === "abierto" || PASA_DIA_LLENO(p.rol)) return null;
+  if (d.estado === "abierto" || PASA_DIA_LLENO(p.rol) || !BLOQUEA_POR_CUPO) return null;
   const siguiente = siguienteDiaDisponible(dias, masDias(fecha, 1));
   return { aviso: avisoDeDiaSinCupo(d, siguiente, p.es), siguiente };
 }
