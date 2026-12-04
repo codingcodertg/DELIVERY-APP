@@ -51,7 +51,10 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14, ord
   const { dias } = useCupoDeDias(hoy, n, excluir, deliveries, choferes, filtro);
   if (!dias) return null;
   const elegido = dias.find((d) => d.fecha === (fecha ?? "").slice(0, 10));
-  const bloqueado = elegido && !PASA_DIA_LLENO(rol) && elegido.estado !== "abierto";
+  // 2026-12-04 (Pablo seguía viéndolo «bloqueado»): con BLOQUEA_POR_CUPO apagado, un día lleno solo avisa en ámbar y se
+  // puede guardar; el rojo 🚫 queda para los días cerrados por el dueño.
+  const bloqueado = elegido && !PASA_DIA_LLENO(rol) && (elegido.estado === "cerrado" || (BLOQUEA_POR_CUPO && elegido.estado !== "abierto"));
+  const soloAviso = elegido && !bloqueado && !PASA_DIA_LLENO(rol) && elegido.estado !== "abierto";
   const siguiente = elegido ? siguienteDiaDisponible(dias, masDias(elegido.fecha, 1)) : null;
   return (
     <div className="card" data-cupo-de-dias style={{ marginTop: 10, marginBottom: 12, padding: 12 }}>
@@ -67,6 +70,11 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14, ord
               {es ? `Usar el ${siguiente}` : `Use ${siguiente}`}
             </button>
           )}
+        </div>
+      )}
+      {soloAviso && (
+        <div role="status" data-cupo-aviso style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: "var(--amber-soft, var(--card))", border: "1px solid var(--amber)", fontSize: 13 }}>
+          ⚠️ {es ? "Este día ya está lleno. Puedes guardar la orden igual; logística acomodará la ruta." : "This day is already full. You can still save the order; logistics will fit it in."}
         </div>
       )}
     </div>
