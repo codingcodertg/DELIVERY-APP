@@ -53890,3 +53890,9 @@ Sello repo 2.43.0.
 Ayuda del 3 dic. Dueño: la búsqueda global del Gestor de Rutas no se actualizaba tras un cambio; ahora usa los datos vivos y se vuelve a buscar al cambiar las órdenes, con el mismo formato de fila que «Órdenes sin asignar». Roberto: el idioma de la política de entregas sale del encabezado y va dentro de una vista previa (Español/English, Imprimir), empezando en el idioma del cliente o de la app. Roberto: el tipo «Proveedor» dice «Supplier» en inglés (y «Other»). Sin migración.
 
 Sello repo 2.43.1.
+
+## D-1268 · Draft of Roberto's new order form (Customer Invoice / Customer Sales Order), admin only (2026-12-02)
+
+Junta del 3 dic con Roberto. Borrador apagado por defecto, solo admin («New form (draft)» o ?nuevo=1). Tipos: Customer Invoice, Customer Sales Order, Transfer, Intertienda Stock, Supplier, Other. Sales Order: una orden principal (la factura del cliente, sin fecha) con pestañas SO1, SO2… (Intertiendas hacia la tienda del vendedor, cada una con su ID dentro de la principal); la entrega al cliente no se programa hasta que todas las SO estén entregadas, y la ventana se pide al programar. SO con aprobación normal; cuenta = tienda del vendedor, contacto = supervisor de bodega de la tienda de recogida (aún sin registrar), teléfono de la tienda. Migración 377 aplicada con el sí del dueño.
+
+Sello repo 2.44.0.
