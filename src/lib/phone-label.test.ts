@@ -89,6 +89,7 @@ describe("el vocabulario que ya había, para que la elección conste", () => {
   it("así que «Phone number» es una forma NUEVA, y entra a sabiendas", () => {
     // No se unifica el resto: los otros diez no tienen el problema que tiene este.
     const conPhoneNumber = tsx.filter((r) => leer(r).includes('t("Phone number"'));
-    expect(conPhoneNumber).toEqual(["src/components/OrderModal.tsx"]);
+    // El borrador del formulario nuevo de Roberto (2026-12-03) usa el mismo par «Phone number» / «Número de teléfono».
+    expect(conPhoneNumber).toEqual(["src/components/FormularioNuevoBorrador.tsx", "src/components/OrderModal.tsx"]);
   });
 });
