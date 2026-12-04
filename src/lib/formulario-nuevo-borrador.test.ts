@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  facturaVacia, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, lePoneFecha, ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda,
+  contactoDeLaSO, facturaVacia, faltaVentanaAlAgendar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, lePoneFecha, ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda,
   TIPOS_NUEVOS, todoLoQueFalta, veElBorrador, type Factura, type PestanaSO,
 } from "./formulario-nuevo-borrador";
 
@@ -80,7 +80,7 @@ describe("lo que se escribe", () => {
     expect(factura.order_type).toBe("Customer");
     expect(factura.assigned_sales_rep).toBe("u1");
     expect(ventas.map((v) => v.sales_order_tab)).toEqual([1, 2]);
-    expect(ventas[0]).toMatchObject({ order_type: "Intertienda", delivery_name: "RDZ Pharr", delivery_address: "1 Main", account: "RDZ Pharr", contact: "Mari", so_num: "SO-9", po2: null });
+    expect(ventas[0]).toMatchObject({ order_type: "Intertienda", delivery_name: "RDZ Pharr", delivery_address: "1 Main", account: "RDZ Pharr", contact: "RDZ McAllen", so_num: "SO-9", po2: null });
   });
   it("Customer Invoice: sin SO, y la fecha vacía queda pendiente", () => {
     const { factura, ventas } = filasAlGuardar("customer_invoice", facturaLlena(), [soLlena()], ctx);
@@ -99,5 +99,36 @@ describe("el interruptor", () => {
   it("la ficha lo usa con el rol REAL (no el de «ver como»)", () => {
     const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
     expect(om).toContain("veElBorrador(realRole");
+  });
+});
+
+describe("respuestas del dueño (2026-12-03)", () => {
+  const so = (stage: string) => ({ id: "s", stage, sales_order_of: "F", sales_order_tab: 1 });
+  it("al agendar una factura con SO se exige la ventana (la del cambio o la que ya tenía)", () => {
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [so("delivered")] as never)).not.toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09", delivery_windows: "8-12" }, [so("delivered")] as never)).toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F", delivery_windows: "8-12" }, { delivery_date: "2026-12-09" }, [so("delivered")] as never)).toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [])).toBeNull();
+  });
+  it("la Sales Order no pide ventana al crearse; las SO nacen en «pending» (aprobación normal)", () => {
+    const ctx = { me: { id: "u", full_name: "M", store: "P" }, tiendas: [] as never, tipoCliente: "Customer", tipoIntertienda: "Intertienda" };
+    expect(filasAlGuardar("customer_sales_order", { ...facturaVacia(), delivery_windows: "8-12" }, [], ctx).factura.delivery_windows).toBeNull();
+    const comp = readFileSync(join(__dirname, "../components/FormularioNuevoBorrador.tsx"), "utf8");
+    expect(comp).toContain('stage: "pending", sales_order_of');
+    expect(comp).toContain("{!esSO && (");
+  });
+});
+
+describe("contacto de la SO = supervisor de almacén de la tienda de recogida", () => {
+  const tiendas = [{ name: "RDZ McAllen", address: "x", directory_ext: "105" }, { name: "RDZ Edinburg", address: "y" }] as never;
+  const usuarios = [
+    { full_name: "Beto", role: "warehouse", store: "RDZ McAllen", title: "Warehouse Supervisor", left_at: null },
+    { full_name: "Otro", role: "warehouse", store: "RDZ Edinburg", title: "Loader", left_at: null },
+  ] as never;
+  it("con supervisor: su nombre y la extensión de la tienda", () => {
+    expect(contactoDeLaSO("RDZ McAllen", { tiendas, usuarios })).toEqual({ contact: "Beto", delivery_phone: "105", conSupervisor: true });
+  });
+  it("sin supervisor: el nombre de la tienda", () => {
+    expect(contactoDeLaSO("RDZ Edinburg", { tiendas, usuarios })).toEqual({ contact: "RDZ Edinburg", delivery_phone: null, conSupervisor: false });
   });
 });

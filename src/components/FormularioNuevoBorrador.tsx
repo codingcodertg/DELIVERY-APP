@@ -7,7 +7,7 @@ import { usePrefs } from "@/lib/prefs";
 import { isStoreToStore, orderTypeRule } from "@/lib/required";
 import { tipoDeCliente } from "@/lib/sales-reps";
 import {
-  facturaVacia, ordenesDeVentaDe, porQueNoSeAgenda, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO, pestanaVacia,
+  contactoDeLaSO, facturaVacia, ordenesDeVentaDe, porQueNoSeAgenda, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO, pestanaVacia,
   TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
 } from "@/lib/formulario-nuevo-borrador";
 import type { Delivery, Profile } from "@/lib/types";
@@ -22,7 +22,7 @@ export function FormularioNuevoBorrador({ me, onClose, onFichaDeSiempre }: {
   onClose: () => void;
   onFichaDeSiempre: () => void;
 }) {
-  const { settings, deliveries, addDelivery, deleteDelivery, setStage, notify } = useData();
+  const { settings, users, deliveries, addDelivery, deleteDelivery, setStage, notify } = useData();
   const { t } = usePrefs();
   const [tipo, setTipo] = useState<TipoNuevo | "">("");
   const [f, setF] = useState<Factura>(facturaVacia);
@@ -74,7 +74,7 @@ export function FormularioNuevoBorrador({ me, onClose, onFichaDeSiempre }: {
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
     setGuardando(true);
     try {
-      const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me, tiendas, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
+      const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me, tiendas, usuarios: users, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
       // La factura nace en borrador; si alguna SO no se puede crear (p. ej. sin la 377) se borra todo y no queda media orden.
       const madre = await addDelivery({ ...factura, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
       if (!madre) return;
@@ -203,7 +203,7 @@ export function FormularioNuevoBorrador({ me, onClose, onFichaDeSiempre }: {
             {campo(t("Dropoff address (auto)", "Dirección de destino (automática)"), direccionDe(miTienda), () => {}, false, false, "text", true)}
           </div>
           <div className="sub" style={{ marginBottom: 8 }}>
-            {t(`Account, contact and rep are automatic: ${miTienda || "your store"} · ${me.full_name}.`, `Cuenta, contacto y vendedor son automáticos: ${miTienda || "su tienda"} · ${me.full_name}.`)}
+            {t(`Automatic: account ${miTienda || "your store"} · contact ${contactoDeLaSO(so.pickup_name, { tiendas, usuarios: users }).contact ?? "—"} (warehouse supervisor of the pickup store) · rep ${me.full_name}.`, `Automático: cuenta ${miTienda || "su tienda"} · contacto ${contactoDeLaSO(so.pickup_name, { tiendas, usuarios: users }).contact ?? "—"} (supervisor de almacén de la tienda de recogida) · vendedor ${me.full_name}.`)}
           </div>
           <div className="field">
             <label>{t("Notes", "Notas")}</label>

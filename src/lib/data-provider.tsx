@@ -1,6 +1,6 @@
 "use client";
 
-import { lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
+import { faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
 import { esDeLaOrden, pideEnUnaOrden } from "@/lib/customers/abrir-trato";
@@ -1418,7 +1418,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const sinFacturaAlEditar = escrituraSinFactura(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
       if (sinFacturaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinFacturaAlEditar, lang)); return false; }
       // Customer Sales Order (377, borrador): la entrega al cliente no recibe fecha mientras falte alguna de sus SO. La base lo repite.
-      if (lePoneFecha(patchIn)) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; } }
+      if (lePoneFecha(patchIn)) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; }
+        const sinVentana = faltaVentanaAlAgendar(effectiveDeliveries.find((c) => c.id === id) ?? { id }, patchIn, effectiveDeliveries);
+        if (sinVentana) { if (!opts?.quiet) notify(sinVentana[lang]); return false; } }
       let patch = patchIn;
       // Teaching mode: record the edit in the local overlay only.
       if (teaching) {
@@ -2178,7 +2180,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Una orden para hoy (mismo día): aquí no se bloquea; lo pregunta la pantalla (`ReprogramarOrden`, `same-day`).
       if (problema) { const m = textoDelProblema(problema, me?.role); notify(lang === "es" ? m.es : m.en); return false; }
       // Customer Sales Order (377, borrador): sin fecha hasta que lleguen todas sus SO.
-      if (fecha && !deshacer) { const espera = porQueNoSeAgenda({ id }, deliveries); if (espera) { notify(espera[lang === "es" ? "es" : "en"]); return false; } }
+      if (fecha && !deshacer) { const espera = porQueNoSeAgenda({ id }, deliveries); if (espera) { notify(espera[lang === "es" ? "es" : "en"]); return false; }
+        const sinVentana = faltaVentanaAlAgendar(deliveries.find((c) => c.id === id) ?? { id }, { delivery_date: fecha }, deliveries);
+        if (sinVentana) { notify(sinVentana[lang === "es" ? "es" : "en"]); return false; } }
       // D-1018: un paso de relevo nunca queda con día anterior al del paso que le precede; y si este se va más tarde que
       // los que le siguen, esos se mueven con él (del último al primero). La base lo repite (302, `guard_relevo_fecha`).
       if (!deshacer) {

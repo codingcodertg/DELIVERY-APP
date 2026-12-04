@@ -152,6 +152,20 @@ export function porQueNoSeAgenda<T extends Pierna>(factura: Pick<Delivery, "id">
   };
 }
 
+/**
+ * El dueño (2026-12-03): la ventana de entrega de una Sales Order se pide SOLO al agendarla (que solo se puede cuando ya
+ * llegaron todas sus SO). Al ponerle fecha a una factura con SO, la ventana tiene que quedar puesta (la del cambio o la que
+ * ya tenía). `null` = pasa (o no es una factura con SO).
+ */
+export function faltaVentanaAlAgendar<T extends Pierna>(
+  factura: Pick<Delivery, "id"> & { delivery_windows?: string | null }, patch: Partial<Delivery>, todas: readonly T[],
+): Bilingue | null {
+  if (!lePoneFecha(patch) || !ordenesDeVentaDe(todas, factura.id).length) return null;
+  const ventana = "delivery_windows" in patch ? patch.delivery_windows : factura.delivery_windows;
+  if (lleno(ventana)) return null;
+  return { en: "Pick the delivery time window when scheduling this customer delivery.", es: "Elija la ventana de entrega al agendar esta entrega al cliente." };
+}
+
 /** ¿Esta escritura le pone fecha a la orden? (Quitarla o no tocarla siempre pasa.) */
 export const lePoneFecha = (patch: Partial<Delivery>): boolean => "delivery_date" in patch && lleno(patch.delivery_date);
 
@@ -159,6 +173,8 @@ export const lePoneFecha = (patch: Partial<Delivery>): boolean => "delivery_date
 
 export type Contexto = {
   me: Pick<Profile, "id" | "full_name" | "store">;
+  /** Los usuarios (para hallar al supervisor de almacén de la tienda de recogida). Opcional en las pruebas viejas. */
+  usuarios?: readonly Pick<Profile, "full_name" | "role" | "store" | "title" | "left_at">[];
   tiendas: readonly NamedLocation[];
   tipoCliente: string;      // el tipo de cliente de Ajustes
   tipoIntertienda: string;  // el tipo tienda-a-tienda que recibe (Intertienda) de Ajustes
@@ -169,9 +185,25 @@ const direccionDeTienda = (nombre: string | null | undefined, tiendas: readonly 
   tiendas.find((t) => t.name.trim().toLowerCase() === String(nombre ?? "").trim().toLowerCase())?.address ?? null;
 
 /**
+ * Contacto AUTOMÁTICO de una SO (respuesta de Roberto, 2026-12-03): el supervisor de almacén de la tienda de RECOGIDA, con
+ * su teléfono. No hay un campo «supervisor» en la app: es el usuario activo de rol almacén de esa tienda cuyo título dice
+ * «supervisor». Ningún perfil guarda teléfono personal, así que el teléfono es la extensión de la tienda en el directorio
+ * (`directory_ext`). Sin supervisor: contacto = el nombre de la tienda, con el mismo teléfono.
+ */
+export function contactoDeLaSO(tienda: string | null | undefined, c: Pick<Contexto, "tiendas" | "usuarios">): { contact: string | null; delivery_phone: string | null; conSupervisor: boolean } {
+  const n = String(tienda ?? "").trim().toLowerCase();
+  if (!n) return { contact: null, delivery_phone: null, conSupervisor: false };
+  const sup = (c.usuarios ?? []).find((u) => u.role === "warehouse" && !u.left_at && String(u.store ?? "").trim().toLowerCase() === n && /supervis/i.test(u.title ?? ""));
+  const fila = c.tiendas.find((t) => t.name.trim().toLowerCase() === n);
+  const tel = (fila?.directory_ext ?? "").trim() || null;
+  return sup ? { contact: sup.full_name, delivery_phone: tel, conSupervisor: true } : { contact: fila?.name ?? String(tienda).trim(), delivery_phone: tel, conSupervisor: false };
+}
+
+/**
  * Las filas a crear. La factura nace SIN fecha si es una Sales Order (no se puede agendar hasta que lleguen las SO) o si
  * se dejó vacía (fecha pendiente). Cada SO va de su tienda a la tienda del vendedor; cuenta, contacto y destino son
- * AUTOMÁTICOS (la tienda del vendedor y el vendedor), igual que el vendedor: quien está conectado.
+ * AUTOMÁTICOS (cuenta = la tienda del vendedor; contacto y teléfono = el supervisor de almacén de la tienda de recogida,
+ * `contactoDeLaSO`), igual que el vendedor: quien está conectado.
  */
 export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[], c: Contexto): { factura: Partial<Delivery>; ventas: Partial<Delivery>[] } {
   const esSO = tipo === "customer_sales_order";
@@ -201,7 +233,8 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
       pickup_name: nulo(s.pickup_name), pickup_address: nulo(s.pickup_address),
       // Automático: la tienda del vendedor (con su dirección), su cuenta y el vendedor como contacto.
       delivery_name: miTienda || null, delivery_address: direccionDeTienda(miTienda, c.tiendas),
-      account: miTienda || null, contact: c.me.full_name || null,
+      account: miTienda || null,
+      ...(({ contact, delivery_phone }) => ({ contact, delivery_phone }))(contactoDeLaSO(s.pickup_name, c)),
       delivery_notes: nulo(s.notes),
       assigned_sales_rep: c.me.id,
     }))
