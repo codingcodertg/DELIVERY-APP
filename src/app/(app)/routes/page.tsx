@@ -22,7 +22,7 @@ import { useUbicacionesDeChoferes } from "@/lib/ubicaciones-de-choferes";
 import { FotoDeLaRuta } from "@/components/FotoDeLaRuta";
 import { lineasDeLaRuta, puntosDeLaRuta } from "@/lib/foto-de-la-ruta";
 import { OrderModal } from "@/components/OrderModalLazy";
-import { BuscadorGlobalDeOrdenes } from "@/components/BuscadorGlobalDeOrdenes";
+import { AvisoDeBusquedaGlobal, useBusquedaGlobalDeOrdenes } from "@/components/BuscadorGlobalDeOrdenes";
 import { DispatchBoard, type BoardColumn } from "@/components/DispatchBoard";
 import { GanttTimeline, type GanttRow } from "@/components/GanttTimeline";
 import { printRouteManifest } from "@/lib/manifest";
@@ -615,6 +615,8 @@ export default function RoutesPage() {
   const [poolFilter, setPoolFilter] = useState<ChipSinAsignar>("dia");
   // Lo mismo para la pestaña «Todas» (D-462): su buscador y su chip, aparte de los de «Sin asignar».
   const [busquedaDeTodas, setBusquedaDeTodas] = useState("");
+  // El buscador global de «Órdenes sin asignar» (vivo con las órdenes del proveedor; sus filas van en la misma tabla).
+  const busquedaGlobal = useBusquedaGlobalDeOrdenes(orderSearch, !!teaching, SIN_BASE, deliveriesLeidas);
   // Las cajas de búsqueda pintan lo que se escribe al instante (`orderSearch`, `busquedaDeTodas`); lo que pesa —las
   // tablas filtradas y sus cuentas— va con el valor «diferido», para que teclear no se trabe mientras se recalcula.
   const orderSearchDiferida = useDeferredValue(orderSearch);
@@ -3653,6 +3655,9 @@ export default function RoutesPage() {
     const { columnas, menu, orden, panel } = vista;
     // «Seleccionar todo» es lo que se VE (con un filtro de columna puesto, solo esas filas, D-360) y se puede marcar: una ya
     // hecha no se marca (en «Sin asignar» no hay ninguna).
+    // Las de la búsqueda global (solo «Sin asignar») que no salen ya en la tabla.
+    const yaEnLaTabla = new Set(orden.visibles.map((d) => d.id));
+    const globales = vista.clave === "sinAsignar" ? busquedaGlobal.filas.filter((d) => !yaEnLaTabla.has(d.id)) : [];
     const marcables = orden.visibles.filter((d) => !ETAPAS_HECHAS.has(d.stage));
     const fila = (d: Delivery) => {
       const hecha = ETAPAS_HECHAS.has(d.stage);
@@ -3802,14 +3807,11 @@ export default function RoutesPage() {
             </>
           )}
         </div>
-        {/* Buscador global (la orden 172800 del dueño): debajo de la caja, cualquier fecha, etapa o chofer. */}
-        {vista.clave === "sinAsignar" && (
-          <BuscadorGlobalDeOrdenes texto={vista.busqueda} teaching={!!teaching} deshabilitado={SIN_BASE}
-            onAbrir={(d) => { const legible = soloLectura ? ordenLegible(d.id, deliveriesLeidas, me, { teaching }) : d; if (legible) setOpenOrder(legible); }} />
-        )}
-        {vista.filas.length === 0 ? (
+        {/* Buscador global (la orden 172800 del dueño; vivo y en esta misma tabla desde la ayuda del 2026-12-03). */}
+        {vista.clave === "sinAsignar" && <AvisoDeBusquedaGlobal b={busquedaGlobal} extra={globales.length} />}
+        {vista.filas.length === 0 && globales.length === 0 ? (
           <div className="empty">{vista.vacio}</div>
-        ) : vista.conBusqueda.length === 0 ? (
+        ) : vista.conBusqueda.length === 0 && globales.length === 0 ? (
           <div className="empty">{vista.nadaCoincide}</div>
         ) : (
           <>
@@ -3847,10 +3849,17 @@ export default function RoutesPage() {
                 </tr>
               </thead>
               <tbody>
-                {orden.visibles.length === 0 && (
+                {orden.visibles.length === 0 && globales.length === 0 && (
                   <tr><td colSpan={columnas.length + 2} className="empty">{t("No rows match the current filters.", "Ninguna fila coincide con los filtros actuales.")}</td></tr>
                 )}
                 {orden.visibles.map(fila)}
+                {/* Las de la búsqueda global que no están ya arriba: la MISMA fila, debajo de una línea que las separa. */}
+                {globales.length > 0 && (
+                  <tr data-separador-global><td colSpan={columnas.length + 2} className="hint" style={{ fontWeight: 600 }}>
+                    🔎 {t("Search in all orders — any date, status or driver", "Búsqueda en todas las órdenes — cualquier fecha, etapa o chofer")}
+                  </td></tr>
+                )}
+                {globales.map(fila)}
               </tbody>
             </table>
           </div>

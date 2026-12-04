@@ -28,6 +28,16 @@ export function textoParaBuscar(q: string): string | null {
   return s.length >= MINIMO_PARA_BUSCAR ? s : null;
 }
 
+/**
+ * Lo leído de la base, al día: cada fila se cambia por la versión del proveedor (las órdenes vivas, que el realtime y
+ * los cambios propios mantienen) si la hay. El orden y el número de filas no cambian.
+ */
+export function mezclaConVivas<T extends { id: string }>(leidas: readonly T[], vivas: readonly T[]): T[] {
+  if (leidas.length === 0 || vivas.length === 0) return [...leidas];
+  const porId = new Map(vivas.map((v) => [v.id, v]));
+  return leidas.map((l) => porId.get(l.id) ?? l);
+}
+
 /** El filtro `or` de PostgREST: cada columna de texto con `ilike`, y el número interno exacto si es un entero. */
 export function filtroOr(s: string): string {
   const partes = COLUMNAS_DE_TEXTO.map((c) => `${c}.ilike.%${s}%`);

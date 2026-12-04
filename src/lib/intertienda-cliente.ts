@@ -156,12 +156,28 @@ export type OpcionDeTipo = { value: string; label: string };
  * se parte en «Intertienda · Stock» (su valor de siempre) e «Intertienda · Customer» (valor virtual); si no hay
  * tipo de cliente o no hay ese tipo, la lista queda igual.
  */
-export function opcionesDeTipo(tipos: readonly string[], intertienda: string | null, tipoCliente: string | null): OpcionDeTipo[] {
+/**
+ * El rótulo de un tipo de orden en el idioma de la app. Los tipos se guardan con su nombre de siempre (`order_types`:
+ * «Proveedor», «Otro»…) y ese valor no cambia; solo cambia lo que se lee. Roberto (2026-12-03): con la app en inglés salía
+ * «Proveedor». «Customer», «Intertienda» y «Transfer» son nombres de la casa y se leen igual en los dos idiomas.
+ */
+export const NOMBRE_DEL_TIPO: Record<string, Bilingue> = {
+  proveedor: { en: "Supplier", es: "Proveedor" },
+  supplier: { en: "Supplier", es: "Proveedor" },
+  otro: { en: "Other", es: "Otro" },
+  other: { en: "Other", es: "Otro" },
+};
+export function rotuloDelTipo(tipo: string, lang: "en" | "es"): string {
+  return NOMBRE_DEL_TIPO[tipo.trim().toLowerCase()]?.[lang] ?? tipo;
+}
+
+export function opcionesDeTipo(tipos: readonly string[], intertienda: string | null, tipoCliente: string | null, lang: "en" | "es" = "en"): OpcionDeTipo[] {
   const out: OpcionDeTipo[] = [];
   for (const t of tipos) {
     if (intertienda && tipoCliente && t === intertienda) {
-      out.push({ value: t, label: `${t} · Stock` }, { value: t + SUFIJO_IT_CLIENTE, label: `${t} · Customer` });
-    } else out.push({ value: t, label: t });
+      const r = rotuloDelTipo(t, lang);
+      out.push({ value: t, label: `${r} · Stock` }, { value: t + SUFIJO_IT_CLIENTE, label: `${r} · Customer` });
+    } else out.push({ value: t, label: rotuloDelTipo(t, lang) });
   }
   return out;
 }

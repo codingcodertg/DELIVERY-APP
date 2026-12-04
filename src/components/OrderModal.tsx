@@ -51,6 +51,7 @@ import { ConfirmarPallets } from "@/components/ConfirmarPallets";
 import { escrituraAlAnular, notaDelSalto } from "@/lib/etapas-en-la-fila";
 import { escribeComenzar, escribeListo, type EscrituraAlMarcarListo } from "@/lib/pasos-de-bodega";
 import { imprimeDocumento, printDeliverySlip } from "@/lib/slip";
+import { VistaPreviaDePolitica } from "@/components/VistaPreviaDePolitica";
 import { fechaDeHoy, htmlDePoliticaDeEntrega, type IdiomaDePolitica } from "@/lib/politica-entrega";
 import { documentoPrincipal, filaFacturaOEstimacion } from "@/lib/order-document";
 import { ofrecePasarACliente, pideVendedor, tipoDeCliente, vendedoresDeLaTienda, vendedoresParaLaOrden } from "@/lib/sales-reps";
@@ -233,8 +234,9 @@ export function OrderModal({
     [existing, teaching],
   );
   const isNew = !existing;
-  // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en español (la hoja original).
-  const [idiomaPolitica, setIdiomaPolitica] = useState<IdiomaDePolitica>(existing?.customer_lang ?? "es");
+  // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El
+  // idioma se cambia dentro de la vista previa (`VistaPreviaDePolitica`), no en la cabecera.
+  const [vistaPolitica, setVistaPolitica] = useState(false);
   const imprimePolitica = (idioma: IdiomaDePolitica, o: Partial<Delivery>) =>
     imprimeDocumento(htmlDePoliticaDeEntrega(idioma, {
       fecha: fechaDeHoy(),
@@ -1081,7 +1083,7 @@ export function OrderModal({
     const r = orderTypeRule(x, settings.order_type_rules);
     return isStoreToStore(x, settings.order_type_rules) && r.homeIsDestination === true;
   }) ?? null, [settings.order_types, settings.order_type_rules]);
-  const opcionesTipo = useMemo(() => opcionesDeTipo(settings.order_types ?? [], tipoIntertienda, tipoCliente), [settings.order_types, tipoIntertienda, tipoCliente]);
+  const opcionesTipo = useMemo(() => opcionesDeTipo(settings.order_types ?? [], tipoIntertienda, tipoCliente, lang), [settings.order_types, tipoIntertienda, tipoCliente, lang]);
   const etiquetasTipo = useMemo(() => Object.fromEntries(opcionesTipo.map((o) => [o.value, o.label])), [opcionesTipo]);
   const [eligioITCliente, setEligioITCliente] = useState(false);
   const valorTipo = valorDelTipo(d.order_type, tipoIntertienda, tipoCliente,
@@ -2235,16 +2237,15 @@ export function OrderModal({
           {/* «🖨 Política de entrega» al crear (Roberto, 2026-12-02): la hoja que firma el cliente, con la dirección en blanco. */}
           {isNew && editing && (
             <span style={{ flex: "0 0 auto", display: "inline-flex", gap: 4, alignItems: "center" }} data-politica-en-ficha>
-              <button className="btn btn-ghost btn-sm" onClick={() => imprimePolitica(idiomaPolitica, d)} aria-label={t("Print delivery policy", "Imprimir política de entrega")}
+              <button className="btn btn-ghost btn-sm" onClick={() => setVistaPolitica(true)} aria-label={t("Print delivery policy", "Imprimir política de entrega")}
                 title={t("Delivery policy the customer signs — the address stays blank so they write it.", "Política que firma el cliente — la dirección queda en blanco para que la escriba.")}>
                 🖨<span className="politica-texto"> {t("Print delivery policy", "Imprimir política de entrega")}</span>
               </button>
-              <select aria-label={t("Policy language", "Idioma de la política")} value={idiomaPolitica} style={{ width: "auto", padding: "2px 4px" }}
-                onChange={(e) => setIdiomaPolitica(e.target.value as IdiomaDePolitica)}>
-                <option value="es">ES</option>
-                <option value="en">EN</option>
-              </select>
             </span>
+          )}
+          {vistaPolitica && (
+            <VistaPreviaDePolitica idiomaInicial={existing?.customer_lang ?? lang} t={t} onCerrar={() => setVistaPolitica(false)}
+              datos={{ fecha: fechaDeHoy(), factura: d.invoice_num, nombre: d.contact || d.account, telefono: d.delivery_phone }} />
           )}
           <button className="btn btn-sm" onClick={requestClose} style={{ flex: "0 0 auto" }}>✕</button>
         </div>

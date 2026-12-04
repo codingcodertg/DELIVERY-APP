@@ -6,7 +6,7 @@ const tipos = ["Customer", "Transfer", "Intertienda", "Proveedor", "Other"];
 describe("Tipo de orden: Intertienda · Stock / Customer", () => {
   it("parte Intertienda en dos entradas en su sitio", () => {
     const o = opcionesDeTipo(tipos, "Intertienda", "Customer");
-    expect(o.map((x) => x.label)).toEqual(["Customer", "Transfer", "Intertienda · Stock", "Intertienda · Customer", "Proveedor", "Other"]);
+    expect(o.map((x) => x.label)).toEqual(["Customer", "Transfer", "Intertienda · Stock", "Intertienda · Customer", "Supplier", "Other"]);
     expect(o[2].value).toBe("Intertienda");
     expect(o[3].value).toBe("Intertienda" + SUFIJO_IT_CLIENTE);
   });
