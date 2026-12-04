@@ -3804,8 +3804,28 @@ export default function RoutesPage() {
         </div>
         {/* Buscador global (la orden 172800 del dueño): debajo de la caja, cualquier fecha, etapa o chofer. */}
         {vista.clave === "sinAsignar" && (
-          <BuscadorGlobalDeOrdenes texto={vista.busqueda} teaching={!!teaching} deshabilitado={SIN_BASE}
-            onAbrir={(d) => { const legible = soloLectura ? ordenLegible(d.id, deliveriesLeidas, me, { teaching }) : d; if (legible) setOpenOrder(legible); }} />
+          // Ayuda del dueño (2026-12-03): los resultados con la MISMA fila que esta tabla (`fila`: columnas, casilla,
+          // «Asignar a…» / «Pasar a…», factura que abre la tarjeta) y vivos con las órdenes del proveedor.
+          <BuscadorGlobalDeOrdenes texto={vista.busqueda} teaching={!!teaching} deshabilitado={SIN_BASE} vivas={deliveriesLeidas}
+            pintar={(filas) => (
+              <div className="tbl-scroll tbl-fit tbl-caja" data-resultados-globales style={{ border: "none" }}>
+                <table className="orders tbl-resize" style={anchoDeTabla([28, ...columnas.map((c) => anchoEnSinAsignar(c.key)), vista.anchoDeAcciones])}>
+                  <colgroup>
+                    <col style={{ width: 28 }} />
+                    {columnas.map((c) => <col key={c.key} style={{ width: anchoEnSinAsignar(c.key) }} />)}
+                    <col style={{ width: vista.anchoDeAcciones }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th />
+                      {columnas.map((c) => <th key={c.key}>{sinElNombreDeLaTabla(lang === "es" ? c.es : c.en)}</th>)}
+                      <th>{soloLectura ? "" : vista.cabeceraDeAcciones}</th>
+                    </tr>
+                  </thead>
+                  <tbody>{filas.map(fila)}</tbody>
+                </table>
+              </div>
+            )} />
         )}
         {vista.filas.length === 0 ? (
           <div className="empty">{vista.vacio}</div>
