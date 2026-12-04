@@ -29,7 +29,11 @@ export const ETAPAS_SIN_CUPO = ["canceled", "rejected", "draft"] as const;
 
 export type PerfilDeChofer = { id: string; nombre: string; maxOrdenes: number; maxMillas: number };
 export type Cupo = { ordenes: number; millas: number; minutos: number };
-export type FilaParaCupo = { id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null; route_miles?: number | string | null };
+export type FilaParaCupo = {
+  id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null; route_miles?: number | string | null;
+  /** Para el condado (375): tienda de recogida y la que vendió. */
+  pickup_name?: string | null; store?: string | null;
+};
 export type EstadoDelDia = {
   fecha: string;
   estado: "abierto" | "lleno" | "cerrado";

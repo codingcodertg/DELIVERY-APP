@@ -53878,3 +53878,9 @@ Sello repo 2.41.2.
 El dueño: zonas recortadas al lado de EE. UU. (línea recta y el río), solo cuenta lo que queda dentro de la zona. Tarifa de ida; Regional fija de 1 a 10 mi con descuento (140 + 0.8×mi) − 20 cuando se marca «Discounted delivery fee»; el vendedor elige a mano con el botón «Suggested fee». Las filas de 50+ mi siguen pendientes. Migración 374 (deliveries.fee_discounted) aplicada por el dueño.
 
 Sello repo 2.42.0.
+
+## D-1266 · Daily capacity per county (Hidalgo / Cameron), shown but no longer blocking (2026-12-02)
+
+Roberto (ayuda): «The daily limit is shared with Hidalgo county stores. Cameron County has its own». Migración 375 (aplicada por el dueño): cupo por condado; Cameron = RDZ Brownsville y tiendas con dirección en Brownsville/Harlingen/San Benito; la orden cuenta por su tienda de recogida (si no es tienda nuestra, por la que vende); el chofer por su tienda base. La tira del formulario dice «· Hidalgo» o «· Cameron». Funciones de condado cerradas a clientes; tienda desconocida mira los dos condados. Después el dueño: «ya quita los bloqueos de los días»: el cupo se ve pero ya no impide guardar (BLOQUEA_POR_CUPO = false) y la 376 quita el trigger bloquea_dia_sin_cupo (la función se queda para volver a ponerlo).
+
+Sello repo 2.43.0.

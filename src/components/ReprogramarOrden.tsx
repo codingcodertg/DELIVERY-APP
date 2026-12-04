@@ -9,7 +9,7 @@ import { pideConfirmarMismoDia, preguntaMismoDia } from "@/lib/same-day";
 import { todayISO, nombreDeLaOrden } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
 import type { OpcionesDelAviso } from "@/lib/data-provider";
-import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
+import { CupoDeDias, revisaCupoAlGuardar, useChoferes, useFiltroDeCondado } from "@/components/CupoDeDias";
 import { useData } from "@/lib/data-provider";
 import { fotoAntesDeReprogramar, MS_AVISO_CON_DESHACER, notaDeDeshacer, type FotoDeReprogramacion } from "@/lib/deshacer-reprogramar";
 
@@ -37,6 +37,8 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
   const confirmAction = useConfirm();
   const { deliveries } = useData();
   const choferes = useChoferes();
+  // 375: el cupo del condado de la orden (su tienda de recogida; si no, la que vendió).
+  const filtro = useFiltroDeCondado(pedido);
   // Ni domingo (siempre cerrado) ni un año imposible: el botón no se enciende, y el aviso dice por qué.
   const valida = reprogramacionValida(fecha, pedido.delivery_date, hoy, nota) && !problemaAlAgendar(fecha, pedido.delivery_date, { rol, hoy });
 
@@ -46,7 +48,7 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
     // Quien no asigna, reprogramando para HOY: «¿Seguro? contacta a logística» (`same-day`). Logística y admin, sin aviso.
     if (pideConfirmarMismoDia(fecha, pedido.delivery_date, { rol }) && !(await preguntaMismoDia(confirmAction, t))) return;
     // Cupo del día (362): lleno o cerrado no se guarda; se ofrece el siguiente día con lugar.
-    const cupo = await revisaCupoAlGuardar({ fecha, actual: pedido.delivery_date, excluir: pedido.id, rol, es: lang === "es", deliveries, choferes });
+    const cupo = await revisaCupoAlGuardar({ fecha, actual: pedido.delivery_date, excluir: pedido.id, rol, es: lang === "es", deliveries, choferes, filtro });
     if (cupo) {
       if (cupo.siguiente && await confirmAction(cupo.aviso, { confirmLabel: t(`Use ${cupo.siguiente}`, `Usar el ${cupo.siguiente}`), cancelLabel: t("Cancel", "Cancelar") })) setFecha(cupo.siguiente);
       else if (!cupo.siguiente) notify(cupo.aviso);
@@ -99,7 +101,7 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
               <input type="date" data-nueva-fecha value={fecha} min={hoy} max={maxFechaDeEntrega(hoy)} onChange={(e) => setFecha(e.target.value)} />
             </div>
             <AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} t={t} />
-            <CupoDeDias fecha={fecha} excluir={pedido.id} rol={rol} es={lang === "es"} onElige={setFecha} dias={10} />
+            <CupoDeDias fecha={fecha} excluir={pedido.id} rol={rol} es={lang === "es"} onElige={setFecha} dias={10} orden={pedido} />
             <div className="field">
               <label>{t("Note (required)", "Nota (obligatoria)")}</label>
               <textarea data-nota-reprogramar rows={3} value={nota} onChange={(e) => setNota(e.target.value)} autoFocus
