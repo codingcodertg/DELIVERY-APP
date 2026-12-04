@@ -63,6 +63,8 @@ import { seOfreceLaVentana, ventanaDelOtroTipoDeDia, ventanaDeTodoElDia, ventana
 import { decisionAlConfirmar, hayQueAvisar, siguienteIndice, sugerenciasPara } from "@/lib/account-combobox";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { AddressInput } from "@/components/AddressInput";
+import { FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
+import { veElBorrador } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { LocationCombo } from "@/components/LocationCombo";
@@ -234,6 +236,9 @@ export function OrderModal({
     [existing, teaching],
   );
   const isNew = !existing;
+  // Borrador del formulario nuevo de Roberto (junta 2026-12-03): solo el admin real, apagado por defecto (o `?nuevo=1`).
+  const borradorNuevo = veElBorrador(realRole, typeof window !== "undefined" ? window.location.search : "");
+  const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendidoPorEnlace);
   // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El
   // idioma se cambia dentro de la vista previa (`VistaPreviaDePolitica`), no en la cabecera.
   const [vistaPolitica, setVistaPolitica] = useState(false);
@@ -2103,6 +2108,24 @@ export function OrderModal({
     />
   ) : null;
 
+  if (isNew && borradorNuevo.puede && nuevoFormulario) {
+    return (
+      <div className="overlay">
+        <div className="modal">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+            <h3>{t("New delivery order", "Nueva orden de entrega")}</h3>
+            <button className="btn btn-sm" onClick={onClose} style={{ flex: "0 0 auto" }}>✕</button>
+          </div>
+          <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={true} onChange={(e) => setNuevoFormulario(e.target.checked)} />
+              <span onClick={() => setNuevoFormulario(false)} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
+            </div>
+          <FormularioNuevoBorrador me={me} onClose={onClose} onFichaDeSiempre={() => setNuevoFormulario(false)} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
     {/* Viewing an existing order: clicking the backdrop closes it. While EDITING
@@ -2496,6 +2519,13 @@ export function OrderModal({
           </>
         )}
 
+        {existing && <OrdenesDeVentaDeLaFactura factura={existing} todas={deliveries} />}
+        {isNew && borradorNuevo.puede && (
+          <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={false} onChange={(e) => setNuevoFormulario(e.target.checked)} />
+              <span onClick={() => setNuevoFormulario(true)} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
+            </div>
+        )}
         {/* ---------- INITIAL NEW-ORDER STEP ---------- */}
         {/* A short first screen for a NEW order: pick the type and delivery
             address to price the fee, then Next to the whole form. Store-to-store

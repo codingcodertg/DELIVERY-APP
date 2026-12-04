@@ -118,6 +118,11 @@ export interface Delivery {
    * 2 = paso b (tienda de relevo → destino final)… `null`/ausente = no es un relevo (una orden normal o una carga partida).
    * Los pasos son cargas hermanas (misma `order_no`, letra en `order_suffix`) y se nombran «Tr-1111-a». Solo lo escriben
    * las funciones `activar_relevo` / `deshacer_relevo`. Opcional: una base sin la 256 no la trae. */
+  /** Borrador del formulario nuevo (377, SIN aplicar): una orden de venta (SO1, SO2…) de una Customer Sales Order apunta
+   * a su factura (la entrega al cliente). La factura no se agenda hasta que todas sus SO estén entregadas. */
+  sales_order_of?: string | null;
+  /** El número de pestaña de esa SO (1 = SO1…). */
+  sales_order_tab?: number | null;
   relay_step?: number | null;
 
   stage: Stage;

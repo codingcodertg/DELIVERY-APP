@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  contactoDeLaSO, facturaVacia, faltaVentanaAlAgendar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, lePoneFecha, ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda,
+  TIPOS_NUEVOS, todoLoQueFalta, veElBorrador, type Factura, type PestanaSO,
+} from "./formulario-nuevo-borrador";
+
+// Borrador del formulario nuevo de Roberto (junta 2026-12-03, 377 sin aplicar).
+
+const facturaLlena = (): Factura => ({
+  ...facturaVacia(), invoice_num: "INV-1", account: "ACME", contact: "Ana", delivery_phone: "(956) 555-1234", delivery_fee: "0",
+  est_pallets: "3", store: "RDZ Pharr", pickup_name: "RDZ Pharr", pickup_address: "1 Main", delivery_name: "Obra", delivery_address: "2 Elm",
+});
+const soLlena = (): PestanaSO => ({ ...pestanaVacia(), delivery_date: "2026-12-04", est_pallets: "3", so_num: "SO-9", store: "RDZ McAllen", pickup_name: "RDZ McAllen", pickup_address: "3 Oak" });
+
+describe("tipos de orden", () => {
+  it("son los seis de Roberto; solo los dos de cliente tienen ficha propia", () => {
+    expect(TIPOS_NUEVOS.map((x) => x.texto.en)).toEqual(["Customer Invoice", "Customer Sales Order", "Transfer", "Intertienda Stock", "Supplier", "Other"]);
+    expect(TIPOS_NUEVOS.filter((x) => x.fichaPropia).map((x) => x.valor)).toEqual(["customer_invoice", "customer_sales_order"]);
+  });
+});
+
+describe("obligatorios por tipo", () => {
+  it("Customer Invoice: todo lo rojo, con Dropoff name; la fecha NO es obligatoria (vacía = fecha pendiente)", () => {
+    expect(faltanEnLaFactura(facturaVacia(), "customer_invoice")).toEqual(["invoice_num", "account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address", "delivery_name"]);
+    expect(faltanEnLaFactura(facturaLlena(), "customer_invoice")).toEqual([]);
+  });
+  it("Sales Order: el bloque factura no pide Dropoff name (en negro en el Excel)", () => {
+    expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_sales_order")).toEqual([]);
+    expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_invoice")).toEqual(["delivery_name"]);
+  });
+  it("teléfono de 7+ dígitos, tarifa 0 vale, pallets más de 0", () => {
+    expect(faltanEnLaFactura({ ...facturaLlena(), delivery_phone: "12-34", delivery_fee: "", est_pallets: "0" }, "customer_invoice")).toEqual(["delivery_phone", "delivery_fee", "est_pallets"]);
+  });
+  it("cada SO pide fecha, pallets, SO #, vendido desde y recogida; PO e Invoice no (los pone la oficina)", () => {
+    expect(faltanEnLaSO(pestanaVacia())).toEqual(["delivery_date", "est_pallets", "so_num", "store", "pickup_name", "pickup_address"]);
+    expect(faltanEnLaSO(soLlena())).toEqual([]);
+  });
+  it("todoLoQueFalta nombra la pestaña y exige al menos una SO", () => {
+    expect(todoLoQueFalta("customer_sales_order", facturaLlena(), []).map((x) => x.en)).toEqual(["Add at least one sales order (SO1)"]);
+    expect(todoLoQueFalta("customer_sales_order", facturaLlena(), [soLlena(), { ...soLlena(), so_num: "" }]).map((x) => x.en)).toEqual(["SO2: SO #"]);
+    expect(todoLoQueFalta("customer_invoice", facturaLlena(), [])).toEqual([]);
+  });
+});
+
+describe("no se agenda hasta que lleguen todas las SO", () => {
+  const f = { id: "F" };
+  const so = (id: string, tab: number, stage: string) => ({ id, stage, sales_order_of: "F", sales_order_tab: tab });
+  it("bloquea mientras quede una SO viva y dice cuáles", () => {
+    const m = porQueNoSeAgenda(f, [so("a", 1, "delivered"), so("b", 2, "approved")] as never);
+    expect(m?.en).toContain("SO2");
+    expect(m?.en).not.toContain("SO1");
+  });
+  it("pasa con todas entregadas (o anuladas), y sin SO", () => {
+    expect(porQueNoSeAgenda(f, [so("a", 1, "delivered"), so("b", 2, "canceled")] as never)).toBeNull();
+    expect(porQueNoSeAgenda(f, [])).toBeNull();
+  });
+  it("ordenesDeVentaDe va por pestaña", () => {
+    expect(ordenesDeVentaDe([so("b", 2, "x"), so("a", 1, "x"), { id: "z", stage: "x" }] as never, "F").map((x: { id: string }) => x.id)).toEqual(["a", "b"]);
+  });
+  it("solo PONER fecha cuenta; quitarla no", () => {
+    expect(lePoneFecha({ delivery_date: "2026-12-05" })).toBe(true);
+    expect(lePoneFecha({ delivery_date: null })).toBe(false);
+    expect(lePoneFecha({ account: "x" })).toBe(false);
+  });
+  it("updateDelivery y reprogramarOrden la aplican; la 377 la repite en la base", () => {
+    const dp = readFileSync(join(__dirname, "data-provider.tsx"), "utf8");
+    expect(dp.match(/porQueNoSeAgenda\(/g)?.length).toBe(2);
+    const sql = readFileSync(join(__dirname, "../../supabase/migrations/377_orden_de_venta_borrador.sql"), "utf8");
+    expect(sql).toContain("SO_PENDIENTE");
+  });
+});
+
+describe("lo que se escribe", () => {
+  const ctx = { me: { id: "u1", full_name: "Mari", store: "RDZ Pharr" }, tiendas: [{ name: "RDZ Pharr", address: "1 Main" }] as never, tipoCliente: "Customer", tipoIntertienda: "Intertienda" };
+  it("Sales Order: la factura nace SIN fecha; cada SO va a la tienda del vendedor con cuenta/contacto/vendedor automáticos", () => {
+    const { factura, ventas } = filasAlGuardar("customer_sales_order", { ...facturaLlena(), delivery_date: "2026-12-09" }, [soLlena(), soLlena()], ctx);
+    expect(factura.delivery_date).toBeNull();
+    expect(factura.order_type).toBe("Customer");
+    expect(factura.assigned_sales_rep).toBe("u1");
+    expect(ventas.map((v) => v.sales_order_tab)).toEqual([1, 2]);
+    expect(ventas[0]).toMatchObject({ order_type: "Intertienda", delivery_name: "RDZ Pharr", delivery_address: "1 Main", account: "RDZ Pharr", contact: "RDZ McAllen", so_num: "SO-9", po2: null });
+  });
+  it("Customer Invoice: sin SO, y la fecha vacía queda pendiente", () => {
+    const { factura, ventas } = filasAlGuardar("customer_invoice", facturaLlena(), [soLlena()], ctx);
+    expect(ventas).toEqual([]);
+    expect(factura.delivery_date).toBeNull();
+    expect(filasAlGuardar("customer_invoice", { ...facturaLlena(), delivery_date: "2026-12-09" }, [], ctx).factura.delivery_date).toBe("2026-12-09");
+  });
+});
+
+describe("el interruptor", () => {
+  it("solo el admin real, apagado por defecto, ?nuevo=1 lo enciende", () => {
+    expect(veElBorrador("admin", "")).toEqual({ puede: true, encendidoPorEnlace: false });
+    expect(veElBorrador("admin", "?nuevo=1")).toEqual({ puede: true, encendidoPorEnlace: true });
+    expect(veElBorrador("sales", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
+  });
+  it("la ficha lo usa con el rol REAL (no el de «ver como»)", () => {
+    const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
+    expect(om).toContain("veElBorrador(realRole");
+  });
+});
+
+describe("respuestas del dueño (2026-12-03)", () => {
+  const so = (stage: string) => ({ id: "s", stage, sales_order_of: "F", sales_order_tab: 1 });
+  it("al agendar una factura con SO se exige la ventana (la del cambio o la que ya tenía)", () => {
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [so("delivered")] as never)).not.toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09", delivery_windows: "8-12" }, [so("delivered")] as never)).toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F", delivery_windows: "8-12" }, { delivery_date: "2026-12-09" }, [so("delivered")] as never)).toBeNull();
+    expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [])).toBeNull();
+  });
+  it("la Sales Order no pide ventana al crearse; las SO nacen en «pending» (aprobación normal)", () => {
+    const ctx = { me: { id: "u", full_name: "M", store: "P" }, tiendas: [] as never, tipoCliente: "Customer", tipoIntertienda: "Intertienda" };
+    expect(filasAlGuardar("customer_sales_order", { ...facturaVacia(), delivery_windows: "8-12" }, [], ctx).factura.delivery_windows).toBeNull();
+    const comp = readFileSync(join(__dirname, "../components/FormularioNuevoBorrador.tsx"), "utf8");
+    expect(comp).toContain('stage: "pending", sales_order_of');
+    expect(comp).toContain("{!esSO && (");
+  });
+});
+
+describe("contacto de la SO = supervisor de almacén de la tienda de recogida", () => {
+  const tiendas = [{ name: "RDZ McAllen", address: "x", directory_ext: "105" }, { name: "RDZ Edinburg", address: "y" }] as never;
+  const usuarios = [
+    { full_name: "Beto", role: "warehouse", store: "RDZ McAllen", title: "Warehouse Supervisor", left_at: null },
+    { full_name: "Otro", role: "warehouse", store: "RDZ Edinburg", title: "Loader", left_at: null },
+  ] as never;
+  it("con supervisor: su nombre y la extensión de la tienda", () => {
+    expect(contactoDeLaSO("RDZ McAllen", { tiendas, usuarios })).toEqual({ contact: "Beto", delivery_phone: "105", conSupervisor: true });
+  });
+  it("sin supervisor: el nombre de la tienda", () => {
+    expect(contactoDeLaSO("RDZ Edinburg", { tiendas, usuarios })).toEqual({ contact: "RDZ Edinburg", delivery_phone: null, conSupervisor: false });
+  });
+});
