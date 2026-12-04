@@ -53884,3 +53884,9 @@ Sello repo 2.42.0.
 Roberto (ayuda): «The daily limit is shared with Hidalgo county stores. Cameron County has its own». Migración 375 (aplicada por el dueño): cupo por condado; Cameron = RDZ Brownsville y tiendas con dirección en Brownsville/Harlingen/San Benito; la orden cuenta por su tienda de recogida (si no es tienda nuestra, por la que vende); el chofer por su tienda base. La tira del formulario dice «· Hidalgo» o «· Cameron». Funciones de condado cerradas a clientes; tienda desconocida mira los dos condados. Después el dueño: «ya quita los bloqueos de los días»: el cupo se ve pero ya no impide guardar (BLOQUEA_POR_CUPO = false) y la 376 quita el trigger bloquea_dia_sin_cupo (la función se queda para volver a ponerlo).
 
 Sello repo 2.43.0.
+
+## D-1267 · Live global search, policy language in preview, Supplier in English (2026-12-02)
+
+Ayuda del 3 dic. Dueño: la búsqueda global del Gestor de Rutas no se actualizaba tras un cambio; ahora usa los datos vivos y se vuelve a buscar al cambiar las órdenes, con el mismo formato de fila que «Órdenes sin asignar». Roberto: el idioma de la política de entregas sale del encabezado y va dentro de una vista previa (Español/English, Imprimir), empezando en el idioma del cliente o de la app. Roberto: el tipo «Proveedor» dice «Supplier» en inglés (y «Other»). Sin migración.
+
+Sello repo 2.43.1.
