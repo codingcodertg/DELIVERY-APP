@@ -18,7 +18,7 @@ export function VistaPreviaDePolitica({ idiomaInicial, datos, onCerrar, t }: {
   return (
     <div data-vista-previa-politica role="dialog" aria-modal="true" aria-label={t("Delivery policy preview", "Vista previa de la política de entrega")}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onCerrar(); }}
-      style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(15,23,42,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+      className="overlay" style={{ zIndex: 2000, alignItems: "center", padding: 12 }}>
       <div className="card" style={{ margin: 0, width: "min(860px, 100%)", height: "min(92vh, 1000px)", display: "flex", flexDirection: "column", gap: 8, padding: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <b style={{ flex: 1, minWidth: 0 }}>🖨 {t("Delivery policy", "Política de entrega")}</b>
@@ -34,7 +34,7 @@ export function VistaPreviaDePolitica({ idiomaInicial, datos, onCerrar, t }: {
           <button type="button" className="btn btn-sm" aria-label={t("Close", "Cerrar")} onClick={onCerrar}>✕</button>
         </div>
         <iframe title={t("Delivery policy", "Política de entrega")} srcDoc={htmlDePoliticaDeEntrega(idioma, datos, false)}
-          style={{ flex: 1, width: "100%", border: "1px solid var(--line)", borderRadius: 6, background: "#fff" }} />
+          style={{ flex: 1, width: "100%", border: "1px solid var(--line)", borderRadius: 6, background: "var(--card)" }} />
       </div>
     </div>
   );
