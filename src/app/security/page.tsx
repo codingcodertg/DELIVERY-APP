@@ -30,7 +30,7 @@ async function leerDeLaBase(): Promise<DatosDeSeguridad & { error: string | null
     // D-822: TODOS los usuarios creados, tengan o no dispositivo: para ver quién ya tiene la app nueva y quién nunca entró.
     supabase.from("profiles").select("id, full_name, role, store, username, left_at").order("full_name"),
     // D-1269 (378): bloqueos de entrada abiertos y los de los últimos 7 días. Sin la 378 viene error y la lista queda vacía.
-    supabase.from("security_login_blocks").select("id, device_key, device_id, ip, identifier, user_id, attempts, user_agent, blocked_at, unblocked_at, unblocked_by")
+    supabase.from("security_login_blocks").select("id, key, kind, device_id, ip, identifier, user_id, attempts, user_agent, blocked_at, unblocked_at, unblocked_by")
       .or(`unblocked_at.is.null,blocked_at.gte.${desde}`).order("blocked_at", { ascending: false }).limit(200),
   ]);
   const error = e1?.message ?? e2?.message ?? e3?.message ?? null;

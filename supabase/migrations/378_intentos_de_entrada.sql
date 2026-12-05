@@ -4,31 +4,30 @@
 -- no se acuerda de la contraseña, quizá deberíamos bloquear el dispositivo, tipo "contacta a un admin"».
 --
 -- Qué hace: el login deja de ir del navegador directo a Supabase Auth y pasa por /api/auth/sign-in, que antes de probar
--- la contraseña pregunta aquí y después anota el resultado. Tras 5 intentos fallidos en 15 minutos desde el MISMO
--- dispositivo (la cookie rtg_device de D-811; sin cookie, la IP), ese dispositivo queda bloqueado para entrar hasta que
+-- la contraseña pregunta aquí y después anota el resultado. Tres contadores en 15 minutos: 5 fallos desde el mismo
+-- dispositivo (cookie rtg_device de D-811), 10 contra la misma cuenta o 30 desde la misma IP; el que se pase queda bloqueado para entrar hasta que
 -- un admin lo desbloquee con un botón en Central Hub Monitoring. Cada intento fallido, el bloqueo y el desbloqueo dejan
 -- línea en security_events.
 --
--- Un admin NUNCA queda bloqueado para siempre: sus fallos cuentan, pero en vez de bloqueo tiene una espera (el mismo
--- límite, 5 en 15 minutos, por cuenta y dispositivo); y entra aunque el dispositivo esté bloqueado. Quién es admin lo
--- decide esta función mirando la base, no lo que mande el navegador.
+-- Un admin NUNCA queda bloqueado para siempre: ve el mismo «demasiados intentos» que cualquiera (para no delatar qué
+-- cuentas son admin), pero el suyo vence solo cuando se vacía la ventana, y con la contraseña buena entra aunque el
+-- dispositivo o la IP estén bloqueados. Quién es admin lo decide la base.
 --
 -- Las dos funciones del login solo las puede llamar la llave de servicio (la ruta del servidor): con la llave anónima
 -- nadie puede bloquear dispositivos ajenos ni leer quién es admin. Desbloquear es de un admin con sesión.
 --
--- Sin begin/commit propios. Para deshacer: drop function public.security_login_gate(text, text, text, integer, integer);
--- drop function public.security_login_record(text, text, text, boolean, text, integer, integer);
+-- Sin begin/commit propios. Para deshacer: drop function public.security_login_gate(text, text, text, integer, integer, integer, integer);
+-- drop function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer);
+-- drop function public.security_login_counts(text, text, text, integer); drop function public.security_login_is_admin(text);
 -- drop function public.security_login_unblock(bigint); drop table public.security_login_blocks, public.security_login_attempts;
 -- borrar la fila del registro.
 
 -- ---------------------------------------------------------------------------
 -- 1. Las tablas
 -- ---------------------------------------------------------------------------
--- device_key = el id del dispositivo, o 'ip:<ip>' cuando la petición no trajo id. Sin llave foránea a security_devices:
--- esas filas nacen DESPUÉS de entrar, y aquí se anota justo lo de antes.
+-- Sin llave foránea a security_devices: esas filas nacen DESPUÉS de entrar, y aquí se anota justo lo de antes.
 create table if not exists public.security_login_attempts (
   id          bigint generated always as identity primary key,
-  device_key  text not null,
   device_id   text,
   ip          text,
   identifier  text,
@@ -37,15 +36,18 @@ create table if not exists public.security_login_attempts (
   user_agent  text,
   at          timestamptz not null default now()
 );
-create index if not exists login_attempts_key_at_idx on public.security_login_attempts (device_key, at desc);
+create index if not exists login_attempts_device_idx on public.security_login_attempts (device_id, at desc);
+create index if not exists login_attempts_ident_idx on public.security_login_attempts (identifier, at desc);
+create index if not exists login_attempts_ip_idx on public.security_login_attempts (ip, at desc);
 create index if not exists login_attempts_at_idx on public.security_login_attempts (at);
 
+-- Un bloqueo por llave: 'dev:<id>' (5 fallos), 'acct:<identificador>' (10) o 'ip:<ip>' (30).
 create table if not exists public.security_login_blocks (
   id            bigint generated always as identity primary key,
-  device_key    text not null,
+  key           text not null,
+  kind          text not null check (kind in ('device', 'account', 'ip')),
   device_id     text,
   ip            text,
-  -- La última cuenta que se intentó (lo que se escribió, en minúsculas) y su perfil si existe.
   identifier    text,
   user_id       uuid references auth.users(id) on delete set null,
   attempts      integer not null default 0,
@@ -54,8 +56,7 @@ create table if not exists public.security_login_blocks (
   unblocked_at  timestamptz,
   unblocked_by  uuid references auth.users(id) on delete set null
 );
--- Un solo bloqueo ABIERTO por dispositivo.
-create unique index if not exists login_blocks_open_uidx on public.security_login_blocks (device_key) where unblocked_at is null;
+create unique index if not exists login_blocks_open_uidx on public.security_login_blocks (key) where unblocked_at is null;
 create index if not exists login_blocks_at_idx on public.security_login_blocks (blocked_at desc);
 
 alter table public.security_login_attempts enable row level security;
@@ -68,112 +69,127 @@ revoke all on public.security_login_attempts, public.security_login_blocks from 
 grant select on public.security_login_attempts, public.security_login_blocks to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 2. Antes de probar la contraseña: ¿puede intentarlo?
+-- 2. Los contadores (D-1269, tras la revisión de seguridad)
 -- ---------------------------------------------------------------------------
--- Devuelve { blocked, admin, retry_after } (retry_after en segundos, solo para la espera de un admin). Los fallos que
--- cuentan son los de la ventana posteriores al último acierto y al último desbloqueo de ese dispositivo.
-create or replace function public.security_login_gate(p_device_key text, p_ip text, p_identifier text, p_max integer default 5, p_window_seconds integer default 900)
-  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
+-- Tres contadores, cada uno con su límite en la misma ventana: por dispositivo (5), por cuenta (10) y por IP (30).
+-- El id del dispositivo lo manda el cliente; quien lo cambie en cada intento sigue cayendo en el de la cuenta y el de la
+-- IP. Un bloqueo es una fila por llave: 'dev:<id>', 'acct:<identificador>', 'ip:<ip>'. Cada contador cuenta los fallos
+-- de la ventana posteriores al último desbloqueo de SU llave (y, en el de dispositivo, al último acierto ahí).
+create or replace function public.security_login_counts(p_device text, p_ip text, p_ident text, p_window_seconds integer)
+  returns table (dev integer, acct integer, ip integer) language sql stable security definer set search_path = public, pg_temp as $$
+  with w as (select now() - make_interval(secs => p_window_seconds) as desde),
+  u as (select key, max(unblocked_at) as at from public.security_login_blocks
+         where key in ('dev:' || coalesce(p_device, ''), 'acct:' || coalesce(p_ident, ''), 'ip:' || coalesce(p_ip, '')) group by key)
+  select
+    (select count(*)::int from public.security_login_attempts a, w where p_device is not null and a.device_id = p_device and not a.ok
+       and a.at > greatest(w.desde, coalesce((select at from u where key = 'dev:' || p_device), '-infinity'),
+                           coalesce((select max(b.at) from public.security_login_attempts b where b.device_id = p_device and b.ok), '-infinity'))),
+    (select count(*)::int from public.security_login_attempts a, w where coalesce(p_ident, '') <> '' and a.identifier = p_ident and not a.ok
+       and a.at > greatest(w.desde, coalesce((select at from u where key = 'acct:' || p_ident), '-infinity'))),
+    (select count(*)::int from public.security_login_attempts a, w where coalesce(p_ip, '') <> '' and a.ip = p_ip and not a.ok
+       and a.at > greatest(w.desde, coalesce((select at from u where key = 'ip:' || p_ip), '-infinity')));
+$$;
+revoke execute on function public.security_login_counts(text, text, text, integer) from public, anon, authenticated;
+grant  execute on function public.security_login_counts(text, text, text, integer) to service_role;
+
+-- ¿Es admin la cuenta de ese identificador? Lo decide la base, nunca el navegador.
+create or replace function public.security_login_is_admin(p_ident text)
+  returns boolean language sql stable security definer set search_path = public, auth, pg_temp as $$
+  select coalesce((select pr.role::text = 'admin' from auth.users u join public.profiles pr on pr.id = u.id where lower(u.email) = p_ident limit 1), false);
+$$;
+revoke execute on function public.security_login_is_admin(text) from public, anon, authenticated;
+grant  execute on function public.security_login_is_admin(text) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 3. Antes de probar la contraseña: ¿puede intentarlo?
+-- ---------------------------------------------------------------------------
+-- Devuelve { blocked, try_anyway }. La respuesta a la pantalla es LA MISMA para un admin y para cualquiera (no se puede
+-- sondear quién es admin): «demasiados intentos». La diferencia es interna:
+--   · cualquiera: bloqueado si hay un bloqueo abierto en su dispositivo, su cuenta o su IP (hasta que un admin lo quite).
+--   · un admin: nunca un bloqueo permanente. Si sus contadores pasan del límite, «bloqueado» hasta que la ventana se
+--     vacíe sola. Si solo hay un bloqueo abierto de dispositivo/IP (de otros), try_anyway: se prueba la contraseña, y
+--     solo si es la buena entra; si no, la pantalla dice lo mismo que a cualquiera.
+create or replace function public.security_login_gate(p_device text, p_ip text, p_identifier text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900)
+  returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  v_ident  text := lower(left(coalesce(p_identifier, ''), 200));
-  v_user   uuid;
-  v_admin  boolean := false;
-  v_desde  timestamptz;
-  v_fallos integer;
-  v_viejo  timestamptz;
+  v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
+  v_dev   text := nullif(left(coalesce(p_device, ''), 64), '');
+  v_ip    text := nullif(left(coalesce(p_ip, ''), 64), '');
+  v_abierto boolean;
+  c record;
 begin
-  if p_device_key is null or length(p_device_key) = 0 then return jsonb_build_object('blocked', false, 'admin', false); end if;
-  select u.id into v_user from auth.users u where lower(u.email) = v_ident limit 1;
-  if v_user is not null then
-    select coalesce(pr.role::text = 'admin', false) into v_admin from public.profiles pr where pr.id = v_user;
-  end if;
-  v_admin := coalesce(v_admin, false);
-  if v_admin then
-    v_desde := greatest(
-      now() - make_interval(secs => p_window_seconds),
-      coalesce((select max(a.at) from public.security_login_attempts a where a.device_key = p_device_key and a.user_id = v_user and a.ok), '-infinity'::timestamptz),
-      coalesce((select max(b.unblocked_at) from public.security_login_blocks b where b.device_key = p_device_key), '-infinity'::timestamptz));
-    select count(*), min(a.at) into v_fallos, v_viejo from public.security_login_attempts a
-     where a.device_key = p_device_key and a.user_id = v_user and not a.ok and a.at > v_desde;
-    if v_fallos >= p_max then
-      return jsonb_build_object('blocked', false, 'admin', true,
-        'retry_after', greatest(1, ceil(extract(epoch from (v_viejo + make_interval(secs => p_window_seconds) - now())))::integer));
+  v_abierto := exists (select 1 from public.security_login_blocks b where b.unblocked_at is null
+                        and b.key in ('dev:' || coalesce(v_dev, '-'), 'acct:' || coalesce(v_ident, '-'), 'ip:' || coalesce(v_ip, '-')));
+  if public.security_login_is_admin(v_ident) then
+    select * into c from public.security_login_counts(v_dev, v_ip, v_ident, p_window_seconds);
+    if c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip then
+      return jsonb_build_object('blocked', true, 'try_anyway', false);
     end if;
-    return jsonb_build_object('blocked', false, 'admin', true);
+    return jsonb_build_object('blocked', v_abierto, 'try_anyway', v_abierto);
   end if;
-  return jsonb_build_object('blocked', exists (select 1 from public.security_login_blocks b where b.device_key = p_device_key and b.unblocked_at is null), 'admin', false);
+  return jsonb_build_object('blocked', v_abierto, 'try_anyway', false);
 end $$;
-revoke execute on function public.security_login_gate(text, text, text, integer, integer) from public, anon, authenticated;
-grant  execute on function public.security_login_gate(text, text, text, integer, integer) to service_role;
+revoke execute on function public.security_login_gate(text, text, text, integer, integer, integer, integer) from public, anon, authenticated;
+grant  execute on function public.security_login_gate(text, text, text, integer, integer, integer, integer) to service_role;
 
 -- ---------------------------------------------------------------------------
--- 3. Después: anotar el resultado y, si toca, bloquear
+-- 4. Después: anotar el resultado y, si toca, bloquear
 -- ---------------------------------------------------------------------------
--- Solo se llama con un resultado REAL de Supabase (contraseña buena o mala), nunca con un fallo de red o un 429.
--- Devuelve { blocked, remaining }.
-create or replace function public.security_login_record(p_device_key text, p_ip text, p_identifier text, p_ok boolean, p_user_agent text, p_max integer default 5, p_window_seconds integer default 900)
+-- Solo con un resultado REAL de Supabase. Devuelve { blocked, remaining } (remaining: del contador del dispositivo).
+-- Se bloquea cada llave que pasó su límite; la de la CUENTA nunca para un admin (le basta la espera del gate).
+create or replace function public.security_login_record(p_device text, p_ip text, p_identifier text, p_ok boolean, p_user_agent text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900)
   returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
 declare
-  v_ident   text := lower(left(coalesce(p_identifier, ''), 200));
-  v_device  text := case when p_device_key like 'ip:%' then null else left(p_device_key, 64) end;
-  v_ip      text := left(coalesce(p_ip, ''), 64);
-  v_ua      text := left(coalesce(p_user_agent, ''), 400);
-  v_user    uuid;
-  v_admin   boolean := false;
-  v_desde   timestamptz;
-  v_fallos  integer;
-  v_donde   text;
+  v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
+  v_dev   text := nullif(left(coalesce(p_device, ''), 64), '');
+  v_ip    text := nullif(left(coalesce(p_ip, ''), 64), '');
+  v_ua    text := nullif(left(coalesce(p_user_agent, ''), 400), '');
+  v_user  uuid;
+  v_admin boolean;
+  v_donde text;
+  c record;
+  k record;
+  v_bloq  boolean := false;
 begin
-  if p_device_key is null or length(p_device_key) = 0 then return jsonb_build_object('blocked', false); end if;
   select u.id into v_user from auth.users u where lower(u.email) = v_ident limit 1;
-  if v_user is not null then
-    select coalesce(pr.role::text = 'admin', false) into v_admin from public.profiles pr where pr.id = v_user;
-  end if;
-  v_admin := coalesce(v_admin, false);
-
-  insert into public.security_login_attempts (device_key, device_id, ip, identifier, user_id, ok, user_agent)
-    values (left(p_device_key, 80), v_device, nullif(v_ip, ''), nullif(v_ident, ''), v_user, coalesce(p_ok, false), nullif(v_ua, ''));
-  -- Limpieza: lo de más de 30 días sobra.
+  v_admin := public.security_login_is_admin(v_ident);
+  insert into public.security_login_attempts (device_id, ip, identifier, user_id, ok, user_agent)
+    values (v_dev, v_ip, v_ident, v_user, coalesce(p_ok, false), v_ua);
   delete from public.security_login_attempts where at < now() - interval '30 days';
-
   if coalesce(p_ok, false) then return jsonb_build_object('blocked', false); end if;
 
-  v_donde := coalesce('device ' || v_device, 'no device id') || coalesce(' · IP ' || nullif(v_ip, ''), '');
-  insert into public.security_events (actor_id, target_id, target_name, kind, detail)
-    values (null, v_user, nullif(v_ident, ''), 'login_failed', v_donde);
+  v_donde := coalesce('device ' || v_dev, 'no device id') || coalesce(' · IP ' || v_ip, '');
+  insert into public.security_events (actor_id, target_id, target_name, kind, detail) values (null, v_user, v_ident, 'login_failed', v_donde);
 
-  -- Lo que cuenta: fallos del dispositivo en la ventana, después del último acierto y del último desbloqueo.
-  v_desde := greatest(
-    now() - make_interval(secs => p_window_seconds),
-    coalesce((select max(a.at) from public.security_login_attempts a where a.device_key = p_device_key and a.ok), '-infinity'::timestamptz),
-    coalesce((select max(b.unblocked_at) from public.security_login_blocks b where b.device_key = p_device_key), '-infinity'::timestamptz));
-  select count(*) into v_fallos from public.security_login_attempts a where a.device_key = p_device_key and not a.ok and a.at > v_desde;
-
-  if v_admin then
-    -- Un admin no bloquea el dispositivo: le toca la espera de security_login_gate.
-    return jsonb_build_object('blocked', false, 'remaining', greatest(0, p_max - v_fallos));
-  end if;
-
-  if v_fallos >= p_max then
-    if not exists (select 1 from public.security_login_blocks b where b.device_key = p_device_key and b.unblocked_at is null) then
-      insert into public.security_login_blocks (device_key, device_id, ip, identifier, user_id, attempts, user_agent)
-        values (left(p_device_key, 80), v_device, nullif(v_ip, ''), nullif(v_ident, ''), v_user, v_fallos, nullif(v_ua, ''))
-        on conflict do nothing;
-      insert into public.security_events (actor_id, target_id, target_name, kind, detail)
-        values (null, v_user, nullif(v_ident, ''), 'login_blocked', v_fallos || ' failed attempts · ' || v_donde);
-    else
-      update public.security_login_blocks set attempts = v_fallos, identifier = coalesce(nullif(v_ident, ''), identifier), user_id = coalesce(v_user, user_id)
-       where device_key = p_device_key and unblocked_at is null;
+  select * into c from public.security_login_counts(v_dev, v_ip, v_ident, p_window_seconds);
+  for k in
+    select * from (values
+      ('device', 'dev:' || v_dev, c.dev, p_max_device, v_dev is not null),
+      ('account', 'acct:' || v_ident, c.acct, p_max_account, v_ident is not null and not v_admin),
+      ('ip', 'ip:' || v_ip, c.ip, p_max_ip, v_ip is not null)
+    ) as x(kind, key, n, lim, aplica)
+  loop
+    if k.aplica and k.n >= k.lim then
+      v_bloq := true;
+      if not exists (select 1 from public.security_login_blocks b where b.key = k.key and b.unblocked_at is null) then
+        insert into public.security_login_blocks (key, kind, device_id, ip, identifier, user_id, attempts, user_agent)
+          values (k.key, k.kind, v_dev, v_ip, v_ident, v_user, k.n, v_ua) on conflict do nothing;
+        insert into public.security_events (actor_id, target_id, target_name, kind, detail)
+          values (null, v_user, v_ident, 'login_blocked', k.n || ' failed attempts by ' || k.kind || ' · ' || v_donde);
+      else
+        update public.security_login_blocks set attempts = k.n where key = k.key and unblocked_at is null;
+      end if;
     end if;
-    return jsonb_build_object('blocked', true, 'remaining', 0);
-  end if;
-  return jsonb_build_object('blocked', false, 'remaining', p_max - v_fallos);
+  end loop;
+  -- Un admin ve lo mismo que cualquiera: si un contador pasó el límite, «demasiados intentos» (la espera vence sola).
+  if v_admin and (c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip) then v_bloq := true; end if;
+  return jsonb_build_object('blocked', v_bloq, 'remaining', case when v_dev is null then null else greatest(0, p_max_device - c.dev) end);
 end $$;
-revoke execute on function public.security_login_record(text, text, text, boolean, text, integer, integer) from public, anon, authenticated;
-grant  execute on function public.security_login_record(text, text, text, boolean, text, integer, integer) to service_role;
+revoke execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer) from public, anon, authenticated;
+grant  execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer) to service_role;
 
 -- ---------------------------------------------------------------------------
--- 4. Desbloquear: un admin, desde Central Hub Monitoring
+-- 5. Desbloquear: un admin, desde Central Hub Monitoring
 -- ---------------------------------------------------------------------------
 -- Cerrar el bloqueo también pone el contador a cero (los fallos que cuentan son los posteriores al desbloqueo).
 create or replace function public.security_login_unblock(p_block bigint)
@@ -188,14 +204,14 @@ begin
   if not found then return false; end if;
   insert into public.security_events (actor_id, target_id, target_name, kind, detail)
     values (auth.uid(), v_fila.user_id, v_fila.identifier, 'login_unblocked',
-            coalesce('device ' || v_fila.device_id, 'no device id') || coalesce(' · IP ' || v_fila.ip, ''));
+            v_fila.kind || ' block · ' || coalesce('device ' || v_fila.device_id, 'no device id') || coalesce(' · IP ' || v_fila.ip, ''));
   return true;
 end $$;
 revoke execute on function public.security_login_unblock(bigint) from public, anon;
 grant  execute on function public.security_login_unblock(bigint) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 5. En tiempo real, como las otras tablas de Security (233)
+-- 6. En tiempo real, como las otras tablas de Security (233)
 -- ---------------------------------------------------------------------------
 do $$
 begin
@@ -216,8 +232,9 @@ begin
               where n.nspname = 'public' and c.relname in ('security_login_attempts', 'security_login_blocks') and not c.relrowsecurity) then
     raise exception '378: una tabla nueva quedó sin RLS';
   end if;
-  if has_function_privilege('anon', 'public.security_login_record(text, text, text, boolean, text, integer, integer)', 'execute')
-     or has_function_privilege('authenticated', 'public.security_login_gate(text, text, text, integer, integer)', 'execute') then
+  if has_function_privilege('anon', 'public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer)', 'execute')
+     or has_function_privilege('authenticated', 'public.security_login_gate(text, text, text, integer, integer, integer, integer)', 'execute')
+     or has_function_privilege('anon', 'public.security_login_is_admin(text)', 'execute') then
     raise exception '378: las funciones del login quedaron abiertas a anon/authenticated';
   end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -227,4 +244,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', 'aa1616a36ffbf4f41e5ab72fc566077c3e34548c08163e60bbd1fd37d6dffccf') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', '12cd3a57be653add89e46851be0b01da42ac99549d5b5bb9f5884493277bd997') on conflict (name) do nothing;

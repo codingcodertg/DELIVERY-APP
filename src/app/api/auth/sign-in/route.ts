@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { ipDe, limita, respuesta429 } from "@/lib/rate-limit";
 import { CABECERA_DISPOSITIVO, dispositivoDeLaPeticion } from "@/lib/security/reglas";
-import { MAX_INTENTOS, VENTANA_SEG, decideEntrada, estadoHttp, llaveDeDispositivo, type Anotacion, type Puerta, type ResultadoDeEntrada } from "@/lib/security/intentos-de-entrada";
+import { MAX_INTENTOS, MAX_POR_CUENTA, MAX_POR_IP, VENTANA_SEG, decideEntrada, estadoHttp, type Anotacion, type Puerta, type ResultadoDeEntrada } from "@/lib/security/intentos-de-entrada";
 
 /**
  * Entrar con contraseña, desde el SERVIDOR (D-1269). Antes el navegador iba directo a Supabase Auth y la app no veía
@@ -32,8 +32,7 @@ function servicio() {
 
 function responde(r: ResultadoDeEntrada) {
   const status = estadoHttp(r);
-  const h = r.kind === "cooldown" ? { "Retry-After": String(r.retryAfter) } : undefined;
-  return NextResponse.json(r, { status, headers: h });
+  return NextResponse.json(r, { status });
 }
 
 export async function POST(req: Request) {
@@ -49,7 +48,8 @@ export async function POST(req: Request) {
 
   const ip = ipDe(req);
   const disp = dispositivoDeLaPeticion({ cabecera: req.headers.get(CABECERA_DISPOSITIVO), cookie: req.headers.get("cookie") });
-  const llave = llaveDeDispositivo(disp?.id, ip);
+  const dispositivo = disp?.id ?? null;
+  const llave = dispositivo ?? `ip:${ip}`; // solo para el contador del demo
   const ua = req.headers.get("user-agent") ?? "";
 
   if (LOCAL_MODE) {
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   const r = await decideEntrada({
     puerta: async () => {
       if (!adm) return null;
-      const { data, error } = await adm.rpc("security_login_gate", { p_device_key: llave, p_ip: ip, p_identifier: identifier, p_max: MAX_INTENTOS, p_window_seconds: VENTANA_SEG });
+      const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG });
       if (error) { console.error("[sign-in] puerta sin contestar, se deja pasar:", error.code ?? error.message); return null; }
       return data as Puerta;
     },
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     },
     anota: async (ok) => {
       if (!adm) return null;
-      const { data, error } = await adm.rpc("security_login_record", { p_device_key: llave, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max: MAX_INTENTOS, p_window_seconds: VENTANA_SEG });
+      const { data, error } = await adm.rpc("security_login_record", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG });
       if (error) { console.error("[sign-in] no se pudo anotar el intento:", error.code ?? error.message); return null; }
       return data as Anotacion;
     },

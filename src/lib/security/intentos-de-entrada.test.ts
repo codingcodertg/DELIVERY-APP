@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { decideEntrada, esCredencialMala, esPasajero, estadoHttp, llaveDeDispositivo, quedanPocos, type Dependencias, type RespuestaDeAuth } from "./intentos-de-entrada";
+import { decideEntrada, esCredencialMala, esPasajero, estadoHttp, quedanPocos, type Dependencias, type RespuestaDeAuth } from "./intentos-de-entrada";
 
 // D-1269 · La decisión de /api/auth/sign-in, sin red.
 const MALA: RespuestaDeAuth = { session: null, error: { status: 400, code: "invalid_credentials", message: "Invalid login credentials" } };
 const BUENA: RespuestaDeAuth = { session: { access_token: "a", refresh_token: "r" }, error: null };
 const deps = (p: Partial<Dependencias>): Dependencias => ({
-  puerta: async () => ({ blocked: false, admin: false }),
+  puerta: async () => ({ blocked: false, try_anyway: false }),
   entrar: async () => BUENA,
   anota: async () => ({ blocked: false, remaining: 4 }),
   ...p,
@@ -31,21 +31,28 @@ describe("decideEntrada", () => {
 
   it("un dispositivo bloqueado no llega ni a probar la contraseña", async () => {
     const entrar = vi.fn(async () => BUENA);
-    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, admin: false }), entrar }));
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }), entrar }));
     expect(r.kind).toBe("blocked");
     expect(entrar).not.toHaveBeenCalled();
   });
 
-  it("un admin entra aunque el dispositivo esté bloqueado", async () => {
-    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, admin: true }) }));
+  it("un admin (try_anyway) entra con la contraseña buena aunque el dispositivo esté bloqueado", async () => {
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: true }) }));
     expect(r.kind).toBe("ok");
   });
 
-  it("un admin con demasiados fallos espera, no queda bloqueado", async () => {
+  it("y con la contraseña mala ve lo mismo que cualquiera: bloqueado (no se delata que es admin)", async () => {
+    const anota = vi.fn(async () => ({ blocked: false, remaining: 3 }));
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: true }), entrar: async () => MALA, anota }));
+    expect(r).toEqual({ kind: "blocked" });
+    expect(estadoHttp(r)).toBe(423);
+    expect(anota).toHaveBeenCalledWith(false);
+  });
+
+  it("un admin pasado de límite recibe la misma respuesta que un bloqueo normal", async () => {
     const entrar = vi.fn(async () => BUENA);
-    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: false, admin: true, retry_after: 600 }), entrar }));
-    expect(r).toEqual({ kind: "cooldown", retryAfter: 600 });
-    expect(estadoHttp(r)).toBe(429);
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }), entrar }));
+    expect(r).toEqual({ kind: "blocked" });
     expect(entrar).not.toHaveBeenCalled();
   });
 
@@ -87,10 +94,6 @@ describe("las piezas", () => {
     expect(esPasajero({ status: 502 })).toBe(true);
     expect(esPasajero({ message: "x" })).toBe(true);
     expect(esPasajero({ status: 400, code: "invalid_credentials" })).toBe(false);
-  });
-  it("sin id de dispositivo, la llave es la IP", () => {
-    expect(llaveDeDispositivo("abc-12345", "1.2.3.4")).toBe("abc-12345");
-    expect(llaveDeDispositivo(null, "1.2.3.4")).toBe("ip:1.2.3.4");
   });
   it("el aviso de intentos solo con 1 o 2", () => {
     expect([4, 3, 2, 1, 0, null].map((n) => quedanPocos(n))).toEqual([false, false, true, true, false, false]);

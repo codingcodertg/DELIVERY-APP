@@ -179,7 +179,7 @@ export default function LoginPage() {
         });
         const r = await res.json().catch(() => ({})) as { kind?: string; session?: { access_token: string; refresh_token: string }; remaining?: number | null; retryAfter?: number; message?: string };
         if (r.kind === "blocked") { setBloqueado(true); return; }
-        if (r.kind === "cooldown" || res.status === 429) {
+        if (res.status === 429) {
           const min = Math.max(1, Math.ceil((r.retryAfter ?? 60) / 60));
           say(t(`Too many attempts. Wait ${min} min and try again.`, `Demasiados intentos. Espera ${min} min y vuelve a intentarlo.`));
           return;

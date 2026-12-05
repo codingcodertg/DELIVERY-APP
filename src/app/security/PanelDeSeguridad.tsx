@@ -47,7 +47,7 @@ export interface BloqueoFila {
 
 /** D-1269: un dispositivo bloqueado para entrar por intentos fallidos (378). */
 export interface BloqueoDeEntradaFila {
-  id: number; device_key: string; device_id: string | null; ip: string | null; identifier: string | null; user_id: string | null;
+  id: number; key: string; kind: string; device_id: string | null; ip: string | null; identifier: string | null; user_id: string | null;
   attempts: number; user_agent: string | null; blocked_at: string; unblocked_at: string | null; unblocked_by: string | null;
   persona: string; desbloqueo: string;
   dispositivo: { id: string; label: string | null; kind: string; status: string; user_agent: string | null } | null;
@@ -450,6 +450,7 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
   const entradasAbiertas = useMemo(() => entradasBloqueadas.filter((b) => !b.unblocked_at), [entradasBloqueadas]);
   const colsEntradas: Columna[] = useMemo(() => [
     { key: "estado", en: "Status", es: "Estado", ancho: 120 },
+    { key: "por", en: "Blocked by", es: "Bloqueo por", ancho: 120 },
     { key: "cuenta", en: "Account tried", es: "Cuenta que intentó", ancho: 200 },
     { key: "persona", en: "Person", es: "Persona", ancho: 170 },
     { key: "intentos", en: "Failed attempts", es: "Intentos fallidos", ancho: 120 },
@@ -461,6 +462,7 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
   const valorEntrada = useCallback((clave: string, b: BloqueoDeEntradaFila): ValorDeCelda => {
     switch (clave) {
       case "estado": return b.unblocked_at ? t("Unblocked", "Desbloqueado") : t("Blocked", "Bloqueado");
+      case "por": return b.kind === "account" ? t("Account (10)", "Cuenta (10)") : b.kind === "ip" ? t("IP (30)", "IP (30)") : t("Device (5)", "Dispositivo (5)");
       case "cuenta": return b.identifier;
       case "persona": return b.persona;
       case "intentos": return b.attempts;
@@ -878,8 +880,8 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
           <div className="sec-sub-sec" id="sec-entradas-bloqueadas" data-bloque="entradas-bloqueadas">
             <h3>🔒 {t("Sign-in blocked after failed attempts (last 7 days)", "Entrada bloqueada por intentos fallidos (últimos 7 días)")} <span className="cnt">{entradasAbiertas.length}</span></h3>
             <p className="hint" style={{ margin: "0 0 6px" }}>
-              {t("5 wrong passwords in 15 minutes from the same device block sign-in there until an admin unblocks it. Admins are never blocked, they just wait 15 minutes.",
-                 "5 contraseñas mal en 15 minutos desde el mismo dispositivo bloquean la entrada ahí hasta que un admin la desbloquee. A un admin nunca se le bloquea: solo espera 15 minutos.")}
+              {t("In 15 minutes: 5 wrong passwords from one device, 10 against one account or 30 from one IP block sign-in until an admin unblocks it. Admins are never blocked for good: theirs clears by itself.",
+                 "En 15 minutos: 5 contraseñas mal desde un dispositivo, 10 contra una cuenta o 30 desde una IP bloquean la entrada hasta que un admin la desbloquee. A un admin nunca se le bloquea para siempre: el suyo vence solo.")}
             </p>
             <TablaDeSecurity id="entradas-bloqueadas" filas={entradasBloqueadas} columnas={colsEntradas} valorDe={valorEntrada} textoDe={textoEntrada} claveDe={(b) => String(b.id)}
               celda={celdaEntrada} anchoDeAcciones={130} acciones={(b) => b.unblocked_at ? null : (

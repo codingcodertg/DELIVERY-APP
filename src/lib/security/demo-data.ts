@@ -21,7 +21,7 @@ export interface UsoCrudo { device_id: string; user_id: string; first_seen_at: s
 export interface BloqueoCrudo { id: number; user_id: string; device_id: string | null; user_agent: string | null; path: string | null; at: string; ip: string | null; place: string | null }
 /** D-1269 (378): un bloqueo de entrada por intentos fallidos, tal como viene de security_login_blocks. */
 export interface EntradaBloqueadaCruda {
-  id: number; device_key: string; device_id: string | null; ip: string | null; identifier: string | null; user_id: string | null;
+  id: number; key: string; kind: string; device_id: string | null; ip: string | null; identifier: string | null; user_id: string | null;
   attempts: number; user_agent: string | null; blocked_at: string; unblocked_at: string | null; unblocked_by: string | null;
 }
 export interface PerfilCrudo { id: string; full_name: string; role: string; store: string | null; username: string | null; left_at: string | null }
@@ -89,9 +89,9 @@ export function datosDemoDeSeguridad(ahora: Date): DatosDeSeguridad {
   const policy: PoliticaCruda = { enforced: true, changed_at: hace(10), changed_by: "u-admin", web_blocked: false, web_exempt: ["u-admin"] };
   // D-1269: uno abierto (alguien de ventas que no se acuerda de la contraseña) y uno que el admin ya desbloqueó.
   const entradas: EntradaBloqueadaCruda[] = [
-    { id: 2, device_key: "dev-laptop-sam", device_id: "dev-laptop-sam", ip: "70.121.44.8", identifier: "sam@rdz.demo", user_id: "u-sales",
+    { id: 2, key: "dev:dev-laptop-sam", kind: "device", device_id: "dev-laptop-sam", ip: "70.121.44.8", identifier: "sam@rdz.demo", user_id: "u-sales",
       attempts: 5, user_agent: UA_NAVEGADOR, blocked_at: hace(0, 2), unblocked_at: null, unblocked_by: null },
-    { id: 1, device_key: "ip:172.58.10.4", device_id: null, ip: "172.58.10.4", identifier: "carlos.r", user_id: "u-drv2",
+    { id: 1, key: "acct:carlos.r", kind: "account", device_id: null, ip: "172.58.10.4", identifier: "carlos.r", user_id: "u-drv2",
       attempts: 5, user_agent: UA_CHOFER, blocked_at: hace(2, 4), unblocked_at: hace(2, 3), unblocked_by: "u-admin" },
   ];
   return { policy, devices, usos, bloqueos, entradas, todos: perfiles, perfiles: [] };
