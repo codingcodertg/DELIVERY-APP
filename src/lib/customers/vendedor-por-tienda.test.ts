@@ -14,12 +14,12 @@ const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace
 
 describe("las columnas del vendedor", () => {
   it("cuenta, N.º tiendas, estado (tienda) y vendedor, en el orden canónico, y nada más", () => {
-    expect(columnasDelVendedor().map((c) => c.key)).toEqual(["account", "store_count", "status_store", "rep_id", "rep_store"]); // D-797: + Vendedor (QB)
+    expect(columnasDelVendedor().map((c) => c.key)).toEqual(["account", "store_count", "status_store", "rep_id"]); // D-NEXT: las iniciales QB viejas ya no entran
     expect(COLUMNAS_DEL_VENDEDOR.every((k) => COLUMNAS.some((c) => c.key === k))).toBe(true);
   });
   it("D-786: rep_store es «Sales rep (QB)» y rep_id «Commission rep» en la tabla y en la ficha (D-740 lo llamaba «Commission rep (QB)»)", () => {
-    expect(COLUMNAS.find((c) => c.key === "rep_store")).toMatchObject({ en: "Sales rep (QB)", es: "Vendedor (QB)" });
-    expect(CAMPOS.find((c) => c.key === "rep_store")).toMatchObject({ en: "Sales rep (QB)", es: "Vendedor (QB)" });
+    expect(COLUMNAS.find((c) => c.key === "rep_store")).toMatchObject({ en: "QB rep initials (old)", es: "Iniciales QB (antiguas)" });
+    expect(CAMPOS.find((c) => c.key === "rep_store")).toMatchObject({ en: "QB rep initials (old)", es: "Iniciales QB (antiguas)" });
     expect(CAMPOS.find((c) => c.key === "rep_id")).toMatchObject({ en: "Commission rep", es: "Vendedor de comisión", grupo: "cuenta" });
     expect(CAMPOS.filter((c) => c.grupo === "cuenta").map((c) => c.key)).toEqual(["unified_account", "rep_id", "rep_store", "rep_qb", "rep_history"]); // D-791: los de grupo vuelven
     expect(CAMPOS.find((c) => c.key === "rep_qb")).toMatchObject({ grupo: "cuenta" }); // D-791: de vuelta en «Cuenta»
