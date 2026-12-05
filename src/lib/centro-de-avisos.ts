@@ -46,6 +46,11 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["out_of_radius", { en: "Clock-in out of range", es: "Fichaje fuera de rango" }],
   ["leaving_while_clocked_in", { en: "Left while clocked in", es: "Salida con el fichaje abierto" }],
   ["other", { en: "Other", es: "Otros" }],
+  // Time Tracker: solicitudes (lib/avisos-time-tracker.ts).
+  ["time_off_pending", { en: "Time-off request to approve", es: "Tiempo libre por aprobar" }],
+  ["exception_pending", { en: "Clock-in exception", es: "Excepción de fichaje" }],
+  ["time_off_approved", { en: "Time off approved", es: "Tiempo libre aprobado" }],
+  ["time_off_denied", { en: "Time off denied", es: "Tiempo libre rechazado" }],
   // Entregas: lo que hace el chofer en una parada (lib/acciones-parada.ts) y otros avisos de una orden o una ruta.
   ["skipped", { en: "Stop skipped", es: "Parada saltada" }],
   ["resumed", { en: "Stop resumed", es: "Parada retomada" }],
@@ -58,6 +63,9 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["route_published", { en: "Route published", es: "Ruta publicada" }],
   ["employee_sales_fault", { en: "Sales fault", es: "Falta de ventas" }],
 ]);
+
+/** Todos los tipos con nombre (para la prueba de que cada uno está en los dos idiomas). */
+export const tiposConEtiqueta = (): string[] => [...ETIQUETAS_DE_TIPO.keys()];
 
 /** La etiqueta de un tipo. Un tipo sin etiqueta sale con su nombre crudo; uno vacío, «Sin tipo». */
 export function etiquetaDelTipo(tipo: string): EtiquetaBilingue {
