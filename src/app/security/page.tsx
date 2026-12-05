@@ -1,10 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { headers } from "next/headers";
 import { CABECERA_DISPOSITIVO, dispositivoDeLaPeticion } from "@/lib/security/reglas";
-import { PanelDeSeguridad, type BloqueoFila, type DispositivoFila, type UsoFila, type UsuarioFila } from "./PanelDeSeguridad";
+import { PanelDeSeguridad, type BloqueoDeEntradaFila, type BloqueoFila, type DispositivoFila, type UsoFila, type UsuarioFila } from "./PanelDeSeguridad";
 import { rangoDeApp } from "@/lib/security/version-de-app";
 import { soloActivos } from "@/lib/baja";
-import { datosDemoDeSeguridad, type BloqueoCrudo, type DatosDeSeguridad, type DispositivoCrudo, type PerfilCrudo, type PoliticaCruda, type UsoCrudo } from "@/lib/security/demo-data";
+import { datosDemoDeSeguridad, type BloqueoCrudo, type DatosDeSeguridad, type EntradaBloqueadaCruda, type DispositivoCrudo, type PerfilCrudo, type PoliticaCruda, type UsoCrudo } from "@/lib/security/demo-data";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ async function leerDeLaBase(): Promise<DatosDeSeguridad & { error: string | null
   const supabase = await createClient();
 
   const desde = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  const [{ data: policy, error: e1 }, { data: devices, error: e2 }, { data: usos, error: e3 }, { data: bloqueos }, { data: todos }] = await Promise.all([
+  const [{ data: policy, error: e1 }, { data: devices, error: e2 }, { data: usos, error: e3 }, { data: bloqueos }, { data: todos }, { data: entradas }] = await Promise.all([
     supabase.from("security_policy").select("enforced, changed_at, changed_by, web_blocked, web_exempt").eq("id", 1).maybeSingle(),
     supabase.from("security_devices").select("id, label, kind, status, user_agent, first_seen_at, last_seen_at, first_user_id, last_user_id, approved_at, revoked_at, notes, bound, requested_at, requested_by, request_note, last_ip, last_place").order("last_seen_at", { ascending: false }).limit(500),
     supabase.from("security_device_users").select("device_id, user_id, first_seen_at, last_seen_at, seen_count, last_ip, last_place, last_route").order("last_seen_at", { ascending: false }).limit(2000),
@@ -29,23 +29,26 @@ async function leerDeLaBase(): Promise<DatosDeSeguridad & { error: string | null
     supabase.from("security_web_blocks").select("id, user_id, device_id, user_agent, path, at, ip, place").gte("at", desde).order("at", { ascending: false }).limit(500),
     // D-822: TODOS los usuarios creados, tengan o no dispositivo: para ver quién ya tiene la app nueva y quién nunca entró.
     supabase.from("profiles").select("id, full_name, role, store, username, left_at").order("full_name"),
+    // D-1269 (378): bloqueos de entrada abiertos y los de los últimos 7 días. Sin la 378 viene error y la lista queda vacía.
+    supabase.from("security_login_blocks").select("id, key, kind, device_id, ip, identifier, user_id, attempts, user_agent, blocked_at, unblocked_at, unblocked_by")
+      .or(`unblocked_at.is.null,blocked_at.gte.${desde}`).order("blocked_at", { ascending: false }).limit(200),
   ]);
   const error = e1?.message ?? e2?.message ?? e3?.message ?? null;
 
   // Los nombres y roles de todos los que aparecen, en una consulta.
-  const ids = [...new Set([...(devices ?? []).flatMap((d) => [d.first_user_id, d.last_user_id]), ...(usos ?? []).map((u) => u.user_id), ...(bloqueos ?? []).map((b) => b.user_id)].filter((x): x is string => !!x))];
+  const ids = [...new Set([...(devices ?? []).flatMap((d) => [d.first_user_id, d.last_user_id]), ...(usos ?? []).map((u) => u.user_id), ...(bloqueos ?? []).map((b) => b.user_id), ...(entradas ?? []).flatMap((b) => [b.user_id, b.unblocked_by])].filter((x): x is string => !!x))];
   const faltan = ids.filter((id) => !(todos ?? []).some((p) => p.id === id));
   const { data: perfiles } = faltan.length ? await supabase.from("profiles").select("id, full_name, role, store").in("id", faltan) : { data: [] as { id: string; full_name: string; role: string; store: string | null }[] };
   return {
     policy: (policy as PoliticaCruda | null) ?? null, devices: (devices ?? []) as DispositivoCrudo[], usos: (usos ?? []) as UsoCrudo[],
-    bloqueos: (bloqueos ?? []) as BloqueoCrudo[], todos: (todos ?? []) as PerfilCrudo[],
+    bloqueos: (bloqueos ?? []) as BloqueoCrudo[], entradas: (entradas ?? []) as EntradaBloqueadaCruda[], todos: (todos ?? []) as PerfilCrudo[],
     perfiles: (perfiles ?? []).map((p) => ({ ...p, username: null, left_at: null })) as PerfilCrudo[],
     error,
   };
 }
 
 export default async function SecurityPage() {
-  const { policy, devices, usos, bloqueos, todos, perfiles, error } = LOCAL_MODE ? { ...datosDemoDeSeguridad(new Date()), error: null } : await leerDeLaBase();
+  const { policy, devices, usos, bloqueos, entradas, todos, perfiles, error } = LOCAL_MODE ? { ...datosDemoDeSeguridad(new Date()), error: null } : await leerDeLaBase();
   const porId = new Map([...(todos ?? []), ...(perfiles ?? [])].map((p) => [p.id, p]));
   const nombre = (id: string | null) => (id && porId.get(id)?.full_name) || "—";
 
@@ -70,6 +73,12 @@ export default async function SecurityPage() {
     tienda: porId.get(b.user_id)?.store ?? null,
     dispositivo: (devices ?? []).find((d) => d.id === b.device_id) ?? null,
   }));
+  const entradasBloqueadas: BloqueoDeEntradaFila[] = (entradas ?? []).map((b) => ({
+    ...b,
+    persona: nombre(b.user_id),
+    desbloqueo: nombre(b.unblocked_by),
+    dispositivo: (devices ?? []).find((d) => d.id === b.device_id) ?? null,
+  }));
   // D-822: cada usuario con su último dispositivo (el de la última vez que se le vio).
   // D-825: solo los que siguen en la empresa (`left_at`, la regla de D-707): un dado de baja no es un usuario que vigilar.
   const usuarios: UsuarioFila[] = soloActivos(todos ?? []).map((p) => {
@@ -82,5 +91,5 @@ export default async function SecurityPage() {
   const h = await headers();
   const esteDispositivo = dispositivoDeLaPeticion({ cabecera: h.get(CABECERA_DISPOSITIVO), cookie: h.get("cookie") })?.id ?? null;
 
-  return <PanelDeSeguridad enforced={!!policy?.enforced} webBloqueada={!!policy?.web_blocked} exentos={(policy?.web_exempt as string[] | null) ?? []} cambiadaEn={policy?.changed_at ?? null} dispositivos={filas} uso={uso} bloqueados={bloqueados} usuarios={usuarios} esteDispositivo={esteDispositivo} error={error} />;
+  return <PanelDeSeguridad enforced={!!policy?.enforced} webBloqueada={!!policy?.web_blocked} exentos={(policy?.web_exempt as string[] | null) ?? []} cambiadaEn={policy?.changed_at ?? null} dispositivos={filas} uso={uso} bloqueados={bloqueados} entradasBloqueadas={entradasBloqueadas} usuarios={usuarios} esteDispositivo={esteDispositivo} error={error} />;
 }

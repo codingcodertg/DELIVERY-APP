@@ -53897,6 +53897,18 @@ Junta del 3 dic con Roberto. Borrador apagado por defecto, solo admin («New for
 
 Sello repo 2.44.0.
 
+## D-1269 · Too many failed sign-ins block the device until an admin unblocks it (2026-12-05)
+
+Roberto, 3 dic: Brian intentó entrar una y otra vez con la contraseña mal; «si alguien intenta entrar muchas veces y no se acuerda de la contraseña, quizá deberíamos bloquear el dispositivo, tipo contacta a un admin». Entrar ya no va del navegador directo a Supabase Auth: pasa por `/api/auth/sign-in` (revierte la nota de `rate-limit.ts` de que el login no se cubría desde la app). 5 fallos en 15 minutos desde un dispositivo (cookie `rtg_device` de D-811) bloquean la entrada ahí hasta que un admin la desbloquee; 10 contra una cuenta o 30 desde una IP abren una espera que vence sola (15, 30, 60 min… tope 4 h), y durante ella solo se prueba la contraseña desde un dispositivo de confianza (cookie httpOnly `rtg_trust` con HMAC de dispositivo + cuenta firmada por el servidor al entrar bien), y ni así con más de 20 fallos en una hora contra la cuenta; el enlace de «olvidé mi contraseña» no pasa por el contador y siempre funciona (sale en la pantalla del bloqueo); todos los bloqueos responden igual (423) y tardan lo mismo (Supabase se llama siempre); la pantalla dice «Too many attempts — contact an admin» / «Demasiados intentos — contacta a un administrador» con el enlace de recuperar contraseña. Cada fallo, el bloqueo y el desbloqueo quedan en `security_events`; Central Hub Monitoring enseña los bloqueados con un botón «Desbloquear» (desbloquear pone el contador a cero). A un admin nunca se le bloquea para siempre, pero ve la MISMA respuesta que cualquiera (no se puede sondear qué cuentas son admin): su bloqueo vence solo con la ventana, y con la contraseña buena entra aunque el dispositivo o la IP estén bloqueados; quién es admin lo decide la base. Solo cuenta un «credenciales incorrectas» real (un 429, 5xx o corte no). Fail-open como el limitador (D-1070/282): sin la migración 378 o con la base caída, se entra como antes. Migración 378 escrita, NO aplicada. Riesgo aceptado: Supabase Auth ve ahora la IP del servidor para todos los logins (su límite por IP de /token); si responde 429 la pantalla dice «ocupado, vuelve a intentar».
+
+Sello repo 2.45.0.
+
+## D-1270 · Customers shows the commission rep's full name instead of initials (2026-12-05)
+
+Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
+
+Sello repo 2.45.0.
+
 ## D-NEXT · Centro de notificaciones a pantalla completa, desde la campana (2026-12-05)
 
 Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo el 23 nov en `m24/avisos` (nunca publicado) sobre el main de hoy, sin fundir código viejo a ciegas.
