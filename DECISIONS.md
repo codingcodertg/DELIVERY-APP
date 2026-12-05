@@ -53908,3 +53908,13 @@ Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo
 - Se añadieron nombres para los tipos que el 23 nov no existían (paradas, ruta publicada, recibida, falta de ventas).
 
 **Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
+
+## D-NEXT · Campana general en el hub y solicitudes de Time Tracker en el centro de notificaciones (2026-12-05)
+
+El dueño: «que también tenga la campana general para ver eso en el main hub», y todo en un solo lugar.
+
+- **Hub (/home):** una 🔔 en la fila de «¿Cuál quieres abrir?», junto a Reordenar (no flota en una esquina ni choca con la cuenta atrás de Navidad). Número rojo = importantes sin leer (D-880). Abre el mismo panel y el mismo Centro de notificaciones; en el hub todo aviso es «de otra app», así que se abre en tarjeta con un enlace secundario a su app.
+- **Time Tracker:** las solicitudes no tienen fila de aviso, así que se leen de sus tablas con las acciones de la bandeja (mismo alcance por tienda): tiempo libre por aprobar y excepciones sin resolver (gerentes), y mis solicitudes aprobadas/rechazadas. Salen en RRHH; «leído» se guarda en el navegador (no aprueba nada). También en las campanas de Entregas y Clientes.
+- **Tarjeta de orden en el teléfono:** el título y la ✕ en la primera fila y los botones en la segunda; antes el título quedaba en ~40 px, una letra por renglón.
+
+Sin migración.

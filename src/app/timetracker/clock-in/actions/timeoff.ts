@@ -109,7 +109,7 @@ export async function getPendingForInbox(): Promise<
       ok: true;
       timeOff: {
         id: string; employee_id: string; nombre: string; type: string;
-        start_date: string; end_date: string; note: string | null;
+        start_date: string; end_date: string; note: string | null; created_at?: string | null;
       }[];
       exceptions: {
         id: string; employee_id: string; nombre: string; type: string;
@@ -126,7 +126,7 @@ export async function getPendingForInbox(): Promise<
 
   let offQ = ctx.supabase
     .from("time_off_requests")
-    .select("id, employee_id, type, start_date, end_date, note")
+    .select("id, employee_id, type, start_date, end_date, note, created_at")
     .eq("status", "pending")
     .order("start_date");
   let excQ = ctx.supabase

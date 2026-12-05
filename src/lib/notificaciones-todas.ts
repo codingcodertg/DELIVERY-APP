@@ -24,7 +24,14 @@ export interface AvisoRrhh {
   created_at: string;
   /** El tipo del aviso (`type` de la tabla de RRHH: `out_of_radius`, `other`…). Para agrupar en el centro de avisos. */
   type?: string;
+  /** A dónde lleva (solo los de Time Tracker: solicitudes de tiempo libre y excepciones). Se abre en tarjeta. */
+  link?: string;
+  /** El texto en inglés, si lo hay (los de Time Tracker). Sin él, `message` en los dos idiomas. */
+  messageEn?: string;
 }
+
+/** Donde está la campana: una app, o el hub (la página de inicio, donde todo aviso es «de otra app»). */
+export type LugarDeLaCampana = AppAviso | "hub";
 
 /** Un aviso de la lista unida. `base` está si viene de `public.notifications`; si no, es de Recursos Humanos. */
 export interface AvisoUnificado {
@@ -39,6 +46,9 @@ export interface AvisoUnificado {
   message: string | null;
   /** El tipo de un aviso de RRHH (su `type`). Los de la tabla común no lo usan: agrupan por su `kind`. */
   tipo?: string;
+  /** El destino de un aviso de RRHH / Time Tracker, si tiene. */
+  link?: string;
+  messageEn?: string;
 }
 
 /** La app a la que pertenece un aviso de la tabla común, por su `kind`. Lo que no es de Clientes es de Entregas. */
@@ -70,6 +80,8 @@ export function unificarAvisos(args: {
       base: null,
       message: n.message,
       tipo: n.type ?? "",
+      link: n.link,
+      messageEn: n.messageEn,
     })),
   ];
   return unidos.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
@@ -108,8 +120,8 @@ export type AccionDelAviso =
   | { tipo: "ir"; href: string }
   | { tipo: "tarjeta"; app: AppAviso; href: string | null };
 
-export function accionDelAviso(item: AvisoUnificado, appActual: AppAviso): AccionDelAviso {
-  const href = item.base ? destinoDelAviso(item.base) : null;
+export function accionDelAviso(item: AvisoUnificado, appActual: LugarDeLaCampana): AccionDelAviso {
+  const href = item.base ? destinoDelAviso(item.base) : (item.link ?? null);
   if (href && item.app === appActual) return { tipo: "ir", href };
   return { tipo: "tarjeta", app: item.app, href };
 }
