@@ -53896,3 +53896,15 @@ Sello repo 2.43.1.
 Junta del 3 dic con Roberto. Borrador apagado por defecto, solo admin («New form (draft)» o ?nuevo=1). Tipos: Customer Invoice, Customer Sales Order, Transfer, Intertienda Stock, Supplier, Other. Sales Order: una orden principal (la factura del cliente, sin fecha) con pestañas SO1, SO2… (Intertiendas hacia la tienda del vendedor, cada una con su ID dentro de la principal); la entrega al cliente no se programa hasta que todas las SO estén entregadas, y la ventana se pide al programar. SO con aprobación normal; cuenta = tienda del vendedor, contacto = supervisor de bodega de la tienda de recogida (aún sin registrar), teléfono de la tienda. Migración 377 aplicada con el sí del dueño.
 
 Sello repo 2.44.0.
+
+## D-NEXT · Centro de notificaciones a pantalla completa, desde la campana (2026-12-05)
+
+Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo el 23 nov en `m24/avisos` (nunca publicado) sobre el main de hoy, sin fundir código viejo a ciegas.
+
+- **Dónde:** la campana de la barra superior → «Centro de notificaciones». Se abre encima de la pantalla actual (no navega), se cierra con ✕ o Esc.
+- **Qué lista:** todo lo que la campana ya recibe: Entregas y Clientes (`public.notifications`) y RRHH (`clockin.notifications`). Sin consulta nueva ni migración.
+- **Filtros:** por app y por tipo (columna izquierda en escritorio, chips en teléfono), Todas / Importantes / Secundarias (regla D-880; RRHH cuenta como secundario), «Solo sin leer» y «Marcar estas como leídas».
+- **Pulsar un aviso:** igual que en la campana (`accionDelAviso`): si es de esta app va a su registro, que se abre en tarjeta (`/?order=`); si es de otra app, se abre una tarjeta en el mismo centro y el salto a la otra app es solo un enlace secundario.
+- Se añadieron nombres para los tipos que el 23 nov no existían (paradas, ruta publicada, recibida, falta de ventas).
+
+**Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
