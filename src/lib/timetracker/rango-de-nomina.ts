@@ -98,6 +98,17 @@ export function parametrosDeRango(r: Rango): { period: string } | { desde: strin
   return { desde: valido.desde, hasta: valido.hasta };
 }
 
+/**
+ * Las flechas ◀ ▶ de Nómina (ayuda de Roberto, 2026-12-05): el rango que se ve, corrido `pasos` semanas (−1 = la anterior,
+ * +1 = la siguiente). Parte de las semanas de pago ya resueltas, así que respeta el día de inicio de la semana de pago y un
+ * rango de varias semanas se corre entero, con su misma longitud. Null si no hay semanas.
+ */
+export function rangoCorridoDeNomina(semanas: readonly string[], pasos: number): Rango | null {
+  if (!semanas.length || !Number.isFinite(pasos)) return null;
+  const n = Math.trunc(pasos) * 7;
+  return { desde: sumar(semanas[0], n), hasta: sumar(semanas[semanas.length - 1], 6 + n) };
+}
+
 /** El rango que se aplica de una elección del menú, ya en semanas de pago completas. Null si no cuadra. */
 export function rangoDeLaEleccion(e: Eleccion, hoy: string): Rango | null {
   if (e.atajo === "otro") return rangoValidoDeNomina(e.desde, e.hasta);

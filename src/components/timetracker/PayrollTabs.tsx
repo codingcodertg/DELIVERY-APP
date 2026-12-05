@@ -102,7 +102,7 @@ export function PayrollTabs({ semanas, recortado, eleccion, etiqueta, hoy, filtr
     <>
       {errorHoras && <div className="banner err" style={{ marginBottom: 12 }}>{t("nomina.errHoras", { msg: errorHoras })}</div>}
 
-      <FiltrosDeNomina uid={me.id} eleccion={eleccion} etiqueta={etiqueta} hoy={hoy}
+      <FiltrosDeNomina uid={me.id} semanas={semanas} eleccion={eleccion} etiqueta={etiqueta} hoy={hoy}
         tiendas={filtro.tiendas} empleados={filtro.empleados} datos={datos} />
       {recortado && <p className="small muted">{t("nomina.recortado")}</p>}
 

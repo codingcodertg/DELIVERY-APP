@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarize, type PayEntry } from "@/lib/clockin/payroll";
-import {
+import { rangoCorridoDeNomina,
   combinaSemanas, diasDeLaSemana, eleccionDeRango, inicioDeSemanaDePago, parametrosDeRango,
   rangoDeLaEleccion, semanasDePagoDelRango, cuantasSemanasDePago, rangoValidoDeNomina, type DatosDeSemana,
 } from "@/lib/timetracker/rango-de-nomina";
@@ -164,4 +164,15 @@ describe("combinaSemanas", () => {
     expect(junto.signedOff).toBe(false);
     expect(junto.isOwner).toBe(true);
   });
+});
+
+describe("rangoCorridoDeNomina (flechas ◀ ▶)", () => {
+  it("corre una semana de pago (viernes a jueves) hacia atrás y hacia delante", () => {
+    expect(rangoCorridoDeNomina(["2026-11-27"], -1)).toEqual({ desde: "2026-11-20", hasta: "2026-11-26" });
+    expect(rangoCorridoDeNomina(["2026-11-27"], 1)).toEqual({ desde: "2026-12-04", hasta: "2026-12-10" });
+  });
+  it("un rango de varias semanas se corre entero, con su longitud", () => {
+    expect(rangoCorridoDeNomina(["2026-11-20", "2026-11-27"], 1)).toEqual({ desde: "2026-11-27", hasta: "2026-12-10" });
+  });
+  it("sin semanas, null", () => { expect(rangoCorridoDeNomina([], 1)).toBeNull(); });
 });

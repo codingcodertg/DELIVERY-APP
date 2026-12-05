@@ -101,6 +101,7 @@ import { numerosDeArranque } from "@/lib/arranque-del-plan";
 import { cuentasDeTodas, filasDeTodas, todasDelGestor } from "@/lib/todas-del-gestor";
 import { eleccionVigente, opcionesDeConductor } from "@/lib/elige-conductor";
 import { PANEL_DE_TODAS, PANEL_SIN_ASIGNAR, estaPlegada } from "@/lib/vista-del-gestor";
+import { useSeccionAbierta } from "@/components/timetracker/SeccionPlegable";
 import { esProvisional, esProvisionalLaFila, type FilaDeLaRuta, type LecturaDeRuta } from "@/lib/route-plan/lectura-de-ruta";
 import { lecturaConLoHecho } from "@/lib/route-plan/lectura-del-gestor";
 import { puntosDelTrazoPublicado } from "@/lib/route-plan/trazo-del-plan";
@@ -663,6 +664,10 @@ export default function RoutesPage() {
   // ROUTES»). Lo que se guarda aquí son las que la persona ha pulsado en esta visita; nada de esto va al navegador ni a
   // la base. Qué nace cómo lo decide `estaPlegada`.
   const [alternadas, setAlternadas] = useState<Set<string>>(new Set());
+  // «Órdenes sin asignar» bajo las rutas de la pestaña «Rutas» (ayuda de Roberto, 2026-12-05: «By default have this closed
+  // unless Unassigned tab is chosen»): nace PLEGADA y, si la persona la abre o la cierra, se recuerda en este navegador
+  // (`useSeccionAbierta`, como las secciones de Pendientes). La pestaña «Sin asignar» sigue naciendo abierta (D-393).
+  const sinAsignarBajoRutas = useSeccionAbierta("gestor-sin-asignar-bajo-rutas", false, false);
   const isCollapsed = (id: string) => estaPlegada(id, alternadas);
   const toggleCollapse = (id: string) =>
     setAlternadas((prev) => {
@@ -3651,8 +3656,12 @@ export default function RoutesPage() {
       </div>
     );
   };
-  const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean }) => {
+  const tablaDeOrdenes = (vista: VistaDeOrdenes, opciones?: { sinRecuadroDeReparto?: boolean; plegado?: { abierta: boolean; alternar: () => void } }) => {
     const { columnas, menu, orden, panel } = vista;
+    // Con `plegado` (la de «Sin asignar» bajo las rutas, ayuda de Roberto 2026-12-05) el abierto/cerrado lo lleva quien llama
+    // y se recuerda en el navegador; sin él, el plegado de la pantalla de siempre (`estaPlegada`, D-393).
+    const plegada = opciones?.plegado ? !opciones.plegado.abierta : isCollapsed(panel);
+    const alternaPlegado = opciones?.plegado ? opciones.plegado.alternar : () => toggleCollapse(panel);
     // «Seleccionar todo» es lo que se VE (con un filtro de columna puesto, solo esas filas, D-360) y se puede marcar: una ya
     // hecha no se marca (en «Sin asignar» no hay ninguna).
     // Las de la búsqueda global (solo «Sin asignar») que no salen ya en la tabla.
@@ -3756,12 +3765,13 @@ export default function RoutesPage() {
     };
     return (
       <div className="card" data-tabla-de-ordenes={vista.clave} style={{ margin: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={() => toggleCollapse(panel)}>
-          <button className="btn btn-ghost btn-sm" style={{ padding: "0 6px" }} title={t("Collapse", "Contraer")}>{isCollapsed(panel) ? "▸" : "▾"}</button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={alternaPlegado} data-plegada={plegada ? "1" : "0"}>
+          <button className="btn btn-ghost btn-sm" style={{ padding: "0 6px" }} aria-expanded={!plegada}
+            title={plegada ? t("Expand", "Expandir") : t("Collapse", "Contraer")}>{plegada ? "▸" : "▾"}</button>
           <h2 style={{ margin: 0 }}>{vista.icono} {vista.titulo}</h2>
           <span className="count-tag">{vista.total}</span>
         </div>
-        {!isCollapsed(panel) && <>
+        {!plegada && <>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "10px 0" }}>
           {/* Con su «✕» para borrar (D-546). */}
           <BuscadorConBorrar
@@ -5394,7 +5404,7 @@ export default function RoutesPage() {
               </button>
             </div>
           )}
-          {tablaDeOrdenes(vistaDeSinAsignar, { sinRecuadroDeReparto: true })}
+          {tablaDeOrdenes(vistaDeSinAsignar, { sinRecuadroDeReparto: true, plegado: sinAsignarBajoRutas })}
         </div>
       )}
       {!soloLectura && tab === "routes" && poolSelectedCount === 0 && seleccionMarcada.length > 0 && recuadroDeReparto()}

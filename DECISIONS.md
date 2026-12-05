@@ -53921,3 +53921,14 @@ Sin migración.
 ## D-NEXT · Los avisos en el idioma de quien los lee (2026-12-05)
 
 El dueño: «no está respetando lo del user language». La interfaz del centro y de la campana ya iba por `t(en, es)`, pero el TEXTO de casi todos los avisos se guarda en un solo idioma (los de orden en inglés; «tomó la orden» del chofer en español; las solicitudes de asignación «EN · ES»). Ahora `mensajeDelAviso` lo reescribe por plantilla al idioma del perfil (`lib/aviso-en-tu-idioma.ts`); `message_es` (243) sigue mandando cuando existe; lo que no encaja sale tal cual (nombres, fechas y motivos no se traducen). Sin migración. Prueba: cada etiqueta en los dos idiomas y cada texto de `notificationsForStage` traducido.
+
+
+## D-NEXT · Help batch Dec 5: payroll week arrows, Unassigned folded under routes (2026-12-05)
+
+Ayudas del 5 dic.
+
+- **Roberto, Time Tracker → Nómina:** flechas ◀ ▶ a los lados del menú de periodo. Corren el rango que se ve una semana de pago (de viernes a jueves, el día de inicio de la nómina) hacia atrás o hacia delante; un rango de varias semanas se corre entero. Son botones (teclado y lector de pantalla), con título en inglés y español. Puro: `rangoCorridoDeNomina`.
+- **Roberto, Gestor de Rutas → pestaña Rutas:** «Órdenes sin asignar» bajo las rutas nace **plegada**; si la persona la abre (o la vuelve a cerrar) se recuerda en ese navegador (`useSeccionAbierta`). La pestaña «Sin asignar» sigue naciendo abierta (D-393).
+- **Dueño (ayuda 75188256, 3 dic), Vista eficiente «no se actualiza»:** era el buscador global de esa tabla, ya arreglado en D-1267 (#1066, publicado el mismo 3 dic a las 20:13, después de la ayuda). Se volvió a comprobar en la vista eficiente: sin cambio de código.
+
+Sin migración.
