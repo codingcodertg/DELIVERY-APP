@@ -725,7 +725,9 @@ export const HUB_TOOLS: HubTool[] = [
     desc_en: "What you asked for help with, and the replies",
     desc_es: "Lo que has pedido por el botón de ayuda, y las respuestas",
     // Para todos: cada quien ve las suyas, y eso lo decide la RLS (120 y 126), no esta lista (D-311).
-    visible: () => true,
+    // Menos el admin (D-NEXT, Roberto 2026-12-05: «Remove this one, I'll just filter my name when i go to Help
+    // Requests»): el admin ya tiene «Help requests», con todas, y allí filtra su nombre. La página sigue en su ruta.
+    visible: (me) => me.role !== "admin",
   },
   {
     key: "help-requests",

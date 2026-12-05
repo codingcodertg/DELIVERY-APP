@@ -137,6 +137,8 @@ export interface QuoteDraft {
   /** `YYYY-MM-DD`, en la hora local del vendedor. Por defecto, hoy: la validez es del mismo día. */
   valid_through: string;
   project_summary: string;
+  /** Notas internas (D-NEXT, Roberto 2026-12-05): se guardan con la cotización y NUNCA salen en la hoja del cliente. */
+  internal_notes: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -422,6 +424,7 @@ export function borradorVacio(hoy: string = hoyLocal()): QuoteDraft {
     display_level: DEFAULT_DISPLAY_LEVEL,
     valid_through: hoy,
     project_summary: "",
+    internal_notes: "",
   };
 }
 

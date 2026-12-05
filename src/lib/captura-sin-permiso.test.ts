@@ -45,10 +45,10 @@ describe("la marca que deja a Ayuda fuera de la foto", () => {
     const panel = boton.indexOf('<div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA }} {...marcaFueraDeLaCaptura}');
     expect(panel).toBeGreaterThan(-1);
 
-    expect(captura).toContain('<div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA + 10, padding: 8 }} {...marcaFueraDeLaCaptura}>');
+    expect(captura).toContain('<div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA + 10, padding: 8 }} {...marcaFueraDeLaCaptura} {...noCierraOtrosMenus}>');
     // El aviso de abajo es de la burbuja desde D-530 (antes era el de Entregas): «enviada», «no se pudo»… no
     // tiene que salir en una foto que se toma justo después.
-    expect(boton).toContain('{aviso && <div className="toast no-print" role="status" style={{ zIndex: Z_PANEL_DE_AYUDA + 20 }} {...marcaFueraDeLaCaptura}>{aviso}</div>}');
+    expect(boton).toContain('{aviso && <div className="toast no-print" role="status" style={{ zIndex: Z_PANEL_DE_AYUDA + 20 }} {...marcaFueraDeLaCaptura} {...noCierraOtrosMenus}>{aviso}</div>}');
 
     // Exactamente esas: una de más escondería algo que la persona quería enseñar. (Eran 2 en el botón hasta
     // D-530; la tercera es el aviso, que antes no era suyo.)

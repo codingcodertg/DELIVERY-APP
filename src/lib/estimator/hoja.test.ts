@@ -434,3 +434,14 @@ describe("la nota de cajas completas vuelve, solo cuando alguna línea se redond
     expect(pantalla).toContain("<div className=\"hint\" data-nota-cajas>{lang === \"es\" ? NOTA_DE_CAJAS_ES : NOTA_DE_CAJAS}</div>");
   });
 });
+
+
+describe("notas internas (D-NEXT, 2026-12-05)", () => {
+  it("nunca llegan a la hoja del cliente ni a lo que se imprime", () => {
+    const secreto = "NOTA-INTERNA-QX7 no decirle al cliente";
+    const q = borrador({ internal_notes: secreto });
+    expect(JSON.stringify(hojaDelCliente(q))).not.toContain("QX7");
+    const html = renderToStaticMarkup(createElement(HojaCliente, { hoja: hojaDelCliente(q) }));
+    expect(html).not.toContain("QX7");
+  });
+});

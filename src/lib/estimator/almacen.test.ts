@@ -39,7 +39,7 @@ describe("de la fila a la pantalla y de vuelta", () => {
   });
   it("el navegador NO manda dueño, preparador, tienda ni fechas: los pone el disparador", () => {
     const claves = Object.keys(filaDeBorrador(borradorVacio())).sort();
-    expect(claves).toEqual(["customer", "delivery", "display_level", "estimate_num", "lines", "project_summary", "sales_ext", "valid_through"]);
+    expect(claves).toEqual(["customer", "delivery", "display_level", "estimate_num", "internal_notes", "lines", "project_summary", "sales_ext", "valid_through"]);
   });
   it("una fila rara no rompe la pantalla", () => {
     const d = borradorDeFila({ estimate_num: "X", lines: "no", display_level: "raro", customer: { salutation: "Dr." } });

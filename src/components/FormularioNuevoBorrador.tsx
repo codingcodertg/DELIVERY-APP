@@ -257,9 +257,9 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           {bajoMinimo && <div className="hint" style={{ color: "var(--red)" }}>{t(textoTarifaMinima(bajoMinimo).en, textoTarifaMinima(bajoMinimo).es)}</div>}
           <div className="fn-g fn-g2">
             {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
-            {fac("pickup_address", t("Address", "Dirección"))}
+            {fac("pickup_address", t("Pickup Address", "Dirección de recolección"))}
             {fac("delivery_name", t("Dropoff name", "Nombre de destino"))}
-            <AddressInput label={t("Address", "Dirección") + (reqF.has("delivery_address") ? " *" : "")} value={f.delivery_address}
+            <AddressInput label={t("Dropoff Address", "Dirección de destino") + (reqF.has("delivery_address") ? " *" : "")} value={f.delivery_address}
               onChange={(v) => setF((p) => ({ ...p, delivery_address: v, ...(p.pin_source === "geocoded" ? { pin: null, pin_source: null } : {}) }))} invalid={marca(faltaF.has("delivery_address"))} />
           </div>
           <PinDelMapa pin={f.pin} fuente={f.pin_source} abierto={verMapa} setAbierto={setVerMapa} tiendas={marcadores}
@@ -293,9 +293,9 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
               {soCampo("so_num", "SO #")}
               {soCampo("po2", t("PO #", "PO #"))}
               {lista(t("Store sold from", "Vendido desde"), so.store, (v) => setSO("store", v), true, marca(faltaSO.has("store")))}
-              {soCampo("invoice_num", t("Invoice #", "Factura #"))}
+              {soCampo("invoice_num", t("Store Sold From Invoice #", "Factura # de la tienda vendedora"))}
               {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")))}
-              {soCampo("pickup_address", t("Address", "Dirección"))}
+              {soCampo("pickup_address", t("Pickup Address", "Dirección de recolección"))}
               <Campo label={t("Dropoff name", "Nombre de destino")}><input value={miTienda} disabled /></Campo>
               <Campo label={t("Address (auto: your store)", "Dirección (automática: su tienda)")}><input value={direccionDe(miTienda)} disabled /></Campo>
             </div>

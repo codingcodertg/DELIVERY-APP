@@ -95,7 +95,7 @@ export default function SolicitudesDeAyudaPage() {
   const listadas = useMemo(() => listaSegunEstado(estado, { pendientes, atendidas, eliminadas }), [estado, pendientes, atendidas, eliminadas]);
   /** ¿La base ya tiene la 262? Sin ella no hay ni botón de eliminar ni filtro de eliminadas. */
   const hayEliminacion = useMemo(() => (filas ?? []).some(sePuedeEliminar), [filas]);
-  const personas = useMemo(() => personasDeSolicitudes(filas ?? []), [filas]);
+  const personas = useMemo(() => personasDeSolicitudes(filas ?? [], yoId), [filas, yoId]);
 
   /**
    * Avisar a quien la escribió, DESPUÉS de haber guardado el estado.
