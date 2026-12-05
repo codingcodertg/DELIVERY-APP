@@ -7,9 +7,9 @@
  * para poder probarla sin red. Reglas:
  *
  *  · 5 fallos en 15 minutos desde un dispositivo lo bloquean hasta que un admin lo desbloquee (nunca el de un admin).
- *  · 10 contra una cuenta o 30 desde una IP: bloqueo BLANDO (`try_anyway`): la contraseña buena entra y vence solo,
- *    para que nadie pueda bloquear la cuenta de otro desde fuera.
- *  · Todos los bloqueos se ven igual (423) y tardan lo mismo: Supabase se llama siempre.
+ *  · 10 contra una cuenta o 30 desde una IP abren una espera que vence sola (15, 30, 60 min… tope 4 h). Durante ella la
+ *    contraseña solo vale desde un dispositivo de confianza para esa cuenta (`try_anyway`); desde otro, bloqueado.
+ *  · Todos los bloqueos se ven igual (423) y tardan lo mismo: Supabase se llama siempre y, sin `try_anyway`, se ignora.
  *  · Solo cuenta un «contraseña o usuario incorrectos» de verdad. Un 429, un 5xx o un corte de red no cuentan.
  *  · FAIL-OPEN, como el limitador (D-1070 / 282): si la base no contesta (la 378 sin aplicar, un corte), se entra como
  *    antes. Un fallo del contador no puede dejar a la empresa sin entrar a las 7am.

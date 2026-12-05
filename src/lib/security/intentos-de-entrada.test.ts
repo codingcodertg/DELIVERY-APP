@@ -38,9 +38,14 @@ describe("decideEntrada", () => {
     expect(anota).not.toHaveBeenCalled();
   });
 
-  it("cuenta/IP pasadas de límite desde un dispositivo limpio: la contraseña buena entra (sin DoS)", async () => {
+  it("cuenta/IP en espera desde un dispositivo de confianza: la contraseña buena entra", async () => {
     const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: true }) }));
     expect(r.kind).toBe("ok");
+  });
+
+  it("cuenta/IP en espera desde un dispositivo desconocido: bloqueado aunque la contraseña sea buena", async () => {
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }) }));
+    expect(r).toEqual({ kind: "blocked" });
   });
 
   it("con bloqueo, un fallo pasajero de Supabase se ve como el bloqueo (423)", async () => {

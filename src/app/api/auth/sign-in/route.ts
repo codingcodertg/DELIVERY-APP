@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   const r = await decideEntrada({
     puerta: async () => {
       if (!adm) return null;
-      const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG });
+      const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_window_seconds: VENTANA_SEG });
       if (error) { console.error("[sign-in] puerta sin contestar, se deja pasar:", error.code ?? error.message); return null; }
       return data as Puerta;
     },

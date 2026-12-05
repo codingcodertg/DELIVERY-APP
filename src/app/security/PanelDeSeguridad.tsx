@@ -880,8 +880,8 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
           <div className="sec-sub-sec" id="sec-entradas-bloqueadas" data-bloque="entradas-bloqueadas">
             <h3>🔒 {t("Sign-in blocked after failed attempts (last 7 days)", "Entrada bloqueada por intentos fallidos (últimos 7 días)")} <span className="cnt">{entradasAbiertas.length}</span></h3>
             <p className="hint" style={{ margin: "0 0 6px" }}>
-              {t("5 wrong passwords in 15 minutes from one device block sign-in there until an admin unblocks it (never an admin's). 10 against one account or 30 from one IP only slow it down: the right password still gets in and it clears by itself.",
-                 "5 contraseñas mal en 15 minutos desde un dispositivo bloquean la entrada ahí hasta que un admin la desbloquee (nunca la de un admin). 10 contra una cuenta o 30 desde una IP solo frenan: la contraseña buena sigue entrando y vence solo.")}
+              {t("5 wrong passwords in 15 minutes from one device block sign-in there until an admin unblocks it (never an admin's). 10 against one account or 30 from one IP start a wait that clears by itself (15 min, doubling up to 4 h); meanwhile only a device that account already used can sign in.",
+                 "5 contraseñas mal en 15 minutos desde un dispositivo bloquean la entrada ahí hasta que un admin la desbloquee (nunca la de un admin). 10 contra una cuenta o 30 desde una IP abren una espera que vence sola (15 min, el doble cada vez, hasta 4 h); mientras, solo entra un dispositivo que esa cuenta ya usó.")}
             </p>
             <TablaDeSecurity id="entradas-bloqueadas" filas={entradasBloqueadas} columnas={colsEntradas} valorDe={valorEntrada} textoDe={textoEntrada} claveDe={(b) => String(b.id)}
               celda={celdaEntrada} anchoDeAcciones={130} acciones={(b) => b.unblocked_at ? null : (
