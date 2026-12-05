@@ -39,7 +39,7 @@ import type { UserRole } from "./types";
  * Recibe lo mismo que tiene la barra —el rol real, y el rol y los módulos efectivos— y no tres
  * booleanos: así la prueba pasa por el mismo cableado que la barra, `canReachHub` incluida.
  */
-export const OPCIONES_DEL_MENU = ["inspeccion", "ensenanza", "vercomo", "ajustes", "perfil", "tutoriales", "personalizar", "salir"] as const;
+export const OPCIONES_DEL_MENU = ["inspeccion", "metas", "ensenanza", "vercomo", "ajustes", "perfil", "tutoriales", "personalizar", "salir"] as const;
 export type OpcionDelMenu = (typeof OPCIONES_DEL_MENU)[number];
 
 export function opcionesDelMenuDeCuenta(a: {
@@ -50,6 +50,9 @@ export function opcionesDelMenuDeCuenta(a: {
   // La única pestaña que vive aquí hoy (`PESTANAS_DEL_MENU_DEL_NOMBRE`), con la misma pregunta que decidía si se pintaba
   // en la fila. Una prueba recorre los roles y fija que sale aquí justo cuando la fila la quita.
   if (canOpenTab("inspection", a.me)) out.push("inspeccion");
+  // «🎯 Mis metas» (rama kpi-metas): también vive aquí y no en la fila (la fila del chofer son tres pestañas, y las barras
+  // van en un renglón).
+  if (canOpenTab("goals", a.me)) out.push("metas");
   // Modo enseñanza solo para el admin real (D-623, 2026-10-21; el dueño: «Teaching Mode solo para administradores»).
   if (a.realRole === "admin") out.push("ensenanza", "vercomo");
   if (a.me.role === "admin") out.push("ajustes");

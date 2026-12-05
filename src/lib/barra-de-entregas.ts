@@ -20,7 +20,7 @@ import type { UserRole } from "./types";
 // ============================================================
 
 /** Las pestañas que van en el menú del nombre, junto a «Modo enseñanza», en vez de en la fila. */
-export const PESTANAS_DEL_MENU_DEL_NOMBRE = ["inspection"] as const;
+export const PESTANAS_DEL_MENU_DEL_NOMBRE = ["inspection", "goals"] as const;
 
 export function vaEnElMenuDelNombre(id: string): boolean {
   return (PESTANAS_DEL_MENU_DEL_NOMBRE as readonly string[]).includes(id);

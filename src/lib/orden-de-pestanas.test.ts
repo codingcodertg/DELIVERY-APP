@@ -34,16 +34,16 @@ describe("oficina: Órdenes y Ruta de hoy, y nada más, por ahora", () => {
 
 describe("almacén: Órdenes antes que Ruta de hoy", () => {
   it("su cola (la pestaña que para él se lee «Órdenes») va primero", () => {
-    expect(barraDe("warehouse").map((tb) => tb.id)).toEqual(["warehouse", "wh-arrivals", "map"]);
+    expect(barraDe("warehouse").map((tb) => tb.id)).toEqual(["warehouse", "wh-arrivals", "map", "goals"]);
   });
 
   it("sin reordenar, TABS la pondría detrás: por eso existe pestanasEnOrden", () => {
-    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "warehouse", permissions: [] })).map((tb) => tb.id)).toEqual(["map", "warehouse", "wh-arrivals"]);
+    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "warehouse", permissions: [] })).map((tb) => tb.id)).toEqual(["map", "warehouse", "wh-arrivals", "goals"]);
   });
 
   it("solo mueve la suya; lo que le concedan de más queda en el orden de TABS", () => {
     const con = pestanasEnOrden(TABS.filter((tb) => canOpenTab(tb.id, { role: "warehouse", permissions: ["route_plan"] })), "warehouse");
-    expect(con.map((tb) => tb.id)).toEqual(["warehouse", "wh-arrivals", "map", "routes"]);
+    expect(con.map((tb) => tb.id)).toEqual(["warehouse", "wh-arrivals", "map", "routes", "goals"]);
   });
 
   it("a los demás roles no les cambia el orden ni les quita nada", () => {
@@ -70,16 +70,16 @@ describe("chofer: «Mi ruta» primero y «Órdenes» al final (D-523)", () => {
   // inspección: la barra la quita después (`pestanasDeLaFila`) y la pone en el menú del nombre. La fila pintada del
   // chofer —Mi ruta, Órdenes— la fija `barra-de-entregas.test.ts`.
   it("su barra es Mi ruta, Inspección, Órdenes y Paradas (2026-11-19: la fila recorta a las tres)", () => {
-    expect(barraDe("driver").map((tb) => tb.id)).toEqual(["myroute", "inspection", "driver", "paradas"]);
+    expect(barraDe("driver").map((tb) => tb.id)).toEqual(["myroute", "inspection", "goals", "driver", "paradas"]);
   });
 
   it("sin reordenar, TABS pondría su «Órdenes» primero: por eso el chofer entra en pestanasEnOrden", () => {
-    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: [] })).map((tb) => tb.id)).toEqual(["driver", "myroute", "paradas", "inspection"]);
+    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: [] })).map((tb) => tb.id)).toEqual(["driver", "myroute", "paradas", "inspection", "goals"]);
   });
 
   it("lo que le concedan de más queda en medio, en el orden de TABS", () => {
     const con = pestanasEnOrden(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: ["fulfill", "route_plan"] })), "driver");
-    expect(con.map((tb) => tb.id)).toEqual(["myroute", "warehouse", "wh-arrivals", "inspection", "routes", "driver", "paradas"]);
+    expect(con.map((tb) => tb.id)).toEqual(["myroute", "warehouse", "wh-arrivals", "inspection", "routes", "goals", "driver", "paradas"]);
   });
 
   it("y es su pantalla de inicio: al entrar y desde «Ver como»", () => {

@@ -27,8 +27,9 @@ const menuDe = (role: UserRole, permissions: string[] = []) =>
   opcionesDelMenuDeCuenta({ realRole: role, me: { role, module_access: soloEntregas, permissions } });
 
 describe("la inspección pre-viaje, del renglón de pestañas al menú del nombre", () => {
-  it("la lista del menú del nombre es solo la inspección, y la pregunta la reconoce", () => {
-    expect([...PESTANAS_DEL_MENU_DEL_NOMBRE]).toEqual(["inspection"]);
+  it("la lista del menú del nombre es la inspección y Mis metas, y la pregunta la reconoce", () => {
+    expect([...PESTANAS_DEL_MENU_DEL_NOMBRE]).toEqual(["inspection", "goals"]);
+    expect(vaEnElMenuDelNombre("goals")).toBe(true);
     expect(vaEnElMenuDelNombre("inspection")).toBe(true);
     expect(vaEnElMenuDelNombre("myroute")).toBe(false);
     expect(vaEnElMenuDelNombre("driver")).toBe(false);

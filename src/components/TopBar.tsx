@@ -92,6 +92,7 @@ export function TopBar({ me: propMe }: { me: Profile }) {
   const mainTabs = deLaFila.filter((tb) => !vaEnGeneral(tb, me.role));
   const generalTabs = deLaFila.filter((tb) => vaEnGeneral(tb, me.role));
   const inspeccion = TABS.find((tb) => tb.id === "inspection");
+  const metas = TABS.find((tb) => tb.id === "goals");
   const pestanaDelAviso = pestanaDelAvisoSinChofer(mainTabs.map((tb) => tb.id));
 
   // Match the exact route or a sub-route — never a prefix of another tab
@@ -268,6 +269,16 @@ export function TopBar({ me: propMe }: { me: Profile }) {
                     style={{ textDecoration: "none", fontWeight: isActive(inspeccion.href) ? 700 : undefined,
                       background: isActive(inspeccion.href) ? "var(--accent-soft)" : undefined }}>
                     {tabLabel(inspeccion)}
+                  </Link>
+                );
+              case "metas":
+                if (!metas) return null;
+                return (
+                  <Link key={o} href={metas.href} role="menuitem" className="col-opt" onClick={cierraMenu}
+                    aria-current={isActive(metas.href) ? "page" : undefined}
+                    style={{ textDecoration: "none", fontWeight: isActive(metas.href) ? 700 : undefined,
+                      background: isActive(metas.href) ? "var(--accent-soft)" : undefined }}>
+                    {tabLabel(metas)}
                   </Link>
                 );
               case "ensenanza":
