@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { AppNotification } from "@/lib/notifications";
 import { CampanaDeAvisos, cargarAvisosRrhh, marcarRrhhLeidos } from "@/components/NotificationBell";
+import type { LugarDeLaCampana } from "@/lib/notificaciones-todas";
 
 const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
@@ -16,6 +17,24 @@ const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
  * `select("*")`: con la 243 trae `link` y `message_es`; sin ella, las columnas de siempre, y funciona igual.
  */
 export function CampanaDeClientes() {
+  return <CampanaPropia appActual="clientes" />;
+}
+
+/** El demo (sin base): los avisos guardados por el demo de Entregas en este navegador, de quien mira. */
+function avisosDelDemo(yo: string | undefined): AppNotification[] {
+  if (typeof window === "undefined" || !yo) return [];
+  try {
+    const s = JSON.parse(window.localStorage.getItem("rtg_deliveries_local_v13") ?? "null") as { notifications?: AppNotification[] } | null;
+    return (s?.notifications ?? []).filter((n) => n.user_id === yo);
+  } catch { return []; }
+}
+
+/**
+ * La campana para una pantalla SIN el `DataProvider` de Entregas (Clientes, y el hub desde D-NEXT): lee los avisos de
+ * quien mira de `public.notifications` y los pinta con la misma `CampanaDeAvisos`. En el hub (`appActual="hub"`) todo
+ * aviso es de otra app, así que al pulsarlo se abre en tarjeta. `demoYo`: en el demo, de quién son los avisos.
+ */
+export function CampanaPropia({ appActual, demoYo }: { appActual: LugarDeLaCampana; demoYo?: string }) {
   const supabase = useMemo(() => (SIN_BASE ? null : createClient()), []);
   const [yo, setYo] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<AppNotification[]>([]);
@@ -38,7 +57,7 @@ export function CampanaDeClientes() {
     void carga();
     // En vivo: un aviso nuevo (o leído en otra pestaña) se ve sin recargar. Y al volver a la pestaña, por si el canal se cayó.
     const canal = supabase
-      .channel(`avisos-clientes-${yo}`)
+      .channel(`avisos-${appActual}-${yo}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${yo}` }, () => { void carga(); })
       .subscribe();
     const alVolver = () => { if (document.visibilityState === "visible") void carga(); };
@@ -63,13 +82,26 @@ export function CampanaDeClientes() {
     await supabase.from("notifications").update({ read: true }).eq("user_id", yo).in("id", ids);
   }, [supabase, yo]);
 
-  if (!supabase) return null;
+  // El demo: sin base, los avisos del demo de Entregas (para ver la campana del hub en local).
+  useEffect(() => { if (SIN_BASE) setAvisos(avisosDelDemo(demoYo)); }, [demoYo]);
+  const marcaLocal = useCallback((ids: string[]) => {
+    const set = new Set(ids);
+    setAvisos((prev) => prev.map((n) => (set.has(n.id) ? { ...n, read: true } : n)));
+  }, []);
+
+  if (!supabase && !demoYo) return null;
+  if (!supabase) {
+    return (
+      <CampanaDeAvisos notifications={avisos} markNotifRead={(id) => marcaLocal([id])} markManyRead={marcaLocal}
+        appActual={appActual} cargarRrhh={cargarAvisosRrhh} marcaRrhhLeidos={marcarRrhhLeidos} />
+    );
+  }
   return (
     <CampanaDeAvisos
       notifications={avisos}
       markNotifRead={marcaLeido}
       markManyRead={marcaVarios}
-      appActual="clientes"
+      appActual={appActual}
       cargarRrhh={cargarAvisosRrhh}
       marcaRrhhLeidos={marcarRrhhLeidos}
     />

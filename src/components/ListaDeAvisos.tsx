@@ -2,7 +2,7 @@
 
 import { usePrefs } from "@/lib/prefs";
 import { mensajeDelAviso } from "@/lib/customers/avisos-de-solicitud";
-import { accionDelAviso, type AppAviso, type AvisoUnificado } from "@/lib/notificaciones-todas";
+import { accionDelAviso, type AppAviso, type LugarDeLaCampana, type AvisoUnificado } from "@/lib/notificaciones-todas";
 import { ago, COLOR_DE_APP, colorDelAviso, etiquetaDeApp } from "@/lib/aviso-presentacion";
 
 /**
@@ -14,7 +14,7 @@ export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick
   visibles: readonly AvisoUnificado[];
   /** Pone la etiqueta de la app en cada aviso (la vista «Todas»). */
   mostrarApp: boolean;
-  appActual: AppAviso;
+  appActual: LugarDeLaCampana;
   /** La clave del aviso cuya tarjeta está abierta, si hay una. */
   abierta: string | null;
   onPick: (n: AvisoUnificado) => void;
@@ -23,7 +23,7 @@ export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick
   return (
     <div className="notif-list">
       {visibles.map((n) => {
-        const texto = n.base ? mensajeDelAviso(n.base, lang) : (n.message ?? "");
+        const texto = n.base ? mensajeDelAviso(n.base, lang) : ((lang === "en" && n.messageEn) || n.message || "");
         const dotColor = n.base ? colorDelAviso(n.base.kind) : "var(--accent)";
         const accion = accionDelAviso(n, appActual);
         const expandida = accion.tipo === "tarjeta" && abierta === n.key;
