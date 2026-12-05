@@ -53908,3 +53908,14 @@ Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo
 - Se añadieron nombres para los tipos que el 23 nov no existían (paradas, ruta publicada, recibida, falta de ventas).
 
 **Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
+
+
+## D-NEXT · Help batch Dec 5: payroll week arrows, Unassigned folded under routes (2026-12-05)
+
+Ayudas del 5 dic.
+
+- **Roberto, Time Tracker → Nómina:** flechas ◀ ▶ a los lados del menú de periodo. Corren el rango que se ve una semana de pago (de viernes a jueves, el día de inicio de la nómina) hacia atrás o hacia delante; un rango de varias semanas se corre entero. Son botones (teclado y lector de pantalla), con título en inglés y español. Puro: `rangoCorridoDeNomina`.
+- **Roberto, Gestor de Rutas → pestaña Rutas:** «Órdenes sin asignar» bajo las rutas nace **plegada**; si la persona la abre (o la vuelve a cerrar) se recuerda en ese navegador (`useSeccionAbierta`). La pestaña «Sin asignar» sigue naciendo abierta (D-393).
+- **Dueño (ayuda 75188256, 3 dic), Vista eficiente «no se actualiza»:** era el buscador global de esa tabla, ya arreglado en D-1267 (#1066, publicado el mismo 3 dic a las 20:13, después de la ayuda). Se volvió a comprobar en la vista eficiente: sin cambio de código.
+
+Sin migración.

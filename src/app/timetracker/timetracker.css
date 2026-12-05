@@ -97,6 +97,8 @@
    En el escritorio caben en una fila; en el teléfono se parten en varias, sin que la página se mueva a los lados. */
 .timetracker-module .tt-nomina-en-la-pagina{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;min-width:0;max-width:100%;font-size:13px}
 .timetracker-module .tt-nomina-en-la-pagina .ops-menu-fecha{flex:0 0 auto}
+.timetracker-module .tt-nomina-en-la-pagina .tt-nomina-flechas{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+.timetracker-module .tt-nomina-en-la-pagina .tt-nomina-flecha{padding:5px 9px;font-size:12px;line-height:1.3;min-width:32px}
 .timetracker-module .tt-nomina-slot{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .timetracker-module .tt-nomina-slot:empty{display:none}
 .timetracker-module .tt-nomina-slot .tt-nomina-buscar{width:200px;padding:6px 8px;font-size:13px}
