@@ -5,8 +5,8 @@ import { useData } from "@/lib/timetracker-data-provider";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import { fmtClock, weekStartISO } from "@/lib/timetracker/helpers";
 import { nombreDeLinea, tiendaYPuesto } from "@/lib/timetracker/tienda-y-puesto";
-import type { OccupiedRange } from "@/lib/timetracker/timeOverlap";
-import { bloquesChocan, bloquesDeSolicitud, rangosDeBloques } from "@/lib/timetracker/dos-bloques";
+import { bloquesDeSolicitud } from "@/lib/timetracker/dos-bloques";
+import { recortarTraslape, type Recorte, type Tramo } from "@/lib/timetracker/recorta-traslape";
 import type { RequestType } from "@/lib/timetracker/types";
 import { isOverlapError } from "@/lib/timetracker/overlap";
 import { SeccionAusenciasDecididas, SeccionAusenciasFichaje, SeccionExcepcionesFichaje, useBandejaDeFichaje } from "@/components/timetracker/ClockinApprovals";
@@ -29,10 +29,6 @@ function fromRange(date: string, fromTime: string, toTime: string) {
   const startMs = new Date(date + "T" + ft + ":00").getTime();
   return { durationSeconds, startMs, endMs: startMs + durationSeconds * 1000 };
 }
-// Minutes since local midnight for an epoch ms — same (browser-local) frame
-// fromRange() above already uses, so this stays consistent with it rather
-// than mixing in a second timezone assumption for just this one check.
-function msToMin(ms: number): number { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); }
 // «08:50–11:00 + 12:03–15:47»: los bloques de una solicitud, para leer de un vistazo.
 function textoDeBloques(p: Record<string, unknown>): string {
   return bloquesDeSolicitud(p).map((b) => `${b.fromTime}–${b.toTime}`).join(" + ");
@@ -74,6 +70,16 @@ export default function TeamRequestsPage() {
   busyRef.current = busyIds;
   const setBusy = (id: string, on: boolean) => setBusyIds((prev) => { const n = new Set(prev); on ? n.add(id) : n.delete(id); return n; });
 
+  // Lo ya fichado por esa persona alrededor de ese día, en ms (el día anterior también: una sesión
+  // que cruza la medianoche). Sin fin o de 0 s no cuenta, igual que en la base (082).
+  async function ocupadosDelDia(uid: string, date: string, excepto?: string): Promise<Tramo[]> {
+    const prev = new Date(Date.parse(date + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
+    const ses = await sessionsSince(prev, date);
+    return ses
+      .filter((s) => s.employeeUid === uid && s.id !== excepto && s.startMs != null && s.endMs != null && s.endMs > s.startMs)
+      .map((s) => ({ startMs: s.startMs!, endMs: s.endMs! }));
+  }
+
   async function accept(r: (typeof requests)[number]) {
     if (busyRef.current.has(r.id)) return;
     setBusy(r.id, true);
@@ -83,6 +89,7 @@ export default function TeamRequestsPage() {
       const p = r.payload as Record<string, unknown>;
       // Sesiones ya creadas por esta aprobación (dos bloques): si el segundo no cabe, se quitan.
       const creadas: string[] = [];
+      let recorte: Recorte | null = null;
       try {
         if (r.type === "add") {
           // Una solicitud de dos bloques (mañana + después de comer) crea dos sesiones; una de un bloque, una.
@@ -90,36 +97,14 @@ export default function TeamRequestsPage() {
           let segmentos: { durationSeconds: number; startMs: number; endMs: number }[];
           if (bloques.length) segmentos = bloques.map((b) => fromRange(p.date as string, b.fromTime, b.toTime));
           else { const dur = Math.round(((p.hours as number) || 0) * 3600); const s = Date.parse(p.date + "T12:00:00Z"); segmentos = [{ durationSeconds: dur, startMs: s, endMs: s + dur * 1000 }]; }
-          // D-086: re-check for a conflict as of RIGHT NOW, not as of when the
-          // employee submitted it — another one of their own entries could
-          // have landed (a session tracked live, or a different request
-          // approved) while this one sat pending. Only meaningful for a
-          // fromTime/toTime request; an hours-only one has no range to check.
+          // D-086 + aprobar sin traslape: lo ya fichado se mira AHORA, no cuando se envió. En vez de
+          // fallar si el rango toca lo registrado (aunque sea por segundos), se aprueba solo lo libre
+          // (recortarTraslape, misma regla [inicio, fin) que la restricción 082). Las otras solicitudes
+          // pendientes ya no bloquean: cuando se aprueben se recortarán ellas mismas.
           if (bloques.length) {
-            const daySessions = await sessionsSince(p.date as string, p.date as string);
-            const occupied: OccupiedRange[] = [
-              ...daySessions
-                .filter((s) => s.employeeUid === r.employeeUid && s.startMs != null)
-                .map((s) => {
-                  const startMin = msToMin(s.startMs!);
-                  let endMin = msToMin(s.endMs ?? s.startMs!);
-                  if (endMin < startMin) endMin = 1440;
-                  return { startMin, endMin };
-                }),
-              ...requests
-                .filter((other) => other.id !== r.id && other.status === "pending" && other.employeeUid === r.employeeUid && (other.type === "add" || other.type === "adjust"))
-                .map((other) => other.payload as Record<string, unknown>)
-                .filter((op) => op.date === p.date)
-                .flatMap((op) => rangosDeBloques(bloquesDeSolicitud(op))),
-            ];
-            // Cada bloque contra lo ocupado, y los dos bloques entre sí.
-            if (bloquesChocan(bloques, occupied)) {
-              await resetRequestToPending(r.id).catch(() => {});
-              alert(t("mgr.req.overlapOnAccept", {
-                name: (p.employeeName as string) || "", date: p.date as string, from: p.fromTime as string, to: p.toTime as string,
-              }));
-              return;
-            }
+            const ocupados = await ocupadosDelDia(r.employeeUid, p.date as string);
+            recorte = recortarTraslape(segmentos, ocupados);
+            segmentos = recorte.piezas.map((x) => ({ startMs: x.startMs, endMs: x.endMs, durationSeconds: Math.round((x.endMs - x.startMs) / 1000) }));
           }
           for (const d of segmentos) {
             const creada = await insertSession({
@@ -140,14 +125,43 @@ export default function TeamRequestsPage() {
         } else if (r.type === "adjust") {
           if (p.fromTime && p.toTime) {
             const d = fromRange(p.date as string, p.fromTime as string, p.toTime as string);
-            await updateSession(p.sessionId as string, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: d.startMs, endMs: d.endMs, durationSeconds: d.durationSeconds, source: "adjusted" });
+            // La sesión ajustada se queda con el rango pedido menos las OTRAS sesiones del día. Si
+            // otra sesión la parte en dos, la primera pieza va en la ajustada y el resto como manuales.
+            const ocupados = await ocupadosDelDia(r.employeeUid, p.date as string, p.sessionId as string);
+            recorte = recortarTraslape([d], ocupados);
+            const [primera, ...resto] = recorte.piezas;
+            if (primera) {
+              await updateSession(p.sessionId as string, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: primera.startMs, endMs: primera.endMs, durationSeconds: Math.round((primera.endMs - primera.startMs) / 1000), source: "adjusted" });
+              const original = (await sessionsSince(p.date as string, p.date as string)).find((s) => s.id === p.sessionId);
+              for (const x of resto) {
+                const creada = await insertSession({
+                  employeeUid: r.employeeUid,
+                  employeeName: p.employeeName as string,
+                  projectId: (original?.projectId ?? p.projectId) as string,
+                  assignmentId: (original?.assignmentId ?? p.assignmentId) as string,
+                  storeId: original?.storeId ?? (p.storeId as string | undefined) ?? null,
+                  memo: p.reason ? "[Manual] " + p.reason : "[Time adjusted]",
+                  weekOf: weekStartISO(p.date as string),
+                  date: p.date as string,
+                  startMs: x.startMs, endMs: x.endMs, durationSeconds: Math.round((x.endMs - x.startMs) / 1000),
+                  keystrokes: 0, clicks: 0, activeSeconds: 0,
+                  manual: true, source: "manual", isLive: false,
+                });
+                creadas.push(creada.id);
+              }
+            }
+            // Sin pieza libre: todo el rango ya está en otras sesiones; la ajustada se deja como estaba.
           } else {
             await updateSession(p.sessionId as string, { durationSeconds: Math.round(((p.hours as number) || 0) * 3600), source: "adjusted" });
           }
         } else if (r.type === "delete") {
           await removeSession(p.sessionId as string);
         }
-        await logAudit("Request approved", LABEL[r.type as RequestType] + " · " + (p.employeeName || "") + " · " + p.date + (p.hours ? " · " + p.hours + "h" : ""));
+        const aprobadas = recorte ? " · " + (recorte.aprobadoMs / 3_600_000).toFixed(2) + "h aprobadas" : "";
+        await logAudit("Request approved", LABEL[r.type as RequestType] + " · " + (p.employeeName || "") + " · " + p.date + (p.hours ? " · " + p.hours + "h" : "") + aprobadas);
+        // Aviso al gerente solo si se recortó algo (redondeo a minutos: los segundos sueltos no se avisan).
+        if (recorte && recorte.aprobadoMs === 0) alert(t("mgr.req.alreadyRecorded", { name: (p.employeeName as string) || "", date: p.date as string }));
+        else if (recorte && recorte.recortadoMs >= 60_000) alert(t("mgr.req.trimmed", { h: (recorte.aprobadoMs / 3_600_000).toFixed(2), m: String(Math.round(recorte.recortadoMs / 60_000)) }));
       } catch (e) {
         // La solicitud vuelve a pendiente en los dos casos — se aprobó y no se pudo
         // aplicar, así que dejarla como aprobada mentiría sobre lo que hay en la tabla.
