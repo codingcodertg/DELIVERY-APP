@@ -213,14 +213,28 @@ function crearVentana() {
   // navegación completa (entrar, salir, cambiar de usuario son navegaciones completas).
   let esAdmin = false;
   let consulta = 0;
-  const preguntaAdmin = () => {
+  // 1.6.4: si la pregunta falla por red (DNS caído, sitio lento), se reintenta sola a los 2, 5, 15 y 30 s y se vuelve a
+  // aplicar. Antes un fallo dejaba al admin en negro hasta la siguiente navegación completa (dueño, 2026-12-04: «solo
+  // para admin no le bloquees nada»). Sigue fallando cerrado: mientras no conteste que sí, se protege.
+  const ESPERAS = [2000, 5000, 15000, 30000];
+  let reintento = null;
+  const preguntaAdmin = (intento = 0) => {
     const n = ++consulta;
+    if (reintento) { clearTimeout(reintento); reintento = null; }
     return win.webContents.session
       .fetch(`${ORIGEN}/api/escritorio/captura`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { admin: false }))
-      .then((d) => d && d.admin === true)
-      .catch(() => false)
-      .then((si) => { if (n === consulta) esAdmin = si; });
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("http " + r.status))))
+      .then((d) => ({ si: d && d.admin === true, red: false }))
+      .catch(() => ({ si: false, red: true }))
+      .then(({ si, red }) => {
+        if (n !== consulta) return;
+        esAdmin = si;
+        if (red && intento < ESPERAS.length) {
+          reintento = setTimeout(() => {
+            preguntaAdmin(intento + 1).then(() => { for (const w of todas()) aplica(w, w.webContents.getURL()); });
+          }, ESPERAS[intento]);
+        }
+      });
   };
   const aplica = (w, url) => { if (!w.isDestroyed()) w.setContentProtection(esProtegidaPara(url, esAdmin)); };
   const protegeSegunRuta = (url) => aplica(win, url);
@@ -237,7 +251,11 @@ function crearVentana() {
   });
   const hijas = new Set();
   win.webContents.on("did-navigate", () => reevalua());
-  win.webContents.on("did-navigate-in-page", (_e, url) => protegeSegunRuta(url));
+  // Al entrar sin recargar a una pantalla protegida sin saber aún que es admin, se vuelve a preguntar.
+  win.webContents.on("did-navigate-in-page", (_e, url) => {
+    protegeSegunRuta(url);
+    if (!esAdmin && esProtegidaPara(url, false)) preguntaAdmin().then(() => protegeSegunRuta(url));
+  });
   win.webContents.on("did-finish-load", () => protegeSegunRuta(win.webContents.getURL()));
   // Las ventanas que se abren desde la app (window.open de una ruta nuestra) siguen la misma regla; si no, abrir una
   // cotización en ventana aparte se saltaría el negro.
