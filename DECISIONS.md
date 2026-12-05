@@ -53896,3 +53896,15 @@ Sello repo 2.43.1.
 Junta del 3 dic con Roberto. Borrador apagado por defecto, solo admin («New form (draft)» o ?nuevo=1). Tipos: Customer Invoice, Customer Sales Order, Transfer, Intertienda Stock, Supplier, Other. Sales Order: una orden principal (la factura del cliente, sin fecha) con pestañas SO1, SO2… (Intertiendas hacia la tienda del vendedor, cada una con su ID dentro de la principal); la entrega al cliente no se programa hasta que todas las SO estén entregadas, y la ventana se pide al programar. SO con aprobación normal; cuenta = tienda del vendedor, contacto = supervisor de bodega de la tienda de recogida (aún sin registrar), teléfono de la tienda. Migración 377 aplicada con el sí del dueño.
 
 Sello repo 2.44.0.
+
+## D-1269 · Too many failed sign-ins block the device until an admin unblocks it (2026-12-05)
+
+Roberto, 3 dic: Brian intentó entrar una y otra vez con la contraseña mal; «si alguien intenta entrar muchas veces y no se acuerda de la contraseña, quizá deberíamos bloquear el dispositivo, tipo contacta a un admin». Entrar ya no va del navegador directo a Supabase Auth: pasa por `/api/auth/sign-in` (revierte la nota de `rate-limit.ts` de que el login no se cubría desde la app). 5 fallos en 15 minutos desde el mismo dispositivo (cookie `rtg_device` de D-811; sin cookie, la IP) bloquean la entrada ahí; la pantalla dice «Too many attempts — contact an admin» / «Demasiados intentos — contacta a un administrador» con el enlace de recuperar contraseña. Cada fallo, el bloqueo y el desbloqueo quedan en `security_events`; Central Hub Monitoring enseña los bloqueados con un botón «Desbloquear» (desbloquear pone el contador a cero). A un admin nunca se le bloquea: espera 15 min y entra aunque el dispositivo esté bloqueado; quién es admin lo decide la base. Solo cuenta un «credenciales incorrectas» real (un 429, 5xx o corte no). Fail-open como el limitador (D-1070/282): sin la migración 378 o con la base caída, se entra como antes. Migración 378 escrita, NO aplicada. Riesgo aceptado: Supabase Auth ve ahora la IP del servidor para todos los logins (su límite por IP de /token); si responde 429 la pantalla dice «ocupado, vuelve a intentar».
+
+Sello repo 2.45.0.
+
+## D-1270 · Customers shows the commission rep's full name instead of initials (2026-12-05)
+
+Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
+
+Sello repo 2.45.0.

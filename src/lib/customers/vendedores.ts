@@ -18,6 +18,25 @@ export function conVendedores<T extends Pick<Cliente, "rep_id">>(filas: readonly
   return filas.map((c) => ({ ...c, rep_name: c.rep_id ? nombres.get(c.rep_id) ?? c.rep_id : null }));
 }
 
+/**
+ * El vendedor QB de una fila con su NOMBRE COMPLETO (el dueño, 2026-12-04: «it's better to use the names, the full
+ * names»). El nombre sale de `rep_id` (el mapa, o el `rep_name` ya puesto por `conVendedores` si no es el id pelado);
+ * «MR-PRE» lleva la etiqueta «· Pre-existing / · Preexistente». Sin nombre conocido, las iniciales tal cual. No toca la base.
+ */
+export const ETIQUETA_PREEXISTENTE = { en: "Pre-existing", es: "Preexistente" } as const;
+export const esPreexistente = (ini: string | null | undefined): boolean => /-PRE$/i.test((ini ?? "").trim());
+export function repLabel(
+  c: { rep_id?: string | null; rep_store?: string | null; rep_name?: string | null },
+  namesById: ReadonlyMap<string, string> | null | undefined,
+  t: (en: string, es: string) => string,
+): string | null {
+  const ini = (c.rep_store ?? "").trim();
+  const delMapa = c.rep_id ? namesById?.get(c.rep_id) : undefined;
+  const nombre = (delMapa ?? (c.rep_name && c.rep_name !== c.rep_id ? c.rep_name : "") ?? "").trim();
+  if (!nombre) return ini || null;
+  return esPreexistente(ini) ? `${nombre} · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}` : nombre;
+}
+
 /** Ordenados por nombre, para el desplegable. */
 export const vendedoresEnOrden = (v: readonly Vendedor[]): Vendedor[] =>
   [...v].sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? "", undefined, { sensitivity: "base" }));

@@ -20,8 +20,8 @@ function clienteDelLimitador() {
  * FAIL-OPEN a propósito: si la base falla, la migración 282 no está aplicada, o el modo enseñanza corta la escritura,
  * DEJA PASAR. Un corte del limitador no puede tumbar el app ni el login a las 7am; se registra en el log del servidor.
  *
- * El login en sí (`supabase.auth.signInWithPassword`) va del navegador DIRECTO a Supabase Auth, que ya lo limita de su
- * lado; no se puede interceptar aquí, así que no se cubre desde la app.
+ * El login en sí pasa desde D-1269 por `/api/auth/sign-in`, que lleva su propio contador por dispositivo (378) además de
+ * un cubo «signin» de este limitador por IP.
  */
 
 /**

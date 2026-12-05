@@ -9,6 +9,8 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { VersionFooter } from "@/components/VersionFooter";
 import { destinoAlEntrar } from "@/lib/auth-redirect";
 import { escribeEnsenanza, leeEnsenanza } from "@/lib/boton-general";
+import { idDelDispositivo } from "@/lib/security/identidad";
+import { quedanPocos } from "@/lib/security/intentos-de-entrada";
 import {
   loadAccounts, saveAccounts, upsertAccount, removeAccount, type RememberedAccount,
 } from "@/lib/remembered-accounts";
@@ -44,6 +46,8 @@ export default function LoginPage() {
   const [msg, setMsg] = useState("");
   const [msgOk, setMsgOk] = useState(false);
   const [loading, setLoading] = useState(false);
+  // D-1269: demasiados intentos fallidos desde este aparato. Lo decide el servidor; aquí solo se enseña.
+  const [bloqueado, setBloqueado] = useState(false);
   const [accounts, setAccounts] = useState<RememberedAccount[]>([]);
   // La tarjeta elegida, o null para el formulario vacío ("Otra cuenta"). Mientras haya
   // cuentas y no se haya elegido ninguna, se enseña la lista.
@@ -56,6 +60,9 @@ export default function LoginPage() {
   const [next, setNext] = useState("/home");
 
   useEffect(() => {
+    // D-1269: el id del aparato (cookie rtg_device) tiene que existir ANTES de entrar: es con lo que el servidor cuenta
+    // los intentos fallidos. Sin él contaría por IP.
+    try { idDelDispositivo(window); } catch { /* sin almacén: cuenta por IP */ }
     const list = loadAccounts(localStorage);
     setAccounts(list);
     setShowList(list.length > 0);
@@ -164,7 +171,28 @@ export default function LoginPage() {
         // A username is turned into its derived address here; a real email is
         // passed through untouched. Nothing is looked up, so there's no way to
         // probe the app for who works here.
-        const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password });
+        // D-1269: entrar pasa por el servidor, que cuenta los intentos fallidos de este aparato y lo bloquea tras 5.
+        const res = await fetch("/api/auth/sign-in", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ identifier: loginEmail(email), password }),
+        });
+        const r = await res.json().catch(() => ({})) as { kind?: string; session?: { access_token: string; refresh_token: string }; remaining?: number | null; retryAfter?: number; message?: string };
+        if (r.kind === "blocked") { setBloqueado(true); return; }
+        if (r.kind === "cooldown" || res.status === 429) {
+          const min = Math.max(1, Math.ceil((r.retryAfter ?? 60) / 60));
+          say(t(`Too many attempts. Wait ${min} min and try again.`, `Demasiados intentos. Espera ${min} min y vuelve a intentarlo.`));
+          return;
+        }
+        if (r.kind === "wrong") {
+          const rem = typeof r.remaining === "number" ? r.remaining : null;
+          say(t("Wrong email/username or password.", "Correo/usuario o contraseña incorrectos.")
+            + (quedanPocos(rem) ? " " + t(`${rem} attempt(s) left before this device is blocked.`, `Te quedan ${rem} intento(s) antes de que se bloquee este aparato.`) : ""));
+          return;
+        }
+        if (r.kind === "busy") { say(t("The sign-in service is busy. Try again in a minute.", "El servicio para entrar está ocupado. Vuelve a intentarlo en un minuto.")); return; }
+        if (!res.ok || !r.session) throw new Error(r.message || t("Could not sign in.", "No se pudo entrar."));
+        const { error } = await supabase.auth.setSession(r.session);
         if (error) throw error;
         await rememberAccount(email);
         router.refresh();
@@ -194,7 +222,22 @@ export default function LoginPage() {
             : t("Create your account", "Crea tu cuenta")}
         </p>
 
-        {listView ? (
+        {bloqueado ? (
+          // D-1269: el aparato quedó bloqueado. Solo un admin lo desbloquea (Central Hub Monitoring); el enlace de
+          // recuperar la contraseña sigue a mano, porque lo normal es que la persona la olvidó.
+          <div data-bloqueo-entrada style={{ border: "1px solid var(--red)", borderRadius: 10, padding: 14 }}>
+            <div style={{ fontWeight: 800, color: "var(--red)", marginBottom: 6 }}>
+              🔒 {t("Too many attempts — contact an admin", "Demasiados intentos — contacta a un administrador")}
+            </div>
+            <p style={{ fontSize: 13, margin: "0 0 12px" }}>
+              {t("Sign-in is blocked on this device after several wrong passwords. An admin can unblock it from Central Hub Monitoring.",
+                 "Se bloqueó la entrada en este aparato tras varias contraseñas incorrectas. Un administrador lo puede desbloquear desde Central Hub Monitoring.")}
+            </p>
+            <button className="btn" style={{ width: "100%", justifyContent: "center" }} onClick={forgot} disabled={loading} data-accion="reset-desde-bloqueo">
+              {t("Forgot your password? Send me a reset link", "¿Olvidaste la contraseña? Mándame un enlace para cambiarla")}
+            </button>
+          </div>
+        ) : listView ? (
           <>
             {/* Las cuentas que este aparato recuerda. Tocar una prerrellena el identificador y
                 pide la contraseña; la ✕ la quita de la lista, nada más (no cierra ninguna sesión). */}

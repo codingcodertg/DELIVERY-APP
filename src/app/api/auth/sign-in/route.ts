@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { ipDe, limita, respuesta429 } from "@/lib/rate-limit";
+import { CABECERA_DISPOSITIVO, dispositivoDeLaPeticion } from "@/lib/security/reglas";
+import { MAX_INTENTOS, VENTANA_SEG, decideEntrada, estadoHttp, llaveDeDispositivo, type Anotacion, type Puerta, type ResultadoDeEntrada } from "@/lib/security/intentos-de-entrada";
+
+/**
+ * Entrar con contraseña, desde el SERVIDOR (D-1269). Antes el navegador iba directo a Supabase Auth y la app no veía
+ * los fallos; ahora pasa por aquí para que el bloqueo por intentos fallidos se cumpla en el servidor, no solo en la
+ * pantalla: se pregunta a la base si el dispositivo está bloqueado, se prueba la contraseña y se anota el resultado.
+ *
+ * La contabilidad va con un cliente de servicio CRUDO (como el limitador): el de `createAdminClient` pasa por el modo
+ * enseñanza, cuya cookie pone el cliente, y con ella cualquiera se libraría de que le contaran los fallos.
+ *
+ * La sesión vuelve en el cuerpo y el navegador la guarda con `setSession`: el resto del app sigue viendo una sesión
+ * nacida en el navegador, como antes.
+ */
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
+
+/** El demo (sin base): un contador en memoria del proceso, solo para ver la pantalla. Ninguna contraseña vale. */
+const demo = (globalThis as unknown as { __intentosDemo?: Map<string, number> }).__intentosDemo ??= new Map<string, number>();
+
+function servicio() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createSupabaseClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+function responde(r: ResultadoDeEntrada) {
+  const status = estadoHttp(r);
+  const h = r.kind === "cooldown" ? { "Retry-After": String(r.retryAfter) } : undefined;
+  return NextResponse.json(r, { status, headers: h });
+}
+
+export async function POST(req: Request) {
+  // Respaldo por IP para quien borra la cookie una y otra vez: generoso, porque detrás de una IP de tienda entra mucha gente.
+  const lim = await limita(req, { clave: "signin", max: 60, ventanaSeg: VENTANA_SEG });
+  if (!lim.ok) return respuesta429(lim.reset);
+
+  let body: { identifier?: unknown; password?: unknown } = {};
+  try { body = await req.json(); } catch { /* cuerpo roto = campos vacíos */ }
+  const identifier = typeof body.identifier === "string" ? body.identifier.trim().toLowerCase().slice(0, 200) : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!identifier || !password) return NextResponse.json({ kind: "other", message: "Missing email or password" }, { status: 400 });
+
+  const ip = ipDe(req);
+  const disp = dispositivoDeLaPeticion({ cabecera: req.headers.get(CABECERA_DISPOSITIVO), cookie: req.headers.get("cookie") });
+  const llave = llaveDeDispositivo(disp?.id, ip);
+  const ua = req.headers.get("user-agent") ?? "";
+
+  if (LOCAL_MODE) {
+    const n = demo.get(llave) ?? 0;
+    if (n >= MAX_INTENTOS) return responde({ kind: "blocked" });
+    demo.set(llave, n + 1);
+    return responde(n + 1 >= MAX_INTENTOS ? { kind: "blocked" } : { kind: "wrong", remaining: MAX_INTENTOS - n - 1 });
+  }
+
+  const adm = servicio();
+  const anon = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+  const r = await decideEntrada({
+    puerta: async () => {
+      if (!adm) return null;
+      const { data, error } = await adm.rpc("security_login_gate", { p_device_key: llave, p_ip: ip, p_identifier: identifier, p_max: MAX_INTENTOS, p_window_seconds: VENTANA_SEG });
+      if (error) { console.error("[sign-in] puerta sin contestar, se deja pasar:", error.code ?? error.message); return null; }
+      return data as Puerta;
+    },
+    entrar: async () => {
+      try {
+        const { data, error } = await anon.auth.signInWithPassword({ email: identifier, password });
+        return {
+          session: data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token } : null,
+          error: error ? { status: error.status, code: (error as { code?: string }).code, message: error.message } : null,
+        };
+      } catch (e) {
+        return { session: null, error: { message: (e as Error).message } };
+      }
+    },
+    anota: async (ok) => {
+      if (!adm) return null;
+      const { data, error } = await adm.rpc("security_login_record", { p_device_key: llave, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max: MAX_INTENTOS, p_window_seconds: VENTANA_SEG });
+      if (error) { console.error("[sign-in] no se pudo anotar el intento:", error.code ?? error.message); return null; }
+      return data as Anotacion;
+    },
+  });
+  return responde(r);
+}
