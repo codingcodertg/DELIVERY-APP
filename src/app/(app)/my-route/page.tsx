@@ -53,6 +53,7 @@ import { useChoferDeLaRuta } from "@/lib/ruta-de-un-chofer";
 import { useCamionDelDia } from "@/lib/tracksolid/useCamionDelDia";
 import { rutaDeSoloLectura } from "@/lib/vista-de-chofer";
 import { AvisoDeInspeccion } from "@/components/inspeccion/AvisoDeInspeccion";
+import { RecordatorioDeMarca } from "@/components/RecordatorioDeMarca";
 import { muestraElPlanEnMiRuta } from "@/lib/barra-de-entregas";
 import { TomarFacturaAjena } from "@/components/TomarFacturaAjena";
 import { InterruptorTextoGrande } from "@/components/TextoGrande";
@@ -513,6 +514,10 @@ export default function MyRoutePage() {
       </div>
       {/* D-518: «Haz tu inspección pre-viaje» mientras hoy no haya una. Avisa, no bloquea. Solo en su propia ruta. */}
       {!ajeno && <AvisoDeInspeccion />}
+      {/* Junta del 4 dic: «estás en X / saliste de X sin marcarla», con su propio GPS. Solo hoy, solo en su propia ruta. */}
+      {!soloLectura && !ajeno && me?.role === "driver" && desfase === 0 && (
+        <RecordatorioDeMarca driverId={me.id} stops={stops} tiendas={settings.stores ?? []} onAbrir={(d, paso) => abrirOrden(d, paso)} />
+      )}
       {/* D-735: el chofer busca una factura que no está en su ruta y, si no tiene chofer, la agrega (migración 213). Solo
           en su propia ruta y solo el chofer: el admin que mira la ruta de otro (D-502) no toma nada en su nombre. */}
       {!soloLectura && me?.role === "driver" && (

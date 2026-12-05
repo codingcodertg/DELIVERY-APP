@@ -160,7 +160,7 @@ import {
   HISTORIAL_VACIO, objetivoDe, planDeSoltar, porQueNoSuelta, resella, sellosDe, textoDeChoques, textoDePrevia, trasVolver,
   type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type RutaDelGantt,
 } from "@/lib/arrastre-de-paradas";
-import { ETAPAS_FIJAS, ETAPAS_HECHAS, estaEnElCamion, hechasDelChofer, numeracionConHechas, puestoEn } from "@/lib/mover-parada";
+import { ETAPAS_FIJAS, ETAPAS_HECHAS, estaEnElCamion, hechasDelChofer, numeracionConHechas, numeracionSinLasTraidas, puestoEn } from "@/lib/mover-parada";
 import { accionDeLaParadaEnRutas, NOTA_CANCELAR_REGRESO, NOTA_PEDIR_REGRESO, notaDejadaEnTienda, patchCancelarRegreso, patchDejadaEnTienda, patchPedirRegreso } from "@/lib/regreso-a-tienda";
 import { EVENTO_DEJADO } from "@/lib/leave-at-store";
 import { accionesDeEtapaParaAdmin, escrituraCambiarEtapaAdmin, preguntaCambiarEtapaAdmin, puedeCambiarEtapaAqui, type AccionDeEtapaAdmin } from "@/lib/cambiar-etapa-admin";
@@ -988,7 +988,10 @@ export default function RoutesPage() {
   /** Escribe la lista ENTERA de un chofer: el puesto de cada entrega (tras lo ya hecho), la posición de cada recogida si la
    *  base la guarda, y el viaje viejo vacío. Anota el movimiento para deshacer (D-417). Devuelve si se escribió. */
   const guardaLaLista = async (laneKey: string, stops: Delivery[], lista: readonly ParadaDeLaLista[], etiqueta: { en: string; es: string }, traidas: readonly Delivery[] = []): Promise<boolean> => {
-    const desde = inicioDeLaRuta(laneKey, stops);
+    // D-NEXT (junta del 4 dic, «you put it and it goes somewhere in the middle»): la numeración sale SOLO de las paradas
+    // que ya eran de esta ruta. Las que llegan de otro chofer traen el `route_seq` de su ruta vieja; contado aquí como un
+    // «puesto» de esta, una pendiente acababa con un número por debajo de las entregadas (en medio de lo ya hecho).
+    const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));
     const e = escrituraDeLaLista(lista, desde);
     const recogidas = hayRecogidaGuardada ? e.pickupSeqById : undefined;
     clearRouteFor(laneKey);

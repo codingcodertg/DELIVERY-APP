@@ -76,7 +76,8 @@ describe("la pantalla: la tarjeta del chofer en el Gestor", () => {
     expect(pagina).toContain("const inicioDeLaRuta = (laneKey: string, stops: Delivery[]) => numeracionConHechas(hechasDeLaRuta(laneKey, stops), stops.filter((s) => !ETAPAS_FIJAS.has(s.stage)));"); // D-992
   });
   it("guardar la lista numera tras lo ya hecho, escribe la lista ENTERA y entra en deshacer con la foto de lo escrito", () => {
-    expect(guarda).toContain("const desde = inicioDeLaRuta(laneKey, stops);");
+    // D-NEXT (junta 4 dic): sin el route_seq viejo de las que llegan de otro chofer.
+    expect(guarda).toContain("const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));");
     expect(guarda).toContain("const e = escrituraDeLaLista(lista, desde);");
     expect(guarda).toContain("await reorderStops(e.ids, e.loadNoById, undefined, desde, recogidas);");
     expect(guarda).toContain("fotoTrasReordenar(antes, e.ids, e.loadNoById, desde, recogidas)");
