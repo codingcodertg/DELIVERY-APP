@@ -1,7 +1,11 @@
 import type { Delivery, NamedLocation, Profile } from "./types";
+import { tipoDeClientePorDefecto } from "./customer-type";
 
 /**
- * BORRADOR DEL FORMULARIO NUEVO DE ROBERTO (junta del 2026-12-03, migración 377 escrita y SIN aplicar).
+ * BORRADOR DEL FORMULARIO NUEVO DE ROBERTO (junta del 2026-12-03, migración 377 aplicada; revisado en la junta del
+ * 2026-12-04, D-1269: factura opcional al empezar una Sales Order, sin tipo de orden en la parte SO, SO sin cuenta/contacto/
+ * teléfono —como Intertienda Stock—, y el TERCER paso «al llegar»: con todas las SO en la tienda, la factura pide su número,
+ * la fecha y la ventana, y solo entonces se agenda la entrega al cliente).
  *
  * Roberto (admin) rediseñó la ficha de una orden nueva en Excel. Seis tipos: Customer Invoice, Customer Sales Order,
  * Transfer, Intertienda Stock, Supplier y Other. Transfer e Intertienda Stock (y por ahora Supplier y Other) se quedan
@@ -48,6 +52,11 @@ export type Factura = {
   delivery_name: string;
   delivery_address: string;
   notes: string;
+  /** El pin exacto (lat, lng) y de dónde salió, como en la ficha de siempre. */
+  pin: [number, number] | null;
+  pin_source: "manual" | "geocoded" | null;
+  route_miles: number | null;
+  fee_discounted: boolean;
 };
 
 /** Una pestaña SO (SO1, SO2…): el material que viene de una tienda a la tienda del vendedor. */
@@ -66,6 +75,7 @@ export type PestanaSO = {
 export const facturaVacia = (): Factura => ({
   invoice_num: "", delivery_date: "", delivery_windows: "", account: "", contact: "", delivery_phone: "", delivery_fee: "",
   est_pallets: "", store: "", pickup_name: "", pickup_address: "", delivery_name: "", delivery_address: "", notes: "",
+  pin: null, pin_source: null, route_miles: null, fee_discounted: false,
 });
 export const pestanaVacia = (): PestanaSO => ({ delivery_date: "", est_pallets: "", so_num: "", po2: "", invoice_num: "", store: "", pickup_name: "", pickup_address: "", notes: "" });
 
@@ -73,14 +83,16 @@ const lleno = (v: unknown) => String(v ?? "").trim().length > 0;
 const numero = (v: string) => (lleno(v) ? Number(v) : NaN);
 
 /**
- * Los campos en ROJO (obligatorios) de la parte factura, según la última captura del Excel (00-38-02):
+ * Los campos en ROJO (obligatorios) de la parte factura, según la última captura del Excel (00-38-02). Desde la junta del
+ * 2026-12-04 el Invoice # de una Sales Order es OPCIONAL al empezar («if it's a sales order, they won't have an invoice
+ * number»): se exige en el tercer paso, al llegar las SO (`faltaParaAgendarAlLlegar`).
  *   · Customer Invoice: Invoice #, Account, Contact, Phone, Delivery fee, Est pallets, Store sold from, Pickup warehouse,
  *     Dropoff name y las tres direcciones. (El tipo de orden también es rojo; aquí ya viene elegido.)
  *   · Customer Sales Order (bloque factura): lo mismo menos Dropoff name, que en su captura está en negro (la dirección sí).
  */
 export function obligatoriosDeLaFactura(tipo: TipoNuevo): (keyof Factura)[] {
-  const base: (keyof Factura)[] = ["invoice_num", "account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address"];
-  return tipo === "customer_invoice" ? [...base, "delivery_name"] : base;
+  const base: (keyof Factura)[] = ["account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address"];
+  return tipo === "customer_invoice" ? ["invoice_num", ...base, "delivery_name"] : base;
 }
 
 /** En una pestaña SO: Delivery date, Est pallets, SO #, Store sold from y Pickup warehouse (y su dirección). PO e Invoice los pone la oficina. */
@@ -220,6 +232,11 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
     pickup_name: nulo(f.pickup_name), pickup_address: nulo(f.pickup_address),
     delivery_name: nulo(f.delivery_name), delivery_address: nulo(f.delivery_address),
     delivery_notes: nulo(f.notes),
+    delivery_lat: f.pin ? f.pin[0] : null, delivery_lng: f.pin ? f.pin[1] : null,
+    delivery_pin_source: f.pin ? f.pin_source ?? "manual" : null,
+    route_miles: f.route_miles,
+    fee_discounted: f.fee_discounted,
+    customer_type: tipoDeClientePorDefecto(f.account),
     assigned_sales_rep: c.me.id,
   };
   const ventas: Partial<Delivery>[] = esSO
@@ -231,10 +248,11 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
       so_num: nulo(s.so_num), po2: nulo(s.po2), invoice_num: nulo(s.invoice_num),
       store: nulo(s.store),
       pickup_name: nulo(s.pickup_name), pickup_address: nulo(s.pickup_address),
-      // Automático: la tienda del vendedor (con su dirección), su cuenta y el vendedor como contacto.
+      // Automático: la tienda del vendedor (con su dirección) y su cuenta, como una Intertienda Stock de siempre (D-338: la
+      // cuenta no se pinta pero se guarda). SIN contacto ni teléfono: Roberto, 2026-12-04, «Intertienda stock does not… just
+      // taking up space… we have the addresses».
       delivery_name: miTienda || null, delivery_address: direccionDeTienda(miTienda, c.tiendas),
       account: miTienda || null,
-      ...(({ contact, delivery_phone }) => ({ contact, delivery_phone }))(contactoDeLaSO(s.pickup_name, c)),
       delivery_notes: nulo(s.notes),
       assigned_sales_rep: c.me.id,
     }))
@@ -246,4 +264,64 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
 export function veElBorrador(rolReal: string | null | undefined, search: string): { puede: boolean; encendidoPorEnlace: boolean } {
   const puede = rolReal === "admin";
   return { puede, encendidoPorEnlace: puede && new URLSearchParams(search).get("nuevo") === "1" };
+}
+
+// ---- El tercer paso: «al llegar» (junta 2026-12-04) ---------------------------------------------------------------------
+
+/**
+ * ¿Ya llegaron a la tienda todas las SO de esta factura? Roberto: «once this arrives to the store, then this is the third
+ * step… we can have something out here like "arrived"». Llegar = la SO entregada en la tienda (`delivered`); una anulada
+ * no cuenta. `tieneSO` falso = no es una Customer Sales Order (no hay tercer paso).
+ */
+export function estadoDeLlegada<T extends Pierna>(factura: Pick<Delivery, "id">, todas: readonly T[]): { tieneSO: boolean; llegaron: boolean; llegadas: number; total: number } {
+  const vivas = ordenesDeVentaDe(todas, factura.id).filter((s) => s.stage !== "canceled");
+  const llegadas = vivas.filter((s) => s.stage === "delivered").length;
+  return { tieneSO: vivas.length > 0 || ordenesDeVentaDe(todas, factura.id).length > 0, llegaron: llegadas === vivas.length, llegadas, total: vivas.length };
+}
+
+/** Lo que pide el tercer paso para agendar: Invoice #, fecha y ventana (los tres en rojo en su Excel, bloque «INVOICE» de abajo). */
+export function faltaParaAgendarAlLlegar(v: { invoice_num?: string | null; delivery_date?: string | null; delivery_windows?: string | null }): Bilingue[] {
+  const out: Bilingue[] = [];
+  if (!lleno(v.invoice_num)) out.push(textoDelCampo("invoice_num"));
+  if (!lleno(v.delivery_date)) out.push(textoDelCampo("delivery_date"));
+  if (!lleno(v.delivery_windows)) out.push({ en: "Delivery time window", es: "Ventana de entrega" });
+  return out;
+}
+
+/**
+ * La regla en las escrituras (`updateDelivery` y `reprogramarOrden`): poner fecha a una factura con SO exige su Invoice #
+ * (el del cambio o el que ya tiene). `null` = pasa.
+ */
+export function faltaFacturaAlAgendar<T extends Pierna>(
+  factura: Pick<Delivery, "id"> & { invoice_num?: string | null }, patch: Partial<Delivery>, todas: readonly T[],
+): Bilingue | null {
+  if (!lePoneFecha(patch) || !ordenesDeVentaDe(todas, factura.id).length) return null;
+  const n = "invoice_num" in patch ? patch.invoice_num : factura.invoice_num;
+  if (lleno(n)) return null;
+  return { en: "The invoice # is required to schedule this customer delivery (its sales orders already arrived).", es: "El número de factura es obligatorio para agendar esta entrega al cliente (sus órdenes de venta ya llegaron)." };
+}
+
+/**
+ * El primer paso (la pantalla «Nueva orden» de siempre, con su desplegable) ofrece los seis tipos de Roberto. Los que no
+ * tienen ficha propia siguen en la ficha de siempre CON el tipo elegido: este es el tipo de Ajustes que le toca. `null` = no
+ * hay uno que case (se queda sin tipo y se elige allí).
+ */
+export function tipoDeLaFichaDeSiempre(valor: TipoNuevo, tipos: readonly string[], tipoIntertienda: string | null): string | null {
+  const busca = (re: RegExp) => tipos.find((x) => re.test(x)) ?? null;
+  switch (valor) {
+    case "intertienda_stock": return tipoIntertienda;
+    case "transfer": return busca(/transfer/i);
+    case "supplier": return busca(/supplier|proveedor/i);
+    case "other": return busca(/^(other|otro)/i);
+    default: return null;
+  }
+}
+
+/**
+ * En qué etapa queda la factura al enviar el formulario. Una Customer Sales Order SIN Invoice # se queda en borrador
+ * («esperando las SO»): un Customer no sale de borrador sin factura (D-399, la base lo repite en la 146), y Roberto la
+ * quiere opcional al empezar. Sus SO sí van a aprobación. En el tercer paso, al ponerle factura, fecha y ventana, se envía.
+ */
+export function etapaDeLaFacturaAlCrear(f: Pick<Factura, "invoice_num">): "pending" | "draft" {
+  return lleno(f.invoice_num) ? "pending" : "draft";
 }
