@@ -11,6 +11,9 @@ import { cambio, HUECO_MUERTO_MIN, kpisDeChoferes, type DiaDeChofer, type KpiDeC
 import { periodoAnterior } from "@/lib/faltas-de-ventas";
 import { shiftDateISO, startOfMonthISO, endOfMonthISO, shiftMonthISO, todayISO, fmtMoney } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
+import { useMarcasContraGps } from "@/lib/useMarcasContraGps";
+import { marcasPorOrden, resumenPorChofer, MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
+import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
 
 /**
  * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
@@ -55,6 +58,11 @@ export default function KpisDeChoferesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, anterior]);
 
+  // Junta del 4 dic: la hora que el chofer TOCA contra la que dice el GPS (camión o teléfono), de «Reportes de choferes».
+  const marcas = useMarcasContraGps(desde, hasta, { activo: !!me && canOpenTab("driver-kpis", me) });
+  const resumenDeMarcas = useMemo(() => resumenPorChofer(marcas.informes), [marcas.informes]);
+  const marcasDeOrden = useMemo(() => marcasPorOrden(marcas.informes), [marcas.informes]);
+
   if (!me) return null;
   if (!canOpenTab("driver-kpis", me)) {
     return (
@@ -94,6 +102,20 @@ export default function KpisDeChoferesPage() {
     { key: "fallidas", en: "Failed / redel.", es: "Fallidas / reentr.", numerico: true, ancho: 130, valor: (k) => k.fallidas, celda: (k) => conFlecha(k, "fallidas", k.fallidas || "—", false) },
     { key: "incidentes", en: "Incidents", es: "Incidentes", numerico: true, ancho: 110, valor: (k) => k.incidentes,
       celda: (k) => (k.incidentes ? <span title={fmtMoney(k.costoIncidentes)}>{conFlecha(k, "incidentes", k.incidentes, false)}</span> : "—") },
+    { key: "marcas", en: "Late marks (GPS)", es: "Marcas tardías (GPS)", numerico: true, ancho: 150, valor: (k) => resumenDeMarcas.get(k.chofer)?.tardias ?? null,
+      celda: (k) => {
+        if (marcas.estado === "cargando") return <span className="hint" style={{ margin: 0 }}>…</span>;
+        if (marcas.estado !== "listo") return <span title={marcas.estado === "demo" ? t("Demo: there is no GPS history here.", "Demo: aquí no hay historial de GPS.") : t("Couldn't read the GPS.", "No se pudo leer el GPS.")}>—</span>;
+        const r = resumenDeMarcas.get(k.chofer);
+        if (!r || !r.comparadas) return <span title={t("No stop with both a tap and GPS", "Ninguna parada con toque y GPS a la vez")}>—</span>;
+        return (
+          <span data-marcas-tardias={r.tardias} style={{ color: r.tardias ? "var(--red)" : undefined, fontWeight: r.tardias ? 700 : undefined }}
+            title={t(`${r.tardias} of ${r.comparadas} taps came more than ${MINUTOS_DE_MARCA_TARDIA} min after the GPS shows the truck left${r.peorMin ? ` (worst +${r.peorMin} min)` : ""}`,
+                     `${r.tardias} de ${r.comparadas} toques llegaron más de ${MINUTOS_DE_MARCA_TARDIA} min después de que el GPS lo ve salir${r.peorMin ? ` (peor +${r.peorMin} min)` : ""}`)}>
+            {r.tardias ? `⚠ ${r.tardias}` : "0"} / {r.comparadas}
+          </span>
+        );
+      } },
     { key: "muerto", en: "Idle (est.)", es: "Tiempo muerto (est.)", numerico: true, ancho: 140, valor: (k) => k.muertoMin,
       celda: (k) => (k.muertoMin == null ? "—" : conFlecha(k, "muertoMin", `${Math.round(k.muertoMin / 6) / 10} h`, false)) },
   ];
@@ -130,20 +152,20 @@ export default function KpisDeChoferesPage() {
         ordenInicial={{ clave: "entregas", direccion: "desc" }}
         vacio={<div className="empty">{t("No driver activity in this range.", "Sin actividad de choferes en este rango.")}</div>} />
       <p className="hint">
-        {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length.`,
-           `Paradas = órdenes entregadas (clientes + traslados). Millas = millas de ruta × 2. A tiempo solo cuenta entregas con hora de POD. Tiempo muerto = huecos de más de ${HUECO_MUERTO_MIN} min entre marcas de recogida/POD (estimado). Las flechas comparan con el periodo anterior de la misma duración.`)}
+        {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
+           `Paradas = órdenes entregadas (clientes + traslados). Millas = millas de ruta × 2. A tiempo solo cuenta entregas con hora de POD. Tiempo muerto = huecos de más de ${HUECO_MUERTO_MIN} min entre marcas de recogida/POD (estimado). Las flechas comparan con el periodo anterior de la misma duración. Marcas tardías = el toque del propio chofer llegó más de ${MINUTOS_DE_MARCA_TARDIA} min después de que el GPS del camión o del teléfono lo ve salir de la parada (de Reportes de choferes${marcas.recortado ? ", últimos 31 días del rango" : ""}).`)}
       </p>
 
       {elChofer && (
-        <TarjetaDelChofer k={elChofer} es={es} t={t} ordenes={deliveries} onOrden={setOrden} onCerrar={() => setAbierto(null)} />
+        <TarjetaDelChofer k={elChofer} es={es} t={t} ordenes={deliveries} marcas={marcasDeOrden} onOrden={setOrden} onCerrar={() => setAbierto(null)} />
       )}
       {orden && <OrderModal me={me} existing={orden} startEditing={false} onClose={() => setOrden(null)} />}
     </div>
   );
 }
 
-function TarjetaDelChofer({ k, es, t, ordenes, onOrden, onCerrar }: {
-  k: KpiDeChofer; es: boolean; t: (en: string, es: string) => string; ordenes: readonly Delivery[];
+function TarjetaDelChofer({ k, es, t, ordenes, marcas, onOrden, onCerrar }: {
+  k: KpiDeChofer; es: boolean; t: (en: string, es: string) => string; ordenes: readonly Delivery[]; marcas: ReadonlyMap<string, MarcaContraGps[]>;
   onOrden: (d: Delivery) => void; onCerrar: () => void;
 }) {
   const [dia, setDia] = useState<string | null>(null);
@@ -194,10 +216,13 @@ function TarjetaDelChofer({ k, es, t, ordenes, onOrden, onCerrar }: {
             <div className="section-label">{fechaCorta(dia, es)} · {t("stops", "paradas")}</div>
             {paradasDelDia.length === 0 && <div className="hint">{t("No stops this day.", "Sin paradas este día.")}</div>}
             {paradasDelDia.map((d) => (
-              <button key={d.id} type="button" className="btn btn-ghost btn-sm" style={{ display: "flex", width: "100%", justifyContent: "space-between", gap: 8, textAlign: "left" }}
+              <button key={d.id} type="button" className="btn btn-ghost btn-sm" style={{ display: "flex", flexWrap: "wrap", width: "100%", justifyContent: "space-between", gap: 8, textAlign: "left" }}
                 onClick={() => onOrden(d)}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>#{d.order_no} · {d.delivery_name ?? "—"}{d.stage === "rejected" ? ` · ${t("rejected", "rechazada")}` : ""}</span>
-                <span className="hint" style={{ margin: 0 }}>{horaCorta(d.pod_delivered_at, es)}</span>
+                <span className="hint" style={{ margin: 0, whiteSpace: "nowrap" }}>
+                  <MarcaJuntoAlToque m={marcas.get(d.id)?.find((x) => x.tipo === "D")} es={es} t={t} />
+                  {horaCorta(d.pod_delivered_at, es)}
+                </span>
               </button>
             ))}
           </div>
@@ -206,3 +231,4 @@ function TarjetaDelChofer({ k, es, t, ordenes, onOrden, onCerrar }: {
     </div>
   );
 }
+

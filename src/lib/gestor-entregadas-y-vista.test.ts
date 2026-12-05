@@ -230,7 +230,7 @@ describe("1 · lo ya hecho SIGUE en la lista de su chofer (D-433 lo contaba sin 
       expect(optimiza.split("hechasDe(").length - 1).toBe(1);
       expect(optimiza).toContain("arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops],");
       const guarda = trozo("const guardaLaLista = async (", "/** La fila de la Base");
-      expect(guarda).toContain("const desde = inicioDeLaRuta(laneKey, stops);");      // numera TRAS lo hecho, sin reescribirlo
+      expect(guarda).toContain("const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));");      // numera TRAS lo hecho, sin reescribirlo (ni contar las que llegan)
       expect(pagina).toContain("const dayOrders = useMemo(() => ordenesDelDia(deliveries, date, modo, ROUTE_STAGES), [deliveries, date, modo]);");
     });
     it("«3 de 7 entregadas» en la cabecera de la tarjeta, sin tocar la cuenta de lo pendiente", () => {

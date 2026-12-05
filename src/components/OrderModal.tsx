@@ -1,5 +1,6 @@
 "use client";
 
+import { MarcaContraGpsDeLaOrden } from "@/components/MarcaContraGps";
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { contextoDeOrden } from "@/lib/ayuda-contextos";
 import { lugarDeLaDireccion, lugaresParaEntregarEn } from "@/lib/entregar-en-tienda";
@@ -2512,6 +2513,8 @@ export function OrderModal({
                     {row.note && <span>— {row.note}</span>}
                   </div>
                 ))}
+                {/* Junta del 4 dic: la hora del GPS junto al toque del chofer (admin, logística, gerente; se pide al pulsar). */}
+                {existing && <MarcaContraGpsDeLaOrden orden={existing} />}
               </details>
             )}
               </>

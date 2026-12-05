@@ -95,3 +95,18 @@ export function hechasDelChofer<T extends { assigned_driver?: string | null; del
 ): T[] {
   return todas.filter((d) => d.assigned_driver === chofer && ETAPAS_FIJAS.has(d.stage) && fechas.has(d.delivery_date ?? null));
 }
+
+/**
+ * D-NEXT (junta del 4 dic, Roberto: «sometimes you put it and it goes like somewhere in the middle»): al soltar una orden de
+ * OTRO chofer en una ruta, la numeración de esa ruta se calcula SIN ella. La orden que llega trae el `route_seq` de su ruta
+ * vieja; si contaba como un puesto de esta (`numeracionConHechas` → `{ puestos }`), la primera pendiente de la lista
+ * heredaba ese número —por ejemplo el 2, con entregadas en 3, 4 y 5— y quedaba en medio de lo ya hecho en todo lo que
+ * ordena por `route_seq` («Mi ruta», el mapa, el horario). Sin ella, las que llegan van en los puestos que siguen
+ * (`puestoEn` añade detrás del último).
+ */
+export function numeracionSinLasTraidas<T extends { id: string }>(
+  stops: readonly T[], traidas: readonly { id: string }[], numeracion: (propias: T[]) => Numeracion,
+): Numeracion {
+  const llegan = new Set(traidas.map((d) => d.id));
+  return numeracion(stops.filter((s) => !llegan.has(s.id)));
+}
