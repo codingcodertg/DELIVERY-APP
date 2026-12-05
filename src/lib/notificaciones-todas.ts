@@ -121,7 +121,11 @@ export type AccionDelAviso =
   | { tipo: "tarjeta"; app: AppAviso; href: string | null };
 
 export function accionDelAviso(item: AvisoUnificado, appActual: LugarDeLaCampana): AccionDelAviso {
-  const href = item.base ? destinoDelAviso(item.base) : (item.link ?? null);
+  const href = item.base ? destinoDelAviso(item.base) : null;
+  return accionConDestino(item, appActual, href ?? item.link ?? null);
+}
+
+function accionConDestino(item: AvisoUnificado, appActual: LugarDeLaCampana, href: string | null): AccionDelAviso {
   if (href && item.app === appActual) return { tipo: "ir", href };
   return { tipo: "tarjeta", app: item.app, href };
 }
