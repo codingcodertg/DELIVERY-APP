@@ -91,7 +91,7 @@ export function datosDemoDeSeguridad(ahora: Date): DatosDeSeguridad {
   const entradas: EntradaBloqueadaCruda[] = [
     { id: 2, key: "dev:dev-laptop-sam", kind: "device", device_id: "dev-laptop-sam", ip: "70.121.44.8", identifier: "sam@rdz.demo", user_id: "u-sales",
       attempts: 5, user_agent: UA_NAVEGADOR, blocked_at: hace(0, 2), unblocked_at: null, unblocked_by: null },
-    { id: 1, key: "acct:carlos.r", kind: "account", device_id: null, ip: "172.58.10.4", identifier: "carlos.r", user_id: "u-drv2",
+    { id: 1, key: "dev:dev-tel-carlos", kind: "device", device_id: null, ip: "172.58.10.4", identifier: "carlos.r", user_id: "u-drv2",
       attempts: 5, user_agent: UA_CHOFER, blocked_at: hace(2, 4), unblocked_at: hace(2, 3), unblocked_by: "u-admin" },
   ];
   return { policy, devices, usos, bloqueos, entradas, todos: perfiles, perfiles: [] };

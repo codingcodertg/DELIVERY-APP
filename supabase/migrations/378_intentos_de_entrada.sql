@@ -4,8 +4,9 @@
 -- no se acuerda de la contraseña, quizá deberíamos bloquear el dispositivo, tipo "contacta a un admin"».
 --
 -- Qué hace: el login deja de ir del navegador directo a Supabase Auth y pasa por /api/auth/sign-in, que antes de probar
--- la contraseña pregunta aquí y después anota el resultado. Tres contadores en 15 minutos: 5 fallos desde el mismo
--- dispositivo (cookie rtg_device de D-811), 10 contra la misma cuenta o 30 desde la misma IP; el que se pase queda bloqueado para entrar hasta que
+-- la contraseña pregunta aquí y después anota el resultado. Tras 5 fallos en 15 minutos desde el mismo dispositivo
+-- (cookie rtg_device de D-811) ese dispositivo queda bloqueado; 10 contra una cuenta o 30 desde una IP dan una espera
+-- blanda (la contraseña buena entra, vence sola). El dispositivo queda bloqueado para entrar hasta que
 -- un admin lo desbloquee con un botón en Central Hub Monitoring. Cada intento fallido, el bloqueo y el desbloqueo dejan
 -- línea en security_events.
 --
@@ -71,10 +72,8 @@ grant select on public.security_login_attempts, public.security_login_blocks to 
 -- ---------------------------------------------------------------------------
 -- 2. Los contadores (D-1269, tras la revisión de seguridad)
 -- ---------------------------------------------------------------------------
--- Tres contadores, cada uno con su límite en la misma ventana: por dispositivo (5), por cuenta (10) y por IP (30).
--- El id del dispositivo lo manda el cliente; quien lo cambie en cada intento sigue cayendo en el de la cuenta y el de la
--- IP. Un bloqueo es una fila por llave: 'dev:<id>', 'acct:<identificador>', 'ip:<ip>'. Cada contador cuenta los fallos
--- de la ventana posteriores al último desbloqueo de SU llave (y, en el de dispositivo, al último acierto ahí).
+-- Tres contadores en la misma ventana: por dispositivo (5), por cuenta (10) y por IP (30). Solo el de dispositivo deja
+-- un bloqueo guardado (el admin lo quita); cuenta e IP son blandos: la contraseña buena sigue entrando y vencen solos.
 create or replace function public.security_login_counts(p_device text, p_ip text, p_ident text, p_window_seconds integer)
   returns table (dev integer, acct integer, ip integer) language sql stable security definer set search_path = public, pg_temp as $$
   with w as (select now() - make_interval(secs => p_window_seconds) as desde),
@@ -103,31 +102,29 @@ grant  execute on function public.security_login_is_admin(text) to service_role;
 -- ---------------------------------------------------------------------------
 -- 3. Antes de probar la contraseña: ¿puede intentarlo?
 -- ---------------------------------------------------------------------------
--- Devuelve { blocked, try_anyway }. La respuesta a la pantalla es LA MISMA para un admin y para cualquiera (no se puede
--- sondear quién es admin): «demasiados intentos». La diferencia es interna:
---   · cualquiera: bloqueado si hay un bloqueo abierto en su dispositivo, su cuenta o su IP (hasta que un admin lo quite).
---   · un admin: nunca un bloqueo permanente. Si sus contadores pasan del límite, «bloqueado» hasta que la ventana se
---     vacíe sola. Si solo hay un bloqueo abierto de dispositivo/IP (de otros), try_anyway: se prueba la contraseña, y
---     solo si es la buena entra; si no, la pantalla dice lo mismo que a cualquiera.
+-- Devuelve { blocked, try_anyway }. La pantalla recibe la misma respuesta en todos los casos de bloqueo.
 create or replace function public.security_login_gate(p_device text, p_ip text, p_identifier text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900)
   returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
   v_dev   text := nullif(left(coalesce(p_device, ''), 64), '');
   v_ip    text := nullif(left(coalesce(p_ip, ''), 64), '');
-  v_abierto boolean;
+  v_dev_bloq boolean;
   c record;
 begin
-  v_abierto := exists (select 1 from public.security_login_blocks b where b.unblocked_at is null
-                        and b.key in ('dev:' || coalesce(v_dev, '-'), 'acct:' || coalesce(v_ident, '-'), 'ip:' || coalesce(v_ip, '-')));
-  if public.security_login_is_admin(v_ident) then
-    select * into c from public.security_login_counts(v_dev, v_ip, v_ident, p_window_seconds);
-    if c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip then
-      return jsonb_build_object('blocked', true, 'try_anyway', false);
-    end if;
-    return jsonb_build_object('blocked', v_abierto, 'try_anyway', v_abierto);
+  -- Bloqueo DURO: solo el dispositivo que acumuló los fallos, y nunca a un admin.
+  v_dev_bloq := v_dev is not null and exists (select 1 from public.security_login_blocks b where b.unblocked_at is null and b.key = 'dev:' || v_dev);
+  select * into c from public.security_login_counts(v_dev, v_ip, v_ident, p_window_seconds);
+  if v_dev_bloq and not public.security_login_is_admin(v_ident) then
+    return jsonb_build_object('blocked', true, 'try_anyway', false);
   end if;
-  return jsonb_build_object('blocked', v_abierto, 'try_anyway', false);
+  -- Bloqueo BLANDO (cuenta/IP pasadas de límite, o un admin en un dispositivo bloqueado): se prueba la contraseña; con la
+  -- buena se entra, con la mala la pantalla dice «demasiados intentos». Así nadie bloquea la cuenta de otro desde fuera,
+  -- y vence solo con la ventana.
+  if v_dev_bloq or c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip then
+    return jsonb_build_object('blocked', true, 'try_anyway', true);
+  end if;
+  return jsonb_build_object('blocked', false, 'try_anyway', false);
 end $$;
 revoke execute on function public.security_login_gate(text, text, text, integer, integer, integer, integer) from public, anon, authenticated;
 grant  execute on function public.security_login_gate(text, text, text, integer, integer, integer, integer) to service_role;
@@ -164,9 +161,11 @@ begin
   select * into c from public.security_login_counts(v_dev, v_ip, v_ident, p_window_seconds);
   for k in
     select * from (values
-      ('device', 'dev:' || v_dev, c.dev, p_max_device, v_dev is not null),
-      ('account', 'acct:' || v_ident, c.acct, p_max_account, v_ident is not null and not v_admin),
-      ('ip', 'ip:' || v_ip, c.ip, p_max_ip, v_ip is not null)
+      ('device', 'dev:' || v_dev, c.dev, p_max_device, v_dev is not null and not v_admin),
+      -- Cuenta e IP no dejan bloqueo guardado (sería un DoS: cualquiera bloquearía la cuenta de otro): son blandos y
+      -- vencen solos, ver security_login_gate. Solo el dispositivo, y no el de un admin, queda bloqueado hasta que se quite.
+      ('device', 'dev:' || v_dev, c.dev, p_max_device, false),
+      ('device', 'dev:' || v_dev, c.dev, p_max_device, false)
     ) as x(kind, key, n, lim, aplica)
   loop
     if k.aplica and k.n >= k.lim then
@@ -182,7 +181,7 @@ begin
     end if;
   end loop;
   -- Un admin ve lo mismo que cualquiera: si un contador pasó el límite, «demasiados intentos» (la espera vence sola).
-  if v_admin and (c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip) then v_bloq := true; end if;
+  if c.dev >= p_max_device or c.acct >= p_max_account or c.ip >= p_max_ip then v_bloq := true; end if;
   return jsonb_build_object('blocked', v_bloq, 'remaining', case when v_dev is null then null else greatest(0, p_max_device - c.dev) end);
 end $$;
 revoke execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer) from public, anon, authenticated;
@@ -244,4 +243,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', '12cd3a57be653add89e46851be0b01da42ac99549d5b5bb9f5884493277bd997') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', '6874b99e8ed8bbdb68a5cdd06abcdeb31a7907f479b5d28083975deabc70e932') on conflict (name) do nothing;

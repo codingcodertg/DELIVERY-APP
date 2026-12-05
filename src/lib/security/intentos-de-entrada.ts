@@ -6,11 +6,10 @@
  * La decisión de la ruta /api/auth/sign-in, como función pura con todo lo de fuera inyectado (la base y Supabase Auth),
  * para poder probarla sin red. Reglas:
  *
- *  · Tres contadores en 15 minutos: 5 fallos por dispositivo, 10 por cuenta, 30 por IP. El que se pase queda bloqueado
- *    hasta que un admin lo desbloquee (cambiar el id del dispositivo no libra: siguen la cuenta y la IP).
- *  · Un admin nunca queda bloqueado para siempre, pero ve EXACTAMENTE la misma respuesta que cualquiera (no se puede
- *    sondear qué cuentas son admin): su «demasiados intentos» vence solo, y con la contraseña buena entra aunque el
- *    dispositivo o la IP estén bloqueados (`try_anyway`). Lo decide la base, no el navegador.
+ *  · 5 fallos en 15 minutos desde un dispositivo lo bloquean hasta que un admin lo desbloquee (nunca el de un admin).
+ *  · 10 contra una cuenta o 30 desde una IP: bloqueo BLANDO (`try_anyway`): la contraseña buena entra y vence solo,
+ *    para que nadie pueda bloquear la cuenta de otro desde fuera.
+ *  · Todos los bloqueos se ven igual (423) y tardan lo mismo: Supabase se llama siempre.
  *  · Solo cuenta un «contraseña o usuario incorrectos» de verdad. Un 429, un 5xx o un corte de red no cuentan.
  *  · FAIL-OPEN, como el limitador (D-1070 / 282): si la base no contesta (la 378 sin aplicar, un corte), se entra como
  *    antes. Un fallo del contador no puede dejar a la empresa sin entrar a las 7am.
@@ -63,10 +62,10 @@ export function esPasajero(e: RespuestaDeAuth["error"]): boolean {
 export async function decideEntrada(d: Dependencias): Promise<ResultadoDeEntrada> {
   let puerta: Puerta | null = null;
   try { puerta = await d.puerta(); } catch { puerta = null; }
-  // Bloqueado y sin «inténtalo igual» → ni se prueba la contraseña.
-  if (puerta?.blocked && !puerta.try_anyway) return { kind: "blocked" };
-
+  // La llamada a Supabase se hace SIEMPRE, también con el dispositivo bloqueado: así un bloqueo duro y uno blando tardan
+  // lo mismo y no se distinguen por el tiempo de respuesta.
   const r = await d.entrar();
+  if (puerta?.blocked && !puerta.try_anyway) return { kind: "blocked" };
   if (r.session && !r.error) {
     try { await d.anota(true); } catch { /* fail-open: ya entró */ }
     return { kind: "ok", session: r.session };
@@ -78,6 +77,7 @@ export async function decideEntrada(d: Dependencias): Promise<ResultadoDeEntrada
     if (a?.blocked || puerta?.blocked) return { kind: "blocked" };
     return { kind: "wrong", remaining: a && typeof a.remaining === "number" ? a.remaining : null };
   }
+  if (puerta?.blocked) return { kind: "blocked" }; // con bloqueo, cualquier otro fallo se ve igual: 423
   if (esPasajero(r.error)) return { kind: "busy", message: r.error?.message ?? "" };
   return { kind: "other", message: r.error?.message ?? "" };
 }

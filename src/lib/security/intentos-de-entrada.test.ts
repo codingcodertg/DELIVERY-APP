@@ -29,11 +29,23 @@ describe("decideEntrada", () => {
     expect(estadoHttp(r)).toBe(423);
   });
 
-  it("un dispositivo bloqueado no llega ni a probar la contraseña", async () => {
+  it("un dispositivo bloqueado no entra ni con la contraseña buena, pero la llamada se hace igual (mismo tiempo)", async () => {
     const entrar = vi.fn(async () => BUENA);
-    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }), entrar }));
+    const anota = vi.fn(async () => ({ blocked: true }));
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }), entrar, anota }));
     expect(r.kind).toBe("blocked");
-    expect(entrar).not.toHaveBeenCalled();
+    expect(entrar).toHaveBeenCalled();
+    expect(anota).not.toHaveBeenCalled();
+  });
+
+  it("cuenta/IP pasadas de límite desde un dispositivo limpio: la contraseña buena entra (sin DoS)", async () => {
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: true }) }));
+    expect(r.kind).toBe("ok");
+  });
+
+  it("con bloqueo, un fallo pasajero de Supabase se ve como el bloqueo (423)", async () => {
+    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: true }), entrar: async () => ({ session: null, error: { status: 429 } }) }));
+    expect(r).toEqual({ kind: "blocked" });
   });
 
   it("un admin (try_anyway) entra con la contraseña buena aunque el dispositivo esté bloqueado", async () => {
@@ -49,12 +61,7 @@ describe("decideEntrada", () => {
     expect(anota).toHaveBeenCalledWith(false);
   });
 
-  it("un admin pasado de límite recibe la misma respuesta que un bloqueo normal", async () => {
-    const entrar = vi.fn(async () => BUENA);
-    const r = await decideEntrada(deps({ puerta: async () => ({ blocked: true, try_anyway: false }), entrar }));
-    expect(r).toEqual({ kind: "blocked" });
-    expect(entrar).not.toHaveBeenCalled();
-  });
+
 
   it("un 429 de Supabase no cuenta como intento", async () => {
     const anota = vi.fn(async () => ({ blocked: false, remaining: 4 }));
