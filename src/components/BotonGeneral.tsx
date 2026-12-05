@@ -11,6 +11,7 @@ import { avisoGeneralEnLaRuta } from "@/lib/ensenanza-general";
 import { PrefsConIdioma, usePrefs } from "@/lib/prefs";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ayudaEnLaRuta } from "@/lib/ayuda-flotante";
+import { noCierraOtrosMenus } from "@/components/CapturaDeAyuda";
 import { botonDeVista, enlaceAVistaMovil, esLaVistaMovil } from "@/lib/mobile-preview";
 import { useVistaEscritorio } from "@/lib/vista-escritorio";
 import {
@@ -269,7 +270,8 @@ export function BotonGeneral() {
   const nombre = abierto ? (textos ? tAdmin("Close", "Cerrar") : t("Close", "Cerrar")) : (textos ? textos.titulo : t("Help, chat and more", "Ayuda, chat y más"));
 
   return (
-    <div className={"fab-general-caja no-print" + (viendo ? " viendo-como" : "")} data-boton-general>
+    // D-NEXT: pulsar la burbuja (y su «Ayuda») no cierra la campana ni otro menú abierto, para que salga en la captura.
+    <div className={"fab-general-caja no-print" + (viendo ? " viendo-como" : "")} data-boton-general {...noCierraOtrosMenus}>
       {abierto && (
         <>
           <div className="fab-fondo" onClick={cierra} />

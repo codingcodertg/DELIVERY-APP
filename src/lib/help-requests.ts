@@ -128,8 +128,14 @@ export function quienEscribe(s: Pick<SolicitudDeAyuda, "sender_name" | "sender_e
 }
 
 /** Las personas que han escrito alguna, sin repetir y en orden. */
-export function personasDeSolicitudes(filas: SolicitudDeAyuda[]): string[] {
-  return [...new Set(filas.map(quienEscribe))].sort((a, b) => a.localeCompare(b));
+export function personasDeSolicitudes(filas: SolicitudDeAyuda[], yoId?: string | null): string[] {
+  const todas = [...new Set(filas.map(quienEscribe))].sort((a, b) => a.localeCompare(b));
+  // Quien mira, la primera (Roberto, 2026-12-05: «when you click the dropdown it shows your users name first»). Por su
+  // `user_id`, no por el nombre del perfil: la lista enseña el nombre con el que se envió cada solicitud.
+  const mia = yoId ? filas.find((f) => f.user_id === yoId) : undefined;
+  if (!mia) return todas;
+  const yo = quienEscribe(mia);
+  return [yo, ...todas.filter((p) => p !== yo)];
 }
 
 /**

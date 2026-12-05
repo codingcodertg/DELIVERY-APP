@@ -105,11 +105,11 @@ describe("a dónde lleva la campana", () => {
     expect(destinoDelAvisoDeAyuda("approved")).toBeNull();
   });
 
-  it("las dos rutas existen como herramientas del hub: la mía para todos, la del admin solo para él", () => {
+  it("las dos rutas existen como herramientas del hub: la mía para todos menos el admin (D-NEXT), la del admin solo para él", () => {
     const mia = HUB_TOOLS.find((h) => h.href === RUTA_MIS_SOLICITUDES)!;
     const suya = HUB_TOOLS.find((h) => h.href === RUTA_SOLICITUDES_ADMIN)!;
     for (const role of ROLE_ORDER) {
-      expect([role, mia.visible({ role })]).toEqual([role, true]);
+      expect([role, mia.visible({ role })]).toEqual([role, role !== "admin"]);
       expect([role, suya.visible({ role })]).toEqual([role, role === "admin"]);
     }
   });

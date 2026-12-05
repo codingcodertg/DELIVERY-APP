@@ -36,6 +36,13 @@ describe("quién escribió y con qué se filtra", () => {
     expect(personasDeSolicitudes(filas)).toEqual(["Ana", "Zoe"]);
   });
 
+  it("quien mira sale la primera, por su user_id (Roberto, 2026-12-05)", () => {
+    const filas = [fila({ sender_name: "Ana", user_id: "a" }), fila({ sender_name: "Zoe", user_id: "z" }), fila({ sender_name: "Bea", user_id: "b" })];
+    expect(personasDeSolicitudes(filas, "z")).toEqual(["Zoe", "Ana", "Bea"]);
+    expect(personasDeSolicitudes(filas, "nadie")).toEqual(["Ana", "Bea", "Zoe"]);
+    expect(personasDeSolicitudes(filas, null)).toEqual(["Ana", "Bea", "Zoe"]);
+  });
+
   it("el día es el local de quien mira, no el prefijo del texto", () => {
     // Dos instantes elegidos para que la prueba valga en cualquier huso, porque el de esta máquina y el
     // del CI no son el mismo: uno de madrugada en UTC (que aquí, con desfase, cae el día anterior) y

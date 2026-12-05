@@ -29,7 +29,7 @@ import { soloActivos } from "@/lib/baja";
  * `sinLead` (D-558): se guardó, pero SIN el enlace al lead, porque la columna `lead_id` (migración 175) aún no está.
  * El guardado no falla por eso: el código llega antes que la migración.
  */
-export type Resultado<T> = { ok: true; valor: T; sinLead?: boolean; /** D-876: la tienda con la que quedó al guardar. */ store?: string | null } | { ok: false; sinTabla: boolean; error: string; duplicado?: boolean };
+export type Resultado<T> = { ok: true; valor: T; sinLead?: boolean; /** D-NEXT: guardada sin las notas internas (falta la 379). */ sinNotas?: boolean; /** D-876: la tienda con la que quedó al guardar. */ store?: string | null } | { ok: false; sinTabla: boolean; error: string; duplicado?: boolean };
 
 export interface CotizacionGuardada {
   id: string;
@@ -92,6 +92,13 @@ export function faltaLaColumnaDelLead(error: { code?: string | null; message?: s
   if (!error) return false;
   const code = error.code ?? "";
   return (code === "PGRST204" || code === "42703") && /\blead_id\b/.test(error.message ?? "");
+}
+
+/** ¿Falta la columna `internal_notes` (migración 379, D-NEXT)? Como `faltaLaColumnaDelLead`, solo si es esa columna. */
+export function faltaLaColumnaDeNotas(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? "";
+  return (code === "PGRST204" || code === "42703") && /\binternal_notes\b/.test(error.message ?? "");
 }
 
 type ErrorPg = { code?: string | null; message?: string | null } | null;
@@ -172,6 +179,7 @@ export function borradorDeFila(fila: Record<string, unknown>): QuoteDraft {
     display_level: (DISPLAY_LEVELS as readonly string[]).includes(nivel) ? (nivel as DisplayLevel) : DEFAULT_DISPLAY_LEVEL,
     valid_through: texto(fila.valid_through) || hoyLocal(),
     project_summary: texto(fila.project_summary),
+    internal_notes: texto(fila.internal_notes),
   };
 }
 
@@ -222,7 +230,15 @@ export function filaDeBorrador(d: QuoteDraft) {
     display_level: d.display_level,
     valid_through: d.valid_through,
     project_summary: d.project_summary,
+    internal_notes: d.internal_notes,
   };
+}
+
+/** La fila sin las notas internas: para una base sin la 379, que rechazaría la fila entera. */
+function sinNotasInternas<T extends { internal_notes?: string }>(f: T): Omit<T, "internal_notes"> {
+  const { internal_notes: _fuera, ...resto } = f;
+  void _fuera;
+  return resto;
 }
 
 /**
@@ -250,9 +266,15 @@ export function almacenDeLaBase(supabase: SupabaseClient): AlmacenDeCotizaciones
 
     async cargar(quoteId) {
       const leer = (columnas: string) => supabase.from("estimator_quotes").select(columnas).eq("id", quoteId).maybeSingle();
-      let { data, error } = await leer(`${COLUMNAS_DE_CARGAR}, lead_id`);
-      // Sin la 175 (D-558) la cotización se abre igual, sin lead.
-      if (error && faltaLaColumnaDelLead(error)) ({ data, error } = await leer(COLUMNAS_DE_CARGAR));
+      // Con las notas internas (379, D-NEXT) y el lead (175). Si falta alguna columna, se vuelve a pedir sin ella.
+      let extra = ["lead_id", "internal_notes"];
+      let { data, error } = await leer([COLUMNAS_DE_CARGAR, ...extra].join(", "));
+      for (let i = 0; i < 2 && error; i++) {
+        const quitar = faltaLaColumnaDelLead(error) ? "lead_id" : faltaLaColumnaDeNotas(error) ? "internal_notes" : null;
+        if (!quitar || !extra.includes(quitar)) break;
+        extra = extra.filter((c) => c !== quitar);
+        ({ data, error } = await leer([COLUMNAS_DE_CARGAR, ...extra].join(", ")));
+      }
       if (error) return fallo(error);
       if (!data) return { ok: false, sinTabla: false, error: "not visible" };
       const fila = data as unknown as Record<string, unknown>;
@@ -272,18 +294,23 @@ export function almacenDeLaBase(supabase: SupabaseClient): AlmacenDeCotizaciones
 
     async guardar(quoteId, draft, leadId, asignacion = {}) {
       // Una edición NUNCA manda `lead_id` (no se reenvía lo que la acción no cambia); una nueva, si sale de un lead.
-      const fila = quoteId ? filaDeBorrador(draft) : filaNueva(draft, leadId);
+      let fila: Partial<ReturnType<typeof filaNueva>> & Record<string, unknown> = quoteId ? filaDeBorrador(draft) : filaNueva(draft, leadId);
       // D-876: el dueño y la tienda que eligió el admin (`filaDeAsignacion`: vacía para el no-admin). Los guardas la base.
-      const escribir = (f: ReturnType<typeof filaNueva>) => quoteId
+      const escribir = (f: Record<string, unknown>) => quoteId
         ? supabase.from("estimator_quotes").update({ ...f, ...asignacion }).eq("id", quoteId).select("id, store")
         : supabase.from("estimator_quotes").insert({ ...f, ...asignacion }).select("id, store");
       let { data, error } = await escribir(fila);
       let sinLead = false;
-      // Sin la 175 (D-558): PostgREST rechaza la fila entera ANTES de escribir nada (PGRST204), así que se vuelve a
-      // mandar sin el enlace y se dice. La cotización no se pierde por una columna que aún no existe.
-      if (error && "lead_id" in fila && faltaLaColumnaDelLead(error)) {
-        ({ data, error } = await escribir(filaDeBorrador(draft)));
-        sinLead = true;
+      let sinNotas = false;
+      // Sin la 175 (D-558) o sin la 379 (notas internas, D-NEXT): PostgREST rechaza la fila entera ANTES de escribir
+      // nada (PGRST204), así que se vuelve a mandar sin esa columna y se dice. La cotización no se pierde por eso.
+      for (let i = 0; i < 2 && error; i++) {
+        if ("lead_id" in fila && faltaLaColumnaDelLead(error)) {
+          const { lead_id: _l, ...resto } = fila; void _l; fila = resto; sinLead = true;
+        } else if ("internal_notes" in fila && faltaLaColumnaDeNotas(error)) {
+          fila = sinNotasInternas(fila); sinNotas = true;
+        } else break;
+        ({ data, error } = await escribir(fila));
       }
       if (error) return fallo(error);
       // Un UPDATE que la RLS no deja pasar vuelve limpio con cero filas: eso NO es guardado.
@@ -292,7 +319,7 @@ export function almacenDeLaBase(supabase: SupabaseClient): AlmacenDeCotizaciones
       if (!id) return { ok: false, sinTabla: false, error: "0 rows" };
       // La tienda solo si la base la devolvió (undefined = no se sabe; la pantalla se queda con la elegida).
       const tienda = vuelta && "store" in vuelta ? { store: typeof vuelta.store === "string" && vuelta.store.trim() ? vuelta.store.trim() : null } : {};
-      return sinLead ? { ok: true, valor: id, sinLead, ...tienda } : { ok: true, valor: id, ...tienda };
+      return { ok: true, valor: id, ...(sinLead ? { sinLead } : {}), ...(sinNotas && draft.internal_notes.trim() ? { sinNotas } : {}), ...tienda };
     },
 
     async vendedores() {

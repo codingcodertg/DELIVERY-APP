@@ -275,8 +275,9 @@ describe("el acceso es el del hub de antes", () => {
     // «usuarios-permisos» (D-936) se sacó del hub en D-940 (standby), así que ya no aparece en «Otras apps».
     // 2026-11-11: Security ya tiene casilla en Empleados.
     // 2026-11-11: «Vista móvil» y «Cambiar de usuario» viven solo en el «?» (herramientasDelLanzador).
-    expect(otrasApps(al("admin", ["deliveries"])).map((o) => o.key)).toEqual(["my-help"]);
-    expect(otrasApps(al("admin", ["deliveries"], true)).map((o) => o.key)).toEqual(["my-help"]);
+    // D-NEXT (2026-12-05): el admin ya no lleva «Mis solicitudes»; filtra su nombre en «Help requests».
+    expect(otrasApps(al("admin", ["deliveries"])).map((o) => o.key)).toEqual([]);
+    expect(otrasApps(al("admin", ["deliveries"], true)).map((o) => o.key)).toEqual([]);
     expect(otrasApps(al("sales", ["deliveries"]))).toEqual([]);
   });
 });

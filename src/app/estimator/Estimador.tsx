@@ -439,6 +439,9 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
       // Guardada, pero la base aún no tiene dónde apuntar el lead (falta la 175): no se finge un enlace que no está.
       ponerLead(null);
       setAviso({ tipo: "ambar", texto: t("Saved, but without the link to the lead: the database has not been updated yet (migration 175).", "Guardada, pero sin el enlace al lead: la base aún no está actualizada (migración 175).") });
+    } else if (r.sinNotas) {
+      // D-NEXT: la base aún no tiene la columna de las notas internas (379): se guardó todo lo demás y se dice.
+      setAviso({ tipo: "ambar", texto: t("Saved, but without the internal notes: the database has not been updated yet (migration 379).", "Guardada, pero sin las notas internas: la base aún no está actualizada (migración 379).") });
     } else if (otraTienda !== null) {
       // Sin la 246 la base pone la tienda del perfil del vendedor: se dice la que quedó, no se finge la elegida.
       setAviso({ tipo: "ambar", texto: t(
@@ -1023,6 +1026,16 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
       <SeccionCompetencia almacen={almacenCompetencia} quoteId={quoteId} me={me} baseCotizaciones={baseDisponible} t={t} lang={lang}
         lecturas={almacenLecturas} propias={propias} onCompetidores={setCompetidoresAdjuntos}
         guardarCotizacion={{ puede: !ocupado && puedeGuardar(draft, estado), hacer: () => void guardar() }} />
+
+      {/* Notas internas (D-NEXT, Roberto 2026-12-05: «Quote builder needs a place for internal notes»). Se guardan con
+          la cotización; no están en `hojaDelCliente`, así que no salen ni en la hoja ni al imprimir. */}
+      <div className="card no-print" data-notas-internas>
+        <h2>🔒 {t("Internal notes", "Notas internas")}</h2>
+        <div className="field">
+          <label htmlFor="est-notas-internas">{t("Only for the team — not printed, the customer never sees them", "Solo para el equipo — no se imprimen, el cliente no las ve")}</label>
+          <textarea id="est-notas-internas" rows={3} value={draft.internal_notes} onChange={(e) => set("internal_notes", e.target.value)} />
+        </div>
+      </div>
 
       {/* 5-7. La copia del cliente */}
       <div className="card">

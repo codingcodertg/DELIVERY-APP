@@ -15,7 +15,7 @@ import {
 } from "@/lib/help-captura";
 import { mensajeConProblemas, type RecuadroNumerado } from "@/lib/help-recuadros";
 import {
-  EditorDeCaptura, calientaCaptura, esperaUnRepintado, ficheroDeCaptura, marcaFueraDeLaCaptura,
+  EditorDeCaptura, calientaCaptura, esperaUnRepintado, ficheroDeCaptura, marcaFueraDeLaCaptura, noCierraOtrosMenus,
   tomaFotograma, tomaFotogramaDeLaPagina, type FotogramaDeCaptura,
 } from "@/components/CapturaDeAyuda";
 import { enviaSolicitudDeAyuda, pideContactoDeAyuda, rolDeQuienEscribe } from "@/lib/help-send";
@@ -234,6 +234,7 @@ export function HelpButton({ sinBurbuja = false }: { sinBurbuja?: boolean } = {}
       {!sinBurbuja && <button
         className="help-fab no-print"
         {...marcaFueraDeLaCaptura}
+        {...noCierraOtrosMenus}
         // Al abrir se calienta la foto rápida (lo lento de la primera, las fuentes, pasa mientras se escribe) y se
         // pide quién escribe y el teléfono, para que el «📞 Llámanos» salga ya con el panel.
         onClick={() => { setOpen(true); calientaCaptura(); void traeContacto(); }}
@@ -247,7 +248,7 @@ export function HelpButton({ sinBurbuja = false }: { sinBurbuja?: boolean } = {}
       {open && (
         // Por encima de cualquier ventana (D-641): Melecio la abrió con «Agregar material» abierto (60) y el panel salió
         // DEBAJO, con el `.overlay` de siempre (50). La burbuja ya iba encima de todo desde D-616; el panel no.
-        <div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA }} {...marcaFueraDeLaCaptura} onClick={(e) => e.target === e.currentTarget && close()}>
+        <div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA }} {...marcaFueraDeLaCaptura} {...noCierraOtrosMenus} onClick={(e) => e.target === e.currentTarget && close()}>
           <div className="modal" style={{ maxWidth: 480 }}>
             <h3 style={{ margin: "0 0 4px" }}>{t("Need help?", "¿Necesita ayuda?")}</h3>
             <p className="hint" style={{ marginTop: 0 }}>
@@ -379,7 +380,7 @@ export function HelpButton({ sinBurbuja = false }: { sinBurbuja?: boolean } = {}
       )}
 
       {/* El aviso de la burbuja: fuera de la foto, como lo demás de Ayuda. */}
-      {aviso && <div className="toast no-print" role="status" style={{ zIndex: Z_PANEL_DE_AYUDA + 20 }} {...marcaFueraDeLaCaptura}>{aviso}</div>}
+      {aviso && <div className="toast no-print" role="status" style={{ zIndex: Z_PANEL_DE_AYUDA + 20 }} {...marcaFueraDeLaCaptura} {...noCierraOtrosMenus}>{aviso}</div>}
     </>
   );
 }

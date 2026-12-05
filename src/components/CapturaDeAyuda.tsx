@@ -119,6 +119,20 @@ export const FUERA_DE_LA_CAPTURA = "data-fuera-de-la-captura";
 /** Para esparcir en el JSX: `<div {...marcaFueraDeLaCaptura}>`. El nombre vive en un solo sitio. */
 export const marcaFueraDeLaCaptura = { [FUERA_DE_LA_CAPTURA]: "" };
 
+/**
+ * Pulsar Ayuda no cierra lo que estaba abierto (la campana, un menú…): Roberto (2026-12-05) abría la campana, pulsaba
+ * Ayuda y la campana se cerraba antes de la foto. Los menús se cierran con un oyente de `mousedown` / `pointerdown` en
+ * `document` o `window` (en burbuja); pararla aquí, en React, hace que ese clic no les llegue. Lo llevan el
+ * botón de Ayuda, su panel, el editor del recuadro y el aviso: todo lo que se pulsa mientras se pide ayuda.
+ */
+// En Next la raíz de React ES `document`: parar la propagación no basta contra otro oyente del mismo `document`, así que
+// también se para en el acto (`stopImmediatePropagation`). Los de los menús se cuelgan al abrir, después del de React.
+const noLlegaAlDocumento = (e: { stopPropagation: () => void; nativeEvent: Event }) => {
+  e.stopPropagation();
+  e.nativeEvent.stopImmediatePropagation();
+};
+export const noCierraOtrosMenus = { onMouseDown: noLlegaAlDocumento, onPointerDown: noLlegaAlDocumento, onTouchStart: noLlegaAlDocumento };
+
 type Snapdom = (typeof import("@zumer/snapdom"))["snapdom"];
 let cargando: Promise<Snapdom> | null = null;
 
@@ -356,7 +370,7 @@ export function EditorDeCaptura({ fotograma, t, ocupado, onUsar, onDescartar, on
 
   return (
     // Fuera de la foto: con «Capturar de nuevo», el editor sigue montado en el instante en que empieza.
-    <div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA + 10, padding: 8 }} {...marcaFueraDeLaCaptura}>
+    <div className="overlay" style={{ zIndex: Z_PANEL_DE_AYUDA + 10, padding: 8 }} {...marcaFueraDeLaCaptura} {...noCierraOtrosMenus}>
       {/* Tan grande como quepa (D-1084, D-1202): el ancho lo limita la ventana o, si la captura es alta, lo que deja el alto
           de la ventana sin empujar los botones fuera (230 px = márgenes, título, pista y botones; antes 340 y sobraba espacio). */}
       <div
