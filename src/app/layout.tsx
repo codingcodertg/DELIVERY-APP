@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   description: "Delivery order management: sales create orders, the office manager approves, the warehouse fulfills.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "iFloor" },
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "48x48" }], apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

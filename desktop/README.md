@@ -51,9 +51,8 @@ administrador), con acceso directo en el escritorio y en el menú de inicio.
 
 ### El icono
 
-`build/icon.ico` — de la misma familia que el de Deliveries (`public/icon.svg`): mismo fondo,
-misma tipografía, misma barra ámbar; solo cambia la palabra de abajo, que es lo único que de
-verdad distingue una app de otra en la barra de tareas.
+`build/icon.ico` — el logo "iF" de iFloor (i blanca, F naranja, fondo azul marino), el mismo
+de `public/icon.svg`, de donde sale todo con `node scripts/icons/genera-iconos.mjs`.
 
 La fuente legible es `build/icon.svg`. El `.ico` se genera de ahí y lleva **seis tamaños
 dentro** (16 a 256): Windows usa el pequeño en la barra de tareas y el grande en el

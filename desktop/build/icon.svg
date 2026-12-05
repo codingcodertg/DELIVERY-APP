@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- El icono de RDZ Hub. Misma familia que public/icon.svg (el de Deliveries): mismo
-       fondo, misma tipografía, misma barra ámbar. Solo cambia la palabra de abajo, que es
-       lo único que de verdad distingue una app de la otra en la barra de tareas.
-       Este SVG es la FUENTE; icon.ico se genera de aquí. -->
+  <!-- iFloor logo: "i" white + "F" orange on navy. Letters are plain shapes (no font), so it
+       renders the same everywhere. SOURCE of every app icon: run
+       node scripts/icons/genera-iconos.mjs after editing. -->
   <rect width="512" height="512" rx="96" fill="#152238"/>
-  <text x="50%" y="50%" dy="8" text-anchor="middle" font-family="Archivo, Arial, sans-serif" font-size="150" font-weight="800" fill="#ffffff">RDZ</text>
-  <rect x="140" y="332" width="232" height="14" rx="7" fill="#e9a13b"/>
-  <text x="50%" y="410" text-anchor="middle" font-family="Arial, sans-serif" font-size="46" font-weight="700" fill="#c6cede">HUB</text>
+  <g id="iF">
+    <circle cx="173" cy="160" r="33" fill="#ffffff"/>
+    <rect x="145" y="214" width="56" height="168" rx="6" fill="#ffffff"/>
+    <rect x="245" y="130" width="58" height="252" rx="6" fill="#F7941D"/>
+    <rect x="245" y="130" width="128" height="56" rx="6" fill="#F7941D"/>
+    <rect x="245" y="230" width="108" height="52" rx="6" fill="#F7941D"/>
+  </g>
 </svg>
