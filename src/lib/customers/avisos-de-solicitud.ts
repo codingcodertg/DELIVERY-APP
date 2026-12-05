@@ -1,3 +1,4 @@
+import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
 /**
  * Los avisos (la campana 🔔) de las solicitudes de cliente (D-867, migración 243).
  *
@@ -83,7 +84,8 @@ export function solicitudDelEnlace(valor: string | null | undefined): number | n
 
 /** El texto que se pinta: el español si lo hay y se mira en español; si no, `message`. */
 export function mensajeDelAviso(n: { message: string; message_es?: string | null }, lang: string): string {
-  return lang === "es" && n.message_es?.trim() ? n.message_es : n.message;
+  // El idioma de quien lee, también para los avisos guardados en un solo idioma (lib/aviso-en-tu-idioma.ts).
+  return textoEnTuIdioma(n, lang);
 }
 
 /** Solo enlaces internos de la app: nada de `//otro-sitio` ni `javascript:`. */

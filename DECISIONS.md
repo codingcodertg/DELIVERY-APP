@@ -53908,3 +53908,7 @@ Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo
 - Se añadieron nombres para los tipos que el 23 nov no existían (paradas, ruta publicada, recibida, falta de ventas).
 
 **Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
+
+## D-NEXT · Los avisos en el idioma de quien los lee (2026-12-05)
+
+El dueño: «no está respetando lo del user language». La interfaz del centro y de la campana ya iba por `t(en, es)`, pero el TEXTO de casi todos los avisos se guarda en un solo idioma (los de orden en inglés; «tomó la orden» del chofer en español; las solicitudes de asignación «EN · ES»). Ahora `mensajeDelAviso` lo reescribe por plantilla al idioma del perfil (`lib/aviso-en-tu-idioma.ts`); `message_es` (243) sigue mandando cuando existe; lo que no encaja sale tal cual (nombres, fechas y motivos no se traducen). Sin migración. Prueba: cada etiqueta en los dos idiomas y cada texto de `notificationsForStage` traducido.
