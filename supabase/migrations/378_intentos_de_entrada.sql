@@ -7,16 +7,18 @@
 --   · 5 fallos en 15 min desde un dispositivo (cookie rtg_device de D-811) → ese dispositivo queda bloqueado hasta que un
 --     admin lo desbloquee en Central Hub Monitoring (nunca el de un admin).
 --   · 10 fallos contra una cuenta o 30 desde una IP → espera que vence sola (15, 30, 60 min… tope 4 h); durante ella solo
---     se prueba la contraseña desde un dispositivo donde esa cuenta ya entró antes.
+--     se prueba la contraseña desde un dispositivo de confianza (cookie firmada por el servidor al entrar bien con esa
+--     cuenta), y ni así con más de 20 fallos en una hora contra la cuenta. El enlace de «olvidé mi contraseña» no pasa
+--     por aquí: siempre funciona.
 --   · Todo bloqueo responde igual y tarda lo mismo; no se puede saber qué cuentas son admin.
 -- Cada fallo, bloqueo, espera y desbloqueo deja línea en security_events.
 --
 -- Las funciones del login solo las puede llamar la llave de servicio (la ruta del servidor): con la llave anónima
 -- nadie puede bloquear dispositivos ajenos ni leer quién es admin. Desbloquear es de un admin con sesión.
 --
--- Sin begin/commit propios. Para deshacer: drop function public.security_login_gate(text, text, text, integer),
+-- Sin begin/commit propios. Para deshacer: drop function public.security_login_gate(text, text, text, boolean, integer, integer),
 -- public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer),
--- public.security_login_counts(text, text, text, integer), public.security_login_is_admin(text), public.security_login_trusted(text, text),
+-- public.security_login_counts(text, text, text, integer), public.security_login_is_admin(text),
 -- public.security_login_unblock(bigint); drop table public.security_login_cooldowns, public.security_login_blocks, public.security_login_attempts;
 -- borrar la fila del registro.
 
@@ -71,7 +73,7 @@ grant select on public.security_login_attempts, public.security_login_blocks to 
 -- ---------------------------------------------------------------------------
 -- 10 fallos contra una cuenta o 30 desde una IP abren una ESPERA que vence sola, más larga cada vez (15, 30, 60 min…
 -- hasta 4 h, contando las de las últimas 24 h de esa llave). Durante la espera la contraseña solo se prueba desde un
--- dispositivo de CONFIANZA para esa cuenta (uno donde ya entró antes); desde cualquier otro, o sin id, se rechaza igual.
+-- dispositivo de CONFIANZA (cookie firmada, ver security_login_gate); desde cualquier otro se rechaza igual.
 create table if not exists public.security_login_cooldowns (
   id          bigint generated always as identity primary key,
   key         text not null,               -- 'acct:<identificador>' o 'ip:<ip>'
@@ -109,16 +111,6 @@ $$;
 revoke execute on function public.security_login_is_admin(text) from public, anon, authenticated;
 grant  execute on function public.security_login_is_admin(text) to service_role;
 
--- Dispositivo de confianza para esa cuenta: el servidor ya lo vio entrar bien con ella (security_device_users de la 229,
--- o un acierto anotado aquí). Sin id, o uno nunca visto, no es de confianza.
-create or replace function public.security_login_trusted(p_device text, p_ident text)
-  returns boolean language sql stable security definer set search_path = public, auth, pg_temp as $$
-  select p_device is not null and coalesce(p_ident, '') <> '' and (
-    exists (select 1 from public.security_device_users du join auth.users u on u.id = du.user_id where du.device_id = p_device and lower(u.email) = p_ident)
-    or exists (select 1 from public.security_login_attempts a where a.device_id = p_device and a.identifier = p_ident and a.ok));
-$$;
-revoke execute on function public.security_login_trusted(text, text) from public, anon, authenticated;
-grant  execute on function public.security_login_trusted(text, text) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 3. Antes de probar la contraseña
@@ -126,7 +118,9 @@ grant  execute on function public.security_login_trusted(text, text) to service_
 -- Devuelve { blocked, try_anyway }. La pantalla recibe la misma respuesta (423) en todo bloqueo.
 --   · dispositivo bloqueado (duro) → bloqueado; un admin no: se prueba su contraseña.
 --   · cuenta o IP en espera → solo desde un dispositivo de confianza se prueba la contraseña; si no, bloqueado.
-create or replace function public.security_login_gate(p_device text, p_ip text, p_identifier text, p_window_seconds integer default 900)
+-- p_trusted: la ruta comprobó la cookie firmada por el servidor (HMAC de dispositivo + cuenta) que se emite al entrar bien.
+-- Aun de confianza, más de 20 fallos en una hora contra la cuenta cierran también ese camino hasta que bajen.
+create or replace function public.security_login_gate(p_device text, p_ip text, p_identifier text, p_trusted boolean default false, p_window_seconds integer default 900, p_max_trusted_hour integer default 20)
   returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
@@ -142,15 +136,16 @@ begin
     return jsonb_build_object('blocked', true, 'try_anyway', false);
   end if;
   if v_espera then
-    return jsonb_build_object('blocked', true, 'try_anyway', public.security_login_trusted(v_dev, v_ident));
+    return jsonb_build_object('blocked', true, 'try_anyway', coalesce(p_trusted, false) and v_ident is not null
+      and (select count(*) from public.security_login_attempts a where a.identifier = v_ident and not a.ok and a.at > now() - interval '1 hour') < p_max_trusted_hour);
   end if;
   if v_dev_bloq then  -- admin en un dispositivo bloqueado
     return jsonb_build_object('blocked', true, 'try_anyway', true);
   end if;
   return jsonb_build_object('blocked', false, 'try_anyway', false);
 end $$;
-revoke execute on function public.security_login_gate(text, text, text, integer) from public, anon, authenticated;
-grant  execute on function public.security_login_gate(text, text, text, integer) to service_role;
+revoke execute on function public.security_login_gate(text, text, text, boolean, integer, integer) from public, anon, authenticated;
+grant  execute on function public.security_login_gate(text, text, text, boolean, integer, integer) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. Después: anotar el resultado; bloquear el dispositivo o abrir una espera
@@ -256,7 +251,7 @@ begin
     raise exception '378: una tabla nueva quedó sin RLS';
   end if;
   if has_function_privilege('anon', 'public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer)', 'execute')
-     or has_function_privilege('authenticated', 'public.security_login_gate(text, text, text, integer)', 'execute')
+     or has_function_privilege('authenticated', 'public.security_login_gate(text, text, text, boolean, integer, integer)', 'execute')
      or has_function_privilege('anon', 'public.security_login_is_admin(text)', 'execute') then
     raise exception '378: las funciones del login quedaron abiertas a anon/authenticated';
   end if;
@@ -267,4 +262,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', 'e5434ccf76a942bc48eb9a11abecc0b9eefd51c6e15ba38219b873be2d806997') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('378_intentos_de_entrada.sql', 'c0111086728a8a30a36acb5a53a2281e140b4ab82fa774c802e5e755caed7343') on conflict (name) do nothing;

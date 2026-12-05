@@ -230,8 +230,8 @@ export default function LoginPage() {
               🔒 {t("Too many attempts — contact an admin", "Demasiados intentos — contacta a un administrador")}
             </div>
             <p style={{ fontSize: 13, margin: "0 0 12px" }}>
-              {t("Sign-in is blocked on this device after several wrong passwords. An admin can unblock it from Central Hub Monitoring.",
-                 "Se bloqueó la entrada en este aparato tras varias contraseñas incorrectas. Un administrador lo puede desbloquear desde Central Hub Monitoring.")}
+              {t("Sign-in is blocked for now after several wrong passwords. An admin can unblock it from Central Hub Monitoring, or reset your password below — the reset link always works.",
+                 "Se bloqueó la entrada por ahora tras varias contraseñas incorrectas. Un administrador la puede desbloquear desde Central Hub Monitoring, o cambia tu contraseña abajo: el enlace siempre funciona.")}
             </p>
             <button className="btn" style={{ width: "100%", justifyContent: "center" }} onClick={forgot} disabled={loading} data-accion="reset-desde-bloqueo">
               {t("Forgot your password? Send me a reset link", "¿Olvidaste la contraseña? Mándame un enlace para cambiarla")}

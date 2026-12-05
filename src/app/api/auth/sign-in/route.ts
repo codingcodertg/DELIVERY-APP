@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { ipDe, limita, respuesta429 } from "@/lib/rate-limit";
 import { CABECERA_DISPOSITIVO, dispositivoDeLaPeticion } from "@/lib/security/reglas";
+import { COOKIE_CONFIANZA, conFicha, esDeConfianza, fichasDe } from "@/lib/security/confianza";
 import { MAX_INTENTOS, MAX_POR_CUENTA, MAX_POR_IP, VENTANA_SEG, decideEntrada, estadoHttp, type Anotacion, type Puerta, type ResultadoDeEntrada } from "@/lib/security/intentos-de-entrada";
 
 /**
@@ -60,6 +61,10 @@ export async function POST(req: Request) {
   }
 
   const adm = servicio();
+  // D-1269: dispositivo de confianza = ficha firmada por el servidor para este dispositivo y esta cuenta.
+  const secreto = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const fichas = fichasDe(req.headers.get("cookie"));
+  const confiable = esDeConfianza(secreto, dispositivo, identifier, fichas);
   const anon = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
@@ -67,7 +72,7 @@ export async function POST(req: Request) {
   const r = await decideEntrada({
     puerta: async () => {
       if (!adm) return null;
-      const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_window_seconds: VENTANA_SEG });
+      const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_trusted: confiable, p_window_seconds: VENTANA_SEG });
       if (error) { console.error("[sign-in] puerta sin contestar, se deja pasar:", error.code ?? error.message); return null; }
       return data as Puerta;
     },
@@ -89,5 +94,9 @@ export async function POST(req: Request) {
       return data as Anotacion;
     },
   });
-  return responde(r);
+  const res = responde(r);
+  if (r.kind === "ok" && secreto && dispositivo) {
+    res.cookies.set(COOKIE_CONFIANZA, conFicha(secreto, dispositivo, identifier, fichas), { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth", maxAge: 400 * 86400 });
+  }
+  return res;
 }
