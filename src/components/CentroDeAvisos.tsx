@@ -6,7 +6,7 @@ import { usePrefs } from "@/lib/prefs";
 import type { AppAviso, AvisoUnificado } from "@/lib/notificaciones-todas";
 import { etiquetaDeApp } from "@/lib/aviso-presentacion";
 import {
-  avisosDelCentro, etiquetaDelTipo, gruposDelCentro, SELECCION_INICIAL, type EtiquetaBilingue, type SeleccionDelCentro,
+  avisosDelCentro, claseDelAvisoUnificado, etiquetaDelTipo, type FiltroDeClase, gruposDelCentro, SELECCION_INICIAL, type EtiquetaBilingue, type SeleccionDelCentro,
 } from "@/lib/centro-de-avisos";
 import { ListaDeAvisos } from "@/components/ListaDeAvisos";
 
@@ -43,6 +43,7 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
   const { t } = usePrefs();
   const [sel, setSel] = useState<SeleccionDelCentro>(SELECCION_INICIAL);
   const [soloSinLeer, setSoloSinLeer] = useState(false);
+  const [clase, setClase] = useState<FiltroDeClase>("todas");
   const dialogoRef = useRef<HTMLDivElement>(null);
   // Esc y el efecto de abajo usan siempre la última versión de `onCerrar`, sin reengancharse en cada render.
   const cerrarRef = useRef(onCerrar);
@@ -50,7 +51,8 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
 
   const grupos = useMemo(() => gruposDelCentro(todos), [todos]);
   const delGrupo = useMemo(() => avisosDelCentro(todos, sel, false), [todos, sel]);
-  const visibles = useMemo(() => avisosDelCentro(todos, sel, soloSinLeer), [todos, sel, soloSinLeer]);
+  const visibles = useMemo(() => avisosDelCentro(todos, sel, soloSinLeer, clase), [todos, sel, soloSinLeer, clase]);
+  const importantesSinLeer = delGrupo.filter((n) => !n.read && claseDelAvisoUnificado(n) === "importante").length;
   const sinLeerDelGrupo = delGrupo.filter((n) => !n.read).length;
   const sinLeerVisibles = visibles.filter((n) => !n.read).length;
 
@@ -123,6 +125,13 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
 
         <section className="notif-centro-lista">
           <div className="notif-centro-controles">
+            {(["todas", "importante", "secundario"] as const).map((c) => (
+              <button key={c} type="button" data-clase={c} aria-pressed={clase === c}
+                className={"notif-chip" + (clase === c ? " on" : "")} onClick={() => setClase(c)}>
+                {c === "todas" ? t("All", "Todas") : c === "importante" ? t("Important", "Importantes") : t("Other", "Secundarias")}
+                {c === "importante" && importantesSinLeer > 0 && <span className="notif-tab-cnt fuerte">{importantesSinLeer}</span>}
+              </button>
+            ))}
             <button type="button" className={"notif-chip" + (soloSinLeer ? " on" : "")} aria-pressed={soloSinLeer}
               onClick={() => setSoloSinLeer((v) => !v)}>
               {t("Unread only", "Solo sin leer")}

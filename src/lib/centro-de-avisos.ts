@@ -1,4 +1,5 @@
 import { APPS_AVISO, type AppAviso, type AvisoUnificado, type FiltroDeApp } from "@/lib/notificaciones-todas";
+import { claseDelAviso, type ClaseDelAviso } from "@/lib/clase-del-aviso";
 
 // ============================================================
 // El centro de avisos (pantalla completa, desde la campana): agrupa los avisos por app y por tipo, con sus cuentas.
@@ -45,6 +46,17 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["out_of_radius", { en: "Clock-in out of range", es: "Fichaje fuera de rango" }],
   ["leaving_while_clocked_in", { en: "Left while clocked in", es: "Salida con el fichaje abierto" }],
   ["other", { en: "Other", es: "Otros" }],
+  // Entregas: lo que hace el chofer en una parada (lib/acciones-parada.ts) y otros avisos de una orden o una ruta.
+  ["skipped", { en: "Stop skipped", es: "Parada saltada" }],
+  ["resumed", { en: "Stop resumed", es: "Parada retomada" }],
+  ["arrived_pickup", { en: "Arrived to pick up", es: "Llegó a recoger" }],
+  ["arrived_delivery", { en: "Arrived to deliver", es: "Llegó a entregar" }],
+  ["arrived_pickup_undone", { en: "Pickup arrival undone", es: "Deshizo llegada a recoger" }],
+  ["arrived_delivery_undone", { en: "Delivery arrival undone", es: "Deshizo llegada a entregar" }],
+  ["received", { en: "Received", es: "Recibida" }],
+  ["picked_up_not_ready", { en: "Picked up before ready", es: "Recogida sin estar lista" }],
+  ["route_published", { en: "Route published", es: "Ruta publicada" }],
+  ["employee_sales_fault", { en: "Sales fault", es: "Falta de ventas" }],
 ]);
 
 /** La etiqueta de un tipo. Un tipo sin etiqueta sale con su nombre crudo; uno vacío, «Sin tipo». */
@@ -98,10 +110,20 @@ export interface SeleccionDelCentro { app: FiltroDeApp; tipo: string | null }
 
 export const SELECCION_INICIAL: SeleccionDelCentro = { app: "todas", tipo: null };
 
+/** Importantes o secundarios (D-880). Los de RRHH no tienen clase en la tabla común: cuentan como secundarios. */
+export function claseDelAvisoUnificado(n: AvisoUnificado): ClaseDelAviso {
+  return n.base ? claseDelAviso(n.base.kind) : "secundario";
+}
+
+export type FiltroDeClase = "todas" | ClaseDelAviso;
+
 /** Los avisos de la selección, en el mismo orden (el más nuevo primero), y solo los sin leer si se pide. */
-export function avisosDelCentro(avisos: readonly AvisoUnificado[], sel: SeleccionDelCentro, soloSinLeer: boolean): AvisoUnificado[] {
+export function avisosDelCentro(
+  avisos: readonly AvisoUnificado[], sel: SeleccionDelCentro, soloSinLeer: boolean, clase: FiltroDeClase = "todas",
+): AvisoUnificado[] {
   return avisos.filter((n) =>
     (sel.app === "todas" || n.app === sel.app)
     && (sel.tipo === null || tipoDelAviso(n) === sel.tipo)
+    && (clase === "todas" || claseDelAvisoUnificado(n) === clase)
     && (!soloSinLeer || !n.read));
 }

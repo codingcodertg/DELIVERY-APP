@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AvisoUnificado } from "@/lib/notificaciones-todas";
 import {
-  avisosDelCentro, etiquetaDelTipo, gruposDelCentro, SELECCION_INICIAL, tipoDelAviso,
+  avisosDelCentro, claseDelAvisoUnificado, etiquetaDelTipo, gruposDelCentro, SELECCION_INICIAL, tipoDelAviso,
 } from "@/lib/centro-de-avisos";
 
 /** Un aviso de la lista unida. Sin `tipo` ni `base` salvo que se pidan: así se ve la forma real de cada uno. */
@@ -152,5 +152,19 @@ describe("avisosDelCentro", () => {
   it("solo los sin leer, si se pide", () => {
     expect(avisosDelCentro(avisos, SELECCION_INICIAL, true).map((n) => n.id)).toEqual(["e1", "e3", "c1"]);
     expect(avisosDelCentro(avisos, { app: "rrhh", tipo: null }, true)).toEqual([]);
+  });
+});
+
+describe("centro: importantes y secundarios (D-880) y tipos nuevos", () => {
+  it("filtra por clase; RRHH cuenta como secundario", () => {
+    const avisos = [base("a", "canceled"), base("b", "delivered"), base("c", "cliente_solicitud_nueva"), rrhh("r", "out_of_radius")];
+    expect(avisosDelCentro(avisos, SELECCION_INICIAL, false, "importante").map((n) => n.id)).toEqual(["a", "c"]);
+    expect(avisosDelCentro(avisos, SELECCION_INICIAL, false, "secundario").map((n) => n.id)).toEqual(["b", "r"]);
+    expect(claseDelAvisoUnificado(avisos[3])).toBe("secundario");
+  });
+  it("los avisos de parada y ruta tienen nombre", () => {
+    for (const k of ["skipped", "resumed", "arrived_pickup", "arrived_delivery", "received", "route_published", "employee_sales_fault", "picked_up_not_ready"]) {
+      expect(etiquetaDelTipo(k).es).not.toBe(k);
+    }
   });
 });
