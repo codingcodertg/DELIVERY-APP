@@ -64,7 +64,7 @@ import { decisionAlConfirmar, hayQueAvisar, siguienteIndice, sugerenciasPara } f
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { AddressInput } from "@/components/AddressInput";
 import { FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
-import { veElBorrador } from "@/lib/formulario-nuevo-borrador";
+import { tipoDeLaFichaDeSiempre, TIPOS_NUEVOS, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { LocationCombo } from "@/components/LocationCombo";
@@ -239,6 +239,8 @@ export function OrderModal({
   // Borrador del formulario nuevo de Roberto (junta 2026-12-03): solo el admin real, apagado por defecto (o `?nuevo=1`).
   const borradorNuevo = veElBorrador(realRole, typeof window !== "undefined" ? window.location.search : "");
   const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendidoPorEnlace);
+  // D-1269: el tipo de Roberto elegido en la primera pantalla «Nueva orden» (que se queda, con su desplegable).
+  const [tipoNuevo, setTipoNuevo] = useState<TipoNuevo | "">("");
   // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El
   // idioma se cambia dentro de la vista previa (`VistaPreviaDePolitica`), no en la cabecera.
   const [vistaPolitica, setVistaPolitica] = useState(false);
@@ -2108,7 +2110,8 @@ export function OrderModal({
     />
   ) : null;
 
-  if (isNew && borradorNuevo.puede && nuevoFormulario) {
+  const fichaNueva = TIPOS_NUEVOS.find((x) => x.valor === tipoNuevo)?.fichaPropia === true;
+  if (isNew && borradorNuevo.puede && nuevoFormulario && fichaNueva && showFullForm && tipoNuevo) {
     return (
       <div className="overlay">
         <div className="modal">
@@ -2117,10 +2120,10 @@ export function OrderModal({
             <button className="btn btn-sm" onClick={onClose} style={{ flex: "0 0 auto" }}>✕</button>
           </div>
           <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={true} onChange={(e) => setNuevoFormulario(e.target.checked)} />
-              <span onClick={() => setNuevoFormulario(false)} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
+              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={true} onChange={(e) => { setNuevoFormulario(e.target.checked); setShowFullForm(false); }} />
+              <span onClick={() => { setNuevoFormulario(false); setShowFullForm(false); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
             </div>
-          <FormularioNuevoBorrador me={me} onClose={onClose} onFichaDeSiempre={() => setNuevoFormulario(false)} />
+          <FormularioNuevoBorrador campos={CAMPOS_DE_LA_FICHA} me={me} tipo={tipoNuevo} semilla={d} onClose={onClose} onAtras={() => setShowFullForm(false)} />
         </div>
       </div>
     );
@@ -2519,11 +2522,11 @@ export function OrderModal({
           </>
         )}
 
-        {existing && <OrdenesDeVentaDeLaFactura factura={existing} todas={deliveries} />}
+        {existing && <OrdenesDeVentaDeLaFactura campos={CAMPOS_DE_LA_FICHA} factura={existing} todas={deliveries} me={me} />}
         {isNew && borradorNuevo.puede && (
           <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={false} onChange={(e) => setNuevoFormulario(e.target.checked)} />
-              <span onClick={() => setNuevoFormulario(true)} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
+              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={nuevoFormulario} onChange={(e) => { setNuevoFormulario(e.target.checked); setTipoNuevo(""); }} />
+              <span onClick={() => { setNuevoFormulario((v) => !v); setTipoNuevo(""); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
             </div>
         )}
         {/* ---------- INITIAL NEW-ORDER STEP ---------- */}
@@ -2538,7 +2541,23 @@ export function OrderModal({
           <>
             <div className="section-label" style={{ marginTop: 0 }}>{t("New order", "Nueva orden")}</div>
             <div className="grid g2">
+              {nuevoFormulario && borradorNuevo.puede ? (
+                // D-1269: la misma primera pantalla, con los seis tipos de Roberto. Los dos de cliente siguen al formulario nuevo;
+                // los demás vuelven a la ficha de siempre CON el tipo elegido.
+                <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={TIPOS_NUEVOS.map((x) => x.valor)} disabled={!salesFields}
+                  labels={Object.fromEntries(TIPOS_NUEVOS.map((x) => [x.valor, t(x.texto.en, x.texto.es)]))}
+                  on={(v) => {
+                    const def = TIPOS_NUEVOS.find((x) => x.valor === v);
+                    if (!def) { setTipoNuevo(""); return; }
+                    if (def.fichaPropia) { setTipoNuevo(def.valor); if (tipoCliente && d.order_type !== tipoCliente) eligeTipo(tipoCliente); return; }
+                    const deSiempre = tipoDeLaFichaDeSiempre(def.valor, settings.order_types ?? [], tipoIntertienda);
+                    setTipoNuevo(""); setNuevoFormulario(false);
+                    if (deSiempre) eligeTipo(deSiempre);
+                  }}
+                  placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={!tipoNuevo} />
+              ) : (
               <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipo.map((o) => o.value)} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
+              )}
               {!sinVenta && !(recogidaLibreDelTipo && !!d.store) && (
               <Sel
                 label={homeIsDestination ? t("What store are you buying from? (Sold From)", "¿A qué tienda le compras? (Vendido Desde)") : t("Store (Sold From)", "Tienda (Vendido Desde)")}
@@ -2650,7 +2669,7 @@ export function OrderModal({
             )}
 
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
-              <button className="btn btn-primary" onClick={() => setShowFullForm(true)} disabled={!salesFields}>{t("Next →", "Siguiente →")}</button>
+              <button className="btn btn-primary" onClick={() => setShowFullForm(true)} disabled={!salesFields || (nuevoFormulario && borradorNuevo.puede && !tipoNuevo)}>{t("Next →", "Siguiente →")}</button>
             </div>
           </>
         )}
@@ -4703,8 +4722,10 @@ function Txt({ label, val, on, type = "text", disabled, placeholder, invalid, mi
  * se llama SOLO al confirmar —clic en una sugerencia, Enter o salir del campo—, nunca por tecla. Qué
  * se confirma lo decide `decisionAlConfirmar`, que es lo que se prueba importado.
  */
-function AccountCombo({ val, on, options, marca, fija, disabled, placeholder, invalid, t }: {
+function AccountCombo({ val, on, options, marca, fija, disabled, placeholder, invalid, req, t }: {
   val: unknown; on: (v: string) => void;
+  /** Marca la cuenta con «*» (el formulario nuevo de Roberto marca todo lo obligatorio). */
+  req?: boolean;
   options: string[]; disabled?: boolean; placeholder?: string;
   /** En rojo, como los demás campos obligatorios que faltan (`cuenta-obligatoria`). */
   invalid?: boolean;
@@ -4742,7 +4763,7 @@ function AccountCombo({ val, on, options, marca, fija, disabled, placeholder, in
 
   return (
     <div className="field" ref={caja} style={{ position: "relative" }}>
-      <label>{t("Account", "Cuenta")}</label>
+      <label>{t("Account", "Cuenta")}{req && <span className="req-star"> *</span>}</label>
       <input
         role="combobox"
         data-campo="account"
@@ -4804,8 +4825,10 @@ function AccountCombo({ val, on, options, marca, fija, disabled, placeholder, in
  * Afternoon / All Day) instead of free text. Falls back to showing the raw
  * value as a "Custom" option so existing orders with a non-preset window
  * (e.g. from before this changed) still display correctly. */
-function WindowSel({ val, fecha, on, disabled, invalid, t }: {
+function WindowSel({ val, fecha, on, disabled, invalid, req, t }: {
   val: unknown; fecha?: string | null; on: (v: string) => void; disabled?: boolean; invalid?: boolean; t: (en: string, es: string) => string;
+  /** «*» siempre (formulario nuevo de Roberto, tercer paso). */
+  req?: boolean;
 }) {
   const current = (val as string) ?? "";
   const isCustom = current && !DELIVERY_WINDOW_PRESETS.some((p) => p.value === current);
@@ -4815,7 +4838,7 @@ function WindowSel({ val, fecha, on, disabled, invalid, t }: {
   const disponibles = ventanasOfrecidas(fecha, current);
   return (
     <div className="field">
-      <label>{t("Delivery Time Window", "Ventana de Entrega")}{invalid && <span className="req-star"> *</span>}</label>
+      <label>{t("Delivery Time Window", "Ventana de Entrega")}{(invalid || req) && <span className="req-star"> *</span>}</label>
       <select className={invalid ? "invalid" : ""} value={current} disabled={disabled} onChange={(e) => on(e.target.value)}>
         <option value="">{t("Select a window…", "Seleccione una ventana…")}</option>
         {disponibles.map((p) => <option key={p.key} value={p.value}>{t(p.en, p.es)}</option>)}
@@ -4839,5 +4862,8 @@ function Sel({ label, val, opts, on, disabled, placeholder, invalid, labels }: {
     </div>
   );
 }
+
+/** Los mismos campos, para el formulario nuevo de Roberto (D-1269), que no puede importar este archivo (carga diferida). */
+const CAMPOS_DE_LA_FICHA = { AccountCombo, BuscaFactura, Txt, WindowSel };
 
 export { fmtMilitary };

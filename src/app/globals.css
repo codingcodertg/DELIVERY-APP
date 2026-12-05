@@ -2431,3 +2431,34 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 
 /* «Imprimir política de entrega» en la ficha nueva: en el teléfono solo el 🖨, para que el encabezado no se parta. */
 @media (max-width: 640px) { [data-politica-en-ficha] .politica-texto { display: none; } }
+
+/* ---- Formulario nuevo de Roberto (D-1269): bloques con cabecera y contorno azul marino. El azul marino es el de la barra de
+   arriba (--ink), que se queda oscuro en los dos temas; en oscuro el contorno se aclara con el acento para que se vea. ---- */
+.fn-tipo { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.fn-chip-tipo { background: var(--ink); color: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 800; letter-spacing: .03em; }
+.fn-bloque { border: 2px solid var(--ink); border-radius: 10px; margin: 10px 0; overflow: hidden; background: var(--card); }
+:root[data-theme="dark"] .fn-bloque { border-color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
+.fn-bloque > .fn-cab { background: var(--ink); color: #fff; padding: 7px 12px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fn-cab-nota { font-weight: 600; text-transform: none; letter-spacing: 0; opacity: .8; }
+.fn-llego { background: var(--green); color: #fff; border-radius: 999px; padding: 2px 10px; text-transform: none; letter-spacing: 0; }
+.fn-bloque.fn-cerrado > .fn-cuerpo { opacity: .6; }
+.fn-cuerpo { padding: 10px 12px 4px; }
+.fn-cuerpo .field { margin-bottom: 8px; }
+.fn-g { display: grid; gap: 0 10px; }
+.fn-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fn-g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fn-g-tarifa { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 84px; }
+.fn-g-fecha { grid-template-columns: minmax(0, 1fr) 84px; max-width: 420px; }
+.fn-misma { align-self: end; }
+.fn-check { display: flex; align-items: center; gap: 8px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+.fn-check input { width: auto; margin: 0; }
+.fn-tarifa { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: -2px 0 10px; }
+.fn-pin { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.fn-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.fn-acciones { display: flex; justify-content: flex-end; gap: 8px; margin: 10px 0 6px; }
+@media (max-width: 640px) {
+  .fn-g3 { grid-template-columns: minmax(0, 1fr); }
+  .fn-g2 { grid-template-columns: minmax(0, 1fr); }
+  .fn-g-tarifa { grid-template-columns: minmax(0, 1fr) 84px; }
+  .fn-g-tarifa > :first-child { grid-column: 1 / -1; }
+}
