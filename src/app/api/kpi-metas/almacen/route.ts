@@ -49,14 +49,14 @@ export async function GET(req: Request) {
   for (const t of trozos(ids, TROZO)) {
     const [r, o] = await Promise.all([
       supabase.from("order_events").select("delivery_id, kind, created_by, created_at").eq("kind", "picked_up").in("delivery_id", t),
-      supabase.from("deliveries").select("id, approved_at, actual_pallets, est_pallets, is_training").in("id", t),
+      supabase.from("deliveries").select("id, approved_at, created_at, actual_pallets, est_pallets, is_training").in("id", t),
     ]);
     if (r.error) return errorAlCliente("kpi-metas", r.error, 500, "Could not read the order history.");
     if (o.error) return errorAlCliente("kpi-metas", o.error, 500, "Could not read the deliveries.");
     // Solo la hora de la recogida: quién la hizo no le hace falta a nadie aquí.
     recogidas.push(...((r.data ?? []) as EventoDeAlmacen[]).map((e) => ({ ...e, created_by: null })));
-    for (const d of (o.data ?? []) as { id: string; approved_at: string | null; actual_pallets: number | null; est_pallets: number | null; is_training?: boolean | null }[]) {
-      if (!d.is_training) ordenes.push({ id: d.id, approved_at: d.approved_at, pallets: palletsDeLaOrden(d) });
+    for (const d of (o.data ?? []) as { id: string; approved_at: string | null; created_at: string | null; actual_pallets: number | null; est_pallets: number | null; is_training?: boolean | null }[]) {
+      if (!d.is_training) ordenes.push({ id: d.id, approved_at: d.approved_at, created_at: d.created_at, pallets: palletsDeLaOrden(d) });
     }
   }
   const validas = new Set(ordenes.map((o) => o.id));

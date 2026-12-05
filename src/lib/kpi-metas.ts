@@ -213,7 +213,9 @@ export function cifrasDeChofer(k: KpiDeChofer | undefined): Partial<Record<IdMet
 }
 
 export interface EventoDeAlmacen { delivery_id: string; kind: string; created_by: string | null; created_at: string }
-export interface OrdenDeAlmacen { id: string; approved_at: string | null; pallets: number }
+export interface OrdenDeAlmacen { id: string; approved_at: string | null; pallets: number; created_at?: string | null }
+/** D-1080: una orden creada a menos de 4 h de su recogida no cuenta CONTRA el almacén si no estuvo lista. */
+export const UMBRAL_DE_EXCEPCION_MS = 4 * 3_600_000;
 
 const msDe = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 export const mediana = (xs: readonly number[]): number | null => {
@@ -251,7 +253,11 @@ export function seriesDeAlmacen(eventos: readonly EventoDeAlmacen[], ordenes: re
     a.listas++;
     a.pallets += o?.pallets ?? 0;
     const r = recogida.get(id);
-    if (r != null) { a.base++; if (msDe(e.created_at) < r) a.aTiempo++; else a.tarde++; }
+    if (r != null) {
+      const aTiempo = msDe(e.created_at) < r;
+      const exenta = !aTiempo && r - msDe(o?.created_at) < UMBRAL_DE_EXCEPCION_MS;
+      if (!exenta) { a.base++; if (aTiempo) a.aTiempo++; else a.tarde++; }
+    }
     const ap = msDe(o?.approved_at);
     if (Number.isFinite(ap) && msDe(e.created_at) >= ap) a.prep.push((msDe(e.created_at) - ap) / 3_600_000);
   }

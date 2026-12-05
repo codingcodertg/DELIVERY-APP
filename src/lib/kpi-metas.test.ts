@@ -71,4 +71,14 @@ describe("almacén", () => {
     expect(w1.get("al_respuesta_min")!.get("2026-11-29")).toBe(30);
     expect(s.get("w2")).toBeUndefined();
   });
+  it("D-1080: creada a menos de 4 h de la recogida y no lista a tiempo, no cuenta en contra", () => {
+    const ev = [
+      { delivery_id: "c", kind: "ready", created_by: "w1", created_at: "2026-12-01T19:00:00Z" },
+      { delivery_id: "c", kind: "picked_up", created_by: "d", created_at: "2026-12-01T18:00:00Z" },
+    ];
+    const s = seriesDeAlmacen(ev, [{ id: "c", approved_at: null, pallets: 1, created_at: "2026-12-01T16:00:00Z" }], dia).get("w1")!;
+    expect(s.get("al_a_tiempo")!.get("2026-11-29")).toBeNull();
+    expect(s.get("al_tarde")!.get("2026-11-29")).toBe(0);
+    expect(s.get("al_listas")!.get("2026-11-29")).toBe(1);
+  });
 });

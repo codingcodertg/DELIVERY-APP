@@ -17,6 +17,7 @@ import {
   type Area, type EventoDeAlmacen, type IdMetrica, type OrdenDeAlmacen, type Resumen,
 } from "@/lib/kpi-metas";
 import { seriesDeDemo } from "@/lib/kpi-metas-demo";
+import { estaDadoDeBaja } from "@/lib/baja";
 
 /**
  * 🎯 Mis metas (rama kpi-metas). El dueño: que cada quien compita contra sí mismo. Cada persona ve SOLO su tarjeta (esta
@@ -115,9 +116,15 @@ export default function MetasPage() {
   };
 
   // ---- Personas y resúmenes.
+  // El gerente ve a la gente de SUS tiendas (como el Panel); admin y logística, a todos. Los de baja no salen.
+  const tiendasMias = useMemo(() => {
+    if (!me || me.role !== "manager") return null;
+    const t = [me.store ?? "", ...(me.visible_stores ?? [])].map((s) => s.trim()).filter(Boolean);
+    return t.length ? new Set(t) : null;
+  }, [me]);
   const personas = useMemo<Persona[]>(() => users
-    .filter((u) => (u.role === "driver" || u.role === "warehouse") && !(u as { disabled?: boolean }).disabled)
-    .map((u) => ({ id: u.id, nombre: u.full_name, area: u.role === "driver" ? "driver" as const : "warehouse" as const, tienda: u.store ?? null })), [users]);
+    .filter((u) => (u.role === "driver" || u.role === "warehouse") && !estaDadoDeBaja(u.left_at) && (!tiendasMias || tiendasMias.has((u.store ?? "").trim())))
+    .map((u) => ({ id: u.id, nombre: u.full_name, area: u.role === "driver" ? "driver" as const : "warehouse" as const, tienda: u.store ?? null })), [users, tiendasMias]);
 
   const seriesDe = (p: Persona): Series => {
     if (LOCAL) return seriesDeDemo(p.id, p.area, semanas, hoy);
@@ -183,6 +190,9 @@ export default function MetasPage() {
       </div>
       <p className="hint metas-no-imprimir">{t("You vs. you: each goal is your own average of your last 4 weeks, 10% better. No comparing with anyone else.", "Tú contra ti: cada meta es tu propio promedio de tus últimas 4 semanas, 10 % mejor. Sin comparar con nadie.")}</p>
 
+      {quiereAlmacen && almacen.estado === "error" && (
+        <div className="hint" role="alert">{t("Warehouse numbers could not be loaded right now. Try again in a moment.", "No se pudieron cargar las cifras de almacén. Inténtalo en un momento.")}</div>
+      )}
       {yo && <TarjetaDeMetas persona={yo} rs={resumenesDe(yo, false)} es={es} t={t} cargando={yo.area === "warehouse" && !LOCAL && almacen.estado === "cargando"} />}
 
       {equipo && (

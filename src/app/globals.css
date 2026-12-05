@@ -2485,6 +2485,7 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .metas-tarjeta { padding: 12px; }
 .metas-tarjeta-cabeza { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .metas-logros { font-weight: 600; color: var(--ink-soft); }
+@media (max-width: 600px) { .metas-logros { order: 3; flex-basis: 100%; } }
 .metas-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .metas-cifra { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); min-width: 0; }
 .metas-cifra.metas-ok { border-color: var(--green); }
@@ -2498,7 +2499,8 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .metas-modal { max-width: 900px; width: 100%; padding: 0; }
 .metas-celda-meta { color: var(--ink-soft); }
 .metas-celda.metas-ok { color: var(--green); font-weight: 600; }
+/* Solo en esta pantalla: sin barra ni botones al imprimir (el resto de la app imprime como siempre). */
 @media print {
-  .metas-no-imprimir, .topbar, .tabs, nav { display: none !important; }
+  .metas-no-imprimir, body:has(.metas-pagina) .topbar, body:has(.metas-pagina) .tabs, body:has(.metas-pagina) nav { display: none !important; }
   .metas-pagina .overlay { position: static; background: none; }
 }
