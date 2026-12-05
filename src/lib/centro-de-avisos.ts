@@ -64,6 +64,9 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["employee_sales_fault", { en: "Sales fault", es: "Falta de ventas" }],
 ]);
 
+/** Todos los tipos con nombre (para la prueba de que cada uno está en los dos idiomas). */
+export const tiposConEtiqueta = (): string[] => [...ETIQUETAS_DE_TIPO.keys()];
+
 /** La etiqueta de un tipo. Un tipo sin etiqueta sale con su nombre crudo; uno vacío, «Sin tipo». */
 export function etiquetaDelTipo(tipo: string): EtiquetaBilingue {
   if (!tipo) return { en: "No type", es: "Sin tipo" };
