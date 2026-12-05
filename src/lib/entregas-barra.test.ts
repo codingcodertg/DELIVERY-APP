@@ -38,13 +38,13 @@ describe("el menú del nombre, con la entrada de la barra", () => {
   // vendedor de arriba no la ve (D-521), y su lista no cambia.
   it("el chofer, que no ve la casa, tiene aquí Mi perfil y Tutoriales", () => {
     expect(opcionesDelMenuDeCuenta({ realRole: "driver", me: { role: "driver", module_access: soloEntregas } }))
-      .toEqual(["inspeccion", "perfil", "tutoriales", "personalizar", "salir"]);
+      .toEqual(["inspeccion", "metas", "perfil", "tutoriales", "personalizar", "salir"]);
   });
 
   it("el admin: ver como, vista móvil y ajustes, y salir el último", () => {
     // Sin «vistamovil» desde D-306: se fue al hub con «Cambiar de usuario».
     expect(opcionesDelMenuDeCuenta({ realRole: "admin", me: { role: "admin", module_access: soloEntregas } }))
-      .toEqual(["inspeccion", "ensenanza", "vercomo", "ajustes", "personalizar", "salir"]);
+      .toEqual(["inspeccion", "metas", "ensenanza", "vercomo", "ajustes", "personalizar", "salir"]);
   });
 
   it("el admin viendo como vendedor: conserva «ver como» para volver, y pierde Ajustes como un vendedor", () => {
@@ -54,7 +54,7 @@ describe("el menú del nombre, con la entrada de la barra", () => {
 
   it("el admin viendo como chofer ve lo que ve el chofer, más «ver como»", () => {
     expect(opcionesDelMenuDeCuenta({ realRole: "admin", me: { role: "driver", module_access: soloEntregas } }))
-      .toEqual(["inspeccion", "ensenanza", "vercomo", "perfil", "tutoriales", "personalizar", "salir"]);
+      .toEqual(["inspeccion", "metas", "ensenanza", "vercomo", "perfil", "tutoriales", "personalizar", "salir"]);
   });
 
   it("la vista móvil ya no está en este menú para nadie: es una herramienta del hub (D-306)", () => {

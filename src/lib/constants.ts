@@ -154,6 +154,9 @@ export const TABS: { id: string; label: string; label_es: string; href: string; 
   // «KPIs de choferes» (2026-12-02): el dueño, «finish the drivers KPIs». Por chofer y rango: días, entregas, millas, a
   // tiempo, paradas, minutos por parada, POD, fallidas, incidentes; su día a día en tarjeta. Admin y logística.
   { id: "driver-kpis", label: "🚚 Driver KPIs", label_es: "🚚 KPIs de choferes", href: "/driver-kpis", roles: ["admin", "logistics"], group: "general" },
+  // «Mis metas» (rama kpi-metas, 2026-12-05): el dueño quiere que cada quien compita contra sí mismo. Chofer y almacén ven
+  // su tarjeta; admin, logística y gerente, además, la tabla del equipo (el informe semanal). Va en el menú del nombre.
+  { id: "goals", label: "🎯 My goals", label_es: "🎯 Mis metas", href: "/goals", roles: ["driver", "warehouse", "admin", "logistics", "manager"], group: "general" },
   { id: "summary",   label: "📈 Summary",   label_es: "📈 Resumen",    href: "/summary", roles: ["admin"], group: "general" },
   // After-the-fact view of where a truck actually went. Dispatch-side only —
   // it is a review tool, not something a driver needs mid-route.
