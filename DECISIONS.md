@@ -53948,3 +53948,10 @@ Ayudas del 5 dic.
 - **Dueño (ayuda 75188256, 3 dic), Vista eficiente «no se actualiza»:** era el buscador global de esa tabla, ya arreglado en D-1267 (#1066, publicado el mismo 3 dic a las 20:13, después de la ayuda). Se volvió a comprobar en la vista eficiente: sin cambio de código.
 
 Sin migración.
+
+
+## D-1270 · Customers shows the commission rep's full name instead of initials (2026-12-05)
+
+Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
+
+Sello repo 2.45.0.
