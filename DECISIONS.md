@@ -53908,3 +53908,15 @@ Sello repo 2.45.0.
 Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
 
 Sello repo 2.45.0.
+
+## D-NEXT · Centro de notificaciones a pantalla completa, desde la campana (2026-12-05)
+
+Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo el 23 nov en `m24/avisos` (nunca publicado) sobre el main de hoy, sin fundir código viejo a ciegas.
+
+- **Dónde:** la campana de la barra superior → «Centro de notificaciones». Se abre encima de la pantalla actual (no navega), se cierra con ✕ o Esc.
+- **Qué lista:** todo lo que la campana ya recibe: Entregas y Clientes (`public.notifications`) y RRHH (`clockin.notifications`). Sin consulta nueva ni migración.
+- **Filtros:** por app y por tipo (columna izquierda en escritorio, chips en teléfono), Todas / Importantes / Secundarias (regla D-880; RRHH cuenta como secundario), «Solo sin leer» y «Marcar estas como leídas».
+- **Pulsar un aviso:** igual que en la campana (`accionDelAviso`): si es de esta app va a su registro, que se abre en tarjeta (`/?order=`); si es de otra app, se abre una tarjeta en el mismo centro y el salto a la otra app es solo un enlace secundario.
+- Se añadieron nombres para los tipos que el 23 nov no existían (paradas, ruta publicada, recibida, falta de ventas).
+
+**Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
