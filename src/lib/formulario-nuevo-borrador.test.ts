@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  estadoDeLlegada, faltaFacturaAlAgendar, faltaParaAgendarAlLlegar, tipoDeLaFichaDeSiempre,
   contactoDeLaSO, facturaVacia, faltaVentanaAlAgendar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, lePoneFecha, ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda,
   TIPOS_NUEVOS, todoLoQueFalta, veElBorrador, type Factura, type PestanaSO,
 } from "./formulario-nuevo-borrador";
@@ -25,6 +26,10 @@ describe("obligatorios por tipo", () => {
   it("Customer Invoice: todo lo rojo, con Dropoff name; la fecha NO es obligatoria (vacía = fecha pendiente)", () => {
     expect(faltanEnLaFactura(facturaVacia(), "customer_invoice")).toEqual(["invoice_num", "account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address", "delivery_name"]);
     expect(faltanEnLaFactura(facturaLlena(), "customer_invoice")).toEqual([]);
+  });
+  it("Sales Order: el Invoice # es opcional al empezar (junta 2026-12-04)", () => {
+    expect(faltanEnLaFactura({ ...facturaLlena(), invoice_num: "" }, "customer_sales_order")).toEqual([]);
+    expect(faltanEnLaFactura({ ...facturaLlena(), invoice_num: "" }, "customer_invoice")).toEqual(["invoice_num"]);
   });
   it("Sales Order: el bloque factura no pide Dropoff name (en negro en el Excel)", () => {
     expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_sales_order")).toEqual([]);
@@ -80,7 +85,10 @@ describe("lo que se escribe", () => {
     expect(factura.order_type).toBe("Customer");
     expect(factura.assigned_sales_rep).toBe("u1");
     expect(ventas.map((v) => v.sales_order_tab)).toEqual([1, 2]);
-    expect(ventas[0]).toMatchObject({ order_type: "Intertienda", delivery_name: "RDZ Pharr", delivery_address: "1 Main", account: "RDZ Pharr", contact: "RDZ McAllen", so_num: "SO-9", po2: null });
+    expect(ventas[0]).toMatchObject({ order_type: "Intertienda", delivery_name: "RDZ Pharr", delivery_address: "1 Main", account: "RDZ Pharr", so_num: "SO-9", po2: null });
+    // Como Intertienda Stock: sin contacto ni teléfono (Roberto, 2026-12-04).
+    expect(ventas[0]).not.toHaveProperty("contact");
+    expect(ventas[0]).not.toHaveProperty("delivery_phone");
   });
   it("Customer Invoice: sin SO, y la fecha vacía queda pendiente", () => {
     const { factura, ventas } = filasAlGuardar("customer_invoice", facturaLlena(), [soLlena()], ctx);
@@ -116,6 +124,8 @@ describe("respuestas del dueño (2026-12-03)", () => {
     const comp = readFileSync(join(__dirname, "../components/FormularioNuevoBorrador.tsx"), "utf8");
     expect(comp).toContain('stage: "pending", sales_order_of');
     expect(comp).toContain("{!esSO && (");
+    // La parte SO ya no pregunta el tipo de orden (está arriba).
+    expect(comp.slice(comp.indexOf('data-bloque="ordenes-de-venta"'), comp.indexOf("data-espera-so"))).not.toMatch(/Order type|Tipo de orden/);
   });
 });
 
@@ -130,5 +140,42 @@ describe("contacto de la SO = supervisor de almacén de la tienda de recogida", 
   });
   it("sin supervisor: el nombre de la tienda", () => {
     expect(contactoDeLaSO("RDZ Edinburg", { tiendas, usuarios })).toEqual({ contact: "RDZ Edinburg", delivery_phone: null, conSupervisor: false });
+  });
+});
+
+describe("junta 2026-12-04 (D-1269)", () => {
+  const so = (id: string, tab: number, stage: string) => ({ id, stage, sales_order_of: "F", sales_order_tab: tab });
+  it("«Arrived»: todas las SO vivas entregadas en la tienda; una anulada no cuenta", () => {
+    expect(estadoDeLlegada({ id: "F" }, [so("a", 1, "delivered"), so("b", 2, "approved")] as never)).toMatchObject({ tieneSO: true, llegaron: false, llegadas: 1, total: 2 });
+    expect(estadoDeLlegada({ id: "F" }, [so("a", 1, "delivered"), so("b", 2, "canceled")] as never)).toMatchObject({ llegaron: true, llegadas: 1, total: 1 });
+    expect(estadoDeLlegada({ id: "F" }, []).tieneSO).toBe(false);
+  });
+  it("el tercer paso pide Invoice #, fecha y ventana", () => {
+    expect(faltaParaAgendarAlLlegar({}).map((x) => x.en)).toEqual(["Invoice #", "Delivery date", "Delivery time window"]);
+    expect(faltaParaAgendarAlLlegar({ invoice_num: "1", delivery_date: "2026-12-09", delivery_windows: "8-12" })).toEqual([]);
+  });
+  it("agendar una factura con SO exige su Invoice # (el del cambio o el que ya tiene)", () => {
+    expect(faltaFacturaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [so("a", 1, "delivered")] as never)).not.toBeNull();
+    expect(faltaFacturaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09", invoice_num: "9" }, [so("a", 1, "delivered")] as never)).toBeNull();
+    expect(faltaFacturaAlAgendar({ id: "F", invoice_num: "9" }, { delivery_date: "2026-12-09" }, [so("a", 1, "delivered")] as never)).toBeNull();
+    expect(faltaFacturaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [])).toBeNull();
+    const dp = readFileSync(join(__dirname, "data-provider.tsx"), "utf8");
+    expect(dp.match(/faltaFacturaAlAgendar\(/g)?.length).toBe(2);
+  });
+  it("los tipos sin ficha propia vuelven a la de siempre con su tipo", () => {
+    const tipos = ["Customer", "Intertienda", "Transfer", "Proveedor"];
+    expect(tipoDeLaFichaDeSiempre("intertienda_stock", tipos, "Intertienda")).toBe("Intertienda");
+    expect(tipoDeLaFichaDeSiempre("transfer", tipos, "Intertienda")).toBe("Transfer");
+    expect(tipoDeLaFichaDeSiempre("supplier", tipos, "Intertienda")).toBe("Proveedor");
+    expect(tipoDeLaFichaDeSiempre("other", tipos, "Intertienda")).toBeNull();
+  });
+  it("la factura guarda pin, millas, descuento y tipo de cliente del primer paso", () => {
+    const ctx = { me: { id: "u", full_name: "M", store: "P" }, tiendas: [] as never, tipoCliente: "Customer", tipoIntertienda: "Intertienda" };
+    const { factura } = filasAlGuardar("customer_invoice", { ...facturaLlena(), pin: [26.2, -98.2], pin_source: "manual", route_miles: 12, fee_discounted: true }, [], ctx);
+    expect(factura).toMatchObject({ delivery_lat: 26.2, delivery_lng: -98.2, delivery_pin_source: "manual", route_miles: 12, fee_discounted: true });
+  });
+  it("la primera pantalla se queda: el formulario nuevo sale después de «Siguiente»", () => {
+    const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
+    expect(om).toContain("nuevoFormulario && fichaNueva && showFullForm");
   });
 });

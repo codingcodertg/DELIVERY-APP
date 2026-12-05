@@ -53909,6 +53909,22 @@ Pedido por el dueño y Roberto (junta del 3 dic). Se porta el centro que se hizo
 
 **Razón:** un solo lugar para ver todo el ruido por grupos antes de decidir qué apagar. Todavía no apaga nada.
 
+## D-1269 · Roberto's new order form, round 2: first screen kept, invoice optional for a Sales Order, step 3 «on arrival» (2026-12-04)
+
+Junta del 4 dic con Roberto, más su layout en Excel. Revisa D-1268; sigue apagado por defecto y solo para admin.
+
+- **Se queda la primera pantalla** «Nueva orden», con el mismo formato (tipo, tienda, dirección, pin, calcular tarifa). Con «New form (draft)» encendido, el desplegable trae los seis tipos de Roberto. Customer Invoice / Customer Sales Order pasan al formulario nuevo con lo de esa pantalla (tienda, dirección, pin, millas, tarifa). Transfer, Intertienda Stock y Supplier vuelven a la ficha de siempre con su tipo ya puesto.
+- **Invoice # opcional al empezar una Sales Order** («if it's a sales order, they won't have an invoice number»). **Choca con D-399** (un Customer no sale de borrador sin factura, y la base lo repite en la 146). No se cambia D-399: sin factura, la factura del cliente se queda en **borrador** («esperando las SO») y sus SO sí van a aprobación. En el paso 3, al ponerle factura, fecha y ventana, se envía a aprobación. Customer Invoice sigue pidiendo la factura.
+- **SO sin cuenta, contacto ni teléfono**, como una Intertienda Stock: «just taking up space… we have the addresses». La cuenta = tienda destino se sigue guardando (D-338). Sin «tipo de orden» en la parte SO, porque ya está arriba.
+- **Layout compacto** según su Excel: 3 columnas (cuenta · contacto · teléfono; vendido desde · tarifa · pallets en caja chica), SO# | PO#, vendido desde | Invoice # en la SO, destino automático a la tienda del vendedor (si el admin no tiene tienda, la que vende), pin en el mapa y notas en cada bloque, y obligatorios con «*».
+- **Tercer paso «al llegar»**: en la ficha de la factura guardada salen «2 · Sales orders», con la etapa de cada una, y «3 · Invoice (on arrival)». Este bloque está cerrado hasta que todas las SO vivas estén **entregadas en la tienda**. Entonces sale **«Arrived»** y pide Invoice #, fecha y ventana, con el cupo por día. Solo entonces se agenda la entrega al cliente. `updateDelivery` y `reprogramarOrden` también exigen el Invoice # al poner fecha a una factura con SO (`faltaFacturaAlAgendar`). La base no repite esa regla.
+- Mismos campos que la ficha de siempre: cuenta con Clientes y «Venta al mostrador», «Misma factura», sugerencia de tarifa con zona, descuento y tarifa mínima, pin, cupo por día y ventana.
+- **Bloques en azul marino** (`--ink`, el de la barra), con contorno para separar 1 / 2 / 3. En oscuro, el contorno se aclara con el acento.
+
+Sin migración: «llegó» = la SO entregada; las columnas son las de la 377.
+
+Sello repo 2.45.0.
+
 ## D-NEXT · Campana general en el hub y solicitudes de Time Tracker en el centro de notificaciones (2026-12-05)
 
 El dueño: «que también tenga la campana general para ver eso en el main hub», y todo en un solo lugar.
@@ -53944,3 +53960,8 @@ Dos puntos de la junta del 4 dic (00:31:52–00:36:50).
   - **Ficha de la orden → Actividad:** «📡 Comparar toques con el GPS» (admin, logística, gerente): recogida y entrega con la hora en la parada según el GPS y la del toque, y el aviso si tocó tarde. Se pide solo al pulsar.
   - **Mi ruta (chofer, hoy):** aviso «Estás en X: toca Entregado en cuanto termines» tras 2 min en una parada sin marcar, y «Saliste de X sin marcarla» si se fue. Con su propio rastro (`driver_locations`, la RLS le deja leer el suyo) y la posición que toma la página al abrir, al volver al frente y cada minuto mientras se ve (Android congela la página con la pantalla apagada). «Luego» lo calla 15 min. No marca nada por él.
 - **Sin migración.** La hora detectada se calcula al leer, no se guarda: el rastro del camión ya se guarda para siempre (`truck_track_days`, 264); el del teléfono se poda a los ~30 días, así que un día viejo sin camión ya no tendrá hora del GPS.
+## D-1270 · Customers shows the commission rep's full name instead of initials (2026-12-05)
+
+Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
+
+Sello repo 2.45.0.

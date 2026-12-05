@@ -1,220 +1,319 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AddressInput } from "@/components/AddressInput";
+import { CupoDeDias } from "@/components/CupoDeDias";
+import { BotonesDeTarifa } from "@/components/BotonesDeTarifa";
+import { MapView } from "@/components/MapView";
+import { PastillaDeZona } from "@/components/ZonaDeLaEntrega";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { isStoreToStore, orderTypeRule } from "@/lib/required";
 import { tipoDeCliente } from "@/lib/sales-reps";
+import { suggestDeliveryFee } from "@/lib/pricing";
+import { zonaDecidida } from "@/lib/zona-decidida";
+import { bloqueoPorTarifaMinima, ofreceDescuento, textoTarifaMinima } from "@/lib/tarifa-minima";
+import { clienteDeLaCuenta, contactoDeLaCuenta, opcionesDeCuenta, type ClienteParaOrden } from "@/lib/clientes-para-ordenes";
+import { ordenConEsaFactura } from "@/lib/misma-factura";
+import { CUENTA_DE_MOSTRADOR, CUENTA_DE_MOSTRADOR_EN, esCuentaDeMostrador } from "@/lib/customer-type";
+import { minFechaDeEntrega } from "@/lib/fecha-de-entrega";
+import { maxFechaDeEntrega } from "@/lib/dia-de-entrega";
+import { LOCAL_LATLNG } from "@/lib/zonas-de-entrega";
+import { useStoreMarkers } from "@/lib/useStoreMarkers";
+import { createClient } from "@/lib/supabase/client";
+import { stageLabel } from "@/lib/constants";
 import {
-  contactoDeLaSO, facturaVacia, ordenesDeVentaDe, porQueNoSeAgenda, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO, pestanaVacia,
-  TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
+  estadoDeLlegada, etapaDeLaFacturaAlCrear, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
+  ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
 } from "@/lib/formulario-nuevo-borrador";
 import type { Delivery, Profile } from "@/lib/types";
 
 /**
- * BORRADOR del formulario nuevo de Roberto (junta 2026-12-03). Solo lo ve el admin con «Nuevo formulario (borrador)»
- * encendido en una orden nueva (o `?nuevo=1`). La regla y lo que se escribe están en `lib/formulario-nuevo-borrador.ts`.
- * Transfer / Intertienda Stock / Supplier / Other vuelven a la ficha de siempre (`onFichaDeSiempre`).
+ * Los campos de la ficha de siempre (viven en OrderModal). Llegan como props y no por import: OrderModal se carga en
+ * diferido desde un solo punto (`order-modal-lazy`), y este archivo solo lo monta OrderModal.
  */
-export function FormularioNuevoBorrador({ me, onClose, onFichaDeSiempre }: {
+export type CamposDeLaFicha = {
+  AccountCombo: React.ComponentType<{ val: unknown; on: (v: string) => void; options: string[]; marca?: (o: string) => string | null; fija?: { valor: string; etiqueta: string }; disabled?: boolean; placeholder?: string; invalid?: boolean; req?: boolean; t: (en: string, es: string) => string }>;
+  BuscaFactura: React.ComponentType<{ busca: (numero: string) => Delivery | null; onPick: (invoice: string) => void; t: (en: string, es: string) => string }>;
+  Txt: React.ComponentType<{ label: string; val: unknown; on: (v: string) => void; type?: string; disabled?: boolean; invalid?: boolean; min?: string; max?: string }>;
+  WindowSel: React.ComponentType<{ val: unknown; fecha?: string | null; on: (v: string) => void; disabled?: boolean; invalid?: boolean; req?: boolean; t: (en: string, es: string) => string }>;
+};
+
+/**
+ * BORRADOR del formulario nuevo de Roberto (D-1268; revisado en la junta del 2026-12-04, D-1269). Solo lo ve el admin con
+ * «Nuevo formulario (borrador)» encendido. Se llega DESPUÉS de la primera pantalla «Nueva orden» de siempre (tipo, tienda,
+ * dirección, pin y tarifa), que la ficha (OrderModal) sigue enseñando; lo que se eligió allí llega aquí en `semilla`.
+ * Bloques en azul marino (`.fn-bloque`, el color de la barra de arriba, `--ink`): 1 Factura · 2 Órdenes de venta · y en la
+ * ficha de la orden ya guardada, 3 Factura al llegar (`OrdenesDeVentaDeLaFactura`). La regla vive en
+ * `lib/formulario-nuevo-borrador.ts`; los campos son los de la ficha de siempre (exportados de `OrderModal`).
+ */
+export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, campos }: {
   me: Profile;
+  campos: CamposDeLaFicha;
+  tipo: TipoNuevo;
+  /** Lo del primer paso: tienda, dirección, pin, millas y tarifa. */
+  semilla: Partial<Delivery>;
   onClose: () => void;
-  onFichaDeSiempre: () => void;
+  onAtras: () => void;
 }) {
   const { settings, users, deliveries, addDelivery, deleteDelivery, setStage, notify } = useData();
-  const { t } = usePrefs();
-  const [tipo, setTipo] = useState<TipoNuevo | "">("");
-  const [f, setF] = useState<Factura>(facturaVacia);
+  const { AccountCombo, BuscaFactura, WindowSel } = campos;
+  const { t, lang } = usePrefs();
+  const tiendas = useMemo(() => settings.stores ?? [], [settings.stores]);
+  const direccionDe = (nombre: string) => tiendas.find((x) => x.name === nombre)?.address ?? "";
+  const esSO = tipo === "customer_sales_order";
+  // La tienda del vendedor (a donde llegan las SO). Un admin sin tienda: la que vende (Store sold from del primer paso).
+  const [tiendaVende, setTiendaVende] = useState(semilla.store ?? "");
+  const miTienda = (me.store ?? "").trim() || tiendaVende.trim();
+
+  const [f, setF] = useState<Factura>(() => {
+    const base = facturaVacia();
+    const tienda = semilla.store ?? "";
+    // Sales Order: lo del cliente sale de la tienda del vendedor (ahí llega el material de las SO).
+    const recoge = esSO && miTienda ? miTienda : (semilla.pickup_name ?? tienda);
+    return {
+      ...base,
+      store: tienda,
+      pickup_name: recoge, pickup_address: semilla.pickup_address ?? direccionDe(recoge),
+      delivery_address: semilla.delivery_address ?? "",
+      delivery_fee: semilla.delivery_fee == null ? "" : String(semilla.delivery_fee),
+      pin: semilla.delivery_lat != null && semilla.delivery_lng != null ? [semilla.delivery_lat, semilla.delivery_lng] : null,
+      pin_source: semilla.delivery_pin_source ?? null,
+      route_miles: semilla.route_miles ?? null,
+      fee_discounted: !!semilla.fee_discounted,
+    };
+  });
   const [pestanas, setPestanas] = useState<PestanaSO[]>(() => [pestanaVacia()]);
   const [activa, setActiva] = useState(0);
   const [intento, setIntento] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [verMapa, setVerMapa] = useState(false);
+  const [mismaFactura, setMismaFactura] = useState(false);
 
-  const tiendas = useMemo(() => settings.stores ?? [], [settings.stores]);
-  const nombresDeTienda = tiendas.map((x) => x.name);
   const tipoCliente = tipoDeCliente(settings.order_types, settings.order_type_rules);
   const tipoIntertienda = (settings.order_types ?? []).find((x) => isStoreToStore(x, settings.order_type_rules) && orderTypeRule(x, settings.order_type_rules).homeIsDestination === true) ?? null;
-  const direccionDe = (nombre: string) => tiendas.find((x) => x.name === nombre)?.address ?? "";
-  const miTienda = (me.store ?? "").trim();
+  const nombresDeTienda = tiendas.map((x) => x.name);
+  const marcadores = useStoreMarkers(tiendas);
+
+  // La cuenta: la lista de Clientes (203) + las guardadas + las de órdenes pasadas, como en la ficha de siempre.
+  const [clientes, setClientes] = useState<ClienteParaOrden[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    void createClient().rpc("cuentas_de_clientes").then(({ data, error }) => { if (vivo && !error && Array.isArray(data)) setClientes(data as ClienteParaOrden[]); });
+    return () => { vivo = false; };
+  }, []);
+  const guardadas = useMemo(() => settings.accounts ?? [], [settings.accounts]);
+  const opciones = useMemo(() => opcionesDeCuenta({ clientes, guardadas, pasadas: deliveries.map((x) => x.account) }), [clientes, guardadas, deliveries]);
+  const origen = useMemo(() => new Map(clientes.length ? opciones.map((o) => [o.nombre, o.origen] as const) : []), [opciones, clientes.length]);
 
   const setFac = <K extends keyof Factura>(k: K, v: Factura[K]) => setF((p) => ({ ...p, [k]: v }));
   const setSO = <K extends keyof PestanaSO>(k: K, v: PestanaSO[K]) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, [k]: v } : s)));
 
-  const eligeTipo = (v: string) => {
-    const def = TIPOS_NUEVOS.find((x) => x.valor === v);
-    if (def && !def.fichaPropia) { onFichaDeSiempre(); return; }
-    setTipo(v as TipoNuevo);
-    // Sales Order: lo recogido para el cliente sale de la tienda del vendedor (ahí llega el material de las SO).
-    if (v === "customer_sales_order" && miTienda && !f.pickup_name) setF((p) => ({ ...p, pickup_name: miTienda, pickup_address: direccionDe(miTienda) }));
+  const eligeCuenta = (elegida: string) => {
+    const v = esCuentaDeMostrador(elegida) ? CUENTA_DE_MOSTRADOR : elegida;
+    if (esCuentaDeMostrador(v)) { setF((p) => ({ ...p, account: v, contact: "", delivery_phone: "" })); return; }
+    const guardada = guardadas.find((a) => a.name.toLowerCase() === v.toLowerCase());
+    const ficha = contactoDeLaCuenta(clienteDeLaCuenta(clientes, v), guardada);
+    const pasada = ficha ? undefined : [...deliveries].filter((x) => (x.account ?? "").trim().toLowerCase() === v.trim().toLowerCase()).sort((a, b) => b.order_no - a.order_no)[0];
+    setF((p) => ({
+      ...p, account: v,
+      contact: ficha?.contact ?? pasada?.contact ?? p.contact,
+      delivery_phone: ficha?.phone ?? pasada?.delivery_phone ?? p.delivery_phone,
+      delivery_address: p.delivery_address.trim() ? p.delivery_address : (ficha?.address ?? pasada?.delivery_address ?? ""),
+    }));
   };
 
-  // «Same invoice as a past order»: copia cliente y destino de la última orden con esa factura.
-  const copiaDeFacturaPasada = () => {
-    const n = f.invoice_num.trim().toLowerCase();
-    const pasada = n ? deliveries.find((x) => (x.invoice_num ?? "").trim().toLowerCase() === n) : undefined;
-    if (!pasada) { notify(t("No past order with that invoice #.", "No hay una orden pasada con esa factura.")); return; }
-    setF((p) => ({ ...p, account: pasada.account ?? "", contact: pasada.contact ?? "", delivery_phone: pasada.delivery_phone ?? "",
-      store: pasada.store ?? p.store, delivery_name: pasada.delivery_name ?? "", delivery_address: pasada.delivery_address ?? "" }));
-  };
+  // La tarifa: la misma sugerencia que la ficha de siempre (zona por pin o ciudad, o por millas del primer paso).
+  const sugerida = suggestDeliveryFee({ delivery_address: f.delivery_address, route_miles: f.route_miles, delivery_lat: f.pin?.[0], delivery_lng: f.pin?.[1] }, settings);
+  const zona = zonaDecidida(sugerida, f.route_miles, t, sugerida.zoneSource === "pin" && f.pin ? (f.pin_source === "geocoded" ? "geocoded" : "manual") : null);
+  const descuento = ofreceDescuento(me.role, f.store, tiendas) ? sugerida.discount : null;
+  const bajoMinimo = bloqueoPorTarifaMinima({ rol: me.role, tienda: f.store, tiendas, tipo: tipoCliente, reglas: settings.order_type_rules, tarifa: f.delivery_fee === "" ? null : Number(f.delivery_fee) });
 
-  const esSO = tipo === "customer_sales_order";
-  const faltaF = new Set(tipo ? faltanEnLaFactura(f, tipo) : []);
-  const reqF = new Set(tipo ? obligatoriosDeLaFactura(tipo) : []);
+  const faltaF = new Set(faltanEnLaFactura(f, tipo));
+  const reqF = new Set(obligatoriosDeLaFactura(tipo));
   const so = pestanas[activa] ?? pestanaVacia();
   const faltaSO = new Set(faltanEnLaSO(so));
   const reqSO = new Set<string>(OBLIGATORIOS_DE_LA_SO);
   const marca = (falta: boolean) => intento && falta;
 
   const guardar = async () => {
-    if (!tipo) return;
     setIntento(true);
     const falta = todoLoQueFalta(tipo, f, pestanas);
-    if (falta.length) { notify(t(`Missing: ${falta.map((x) => x.en).join(", ")}`, `Falta: ${falta.map((x) => x.es).join(", ")}`)); return; }
+    if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
     setGuardando(true);
     try {
-      const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me, tiendas, usuarios: users, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
-      // La factura nace en borrador; si alguna SO no se puede crear (p. ej. sin la 377) se borra todo y no queda media orden.
+      const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
+      // La factura nace en borrador; si alguna SO no se puede crear se borra todo y no queda media orden.
       const madre = await addDelivery({ ...factura, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
       if (!madre) return;
       const hechas: string[] = [];
       for (const v of ventas) {
-        const fila = await addDelivery({ ...v, stage: "pending", sales_order_of: madre.id }, { motivo: `SO${v.sales_order_tab} de #${madre.order_code ?? madre.order_no}` });
+        const fila = await addDelivery({ ...v, stage: "pending", sales_order_of: madre.id }, { motivo: "SO" + v.sales_order_tab + " de #" + (madre.order_code ?? madre.order_no) });
         if (!fila) {
           for (const id of hechas) await deleteDelivery(id);
           await deleteDelivery(madre.id);
-          notify(t("Could not create the sales orders (does the database have migration 377?). Nothing was saved.", "No se pudieron crear las órdenes de venta (¿la base tiene la migración 377?). No se guardó nada."));
+          notify(t("Could not create the sales orders. Nothing was saved.", "No se pudieron crear las órdenes de venta. No se guardó nada."));
           return;
         }
         hechas.push(fila.id);
       }
-      await setStage(madre.id, "pending");
-      notify(t(`Order #${madre.order_code ?? madre.order_no} created${hechas.length ? ` with ${hechas.length} sales order(s)` : ""}.`,
-        `Orden #${madre.order_code ?? madre.order_no} creada${hechas.length ? ` con ${hechas.length} orden(es) de venta` : ""}.`));
+      // Cada SO va a aprobación («Pendiente»). La factura también si ya tiene su número; si no, se queda en borrador
+      // esperando las SO (D-399: un Customer no sale de borrador sin factura) y se envía en el tercer paso.
+      const n = madre.order_code ?? madre.order_no;
+      if (etapaDeLaFacturaAlCrear(f) === "pending") {
+        const ok = await setStage(madre.id, "pending");
+        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be sent for approval.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar a aprobación.")); onClose(); return; }
+        notify(t("Order #" + n + " sent for approval" + (hechas.length ? " with " + hechas.length + " sales order(s)" : "") + ".",
+          "Orden #" + n + " enviada a aprobación" + (hechas.length ? " con " + hechas.length + " orden(es) de venta" : "") + "."));
+      } else {
+        notify(t("Sales orders of #" + n + " sent for approval (" + hechas.length + "). The customer invoice waits as a draft until they arrive.",
+          "Órdenes de venta de #" + n + " enviadas a aprobación (" + hechas.length + "). La factura del cliente espera en borrador hasta que lleguen."));
+      }
       onClose();
     } finally { setGuardando(false); }
   };
 
-  const campo = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean, type = "text", disabled = false) => (
-    <div className="field">
-      <label>{label}{req && <span className="req-star"> *</span>}</label>
-      <input className={invalido ? "invalid" : ""} type={type} value={val} disabled={disabled} onChange={(e) => on(e.target.value)} />
-    </div>
+  const fac = (k: "invoice_num" | "contact" | "delivery_phone" | "delivery_fee" | "est_pallets" | "pickup_address" | "delivery_name" | "delivery_date", label: string, type = "text") => (
+    <Campo label={label} req={reqF.has(k)} invalido={marca(faltaF.has(k))}>
+      <input className={marca(faltaF.has(k)) ? "invalid" : ""} type={type} value={f[k]} min={type === "date" ? minFechaDeEntrega() : undefined} max={type === "date" ? maxFechaDeEntrega() : undefined}
+        inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setFac(k, e.target.value)} />
+    </Campo>
   );
-  const lista = (label: string, val: string, opts: string[], on: (v: string) => void, req: boolean, invalido: boolean) => (
-    <div className="field">
-      <label>{label}{req && <span className="req-star"> *</span>}</label>
+  const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean) => (
+    <Campo label={label} req={req} invalido={invalido}>
       <select className={invalido ? "invalid" : ""} value={val} onChange={(e) => on(e.target.value)}>
         <option value="">—</option>
-        {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+        {nombresDeTienda.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
-    </div>
+    </Campo>
   );
-  const fac = (k: keyof Factura, label: string, type = "text") => campo(label, f[k], (v) => setFac(k, v), reqF.has(k), marca(faltaF.has(k)), type);
+  const soCampo = (k: keyof PestanaSO, label: string, type = "text") => (
+    <Campo label={label} req={reqSO.has(k)} invalido={marca(faltaSO.has(k))}>
+      <input className={marca(faltaSO.has(k)) ? "invalid" : ""} type={type} value={so[k]} min={type === "date" ? minFechaDeEntrega() : undefined}
+        inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setSO(k, e.target.value)} />
+    </Campo>
+  );
+  const textoTipo = TIPOS_NUEVOS.find((x) => x.valor === tipo)?.texto;
 
   return (
     <div data-formulario-nuevo>
-      <div className="hint" style={{ marginBottom: 8 }}>
-        {t("Draft of Roberto's new order form — only admins see it. Turn it off to use the current form.",
-          "Borrador del formulario nuevo de Roberto — solo lo ven los admin. Apáguelo para usar la ficha de siempre.")}
-      </div>
-      <div className="grid g2">
-        <div className="field">
-          <label>{t("Order type", "Tipo de orden")}<span className="req-star"> *</span></label>
-          <select value={tipo} onChange={(e) => eligeTipo(e.target.value)}>
-            <option value="">{t("Select order type", "Seleccione tipo de orden")}</option>
-            {TIPOS_NUEVOS.map((x) => <option key={x.valor} value={x.valor}>{t(x.texto.en, x.texto.es)}</option>)}
-          </select>
-        </div>
+      <div className="fn-tipo">
+        <span className="fn-chip-tipo" data-tipo-elegido>{textoTipo ? t(textoTipo.en, textoTipo.es) : tipo}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onAtras}>← {t("Back to first screen", "Volver a la primera pantalla")}</button>
       </div>
 
-      {tipo && (
-        <>
-          <div className="section-label">{esSO ? t("1 · Invoice (the customer)", "1 · Factura (el cliente)") : t("Customer invoice", "Customer invoice")}</div>
-          <div className="grid g2">
-            {fac("invoice_num", t("Invoice #", "Factura #"))}
-            <div className="field" style={{ alignSelf: "end" }}>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={copiaDeFacturaPasada}>{t("Same invoice as a past order", "Misma factura que una orden pasada")}</button>
+      {/* ---------- 1 · FACTURA ---------- */}
+      <section className="fn-bloque" data-bloque="factura">
+        <div className="fn-cab"><span>{esSO ? t("1 · Invoice (the customer)", "1 · Factura (el cliente)") : t("Customer invoice", "Factura del cliente")}</span></div>
+        <div className="fn-cuerpo">
+          <div className="fn-g fn-g2">
+            {fac("invoice_num", esSO ? t("Invoice # (optional for now)", "Factura # (opcional por ahora)") : t("Invoice #", "Factura #"))}
+            <div className="field fn-misma">
+              <label className="fn-check"><input type="checkbox" checked={mismaFactura} onChange={(e) => setMismaFactura(e.target.checked)} /> 🔗 {t("Same invoice as a past order", "Misma factura que una orden anterior")}</label>
+              {mismaFactura && (
+                <BuscaFactura busca={(n) => ordenConEsaFactura(deliveries, n)} t={t} onPick={(inv) => {
+                  const pasada = ordenConEsaFactura(deliveries, inv);
+                  setF((p) => ({ ...p, invoice_num: inv, ...(pasada ? { account: pasada.account ?? p.account, contact: pasada.contact ?? p.contact, delivery_phone: pasada.delivery_phone ?? p.delivery_phone,
+                    delivery_name: pasada.delivery_name ?? p.delivery_name, delivery_address: pasada.delivery_address ?? p.delivery_address } : {}) }));
+                }} />
+              )}
             </div>
           </div>
           {!esSO && (
-            <div className="grid g2">
-              {fac("delivery_date", t("Delivery date (empty = pending date)", "Fecha de entrega (vacía = fecha pendiente)"), "date")}
-              {fac("delivery_windows", t("Delivery time window", "Ventana de entrega"))}
-            </div>
+            <>
+              <div className="fn-g fn-g2">
+                {fac("delivery_date", t("Delivery date (empty = pending date)", "Fecha de entrega (vacía = fecha pendiente)"), "date")}
+                <WindowSel val={f.delivery_windows} fecha={f.delivery_date} on={(v) => setFac("delivery_windows", v)} t={t} />
+              </div>
+              {f.delivery_date && <CupoDeDias fecha={f.delivery_date} rol={me.role} es={lang === "es"} onElige={(v) => setFac("delivery_date", v)} orden={{ pickup_name: f.pickup_name, store: f.store }} />}
+            </>
           )}
-          {esSO && (
-            <div className="hint" data-espera-so style={{ marginBottom: 8 }}>
-              {t("The customer delivery stays on pending date until all sales orders arrive at the store.", "La entrega al cliente se queda con fecha pendiente hasta que lleguen a la tienda todas las órdenes de venta.")}
-            </div>
-          )}
-          <div className="grid g3">
-            {fac("account", t("Account", "Cuenta"))}
+          <div className="fn-g fn-g3">
+            <AccountCombo req val={f.account} on={eligeCuenta} options={opciones.map((o) => o.nombre)} invalid={marca(faltaF.has("account"))} t={t}
+              marca={(o) => (origen.get(o) === "fuera" ? t("not in Customers", "no está en Clientes") : origen.get(o) === "interna" ? t("internal store", "tienda interna") : null)}
+              fija={{ valor: CUENTA_DE_MOSTRADOR, etiqueta: t(CUENTA_DE_MOSTRADOR_EN, CUENTA_DE_MOSTRADOR) }} placeholder={t("Select account…", "Seleccione cuenta…")} />
             {fac("contact", t("Contact name", "Nombre de contacto"))}
             {fac("delivery_phone", t("Phone number", "Número de teléfono"), "tel")}
           </div>
-          <div className="grid g2">
+          <div className="fn-g fn-g-tarifa">
+            {lista(t("Store sold from", "Vendido desde"), f.store, (v) => { setFac("store", v); setTiendaVende(v); }, reqF.has("store"), marca(faltaF.has("store")))}
             {fac("delivery_fee", t("Delivery fee ($)", "Costo de entrega ($)"), "number")}
-            {fac("est_pallets", t("Est. pallets", "Pallets estimadas"), "number")}
+            {fac("est_pallets", t("Pallets", "Pallets"), "number")}
           </div>
-          <div className="grid g2">
-            {lista(t("Store sold from", "Vendido desde"), f.store, nombresDeTienda, (v) => setFac("store", v), true, marca(faltaF.has("store")))}
-            <div />
-            {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, nombresDeTienda, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
-            {fac("pickup_address", t("Pickup address", "Dirección de recolección"))}
+          {f.delivery_address.trim() && (
+            <div className="fn-tarifa" data-tarifa>
+              <PastillaDeZona zona={zona} t={t}>
+                {zona.city && <span className="hint" style={{ margin: 0 }}>{zona.city}</span>}
+                {zona.miles != null && <span className="hint" style={{ margin: 0 }}>· {zona.miles} mi</span>}
+              </PastillaDeZona>
+              {(sugerida.list != null || sugerida.discount != null)
+                ? <BotonesDeTarifa tarifa={f.delivery_fee === "" ? null : Number(f.delivery_fee)} list={sugerida.list} discount={descuento} descontada={f.fee_discounted}
+                    alDescontar={(v) => setFac("fee_discounted", v)} elegir={(v) => setFac("delivery_fee", v == null ? "" : String(v))} t={t} />
+                : <div className="hint">{t("Go back to the first screen to calculate the route and price it by miles.", "Vuelva a la primera pantalla para calcular la ruta y cotizar por millas.")}</div>}
+            </div>
+          )}
+          {bajoMinimo && <div className="hint" style={{ color: "var(--red)" }}>{t(textoTarifaMinima(bajoMinimo).en, textoTarifaMinima(bajoMinimo).es)}</div>}
+          <div className="fn-g fn-g2">
+            {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
+            {fac("pickup_address", t("Address", "Dirección"))}
             {fac("delivery_name", t("Dropoff name", "Nombre de destino"))}
-            <AddressInput label={t("Dropoff address", "Dirección de destino")} value={f.delivery_address} onChange={(v) => setFac("delivery_address", v)} invalid={marca(faltaF.has("delivery_address"))} />
+            <AddressInput label={t("Address", "Dirección") + (reqF.has("delivery_address") ? " *" : "")} value={f.delivery_address}
+              onChange={(v) => setF((p) => ({ ...p, delivery_address: v, ...(p.pin_source === "geocoded" ? { pin: null, pin_source: null } : {}) }))} invalid={marca(faltaF.has("delivery_address"))} />
           </div>
-          <div className="field">
-            <label>{t("Notes", "Notas")}</label>
-            <textarea value={f.notes} onChange={(e) => setFac("notes", e.target.value)} rows={2} />
-          </div>
-        </>
-      )}
+          <PinDelMapa pin={f.pin} fuente={f.pin_source} abierto={verMapa} setAbierto={setVerMapa} tiendas={marcadores}
+            onPin={(p) => setF((x) => ({ ...x, pin: p, pin_source: p ? "manual" : null }))} t={t} />
+          <Campo label={t("Notes", "Notas")}><textarea value={f.notes} onChange={(e) => setFac("notes", e.target.value)} rows={2} /></Campo>
+        </div>
+      </section>
 
+      {/* ---------- 2 · ÓRDENES DE VENTA ---------- */}
       {esSO && (
-        <>
-          <div className="section-label">{t("2 · Sales orders (one per store the material comes from)", "2 · Órdenes de venta (una por tienda de donde viene el material)")}</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }} role="tablist">
-            {pestanas.map((_, i) => (
-              <button key={i} type="button" role="tab" aria-selected={i === activa} className={`btn btn-sm${i === activa ? " btn-primary" : ""}`} onClick={() => setActiva(i)}>SO{i + 1}</button>
-            ))}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPestanas((ps) => [...ps, pestanaVacia()]); setActiva(pestanas.length); }}>+ {t("Add SO", "Agregar SO")}</button>
-            {pestanas.length > 1 && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPestanas((ps) => ps.filter((_, i) => i !== activa)); setActiva(0); }}>− {t(`Remove SO${activa + 1}`, `Quitar SO${activa + 1}`)}</button>
-            )}
+        <section className="fn-bloque" data-bloque="ordenes-de-venta">
+          <div className="fn-cab"><span>{t("2 · Sales orders", "2 · Órdenes de venta")}</span><span className="fn-cab-nota">{t("one per store the material comes from", "una por tienda de donde viene el material")}</span></div>
+          <div className="fn-cuerpo">
+            <div className="fn-tabs" role="tablist">
+              {pestanas.map((p, i) => (
+                <button key={i} type="button" role="tab" aria-selected={i === activa} className={"btn btn-sm" + (i === activa ? " btn-primary" : "")} onClick={() => setActiva(i)}>
+                  SO{i + 1}{p.so_num.trim() ? ": " + p.so_num.trim() : ""}
+                </button>
+              ))}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPestanas((ps) => [...ps, pestanaVacia()]); setActiva(pestanas.length); }}>+ {t("Add SO", "Agregar SO")}</button>
+              {pestanas.length > 1 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPestanas((ps) => ps.filter((_, i) => i !== activa)); setActiva(0); }}>− {t("Remove SO" + (activa + 1), "Quitar SO" + (activa + 1))}</button>
+              )}
+            </div>
+            <div className="fn-g fn-g-fecha">
+              {soCampo("delivery_date", t("Delivery date", "Fecha de entrega"), "date")}
+              {soCampo("est_pallets", t("Pallets", "Pallets"), "number")}
+            </div>
+            {so.delivery_date && <CupoDeDias fecha={so.delivery_date} rol={me.role} es={lang === "es"} onElige={(v) => setSO("delivery_date", v)} orden={{ pickup_name: so.pickup_name, store: so.store }} />}
+            <div className="fn-g fn-g2">
+              {soCampo("so_num", "SO #")}
+              {soCampo("po2", t("PO #", "PO #"))}
+              {lista(t("Store sold from", "Vendido desde"), so.store, (v) => setSO("store", v), true, marca(faltaSO.has("store")))}
+              {soCampo("invoice_num", t("Invoice #", "Factura #"))}
+              {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")))}
+              {soCampo("pickup_address", t("Address", "Dirección"))}
+              <Campo label={t("Dropoff name", "Nombre de destino")}><input value={miTienda} disabled /></Campo>
+              <Campo label={t("Address (auto: your store)", "Dirección (automática: su tienda)")}><input value={direccionDe(miTienda)} disabled /></Campo>
+            </div>
+            <div className="hint" data-pin-so>📍 {t("Map pin: your store's location (automatic).", "Pin en el mapa: la ubicación de su tienda (automático).")}</div>
+            <Campo label={t("Notes", "Notas")}><textarea value={so.notes} onChange={(e) => setSO("notes", e.target.value)} rows={2} /></Campo>
           </div>
-          <div className="grid g2">
-            {campo(t("Delivery date", "Fecha de entrega"), so.delivery_date, (v) => setSO("delivery_date", v), true, marca(faltaSO.has("delivery_date")), "date")}
-            {campo(t("Est. pallets", "Pallets estimadas"), so.est_pallets, (v) => setSO("est_pallets", v), true, marca(faltaSO.has("est_pallets")), "number")}
-          </div>
-          <div className="grid g3">
-            {campo("SO #", so.so_num, (v) => setSO("so_num", v), reqSO.has("so_num"), marca(faltaSO.has("so_num")))}
-            {campo(t("PO # (office)", "PO # (oficina)"), so.po2, (v) => setSO("po2", v), false, false)}
-            {campo(t("Invoice # (office)", "Factura # (oficina)"), so.invoice_num, (v) => setSO("invoice_num", v), false, false)}
-          </div>
-          <div className="grid g2">
-            {lista(t("Store sold from", "Vendido desde"), so.store, nombresDeTienda, (v) => setSO("store", v), true, marca(faltaSO.has("store")))}
-            <div />
-            {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, nombresDeTienda, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")))}
-            {campo(t("Pickup address", "Dirección de recolección"), so.pickup_address, (v) => setSO("pickup_address", v), true, marca(faltaSO.has("pickup_address")))}
-            {campo(t("Dropoff name (your store, auto)", "Nombre de destino (su tienda, automático)"), miTienda, () => {}, false, false, "text", true)}
-            {campo(t("Dropoff address (auto)", "Dirección de destino (automática)"), direccionDe(miTienda), () => {}, false, false, "text", true)}
-          </div>
-          <div className="sub" style={{ marginBottom: 8 }}>
-            {t(`Automatic: account ${miTienda || "your store"} · contact ${contactoDeLaSO(so.pickup_name, { tiendas, usuarios: users }).contact ?? "—"} (warehouse supervisor of the pickup store) · rep ${me.full_name}.`, `Automático: cuenta ${miTienda || "su tienda"} · contacto ${contactoDeLaSO(so.pickup_name, { tiendas, usuarios: users }).contact ?? "—"} (supervisor de almacén de la tienda de recogida) · vendedor ${me.full_name}.`)}
-          </div>
-          <div className="field">
-            <label>{t("Notes", "Notas")}</label>
-            <textarea value={so.notes} onChange={(e) => setSO("notes", e.target.value)} rows={2} />
-          </div>
-        </>
+        </section>
+      )}
+      {esSO && (
+        <div className="hint" data-espera-so>
+          {t("3 · When all sales orders arrive at the store, the invoice # becomes required and you choose the customer's delivery date and window (in the saved order).",
+            "3 · Cuando lleguen a la tienda todas las órdenes de venta, la factura # pasa a ser obligatoria y se elige la fecha y ventana de entrega al cliente (en la orden guardada).")}
+        </div>
       )}
 
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+      <div className="fn-acciones">
         <button type="button" className="btn" onClick={onClose}>{t("Cancel", "Cancelar")}</button>
-        <button type="button" className="btn btn-primary" disabled={!tipo || guardando} onClick={() => void guardar()}>
+        <button type="button" className="btn btn-primary" disabled={guardando} onClick={() => void guardar()}>
           {guardando ? t("Saving…", "Guardando…") : t("Submit for approval", "Enviar a aprobación")}
         </button>
       </div>
@@ -222,22 +321,109 @@ export function FormularioNuevoBorrador({ me, onClose, onFichaDeSiempre }: {
   );
 }
 
-/** En la ficha de una factura con SO (377): sus órdenes de venta y su etapa, todo en la misma orden, y por qué no se agenda. */
-export function OrdenesDeVentaDeLaFactura({ factura, todas }: { factura: Delivery; todas: readonly Delivery[] }) {
+function Campo({ label, req, invalido, children }: { label: string; req?: boolean; invalido?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="field" data-invalido={invalido ? "" : undefined}>
+      <label>{label}{req && <span className="req-star"> *</span>}</label>
+      {children}
+    </div>
+  );
+}
+
+/** «Map pin»: el punto exacto soltando un pin en el mapa, como en la ficha de siempre (la dirección se ubica sola al guardar). */
+function PinDelMapa({ pin, fuente, abierto, setAbierto, tiendas, onPin, t }: {
+  pin: [number, number] | null; fuente: "manual" | "geocoded" | null; abierto: boolean; setAbierto: (v: boolean) => void;
+  tiendas: ReturnType<typeof useStoreMarkers>; onPin: (p: [number, number] | null) => void; t: (en: string, es: string) => string;
+}) {
+  return (
+    <div data-pin>
+      <div className="fn-pin">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAbierto(!abierto)}>📍 {t("Map pin", "Pin en el mapa")}</button>
+        {pin && <span className="hint" style={{ margin: 0 }}>{fuente === "manual" ? t("Exact pin set — the driver navigates straight to it.", "Pin exacto marcado — el chofer navega directo a él.") : t("Location found from the address.", "Ubicación encontrada a partir de la dirección.")}</span>}
+        {pin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPin(null)}>{t("Clear pin", "Quitar pin")}</button>}
+      </div>
+      {abierto && (
+        <div className="card" style={{ margin: "6px 0 10px" }}>
+          <div className="hint" style={{ marginBottom: 6 }}>{t("Right-click (or tap) the map to drop the pin.", "Clic derecho (o toque) en el mapa para marcar el pin.")}</div>
+          <MapView pickable zone={LOCAL_LATLNG} stores={tiendas} pickedPoint={pin} center={pin ?? undefined} zoom={pin ? 16 : undefined} onPick={(lat, lng) => onPin([lat, lng])} height={260} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * En la ficha de una factura con SO (377), ya guardada: «2 · Órdenes de venta» con su etapa, y «3 · Factura al llegar»
+ * (junta 2026-12-04). Hasta que TODAS las SO lleguen a la tienda el tercer bloque está cerrado; al llegar sale «Arrived» y
+ * pide Invoice #, fecha y ventana (con el cupo por día); solo entonces se agenda la entrega al cliente.
+ */
+export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { factura: Delivery; todas: readonly Delivery[]; me: Profile; campos: CamposDeLaFicha }) {
+  const { Txt, WindowSel } = campos;
   const { t, lang } = usePrefs();
+  const { updateDelivery, setStage, notify } = useData();
   const ventas = ordenesDeVentaDe(todas, factura.id);
+  const llegada = estadoDeLlegada(factura, todas);
+  const [v, setV] = useState({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: factura.delivery_windows ?? "" });
+  const [intento, setIntento] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { setV({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: factura.delivery_windows ?? "" }); }, [factura.invoice_num, factura.delivery_date, factura.delivery_windows]);
   if (!ventas.length) return null;
   const espera = porQueNoSeAgenda(factura, todas);
+  const falta = faltaParaAgendarAlLlegar(v);
+  const puedeEditar = me.role !== "driver" && me.role !== "warehouse" && factura.stage !== "delivered" && factura.stage !== "canceled";
+  const guardar = async () => {
+    setIntento(true);
+    if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    setGuardando(true);
+    const ok = await updateDelivery(factura.id, { invoice_num: v.invoice_num.trim(), delivery_windows: v.delivery_windows, delivery_date: v.delivery_date });
+    // La factura que esperaba en borrador (sin número al crearla) se envía a aprobación ahora que lo tiene.
+    const enviada = ok && (factura.stage === "draft" || factura.stage === "rejected") ? await setStage(factura.id, "pending") : ok;
+    setGuardando(false);
+    if (ok && enviada !== false) notify(t("Customer delivery scheduled" + (factura.stage === "draft" ? " and sent for approval." : "."), "Entrega al cliente agendada" + (factura.stage === "draft" ? " y enviada a aprobación." : ".")));
+  };
+  const rojo = (k: string) => intento && falta.some((x) => x.en.toLowerCase().startsWith(k));
   return (
-    <div data-ordenes-de-venta style={{ marginBottom: 10 }}>
-      <div className="section-label">{t("Sales orders of this order", "Órdenes de venta de esta orden")}</div>
-      {ventas.map((s) => (
-        <div key={s.id} className="detail-row">
-          <span className="dk">SO{s.sales_order_tab ?? "?"} · #{s.order_code ?? s.order_no}</span>
-          <span className="dv">{s.pickup_name ?? "—"} → {s.delivery_name ?? "—"} · {s.stage}{s.so_num ? ` · SO# ${s.so_num}` : ""}</span>
+    <div data-ordenes-de-venta>
+      <section className="fn-bloque" data-bloque="ordenes-de-venta">
+        <div className="fn-cab"><span>{t("2 · Sales orders", "2 · Órdenes de venta")}</span><span className="fn-cab-nota">{llegada.llegadas}/{llegada.total} {t("at the store", "en la tienda")}</span></div>
+        <div className="fn-cuerpo">
+          {ventas.map((s) => (
+            <div key={s.id} className="detail-row" data-so={s.sales_order_tab ?? ""}>
+              <span className="dk">SO{s.sales_order_tab ?? "?"} · #{s.order_code ?? s.order_no}{s.so_num ? " · SO# " + s.so_num : ""}{s.po2 ? " · PO# " + s.po2 : ""}</span>
+              <span className="dv">{s.pickup_name ?? "—"} → {s.delivery_name ?? "—"}{s.delivery_date ? " · " + s.delivery_date : ""}{s.est_pallets != null ? " · " + s.est_pallets + " pl" : ""} · <b>{stageLabel(s.stage, lang === "es" ? "es" : "en")}</b>{s.delivery_notes ? " · " + s.delivery_notes : ""}</span>
+            </div>
+          ))}
         </div>
-      ))}
-      {espera && <div className="hint">{espera[lang === "es" ? "es" : "en"]}</div>}
+      </section>
+      <section className={"fn-bloque" + (llegada.llegaron ? "" : " fn-cerrado")} data-bloque="factura-al-llegar">
+        <div className="fn-cab">
+          <span>{t("3 · Invoice (on arrival)", "3 · Factura (al llegar)")}</span>
+          {llegada.llegaron
+            ? <span className="fn-llego" data-arrived>✓ {t("Arrived", "Llegó")}</span>
+            : <span className="fn-cab-nota">{t("waiting for the sales orders", "esperando las órdenes de venta")}</span>}
+        </div>
+        <div className="fn-cuerpo">
+          {espera && <div className="hint">{espera[lang === "es" ? "es" : "en"]}</div>}
+          <fieldset disabled={!llegada.llegaron || !puedeEditar || guardando} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <div className="fn-g fn-g2">
+              <Campo label={t("Invoice #", "Factura #")} req invalido={rojo("invoice")}>
+                <input className={rojo("invoice") ? "invalid" : ""} value={v.invoice_num} onChange={(e) => setV((p) => ({ ...p, invoice_num: e.target.value }))} />
+              </Campo>
+              <div />
+              <Txt label={t("Delivery date", "Fecha de entrega") + " *"} type="date" val={v.delivery_date} on={(x) => setV((p) => ({ ...p, delivery_date: x }))} invalid={rojo("delivery date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
+              <WindowSel req val={v.delivery_windows} fecha={v.delivery_date} on={(x) => setV((p) => ({ ...p, delivery_windows: x }))} invalid={rojo("delivery time")} t={t} />
+            </div>
+            {llegada.llegaron && <CupoDeDias fecha={v.delivery_date || null} excluir={factura.id} rol={me.role} es={lang === "es"} onElige={(x) => setV((p) => ({ ...p, delivery_date: x }))} orden={factura} />}
+            {puedeEditar && (
+              <div className="fn-acciones">
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void guardar()} data-agendar-factura>
+                  {guardando ? t("Saving…", "Guardando…") : t("Schedule customer delivery", "Agendar entrega al cliente")}
+                </button>
+              </div>
+            )}
+          </fieldset>
+        </div>
+      </section>
     </div>
   );
 }

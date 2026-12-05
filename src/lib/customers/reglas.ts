@@ -4,6 +4,7 @@ import { colocaColumna, mueveColumna, ordenEfectivo } from "@/lib/orden-de-colum
 import { contactosDe } from "./contactos";
 import { espejoDeContactos, formatoDeCampo, normalizaContactos, type Contacto } from "./formato";
 import { SIN_ASIGNAR } from "./pedir-vendedor";
+import { ETIQUETA_PREEXISTENTE, repLabel } from "./vendedores";
 import { rangoDeTermino, terminoAceptado, terminoDeFicha, terminoLabel } from "./terminos";
 
 /**
@@ -384,6 +385,9 @@ export function valorDeColumna(c: Cliente, key: ClaveDeColumna, tiendasDe?: (c: 
   if (key === "contacts" || key === "socials") return null;
   // D-683: el vendedor se enseña, ordena y busca por su NOMBRE.
   if (key === "rep_id") return c.rep_name ?? c.rep_id ?? null;
+  // 2026-12-04 (el dueño: «use the names, the full names»): el vendedor QB por su nombre (`repLabel`); el idioma de la
+  // etiqueta «Pre-existing» lo pone `textoDeValor`.
+  if (key === "rep_store") return repLabel(c, null, (en) => en);
   // Los términos (`terminos.ts`): «NET 30» y «Net 30» son la misma opción, una sola casilla en el filtro.
   if (key === "terms") return terminoDeFicha(c.terms) || null;
   return c[key] ?? null;
@@ -704,6 +708,7 @@ export function textoDeFila(c: Cliente, fila: FilaDeFicha, t: T): string {
 
 /** El texto de un campo en la ficha completa (solo lectura): etiquetas para los cerrados, dinero, y «—» si no hay dato. */
 export function textoDeCampo(c: Cliente, campo: Campo, t: T): string {
+  if (campo.key === "rep_store") return repLabel(c, null, t) ?? "—";
   switch (campo.tipo) {
     case "vendedor": return c.rep_name ?? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es);
     case "tienda": return `${nombreDeTienda(c.store)} (${c.store})`;
@@ -877,6 +882,7 @@ export function textoDeValor(key: ClaveDeColumna, v: Cliente[keyof Cliente], t: 
     case "credit_limit": case "euler_limit": return dinero(v as number | null);
     case "updated_at": return fecha(v as string | null);
     case "archived_reason": return motivoLabel(v as string | null, t);
+    case "rep_store": return typeof v === "string" && v ? v.replace(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`) : v == null || v === "" ? "—" : String(v);
     // D-742 (el dueño: «en vendedor en customer si está empty que se ponga unassigned»).
     case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v);
     default: return v === null || v === undefined || v === "" ? "—" : String(v);
