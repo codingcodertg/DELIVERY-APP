@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePrefs } from "@/lib/prefs";
-import type { AppAviso, AvisoUnificado } from "@/lib/notificaciones-todas";
+import type { AppAviso, AvisoUnificado, LugarDeLaCampana } from "@/lib/notificaciones-todas";
 import { etiquetaDeApp } from "@/lib/aviso-presentacion";
 import {
   avisosDelCentro, claseDelAvisoUnificado, etiquetaDelTipo, type FiltroDeClase, gruposDelCentro, SELECCION_INICIAL, type EtiquetaBilingue, type SeleccionDelCentro,
@@ -32,7 +32,7 @@ function Cifras({ total, sinLeer }: { total: number; sinLeer: number }) {
 export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, onCerrar }: {
   /** Todos los avisos que la campana tiene (Entregas, Clientes y RRHH), ya unidos y ordenados. */
   todos: readonly AvisoUnificado[];
-  appActual: AppAviso;
+  appActual: LugarDeLaCampana;
   /** La clave del aviso con la tarjeta abierta (la misma que en la campana). */
   abierta: string | null;
   onPick: (n: AvisoUnificado) => void;

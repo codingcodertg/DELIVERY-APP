@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { MenuDeFecha } from "@/components/MenuDeFecha";
 import type { Eleccion } from "@/lib/almacen-ops/rango-de-merma";
-import { parametrosDeRango, rangoDeLaEleccion, type DatosDeSemana } from "@/lib/timetracker/rango-de-nomina";
+import { parametrosDeRango, rangoCorridoDeNomina, rangoDeLaEleccion, type DatosDeSemana } from "@/lib/timetracker/rango-de-nomina";
 import { listaParaUrl } from "@/lib/timetracker/filtro-de-nomina";
 import { MenuDeVarios } from "./MenuDeVarios";
 import { getLang, useT } from "@/lib/timetracker/i18n";
@@ -18,8 +18,10 @@ const claveDeFiltros = (uid: string) => `tt-nomina-filtros:${uid}`;
  * La URL manda: el periodo (`?period=` o `?desde=&hasta=`), la tienda (`?tienda=`) y el empleado (`?empleado=`), cada uno con una lista separada por comas.
  * Cambiar cualquiera navega con esos parámetros; la pantalla los lee del servidor y de la URL, no de un estado propio.
  */
-export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, empleados, datos }: {
+export function FiltrosDeNomina({ uid, semanas, eleccion, etiqueta, hoy, tiendas, empleados, datos }: {
   uid: string;
+  /** Las semanas de pago que se ven (la más antigua primero): las flechas ◀ ▶ las corren una semana. */
+  semanas: string[];
   eleccion: Eleccion;
   etiqueta: string;
   hoy: string;
@@ -90,6 +92,15 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
     ir("period" in p ? { period: p.period, desde: null, hasta: null } : { desde: p.desde, hasta: p.hasta, period: null });
   }
 
+  /** ◀ ▶: el mismo rango, una semana antes o después (respeta el viernes de la semana de pago). */
+  function correSemana(pasos: number) {
+    const r = rangoCorridoDeNomina(semanas, pasos);
+    const p = r ? parametrosDeRango(r) : null;
+    if (!p) return;
+    setDesdeMano(r!.desde); setHastaMano(r!.hasta);
+    ir("period" in p ? { period: p.period, desde: null, hasta: null } : { desde: p.desde, hasta: p.hasta, period: null });
+  }
+
   function cambiaRangoAMano(desde: string, hasta: string) {
     setDesdeMano(desde);
     setHastaMano(hasta);
@@ -127,7 +138,13 @@ export function FiltrosDeNomina({ uid, eleccion, etiqueta, hoy, tiendas, emplead
 
   const bloque = (
     <div className="tt-nomina-en-la-pagina" data-nomina-en-la-pagina>
-      <MenuDeFecha eleccion={eleccion} etiqueta={etiqueta} onElegir={elegirAtajo} lang={lang} titulo={t("nomina.periodo")} />
+      <span className="tt-nomina-flechas" data-nomina-flechas>
+        <button type="button" className="btn-ghost btn-sm tt-nomina-flecha" data-semana-anterior onClick={() => correSemana(-1)}
+          title={t("nomina.semanaAnterior")} aria-label={t("nomina.semanaAnterior")} disabled={!semanas.length}>◀</button>
+        <MenuDeFecha eleccion={eleccion} etiqueta={etiqueta} onElegir={elegirAtajo} lang={lang} titulo={t("nomina.periodo")} />
+        <button type="button" className="btn-ghost btn-sm tt-nomina-flecha" data-semana-siguiente onClick={() => correSemana(1)}
+          title={t("nomina.semanaSiguiente")} aria-label={t("nomina.semanaSiguiente")} disabled={!semanas.length}>▶</button>
+      </span>
       {(aMano || eleccion.atajo === "otro") && (
         <>
           <input type="date" className="tt-nomina-fecha" data-rango-desde value={desdeMano} aria-label={t("nomina.desde")}

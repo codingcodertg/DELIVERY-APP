@@ -1,4 +1,5 @@
 "use client";
+import { CampanaPropia } from "@/components/customers/CampanaDeClientes";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -164,14 +165,18 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
         )}
         {/* D-913: los tutoriales de su rol que aún no vio, al entrar. Decide solo (sesión, aplazado, enseñanza, la 267). */}
         <AvisoDeTutoriales me={{ id: me.id, role: me.role }} />
-        <p style={{ color: "var(--ink-soft)", marginBottom: 20, display: "flex", alignItems: "center", gap: 10 }}>
+        {/* Un div (no <p>): dentro va la campana, que es un div. */}
+        <div style={{ color: "var(--ink-soft)", margin: "0 0 20px", display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ flex: 1 }}>{t("Which one do you want to open?", "¿Cuál quieres abrir?")}</span>
+          {/* D-NEXT: la campana general del hub, en la fila de «¿Cuál quieres abrir?» (no flotando en una esquina, y sin
+              chocar con la cuenta atrás de Navidad). Abre el mismo centro con los avisos de todas las apps, en tarjeta. */}
+          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} /></div>
           {puedeOrdenarElHub(me) && (
             <button type="button" className={ordenando ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"} data-hub-ordenar onClick={() => setOrdenando((v) => !v)}>
               {ordenando ? t("Done", "Listo") : t("↕ Reorder", "↕ Reordenar")}
             </button>
           )}
-        </p>
+        </div>
         <div className="module-pick-grid" data-orden-listo={ordenListo ? "si" : "no"} style={ordenListo ? undefined : { visibility: "hidden" }}>
           {/* El mapa de la empresa (D-554) vive en su propia app, no en el inicio (D-556, el dueño: «el schema que
               hicimos de la app pon lo dentro de una app no asi coomo lo dejaste y trae le diseno al rtb hub denuevo»).

@@ -2462,3 +2462,18 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .fn-g-tarifa { grid-template-columns: minmax(0, 1fr) 84px; }
   .fn-g-tarifa > :first-child { grid-column: 1 / -1; }
 }
+
+/* Cabecera de la tarjeta de orden en el teléfono: el título y la ✕ en la primera fila; los botones (Editar cargas,
+   Relevo, Reprogramar) en la segunda; antes el título quedaba en ~40 px, una letra por renglón. */
+@media (max-width: 640px) {
+  /* !important: la cabecera lleva sus estilos en línea. */
+  .orden-cabecera { flex-wrap: wrap !important; }
+  .orden-cabecera { gap: 8px !important; }
+  .orden-cabecera > div:first-child { flex: 1 1 calc(100% - 56px) !important; }
+  .orden-cabecera > button:last-child { order: 1; }
+  .orden-cabecera > span { order: 2; }
+}
+
+/* La campana general del hub (D-NEXT): en la fila de «¿Cuál quieres abrir?». Sobre la tarjeta clara del hub el
+   botón no puede ser blanco translúcido como en las barras oscuras. */
+.hub-campana .notif-btn { background: var(--card-hover, #eef2f7) !important; color: var(--ink, #111); }

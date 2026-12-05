@@ -53924,3 +53924,27 @@ Junta del 4 dic con Roberto, más su layout en Excel. Revisa D-1268; sigue apaga
 Sin migración: «llegó» = la SO entregada; las columnas son las de la 377.
 
 Sello repo 2.45.0.
+
+## D-NEXT · Campana general en el hub y solicitudes de Time Tracker en el centro de notificaciones (2026-12-05)
+
+El dueño: «que también tenga la campana general para ver eso en el main hub», y todo en un solo lugar.
+
+- **Hub (/home):** una 🔔 en la fila de «¿Cuál quieres abrir?», junto a Reordenar (no flota en una esquina ni choca con la cuenta atrás de Navidad). Número rojo = importantes sin leer (D-880). Abre el mismo panel y el mismo Centro de notificaciones; en el hub todo aviso es «de otra app», así que se abre en tarjeta con un enlace secundario a su app.
+- **Time Tracker:** las solicitudes no tienen fila de aviso, así que se leen de sus tablas con las acciones de la bandeja (mismo alcance por tienda): tiempo libre por aprobar y excepciones sin resolver (gerentes), y mis solicitudes aprobadas/rechazadas. Salen en RRHH; «leído» se guarda en el navegador (no aprueba nada). También en las campanas de Entregas y Clientes.
+- **Tarjeta de orden en el teléfono:** el título y la ✕ en la primera fila y los botones en la segunda; antes el título quedaba en ~40 px, una letra por renglón.
+
+Sin migración.
+## D-NEXT · Los avisos en el idioma de quien los lee (2026-12-05)
+
+El dueño: «no está respetando lo del user language». La interfaz del centro y de la campana ya iba por `t(en, es)`, pero el TEXTO de casi todos los avisos se guarda en un solo idioma (los de orden en inglés; «tomó la orden» del chofer en español; las solicitudes de asignación «EN · ES»). Ahora `mensajeDelAviso` lo reescribe por plantilla al idioma del perfil (`lib/aviso-en-tu-idioma.ts`); `message_es` (243) sigue mandando cuando existe; lo que no encaja sale tal cual (nombres, fechas y motivos no se traducen). Sin migración. Prueba: cada etiqueta en los dos idiomas y cada texto de `notificationsForStage` traducido.
+
+
+## D-NEXT · Help batch Dec 5: payroll week arrows, Unassigned folded under routes (2026-12-05)
+
+Ayudas del 5 dic.
+
+- **Roberto, Time Tracker → Nómina:** flechas ◀ ▶ a los lados del menú de periodo. Corren el rango que se ve una semana de pago (de viernes a jueves, el día de inicio de la nómina) hacia atrás o hacia delante; un rango de varias semanas se corre entero. Son botones (teclado y lector de pantalla), con título en inglés y español. Puro: `rangoCorridoDeNomina`.
+- **Roberto, Gestor de Rutas → pestaña Rutas:** «Órdenes sin asignar» bajo las rutas nace **plegada**; si la persona la abre (o la vuelve a cerrar) se recuerda en ese navegador (`useSeccionAbierta`). La pestaña «Sin asignar» sigue naciendo abierta (D-393).
+- **Dueño (ayuda 75188256, 3 dic), Vista eficiente «no se actualiza»:** era el buscador global de esa tabla, ya arreglado en D-1267 (#1066, publicado el mismo 3 dic a las 20:13, después de la ayuda). Se volvió a comprobar en la vista eficiente: sin cambio de código.
+
+Sin migración.

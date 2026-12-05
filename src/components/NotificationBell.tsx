@@ -9,25 +9,42 @@ import { usePrefs } from "@/lib/prefs";
 import { cuentaPorClase, type ClaseDelAviso } from "@/lib/clase-del-aviso";
 import {
   accionDelAviso, appsConAvisos, avisosDeLaClase, filtrarPorApp, sinLeerPorApp, unificarAvisos,
-  type AppAviso, type AvisoRrhh, type AvisoUnificado, type FiltroDeApp,
+  type AppAviso, type LugarDeLaCampana, type AvisoRrhh, type AvisoUnificado, type FiltroDeApp,
 } from "@/lib/notificaciones-todas";
 import { etiquetaDeApp } from "@/lib/aviso-presentacion";
 import { ListaDeAvisos } from "@/components/ListaDeAvisos";
 import { CentroDeAvisos } from "@/components/CentroDeAvisos";
 import { getMyNotifications } from "@/app/timetracker/clock-in/actions/myday";
 import { markReadByIds } from "@/app/timetracker/clock-in/actions/notifications";
+import { getMyTimeOff, getPendingForInbox } from "@/app/timetracker/clock-in/actions/timeoff";
+import { avisosDeTimeTracker, esAvisoDeTimeTracker, guardaLeidosDeTimeTracker, leidosDeTimeTracker } from "@/lib/avisos-time-tracker";
 
 /** Los avisos de RRHH (fichaje) para la vista «Todas». Los pide la campana al abrirse; sin sesión de HR, no hay ninguno. */
 export async function cargarAvisosRrhh(): Promise<AvisoRrhh[]> {
-  if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true") return [];
-  const r = await getMyNotifications();
-  return r.ok ? r.items.map(({ id, type, message, read, created_at }) => ({ id, message, read, created_at, type })) : [];
+  const local = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
+  // Las solicitudes de Time Tracker (tiempo libre por aprobar, excepciones sin resolver, y las mías ya decididas) no son
+  // filas de avisos: se leen de sus tablas con las mismas acciones de la bandeja, que ya acotan por tienda (D-NEXT).
+  const [r, bandeja, mias] = await Promise.all([
+    local ? null : getMyNotifications().catch(() => null),
+    getPendingForInbox().catch(() => null),
+    local ? null : getMyTimeOff().catch(() => null),
+  ]);
+  const fichaje: AvisoRrhh[] = r && r.ok ? r.items.map(({ id, type, message, read, created_at }) => ({ id, message, read, created_at, type })) : [];
+  const tt = avisosDeTimeTracker({
+    pendientes: bandeja && bandeja.ok ? bandeja : null,
+    mias: mias && mias.ok ? mias.rows : [],
+    leidos: leidosDeTimeTracker(),
+  });
+  return [...fichaje, ...tt];
 }
 
 /** Marca como leídos avisos de RRHH por id, desde la campana. */
 export function marcarRrhhLeidos(ids: string[]): void {
-  if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true" || !ids.length) return;
-  void markReadByIds(ids);
+  const tt = ids.filter(esAvisoDeTimeTracker);
+  if (tt.length) guardaLeidosDeTimeTracker(tt);
+  const fichaje = ids.filter((id) => !esAvisoDeTimeTracker(id));
+  if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true" || !fichaje.length) return;
+  void markReadByIds(fichaje);
 }
 
 /** Bell with an unread badge + dropdown of the current user's workflow alerts. */
@@ -64,7 +81,7 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
   /** Marca varios de golpe (Clientes, una sola escritura). Sin él, uno a uno con `markNotifRead`. */
   markManyRead?: (ids: string[]) => unknown;
   /** La app en la que está la campana. Un aviso de otra app no la deja: abre una tarjeta en el panel. */
-  appActual?: AppAviso;
+  appActual?: LugarDeLaCampana;
   /** Los avisos de RRHH para «Todas». Se piden al abrir el panel. Sin él, «Todas» solo tiene Entregas y Clientes. */
   cargarRrhh?: () => Promise<AvisoRrhh[]>;
   /** Marca como leídos avisos de RRHH por id. */
