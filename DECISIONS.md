@@ -53965,3 +53965,44 @@ Dos puntos de la junta del 4 dic (00:31:52–00:36:50).
 Roberto, 4 dic: «es mejor usar los nombres, los nombres completos». En Clientes, la columna «Sales rep (QB)» (celda, orden, filtro, vista de tarjeta y la pantalla de unir duplicados) enseña el nombre completo del vendedor (`rep_id → profiles.full_name`) en vez de las iniciales de `rep_store`. «MR-PRE» se sigue distinguiendo: «Melecio Rodriguez · Pre-existing» / «· Preexistente», porque marca sus cuentas viejas y pequeñas. Sin `rep_id` (o sin perfil cargado) se enseñan las iniciales. Se quedan en iniciales a propósito: «Assign salespeople» (su trabajo es ligar iniciales con personas), la edición de la tarjeta (edita las iniciales guardadas) y las columnas `rep_qb`/`rep_history` (iniciales de QuickBooks sin persona). Nada cambia en la base.
 
 Sello repo 2.45.0.
+
+
+## D-NEXT · «📦 Editar pallets»: almacén corrige los pallets de una orden ya lista, sin deshacer la etapa
+
+**Fecha:** 2026-12-05 · **Sin migración.** · Pedido por Roberto (WhatsApp): oficina agregó otra factura (172951) a una
+entrega ya lista (factura 172851, orden FY171) y Baudelio (almacén) tenía que poner 10 pallets, pero «dice que no puede»;
+Roberto quiere un sitio donde se puedan editar.
+
+### Qué pasaba, medido
+
+- Historial de la orden: Baudelio confirmó 5 pallets al marcar listo (2026-12-04). El 2026-12-05 se agregó la factura
+  172951 con la orden ya en `ready`. Un admin tuvo que **deshacer la etapa** («para que cambie los pallets») y al final
+  Roberto puso el 10 a mano. Hoy la orden ya tiene `actual_pallets = 10`; no se tocó ningún dato.
+- **La base no se lo negaba.** El guard (`guard_delivery_stage`, definición en vivo) deja a almacén editar en misma
+  etapa en `ready`. Tampoco hay ningún error suyo en `app_errors` ni solicitud de ayuda: nunca llegó a guardar.
+- **Era la pantalla.** En la ficha, «Pallets Reales» se veía como texto. La única puerta era «Acciones ▾ → Editar», que
+  abre la ficha entera con el campo de pallets al fondo, debajo de direcciones y tarifa.
+
+### Qué hace ahora
+
+- En la ficha de una orden **lista**, la fila «Pallets Reales» lleva un botón **📦 Editar pallets** para almacén,
+  logística, gerente, oficina y admin (`puedeCorregirPallets`, `src/lib/corregir-pallets.ts`).
+- Un diálogo corto: estimado de oficina, lo confirmado por almacén, el número nuevo y un «¿por qué?» opcional.
+- Escribe **solo `actual_pallets`**, como «Marcar listo» (D-143, D-287). El estimado de ventas no se toca.
+- Historial: `updateDelivery` deja «Changed: Actual Pallets: 5 → 10» con quién y cuándo; si hay motivo, va una nota.
+- Aviso (`pallets_corrected`) a logística activa y al chofer asignado, menos a quien corrige: el plan y el camión se
+  hicieron con los pallets de antes (lo mismo que D-339 dejó señalado).
+
+### Lo que se dejó fuera, y por qué
+
+- **El chofer.** El guard le rechaza cambiar pallets (D-030, migración 048). Abrírselo es una migración y una decisión
+  del dueño; no se hace aquí.
+- **`fulfilling`:** ahí ya está «Marcar listo», que pregunta los pallets. **Desde `picked_up`:** los pallets cuentan
+  cargas partidas y se corrigen en «Editar cargas».
+- **No se recalculan las duraciones** de recogida y entrega: «Marcar listo» tampoco lo hace con el real.
+
+### Verificado
+
+Demo local, como almacén, escritorio (1440) y teléfono (390): botón en la ficha, diálogo, guardar 4 → 10, la fila
+enseña 10, el evento «edited» y la nota quedan en el historial, y salen dos avisos (logística y el chofer asignado).
+Pruebas: `src/lib/corregir-pallets.test.ts`. **No verificado con un usuario de almacén real en producción.**

@@ -127,6 +127,8 @@ import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
 import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
 import { condadoDeOrden } from "@/lib/condado";
+import { CorregirPallets } from "@/components/CorregirPallets";
+import { puedeCorregirPallets } from "@/lib/corregir-pallets";
 
 /** El aviso de capacidad de programación (checkSchedule). Oculto por ahora a petición del dueño. */
 const MOSTRAR_CONFLICTO_DE_PROGRAMACION = false;
@@ -325,6 +327,8 @@ export function OrderModal({
   // orden. Los pallets se precargan con los de ahora, porque lo que se teclea es el TOTAL nuevo y
   // no lo que se suma: «tengo 6 en total» es como lo dice quien lo mira.
   const [showAddMaterial, setShowAddMaterial] = useState(false);
+  // «📦 Editar pallets» (D-NEXT): almacén corrige los pallets reales de una orden ya lista, desde su fila de la ficha.
+  const [showCorregirPallets, setShowCorregirPallets] = useState(false);
   // Faltas de ventas (kpi-ventas): el diálogo «⚠ Reportar».
   const [showFalta, setShowFalta] = useState(false);
   const [matFactura, setMatFactura] = useState("");
@@ -2348,14 +2352,21 @@ export function OrderModal({
                       // Las facturas AÑADIDAS después (D-339), solo cuando hay alguna: la orden lleva más
                       // material del que se agendó y quien la prepara tiene que verlas todas.
                       ...((existing.invoices_extra ?? []).length ? [[t("Added invoices", "Facturas agregadas"), (existing.invoices_extra ?? []).join(", ")]] : []),
-                      [t("Actual Pallets", "Pallets Reales"), existing.actual_pallets == null ? "—" : String(existing.actual_pallets)],
+                      [t("Actual Pallets", "Pallets Reales"), puedeCorregirPallets(me.role, stage) ? (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                          {existing.actual_pallets == null ? "—" : String(existing.actual_pallets)}
+                          <button type="button" className="btn btn-sm btn-ghost" data-editar-pallets onClick={() => setShowCorregirPallets(true)}>
+                            {t("📦 Edit pallets", "📦 Editar pallets")}
+                          </button>
+                        </span>
+                      ) : existing.actual_pallets == null ? "—" : String(existing.actual_pallets)],
                       // En tienda, la tienda y no su dirección (D-584, «When pickup is at a store, no need to put address»).
                       ...(recogida.enTienda ? [[t("Pickup (store)", "Recolección (tienda)"), `🏬 ${recogida.tienda}`]] : [[t("Pickup Address", "Dir. Recolección"), existing.pickup_address || "—"]]),
                       // Solo una ciudad (D-454): se dice en la misma fila de la ficha.
                       [t("Delivery Address", "Dir. Entrega"), (existing.delivery_address || "—") + (ordenSoloCiudad(existing) ? ` — ⚠ ${t(AVISO_SOLO_CIUDAD.en, AVISO_SOLO_CIUDAD.es)}` : "")],
                       [t("Route Miles", "Millas"), existing.route_miles == null ? "—" : `${existing.route_miles} mi`],
                       [t("Travel Time", "Tiempo de Viaje"), existing.route_duration || "—"],
-                    ] as [string, string][]).map(([k, v]) => (
+                    ] as [string, React.ReactNode][]).map(([k, v]) => (
                       <div className="detail-row" key={k}>
                         <span className="dk">{k}</span>
                         <span className="dv">{v}</span>
@@ -3738,6 +3749,7 @@ export function OrderModal({
     {showFalta && existing && (
       <ReportarFalta pedido={existing} users={users} onClose={() => setShowFalta(false)} onSaved={(m) => notify(m)} />
     )}
+    {showCorregirPallets && existing && <CorregirPallets pedido={existing} onCerrar={() => setShowCorregirPallets(false)} />}
     {showAddMaterial && existing && (() => {
       const problema = matFactura.trim() ? problemaDeFactura(matFactura, existing) : null;
       const palletsAhora = existing.est_pallets ?? 0;
