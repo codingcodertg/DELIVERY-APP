@@ -21,7 +21,7 @@ describe("el vendedor en el modelo", () => {
     expect(COLUMNAS_DE_LA_LISTA.find((c) => c.key === "rep_id")).toEqual({ key: "rep_id", en: "Commission rep", es: "Vendedor de comisión" });
     expect(CAMPOS.find((c) => c.key === "rep_id")).toMatchObject({ tipo: "vendedor", grupo: "cuenta" });
     expect(COLUMNAS_INICIALES.indexOf("rep_id")).toBeGreaterThan(-1);
-    expect(COLUMNAS_INICIALES.indexOf("rep_id")).toBeLessThan(COLUMNAS_INICIALES.indexOf("rep_store"));
+    expect(COLUMNAS_INICIALES).not.toContain("rep_store"); // D-NEXT: las iniciales QB viejas no entran por defecto
   });
   it("la fila de la base: `rep_id` llega (null sin la 198) y `rep_name` lo pone `conVendedores`; sin perfil conocido, el id", () => {
     expect(clienteDeLaBase({ id: 1, store: "MCA", account: "A", rep_id: "demo-ana" }).rep_id).toBe("demo-ana");

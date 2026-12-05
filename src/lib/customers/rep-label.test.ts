@@ -26,12 +26,19 @@ describe("repLabel: nombre completo del vendedor QB", () => {
   it("sin mapa, usa rep_name", () => {
     expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE", rep_name: "Melecio Rodriguez" }, null, es)).toBe("Melecio Rodriguez · Preexistente");
   });
-  it("la tabla (celda y valor de orden/filtro) y la ficha usan el nombre", () => {
+  it("D-NEXT: el vendedor de comisión (rep_id) lleva el nombre y «Pre-existing»; sin rep_id, sin asignar aunque haya iniciales viejas", () => {
     const c: Cliente = { ...CLIENTES_DEMO[0], rep_id: "u-mr", rep_name: "Melecio Rodriguez", rep_store: "MR-PRE" };
-    expect(valorDeColumna(c, "rep_store")).toBe("Melecio Rodriguez · Pre-existing");
-    expect(celda(c, "rep_store", es)).toBe("Melecio Rodriguez · Preexistente");
-    expect(textoDeCampo(c, CAMPOS.find((x) => x.key === "rep_store")!, es)).toBe("Melecio Rodriguez · Preexistente");
-    expect(celda({ ...c, rep_id: null, rep_name: null, rep_store: "KG" }, "rep_store", en)).toBe("KG");
-    expect(celda({ ...c, rep_id: null, rep_name: null, rep_store: null }, "rep_store", en)).toBe("—");
+    expect(valorDeColumna(c, "rep_id")).toBe("Melecio Rodriguez · Pre-existing");
+    expect(celda(c, "rep_id", es)).toBe("Melecio Rodriguez · Preexistente");
+    expect(textoDeCampo(c, CAMPOS.find((x) => x.key === "rep_id")!, es)).toBe("Melecio Rodriguez · Preexistente");
+    const viejo = { ...c, rep_id: null, rep_name: null, rep_store: "IM" };
+    expect(celda(viejo, "rep_id", en)).toBe("Unassigned");
+    expect(textoDeCampo(viejo, CAMPOS.find((x) => x.key === "rep_id")!, en)).toBe("Unassigned");
+    // perfil no cargado: el id, nunca las iniciales
+    expect(valorDeColumna({ ...c, rep_id: "u-x", rep_name: null, rep_store: "IM" }, "rep_id")).toBe("u-x");
+    // las iniciales viejas de QuickBooks se ven tal cual, solo en su columna rotulada como antigua
+    expect(celda(viejo, "rep_store", en)).toBe("IM");
+    expect(celda(c, "rep_store", en)).toBe("MR-PRE");
+    expect(celda({ ...c, rep_store: null }, "rep_store", en)).toBe("—");
   });
 });

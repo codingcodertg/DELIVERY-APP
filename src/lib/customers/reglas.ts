@@ -4,7 +4,7 @@ import { colocaColumna, mueveColumna, ordenEfectivo } from "@/lib/orden-de-colum
 import { contactosDe } from "./contactos";
 import { espejoDeContactos, formatoDeCampo, normalizaContactos, type Contacto } from "./formato";
 import { SIN_ASIGNAR } from "./pedir-vendedor";
-import { ETIQUETA_PREEXISTENTE, repLabel } from "./vendedores";
+import { ETIQUETA_PREEXISTENTE, esPreexistente } from "./vendedores";
 import { rangoDeTermino, terminoAceptado, terminoDeFicha, terminoLabel } from "./terminos";
 
 /**
@@ -187,7 +187,10 @@ export const COLUMNAS: readonly Columna[] = [
   // dos iniciales (rep_qb, rep_history) salen de la tarjeta «Cuenta» y pasan a «Campos ocultos»; en la lista siguen
   // siendo elegibles (todas las del Excel lo son) pero no entran por defecto. (D-740 había llamado «Commission rep (QB)» a rep_store.)
   { key: "rep_id", en: "Commission rep", es: "Vendedor de comisión" },
-  { key: "rep_store", en: "Sales rep (QB)", es: "Vendedor (QB)" },
+  // D-NEXT (2026-12-05, «commission reps are still not updated»): la lista de Roberto (CUST (3).xlsx) es la verdad del
+  // vendedor de comisión (rep_id). rep_store se queda como las iniciales viejas de QuickBooks, tal cual, rotuladas como
+  // historial y fuera de las columnas de entrada: antes enseñaba «IM», «YG»… en clientes que ya no tienen vendedor.
+  { key: "rep_store", en: "QB rep initials (old)", es: "Iniciales QB (antiguas)" },
   { key: "rep_qb", en: "Group rep (QB)", es: "Vendedor grupo (QB)" },
   { key: "rep_history", en: "Group rep (history)", es: "Vendedor grupo (historial)" },
   { key: "contact_name", en: "Contact", es: "Contacto" },
@@ -209,7 +212,7 @@ export const COLUMNAS: readonly Columna[] = [
 ];
 
 /** Las de entrada: lo que cabe en un portátil y lo que se mira primero. */
-export const COLUMNAS_INICIALES: readonly string[] = ["account", "store", "store_count", "status_store", "history_store", "rep_id", "rep_store", "phone", "email", "terms", "credit_limit"];
+export const COLUMNAS_INICIALES: readonly string[] = ["account", "store", "store_count", "status_store", "history_store", "rep_id", "phone", "email", "terms", "credit_limit"];
 
 /** Las columnas elegidas, saneadas: solo claves que existen, y `account` siempre. */
 export function columnasValidas(elegidas: readonly string[] | null | undefined): string[] {
@@ -384,10 +387,9 @@ export function valorDeColumna(c: Cliente, key: ClaveDeColumna, tiendasDe?: (c: 
   if (key === "contact_name" || key === "contact_title" || key === "phone" || key === "email") return espejoDeContactos(contactosDe(c))[key];
   if (key === "contacts" || key === "socials") return null;
   // D-683: el vendedor se enseña, ordena y busca por su NOMBRE.
-  if (key === "rep_id") return c.rep_name ?? c.rep_id ?? null;
-  // 2026-12-04 (el dueño: «use the names, the full names»): el vendedor QB por su nombre (`repLabel`); el idioma de la
-  // etiqueta «Pre-existing» lo pone `textoDeValor`.
-  if (key === "rep_store") return repLabel(c, null, (en) => en);
+  // D-1270 + D-NEXT: el nombre completo; «MR-PRE» lleva «· Pre-existing» (el idioma lo pone `textoDeValor`). Sin rep_id,
+  // nada: las iniciales viejas de QuickBooks no son vendedor de comisión.
+  if (key === "rep_id") return nombreDeComision(c, (en) => en);
   // Los términos (`terminos.ts`): «NET 30» y «Net 30» son la misma opción, una sola casilla en el filtro.
   if (key === "terms") return terminoDeFicha(c.terms) || null;
   return c[key] ?? null;
@@ -507,7 +509,7 @@ export const CAMPOS: readonly Campo[] = [
   // D-786: dos vendedores en «Cuenta» (comisión = el del hub; QB = las iniciales de la tienda); las otras dos iniciales
   // de QuickBooks pasan a «Campos ocultos».
   { key: "rep_id", tipo: "vendedor", en: "Commission rep", es: "Vendedor de comisión", grupo: "cuenta" },
-  { key: "rep_store", tipo: "text", en: "Sales rep (QB)", es: "Vendedor (QB)", grupo: "cuenta" },
+  { key: "rep_store", tipo: "text", en: "QB rep initials (old)", es: "Iniciales QB (antiguas)", grupo: "cuenta" },
   // D-791 (el dueño): «group rep for QB y group rep for history me lo quitaste del customer, entonces vuélvelo a poner
   // ahí» — D-787 los había mandado a «Campos ocultos»; vuelven a «Cuenta», detrás de los dos vendedores.
   { key: "rep_qb", tipo: "text", en: "Group rep (QB)", es: "Vendedor grupo (QB)", grupo: "cuenta" },
@@ -706,11 +708,20 @@ export function textoDeFila(c: Cliente, fila: FilaDeFicha, t: T): string {
   return v === null || v === undefined || v === "" ? "—" : String(v);
 }
 
+/**
+ * D-NEXT: el vendedor de comisión SOLO sale de `rep_id` (su nombre, o el id si el perfil no está cargado), nunca de las
+ * iniciales viejas de QuickBooks; «MR-PRE» le añade «· Pre-existing». Sin rep_id, null.
+ */
+export function nombreDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_store">, t: T): string | null {
+  if (!c.rep_id) return null;
+  const nombre = (c.rep_name ?? "").trim() || c.rep_id;
+  return esPreexistente(c.rep_store) ? `${nombre} · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}` : nombre;
+}
+
 /** El texto de un campo en la ficha completa (solo lectura): etiquetas para los cerrados, dinero, y «—» si no hay dato. */
 export function textoDeCampo(c: Cliente, campo: Campo, t: T): string {
-  if (campo.key === "rep_store") return repLabel(c, null, t) ?? "—";
   switch (campo.tipo) {
-    case "vendedor": return c.rep_name ?? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es);
+    case "vendedor": return nombreDeComision(c, t) ?? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es);
     case "tienda": return `${nombreDeTienda(c.store)} (${c.store})`;
     case "estado": return estadoLabel(c[campo.key] as string | null, t);
     case "historia": return historiaLabel(c[campo.key] as string | null, t);
@@ -882,9 +893,8 @@ export function textoDeValor(key: ClaveDeColumna, v: Cliente[keyof Cliente], t: 
     case "credit_limit": case "euler_limit": return dinero(v as number | null);
     case "updated_at": return fecha(v as string | null);
     case "archived_reason": return motivoLabel(v as string | null, t);
-    case "rep_store": return typeof v === "string" && v ? v.replace(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`) : v == null || v === "" ? "—" : String(v);
     // D-742 (el dueño: «en vendedor en customer si está empty que se ponga unassigned»).
-    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v);
+    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v).replace(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`);
     default: return v === null || v === undefined || v === "" ? "—" : String(v);
   }
 }
