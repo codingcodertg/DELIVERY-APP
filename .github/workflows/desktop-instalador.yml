@@ -1,0 +1,65 @@
+# Builds the signed Windows installer of the desktop app (electron-builder) and uploads it as an artifact.
+# It does NOT publish to the update feed: that stays manual (scripts/publica-desktop.mjs).
+# The cert (pfx, base64) and its password live in repo secrets; the pfx is decoded only inside the runner's temp folder.
+name: Desktop installer (signed)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-instalador.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Secrets are not passed to PRs from forks; this only builds for branches of this repo.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Decode the signing cert
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.DESKTOP_CSC_PFX_B64 }}
+        run: |
+          $p = Join-Path $env:RUNNER_TEMP "rtg-codesign.pfx"
+          [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($env:PFX_B64))
+          "CSC_LINK=$p" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build and sign
+        env:
+          CSC_KEY_PASSWORD: ${{ secrets.DESKTOP_CSC_PASSWORD }}
+        run: npm run dist
+      - name: Verify the signer is the RTG cert (pinned thumbprint)
+        shell: pwsh
+        run: |
+          $huella = (Select-String -Path certificado.js -Pattern 'const HUELLA = "([0-9A-F]{40})"').Matches[0].Groups[1].Value
+          $exe = Get-ChildItem dist -Filter 'RTG-Hub-Setup-*.exe' | Select-Object -First 1
+          foreach ($f in @($exe.FullName, (Join-Path $PWD 'dist/win-unpacked/iFloor.exe'))) {
+            $s = Get-AuthenticodeSignature -LiteralPath $f
+            "$f -> $($s.Status) $($s.SignerCertificate.Thumbprint)"
+            if ($s.SignerCertificate.Thumbprint -ne $huella) { throw "Not signed with the RTG cert: $f" }
+            if ($s.Status -in 'NotSigned','HashMismatch') { throw "Bad signature: $($s.Status)" }
+          }
+      - name: Remove the decoded cert
+        if: always()
+        shell: pwsh
+        run: Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:RUNNER_TEMP "rtg-codesign.pfx")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-installer
+          path: |
+            desktop/dist/RTG-Hub-Setup-*.exe
+            desktop/dist/RTG-Hub-Setup-*.exe.blockmap
+            desktop/dist/latest.yml
+          if-no-files-found: error
+          retention-days: 14
