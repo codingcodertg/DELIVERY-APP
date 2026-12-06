@@ -12,7 +12,7 @@ import type { Delivery } from "@/lib/types";
  * «Cambios: Pallets Reales: 5 → 10» con quién y cuándo, y se avisa a logística y al chofer asignado.
  */
 export function CorregirPallets({ pedido, onCerrar }: { pedido: Delivery; onCerrar: () => void }) {
-  const { t, lang } = usePrefs();
+  const { t } = usePrefs();
   const { me, users, updateDelivery, pushNotifs, addNote, notify } = useData();
   const [valor, setValor] = useState(String(pedido.actual_pallets ?? pedido.est_pallets ?? ""));
   const [motivo, setMotivo] = useState("");
@@ -30,9 +30,9 @@ export function CorregirPallets({ pedido, onCerrar }: { pedido: Delivery; onCerr
     const ok = await updateDelivery(pedido.id, c.parche);
     if (ok) {
       if (motivo.trim()) await addNote(pedido.id, t(`Pallets ${c.antes ?? "—"} → ${c.despues}: ${motivo.trim()}`, `Pallets ${c.antes ?? "—"} → ${c.despues}: ${motivo.trim()}`));
-      const avisos = avisosDeCorreccion({ pedido, users, yoId: me?.id ?? null, mensaje: c.aviso[lang] });
+      const avisos = avisosDeCorreccion({ pedido, users, yoId: me?.id ?? null, mensaje: c.aviso });
       if (avisos.length) await pushNotifs(avisos);
-      notify(t(`Pallets updated to ${c.despues}. Logistics was notified.`, `Pallets cambiados a ${c.despues}. Se avisó a logística.`));
+      notify(t(`Pallets updated to ${c.despues}. Logistics, warehouse and the sales rep were notified.`, `Pallets cambiados a ${c.despues}. Se avisó a logística, almacén y al vendedor.`));
       onCerrar();
     }
     setOcupado(false);
@@ -57,7 +57,7 @@ export function CorregirPallets({ pedido, onCerrar }: { pedido: Delivery; onCerr
           <input type="text" maxLength={140} value={motivo} onChange={(e) => setMotivo(e.target.value)}
             placeholder={t("e.g. office added invoice 172951", "ej. oficina agregó la factura 172951")} />
         </div>
-        <p className="hint">{t("Saved in the order history. Logistics and the assigned driver get a notice.", "Queda en el historial de la orden. Logística y el chofer asignado reciben un aviso.")}</p>
+        <p className="hint">{t("Saved in the order history. Logistics, warehouse, the sales rep and the assigned driver get a notice.", "Queda en el historial de la orden. Logística, almacén, el vendedor y el chofer asignado reciben un aviso.")}</p>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
           <button className="btn btn-ghost" onClick={onCerrar} disabled={ocupado}>{t("Cancel", "Cancelar")}</button>
           <button className="btn btn-primary" onClick={guardar} disabled={ocupado}>{t("Save pallets", "Guardar pallets")}</button>

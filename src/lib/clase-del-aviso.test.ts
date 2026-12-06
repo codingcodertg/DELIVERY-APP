@@ -15,6 +15,8 @@ describe("claseDelAviso (D-880): cada kind conocido", () => {
     ["rejected", "importante"],
     ["customer_rejected", "importante"],
     ["rescheduled", "importante"],
+    // Pallets corregidos (2026-12-05)
+    ["pallets_corrected", "importante"],
     // Todo lo demás
     ["pending", "secundario"],
     ["approved", "secundario"],

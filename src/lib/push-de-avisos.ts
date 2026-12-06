@@ -1,0 +1,102 @@
+import { KINDS_IMPORTANTES } from "@/lib/clase-del-aviso";
+import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
+
+// ============================================================
+// Qué avisos de la campana suenan en el teléfono, y con qué texto (2026-12-05).
+//
+// El dueño pidió push para lo importante: anulada, rechazada, reprogramada, rechazo del cliente en la puerta, pallets
+// corregidos, «espera tu aprobación» y el aviso de la hora de corte. Antes el push solo salía si el navegador de quien
+// hacía el cambio llamaba a `/api/push` (y solo tres sitios lo hacían). Ahora lo manda el servidor: un trigger en
+// `public.notifications` (migración 381) despierta `/api/cron/avisos-al-telefono`, que barre lo nuevo sin empujar.
+//
+// D-880 se revirtió en parte (dueño, 2026-12-05): asignar parada, ruta publicada y respuesta a la ayuda vuelven a sonar. El chat de un admin
+// suena, pero lo empuja su propia ruta (`/api/chat/send`), así que aquí no está: saldría dos veces.
+//
+// ¡Esta lista vive también en SQL (el trigger de la 381)! `push-de-avisos.test.ts` comprueba que sean iguales.
+// ============================================================
+
+/** Además de los importantes de la campana: los de aprobación, que suenan pero no cuentan en el número rojo. */
+export const KINDS_DE_APROBACION: readonly string[] = ["pending", "pending_deadline_manager", "pending_deadline_sales"];
+
+/** El dueño, 2026-12-05: vuelven a sonar (revierte D-880 para estos tres): parada asignada, ruta publicada y respuesta a la ayuda. */
+export const KINDS_DE_CHOFER_Y_AYUDA: readonly string[] = ["assigned", "route_published", "ayuda_respuesta"];
+
+export const KINDS_CON_PUSH: readonly string[] = [...KINDS_IMPORTANTES, ...KINDS_DE_APROBACION, ...KINDS_DE_CHOFER_Y_AYUDA];
+
+export function suenaEnElTelefono(kind: string | null | undefined): boolean {
+  return !!kind && KINDS_CON_PUSH.includes(kind);
+}
+
+/** Solo se empuja lo recién creado: un aviso viejo no despierta a nadie a medianoche. */
+export const EDAD_MAXIMA_DEL_PUSH_MS = 5 * 60_000;
+
+export function idiomaDe(language: string | null | undefined): "en" | "es" {
+  return language === "es" ? "es" : "en";
+}
+
+/** Título y cuerpo del push en el idioma de quien lo recibe (`profiles.language`). */
+export function textoDelPush(n: { message: string; message_es?: string | null }, language: string | null | undefined): { title: string; body: string } {
+  const lang = idiomaDe(language);
+  return { title: lang === "es" ? "RTG Hub · Aviso" : "RTG Hub · Notice", body: textoEnTuIdioma(n, lang) };
+}
+
+/**
+ * Por dónde se manda (un solo sistema, nunca los dos): el del hub es FCM (`device_tokens`, la app del teléfono) y el
+ * de Time Tracker es Web Push (`clockin.push_subscriptions`). Se usa el propio; si la persona no tiene ninguno ahí,
+ * el otro. Sin ninguno, nada.
+ */
+export function canalDelPush(propio: "fcm" | "web", hay: { fcm: number; web: number; fcmListo: boolean; webListo: boolean }): "fcm" | "web" | null {
+  const fcm = hay.fcm > 0 && hay.fcmListo;
+  const web = hay.web > 0 && hay.webListo;
+  if (propio === "fcm") return fcm ? "fcm" : web ? "web" : null;
+  return web ? "web" : fcm ? "fcm" : null;
+}
+
+/**
+ * El texto de un aviso que insertó un CLIENTE (`created_by` no nulo, migración 381). El `message` lo escribió el
+ * navegador y la RLS deja insertar avisos para otros, así que el servidor NO lo empuja tal cual: arma el texto del
+ * `kind` con la etiqueta de la orden leída de la base. El texto completo sigue en la campana.
+ */
+export function textoDeServidor(kind: string, etiqueta: string | null, language: string | null | undefined): { title: string; body: string } {
+  const es = idiomaDe(language) === "es";
+  const x = etiqueta ? ` ${etiqueta}` : "";
+  const t: Record<string, [string, string]> = {
+    canceled: [`Order${x} was canceled`, `La orden${x} fue anulada`],
+    rejected: [`Order${x} was rejected`, `La orden${x} fue rechazada`],
+    customer_rejected: [`The customer rejected order${x}`, `El cliente rechazó la orden${x}`],
+    rescheduled: [`Order${x} was rescheduled`, `La orden${x} se reprogramó`],
+    pallets_corrected: [`Pallets changed on order${x} — check the route and the truck`, `Cambiaron los pallets de la orden${x} — revisa la ruta y el camión`],
+    pending: [`Order${x} is awaiting your approval`, `La orden${x} espera tu aprobación`],
+    assigned: [`Stop${x} was assigned to you`, `Se te asignó la parada${x}`],
+    route_published: ["Your route was published — open the app to see it", "Se publicó tu ruta — abre la app para verla"],
+    ayuda_respuesta: ["You got a reply to your help request", "Tienes una respuesta a tu solicitud de ayuda"],
+    pending_deadline_manager: [`Order${x} is still pending approval and needs immediate action`, `La orden${x} sigue esperando aprobación y necesita atención inmediata`],
+    pending_deadline_sales: [`Your order${x} is still pending approval — follow up with your manager`, `Tu orden${x} sigue esperando aprobación — habla con tu gerente`],
+  };
+  const par = t[kind] ?? (kind.startsWith("cliente_") ? ["New notice in Customers", "Nuevo aviso en Clientes"] : ["You have a new notice", "Tienes un aviso nuevo"]);
+  return { title: es ? "RTG Hub · Aviso" : "RTG Hub · Notice", body: es ? par[1] : par[0] };
+}
+
+/** Roles que avisan a cualquiera (los mismos de `/api/push`). */
+export const ROLES_QUE_AVISAN_A_CUALQUIERA = ["admin", "manager", "logistics"];
+/** Roles de oficina/almacén que avisan de una orden que existe (aprobar, anular, corregir pallets). */
+export const ROLES_QUE_AVISAN_DE_UNA_ORDEN = ["accounting", "warehouse"];
+
+/**
+ * ¿Se empuja un aviso insertado por un cliente? Sí si es para sí mismo, si quien lo creó avisa a cualquiera, o si va
+ * de una orden y quien lo creó tiene que ver con ella (oficina/almacén, su vendedor, quien la creó, o su chofer).
+ */
+export function creadorPuedeAvisar(a: {
+  creador: { id: string; role: string | null; full_name: string | null } | null;
+  destinatario: string;
+  orden: { created_by: string | null; assigned_sales_rep: string | null; assigned_driver: string | null } | null;
+}): boolean {
+  const { creador, destinatario, orden } = a;
+  if (!creador) return false;
+  if (creador.id === destinatario) return true;
+  if (creador.role && ROLES_QUE_AVISAN_A_CUALQUIERA.includes(creador.role)) return true;
+  if (!orden) return false;
+  if (creador.role && ROLES_QUE_AVISAN_DE_UNA_ORDEN.includes(creador.role)) return true;
+  if (orden.created_by === creador.id || orden.assigned_sales_rep === creador.id) return true;
+  return creador.role === "driver" && !!creador.full_name && orden.assigned_driver === creador.full_name;
+}

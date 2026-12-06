@@ -1,5 +1,6 @@
 import { soloActivos } from "@/lib/baja";
 import type { Delivery, Profile, Stage, UserRole } from "@/lib/types";
+import { orderOwner } from "@/lib/utils";
 import type { NotifSeed } from "@/lib/notifications";
 
 /**
@@ -62,16 +63,27 @@ export function correccionDePallets(
   };
 }
 
-/** A quién se avisa: logística activa y el chofer asignado, menos quien corrige. */
+/**
+ * A quién se avisa: logística activa, el chofer asignado, almacén (si corrigió otra persona) y el vendedor de la orden;
+ * nunca quien corrige. El aviso se guarda en inglés (`message`) y en español (`message_es`), y cada quien lo lee en su
+ * idioma (`textoEnTuIdioma`), en la campana y en el teléfono.
+ */
 export function avisosDeCorreccion(args: {
-  pedido: Pick<Delivery, "id" | "order_no" | "assigned_driver">;
+  pedido: Pick<Delivery, "id" | "order_no" | "assigned_driver"> & Partial<Pick<Delivery, "created_by" | "assigned_sales_rep">>;
   users: Profile[];
   yoId: string | null;
-  mensaje: string;
+  mensaje: Texto;
 }): NotifSeed[] {
   const { pedido, users, yoId, mensaje } = args;
   const activos = soloActivos(users);
+  const vendedor = orderOwner({ created_by: pedido.created_by ?? null, assigned_sales_rep: pedido.assigned_sales_rep ?? null });
   const destino = activos.filter((u) => u.id !== yoId
-    && (u.role === "logistics" || (!!pedido.assigned_driver && u.role === "driver" && u.full_name === pedido.assigned_driver)));
-  return destino.map((u) => ({ user_id: u.id, delivery_id: pedido.id, order_no: pedido.order_no ?? null, kind: "pallets_corrected", message: mensaje }));
+    && (u.role === "logistics"
+      || u.role === "warehouse"
+      || u.id === vendedor
+      || (!!pedido.assigned_driver && u.role === "driver" && u.full_name === pedido.assigned_driver)));
+  return destino.map((u) => ({
+    user_id: u.id, delivery_id: pedido.id, order_no: pedido.order_no ?? null, kind: "pallets_corrected",
+    message: mensaje.en, message_es: mensaje.es,
+  }));
 }
