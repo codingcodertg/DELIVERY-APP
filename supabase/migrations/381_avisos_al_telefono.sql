@@ -74,7 +74,7 @@ create or replace function public.avisa_al_telefono()
 begin
   if exists (
     select 1 from nuevas
-     where kind = any (array['cliente_solicitud_nueva', 'cliente_solicitud_aprobada', 'cliente_solicitud_rechazada', 'cliente_solicitud_revisar', 'canceled', 'rejected', 'customer_rejected', 'rescheduled', 'pallets_corrected', 'pending', 'pending_deadline_manager', 'pending_deadline_sales'])
+     where kind = any (array['cliente_solicitud_nueva', 'cliente_solicitud_aprobada', 'cliente_solicitud_rechazada', 'cliente_solicitud_revisar', 'canceled', 'rejected', 'customer_rejected', 'rescheduled', 'pallets_corrected', 'pending', 'pending_deadline_manager', 'pending_deadline_sales', 'assigned', 'route_published', 'ayuda_respuesta'])
   ) then
     begin
       perform public.llama_cron('/api/cron/avisos-al-telefono');
@@ -94,4 +94,4 @@ create trigger notifications_al_telefono
 
 select cron.schedule('avisos-al-telefono', '* * * * *', $cron$select public.llama_cron('/api/cron/avisos-al-telefono')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', 'c5725f5f4dc6b45fbd88f890195223def7fcf8249c8c6ed696b3f55c57535c57') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', '8ec2543b46bc947226c0ba031e9020688a77370466bb1be2699f60e08f37a3d4') on conflict (name) do nothing;

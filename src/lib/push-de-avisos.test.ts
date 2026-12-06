@@ -4,12 +4,12 @@ import { canalDelPush, creadorPuedeAvisar, KINDS_CON_PUSH, suenaEnElTelefono, te
 
 describe("qué suena en el teléfono", () => {
   it("lo que pidió el dueño suena", () => {
-    for (const k of ["canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager", "pending_deadline_sales"]) {
+    for (const k of ["assigned", "route_published", "ayuda_respuesta", "canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager", "pending_deadline_sales"]) {
       expect(suenaEnElTelefono(k), k).toBe(true);
     }
   });
-  it("D-880 sigue: asignar, publicar ruta y ayuda no suenan; el chat lo empuja su propia ruta", () => {
-    for (const k of ["assigned", "route_published", "ayuda_respuesta", "ayuda_mensaje", "chat", "approved", "delivered", "", null]) {
+  it("lo demás no suena; el chat lo empuja su propia ruta", () => {
+    for (const k of ["ayuda_mensaje", "chat", "approved", "delivered", "", null]) {
       expect(suenaEnElTelefono(k as string), String(k)).toBe(false);
     }
   });
@@ -65,6 +65,8 @@ describe("avisos insertados por un navegador (created_by)", () => {
     expect(textoDeServidor("canceled", "#12", "es").body).toBe("La orden #12 fue anulada");
     expect(textoDeServidor("pallets_corrected", "#7", "en").body).toBe("Pallets changed on order #7 — check the route and the truck");
     expect(textoDeServidor("algo", null, "en").body).toBe("You have a new notice");
+    expect(textoDeServidor("assigned", "#5", "es").body).toBe("Se te asignó la parada #5");
+    expect(textoDeServidor("route_published", null, "en").body).toBe("Your route was published — open the app to see it");
   });
   it("un vendedor cualquiera no puede hacer sonar el teléfono de otro con un aviso sin orden suya", () => {
     expect(creadorPuedeAvisar({ creador: { id: "s9", role: "sales", full_name: "X" }, destinatario: "u1", orden: null })).toBe(false);

@@ -9,7 +9,7 @@ import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
 // hacía el cambio llamaba a `/api/push` (y solo tres sitios lo hacían). Ahora lo manda el servidor: un trigger en
 // `public.notifications` (migración 381) despierta `/api/cron/avisos-al-telefono`, que barre lo nuevo sin empujar.
 //
-// D-880 sigue: asignar paradas, publicar la ruta y la ayuda NO suenan (decisión del dueño). El chat de un admin
+// D-880 se revirtió en parte (dueño, 2026-12-05): asignar parada, ruta publicada y respuesta a la ayuda vuelven a sonar. El chat de un admin
 // suena, pero lo empuja su propia ruta (`/api/chat/send`), así que aquí no está: saldría dos veces.
 //
 // ¡Esta lista vive también en SQL (el trigger de la 381)! `push-de-avisos.test.ts` comprueba que sean iguales.
@@ -18,7 +18,10 @@ import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
 /** Además de los importantes de la campana: los de aprobación, que suenan pero no cuentan en el número rojo. */
 export const KINDS_DE_APROBACION: readonly string[] = ["pending", "pending_deadline_manager", "pending_deadline_sales"];
 
-export const KINDS_CON_PUSH: readonly string[] = [...KINDS_IMPORTANTES, ...KINDS_DE_APROBACION];
+/** El dueño, 2026-12-05: vuelven a sonar (revierte D-880 para estos tres): parada asignada, ruta publicada y respuesta a la ayuda. */
+export const KINDS_DE_CHOFER_Y_AYUDA: readonly string[] = ["assigned", "route_published", "ayuda_respuesta"];
+
+export const KINDS_CON_PUSH: readonly string[] = [...KINDS_IMPORTANTES, ...KINDS_DE_APROBACION, ...KINDS_DE_CHOFER_Y_AYUDA];
 
 export function suenaEnElTelefono(kind: string | null | undefined): boolean {
   return !!kind && KINDS_CON_PUSH.includes(kind);
@@ -64,6 +67,9 @@ export function textoDeServidor(kind: string, etiqueta: string | null, language:
     rescheduled: [`Order${x} was rescheduled`, `La orden${x} se reprogramó`],
     pallets_corrected: [`Pallets changed on order${x} — check the route and the truck`, `Cambiaron los pallets de la orden${x} — revisa la ruta y el camión`],
     pending: [`Order${x} is awaiting your approval`, `La orden${x} espera tu aprobación`],
+    assigned: [`Stop${x} was assigned to you`, `Se te asignó la parada${x}`],
+    route_published: ["Your route was published — open the app to see it", "Se publicó tu ruta — abre la app para verla"],
+    ayuda_respuesta: ["You got a reply to your help request", "Tienes una respuesta a tu solicitud de ayuda"],
     pending_deadline_manager: [`Order${x} is still pending approval and needs immediate action`, `La orden${x} sigue esperando aprobación y necesita atención inmediata`],
     pending_deadline_sales: [`Your order${x} is still pending approval — follow up with your manager`, `Tu orden${x} sigue esperando aprobación — habla con tu gerente`],
   };
