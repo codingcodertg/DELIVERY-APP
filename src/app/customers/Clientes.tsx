@@ -34,6 +34,8 @@ import { BarraDeSeleccion } from "./BarraDeSeleccion";
 import { MostrarN, useTamanoDeTabla } from "@/components/MostrarN";
 import { filasQueSePintan } from "@/lib/mostrar-n";
 import { alternaEmpresa, empresasElegidas, estaMarcada, marcaTodas } from "@/lib/customers/seleccion";
+import { excelDeLaLista, nombreDelExcel } from "@/lib/customers/excel-de-la-lista";
+import { exportaTablaExcel } from "@/lib/export-tabla";
 import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
 import { columnasDelVendedor, conLosEncontrados, puedeAbrirCliente, RETARDO_DE_BUSQUEDA_MS, seBuscaEnTodaLaEmpresa } from "@/lib/customers/vendedor-por-tienda";
 import type { Parche } from "@/lib/customers/reglas";
@@ -255,6 +257,18 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
     return () => { window.removeEventListener("scroll", recoloca, true); window.removeEventListener("resize", recoloca); };
   }, [abierta]);
   useCierraAlSalir(!!abierta, () => setAbierta(null), () => [menuRef.current, abierta ? celdas.current.get(abierta) : null]);
+  // Ayuda de Roberto (2026-12-05): «Allow admin to export to excel». Solo el admin (`puedeArchivar`, D-778); lo que se ve.
+  const [exportando, setExportando] = useState(false);
+  const exportaExcel = async () => {
+    setExportando(true);
+    try {
+      const { cabeceras, filas } = excelDeLaLista(visibles, colsVisibles, t);
+      await exportaTablaExcel(nombreDelExcel(), t("Customers", "Clientes"), cabeceras, filas);
+    } finally { setExportando(false); }
+  };
+  // «Need a select all option»: la casilla de la cabecera marca o desmarca todas las empresas que deja el filtro.
+  const todasMarcadas = visibles.length > 0 && visibles.every((e) => estaMarcada(elegidos, e.filas.map((f) => f.id)));
+  const algunaMarcada = visibles.some((e) => e.filas.some((f) => elegidos.has(f.id)));
   const quitaFiltroDe = (key: string) => setFiltrosCol((f) => { const n = { ...f }; delete n[key]; return n; });
 
   // Arrastrar una cabecera y soltarla en otra (D-650): HTML5 drag & drop, de escritorio; en el teléfono las columnas
@@ -323,6 +337,12 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
               onRestablece: () => cambiaColumnas((p) => ({ ...p, orden: null })),
             }}
           />
+          )}
+          {puedeArchivar && estado.tipo === "listo" && (
+            <Button variant="outline" onClick={() => void exportaExcel()} disabled={exportando || visibles.length === 0} data-exportar-excel
+              title={t("Download what you see (filters, sort and columns) as an Excel file", "Descarga lo que ves (filtros, orden y columnas) en un Excel")}>
+              ⬇ {exportando ? t("Exporting…", "Exportando…") : t("Export to Excel", "Exportar a Excel")}
+            </Button>
           )}
           {(esAdmin || altaComoSolicitud || edicionComoSolicitud) && (
             <Button variant="outline" onClick={() => setVerSolicitudes(true)} data-abrir-solicitudes>
@@ -399,8 +419,17 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
       {(filtradas.length > 0 || !esOrdenInicial(ordenesVistas)) && (
         <div className="cli-aviso-filtros mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
           {filtradas.length > 0 && (
-            <span data-filtrado-por>
-              🔎 <b>{t("Filtered by", "Filtrado por")}:</b> {textoDeColumnas(filtradas.map(nombreDe), t("and", "y"), (n) => t(`${n} more`, `${n} más`))}
+            // «Have X to allow clear filters»: cada columna filtrada con su ✕, y «✕ Clear filters» para todas.
+            <span className="inline-flex flex-wrap items-center gap-1" data-filtrado-por title={textoDeColumnas(filtradas.map(nombreDe), t("and", "y"), (n) => t(`${n} more`, `${n} más`))}>
+              🔎 <b>{t("Filtered by", "Filtrado por")}:</b>
+              {filtradas.map((k) => (
+                <span key={k} className="inline-flex items-center gap-1 rounded-full border border-clay-200 bg-clay-50 py-0.5 pl-2 pr-1 text-xs text-clay-700" data-filtro-puesto={k}>
+                  {nombreDe(k)}
+                  <button type="button" className="rounded-full px-1 leading-none hover:bg-clay-200" onClick={() => quitaFiltroDe(k)}
+                    aria-label={t(`Remove the ${nombreDe(k)} filter`, `Quitar el filtro de ${nombreDe(k)}`)} title={t("Remove this filter", "Quitar este filtro")} data-quitar-filtro={k}>✕</button>
+                </span>
+              ))}
+              <Button variant="ghost" size="sm" onClick={() => setFiltrosCol({})} data-quitar-filtros-de-columna>✕ {t("Clear filters", "Quitar filtros")}</Button>
             </span>
           )}
           {!esOrdenInicial(ordenesVistas) && (
@@ -468,6 +497,13 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
                       )}
                       aria-sort={nivel?.nivel === 1 ? (nivel.desc ? "descending" : "ascending") : "none"}
                     >
+                      {c.key === "account" && esAdmin && (
+                        <input type="checkbox" className="mr-1.5 h-4 w-4 cursor-pointer align-middle accent-clay-600" checked={todasMarcadas}
+                          ref={(el) => { if (el) el.indeterminate = algunaMarcada && !todasMarcadas; }}
+                          onChange={() => setElegidos(todasMarcadas ? new Set() : (s) => marcaTodas(s, visibles))}
+                          onMouseDown={(e) => e.stopPropagation()} draggable={false}
+                          aria-label={t("Select all", "Elegir todos")} title={todasMarcadas ? t("Clear selection", "Quitar selección") : t(`Select all ${visibles.length}`, `Elegir los ${visibles.length}`)} data-elegir-todos />
+                      )}
                       <span className="inline-flex items-center gap-0.5" ref={(el) => { if (el) celdas.current.set(c.key, el); else celdas.current.delete(c.key); }}>
                         <button
                           type="button"
