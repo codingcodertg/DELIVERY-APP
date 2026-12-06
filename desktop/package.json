@@ -1,6 +1,6 @@
 {
   "name": "rtg-hub-desktop",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "private": true,
   "description": "Ventana de escritorio para Windows que abre el hub de RTG. Carga el sitio en vivo; no lo empaqueta.",
   "main": "main.js",
@@ -37,7 +37,15 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "signtoolOptions": {
+        "signingHashAlgorithms": [
+          "sha256"
+        ],
+        "publisherName": [
+          "RTG Hub (Rodriguez Floor Coverings)"
+        ]
+      }
     },
     "artifactName": "RTG-Hub-Setup-${version}.${ext}",
     "nsis": {
