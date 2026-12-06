@@ -111,6 +111,13 @@ export const RPC_QUE_ESCRIBEN = [
   "check_rate_limit", // 282: suma el contador del limitador de peticiones por IP. Escribe; en enseñanza se corta y el limitador falla abierto.
   "security_touch_device", "security_request_access", // 229 (D-811): registran el dispositivo de la sesión y su solicitud.
   "security_note_web_block", // 232 (D-818): anota que a esta sesión se le cerró la web.
+  // 384 (D-1271): los intentos de entrar. gate solo lee, pero va aquí con record: las dos las llama /api/auth/sign-in con
+  // un cliente de servicio crudo (sin el wrapper de enseñanza), así que la clasificación no cambia nada en ejecución.
+  "security_login_gate",
+  "security_login_record",
+  "security_login_unblock",
+  "security_login_pass_clear", // 384: borra el pase al volver de Supabase.
+  "security_login_pass", // 384: pase de un solo uso para el gancho de Supabase Auth (lo llama /api/auth/sign-in). // desbloquear desde Central Hub Monitoring (admin).
   // 273 (D-927), Mantenimiento: equipo, lista diaria, refacciones y bitácora de uso. Todas escriben.
   "warehouse_ops_save_equipment", "warehouse_ops_file_checklist", "warehouse_ops_save_part", "warehouse_ops_request_part",
   "warehouse_ops_start_usage", "warehouse_ops_stop_usage",

@@ -57,7 +57,12 @@ export type SecurityKind =
   // clases y no una con un detalle, porque lo que se lee en el registro es «cuánto duró», y eso
   // solo se puede leer si el principio y el fin son dos líneas con su hora.
   | "impersonation_start"
-  | "impersonation_end";
+  | "impersonation_end"
+  // D-1271 (384): intentos fallidos de entrar, el bloqueo del dispositivo y su desbloqueo. Los escribe la base
+  // (security_login_record / security_login_unblock), no el app; están aquí para que el registro los nombre.
+  | "login_failed"
+  | "login_blocked"
+  | "login_unblocked";
 
 export interface SecurityEventSeed {
   target_id: string | null;
@@ -98,6 +103,9 @@ export function securityLabel(kind: string, lang: "en" | "es"): string {
     clockin_access_changed: "Clock-in access changed",
     impersonation_start: "Signed in as this user",
     impersonation_end: "Returned to own account",
+    login_failed: "Failed sign-in attempt",
+    login_blocked: "Device blocked after failed sign-ins",
+    login_unblocked: "Device unblocked for sign-in",
   };
   const es: Record<string, string> = {
     user_created: "Usuario creado",
@@ -133,13 +141,16 @@ export function securityLabel(kind: string, lang: "en" | "es"): string {
     clockin_access_changed: "Acceso a Fichaje cambiado",
     impersonation_start: "Entró como este usuario",
     impersonation_end: "Volvió a su cuenta",
+    login_failed: "Intento fallido de entrar",
+    login_blocked: "Dispositivo bloqueado por intentos fallidos",
+    login_unblocked: "Dispositivo desbloqueado para entrar",
   };
   return (lang === "es" ? es : en)[kind] ?? kind;
 }
 
 /** Which kinds deserve to stand out in a list. */
 export function isSensitive(kind: string): boolean {
-  return kind === "password_reset" || kind === "user_removed" || kind === "email_changed"
+  return kind === "password_reset" || kind === "user_removed" || kind === "login_blocked" || kind === "email_changed"
     || kind === "recruiting_access_changed" || kind === "timetracker_access_changed";
 }
 

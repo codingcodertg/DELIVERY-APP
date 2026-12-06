@@ -93,6 +93,21 @@ export async function cierraSesionesDe(userId: string): Promise<{ ok: true; cerr
   return { ok: true, cerradas: Number(data ?? 0) };
 }
 
+/**
+ * D-1271: desbloquear la entrada de un dispositivo bloqueado por intentos fallidos (384). La RPC comprueba que quien
+ * llama es admin, cierra el bloqueo (eso pone el contador a cero) y deja la línea en security_events.
+ */
+export async function desbloqueaEntrada(id: number): Promise<R> {
+  const a = await admin();
+  if (!a.ok) return a;
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, message: "Bad id." };
+  const { data, error } = await a.supabase.rpc("security_login_unblock", { p_block: id });
+  if (error) return { ok: false, message: error.message };
+  if (!data) return { ok: false, message: "That device was already unblocked." };
+  revalidatePath("/security");
+  return { ok: true };
+}
+
 /** El interruptor. Encender es lo que activa la regla para todo el mundo; se deja quién y cuándo. */
 /** D-826: la lista de excepciones de la web bloqueada (235): personas que entran por la web aunque su rol esté bloqueado. */
 export async function cambiaExcepcionesWeb(ids: string[]): Promise<R> {
