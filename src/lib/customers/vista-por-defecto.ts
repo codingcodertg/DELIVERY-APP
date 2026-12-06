@@ -1,6 +1,6 @@
 import { claveDeFiltro, type FiltrosPorColumna } from "@/lib/orden-y-filtro";
 import type { TamanoDeTabla } from "@/lib/mostrar-n";
-import { estaArchivado, valorDeColumna, type Cliente } from "./reglas";
+import { estaArchivado, unVendedor, type Cliente } from "./reglas";
 
 /**
  * Cómo ABRE la lista de Clientes. El dueño, 2026-11-05: «in Customers, for users the default should be that they see
@@ -21,7 +21,14 @@ export const TAMANO_INICIAL_DE_CLIENTES: TamanoDeTabla = 10;
 export function filtrosDeEntrada(lista: readonly Cliente[], yo: string, esAdmin: boolean): FiltrosPorColumna {
   if (esAdmin || !yo) return {};
   // El valor es el que filtra la columna (el nombre del vendedor, D-683), sacado de sus propias filas.
-  const mios = new Set(lista.filter((c) => c.rep_id === yo && !estaArchivado(c)).map((c) => claveDeFiltro(valorDeColumna(c, "rep_id"))));
+  // D-NEXT (382): también donde es el SEGUNDO vendedor; la casilla es la suya (su nombre, con «Pre-existing» si lo lleva ahí).
+  const mios = new Set<string>();
+  for (const c of lista) {
+    if (estaArchivado(c)) continue;
+    const en = (e: string) => e;
+    const mio = c.rep_id === yo ? unVendedor(c.rep_id, c.rep_name, c.rep_store, en) : c.rep2_id === yo ? unVendedor(c.rep2_id, c.rep2_name, c.rep2_store, en) : null;
+    if (mio) mios.add(claveDeFiltro(mio));
+  }
   return mios.size ? { rep_id: mios } : {};
 }
 

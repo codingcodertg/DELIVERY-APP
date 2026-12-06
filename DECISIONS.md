@@ -54049,3 +54049,31 @@ historial y avisos que almacén (entrada anterior, PR #1083).
   y aviso a logística.
 - **Orden de publicación:** si el código sale antes que la 380, el chofer ve el botón y la base le contesta con el error
   de arriba. Aplicar la 380 antes o junto con el despliegue.
+
+
+## D-NEXT · Un cliente puede tener DOS vendedores de comisión (migración 382) (2026-12-05)
+
+El dueño, 2026-12-05, sobre la lista de Roberto (CUST (3).xlsx, hoja ASSIGN), donde EL CHAMIZAL sale con FR y MR-PRE y
+RICH HERITAGE con EP y FR: «al mismo cliente asígnale ambos».
+
+- **Base (382, escrita, NO aplicada):** dos columnas en `erp.customers` — `rep2_id` (perfil, `on delete set null`, distinto
+  de `rep_id`) y `rep2_store` (sus iniciales; «MR-PRE» lo marca «· Pre-existing», igual que rep_store para rep_id). Se
+  descartó una tabla `customer_reps`: toda la RLS de Clientes mira la fila, y una tabla obligaba a reescribir las
+  políticas con subconsultas. Quién ve la fila: sobrecarga NUEVA `erp.customers_ve_la_fila(p_rep, p_rep2, p_creador,
+  p_store)`, copiada de la definición en vivo con `or p_rep2 = auth.uid()`; la de 3 argumentos no se toca. Se re-crean
+  desde su texto en vivo las dos políticas de `erp.customers` (PERMISSIVE, to authenticated) y `propone_asociaciones`,
+  `asociaciones_pendientes`, `asociados_de_la_empresa`, cambiando solo esa llamada. Probada entera en una transacción
+  que se deshizo.
+- **App:** la columna «Commission rep» enseña los dos («Francisca Reyes + Melecio Rodriguez · Pre-existing»; el
+  Pre-existing va al final); su filtro ofrece cada vendedor por separado y filtrar por uno encuentra los clientes donde es
+  cualquiera de los dos; «mis clientes» de entrada incluye donde es el segundo; la ficha tiene «2nd commission rep»
+  (desplegable, solo admin) y «2nd rep initials»; la búsqueda encuentra por nombre de vendedor; el historial pone nombre
+  a rep2_id; los gemelos de la RLS (`veLaFila`, `puedeAbrirCliente`, `hechosClientes`) y el Estimador cuentan al segundo.
+  El código llega antes que la migración: sin la 382 se lee sin las dos columnas (primer paso de `leeConRespaldo`).
+- **Comisiones/KPI:** nada lee `customers.rep_id` para comisiones ni KPI (los KPI de ventas usan el vendedor de la
+  orden); no hay nada más que cambiar.
+- **Datos:** `scripts/clientes/dos-vendedores-2026-12-05.mjs` (no corrido): #1741 EL CHAMIZAL (PHR) conserva a Melecio
+  (MR-PRE) y suma a Francisca (FR); #2393 RICH HERITAGE CONSTRUCTION (PHR) conserva a Francisca (FR) y suma a Everto (EP).
+  #2394 (EDG) no está en la lista. Ensayo por defecto, `--escribe` con respaldo JSON en `C:/CLAUDE/DELIVERIES APP/respaldos/`.
+- **Visto aparte, sin tocar:** `public.cuentas_de_clientes()` en vivo llama a `customers_ve_la_fila` con dos
+  argumentos, que ya no existe: hoy falla con 42883 para quien la llame.

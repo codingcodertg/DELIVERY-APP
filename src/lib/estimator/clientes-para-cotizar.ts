@@ -15,7 +15,9 @@ import { telefonoAlEscribir } from "./modelo";
 import { type QuienMira, veLaFila } from "@/lib/customers/visibilidad";
 
 /** Lo que se pide a la base: pocas columnas, las que rellenan el bloque. */
-export const COLUMNAS_PARA_COTIZAR = "id, store, account, contact_name, phone, contacts, rep_id, created_by, archived_at";
+export const COLUMNAS_PARA_COTIZAR_SIN_382 = "id, store, account, contact_name, phone, contacts, rep_id, created_by, archived_at";
+/** D-NEXT (382): con el segundo vendedor de comisión; sin la 382 se lee `COLUMNAS_PARA_COTIZAR_SIN_382`. */
+export const COLUMNAS_PARA_COTIZAR = COLUMNAS_PARA_COTIZAR_SIN_382 + ", rep2_id";
 export const MIN_LETRAS = 2;
 export const RETARDO_MS = 300;
 export const MAX_OPCIONES = 8;
@@ -29,6 +31,7 @@ export interface ClienteParaCotizar {
   /** El primer teléfono de la ficha de contactos (193), si lo hay: manda sobre `phone`, que es el de antes. */
   telefono_de_contacto: string | null;
   rep_id: string | null;
+  rep2_id?: string | null;
   created_by: string | null;
   archived_at: string | null;
 }
@@ -46,7 +49,7 @@ export function clienteParaCotizar(f: Record<string, unknown>): ClienteParaCotiz
   }
   return {
     id: Number(f.id), store: String(f.store ?? ""), account: String(f.account ?? ""), contact_name: texto(f.contact_name),
-    phone: texto(f.phone), telefono_de_contacto: telefonoDeContacto, rep_id: texto(f.rep_id), created_by: texto(f.created_by),
+    phone: texto(f.phone), telefono_de_contacto: telefonoDeContacto, rep_id: texto(f.rep_id), rep2_id: texto(f.rep2_id), created_by: texto(f.created_by),
     archived_at: texto(f.archived_at),
   };
 }

@@ -48,7 +48,7 @@ export const CLIENTES_DEMO: Cliente[] = [
   // Dos SOSPECHOSOS para «Decidir si se juntan» (189): 9 se parece a 3 y tiene su teléfono, en otra tienda (juntar =
   // misma empresa); 10 se parece a 6 en la MISMA tienda (juntar = una sola fila, la 10 se archiva).
   base(9, { store: "EDG", account: "Demo Drywal Inc", status_store: "ACTIVE INC", history_store: "SMALL", rep_store: "YG", phone: "(956) 555-0102", contact_name: "Carla Demo" }),
-  base(10, { store: "MCA", account: "Demo Construction Grp", status_store: "NONE SALE", rep_store: "MR-PRE", rep_id: "demo-beto", rep_name: "Beto Demo", phone: "(555) 010-3", contact_title: "Owner", credit_limit: 5000, notes: "Otra nota demo." }),
+  base(10, { store: "MCA", account: "Demo Construction Grp", status_store: "NONE SALE", rep_store: "MR-PRE", rep_id: "demo-beto", rep_name: "Beto Demo", rep2_id: "demo-ana", rep2_name: "Ana Demo", rep2_store: "AD", phone: "(555) 010-3", contact_title: "Owner", credit_limit: 5000, notes: "Otra nota demo." }),
   // Dos archivados (181), para que el chip «Archivados» y la ficha atenuada tengan qué enseñar en el demo.
   base(7, { store: "PHR", account: "VENTA AL MOSTRADOR", activity_status: "Internal", archived_at: "2026-10-16T13:00:00Z", archived_reason: "comodin de QuickBooks" }),
   base(8, { store: "MCA", account: "Demo Supplies Co", activity_status: "Supplier", archived_at: "2026-10-16T13:00:00Z", archived_reason: "interno/proveedor/competencia" }),

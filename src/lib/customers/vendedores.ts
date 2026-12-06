@@ -14,8 +14,9 @@ export const nombresDeVendedores = (v: readonly Vendedor[]): ReadonlyMap<string,
   new Map(v.map((x) => [x.id, (x.full_name ?? "").trim() || x.id]));
 
 /** Cada fila con el NOMBRE de su vendedor (`rep_name`), para la lista, el orden y la búsqueda. Sin vendedor, null. */
-export function conVendedores<T extends Pick<Cliente, "rep_id">>(filas: readonly T[], nombres: ReadonlyMap<string, string>): (T & { rep_name: string | null })[] {
-  return filas.map((c) => ({ ...c, rep_name: c.rep_id ? nombres.get(c.rep_id) ?? c.rep_id : null }));
+export function conVendedores<T extends Pick<Cliente, "rep_id"> & { rep2_id?: string | null }>(filas: readonly T[], nombres: ReadonlyMap<string, string>): (T & { rep_name: string | null; rep2_name: string | null })[] {
+  // D-NEXT (382): y el del segundo vendedor de comisión.
+  return filas.map((c) => ({ ...c, rep_name: c.rep_id ? nombres.get(c.rep_id) ?? c.rep_id : null, rep2_name: c.rep2_id ? nombres.get(c.rep2_id) ?? c.rep2_id : null }));
 }
 
 /**

@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { FichaEnVentana } from "@/app/customers/FichaDeCliente";
-import { almacenDeLaBase, COLUMNAS, COLUMNAS_DE_LA_198, COLUMNAS_SIN_198, leeConRespaldo } from "./almacen";
+import { almacenDeLaBase, COLUMNAS, COLUMNAS_DE_LA_198, COLUMNAS_SIN_198, COLUMNAS_SIN_382, leeConRespaldo } from "./almacen";
 import { almacenDemo, CLIENTES_DEMO, VENDEDORES_DEMO } from "./demo";
 import { filasDeLaEmpresa } from "./empresas";
 import { CAMPOS, celda, clienteDeLaBase, COLUMNAS as COLUMNAS_DE_LA_LISTA, COLUMNAS_INICIALES, puedeEditar, textoDeCampo, valorDeColumna, type Cliente } from "./reglas";
@@ -63,8 +63,9 @@ describe("la migración 198", () => {
     for (const col of COLUMNAS_DE_LA_198) { expect(COLUMNAS).toContain(col); expect(COLUMNAS_SIN_198).not.toContain(col); }
     expect(COLUMNAS_SIN_198).toContain("socials");
     const pedidas: string[] = [];
-    const r = await leeConRespaldo(async (cols) => { pedidas.push(cols); return pedidas.length === 1 ? { data: null, error: { code: "42703", message: "column customers.rep_id does not exist" } } : { data: [{ id: 6 }], error: null }; });
-    expect(pedidas).toEqual([COLUMNAS, COLUMNAS_SIN_198]);
+    const r = await leeConRespaldo(async (cols) => { pedidas.push(cols); return pedidas.length <= 2 ? { data: null, error: { code: "42703", message: "column customers.rep_id does not exist" } } : { data: [{ id: 6 }], error: null }; });
+    // D-NEXT: primero sin las de la 382, luego sin rep_id.
+    expect(pedidas).toEqual([COLUMNAS, COLUMNAS_SIN_382, COLUMNAS_SIN_198]);
     expect(r.data).toEqual([{ id: 6 }]);
   });
   it("reabierto como casilla por empleado (D-773, tras D-759): el vendedor entra solo con la casilla; las reglas de D-683 valen", async () => {

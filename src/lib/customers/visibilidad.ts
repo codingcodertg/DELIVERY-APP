@@ -16,7 +16,7 @@ import { TIENDAS } from "./reglas";
  *   sin tienda en el perfil → nada (salvo los suyos, si es vendedor)
  */
 export type QuienMira = { id: string; role: UserRole | null | undefined; store: string | null | undefined };
-export type FilaDeCliente = { store: string | null | undefined; rep_id: string | null | undefined; created_by: string | null | undefined };
+export type FilaDeCliente = { store: string | null | undefined; rep_id: string | null | undefined; created_by: string | null | undefined; rep2_id?: string | null };
 
 /** El código (BRO, MCA…) de la tienda del perfil, que es un NOMBRE («RDZ Brownsville»): el mapa de `TIENDAS`, como
  *  `erp.customers_codigo_de_tienda`. Acepta ya el código. Vacío = sin tienda. */
@@ -31,7 +31,8 @@ export function veLaFila(c: FilaDeCliente, yo: QuienMira): boolean {
   if (yo.role === "admin") return true;
   const mia = codigoDeTiendaDelPerfil(yo.store);
   if (mia && (c.store ?? "").trim().toUpperCase() === mia) return true;
-  return yo.role === "sales" && ((!!c.rep_id && c.rep_id === yo.id) || (!!c.created_by && c.created_by === yo.id));
+  // D-NEXT (382): también el segundo vendedor de comisión (la 4-argumentos de la base).
+  return yo.role === "sales" && ((!!c.rep_id && c.rep_id === yo.id) || (!!c.rep2_id && c.rep2_id === yo.id) || (!!c.created_by && c.created_by === yo.id));
 }
 
 /** Las filas que esta persona ve, con la misma regla. */
