@@ -275,7 +275,8 @@ describe("la contraseña se cambia en un solo sitio", () => {
 
   it("y solo el login y Mi perfil inician sesión con contraseña", () => {
     const conSignIn = ficheros.filter((f) => argumentosDe(readFileSync(f, "utf8"), "signInWithPassword").length > 0);
-    expect(conSignIn.sort()).toEqual(["src/app/api/profile/password/route.ts", "src/app/login/page.tsx"]);
+    // D-1271: el login prueba la contraseña desde el servidor (/api/auth/sign-in), que cuenta los intentos fallidos.
+    expect(conSignIn.sort()).toEqual(["src/app/api/auth/sign-in/route.ts", "src/app/api/profile/password/route.ts"]);
   });
 
   it("el proveedor de Time Tracker ya no ofrece updatePassword", () => {

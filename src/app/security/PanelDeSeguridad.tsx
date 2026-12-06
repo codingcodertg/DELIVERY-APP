@@ -14,7 +14,7 @@ import type { ValorDeCelda } from "@/lib/orden-y-filtro";
 import { CabeceraConMenu, FiltrosPuestos, MenuDeColumnaAbierto, type ColumnaConMenu } from "@/components/CabeceraConMenu";
 import { anchoDeTabla, useColWidthMap } from "@/lib/use-col-widths";
 import { BuscadorConBorrar } from "@/components/BuscadorConBorrar";
-import { apruebaDispositivos, borraDispositivo, cambiaEstadoDeDispositivo, cambiaExcepcionesWeb, cambiaPolitica, cambiaPoliticaWeb, cierraSesionesDe, renombraDispositivo } from "./actions";
+import { apruebaDispositivos, desbloqueaEntrada, borraDispositivo, cambiaEstadoDeDispositivo, cambiaExcepcionesWeb, cambiaPolitica, cambiaPoliticaWeb, cierraSesionesDe, renombraDispositivo } from "./actions";
 import { ROLES_SOLO_ESCRITORIO } from "@/lib/security/reglas";
 import { APP_VERSIONS } from "@/lib/app-versions";
 import { ESCRITORIO_MINIMO } from "@/lib/desktop-version";
@@ -45,6 +45,14 @@ export interface BloqueoFila {
   dispositivo: { id: string; label: string | null; kind: string; status: string; user_agent: string | null } | null;
 }
 
+/** D-1271: un dispositivo bloqueado para entrar por intentos fallidos (384). */
+export interface BloqueoDeEntradaFila {
+  id: number; key: string; kind: string; device_id: string | null; ip: string | null; identifier: string | null; user_id: string | null;
+  attempts: number; user_agent: string | null; blocked_at: string; unblocked_at: string | null; unblocked_by: string | null;
+  persona: string; desbloqueo: string;
+  dispositivo: { id: string; label: string | null; kind: string; status: string; user_agent: string | null } | null;
+}
+
 /** D-822: cada usuario creado, con su último dispositivo (o ninguno). */
 export interface UsuarioFila {
   id: string; persona: string; usuario: string | null; rol: string; tienda: string | null; dispositivos: number; ultimo: UsoFila | null;
@@ -53,7 +61,7 @@ export interface UsuarioFila {
 }
 
 /** D-820: las tablas que, al cambiar, refrescan el panel. Están en la publicación de tiempo real desde la 233. */
-export const TABLAS_EN_VIVO = ["security_devices", "security_device_users", "security_policy", "security_web_blocks"] as const;
+export const TABLAS_EN_VIVO = ["security_devices", "security_device_users", "security_policy", "security_web_blocks", "security_login_blocks"] as const;
 /**
  * Por si la suscripción se cae sin avisar: un refresco de fondo cada cinco minutos, como red de seguridad. Con la
  * pestaña oculta no se refresca (ver `useEnVivo`): nadie lo ve, y cada refresco vuelve a correr la página entera.
@@ -259,8 +267,11 @@ function FilaDoble({ clave, estado, seleccion, celdas, acciones, extra, ancho }:
   );
 }
 
-export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiadaEn, dispositivos, uso, bloqueados = [], usuarios = [], esteDispositivo, error }: {
-  enforced: boolean; webBloqueada: boolean; exentos?: string[]; cambiadaEn: string | null; dispositivos: DispositivoFila[]; uso: UsoFila[]; bloqueados?: BloqueoFila[]; usuarios?: UsuarioFila[]; esteDispositivo: string | null; error: string | null;
+export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiadaEn, dispositivos, uso, bloqueados = [], entradasBloqueadas = [], usuarios = [], esteDispositivo, error }: {
+  enforced: boolean; webBloqueada: boolean; exentos?: string[]; cambiadaEn: string | null; dispositivos: DispositivoFila[]; uso: UsoFila[]; bloqueados?: BloqueoFila[];
+  /** D-1271 (384): dispositivos bloqueados para entrar por intentos fallidos, abiertos y de los últimos 7 días. */
+  entradasBloqueadas?: BloqueoDeEntradaFila[];
+  usuarios?: UsuarioFila[]; esteDispositivo: string | null; error: string | null;
 }) {
   const { t, lang } = usePrefs();
   const vivo = useEnVivo();
@@ -435,6 +446,50 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
     }
   };
 
+  // --- Entradas bloqueadas por intentos fallidos (D-1271) -----------------------------------------------------------------
+  const entradasAbiertas = useMemo(() => entradasBloqueadas.filter((b) => !b.unblocked_at), [entradasBloqueadas]);
+  const colsEntradas: Columna[] = useMemo(() => [
+    { key: "estado", en: "Status", es: "Estado", ancho: 120 },
+    { key: "por", en: "Blocked by", es: "Bloqueo por", ancho: 120 },
+    { key: "cuenta", en: "Account tried", es: "Cuenta que intentó", ancho: 200 },
+    { key: "persona", en: "Person", es: "Persona", ancho: 170 },
+    { key: "intentos", en: "Failed attempts", es: "Intentos fallidos", ancho: 120 },
+    { key: "dispositivo", en: "Device", es: "Dispositivo", ancho: 220 },
+    { key: "ip", en: "IP", es: "IP", ancho: 130 },
+    { key: "bloqueado", en: "Blocked at", es: "Bloqueado", ancho: 150, etiqueta: fechaOTexto },
+    { key: "desbloqueo", en: "Unblocked by", es: "Desbloqueó", ancho: 170 },
+  ], [fechaOTexto]);
+  const valorEntrada = useCallback((clave: string, b: BloqueoDeEntradaFila): ValorDeCelda => {
+    switch (clave) {
+      case "estado": return b.unblocked_at ? t("Unblocked", "Desbloqueado") : t("Blocked", "Bloqueado");
+      case "por": return b.kind === "account" ? t("Account (10)", "Cuenta (10)") : b.kind === "ip" ? t("IP (30)", "IP (30)") : t("Device (5)", "Dispositivo (5)");
+      case "cuenta": return b.identifier;
+      case "persona": return b.persona;
+      case "intentos": return b.attempts;
+      case "dispositivo": return b.dispositivo ? nombreDe(b.dispositivo) : b.device_id ? nombrePorAgente(b.user_agent) : t("No device id (by IP)", "Sin id de dispositivo (por IP)");
+      case "ip": return b.ip;
+      case "bloqueado": return b.blocked_at;
+      case "desbloqueo": return b.unblocked_at ? `${b.desbloqueo} · ${fecha(b.unblocked_at)}` : null;
+      default: return null;
+    }
+  }, [t, fecha]);
+  const textoEntrada = useCallback((b: BloqueoDeEntradaFila) => [b.identifier ?? "", b.persona, b.ip ?? "", b.user_agent ?? "", b.device_id ?? ""].join(" "), []);
+  const celdaEntrada = (clave: string, b: BloqueoDeEntradaFila): ReactNode => {
+    switch (clave) {
+      case "estado": return b.unblocked_at
+        ? <span style={{ color: "var(--green)" }}>✓ {t("Unblocked", "Desbloqueado")}</span>
+        : <b style={{ color: "var(--red)" }}>🔒 {t("Blocked", "Bloqueado")}</b>;
+      case "cuenta": return <span style={{ fontFamily: "monospace" }}>{b.identifier ?? "—"}</span>;
+      case "dispositivo": return <span title={b.user_agent ?? undefined}>{String(valorEntrada("dispositivo", b) ?? "—")}</span>;
+      case "bloqueado": return fecha(b.blocked_at);
+      default: return valorEntrada(clave, b) ?? "—";
+    }
+  };
+  const desbloquea = async (b: BloqueoDeEntradaFila) => {
+    if (!window.confirm(t(`Unblock sign-in on this device (${b.identifier ?? b.ip ?? ""})?`, `¿Desbloquear la entrada en este dispositivo (${b.identifier ?? b.ip ?? ""})?`))) return;
+    await corre(() => desbloqueaEntrada(b.id));
+  };
+
   // --- Usuarios (D-822) --------------------------------------------------------------------------------------------------
   const colsUsuarios: Columna[] = useMemo(() => [
     { key: "persona", en: "Person", es: "Persona", ancho: 180 },
@@ -537,7 +592,7 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
   }, [idsPendientes]);
   const selDispositivos: Seleccion<DispositivoFila> = { marcados: seleccionados, idDe: (d) => d.id, elegible: (d) => d.status === "pending", alterna: alternaSel, marcaTodos: marcaTodosSel };
 
-  const hayAtencion = (dispositivos.some((d) => d.requested_at && d.status !== "approved")) || porActualizar.length > 0 || sitiosNuevos.length > 0;
+  const hayAtencion = (dispositivos.some((d) => d.requested_at && d.status !== "approved")) || porActualizar.length > 0 || sitiosNuevos.length > 0 || entradasAbiertas.length > 0;
 
   return (
     <div className="container sec" style={{ padding: "16px 20px", maxWidth: 1400 }}>
@@ -557,6 +612,7 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
         <a href="#sec-usuarios">{t("Users", "Usuarios")} <span className="cnt">{usuarios.length}</span></a>
         <a href="#sec-dispositivos">{t("Devices", "Dispositivos")} <span className="cnt">{dispositivos.length}</span></a>
         <a href="#sec-actividad">{t("Activity", "Actividad")}</a>
+        {entradasBloqueadas.length > 0 && <a href="#sec-entradas-bloqueadas" data-nav-entradas>🔒 {t("Blocked sign-ins", "Entradas bloqueadas")} <span className="cnt" data-estado={entradasAbiertas.length ? "alerta" : undefined}>{entradasAbiertas.length}</span></a>}
       </nav>
 
       {error && <div className="card" style={{ borderColor: "var(--red)", margin: 0 }}>{t("Could not read the security tables (is migration 229 applied?):", "No se pudieron leer las tablas de seguridad (¿está aplicada la 229?):")} {error}</div>}
@@ -620,6 +676,21 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
                     <li key={d.id} data-por-actualizar={d.id}>{TIPO[d.kind]?.icono} <b>{nombreDe(d)}</b> · <Version ua={d.user_agent} /> · {d.ultimo} · {fecha(d.last_seen_at)}</li>
                   ))}
                   {porActualizar.length > 20 && <li className="hint">… {porActualizar.length - 20} {t("more", "más")}</li>}
+                </ul>
+              </div>
+            )}
+
+            {/* D-1271: dispositivos bloqueados para entrar por intentos fallidos */}
+            {entradasAbiertas.length > 0 && (
+              <div className="card" data-bloque="entradas-bloqueadas-aviso" style={{ borderColor: "var(--red)" }}>
+                <b>🔒 {t(`${entradasAbiertas.length} device(s) blocked after too many wrong passwords`, `${entradasAbiertas.length} dispositivo(s) bloqueado(s) por demasiadas contraseñas mal`)}</b>
+                <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                  {entradasAbiertas.slice(0, 10).map((b) => (
+                    <li key={b.id} data-entrada-bloqueada={b.id} style={{ marginBottom: 4 }}>
+                      <b>{b.persona !== "—" ? b.persona : (b.identifier ?? "—")}</b> · {String(valorEntrada("dispositivo", b) ?? "")} · {b.attempts} {t("attempts", "intentos")} · {fecha(b.blocked_at)}
+                      <button className="btn btn-sm btn-green" style={{ marginLeft: 8 }} disabled={ocupado} data-accion="desbloquear-entrada-aviso" onClick={() => void desbloquea(b)}>🔓 {t("Unblock", "Desbloquear")}</button>
+                    </li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -804,6 +875,21 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
           <TablaDeSecurity id="activos" filas={dentro} columnas={colsDentro} valorDe={valorDentro} textoDe={textoDentro} claveDe={(u) => u.user_id}
             celda={celdaDentro} vacio={t("Nobody in the last hour.", "Nadie en la última hora.")} lang={lang} t={t} />
         </div>
+
+        {entradasBloqueadas.length > 0 && (
+          <div className="sec-sub-sec" id="sec-entradas-bloqueadas" data-bloque="entradas-bloqueadas">
+            <h3>🔒 {t("Sign-in blocked after failed attempts (last 7 days)", "Entrada bloqueada por intentos fallidos (últimos 7 días)")} <span className="cnt">{entradasAbiertas.length}</span></h3>
+            <p className="hint" style={{ margin: "0 0 6px" }}>
+              {t("5 wrong passwords in 15 minutes from one device block sign-in there until an admin unblocks it (never an admin's). 10 against one account or 30 from one IP start a wait that clears by itself (15 min, doubling up to 4 h); meanwhile only a device that account already used can sign in.",
+                 "5 contraseñas mal en 15 minutos desde un dispositivo bloquean la entrada ahí hasta que un admin la desbloquee (nunca la de un admin). 10 contra una cuenta o 30 desde una IP abren una espera que vence sola (15 min, el doble cada vez, hasta 4 h); mientras, solo entra un dispositivo que esa cuenta ya usó.")}
+            </p>
+            <TablaDeSecurity id="entradas-bloqueadas" filas={entradasBloqueadas} columnas={colsEntradas} valorDe={valorEntrada} textoDe={textoEntrada} claveDe={(b) => String(b.id)}
+              celda={celdaEntrada} anchoDeAcciones={130} acciones={(b) => b.unblocked_at ? null : (
+                <button className="btn btn-sm btn-green" disabled={ocupado} data-accion="desbloquear-entrada" onClick={() => void desbloquea(b)}>🔓 {t("Unblock", "Desbloquear")}</button>
+              )}
+              vacio={t("No device has been blocked.", "No se ha bloqueado ningún dispositivo.")} lang={lang} t={t} />
+          </div>
+        )}
 
         {(webBloqueada || bloqueados.length > 0) && (
           <div className="sec-sub-sec">
