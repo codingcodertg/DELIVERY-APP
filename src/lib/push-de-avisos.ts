@@ -48,3 +48,49 @@ export function canalDelPush(propio: "fcm" | "web", hay: { fcm: number; web: num
   if (propio === "fcm") return fcm ? "fcm" : web ? "web" : null;
   return web ? "web" : fcm ? "fcm" : null;
 }
+
+/**
+ * El texto de un aviso que insertó un CLIENTE (`created_by` no nulo, migración 381). El `message` lo escribió el
+ * navegador y la RLS deja insertar avisos para otros, así que el servidor NO lo empuja tal cual: arma el texto del
+ * `kind` con la etiqueta de la orden leída de la base. El texto completo sigue en la campana.
+ */
+export function textoDeServidor(kind: string, etiqueta: string | null, language: string | null | undefined): { title: string; body: string } {
+  const es = idiomaDe(language) === "es";
+  const x = etiqueta ? ` ${etiqueta}` : "";
+  const t: Record<string, [string, string]> = {
+    canceled: [`Order${x} was canceled`, `La orden${x} fue anulada`],
+    rejected: [`Order${x} was rejected`, `La orden${x} fue rechazada`],
+    customer_rejected: [`The customer rejected order${x}`, `El cliente rechazó la orden${x}`],
+    rescheduled: [`Order${x} was rescheduled`, `La orden${x} se reprogramó`],
+    pallets_corrected: [`Pallets changed on order${x} — check the route and the truck`, `Cambiaron los pallets de la orden${x} — revisa la ruta y el camión`],
+    pending: [`Order${x} is awaiting your approval`, `La orden${x} espera tu aprobación`],
+    pending_deadline_manager: [`Order${x} is still pending approval and needs immediate action`, `La orden${x} sigue esperando aprobación y necesita atención inmediata`],
+    pending_deadline_sales: [`Your order${x} is still pending approval — follow up with your manager`, `Tu orden${x} sigue esperando aprobación — habla con tu gerente`],
+  };
+  const par = t[kind] ?? (kind.startsWith("cliente_") ? ["New notice in Customers", "Nuevo aviso en Clientes"] : ["You have a new notice", "Tienes un aviso nuevo"]);
+  return { title: es ? "RTG Hub · Aviso" : "RTG Hub · Notice", body: es ? par[1] : par[0] };
+}
+
+/** Roles que avisan a cualquiera (los mismos de `/api/push`). */
+export const ROLES_QUE_AVISAN_A_CUALQUIERA = ["admin", "manager", "logistics"];
+/** Roles de oficina/almacén que avisan de una orden que existe (aprobar, anular, corregir pallets). */
+export const ROLES_QUE_AVISAN_DE_UNA_ORDEN = ["accounting", "warehouse"];
+
+/**
+ * ¿Se empuja un aviso insertado por un cliente? Sí si es para sí mismo, si quien lo creó avisa a cualquiera, o si va
+ * de una orden y quien lo creó tiene que ver con ella (oficina/almacén, su vendedor, quien la creó, o su chofer).
+ */
+export function creadorPuedeAvisar(a: {
+  creador: { id: string; role: string | null; full_name: string | null } | null;
+  destinatario: string;
+  orden: { created_by: string | null; assigned_sales_rep: string | null; assigned_driver: string | null } | null;
+}): boolean {
+  const { creador, destinatario, orden } = a;
+  if (!creador) return false;
+  if (creador.id === destinatario) return true;
+  if (creador.role && ROLES_QUE_AVISAN_A_CUALQUIERA.includes(creador.role)) return true;
+  if (!orden) return false;
+  if (creador.role && ROLES_QUE_AVISAN_DE_UNA_ORDEN.includes(creador.role)) return true;
+  if (orden.created_by === creador.id || orden.assigned_sales_rep === creador.id) return true;
+  return creador.role === "driver" && !!creador.full_name && orden.assigned_driver === creador.full_name;
+}

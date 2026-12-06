@@ -20,6 +20,9 @@
 --   select cron.unschedule('avisos-al-telefono');
 --   drop trigger if exists notifications_al_telefono on public.notifications;
 --   drop function if exists public.avisa_al_telefono();
+--   drop trigger if exists notifications_pon_creador on public.notifications; drop function if exists public.notifications_pon_creador();
+--   drop trigger if exists notifications_guarda_creador on public.notifications; drop function if exists public.notifications_guarda_creador();
+--   alter table public.notifications drop column if exists created_by;
 --   drop table if exists public.avisos_de_corte;
 --   alter table public.notifications drop column if exists pushed_at;
 --   delete from public.schema_migrations where name = '381_avisos_al_telefono.sql';
@@ -27,6 +30,35 @@
 alter table public.notifications add column if not exists pushed_at timestamptz;
 update public.notifications set pushed_at = created_at where pushed_at is null;
 create index if not exists notifications_por_empujar_idx on public.notifications (created_at) where pushed_at is null;
+
+-- Quién insertó cada aviso: lo pone SIEMPRE este trigger (auth.uid(); null si lo inserta el servidor con service role).
+-- El push de un aviso insertado por un navegador comprueba a su creador y no usa su texto (push-de-avisos-servidor.ts).
+alter table public.notifications add column if not exists created_by uuid;
+create or replace function public.notifications_pon_creador()
+  returns trigger language plpgsql security definer set search_path = '' as $
+begin
+  new.created_by := auth.uid();
+  return new;
+end $;
+revoke all on function public.notifications_pon_creador() from public, anon, authenticated;
+drop trigger if exists notifications_pon_creador on public.notifications;
+create trigger notifications_pon_creador before insert on public.notifications
+  for each row execute function public.notifications_pon_creador();
+-- Y nadie cambia created_by ni pushed_at desde un navegador (la política «update own» deja editar la fila propia;
+-- un revoke por columna no sirve con el grant de tabla de Supabase). El servidor (service role, auth.uid() nulo) sí.
+create or replace function public.notifications_guarda_creador()
+  returns trigger language plpgsql security definer set search_path = '' as $
+begin
+  if auth.uid() is not null then
+    new.created_by := old.created_by;
+    new.pushed_at  := old.pushed_at;
+  end if;
+  return new;
+end $;
+revoke all on function public.notifications_guarda_creador() from public, anon, authenticated;
+drop trigger if exists notifications_guarda_creador on public.notifications;
+create trigger notifications_guarda_creador before update on public.notifications
+  for each row execute function public.notifications_guarda_creador();
 
 create table if not exists public.avisos_de_corte (
   clave      text not null,
@@ -62,4 +94,4 @@ create trigger notifications_al_telefono
 
 select cron.schedule('avisos-al-telefono', '* * * * *', $cron$select public.llama_cron('/api/cron/avisos-al-telefono')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', '686d587aa973f65896c2502a04fe904410afa19986b6385e21e14127139872e7') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', 'c5725f5f4dc6b45fbd88f890195223def7fcf8249c8c6ed696b3f55c57535c57') on conflict (name) do nothing;

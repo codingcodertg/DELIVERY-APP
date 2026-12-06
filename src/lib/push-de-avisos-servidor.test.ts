@@ -9,8 +9,8 @@ vi.mock("@/lib/clockin/notify", () => web);
 import { empujaAviso } from "@/lib/push-de-avisos-servidor";
 
 /** Una base de mentira con lo justo: una fila de aviso, el reclamo de `pushed_at`, perfiles y registros de push. */
-function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumna?: boolean; kind?: string }) {
-  const fila = { id: "n1", user_id: "u1", message: "Your order #12 was canceled", message_es: null, kind: opts.kind ?? "canceled", delivery_id: "d1", created_at: new Date().toISOString(), pushed_at: null as string | null };
+function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumna?: boolean; kind?: string; creador?: string; rolCreador?: string }) {
+  const fila = { id: "n1", user_id: "u1", message: "Your order #12 was canceled", message_es: null, kind: opts.kind ?? "canceled", delivery_id: "d1", created_at: new Date().toISOString(), pushed_at: null as string | null, created_by: opts.creador ?? null };
   const q = (tabla: string) => {
     const f: Record<string, unknown> = { tabla, op: "select", filtros: [] as unknown[] };
     const api: Record<string, unknown> = {};
@@ -27,7 +27,7 @@ function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumn
           return { data: fila, error: null };
         }
         if (tabla === "notifications") return { data: fila, error: null };
-        if (tabla === "profiles") return { data: { language: opts.lang ?? "en" }, error: null };
+        if (tabla === "profiles") return { data: { language: opts.lang ?? "en", id: opts.creador, role: opts.rolCreador ?? null, full_name: "" }, error: null };
         return { data: null, error: null };
       }),
       then: (res: (v: unknown) => unknown) => res(
@@ -64,5 +64,13 @@ describe("empujaAviso: una vez, en su idioma, por un canal", () => {
   });
   it("sin la migración 381 manda como antes (sin reclamo)", async () => {
     expect((await empujaAviso(base({ tokens: ["t1"], sinColumna: true }), "n1")).enviados).toBe(1);
+  });
+  it("insertado por un navegador: un vendedor sin relación no hace sonar el teléfono de otro", async () => {
+    expect((await empujaAviso(base({ tokens: ["t1"], creador: "s9", rolCreador: "sales" }), "n1")).enviados).toBe(0);
+    expect(fcm.sendPush).not.toHaveBeenCalled();
+  });
+  it("insertado por un navegador de gerencia: sale, con el texto del servidor (no el del cliente)", async () => {
+    await empujaAviso(base({ tokens: ["t1"], creador: "m1", rolCreador: "manager", lang: "es" }), "n1");
+    expect(fcm.sendPush.mock.calls[0][1]).toMatchObject({ body: "La orden fue anulada" });
   });
 });

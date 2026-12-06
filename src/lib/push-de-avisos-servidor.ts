@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fcmConfigured, sendPush } from "@/lib/fcm";
 import { sendToSub, type Sub } from "@/lib/clockin/notify";
-import { canalDelPush, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush } from "@/lib/push-de-avisos";
+import { canalDelPush, creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 import { planDeCorte, yaPasoAlgunCorte, type OrdenPendiente } from "@/lib/corte-de-pendientes";
 import { filtroActivos } from "@/lib/baja";
 import { nowHHMM, todayISO } from "@/lib/utils";
@@ -59,8 +59,9 @@ export async function enviaAPersona(admin: Admin, userId: string, propio: "fcm" 
   return { canal: null, enviados: 0 };
 }
 
-interface FilaDeAviso { id: string; user_id: string; message: string; message_es?: string | null; kind: string; delivery_id: string | null; created_at: string }
+interface FilaDeAviso { id: string; user_id: string; message: string; message_es?: string | null; kind: string; delivery_id: string | null; created_at: string; created_by?: string | null }
 const COLUMNAS = "id, user_id, message, message_es, kind, delivery_id, created_at";
+const COLUMNAS_381 = COLUMNAS + ", created_by";
 
 /** Reclama y empuja un aviso. Devuelve por qué no salió, si no salió. */
 export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()): Promise<{ enviados: number; canal?: string | null; omitido?: string }> {
@@ -68,8 +69,10 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()):
   let fila: FilaDeAviso | null = null;
   const reclamo = await admin.from("notifications").update({ pushed_at: new Date(ahora).toISOString() })
     .eq("id", id).is("pushed_at", null).in("kind", KINDS_CON_PUSH as string[]).gte("created_at", desde)
-    .select(COLUMNAS).maybeSingle();
+    .select(COLUMNAS_381).maybeSingle();
+  let con381 = true;
   if (reclamo.error) {
+    con381 = false;
     if (!faltaEnLaBase(reclamo.error, "pushed_at")) return { enviados: 0, omitido: "error" };
     // Sin la 381: como antes, sin reclamo.
     const { data } = await admin.from("notifications").select(COLUMNAS).eq("id", id).maybeSingle();
@@ -81,7 +84,25 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()):
   if (!fila) return { enviados: 0, omitido: "ya enviado, viejo o no suena" };
 
   const { data: perfil } = await admin.from("profiles").select("language").eq("id", fila.user_id).maybeSingle();
-  const { title, body } = textoDelPush(fila, (perfil as { language?: string | null } | null)?.language);
+  const lang = (perfil as { language?: string | null } | null)?.language;
+  let texto: { title: string; body: string };
+  if (con381 && fila.created_by) {
+    // Lo insertó un navegador: se comprueba quién lo creó, y el texto lo arma el servidor (no se confía en `message`).
+    const [{ data: creador }, { data: orden }] = await Promise.all([
+      admin.from("profiles").select("id, role, full_name").eq("id", fila.created_by).maybeSingle(),
+      fila.delivery_id
+        ? admin.from("deliveries").select("order_no, order_code, created_by, assigned_sales_rep, assigned_driver").eq("id", fila.delivery_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    const o = orden as { order_no: number | null; order_code: string | null; created_by: string | null; assigned_sales_rep: string | null; assigned_driver: string | null } | null;
+    if (!creadorPuedeAvisar({ creador: creador as never, destinatario: fila.user_id, orden: o })) return { enviados: 0, omitido: "quien lo creó no puede avisar" };
+    const etiqueta = o ? (o.order_code ? `#${o.order_code}` : o.order_no != null ? `#${o.order_no}` : null) : null;
+    texto = textoDeServidor(fila.kind, etiqueta, lang);
+  } else {
+    // Lo insertó el servidor (created_by nulo), o la 381 aún no está y lo autorizó `/api/push` con la sesión.
+    texto = textoDelPush(fila, lang);
+  }
+  const { title, body } = texto;
   const r = await enviaAPersona(admin, fila.user_id, "fcm", {
     title, body,
     data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "" },
