@@ -12,12 +12,17 @@ import type { NotifSeed } from "@/lib/notifications";
  *
  * Solo en `ready`. En `fulfilling` ya está «Marcar listo», que pregunta los pallets (D-143, D-287). Desde
  * `picked_up` los pallets ya cuentan cargas partidas (D-357, D-366) y se corrigen en «Editar cargas».
- * El chofer queda fuera: el guard le rechaza cambiar pallets (D-030, migración 048: «siguen rechazados cambiar pallets»).
  */
 const QUIEN_CORRIGE: readonly UserRole[] = ["admin", "manager", "accounting", "logistics", "warehouse"];
 
-export function puedeCorregirPallets(rol: UserRole, stage: Stage): boolean {
-  return stage === "ready" && QUIEN_CORRIGE.includes(rol);
+/**
+ * El chofer también (D-NEXT, migración 380, aprobado por el dueño 2026-12-05): solo en SU orden —`assigned_driver` es su
+ * nombre, como en el guard— y lista. Sin la 380 la base se lo rechaza.
+ */
+export function puedeCorregirPallets(rol: UserRole, stage: Stage, chofer?: { miNombre: string | null | undefined; asignado: string | null | undefined }): boolean {
+  if (stage !== "ready") return false;
+  if (rol === "driver") return !!chofer?.miNombre && chofer.asignado === chofer.miNombre;
+  return QUIEN_CORRIGE.includes(rol);
 }
 
 export interface Texto { en: string; es: string }
