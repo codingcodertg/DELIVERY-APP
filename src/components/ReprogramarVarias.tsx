@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { maxFechaDeEntrega } from "@/lib/dia-de-entrega";
 import { fechaPropuesta } from "@/lib/reprogramar-orden";
-import { enOrdenDeRelevo, resumenDeReprogramarVarias, separaParaReprogramar } from "@/lib/reprogramar-varias";
+import { enOrdenDeRelevo, motivoDeRechazo, notaValidaParaVarias, resumenDeReprogramarVarias, separaParaReprogramar } from "@/lib/reprogramar-varias";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { orderOwner, todayISO } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
@@ -21,7 +21,8 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
   meId: string | null | undefined;
   lang: "en" | "es";
   t: (en: string, es: string) => string;
-  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es") => Promise<boolean>;
+  /** `alFallar` recibe el motivo de cada orden que no se pudo (en vez de un aviso suelto que el resumen tapaba). */
+  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", alFallar?: (motivo: string) => void) => Promise<boolean>;
   updateDelivery: (id: string, patch: Partial<Delivery>) => Promise<unknown>;
   addNote: (id: string, nota: string) => unknown;
   notify: (msg: string) => void;
@@ -35,16 +36,18 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
   const [guardando, setGuardando] = useState(false);
   const destino = pendiente ? null : fecha;
   const { pueden, saltadas } = separaParaReprogramar(marcadas, destino, rol, (d) => !!meId && orderOwner(d) === meId);
-  const valida = (pendiente || /^\d{4}-\d{2}-\d{2}$/.test(fecha)) && nota.trim().length > 0 && pueden.length > 0;
+  const valida = (pendiente || /^\d{4}-\d{2}-\d{2}$/.test(fecha)) && notaValidaParaVarias(nota) && pueden.length > 0;
 
   const guardar = async () => {
     if (!valida || guardando) return;
     setGuardando(true);
     let movidas = 0, fallidas = 0;
+    const fallos: { orden: string; en: string; es: string }[] = [];
     // D-1018: los pasos de un relevo se guardan en el orden que deja cada escritura válida (el b nunca antes que el a).
     for (const d of enOrdenDeRelevo(pueden, destino)) {
       let ok: unknown;
-      if (destino) ok = await reprogramarOrden(d.id, destino, nota.trim(), lang);
+      let motivo = "";
+      if (destino) ok = await reprogramarOrden(d.id, destino, nota.trim(), lang, (m) => { motivo = m; });
       else {
         // Sin día: los pasos siguientes del relevo que tengan día se quedan sin día con él.
         for (const x of planDeFechaDelRelevo(d, null, todas ?? marcadas).arrastra) {
@@ -53,11 +56,15 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
         ok = await updateDelivery(d.id, { delivery_date: null });
         if (ok !== false) addNote(d.id, `Delivery date set to pending (bulk reschedule from Routes Manager): ${nota.trim()}`);
       }
-      if (ok === false) fallidas++; else movidas++;
+      if (ok === false) {
+        fallidas++;
+        const orden = d.order_code ? `#${d.order_code}` : `#${d.order_no ?? d.id.slice(0, 6)}`;
+        fallos.push({ orden, en: motivoDeRechazo(motivo, "en"), es: motivoDeRechazo(motivo, "es") });
+      } else movidas++;
     }
     setGuardando(false);
     const r = resumenDeReprogramarVarias({
-      movidas, fallidas,
+      movidas, fallidas, fallos,
       porEtapa: saltadas.filter((s) => s.motivo === "etapa").length,
       mismaFecha: saltadas.filter((s) => s.motivo === "misma_fecha").length,
     }, destino);
@@ -90,6 +97,11 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
         {guardando ? t("Saving…", "Guardando…") : t(`Reschedule ${pueden.length}`, `Reprogramar ${pueden.length}`)}
       </button>
       <button className="btn btn-ghost btn-sm" disabled={guardando} onClick={() => setAbierto(false)}>{t("Cancel", "Cancelar")}</button>
+      {nota.trim().length > 0 && !notaValidaParaVarias(nota) && (
+        <span className="hint" data-nota-corta style={{ margin: 0, width: "100%", color: "var(--danger, #b91c1c)" }}>
+          {t("Write a reason of 3 letters or more.", "Escriba un motivo de 3 letras o más.")}
+        </span>
+      )}
       {saltadas.length > 0 && (
         <span className="hint" data-saltadas style={{ margin: 0, width: "100%" }}>
           {t(`${saltadas.length} will be skipped: delivered, canceled, not allowed for your role, or already on that date.`,

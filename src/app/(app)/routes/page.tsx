@@ -3202,7 +3202,7 @@ export default function RoutesPage() {
             </span>
           )}
           <ReprogramarVarias key={seleccionMarcada.map((d) => d.id).join(",")} marcadas={seleccionMarcada} todas={deliveries} rol={me?.role} meId={me?.id} lang={lang} t={t}
-            reprogramarOrden={(id, f, nota, l) => reprogramarOrden(id, f, nota, l)} updateDelivery={updateDelivery} addNote={addNote} notify={notify}
+            reprogramarOrden={(id, f, nota, l, alFallar) => reprogramarOrden(id, f, nota, l, undefined, { alFallar })} updateDelivery={updateDelivery} addNote={addNote} notify={notify}
             onListo={() => { setMarcadas(new Set()); clearSelection(); }} />
           {nRepartir === 0 && <button className="btn btn-ghost btn-sm" data-quita-seleccion onClick={() => { setMarcadas(new Set()); clearSelection(); }}>✕ {t("Clear selection", "Quitar selección")}</button>}
         </div>

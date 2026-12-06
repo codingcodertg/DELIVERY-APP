@@ -166,7 +166,7 @@ export interface DataState {
    */
   /** El 5.º argumento era la casilla del domingo (D-658), quitada el 2026-12-01: se deja vacío para no mover `opciones`. */
   /** `opciones.deshacer` (D-861): es el «Deshacer» del aviso; vuelve a la foto de antes, sin las preguntas de agendar. */
-  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", _sinCaso?: undefined, opciones?: { deshacer?: FotoDeReprogramacion }) => Promise<boolean>;
+  reprogramarOrden: (id: string, fecha: string, nota: string, lang: "en" | "es", _sinCaso?: undefined, opciones?: { deshacer?: FotoDeReprogramacion; alFallar?: (motivo: string) => void }) => Promise<boolean>;
   /**
    * El chofer busca una factura en TODAS las órdenes por recoger (D-625, 188: `buscar_factura_para_recoger`), también en
    * las que no son suyas y que la RLS no le deja leer. `null` si falló (y lo avisa).
@@ -2176,24 +2176,26 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     async (id, fecha, nota, lang, _sinCaso, opciones) => {
       const antes = deliveries.find((c) => c.id === id)?.delivery_date ?? null;
       const deshacer = opciones?.deshacer;
+      // D-NEXT (2026-12-06): «Reprogramar N» junta los motivos y los dice al final; sin `alFallar`, el aviso de siempre.
+      const avisa = (m: string) => (opciones?.alFallar ? opciones.alFallar(m) : notify(m));
       // D-861: el «Deshacer» vuelve a un estado que ya estuvo; no se le vuelve a juzgar como una fecha nueva.
       const problema = deshacer ? null : problemaAlAgendar(fecha, antes, { rol: me?.role });
       // Ni domingo sin el caso especial ni un año imposible (D-658). Aquí pasan el 📅 de cada fila y «Reprogramar a …»
       // de Recomendaciones: un solo sitio para los dos. La función de la base (173) no lo mira.
       // Una orden para hoy (mismo día): aquí no se bloquea; lo pregunta la pantalla (`ReprogramarOrden`, `same-day`).
-      if (problema) { const m = textoDelProblema(problema, me?.role); notify(lang === "es" ? m.es : m.en); return false; }
+      if (problema) { const m = textoDelProblema(problema, me?.role); avisa(lang === "es" ? m.es : m.en); return false; }
       // Customer Sales Order (377, borrador): sin fecha hasta que lleguen todas sus SO.
-      if (fecha && !deshacer) { const espera = porQueNoSeAgenda({ id }, deliveries); if (espera) { notify(espera[lang === "es" ? "es" : "en"]); return false; }
+      if (fecha && !deshacer) { const espera = porQueNoSeAgenda({ id }, deliveries); if (espera) { avisa(espera[lang === "es" ? "es" : "en"]); return false; }
         const sinVentana = faltaVentanaAlAgendar(deliveries.find((c) => c.id === id) ?? { id }, { delivery_date: fecha }, deliveries);
-        if (sinVentana) { notify(sinVentana[lang === "es" ? "es" : "en"]); return false; }
+        if (sinVentana) { avisa(sinVentana[lang === "es" ? "es" : "en"]); return false; }
         const sinFactura = faltaFacturaAlAgendar(deliveries.find((c) => c.id === id) ?? { id }, { delivery_date: fecha }, deliveries);
-        if (sinFactura) { notify(sinFactura[lang === "es" ? "es" : "en"]); return false; } }
+        if (sinFactura) { avisa(sinFactura[lang === "es" ? "es" : "en"]); return false; } }
       // D-1018: un paso de relevo nunca queda con día anterior al del paso que le precede; y si este se va más tarde que
       // los que le siguen, esos se mueven con él (del último al primero). La base lo repite (302, `guard_relevo_fecha`).
       if (!deshacer) {
         const paso = deliveries.find((c) => c.id === id);
         const plan = paso ? planDeFechaDelRelevo(paso, fecha, deliveries) : null;
-        if (plan?.bloqueo) { notify(plan.bloqueo[lang]); return false; }
+        if (plan?.bloqueo) { avisa(plan.bloqueo[lang]); return false; }
         for (const x of plan?.arrastra ?? []) {
           if (!(await updateDelivery(x.id, { delivery_date: x.fecha }))) return false;
           await addNote(x.id, notaDeArrastre(x.fecha, lang));
@@ -2226,7 +2228,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const camino = caminoTrasReprogramar(error);
       if (camino === "respaldo") return comoAntes();
       informarErrorDeEscritura("reprogramar_orden", error);
-      if (camino === "error") { notify("Error: " + (error?.message ?? "")); return false; }
+      if (camino === "error") { avisa(opciones?.alFallar ? (error?.message ?? "") : "Error: " + (error?.message ?? "")); return false; }
       await avisaAlVendedor();
       await reloadTables(["deliveries", "order_events"]);
       if (deshacer) { const ok = await devuelveLaRuta(); if (ok) await reloadTables(["deliveries", "order_events"]); return ok; }

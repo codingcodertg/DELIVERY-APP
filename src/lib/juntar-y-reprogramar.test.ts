@@ -271,7 +271,9 @@ describe("B · «📅 Reprogramar» en la ficha, para todos menos el chofer", ()
     const cuerpo = prov.slice(i, prov.indexOf("  );\n", i));
     expect(cuerpo).toContain('const { error } = await supabase.rpc("reprogramar_orden", argumentosDeReprogramar(id, fecha, nota, lang));');
     expect(cuerpo).toContain('if (camino === "respaldo") return comoAntes();');
-    expect(cuerpo).toContain('if (camino === "error") { notify("Error: " + (error?.message ?? "")); return false; }');
+    // «Reprogramar N» (2026-12-06): con `alFallar` el motivo va a quien llama; sin él, el aviso de siempre.
+    expect(cuerpo).toContain('if (camino === "error") { avisa(opciones?.alFallar ? (error?.message ?? "") : "Error: " + (error?.message ?? "")); return false; }');
+    expect(cuerpo).toContain("const avisa = (m: string) => (opciones?.alFallar ? opciones.alFallar(m) : notify(m));");
     expect(cuerpo).toContain("if (teaching) return comoAntes();");
     for (const pagina of ["src/app/(app)/routes/page.tsx", "src/app/(app)/warehouse/page.tsx"]) {
       expect([pagina, leer(pagina).includes("reprogramarOrden={reprogramarOrden}")]).toEqual([pagina, true]);
