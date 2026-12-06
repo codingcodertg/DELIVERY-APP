@@ -34,7 +34,10 @@ type DesktopBridge = {
   getContext?: () => Promise<{ app: string; title: string; movement: number } | null>;
   onPower?: (cb: (reason: string, at?: number) => void) => () => void;
   getVersion?: () => Promise<string>;
-  notifyShotStatus?: (status: string) => Promise<boolean>;
+  /** info.id: the saved row, so the toast's Delete button can name it (desktop 0.0.47+). */
+  notifyShotStatus?: (status: string, info?: { id?: string }) => Promise<boolean>;
+  /** The toast's Delete button was pressed (desktop 0.0.47+). cb gets the row id the page sent with "saved". */
+  onShotDelete?: (cb: (id: string) => void) => () => void;
   onUpdate?: (cb: (u: DesktopUpdateState) => void) => () => void;
   getUpdateState?: () => Promise<DesktopUpdateState>;
   checkForUpdates?: () => Promise<boolean>;
@@ -83,9 +86,15 @@ export function desktopOnShot(cb: (data: DesktopShotData) => void): () => void {
   try { return window.ttDesktop!.onShot(cb); } catch { return () => {}; }
 }
 
-export function desktopNotifyShotStatus(status: string) {
+export function desktopNotifyShotStatus(status: string, info?: { id?: string }) {
   if (!isDesktop()) return;
-  try { window.ttDesktop!.notifyShotStatus?.(status); } catch { /* ignore */ }
+  try { window.ttDesktop!.notifyShotStatus?.(status, info); } catch { /* ignore */ }
+}
+
+/** Delete button on the desktop toast. No-op on the web and on shells older than 0.0.47. */
+export function desktopOnShotDelete(cb: (id: string) => void): () => void {
+  if (!isDesktop() || !window.ttDesktop!.onShotDelete) return () => {};
+  try { return window.ttDesktop!.onShotDelete(cb); } catch { return () => {}; }
 }
 
 export async function desktopGetActivity() {

@@ -88,7 +88,7 @@ describe("la semilla del demo de Time Tracker", () => {
 
     expect(semilla.screenshots.length).toBeLessThanOrEqual(2);
     for (const sh of semilla.screenshots) {
-      expect(sh.noActivity).toBe(true);
+      expect(sh.noActivity || !!sh.deletedByEmployeeAt, sh.id).toBe(true);
       expect(sh.path).toBeNull();
       expect(empleados.has(sh.employeeUid)).toBe(true);
       expect(semilla.sessions.some((s) => s.id === sh.sessionId), `captura ${sh.id} → sesión ${sh.sessionId}`).toBe(true);

@@ -33,7 +33,7 @@ import type { Screenshot } from "./types";
 /** Por debajo de este porcentaje (estricto) una hora cuenta como «baja». Exactamente 10 no lo es. */
 export const UMBRAL_HORA_BAJA_PCT = 10;
 
-export type MuestraActividad = Pick<Screenshot, "takenAt" | "path" | "activityPercent">;
+export type MuestraActividad = Pick<Screenshot, "takenAt" | "path" | "activityPercent"> & Partial<Pick<Screenshot, "deletedByEmployeeAt">>;
 
 export interface HoraActividad {
   /** Hora de reloj, 0-23. */
@@ -123,7 +123,8 @@ export function resumenDelDia(muestras: MuestraActividad[], segundosTrabajados: 
     segundosTrabajados: Math.max(0, segundosTrabajados || 0),
     actividadMediaPct: conHora.length ? pctEntero(suma / conHora.length) : null,
     capturas: muestras.filter((s) => !!s.path).length,
-    sinActividad: muestras.filter((s) => !s.path).length,
+    // Una borrada por el empleado (383) tampoco tiene imagen, pero no es «sin actividad».
+    sinActividad: muestras.filter((s) => !s.path && !s.deletedByEmployeeAt).length,
     primeraMs: tiempos.length ? Math.min(...tiempos) : null,
     ultimaMs: tiempos.length ? Math.max(...tiempos) : null,
     horas,

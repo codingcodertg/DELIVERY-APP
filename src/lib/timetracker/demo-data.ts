@@ -184,6 +184,7 @@ export function demoPayrolls(now: number): Payroll[] {
 export function demoAudit(now: number): AuditEntry[] {
   const hace = (h: number) => new Date(now - h * HORA_MS).toISOString();
   return [
+    { id: "au-0", who: "u-admin", action: "screenshot.deleted_by_employee", detail: "Screenshot sh-1 · deleted from the desktop toast", at: hace(23) },
     { id: "au-1", who: "u-admin", action: "payroll.paid", detail: "Rita Remota · last week · $410.00", at: hace(96) },
     { id: "au-2", who: "u-admin", action: "request.approved", detail: "Pedro Piso · delete · duplicate entry", at: hace(120) },
     { id: "au-3", who: "u-admin", action: "assignment.updated", detail: "Lucia Logistica · McAllen Store · $16/h", at: hace(150) },
@@ -192,7 +193,8 @@ export function demoAudit(now: number): AuditEntry[] {
   ];
 }
 
-/** Dos capturas en blanco (sin imagen) del admin, de ayer: el diario enseña la casilla vacía. */
+/** Dos capturas sin imagen del admin, de ayer: una en blanco (casilla vacía) y otra borrada por el
+ * empleado desde el aviso del escritorio (383), que el diario enseña como «Borrada por el empleado». */
 export function demoScreenshots(now: number): Screenshot[] {
   const ayer = lasNueveDe(now, 1);
   return [0, 1].map((i) => ({
@@ -204,7 +206,8 @@ export function demoScreenshots(now: number): Screenshot[] {
     takenAt: new Date(ayer + (i + 1) * 10 * 60_000).toISOString(),
     date: dateISO(ayer),
     activityPercent: 0,
-    noActivity: true,
+    noActivity: i === 0,
+    deletedByEmployeeAt: i === 1 ? new Date(ayer + (i + 1) * 10 * 60_000 + 60_000).toISOString() : null,
   }));
 }
 

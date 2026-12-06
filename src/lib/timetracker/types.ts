@@ -153,4 +153,6 @@ export interface Screenshot {
   date: string | null;
   activityPercent: number;
   noActivity: boolean;
+  /** Set when the employee deleted it from the desktop toast (migration 383): the row stays, image gone. */
+  deletedByEmployeeAt?: string | null;
 }

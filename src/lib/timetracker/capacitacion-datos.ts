@@ -33,6 +33,7 @@ export const CLASE_DE_DATO = {
   refrescarSesion: "pasa",
   screenshotSignedUrl: "pasa",
   deleteScreenshot: "bloqueada",
+  deleteMyRecentScreenshot: "bloqueada",
   uploadScreenshot: "practica",
   insertBlankScreenshot: "practica",
   updateMyAccount: "bloqueada",
@@ -140,6 +141,7 @@ export function funcionesDePractica(leerReal: () => DataState, l: Libreta, idiom
     logAudit: async () => {},
     // ---- bloqueada ----
     deleteScreenshot: bloquea,
+    deleteMyRecentScreenshot: bloquea,
     updateMyAccount: bloquea,
     insertSession: bloquea,
     removeSession: bloquea,

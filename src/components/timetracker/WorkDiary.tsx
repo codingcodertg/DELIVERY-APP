@@ -53,7 +53,7 @@ export function WorkDiary({ shots, sessions = [], onDelete, summary = false, dia
   });
   // Only show hours that actually have a screenshot (real activity). An hour
   // with nothing but no-activity markers isn't "worked", so it's skipped.
-  const hours = Array.from(byHour.keys()).filter((h) => byHour.get(h)!.some((s) => s.path)).sort((a, b) => a - b);
+  const hours = Array.from(byHour.keys()).filter((h) => byHour.get(h)!.some((s) => s.path || s.deletedByEmployeeAt)).sort((a, b) => a - b);
   const hourLabel = (h: number) => {
     const base = new Date(); base.setHours(h, 0, 0, 0);
     const end = new Date(base.getTime() + 3600000);
@@ -99,6 +99,14 @@ export function WorkDiary({ shots, sessions = [], onDelete, summary = false, dia
                   );
                 }
                 const when = s.takenAt ? fmtTime(new Date(s.takenAt).getTime()) : "…";
+                if (!s.path && s.deletedByEmployeeAt) {
+                  return (
+                    <div key={i} className="shot" title={t("mgr.diary.deletedByEmployee")}>
+                      <div className="shot-blank">🗑 {t("mgr.diary.deletedByEmployee")}</div>
+                      <div className="small muted" style={{ marginTop: 4 }}>{when} · —</div>
+                    </div>
+                  );
+                }
                 if (!s.path) {
                   return (
                     <div key={i} className="shot">

@@ -92,6 +92,9 @@ export interface DataState {
    * original's deleteWithFile(): best-effort storage removal, then the
    * metadata row (which is what actually matters to the diary/manager). */
   deleteScreenshot: (id: string, path: string | null) => Promise<void>;
+  /** Employee deletes their own shot taken ≤10 min ago (desktop toast, migration 383): soft — the row
+   * stays marked "deleted by employee" for the admin, the image is removed, and it is audited. */
+  deleteMyRecentScreenshot: (id: string) => Promise<void>;
   /** Uploads the captured image, then inserts its metadata row (D-074, the
    * desktop bridge port) — mirrors the original's screenshots.upload(). */
   uploadScreenshot: (rec: { employeeUid: string; sessionId: string | null; blob: Blob; date: string | null; activityPercent: number }) => Promise<Screenshot>;
@@ -951,6 +954,15 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
     setScreenshots((prev) => prev.filter((x) => x.id !== id));
   }, [supabase]);
 
+  const deleteMyRecentScreenshot = useCallback<DataState["deleteMyRecentScreenshot"]>(async (id) => {
+    const { data, error } = await supabase.rpc("borrar_mi_captura_reciente", { p_id: id });
+    if (error) throw error;
+    const path = typeof data === "string" ? data : null;
+    if (path) { try { await supabase.storage.from("timetracker-screenshots").remove([path]); } catch { /* best-effort */ } }
+    const at = new Date().toISOString();
+    setScreenshots((prev) => prev.map((x) => (x.id === id ? { ...x, path: null, url: null, deletedByEmployeeAt: at } : x)));
+  }, [supabase]);
+
   const uploadScreenshot = useCallback<DataState["uploadScreenshot"]>(async ({ employeeUid, sessionId, blob, date, activityPercent }) => {
     const path = `${employeeUid}/${sessionId || "misc"}/${Date.now()}.jpg`;
     const { error: upErr } = await supabase.storage
@@ -1017,7 +1029,7 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
     myRequests: requests, addRequest,
     toast, notify,
     listLiveSessions, getSession, startSession, updateSession, updateLiveSession, refrescarSesion,
-    myScreenshots: screenshots, latestScreenshot: screenshots[0] ?? null, screenshotSignedUrl, deleteScreenshot,
+    myScreenshots: screenshots, latestScreenshot: screenshots[0] ?? null, screenshotSignedUrl, deleteScreenshot, deleteMyRecentScreenshot,
     uploadScreenshot, insertBlankScreenshot,
     updateMyAccount, signOutEverywhere,
     allEmployees, hubDisponible, allProjects, allAssignments, allRequests, sessionsSince, sessionsByProject,
@@ -1027,7 +1039,7 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
     payRates, savePayRate, paystubsForPeriod, paystubsForYear, insertPaystubs, removePaystubOfPayroll,
     insertProject, updateProject, insertAssignment, updateAssignment, removeAssignment,
     claimRequest, resetRequestToPending, updateEmployeeSettings, updateSettings,
-  }), [tiendas, addRequest, allAssignments, allEmployees, hubDisponible, allProjects, allRequests, assignments, auditLog, claimRequest, deleteScreenshot, ensureSessionsSince, getSession, insertAssignment, insertBlankScreenshot, insertPayroll, insertPaystubs, insertProject, insertSession, listLiveSessions, liveSessions, logAudit, me, notify, payRates, payrolls, payrollsForWeek, paystubsForPeriod, paystubsForYear, projects, ready, refrescarSesion, removeAssignment, removePayroll, removePaystubOfPayroll, removeSession, requests, resetRequestToPending, savePayRate, screenshotSignedUrl, screenshots, sessions, sessionsByProject, sessionsSince, settings, signOutEverywhere, startSession, toast, updateAssignment, updateEmployeeSettings, updateLiveSession, updateMyAccount, updatePayroll, updateProject, updateSession, updateSettings, uploadScreenshot]);
+  }), [tiendas, addRequest, allAssignments, allEmployees, hubDisponible, allProjects, allRequests, assignments, auditLog, claimRequest, deleteMyRecentScreenshot, deleteScreenshot, ensureSessionsSince, getSession, insertAssignment, insertBlankScreenshot, insertPayroll, insertPaystubs, insertProject, insertSession, listLiveSessions, liveSessions, logAudit, me, notify, payRates, payrolls, payrollsForWeek, paystubsForPeriod, paystubsForYear, projects, ready, refrescarSesion, removeAssignment, removePayroll, removePaystubOfPayroll, removeSession, requests, resetRequestToPending, savePayRate, screenshotSignedUrl, screenshots, sessions, sessionsByProject, sessionsSince, settings, signOutEverywhere, startSession, toast, updateAssignment, updateEmployeeSettings, updateLiveSession, updateMyAccount, updatePayroll, updateProject, updateSession, updateSettings, uploadScreenshot]);
   // Modo capacitación (D-490): cada función clasificada en `capacitacion-datos.ts` —pasa, se practica
   // o se bloquea—. Ninguna escritura llega a la base desde aquí mientras dure. Las funciones se crean
   // UNA vez por práctica y leen el proveedor de cada momento por `realRef`: con identidades nuevas en

@@ -10,7 +10,7 @@ import {
 } from "@/lib/timetracker/helpers";
 import {
   DESKTOP_SHOT_MIN, desktopGetActivity, desktopGetContext, desktopNotifyShotStatus,
-  desktopHeartbeat, desktopOnPower, desktopOnShot, desktopStart, desktopStop, isDesktop,
+  desktopHeartbeat, desktopOnPower, desktopOnShot, desktopOnShotDelete, desktopStart, desktopStop, isDesktop,
 } from "@/lib/timetracker/desktop";
 import { ackDiscarded, queueSession, queueShot, subscribeOfflineStatus } from "@/lib/timetracker/offlineQueue";
 import { horaDelNegocio, pasoElCorte, tocaAvisar } from "@/lib/session-cutoff";
@@ -90,7 +90,7 @@ const MOVEMENT_THRESHOLD = 0.005; // >=0.5% of the sampled screen changed = "mov
 export function Cronometro({ visible = true }: { visible?: boolean }) {
   const {
     me, myAssignments: assignments, mySessions: sessions, listLiveSessions, getSession, startSession, updateSession, updateLiveSession,
-    latestScreenshot, screenshotSignedUrl, uploadScreenshot, insertBlankScreenshot, notify, refrescarSesion, tiendas,
+    latestScreenshot, screenshotSignedUrl, uploadScreenshot, insertBlankScreenshot, deleteMyRecentScreenshot, notify, refrescarSesion, tiendas,
   } = useData();
   const t = useT();
   // Qué mira un admin: su cronómetro o su reloj de fichaje. Para todos los demás lo decide
@@ -432,8 +432,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       const rec = { employeeUid: me.id, sessionId: data.sessionId, blob, date: dateISO(at), activityPercent: data.activityPercent || 0 };
       try {
         if (!navigator.onLine) throw new Error("offline");
-        await uploadScreenshot(rec);
-        desktopNotifyShotStatus("saved");
+        const saved = await uploadScreenshot(rec);
+        desktopNotifyShotStatus("saved", { id: saved?.id });
       } catch (e) {
         // Offline or the upload failed — buffer the image locally and sync
         // later, instead of losing the capture.
@@ -443,6 +443,15 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       }
     });
   }, [me.id, uploadScreenshot, insertBlankScreenshot]);
+
+  // Delete button on the desktop toast (0.0.47+): the employee deletes the shot just taken.
+  // Soft delete + audit in the DB (383); the toast shows the outcome.
+  useEffect(() => {
+    return desktopOnShotDelete(async (id) => {
+      try { await deleteMyRecentScreenshot(id); desktopNotifyShotStatus("deleted"); }
+      catch (e) { console.error("screenshot delete failed", e); desktopNotifyShotStatus("delete-error"); }
+    });
+  }, [deleteMyRecentScreenshot]);
 
   // Bloqueo y suspensión (escritorio): el tiempo fuera del teclado no se paga, pero un parpadeo
   // de energía NO termina la jornada (D-510). La regla, con sus medidas, está en
