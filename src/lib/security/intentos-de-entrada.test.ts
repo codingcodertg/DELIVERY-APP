@@ -13,9 +13,16 @@ const deps = (p: Partial<Dependencias>): Dependencias => ({
 
 describe("decideEntrada", () => {
   it("sin la 384 (la puerta falla) se entra como antes: fail-open", async () => {
-    const anota = vi.fn(async () => { throw new Error("function does not exist"); });
+    const anota = vi.fn(async () => null);
     const r = await decideEntrada(deps({ puerta: async () => { throw new Error("404"); }, anota }));
     expect(r.kind).toBe("ok");
+  });
+
+  it("si anotar falla de verdad, falla CERRADO: sin sesión", async () => {
+    const r = await decideEntrada(deps({ anota: async () => { throw new Error("db down"); } }));
+    expect(r.kind).toBe("busy");
+    const r2 = await decideEntrada(deps({ entrar: async () => MALA, anota: async () => { throw new Error("db down"); } }));
+    expect(r2.kind).toBe("busy");
   });
 
   it("una contraseña mala sin la 384 sigue siendo «incorrecta», sin contador", async () => {

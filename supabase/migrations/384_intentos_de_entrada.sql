@@ -17,7 +17,7 @@
 -- nadie puede bloquear dispositivos ajenos ni leer quién es admin. Desbloquear es de un admin con sesión.
 --
 -- Sin begin/commit propios. Para deshacer: apagar el gancho en Authentication > Hooks; drop function public.security_password_hook(jsonb),
--- public.security_login_pass(text); drop table public.security_login_passes; drop function public.security_login_gate(text, text, text, boolean, integer, integer),
+-- public.security_login_pass(text, boolean), public.security_login_pass_clear(text); drop table public.security_login_passes; drop function public.security_login_gate(text, text, text, boolean, integer, integer),
 -- public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer, boolean),
 -- public.security_login_counts(text, text, text, integer), public.security_login_is_admin(text),
 -- public.security_login_unblock(bigint); drop table public.security_login_cooldowns, public.security_login_blocks, public.security_login_attempts;
@@ -154,7 +154,7 @@ grant  execute on function public.security_login_gate(text, text, text, boolean,
 -- 4. Después: anotar el resultado; bloquear el dispositivo o abrir una espera
 -- ---------------------------------------------------------------------------
 create or replace function public.security_login_record(p_device text, p_ip text, p_identifier text, p_ok boolean, p_user_agent text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900, p_trusted boolean default false)
-  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $
+  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
 declare
   v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
   v_dev   text := nullif(left(coalesce(p_device, ''), 64), '');
@@ -232,10 +232,7 @@ revoke execute on function public.security_login_unblock(bigint) from public, an
 grant  execute on function public.security_login_unblock(bigint) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 6. En tiempo real, como las otras tablas de Security (233)
--- ---------------------------------------------------------------------------
-d-- ---------------------------------------------------------------------------
--- 7. El gancho de Supabase Auth: el bloqueo vale aunque se salte nuestra ruta
+-- 6. El gancho de Supabase Auth: el bloqueo vale aunque se salte nuestra ruta
 -- ---------------------------------------------------------------------------
 -- Quien llame a Supabase Auth directo con la llave pública se saltaría /api/auth/sign-in. El «Password Verification
 -- Attempt hook» corre DENTRO de Supabase Auth en cada intento con contraseña ({ user_id, valid }) y puede rechazar.
@@ -247,24 +244,35 @@ d-- ---------------------------------------------------------------------------
 -- Se enciende en el panel: Authentication > Hooks > Password Verification Attempt → Postgres → public.security_password_hook.
 create table if not exists public.security_login_passes (
   user_id    uuid not null,
+  -- true: la ruta deja probar la contraseña durante una espera de la cuenta (dispositivo de confianza).
+  bypass     boolean not null default false,
   expires_at timestamptz not null
 );
 create index if not exists login_passes_user_idx on public.security_login_passes (user_id, expires_at);
 alter table public.security_login_passes enable row level security;
 revoke all on public.security_login_passes from anon, authenticated;
 
-create or replace function public.security_login_pass(p_identifier text)
+create or replace function public.security_login_pass(p_identifier text, p_bypass boolean default false)
   returns boolean language plpgsql security definer set search_path = public, auth, pg_temp as $$
 declare v_user uuid;
 begin
   select u.id into v_user from auth.users u where lower(u.email) = lower(coalesce(p_identifier, '')) limit 1;
   delete from public.security_login_passes where expires_at < now();
   if v_user is null then return false; end if;
-  insert into public.security_login_passes (user_id, expires_at) values (v_user, now() + interval '10 seconds');
+  insert into public.security_login_passes (user_id, bypass, expires_at) values (v_user, coalesce(p_bypass, false), now() + interval '10 seconds');
   return true;
 end $$;
-revoke execute on function public.security_login_pass(text) from public, anon, authenticated;
-grant  execute on function public.security_login_pass(text) to service_role;
+revoke execute on function public.security_login_pass(text, boolean) from public, anon, authenticated;
+grant  execute on function public.security_login_pass(text, boolean) to service_role;
+
+-- La ruta borra el pase en cuanto vuelve de Supabase (finally): vive solo lo que dura su llamada.
+create or replace function public.security_login_pass_clear(p_identifier text)
+  returns void language sql security definer set search_path = public, auth, pg_temp as $$
+  delete from public.security_login_passes p using auth.users u
+   where p.user_id = u.id and lower(u.email) = lower(coalesce(p_identifier, ''));
+$$;
+revoke execute on function public.security_login_pass_clear(text) from public, anon, authenticated;
+grant  execute on function public.security_login_pass_clear(text) to service_role;
 
 create or replace function public.security_password_hook(event jsonb)
   returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
@@ -273,19 +281,23 @@ declare
   v_valid boolean := coalesce((event->>'valid')::boolean, false);
   v_ident text;
   v_pase  boolean;
+  v_bypass boolean;
 begin
   with x as (
     delete from public.security_login_passes p
-     where p.ctid = (select p2.ctid from public.security_login_passes p2 where p2.user_id = v_user and p2.expires_at > now() limit 1)
-    returning 1)
-  select exists (select 1 from x) into v_pase;
-  if v_pase then return jsonb_build_object('decision', 'continue'); end if;
+     where p.ctid = (select p2.ctid from public.security_login_passes p2 where p2.user_id = v_user and p2.expires_at > now() order by p2.bypass desc limit 1)
+    returning p.bypass)
+  select count(*) > 0, coalesce(bool_or(bypass), false) into v_pase, v_bypass from x;
+  -- Solo un pase con bypass (la ruta comprobó la ficha de confianza) se salta la espera de la cuenta.
+  if v_bypass then return jsonb_build_object('decision', 'continue'); end if;
 
   select lower(u.email) into v_ident from auth.users u where u.id = v_user;
   if v_ident is null then return jsonb_build_object('decision', 'continue'); end if;
+  -- La espera se aplica SIEMPRE sin bypass, haya pase o no: un pase que una llamada directa robe no abre nada.
   if exists (select 1 from public.security_login_cooldowns c where c.key = 'acct:' || v_ident and c.until > now()) then
     return jsonb_build_object('decision', 'reject', 'message', 'Too many attempts — contact an admin', 'should_logout_user', false);
   end if;
+  if v_pase then return jsonb_build_object('decision', 'continue'); end if;  -- la ruta ya anota
   if not v_valid then
     perform public.security_login_record(null, null, v_ident, false, 'direct to Supabase Auth');
   end if;
@@ -297,7 +309,10 @@ end $$;
 revoke execute on function public.security_password_hook(jsonb) from public, anon, authenticated;
 grant  execute on function public.security_password_hook(jsonb) to supabase_auth_admin;
 
-o $$
+-- ---------------------------------------------------------------------------
+-- 7. En tiempo real, como las otras tablas de Security (233)
+-- ---------------------------------------------------------------------------
+do $$
 begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'security_login_blocks') then
     alter publication supabase_realtime add table public.security_login_blocks;
@@ -328,4 +343,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('384_intentos_de_entrada.sql', '62404b073b132e46093ddf0bc86753651919684430ce3b246e9a45b62789dab7') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('384_intentos_de_entrada.sql', '236c2e29cb1e65add1eb962bdb755786f01b474755cbbe44eea065b3118162bb') on conflict (name) do nothing;

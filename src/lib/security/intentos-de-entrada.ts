@@ -39,6 +39,7 @@ export type ResultadoDeEntrada =
   | { kind: "busy"; message: string }
   | { kind: "other"; message: string };
 
+/** `anota` devuelve null si falta la migración (fail-open) y LANZA si la base falló de verdad (fail-closed). */
 export interface Dependencias {
   puerta: () => Promise<Puerta | null>;
   entrar: () => Promise<RespuestaDeAuth>;
@@ -67,12 +68,14 @@ export async function decideEntrada(d: Dependencias): Promise<ResultadoDeEntrada
   const r = await d.entrar();
   if (puerta?.blocked && !puerta.try_anyway) return { kind: "blocked" };
   if (r.session && !r.error) {
-    try { await d.anota(true); } catch { /* fail-open: ya entró */ }
+    // Anotar falla CERRADO: si la base no pudo apuntar el intento (y no es que falte la migración, eso es null), no se
+    // entrega la sesión. Un error genérico, igual para todos.
+    try { await d.anota(true); } catch { return { kind: "busy", message: "" }; }
     return { kind: "ok", session: r.session };
   }
   if (esCredencialMala(r.error)) {
     let a: Anotacion | null = null;
-    try { a = await d.anota(false); } catch { a = null; }
+    try { a = await d.anota(false); } catch { return puerta?.blocked ? { kind: "blocked" } : { kind: "busy", message: "" }; }
     // Con «inténtalo igual» y la contraseña mal, la misma respuesta que a cualquiera en un dispositivo bloqueado.
     if (a?.blocked || puerta?.blocked) return { kind: "blocked" };
     return { kind: "wrong", remaining: a && typeof a.remaining === "number" ? a.remaining : null };

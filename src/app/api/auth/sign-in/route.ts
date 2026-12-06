@@ -75,18 +75,22 @@ export async function POST(req: Request) {
     ...(ipReal ? { global: { headers: { "sb-forwarded-for": ipReal } } } : {}),
   });
 
+  let puertaVista: Puerta | null = null;
   const r = await decideEntrada({
     puerta: async () => {
       if (!adm) return null;
       const { data, error } = await adm.rpc("security_login_gate", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_trusted: confiable, p_window_seconds: VENTANA_SEG });
       if (error) { console.error("[sign-in] puerta sin contestar, se deja pasar:", error.code ?? error.message); return null; }
-      return data as Puerta;
+      puertaVista = data as Puerta;
+      return puertaVista;
     },
     entrar: async () => {
       try {
         // El pase de un solo uso para el gancho de Supabase Auth (384): sin él, el gancho trataría este intento como una
         // llamada directa y lo contaría dos veces. Si falla, el gancho falla abierto igual.
-        if (adm) await adm.rpc("security_login_pass", { p_identifier: identifier }).then(() => undefined, () => undefined);
+        // bypass: la ruta deja probar la contraseña aunque la cuenta esté en espera (dispositivo de confianza). Si no, el
+        // gancho sigue rechazando durante la espera aunque haya pase: un pase robado por una llamada directa no abre nada.
+        if (adm) await adm.rpc("security_login_pass", { p_identifier: identifier, p_bypass: !!(puertaVista?.blocked && puertaVista.try_anyway) }).then(() => undefined, () => undefined);
         const { data, error } = await anon.auth.signInWithPassword({ email: identifier, password });
         return {
           session: data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token } : null,
@@ -94,12 +98,20 @@ export async function POST(req: Request) {
         };
       } catch (e) {
         return { session: null, error: { message: (e as Error).message } };
+      } finally {
+        // El pase vive solo lo que dura esta llamada.
+        if (adm) await adm.rpc("security_login_pass_clear", { p_identifier: identifier }).then(() => undefined, () => undefined);
       }
     },
     anota: async (ok) => {
       if (!adm) return null;
       const { data, error } = await adm.rpc("security_login_record", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG, p_trusted: confiable });
-      if (error) { console.error("[sign-in] no se pudo anotar el intento:", error.code ?? error.message); return null; }
+      if (error) {
+        // Sin la 384 (función inexistente) → fail-open, como el resto. Cualquier otro error → fail-closed (lanza).
+        if (error.code === "PGRST202" || error.code === "42883") { console.error("[sign-in] falta la 384, sin contador"); return null; }
+        console.error("[sign-in] no se pudo anotar el intento, se niega:", error.code ?? error.message);
+        throw new Error("record failed");
+      }
       return data as Anotacion;
     },
   });
