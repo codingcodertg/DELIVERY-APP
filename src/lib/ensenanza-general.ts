@@ -115,7 +115,8 @@ export const RPC_QUE_ESCRIBEN = [
   // un cliente de servicio crudo (sin el wrapper de enseñanza), así que la clasificación no cambia nada en ejecución.
   "security_login_gate",
   "security_login_record",
-  "security_login_unblock", // desbloquear desde Central Hub Monitoring (admin).
+  "security_login_unblock",
+  "security_login_pass", // 384: pase de un solo uso para el gancho de Supabase Auth (lo llama /api/auth/sign-in). // desbloquear desde Central Hub Monitoring (admin).
   // 273 (D-927), Mantenimiento: equipo, lista diaria, refacciones y bitácora de uso. Todas escriben.
   "warehouse_ops_save_equipment", "warehouse_ops_file_checklist", "warehouse_ops_save_part", "warehouse_ops_request_part",
   "warehouse_ops_start_usage", "warehouse_ops_stop_usage",

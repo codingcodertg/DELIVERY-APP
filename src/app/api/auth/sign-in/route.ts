@@ -84,6 +84,9 @@ export async function POST(req: Request) {
     },
     entrar: async () => {
       try {
+        // El pase de un solo uso para el gancho de Supabase Auth (384): sin él, el gancho trataría este intento como una
+        // llamada directa y lo contaría dos veces. Si falla, el gancho falla abierto igual.
+        if (adm) await adm.rpc("security_login_pass", { p_identifier: identifier }).then(() => undefined, () => undefined);
         const { data, error } = await anon.auth.signInWithPassword({ email: identifier, password });
         return {
           session: data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token } : null,
@@ -95,7 +98,7 @@ export async function POST(req: Request) {
     },
     anota: async (ok) => {
       if (!adm) return null;
-      const { data, error } = await adm.rpc("security_login_record", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG });
+      const { data, error } = await adm.rpc("security_login_record", { p_device: dispositivo, p_ip: ip, p_identifier: identifier, p_ok: ok, p_user_agent: ua, p_max_device: MAX_INTENTOS, p_max_account: MAX_POR_CUENTA, p_max_ip: MAX_POR_IP, p_window_seconds: VENTANA_SEG, p_trusted: confiable });
       if (error) { console.error("[sign-in] no se pudo anotar el intento:", error.code ?? error.message); return null; }
       return data as Anotacion;
     },

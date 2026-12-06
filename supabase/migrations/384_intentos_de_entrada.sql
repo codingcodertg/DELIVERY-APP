@@ -16,8 +16,9 @@
 -- Las funciones del login solo las puede llamar la llave de servicio (la ruta del servidor): con la llave anónima
 -- nadie puede bloquear dispositivos ajenos ni leer quién es admin. Desbloquear es de un admin con sesión.
 --
--- Sin begin/commit propios. Para deshacer: drop function public.security_login_gate(text, text, text, boolean, integer, integer),
--- public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer),
+-- Sin begin/commit propios. Para deshacer: apagar el gancho en Authentication > Hooks; drop function public.security_password_hook(jsonb),
+-- public.security_login_pass(text); drop table public.security_login_passes; drop function public.security_login_gate(text, text, text, boolean, integer, integer),
+-- public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer, boolean),
 -- public.security_login_counts(text, text, text, integer), public.security_login_is_admin(text),
 -- public.security_login_unblock(bigint); drop table public.security_login_cooldowns, public.security_login_blocks, public.security_login_attempts;
 -- borrar la fila del registro.
@@ -34,6 +35,8 @@ create table if not exists public.security_login_attempts (
   user_id     uuid references auth.users(id) on delete set null,
   ok          boolean not null,
   user_agent  text,
+  -- La petición traía una ficha de confianza válida (cookie firmada): solo estas cuentan para el tope de 20/hora.
+  trusted     boolean not null default false,
   at          timestamptz not null default now()
 );
 create index if not exists login_attempts_device_idx on public.security_login_attempts (device_id, at desc);
@@ -137,7 +140,7 @@ begin
   end if;
   if v_espera then
     return jsonb_build_object('blocked', true, 'try_anyway', coalesce(p_trusted, false) and v_ident is not null
-      and (select count(*) from public.security_login_attempts a where a.identifier = v_ident and not a.ok and a.at > now() - interval '1 hour') < p_max_trusted_hour);
+      and (select count(*) from public.security_login_attempts a where a.identifier = v_ident and a.trusted and not a.ok and a.at > now() - interval '1 hour') < p_max_trusted_hour);
   end if;
   if v_dev_bloq then  -- admin en un dispositivo bloqueado
     return jsonb_build_object('blocked', true, 'try_anyway', true);
@@ -150,8 +153,8 @@ grant  execute on function public.security_login_gate(text, text, text, boolean,
 -- ---------------------------------------------------------------------------
 -- 4. Después: anotar el resultado; bloquear el dispositivo o abrir una espera
 -- ---------------------------------------------------------------------------
-create or replace function public.security_login_record(p_device text, p_ip text, p_identifier text, p_ok boolean, p_user_agent text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900)
-  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
+create or replace function public.security_login_record(p_device text, p_ip text, p_identifier text, p_ok boolean, p_user_agent text, p_max_device integer default 5, p_max_account integer default 10, p_max_ip integer default 30, p_window_seconds integer default 900, p_trusted boolean default false)
+  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $
 declare
   v_ident text := nullif(lower(left(coalesce(p_identifier, ''), 200)), '');
   v_dev   text := nullif(left(coalesce(p_device, ''), 64), '');
@@ -167,8 +170,8 @@ declare
 begin
   select u.id into v_user from auth.users u where lower(u.email) = v_ident limit 1;
   v_admin := public.security_login_is_admin(v_ident);
-  insert into public.security_login_attempts (device_id, ip, identifier, user_id, ok, user_agent)
-    values (v_dev, v_ip, v_ident, v_user, coalesce(p_ok, false), v_ua);
+  insert into public.security_login_attempts (device_id, ip, identifier, user_id, ok, user_agent, trusted)
+    values (v_dev, v_ip, v_ident, v_user, coalesce(p_ok, false), v_ua, coalesce(p_trusted, false));
   delete from public.security_login_attempts where at < now() - interval '30 days';
   delete from public.security_login_cooldowns where until < now() - interval '2 days';
   if coalesce(p_ok, false) then return jsonb_build_object('blocked', false); end if;
@@ -203,8 +206,8 @@ begin
   if exists (select 1 from public.security_login_cooldowns cd where cd.until > now() and cd.key in ('acct:' || coalesce(v_ident, '-'), 'ip:' || coalesce(v_ip, '-'))) then v_bloq := true; end if;
   return jsonb_build_object('blocked', v_bloq, 'remaining', case when v_dev is null then null else greatest(0, p_max_device - c.dev) end);
 end $$;
-revoke execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer) from public, anon, authenticated;
-grant  execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer) to service_role;
+revoke execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer, boolean) from public, anon, authenticated;
+grant  execute on function public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer, boolean) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 5. Desbloquear: un admin, desde Central Hub Monitoring
@@ -231,7 +234,70 @@ grant  execute on function public.security_login_unblock(bigint) to authenticate
 -- ---------------------------------------------------------------------------
 -- 6. En tiempo real, como las otras tablas de Security (233)
 -- ---------------------------------------------------------------------------
-do $$
+d-- ---------------------------------------------------------------------------
+-- 7. El gancho de Supabase Auth: el bloqueo vale aunque se salte nuestra ruta
+-- ---------------------------------------------------------------------------
+-- Quien llame a Supabase Auth directo con la llave pública se saltaría /api/auth/sign-in. El «Password Verification
+-- Attempt hook» corre DENTRO de Supabase Auth en cada intento con contraseña ({ user_id, valid }) y puede rechazar.
+-- Solo sabe la cuenta (ni dispositivo ni IP), así que aplica lo de la cuenta:
+--   · La ruta deja antes un PASE de un solo uso (10 s) para esa cuenta: el gancho lo consume y deja seguir (la ruta ya
+--     cuenta y decide con dispositivo, IP y ficha de confianza).
+--   · Sin pase (llamada directa): cuenta en espera → rechazo; contraseña mala → se anota como fallo de la cuenta (abre
+--     la espera a los 10); contraseña buena sin espera → sigue.
+-- Se enciende en el panel: Authentication > Hooks > Password Verification Attempt → Postgres → public.security_password_hook.
+create table if not exists public.security_login_passes (
+  user_id    uuid not null,
+  expires_at timestamptz not null
+);
+create index if not exists login_passes_user_idx on public.security_login_passes (user_id, expires_at);
+alter table public.security_login_passes enable row level security;
+revoke all on public.security_login_passes from anon, authenticated;
+
+create or replace function public.security_login_pass(p_identifier text)
+  returns boolean language plpgsql security definer set search_path = public, auth, pg_temp as $$
+declare v_user uuid;
+begin
+  select u.id into v_user from auth.users u where lower(u.email) = lower(coalesce(p_identifier, '')) limit 1;
+  delete from public.security_login_passes where expires_at < now();
+  if v_user is null then return false; end if;
+  insert into public.security_login_passes (user_id, expires_at) values (v_user, now() + interval '10 seconds');
+  return true;
+end $$;
+revoke execute on function public.security_login_pass(text) from public, anon, authenticated;
+grant  execute on function public.security_login_pass(text) to service_role;
+
+create or replace function public.security_password_hook(event jsonb)
+  returns jsonb language plpgsql security definer set search_path = public, auth, pg_temp as $$
+declare
+  v_user  uuid := (event->>'user_id')::uuid;
+  v_valid boolean := coalesce((event->>'valid')::boolean, false);
+  v_ident text;
+  v_pase  boolean;
+begin
+  with x as (
+    delete from public.security_login_passes p
+     where p.ctid = (select p2.ctid from public.security_login_passes p2 where p2.user_id = v_user and p2.expires_at > now() limit 1)
+    returning 1)
+  select exists (select 1 from x) into v_pase;
+  if v_pase then return jsonb_build_object('decision', 'continue'); end if;
+
+  select lower(u.email) into v_ident from auth.users u where u.id = v_user;
+  if v_ident is null then return jsonb_build_object('decision', 'continue'); end if;
+  if exists (select 1 from public.security_login_cooldowns c where c.key = 'acct:' || v_ident and c.until > now()) then
+    return jsonb_build_object('decision', 'reject', 'message', 'Too many attempts — contact an admin', 'should_logout_user', false);
+  end if;
+  if not v_valid then
+    perform public.security_login_record(null, null, v_ident, false, 'direct to Supabase Auth');
+  end if;
+  return jsonb_build_object('decision', 'continue');
+exception when others then
+  -- Fail-open como el resto: un error del gancho no puede dejar a nadie sin entrar.
+  return jsonb_build_object('decision', 'continue');
+end $$;
+revoke execute on function public.security_password_hook(jsonb) from public, anon, authenticated;
+grant  execute on function public.security_password_hook(jsonb) to supabase_auth_admin;
+
+o $$
 begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'security_login_blocks') then
     alter publication supabase_realtime add table public.security_login_blocks;
@@ -250,7 +316,7 @@ begin
               where n.nspname = 'public' and c.relname in ('security_login_attempts', 'security_login_blocks') and not c.relrowsecurity) then
     raise exception '384: una tabla nueva quedó sin RLS';
   end if;
-  if has_function_privilege('anon', 'public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer)', 'execute')
+  if has_function_privilege('anon', 'public.security_login_record(text, text, text, boolean, text, integer, integer, integer, integer, boolean)', 'execute')
      or has_function_privilege('authenticated', 'public.security_login_gate(text, text, text, boolean, integer, integer)', 'execute')
      or has_function_privilege('anon', 'public.security_login_is_admin(text)', 'execute') then
     raise exception '384: las funciones del login quedaron abiertas a anon/authenticated';
@@ -262,4 +328,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('384_intentos_de_entrada.sql', 'c2f3d6a212446f771f1c5714ff9162429b96f2b9d1a3fe9966d98f469327791e') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('384_intentos_de_entrada.sql', '62404b073b132e46093ddf0bc86753651919684430ce3b246e9a45b62789dab7') on conflict (name) do nothing;
