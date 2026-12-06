@@ -6,7 +6,7 @@ import { orderLabel, orderOwner } from "@/lib/utils";
 //
 // Pasada la hora de corte de gerentes, cada orden que sigue «pending» avisa a los gerentes; pasada la de ventas, a su
 // vendedor. Una vez por orden, por paso y por día: la clave es la misma que usaba el navegador
-// (`<orden>:mgr:<hora>` / `<orden>:sales:<hora>`), y la base la guarda en `avisos_de_corte` (migración 378).
+// (`<orden>:mgr:<hora>` / `<orden>:sales:<hora>`), y la base la guarda en `avisos_de_corte` (migración 381).
 // Aquí solo el plan, sin base: lo prueba `corte-de-pendientes.test.ts`.
 // ============================================================
 

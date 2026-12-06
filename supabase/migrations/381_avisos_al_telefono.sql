@@ -1,4 +1,4 @@
--- 378 · Los avisos importantes llegan al teléfono desde el servidor, y la hora de corte también corre en el servidor.
+-- 381 · Los avisos importantes llegan al teléfono desde el servidor, y la hora de corte también corre en el servidor.
 --
 -- Por qué (dueño, 2026-12-05): el push solo salía si el navegador de quien hacía el cambio llamaba a /api/push, y solo
 -- tres sitios lo hacían; anulada, rechazada, reprogramada, rechazo en la puerta, «espera aprobación» y pallets
@@ -22,7 +22,7 @@
 --   drop function if exists public.avisa_al_telefono();
 --   drop table if exists public.avisos_de_corte;
 --   alter table public.notifications drop column if exists pushed_at;
---   delete from public.schema_migrations where name = '378_avisos_al_telefono.sql';
+--   delete from public.schema_migrations where name = '381_avisos_al_telefono.sql';
 
 alter table public.notifications add column if not exists pushed_at timestamptz;
 update public.notifications set pushed_at = created_at where pushed_at is null;
@@ -62,4 +62,4 @@ create trigger notifications_al_telefono
 
 select cron.schedule('avisos-al-telefono', '* * * * *', $cron$select public.llama_cron('/api/cron/avisos-al-telefono')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('378_avisos_al_telefono.sql', 'b6cbc756b5bd17cf53580bec852e5c57a33b529d9e61257a442add9924f9676e') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', '686d587aa973f65896c2502a04fe904410afa19986b6385e21e14127139872e7') on conflict (name) do nothing;

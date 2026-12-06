@@ -13,8 +13,8 @@ describe("qué suena en el teléfono", () => {
       expect(suenaEnElTelefono(k as string), String(k)).toBe(false);
     }
   });
-  it("la lista del trigger (migración 378) es la misma que la de TypeScript", () => {
-    const sql = readFileSync("supabase/migrations/378_avisos_al_telefono.sql", "utf8");
+  it("la lista del trigger (migración 381) es la misma que la de TypeScript", () => {
+    const sql = readFileSync("supabase/migrations/381_avisos_al_telefono.sql", "utf8");
     const m = sql.match(/kind = any \(array\[([^\]]*)\]\)/);
     expect(m).not.toBeNull();
     const enSql = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort();

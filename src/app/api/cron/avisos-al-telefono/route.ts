@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Los avisos importantes al teléfono, desde el servidor (2026-12-05, migración 378).
+ * Los avisos importantes al teléfono, desde el servidor (2026-12-05, migración 381).
  * Lo llaman el trigger de `public.notifications` (al insertar un aviso que suena) y pg_cron cada minuto, siempre por
  * `llama_cron` con un boleto de un solo uso; también acepta el CRON_SECRET.
  *  1. Escala las órdenes que siguen «pending» pasada la hora de corte (antes solo con una pestaña abierta).

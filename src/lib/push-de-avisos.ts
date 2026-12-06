@@ -7,12 +7,12 @@ import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
 // El dueño pidió push para lo importante: anulada, rechazada, reprogramada, rechazo del cliente en la puerta, pallets
 // corregidos, «espera tu aprobación» y el aviso de la hora de corte. Antes el push solo salía si el navegador de quien
 // hacía el cambio llamaba a `/api/push` (y solo tres sitios lo hacían). Ahora lo manda el servidor: un trigger en
-// `public.notifications` (migración 378) despierta `/api/cron/avisos-al-telefono`, que barre lo nuevo sin empujar.
+// `public.notifications` (migración 381) despierta `/api/cron/avisos-al-telefono`, que barre lo nuevo sin empujar.
 //
 // D-880 sigue: asignar paradas, publicar la ruta y la ayuda NO suenan (decisión del dueño). El chat de un admin
 // suena, pero lo empuja su propia ruta (`/api/chat/send`), así que aquí no está: saldría dos veces.
 //
-// ¡Esta lista vive también en SQL (el trigger de la 378)! `push-de-avisos.test.ts` comprueba que sean iguales.
+// ¡Esta lista vive también en SQL (el trigger de la 381)! `push-de-avisos.test.ts` comprueba que sean iguales.
 // ============================================================
 
 /** Además de los importantes de la campana: los de aprobación, que suenan pero no cuentan en el número rojo. */

@@ -62,7 +62,7 @@ describe("empujaAviso: una vez, en su idioma, por un canal", () => {
   it("un kind que no suena no se manda", async () => {
     expect((await empujaAviso(base({ tokens: ["t1"], kind: "assigned" }), "n1")).enviados).toBe(0);
   });
-  it("sin la migración 378 manda como antes (sin reclamo)", async () => {
+  it("sin la migración 381 manda como antes (sin reclamo)", async () => {
     expect((await empujaAviso(base({ tokens: ["t1"], sinColumna: true }), "n1")).enviados).toBe(1);
   });
 });

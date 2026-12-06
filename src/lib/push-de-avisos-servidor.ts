@@ -14,7 +14,7 @@ import { nowHHMM, todayISO } from "@/lib/utils";
 // mandan `/api/push` (el navegador, al instante) y `/api/cron/avisos-al-telefono` (el trigger y pg_cron); el
 // que llega segundo no reclama nada y no manda.
 //
-// Sin la migración 378 (columna `pushed_at`) se comporta como antes: `/api/push` manda sin reclamar, y el barrido
+// Sin la migración 381 (columna `pushed_at`) se comporta como antes: `/api/push` manda sin reclamar, y el barrido
 // no hace nada.
 // ============================================================
 
@@ -71,7 +71,7 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()):
     .select(COLUMNAS).maybeSingle();
   if (reclamo.error) {
     if (!faltaEnLaBase(reclamo.error, "pushed_at")) return { enviados: 0, omitido: "error" };
-    // Sin la 378: como antes, sin reclamo.
+    // Sin la 381: como antes, sin reclamo.
     const { data } = await admin.from("notifications").select(COLUMNAS).eq("id", id).maybeSingle();
     const f = data as FilaDeAviso | null;
     if (f && KINDS_CON_PUSH.includes(f.kind) && f.created_at >= desde) fila = f;
@@ -105,7 +105,7 @@ export async function barreAvisos(admin: Admin, ahora = Date.now()): Promise<{ r
 
 /**
  * La escalada de la hora de corte, en el servidor. Idempotente: cada paso (orden + gerentes/vendedor + hora) se
- * reclama en `avisos_de_corte` con la fecha del día; sin la 378, se mira si ya hay ese aviso hoy.
+ * reclama en `avisos_de_corte` con la fecha del día; sin la 381, se mira si ya hay ese aviso hoy.
  */
 export async function escalaPendientes(admin: Admin): Promise<{ pasos: number; avisos: number }> {
   const { data: ajustes } = await admin.from("settings").select("manager_pending_cutoff, sales_pending_cutoff").eq("id", 1).maybeSingle();
@@ -131,7 +131,7 @@ export async function escalaPendientes(admin: Admin): Promise<{ pasos: number; a
     const reclamo = await admin.from("avisos_de_corte").upsert({ clave: p.clave, dia }, { onConflict: "clave,dia", ignoreDuplicates: true }).select("clave");
     if (reclamo.error) {
       if (!faltaEnLaBase(reclamo.error, "avisos_de_corte")) continue;
-      // Sin la 378: ¿ya salió este aviso de esta orden en las últimas 16 h?
+      // Sin la 381: ¿ya salió este aviso de esta orden en las últimas 16 h?
       const s = p.seeds[0];
       const { data: ya } = await admin.from("notifications").select("id").eq("delivery_id", s.delivery_id!).eq("kind", s.kind)
         .gte("created_at", new Date(Date.now() - 16 * 3600_000).toISOString()).limit(1);

@@ -9,9 +9,9 @@ const ULTIMO_KEY = "rtg_corte_pendientes_ultimo";
 const ROLES_QUE_PIDEN = ["admin", "manager", "accounting"];
 
 /**
- * La escalada de la hora de corte ya la hace el servidor (pg_cron cada minuto, migración 378: `escalaPendientes`),
+ * La escalada de la hora de corte ya la hace el servidor (pg_cron cada minuto, migración 381: `escalaPendientes`),
  * con o sin pestañas abiertas, una vez por orden, paso y día. Este vigilante ya no inserta avisos: solo pide esa misma
- * escalada al servidor (como mucho una vez por minuto entre todas las pestañas del navegador), por si la 378 aún no
+ * escalada al servidor (como mucho una vez por minuto entre todas las pestañas del navegador), por si la 381 aún no
  * está aplicada. Pedirla de más no duplica nada.
  */
 export function PendingDeadlineWatcher() {
