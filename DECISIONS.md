@@ -54049,3 +54049,18 @@ historial y avisos que almacén (entrada anterior, PR #1083).
   y aviso a logística.
 - **Orden de publicación:** si el código sale antes que la 380, el chofer ve el botón y la base le contesta con el error
   de arriba. Aplicar la 380 antes o junto con el despliegue.
+
+
+## D-NEXT — Clientes · lista: elegir todos, Excel para el admin y ✕ en los filtros (2026-12-06)
+
+Tres ayudas de Roberto (2026-12-05, Customers app · Customer list): «Need a select all option», «Allow admin to export to
+excel» y «Have X to allow clear filters».
+
+- **Elegir todos:** casilla en la cabecera «Account» (quien ve las casillas, `esAdmin`). Marca todas las empresas que deja
+  el filtro (`marcaTodas`, la misma de la barra de selección); si ya están todas, las quita; a medias sale indeterminada.
+- **Exportar a Excel:** botón «⬇ Export to Excel» junto a «Columns», solo para el admin (`puedeArchivar`, D-778; el gerente
+  no). Baja lo que se ve: empresas filtradas, en el orden de la tabla, columnas visibles en su orden, con la pieza común
+  `exportaTablaExcel` (D-706). «Store» lleva todas las tiendas de la empresa; el vendedor de comisión va con su nombre.
+  Lo puro en `lib/customers/excel-de-la-lista.ts`, con prueba.
+- **✕ en los filtros:** la tira «Filtered by» enseña cada columna filtrada como pastilla con su ✕, más «✕ Clear filters»
+  para quitar todos los filtros de columna (como `FiltrosPuestos` de Órdenes, D-297).
