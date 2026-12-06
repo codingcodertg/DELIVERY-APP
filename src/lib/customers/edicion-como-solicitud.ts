@@ -51,6 +51,7 @@ const ETIQUETA_EXTRA: Record<string, { en: string; es: string }> = {
   contacts: { en: "Contacts", es: "Contactos" },
   socials: { en: "Social media", es: "Redes sociales" },
   rep_id: { en: "Sales rep", es: "Vendedor" },
+  rep2_id: { en: "2nd commission rep", es: "2.º vendedor de comisión" },
   archived_at: { en: "Archived", es: "Archivado" },
   archived_reason: { en: "Archive reason", es: "Motivo de archivo" },
   associated_customer: { en: "In association with", es: "En asociación con" },
@@ -138,14 +139,17 @@ export const CLASES_DE_UN_VALOR: readonly ClaseDeHistorial[] = ["create", "assoc
 
 /** Los uuid de vendedor que trae una fila del historial (antes y después de `rep_id`), para ponerles nombre. */
 export function vendedoresDelHistorial(h: Pick<HistorialDeCliente, "before" | "after">): string[] {
-  return [h.before?.rep_id, h.after?.rep_id].filter((x): x is string => typeof x === "string" && x !== "");
+  return [h.before?.rep_id, h.after?.rep_id, h.before?.rep2_id, h.after?.rep2_id].filter((x): x is string => typeof x === "string" && x !== "");
 }
 
 /** Cambia el uuid de `rep_id` por el nombre (si se conoce), en antes y después. Lo desconocido se queda como estaba. */
 export function nombraVendedores(h: Pick<HistorialDeCliente, "before" | "after">, nombre: (id: string) => string | null): void {
   for (const lado of [h.before, h.after]) {
-    const v = lado?.rep_id;
-    if (lado && typeof v === "string" && v) lado.rep_id = nombre(v) ?? v;
+    if (!lado) continue;
+    for (const k of ["rep_id", "rep2_id"] as const) {
+      const v = lado[k];
+      if (typeof v === "string" && v) lado[k] = nombre(v) ?? v;
+    }
   }
 }
 

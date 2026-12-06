@@ -114,12 +114,16 @@ describe("la 189 · empresas y la cola", () => {
     Object.assign(cadena, {
       update: () => cadena, eq: () => cadena,
       select: (cols: string) => { llamadas.push(cols); return cadena; },
-      maybeSingle: () => Promise.resolve(n++ < 5 ? { data: null, error: { code: "42703", message: "column customers.company_id does not exist" } } : { data: { id: 7, store: "BRO", account: "X" }, error: null }),
+      maybeSingle: () => Promise.resolve(n++ < 6 ? { data: null, error: { code: "42703", message: "column customers.company_id does not exist" } } : { data: { id: 7, store: "BRO", account: "X" }, error: null }),
     });
     const r = await almacenDeLaBase({ from: () => cadena } as any).guardar(7, { notes: "x" });
     expect(r.ok).toBe(true);
     // D-683: primero sin rep_id (198); D-682: sin socials (197); D-672: sin las de la 195, luego sin contacts, y luego sin company_id.
-    expect(llamadas).toHaveLength(6);
+    // D-NEXT: y antes que nada, sin las de la 382 (rep2_id, rep2_store).
+    expect(llamadas).toHaveLength(7);
+    expect(llamadas[0]).toContain("rep2_id");
+    expect(llamadas.shift()).toContain("rep_id");
+    expect(llamadas[0]).not.toContain("rep2_id");
     expect(llamadas[0]).toContain("rep_id");
     expect(llamadas[1]).not.toContain("rep_id");
     expect(llamadas[1]).toContain("socials");

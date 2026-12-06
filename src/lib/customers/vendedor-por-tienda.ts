@@ -28,9 +28,9 @@ export function columnasDelVendedor(): Columna[] {
 }
 
 /** ¿Puede esta persona abrir la ficha? Quien no es vendedor, siempre; el vendedor, solo los suyos. */
-export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by">, yo: { esVendedor: boolean; userId: string }): boolean {
+export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by"> & { rep2_id?: string | null }, yo: { esVendedor: boolean; userId: string }): boolean {
   if (!yo.esVendedor) return true;
-  return (!!c.rep_id && c.rep_id === yo.userId) || (!!c.created_by && c.created_by === yo.userId);
+  return (!!c.rep_id && c.rep_id === yo.userId) || (!!c.rep2_id && c.rep2_id === yo.userId) || (!!c.created_by && c.created_by === yo.userId);
 }
 
 /** ¿Se pregunta a toda la empresa con esto escrito? */

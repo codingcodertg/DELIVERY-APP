@@ -286,7 +286,10 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   // Lo que la barra guardó, pintado sin releer: el parche, y el nombre del vendedor si lo lleva.
   const alGuardarVarios = (ids: readonly number[], parche: Parche) => {
     const set = new Set(ids);
-    const conNombre = "rep_id" in parche ? { rep_name: vendedores.find((v) => v.id === parche.rep_id)?.full_name ?? null } : {};
+    const conNombre = {
+      ...("rep_id" in parche ? { rep_name: vendedores.find((v) => v.id === parche.rep_id)?.full_name ?? null } : {}),
+      ...("rep2_id" in parche ? { rep2_name: vendedores.find((v) => v.id === parche.rep2_id)?.full_name ?? null } : {}),
+    };
     setLista((l) => l.map((c) => (set.has(c.id) ? ({ ...c, ...(parche as Partial<Cliente>), ...conNombre } as Cliente) : c)));
   };
   const alGuardar = (c: Cliente, creados: Cliente[] = []) => {
