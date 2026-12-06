@@ -63,34 +63,34 @@ async function confiaEnCertificado({ userData, anota = () => {} }) {
  * fijada), confíe o no la PC en la raíz. Sin firma, firma rota o de otro: se rechaza. Devuelve null = aceptado.
  */
 /**
- * Lista de PERMITIDOS (nada pasa por omisión). Se acepta solo si la huella del firmante es la de RTG Y:
- *  - Valid: la PC confía en la raíz; o
- *  - NotTrusted, o UnknownError cuyo ÚNICO problema de cadena es UntrustedRoot: es el caso de una PC que dijo No al
- *    aviso de Root (así lo informa Windows para un autofirmado no instalado; comprobado en la laptop con la 1.6.5).
- * Todo lo demás (NotSigned, HashMismatch, UnknownError por otra causa, …) se rechaza.
+ * Comprobación CRIPTOGRÁFICA con WinVerifyTrust (la misma API de Windows que valida Authenticode): verifica que la
+ * firma PKCS#7 es correcta Y que el hash del fichero coincide con el firmado. Sin revocación (certificado propio).
+ * Solo se aceptan dos resultados:
+ *   0x00000000  todo válido (la PC confía en la raíz de RTG)
+ *   0x800B0109  CERT_E_UNTRUSTEDROOT: firma y hash correctos, solo falta confiar en la raíz (PC que dijo No al aviso)
+ * Cualquier otro código (0x80096010 hash alterado, 0x800B0100 sin firma, …) se rechaza. Y además la huella del firmante
+ * tiene que ser exactamente la de RTG (HUELLA). Devuelve null = aceptado.
  */
-function decideFirma(estado, huella, cadena) {
+const WVT_ACEPTADOS = new Set(["0x00000000", "0x800B0109"]);
+function decideFirma(codigo, huella) {
+  if (!WVT_ACEPTADOS.has(String(codigo || "").toUpperCase().replace(/^0X/, "0x"))) return `firma no aceptada (WinVerifyTrust ${codigo || "?"})`;
   if ((huella || "").toUpperCase() !== HUELLA) return `firmado por otro certificado: ${huella || "ninguno"}`;
-  if (estado === "Valid" || estado === "NotTrusted") return null;
-  if (estado === "UnknownError" && cadena === "UntrustedRoot") return null;
-  return `firma no aceptada: ${estado} (${cadena || "-"})`;
+  return null;
 }
+
+const SCRIPT_WVT = "$ErrorActionPreference = 'Stop'\n$src = @'\nusing System; using System.Runtime.InteropServices;\npublic static class RtgWvt {\n  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]\n  struct FileInfo { public uint cbStruct; public string pcwszFilePath; public IntPtr hFile; public IntPtr pgKnownSubject; }\n  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]\n  struct Data { public uint cbStruct; public IntPtr pPolicyCallbackData; public IntPtr pSIPClientData; public uint dwUIChoice;\n    public uint fdwRevocationChecks; public uint dwUnionChoice; public IntPtr pFile; public uint dwStateAction; public IntPtr hWVTStateData;\n    public IntPtr pwszURLReference; public uint dwProvFlags; public uint dwUIContext; public IntPtr pSignatureSettings; }\n  [DllImport(\"wintrust.dll\", CharSet = CharSet.Unicode)]\n  static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref Data data);\n  public static int Check(string path) {\n    var action = new Guid(\"00AAC56B-CD44-11d0-8CC2-00C04FC295EE\");\n    var fi = new FileInfo { cbStruct = (uint)Marshal.SizeOf(typeof(FileInfo)), pcwszFilePath = path };\n    IntPtr pfi = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(FileInfo)));\n    try {\n      Marshal.StructureToPtr(fi, pfi, false);\n      var d = new Data { cbStruct = (uint)Marshal.SizeOf(typeof(Data)), dwUIChoice = 2, fdwRevocationChecks = 0, dwUnionChoice = 1, pFile = pfi, dwStateAction = 1, dwProvFlags = 0x10 };\n      int r = WinVerifyTrust(new IntPtr(-1), ref action, ref d);\n      d.dwStateAction = 2; WinVerifyTrust(new IntPtr(-1), ref action, ref d);\n      return r;\n    } finally { Marshal.FreeHGlobal(pfi); }\n  }\n}\n'@\nAdd-Type -TypeDefinition $src\n$r = [RtgWvt]::Check($env:RTG_FICHERO)\n$s = Get-AuthenticodeSignature -LiteralPath $env:RTG_FICHERO\n('0x{0:X8}' -f $r) + '|' + [string]$s.SignerCertificate.Thumbprint";
 
 function verificaActualizacion(_publisherNames, fichero) {
   return new Promise((resolve) => {
-    // La ruta va por variable de entorno, nunca dentro del comando: nada que escapar.
-    const cmd = [
-      "$s = Get-AuthenticodeSignature -LiteralPath $env:RTG_FICHERO",
-      "$k = ''",
-      "if ($s.SignerCertificate) { $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain; $ch.ChainPolicy.RevocationMode = 'NoCheck'; [void]$ch.Build($s.SignerCertificate); $k = (($ch.ChainStatus | ForEach-Object { [string]$_.Status } | Sort-Object -Unique) -join ',') }",
-      "[string]$s.Status + '|' + [string]$s.SignerCertificate.Thumbprint + '|' + $k",
-    ].join("; ");
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd],
-      { windowsHide: true, timeout: 60_000, env: { ...process.env, RTG_FICHERO: fichero } },
+    // El script va codificado (-EncodedCommand) y la ruta por variable de entorno: nada que escapar.
+    const codificado = Buffer.from(SCRIPT_WVT, "utf16le").toString("base64");
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", codificado],
+      { windowsHide: true, timeout: 90_000, env: { ...process.env, RTG_FICHERO: fichero } },
       (err, stdout) => {
         if (err) return resolve(`no se pudo comprobar la firma: ${err.message}`);
-        const [estado, huella, cadena] = String(stdout).trim().split("|");
-        resolve(decideFirma(estado, huella, cadena));
+        const ultima = String(stdout).trim().split(/\r?\n/).pop() || "";
+        const [codigo, huella] = ultima.split("|");
+        resolve(decideFirma(codigo, huella));
       });
   });
 }

@@ -50,6 +50,12 @@ jobs:
             if ($s.SignerCertificate.Thumbprint -ne $huella) { throw "Not signed with the RTG cert: $f" }
             if ($s.Status -in 'NotSigned','HashMismatch') { throw "Bad signature: $($s.Status)" }
           }
+      - name: Run the app's own update check on the installer (WinVerifyTrust + pinned thumbprint)
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem dist -Filter 'RTG-Hub-Setup-*.exe' | Select-Object -First 1).FullName
+          $env:RTG_EXE = $exe
+          node -e "require('./certificado.js').verificaActualizacion([], process.env.RTG_EXE).then(r => { console.log('updater check:', r ?? 'ACCEPTED'); process.exit(r === null ? 0 : 1); })"
       - name: Remove the decoded cert
         if: always()
         shell: pwsh
