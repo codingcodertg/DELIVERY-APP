@@ -224,6 +224,15 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
     mutate((s) => ({ ...s, screenshots: s.screenshots.filter((x) => x.id !== id) }));
   }, [mutate]);
 
+  const deleteMyRecentScreenshot = useCallback<DataState["deleteMyRecentScreenshot"]>(async (id) => {
+    const at = new Date().toISOString();
+    mutate((s) => ({ ...s, screenshots: s.screenshots.map((x) => {
+      if (x.id !== id) return x;
+      if (x.path && x.path.startsWith("blob:")) { try { URL.revokeObjectURL(x.path); } catch { /* ya no existe */ } }
+      return { ...x, path: null, url: null, deletedByEmployeeAt: at };
+    }) }));
+  }, [mutate]);
+
   const uploadScreenshot = useCallback<DataState["uploadScreenshot"]>(async ({ employeeUid, sessionId, blob, date, activityPercent }) => {
     const path = URL.createObjectURL(blob);
     const row: Screenshot = { id: uid(), employeeUid, sessionId: sessionId || null, path, url: path, takenAt: new Date().toISOString(), date: date || null, activityPercent: activityPercent || 0, noActivity: false };
@@ -386,7 +395,7 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
     myRequests, addRequest,
     toast, notify,
     listLiveSessions, getSession, startSession, updateSession, updateLiveSession, refrescarSesion,
-    myScreenshots, latestScreenshot: myScreenshots[0] ?? null, screenshotSignedUrl, deleteScreenshot,
+    myScreenshots, latestScreenshot: myScreenshots[0] ?? null, screenshotSignedUrl, deleteScreenshot, deleteMyRecentScreenshot,
     uploadScreenshot, insertBlankScreenshot,
     updateMyAccount, signOutEverywhere,
     hubDisponible: true,

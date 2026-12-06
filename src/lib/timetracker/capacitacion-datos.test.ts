@@ -47,7 +47,7 @@ function libreta(): Libreta {
 const ARGS: Record<keyof typeof CLASE_DE_DATO, unknown[]> = {
   ensureSessionsSince: ["2026-09-01"], addRequest: ["add", { horas: 1 }], notify: ["hola"], listLiveSessions: [],
   getSession: ["practica-x"], startSession: [{ isLive: true }], updateSession: ["real-s", { memo: "x" }],
-  updateLiveSession: ["real-s", { memo: "x" }], screenshotSignedUrl: ["a.jpg"], deleteScreenshot: ["sh", "a.jpg"],
+  updateLiveSession: ["real-s", { memo: "x" }], screenshotSignedUrl: ["a.jpg"], deleteScreenshot: ["sh", "a.jpg"], deleteMyRecentScreenshot: ["sh"],
   uploadScreenshot: [{ employeeUid: "yo", sessionId: null, blob: new Blob(["x"]), date: null, activityPercent: 5 }],
   insertBlankScreenshot: [{ employeeUid: "yo", sessionId: null, date: null }],
   updateMyAccount: [{ fullName: "x", city: "", payMethod: "", payDetails: "" }], signOutEverywhere: [], refrescarSesion: [], logAudit: ["a", "b"],
