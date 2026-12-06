@@ -5,7 +5,7 @@
  *
  * La regla de quién puede es la MISMA de una sola (`puedeReprogramar`): entregada o anulada no; lo demás según el rol.
  */
-import { puedeReprogramar } from "./reprogramar-orden";
+import { MINIMO_NOTA_REPROGRAMAR, puedeReprogramar } from "./reprogramar-orden";
 
 export interface ParaReprogramar {
   id: string;
@@ -29,14 +29,39 @@ export function separaParaReprogramar<T extends ParaReprogramar>(
   return { pueden, saltadas };
 }
 
-/** El aviso al terminar: cuántas se movieron, cuántas fallaron y cuántas se saltaron (y por qué). */
+/**
+ * ¿La nota sirve? La MISMA regla que la base (173, `reprogramar_orden`): 3 letras o más tras juntar espacios. El
+ * 2026-12-06 el formulario aceptaba 1 letra y la base rechazaba todas («Reprogramadas 0 … 5 no se pudieron guardar»).
+ */
+export const notaValidaParaVarias = (nota: string): boolean => nota.trim().replace(/\s+/g, " ").length >= MINIMO_NOTA_REPROGRAMAR;
+
+/** El motivo legible de un rechazo de la base (173); lo que no se reconoce se deja tal cual. */
+export function motivoDeRechazo(mensaje: string, lang: "en" | "es"): string {
+  const m = mensaje.replace(/^Error:\s*/, "");
+  const tabla: [RegExp, string, string][] = [
+    [/REPROGRAMAR_SIN_NOTA/, "the reason is too short (3 letters or more)", "el motivo es muy corto (3 letras o más)"],
+    [/REPROGRAMAR_NO_PERMITIDO/, "your role can't reschedule it in this stage", "su rol no puede reprogramarla en esta etapa"],
+    [/REPROGRAMAR_FECHA_PASADA/, "the date is in the past", "la fecha ya pasó"],
+    [/REPROGRAMAR_MISMA_FECHA/, "it already has that date", "ya tiene esa fecha"],
+    [/REPROGRAMAR_NO_EXISTE/, "the order no longer exists", "la orden ya no existe"],
+    [/REPROGRAMAR_SIN_SESION/, "you are signed out", "su sesión se cerró"],
+  ];
+  const t = tabla.find(([re]) => re.test(m));
+  return t ? (lang === "es" ? t[2] : t[1]) : m || (lang === "es" ? "error desconocido" : "unknown error");
+}
+
+/** El aviso al terminar: cuántas se movieron, cuántas fallaron (y POR QUÉ cada una) y cuántas se saltaron. */
 export function resumenDeReprogramarVarias(
-  n: { movidas: number; fallidas: number; porEtapa: number; mismaFecha: number }, destino: string | null,
+  n: { movidas: number; fallidas: number; porEtapa: number; mismaFecha: number; fallos?: { orden: string; en: string; es: string }[] }, destino: string | null,
 ): { en: string; es: string } {
   const a = destino ? { en: `to ${destino}`, es: `al ${destino}` } : { en: "to Pending Delivery Date", es: "a Fecha pendiente" };
   const en = [`Rescheduled ${n.movidas} ${a.en}.`];
   const es = [`Reprogramadas ${n.movidas} ${a.es}.`];
-  if (n.fallidas) { en.push(`${n.fallidas} could not be saved.`); es.push(`${n.fallidas} no se pudieron guardar.`); }
+  if (n.fallidas) {
+    const f = n.fallos ?? [];
+    en.push(`${n.fallidas} could not be saved${f.length ? ": " + f.map((x) => `${x.orden} (${x.en})`).join("; ") : ""}.`);
+    es.push(`${n.fallidas} no se pudieron guardar${f.length ? ": " + f.map((x) => `${x.orden} (${x.es})`).join("; ") : ""}.`);
+  }
   if (n.porEtapa) { en.push(`${n.porEtapa} skipped (delivered, canceled or not allowed for your role).`); es.push(`${n.porEtapa} saltadas (entregadas, anuladas o no permitidas para su rol).`); }
   if (n.mismaFecha) { en.push(`${n.mismaFecha} already had that date.`); es.push(`${n.mismaFecha} ya tenían esa fecha.`); }
   return { en: en.join(" "), es: es.join(" ") };
