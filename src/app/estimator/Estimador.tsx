@@ -17,7 +17,7 @@ import {
 } from "@/lib/estimator/modelo";
 import { tiendaDePartida, type AjustesDeEntrega } from "@/lib/estimator/entrega";
 import {
-  CLIENTES_DEMO, clienteParaCotizar, coincidencias, COLUMNAS_PARA_COTIZAR, elegibles, relleno, RETARDO_MS, rotulo, seBusca,
+  CLIENTES_DEMO, clienteParaCotizar, coincidencias, COLUMNAS_PARA_COTIZAR, COLUMNAS_PARA_COTIZAR_SIN_382, elegibles, relleno, RETARDO_MS, rotulo, seBusca,
   type ClienteParaCotizar,
 } from "@/lib/estimator/clientes-para-cotizar";
 import { hojaDelCliente, type IdiomaDeLaHoja, NOTA_DE_CAJAS, NOTA_DE_CAJAS_ES, notaDeCajas, tiendaDeLaHoja } from "@/lib/estimator/hoja";
@@ -228,8 +228,11 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
       if (demo) { if (vivo) setOpcionesDeCliente(coincidencias(elegibles(CLIENTES_DEMO, yo), buscaCliente)); return; }
       if (!erp) return;
       const q = buscaCliente.trim().replace(/[%_,]/g, " ");
-      const { data } = await erp.from("customers").select(COLUMNAS_PARA_COTIZAR)
-        .or(`account.ilike.%${q}%,contact_name.ilike.%${q}%`).is("archived_at", null).order("account").limit(60);
+      const filtro = `account.ilike.%${q}%,contact_name.ilike.%${q}%`;
+      let r: { data: unknown[] | null; error: { code?: string } | null } = await erp.from("customers").select(COLUMNAS_PARA_COTIZAR).or(filtro).is("archived_at", null).order("account").limit(60);
+      // D-NEXT: sin la 382 (rep2_id) la base dice 42703: se repite sin ella.
+      if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) r = await erp.from("customers").select(COLUMNAS_PARA_COTIZAR_SIN_382).or(filtro).is("archived_at", null).order("account").limit(60);
+      const { data } = r;
       if (!vivo) return;
       const filas = ((data ?? []) as unknown as Record<string, unknown>[]).map(clienteParaCotizar);
       setOpcionesDeCliente(coincidencias(elegibles(filas, yo), buscaCliente));

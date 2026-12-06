@@ -75,6 +75,14 @@ export interface Cliente {
   rep_id?: string | null;
   /** Su nombre, puesto por el almacén (`conVendedores`); no se escribe. La lista, el orden y la búsqueda leen este. */
   rep_name?: string | null;
+  /**
+   * Migración 382 (D-NEXT, el dueño 2026-12-05: «al mismo cliente asígnale ambos»): el SEGUNDO vendedor de comisión y sus
+   * iniciales («MR-PRE» lo marca «· Pre-existing», como rep_store a rep_id). Sin la 382, null. Lo pone solo el admin.
+   */
+  rep2_id?: string | null;
+  rep2_store?: string | null;
+  /** Su nombre, puesto por el almacén (`conVendedores`); no se escribe. */
+  rep2_name?: string | null;
 }
 
 export type Lang = "en" | "es";
@@ -354,7 +362,7 @@ export function coincide(c: Cliente, busca: string): boolean {
   if (!q) return true;
   // D-668: con TODOS sus contactos (nombres, cargos, correos, notas y teléfonos), no solo el primero.
   const contactos = contactosDe(c);
-  const campos = [c.account, c.unified_account, c.contact_name, c.email, c.account_no, c.rep_store, c.rep_qb, c.rep_history, c.notes,
+  const campos = [c.account, c.unified_account, c.contact_name, c.email, c.account_no, c.rep_store, c.rep_qb, c.rep_history, c.notes, c.rep_name, c.rep2_name,
     ...contactos.flatMap((x) => [x.name, x.title, x.note, ...x.emails])];
   if (campos.some((v) => norm(v).includes(q))) return true;
   const digitos = soloDigitos(q);
@@ -487,7 +495,7 @@ export type TipoCampo = "text" | "num" | "textarea" | "estado" | "historia" | "q
  * parte»), y no se repiten abajo.
  */
 export type GrupoDeCampo = "cabecera" | "cuenta" | "estado" | "contacto" | "credito" | "otros" | "ocultos";
-export interface Campo { key: Exclude<keyof Cliente, "contacts" | "socials" | "rep_name">; tipo: TipoCampo; en: string; es: string; grupo: GrupoDeCampo }
+export interface Campo { key: Exclude<keyof Cliente, "contacts" | "socials" | "rep_name" | "rep2_name">; tipo: TipoCampo; en: string; es: string; grupo: GrupoDeCampo }
 
 /** Los campos de la ficha, en su orden. Todo lo del Excel se puede corregir; lo de la app (notas) también. */
 export const CAMPOS: readonly Campo[] = [
@@ -509,6 +517,9 @@ export const CAMPOS: readonly Campo[] = [
   // D-786: dos vendedores en «Cuenta» (comisión = el del hub; QB = las iniciales de la tienda); las otras dos iniciales
   // de QuickBooks pasan a «Campos ocultos».
   { key: "rep_id", tipo: "vendedor", en: "Commission rep", es: "Vendedor de comisión", grupo: "cuenta" },
+  // D-NEXT (382): el segundo vendedor de comisión, debajo del primero; sus iniciales («MR-PRE» = Pre-existing) al lado.
+  { key: "rep2_id", tipo: "vendedor", en: "2nd commission rep", es: "2.º vendedor de comisión", grupo: "cuenta" },
+  { key: "rep2_store", tipo: "text", en: "2nd rep initials", es: "Iniciales del 2.º vendedor", grupo: "cuenta" },
   { key: "rep_store", tipo: "text", en: "QB rep initials (old)", es: "Iniciales QB (antiguas)", grupo: "cuenta" },
   // D-791 (el dueño): «group rep for QB y group rep for history me lo quitaste del customer, entonces vuélvelo a poner
   // ahí» — D-787 los había mandado a «Campos ocultos»; vuelven a «Cuenta», detrás de los dos vendedores.
@@ -630,7 +641,7 @@ export function filasOcultas(): FilaDeFicha[] {
  */
 export const GRUPOS_QUE_NO_VE_EL_VENDEDOR_EN_EL_ALTA: readonly string[] = [...GRUPOS_QUE_NO_VE_EL_VENDEDOR, "estado"];
 /** D-858: en el alta, de «Cuenta» el vendedor solo ve «Vendedor de comisión» (`rep_id`, que es él); de «Otros», todo menos el tipo CRM. */
-export const CAMPOS_QUE_NO_VE_EL_VENDEDOR_EN_EL_ALTA: readonly string[] = ["unified_account", "rep_store", "rep_qb", "rep_history", "crm_type_store", "crm_type_group"];
+export const CAMPOS_QUE_NO_VE_EL_VENDEDOR_EN_EL_ALTA: readonly string[] = ["unified_account", "rep2_id", "rep2_store", "rep_store", "rep_qb", "rep_history", "crm_type_store", "crm_type_group"];
 
 /** Quién mira la ficha, para decidir qué tarjetas y qué campos se pintan. `alta` = «Nuevo cliente» (aún no hay fila). */
 export interface QuienVeLaFicha { esVendedor: boolean; alta: boolean }
@@ -712,16 +723,39 @@ export function textoDeFila(c: Cliente, fila: FilaDeFicha, t: T): string {
  * D-NEXT: el vendedor de comisión SOLO sale de `rep_id` (su nombre, o el id si el perfil no está cargado), nunca de las
  * iniciales viejas de QuickBooks; «MR-PRE» le añade «· Pre-existing». Sin rep_id, null.
  */
-export function nombreDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_store">, t: T): string | null {
-  if (!c.rep_id) return null;
-  const nombre = (c.rep_name ?? "").trim() || c.rep_id;
-  return esPreexistente(c.rep_store) ? `${nombre} · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}` : nombre;
+export function nombreDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_store" | "rep2_id" | "rep2_name" | "rep2_store">, t: T): string | null {
+  const nombres = nombresDeComision(c, t);
+  return nombres.length ? nombres.join(" + ") : null;
 }
+
+/** Uno de los dos vendedores: su nombre (o el id) y «· Pre-existing» si sus iniciales acaban en -PRE. */
+export function unVendedor(id: string | null | undefined, nombre: string | null | undefined, ini: string | null | undefined, t: T): string | null {
+  if (!id) return null;
+  const n = (nombre ?? "").trim() || id;
+  return esPreexistente(ini) ? `${n} · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}` : n;
+}
+
+/**
+ * D-NEXT (382): los vendedores de comisión de la fila, cada uno con su etiqueta: el primero (rep_id) y el segundo
+ * (rep2_id). El «Pre-existing» va al final («Francisca Reyes + Melecio Rodriguez · Pre-existing»). El filtro de la
+ * columna ofrece cada uno por separado: filtrar por uno encuentra los clientes donde es cualquiera de los dos.
+ */
+export function nombresDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_store" | "rep2_id" | "rep2_name" | "rep2_store">, t: T): string[] {
+  const a = unVendedor(c.rep_id, c.rep_name, c.rep_store, t);
+  const b = c.rep2_id && c.rep2_id !== c.rep_id ? unVendedor(c.rep2_id, c.rep2_name, c.rep2_store, t) : null;
+  if (!a || !b) return [a ?? b].filter((x): x is string => !!x);
+  return esPreexistente(c.rep_store) && !esPreexistente(c.rep2_store) ? [b, a] : [a, b];
+}
+
+/** ¿Es esta persona uno de los vendedores de comisión de la fila? */
+export const esSuVendedor = (c: Pick<Cliente, "rep_id" | "rep2_id">, yo: string): boolean => !!yo && (c.rep_id === yo || c.rep2_id === yo);
 
 /** El texto de un campo en la ficha completa (solo lectura): etiquetas para los cerrados, dinero, y «—» si no hay dato. */
 export function textoDeCampo(c: Cliente, campo: Campo, t: T): string {
   switch (campo.tipo) {
-    case "vendedor": return nombreDeComision(c, t) ?? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es);
+    case "vendedor":
+      // D-NEXT (382): en la ficha, cada desplegable enseña SU vendedor (el 1.º o el 2.º).
+      return (campo.key === "rep2_id" ? unVendedor(c.rep2_id, c.rep2_name, c.rep2_store, t) : unVendedor(c.rep_id, c.rep_name, c.rep_store, t)) ?? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es);
     case "tienda": return `${nombreDeTienda(c.store)} (${c.store})`;
     case "estado": return estadoLabel(c[campo.key] as string | null, t);
     case "historia": return historiaLabel(c[campo.key] as string | null, t);
@@ -755,7 +789,7 @@ export function formDe(c: Cliente | null): Record<string, string> {
   return f;
 }
 
-export type Parche = Partial<Record<Exclude<keyof Cliente, "contacts" | "socials" | "rep_name">, string | number | null>> & { contacts?: Contacto[]; socials?: Redes };
+export type Parche = Partial<Record<Exclude<keyof Cliente, "contacts" | "socials" | "rep_name" | "rep2_name">, string | number | null>> & { contacts?: Contacto[]; socials?: Redes };
 
 /**
  * Lo que cambió entre la ficha original y la editada, con el tipo de la base: "" → null, los números como número.
@@ -830,6 +864,8 @@ export function clienteDeLaBase(f: Record<string, unknown>): Cliente {
     socials: f.socials && typeof f.socials === "object" ? normalizaRedes(f.socials) : null,
     // Sin la 198 no llega: null. El nombre lo pone el almacén (`conVendedores`).
     rep_id: texto(f.rep_id), rep_name: texto(f.rep_name),
+    // Sin la 382 no llegan: null (un solo vendedor).
+    rep2_id: texto(f.rep2_id), rep2_store: texto(f.rep2_store), rep2_name: texto(f.rep2_name),
     created_by: texto(f.created_by),
   };
 }
@@ -894,7 +930,7 @@ export function textoDeValor(key: ClaveDeColumna, v: Cliente[keyof Cliente], t: 
     case "updated_at": return fecha(v as string | null);
     case "archived_reason": return motivoLabel(v as string | null, t);
     // D-742 (el dueño: «en vendedor en customer si está empty que se ponga unassigned»).
-    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v).replace(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`);
+    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v).replaceAll(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`);
     default: return v === null || v === undefined || v === "" ? "—" : String(v);
   }
 }

@@ -65,6 +65,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     const { data: rep } = await supabase.from("perfiles_publicos").select("full_name").eq("id", cliente.rep_id).maybeSingle();
     cliente.rep_name = rep?.full_name ?? null;
   }
+  // D-NEXT (382): y el del segundo vendedor de comisión.
+  if (cliente.rep2_id) {
+    const { data: rep2 } = await supabase.from("perfiles_publicos").select("full_name").eq("id", cliente.rep2_id).maybeSingle();
+    cliente.rep2_name = rep2?.full_name ?? null;
+  }
   // Las otras tiendas de la misma empresa (189): las pestañas de la ficha. Sin la 189 no hay company_id y es ella sola.
   let hermanas: Cliente[] = [cliente];
   if (cliente.company_id) {

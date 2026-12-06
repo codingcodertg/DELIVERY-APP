@@ -121,7 +121,7 @@ export const CAMPOS_ENTREGAS: CamposDeAlcance<{ store?: string | null; created_b
  * `customers/visibilidad.ts`); aquí se recibe ya hecho para no acoplar los ficheros al importar.
  */
 export function hechosClientes(
-  c: { store?: string | null; rep_id?: string | null; created_by?: string | null },
+  c: { store?: string | null; rep_id?: string | null; rep2_id?: string | null; created_by?: string | null },
   yo: QuienMiraAlcance | null | undefined,
   codigoDeMiTienda: string,
 ): HechosDelRegistro {
@@ -129,7 +129,8 @@ export function hechosClientes(
   const codigoFila = norm(c.store).toUpperCase();
   const deMiTienda = tiendas === null ? true : !!codigoDeMiTienda && codigoFila === codigoDeMiTienda.toUpperCase();
   const d = c.rep_id ?? c.created_by;
-  const mio = !!yo && d != null && String(d) === yo.id;
+  // D-NEXT (382): también si es el segundo vendedor de comisión.
+  const mio = !!yo && ((d != null && String(d) === yo.id) || (c.rep2_id != null && String(c.rep2_id) === yo.id));
   return { deMiTienda, mio };
 }
 

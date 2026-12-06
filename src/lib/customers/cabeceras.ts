@@ -1,7 +1,7 @@
 import { claveDeFiltro, SIN_VALOR, type FiltrosPorColumna, type ValorDeCelda } from "@/lib/orden-y-filtro";
 import { codigoDeTienda } from "./duplicados";
 import { principalDe, tiendasDeLaEmpresa, type Empresa } from "./empresas";
-import { ORDEN_INICIAL, textoDeValor, valorDeColumna, type Cliente, type ClaveDeColumna, type Orden } from "./reglas";
+import { nombresDeComision, ORDEN_INICIAL, textoDeValor, valorDeColumna, type Cliente, type ClaveDeColumna, type Orden } from "./reglas";
 
 type T = (en: string, es: string) => string;
 
@@ -73,6 +73,15 @@ export function valoresDeLaColumna(e: Empresa, key: ClaveDeColumna): ValorDeCeld
   return [typeof v === "number" || typeof v === "string" ? v : null];
 }
 
+/**
+ * Los valores de UNA fila para FILTRAR. Casi siempre uno (el de la celda); el «Vendedor de comisión» da uno por vendedor
+ * (D-NEXT, 382): con dos, cada uno es su casilla, y marcar uno deja la fila aunque sea el segundo.
+ */
+function valoresDeFiltroDeLaFila(c: Cliente, key: ClaveDeColumna): ValorDeCelda[] {
+  if (key === "rep_id") { const n = nombresDeComision(c, (en) => en); return n.length ? n : [null]; }
+  return [valorDeLaFila(c, key)];
+}
+
 /** El valor de UNA fila en una columna, como lo enseña la celda («Actualizado» por día). */
 function valorDeLaFila(c: Cliente, key: ClaveDeColumna): ValorDeCelda {
   const v = valorDeColumna(c, key);
@@ -101,7 +110,7 @@ export function filasQuePasan(e: Empresa, filtros: FiltrosPorColumna, saltar?: s
     } else if (k === "store_count") {
       if (!s.has(claveDeFiltro(tiendasDeLaEmpresa(e)))) return [];
     } else {
-      filas = filas.filter((c) => s.has(claveDeFiltro(valorDeLaFila(c, k))));
+      filas = filas.filter((c) => valoresDeFiltroDeLaFila(c, k).some((v) => s.has(claveDeFiltro(v))));
     }
     if (!filas.length) return [];
   }
@@ -136,7 +145,7 @@ export function opcionesDeColumna(empresas: readonly Empresa[], filtros: Filtros
   for (const e of empresas) {
     const pasan = filasQuePasan(e, filtros, key);
     if (!pasan.length) continue;
-    const valores: ValorDeCelda[] = key === "store" ? valoresDeLaColumna(e, key) : key === "store_count" ? [tiendasDeLaEmpresa(e)] : pasan.map((c) => valorDeLaFila(c, key));
+    const valores: ValorDeCelda[] = key === "store" ? valoresDeLaColumna(e, key) : key === "store_count" ? [tiendasDeLaEmpresa(e)] : pasan.flatMap((c) => valoresDeFiltroDeLaFila(c, key));
     for (const v of valores) {
       const k = claveDeFiltro(v);
       if (!vistos.has(k)) vistos.set(k, k === SIN_VALOR ? "—" : textoDeValor(key, v, t));
