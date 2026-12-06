@@ -57,7 +57,8 @@
       "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "iFloor"
+      "shortcutName": "iFloor",
+      "include": "build/installer.nsh"
     }
   }
 }

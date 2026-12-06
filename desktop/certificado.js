@@ -62,21 +62,37 @@ async function confiaEnCertificado({ userData, anota = () => {} }) {
  * el instalador SOLO si está firmado, la firma no está rota, y el certificado firmante es exactamente el de RTG (huella
  * fijada), confíe o no la PC en la raíz. Sin firma, firma rota o de otro: se rechaza. Devuelve null = aceptado.
  */
-const RECHAZOS = new Set(["NotSigned", "HashMismatch", "NotSupportedFileFormat", "Incompatible"]);
+/**
+ * Lista de PERMITIDOS (nada pasa por omisión). Se acepta solo si la huella del firmante es la de RTG Y:
+ *  - Valid: la PC confía en la raíz; o
+ *  - NotTrusted, o UnknownError cuyo ÚNICO problema de cadena es UntrustedRoot: es el caso de una PC que dijo No al
+ *    aviso de Root (así lo informa Windows para un autofirmado no instalado; comprobado en la laptop con la 1.6.5).
+ * Todo lo demás (NotSigned, HashMismatch, UnknownError por otra causa, …) se rechaza.
+ */
+function decideFirma(estado, huella, cadena) {
+  if ((huella || "").toUpperCase() !== HUELLA) return `firmado por otro certificado: ${huella || "ninguno"}`;
+  if (estado === "Valid" || estado === "NotTrusted") return null;
+  if (estado === "UnknownError" && cadena === "UntrustedRoot") return null;
+  return `firma no aceptada: ${estado} (${cadena || "-"})`;
+}
+
 function verificaActualizacion(_publisherNames, fichero) {
   return new Promise((resolve) => {
     // La ruta va por variable de entorno, nunca dentro del comando: nada que escapar.
-    const cmd = "$s = Get-AuthenticodeSignature -LiteralPath $env:RTG_FICHERO; [string]$s.Status + '|' + [string]$s.SignerCertificate.Thumbprint";
+    const cmd = [
+      "$s = Get-AuthenticodeSignature -LiteralPath $env:RTG_FICHERO",
+      "$k = ''",
+      "if ($s.SignerCertificate) { $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain; $ch.ChainPolicy.RevocationMode = 'NoCheck'; [void]$ch.Build($s.SignerCertificate); $k = (($ch.ChainStatus | ForEach-Object { [string]$_.Status } | Sort-Object -Unique) -join ',') }",
+      "[string]$s.Status + '|' + [string]$s.SignerCertificate.Thumbprint + '|' + $k",
+    ].join("; ");
     execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd],
       { windowsHide: true, timeout: 60_000, env: { ...process.env, RTG_FICHERO: fichero } },
       (err, stdout) => {
         if (err) return resolve(`no se pudo comprobar la firma: ${err.message}`);
-        const [estado, huella] = String(stdout).trim().split("|");
-        if (RECHAZOS.has(estado)) return resolve(`firma no válida: ${estado}`);
-        if ((huella || "").toUpperCase() !== HUELLA) return resolve(`firmado por otro certificado: ${huella || "ninguno"}`);
-        resolve(null);
+        const [estado, huella, cadena] = String(stdout).trim().split("|");
+        resolve(decideFirma(estado, huella, cadena));
       });
   });
 }
 
-module.exports = { confiaEnCertificado, verificaActualizacion, cerEsLaNuestra, HUELLA };
+module.exports = { confiaEnCertificado, verificaActualizacion, decideFirma, cerEsLaNuestra, HUELLA };
