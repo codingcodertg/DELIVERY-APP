@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.guard_delivery_stage()
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
-AS $function$
+AS $$
 declare
   r text := coalesce(public.current_user_role(), 'sales');
   old_stage text := case when TG_OP = 'UPDATE' then OLD.stage else null end;
@@ -478,7 +478,7 @@ begin
   end if;
 
   raise exception 'Not allowed';
-end $function$;
+end $$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('380_chofer_corrige_pallets.sql', '8ddc65686c4b1c5a30ce974a0ca597b0a8b9d869ba8ea164f48305819ce6d16a') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('380_chofer_corrige_pallets.sql', '672068450eeee0c0618493f6ba05522925cb3b94fde8a48400550abaa2b60edf') on conflict (name) do nothing;
