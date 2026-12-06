@@ -42,6 +42,7 @@ const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 // que esta app NO haya que reinstalarla a mano tienda por tienda a partir de la 1.2.0. La 1.1.1 no la lleva: esa sí
 // se reinstala una vez.
 const { autoUpdater } = require("electron-updater");
+const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js");
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync } = require("node:child_process");
 
@@ -149,7 +150,12 @@ if (!unica) {
       win.focus();
     }
   });
-  app.whenReady().then(() => { abrirAlIniciarLaPrimeraVez(); crearVentana(); });
+  app.whenReady().then(() => {
+    abrirAlIniciarLaPrimeraVez();
+    crearVentana();
+    // 1.6.6: confiar en el certificado de firma de RTG; nunca frena la app (ver certificado.js).
+    setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
+  });
   app.on("window-all-closed", () => app.quit());
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) crearVentana();
@@ -372,6 +378,9 @@ function crearVentana() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.requestHeaders = { [CABECERA]: idInstalacion };
+  // 1.6.6: la firma se comprueba contra la huella fijada del certificado de RTG, no contra la confianza de Windows
+  // (ver certificado.js). Sin firma o firmado por otro: no se instala.
+  autoUpdater.verifyUpdateCodeSignature = verificaActualizacion;
   // D-1085: «le dan reiniciar y le sigue apareciendo reiniciar». `quitAndInstall()` a secas lanza el instalador y pide
   // a la app que se cierre con educación; si la ventana no se cerraba a tiempo (una página con cambios sin guardar
   // frena el cierre, o la app tardaba), el instalador encontraba el programa abierto, no instalaba nada y a las horas
