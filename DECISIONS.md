@@ -54077,3 +54077,17 @@ RICH HERITAGE con EP y FR: «al mismo cliente asígnale ambos».
   #2394 (EDG) no está en la lista. Ensayo por defecto, `--escribe` con respaldo JSON en `C:/CLAUDE/DELIVERIES APP/respaldos/`.
 - **Visto aparte, sin tocar:** `public.cuentas_de_clientes()` en vivo llama a `customers_ve_la_fila` con dos
   argumentos, que ya no existe: hoy falla con 42883 para quien la llame.
+
+## D-NEXT — Clientes · lista: elegir todos, Excel para el admin y ✕ en los filtros (2026-12-06)
+
+Tres ayudas de Roberto (2026-12-05, Customers app · Customer list): «Need a select all option», «Allow admin to export to
+excel» y «Have X to allow clear filters».
+
+- **Elegir todos:** casilla en la cabecera «Account» (quien ve las casillas, `esAdmin`). Marca todas las empresas que deja
+  el filtro (`marcaTodas`, la misma de la barra de selección); si ya están todas, las quita; a medias sale indeterminada.
+- **Exportar a Excel:** botón «⬇ Export to Excel» junto a «Columns», solo para el admin (`puedeArchivar`, D-778; el gerente
+  no). Baja lo que se ve: empresas filtradas, en el orden de la tabla, columnas visibles en su orden, con la pieza común
+  `exportaTablaExcel` (D-706). «Store» lleva todas las tiendas de la empresa; el vendedor de comisión va con su nombre.
+  Lo puro en `lib/customers/excel-de-la-lista.ts`, con prueba.
+- **✕ en los filtros:** la tira «Filtered by» enseña cada columna filtrada como pastilla con su ✕, más «✕ Clear filters»
+  para quitar todos los filtros de columna (como `FiltrosPuestos` de Órdenes, D-297).
