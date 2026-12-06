@@ -35,11 +35,11 @@ create index if not exists notifications_por_empujar_idx on public.notifications
 -- El push de un aviso insertado por un navegador comprueba a su creador y no usa su texto (push-de-avisos-servidor.ts).
 alter table public.notifications add column if not exists created_by uuid;
 create or replace function public.notifications_pon_creador()
-  returns trigger language plpgsql security definer set search_path = '' as $
+  returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   new.created_by := auth.uid();
   return new;
-end $;
+end $$;
 revoke all on function public.notifications_pon_creador() from public, anon, authenticated;
 drop trigger if exists notifications_pon_creador on public.notifications;
 create trigger notifications_pon_creador before insert on public.notifications
@@ -47,14 +47,14 @@ create trigger notifications_pon_creador before insert on public.notifications
 -- Y nadie cambia created_by ni pushed_at desde un navegador (la política «update own» deja editar la fila propia;
 -- un revoke por columna no sirve con el grant de tabla de Supabase). El servidor (service role, auth.uid() nulo) sí.
 create or replace function public.notifications_guarda_creador()
-  returns trigger language plpgsql security definer set search_path = '' as $
+  returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is not null then
     new.created_by := old.created_by;
     new.pushed_at  := old.pushed_at;
   end if;
   return new;
-end $;
+end $$;
 revoke all on function public.notifications_guarda_creador() from public, anon, authenticated;
 drop trigger if exists notifications_guarda_creador on public.notifications;
 create trigger notifications_guarda_creador before update on public.notifications
@@ -94,4 +94,4 @@ create trigger notifications_al_telefono
 
 select cron.schedule('avisos-al-telefono', '* * * * *', $cron$select public.llama_cron('/api/cron/avisos-al-telefono')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', '8ec2543b46bc947226c0ba031e9020688a77370466bb1be2699f60e08f37a3d4') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('381_avisos_al_telefono.sql', '18128a9e74c4bc19d3f80f39468c22642cb7a28a8c0edfb0cc685839178a4937') on conflict (name) do nothing;
