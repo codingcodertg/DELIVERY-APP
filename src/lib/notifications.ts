@@ -33,7 +33,7 @@ export interface AppNotification {
 }
 
 /** A notification about to be created (id/read/created_at supplied by the store). */
-export type NotifSeed = Pick<AppNotification, "user_id" | "delivery_id" | "order_no" | "kind" | "message">;
+export type NotifSeed = Pick<AppNotification, "user_id" | "delivery_id" | "order_no" | "kind" | "message"> & { message_es?: string | null };
 
 export function notificationsForStage(args: {
   stage: Stage;

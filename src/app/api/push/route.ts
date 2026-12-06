@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fcmConfigured, sendPush } from "@/lib/fcm";
-import { claseDelAviso } from "@/lib/clase-del-aviso";
+import { empujaAviso } from "@/lib/push-de-avisos-servidor";
 
 // ============================================================
 // Push one already-created in-app notification to its recipient's phones.
@@ -45,8 +44,6 @@ async function puedeEmpujarAviso(
 }
 
 export async function POST(req: Request) {
-  if (!fcmConfigured()) return NextResponse.json({ skipped: "push not configured" });
-
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
@@ -71,28 +68,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "You can't send this notification." }, { status: 403 });
   }
 
-  // D-880: solo los avisos importantes suenan en el teléfono. Los secundarios llegan igual a la campana, en silencio.
-  if (claseDelAviso(notif.kind) !== "importante") return NextResponse.json({ skipped: "secondary" });
-
-  // Only ever pushes something just created, so an old id can't be replayed to
-  // buzz someone at midnight about last week's route.
-  if (Date.now() - new Date(notif.created_at).getTime() > 5 * 60_000) {
-    return NextResponse.json({ skipped: "too old" });
-  }
-
-  const { data: rows } = await admin.from("device_tokens").select("token").eq("user_id", notif.user_id);
-  const tokens = (rows ?? []).map((r) => r.token as string);
-  if (!tokens.length) return NextResponse.json({ sent: 0, reason: "no devices" });
-
-  const res = await sendPush(tokens, {
-    title: "RTG Hub",
-    body: notif.message,
-    data: { kind: notif.kind ?? "", delivery_id: notif.delivery_id ?? "" },
-  });
-
-  // Tokens Firebase says are gone stay gone; otherwise every future send pays
-  // for a delivery to a phone that no longer exists.
-  if (res.dead.length) await admin.from("device_tokens").delete().in("token", res.dead);
-
-  return NextResponse.json({ sent: res.sent, dropped: res.dead.length, error: res.error });
+  // D-880 + 2026-12-05: solo suenan los de `KINDS_CON_PUSH`, recién creados (5 min), una sola vez (se reclama
+  // `pushed_at`, así que si el servidor ya lo mandó por el trigger, aquí no sale otra vez), en el idioma de quien lo
+  // recibe, y por FCM o, si no tiene teléfono registrado, por Web Push (Time Tracker).
+  const r = await empujaAviso(admin, notif.id);
+  return NextResponse.json(r);
 }

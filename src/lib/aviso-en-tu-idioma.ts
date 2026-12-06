@@ -28,6 +28,8 @@ const A_ESPANOL: Regla[] = [
   [/^Order (\S+) was rejected by the customer(?: \((.*?)\))?: (.*)$/s, (x, c, r) => `El cliente rechazó la orden ${x}${c ? ` (${c})` : ""}: ${r}`],
   [/^Order (\S+) was picked up before it was marked ready(?: \((.*?)\))?(?: at (.*?))?: (.*)$/s,
     (x, c, t, n) => `La orden ${x} se recogió antes de estar lista${c ? ` (${c})` : ""}${t ? ` en ${t}` : ""}: ${n}`],
+  [/^Order (\S+) is still pending approval and needs immediate action$/, (x) => `La orden ${x} sigue esperando aprobación y necesita atención inmediata`],
+  [/^Your order (\S+) is still pending approval — follow up with your manager$/, (x) => `Tu orden ${x} sigue esperando aprobación — habla con tu gerente`],
   [/^Help: (.+?) wrote(.*?) — (“.*”)$/s, (q, d, m) => `Ayuda: ${q} escribió${d.replace(/^ in /, " en ")} — ${m}`],
   [/^Reply to your help request: “(.*)”$/s, (m) => `Respuesta a tu solicitud de ayuda: «${m}»`],
 ];

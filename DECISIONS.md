@@ -54029,3 +54029,16 @@ Meta = promedio de sus últimas 4 semanas cerradas con dato (dentro de las 8 ant
 Métricas y fuente (`lib/kpi-metas.ts`): choferes — paradas, paradas/día, a tiempo, foto/firma, min/parada, muerto/día, fallidas/reentregas (todo de `kpisDeChoferes`, D-1248), millas (solo dato) y marcas tardías vs GPS (#1079; solo gerencia, 31 días). Almacén (`order_events`, por quien marcó el último «Lista») — órdenes listas, pallets, lista antes del chofer, aprobada→lista (mediana, h), tiempo en empezar (aprobación→«Preparando», mediana), marcadas tras la recogida. Ventas NO: sus faltas son internas del admin (D-1242).
 Datos: `/api/kpi-metas/almacen` lee con la sesión; quien no es gerencia recibe solo sus propios eventos. Migración 378 (`kpi_goal_overrides`, RLS: cada quien lee las suyas, gerencia todas, escribe el admin) ESCRITA, NO aplicada; sin ella la pantalla funciona y no ofrece «Set goal». Aviso semanal: solo el texto (`kpi-metas-aviso.ts`, en su idioma, positivo); falta programarlo. No entra al resumen diario de Notion.
 Verificado: demo local en navegador, escritorio y teléfono (chofer, almacén, admin). En el demo las series son inventadas (`kpi-metas-demo.ts`); NO verificado con datos reales.
+
+## D-NEXT · Avisos importantes al teléfono desde el servidor, en el idioma de cada quien (2026-12-05)
+
+El dueño aprobó cerrar los huecos del inventario de avisos («si arreglalo»).
+
+- **Push desde el servidor.** Suenan en el teléfono: anulada, rechazada, reprogramada, rechazo del cliente en la puerta, pallets corregidos, «espera tu aprobación» (`pending`) y la escalada de la hora de corte (`KINDS_CON_PUSH`, `push-de-avisos.ts`). Ya no depende del navegador de quien hace el cambio: un trigger por sentencia en `public.notifications` (migración 378) despierta `/api/cron/avisos-al-telefono` con `llama_cron`, y pg_cron la corre cada minuto como red de seguridad. **Sin duplicados:** antes de mandar se reclama `pushed_at` (null → ahora); `/api/push` y la ruta del servidor usan la misma función (`empujaAviso`). Solo lo de menos de 5 minutos.
+- **D-880 se mantiene en lo demás:** asignar paradas, publicar la ruta y la ayuda siguen sin sonar (D-880 los quitó a propósito). El chat de un admin sigue sonando por su propia ruta. `pending` y la hora de corte suenan pero NO cuentan en el número rojo; `pallets_corrected` pasa a importante.
+- **Idioma.** Título y cuerpo del push según `profiles.language`, con las plantillas de `aviso-en-tu-idioma.ts` (añadidas las de la hora de corte).
+- **Pallets corregidos.** Se guardan en inglés (`message`) y español (`message_es`); además de logística y el chofer, se avisa a almacén (si corrigió otra persona) y al vendedor de la orden.
+- **Hora de corte en el servidor** (`escalaPendientes`): una vez por orden, paso y día (`avisos_de_corte`, 378). `PendingDeadlineWatcher` ya no inserta avisos: solo pide la escalada al servidor (gerente/oficina/admin, máx. una vez por minuto), por si la 378 no está aplicada.
+- **Push unificado.** Quien no tiene FCM (`device_tokens`) recibe los avisos del hub por Web Push de Time Tracker; quien no tiene Web Push recibe los de Time Tracker por FCM. Nunca por los dos.
+
+Migración 378 (escrita, sin aplicar). Sin ella el código se comporta como antes: `/api/push` sigue mandando sin reclamo, el barrido no hace nada y la hora de corte la pide la pestaña abierta.

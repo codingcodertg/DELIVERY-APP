@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { canalDelPush, KINDS_CON_PUSH, suenaEnElTelefono, textoDelPush } from "@/lib/push-de-avisos";
+
+describe("qué suena en el teléfono", () => {
+  it("lo que pidió el dueño suena", () => {
+    for (const k of ["canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager", "pending_deadline_sales"]) {
+      expect(suenaEnElTelefono(k), k).toBe(true);
+    }
+  });
+  it("D-880 sigue: asignar, publicar ruta y ayuda no suenan; el chat lo empuja su propia ruta", () => {
+    for (const k of ["assigned", "route_published", "ayuda_respuesta", "ayuda_mensaje", "chat", "approved", "delivered", "", null]) {
+      expect(suenaEnElTelefono(k as string), String(k)).toBe(false);
+    }
+  });
+  it("la lista del trigger (migración 378) es la misma que la de TypeScript", () => {
+    const sql = readFileSync("supabase/migrations/378_avisos_al_telefono.sql", "utf8");
+    const m = sql.match(/kind = any \(array\[([^\]]*)\]\)/);
+    expect(m).not.toBeNull();
+    const enSql = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort();
+    expect(enSql).toEqual([...KINDS_CON_PUSH].sort());
+  });
+});
+
+describe("el push en el idioma de quien lo recibe", () => {
+  it("español: plantilla desde el inglés guardado", () => {
+    const t = textoDelPush({ message: "Your order #12 was canceled: duplicate" }, "es");
+    expect(t.body).toBe("Tu orden #12 fue anulada: duplicate");
+    expect(t.title).toBe("RTG Hub · Aviso");
+  });
+  it("español: message_es manda (pallets corregidos)", () => {
+    expect(textoDelPush({ message: "Ana changed the pallets on #7: 5 → 10. Check the route and the truck.", message_es: "Ana cambió los pallets de #7: 5 → 10. Revisa la ruta y el camión." }, "es").body)
+      .toBe("Ana cambió los pallets de #7: 5 → 10. Revisa la ruta y el camión.");
+  });
+  it("inglés (o sin idioma): el inglés", () => {
+    expect(textoDelPush({ message: "Order #3 is awaiting your approval", message_es: "x" }, "en")).toEqual({ title: "RTG Hub · Notice", body: "Order #3 is awaiting your approval" });
+    expect(textoDelPush({ message: "Order #3 is awaiting your approval" }, null).body).toBe("Order #3 is awaiting your approval");
+  });
+  it("la escalada de la hora de corte también se traduce (filas viejas sin message_es)", () => {
+    expect(textoDelPush({ message: "Order #9 is still pending approval and needs immediate action" }, "es").body)
+      .toBe("La orden #9 sigue esperando aprobación y necesita atención inmediata");
+  });
+});
+
+describe("push unificado: un solo canal", () => {
+  const listo = { fcmListo: true, webListo: true };
+  it("hub: FCM si hay teléfono; si no, Web Push; nunca los dos", () => {
+    expect(canalDelPush("fcm", { fcm: 1, web: 2, ...listo })).toBe("fcm");
+    expect(canalDelPush("fcm", { fcm: 0, web: 2, ...listo })).toBe("web");
+    expect(canalDelPush("fcm", { fcm: 0, web: 0, ...listo })).toBeNull();
+  });
+  it("Time Tracker: Web Push si hay suscripción; si no, FCM", () => {
+    expect(canalDelPush("web", { fcm: 1, web: 1, ...listo })).toBe("web");
+    expect(canalDelPush("web", { fcm: 1, web: 0, ...listo })).toBe("fcm");
+  });
+  it("un sistema sin configurar no cuenta", () => {
+    expect(canalDelPush("fcm", { fcm: 1, web: 1, fcmListo: false, webListo: true })).toBe("web");
+    expect(canalDelPush("web", { fcm: 1, web: 1, fcmListo: true, webListo: false })).toBe("fcm");
+  });
+});
