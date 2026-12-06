@@ -10,11 +10,15 @@ describe("puedeCorregirPallets", () => {
       for (const s of STAGES) expect(puedeCorregirPallets(r, s)).toBe(s === "ready");
     }
   });
-  it("el chofer y ventas nunca (D-030: el guard rechaza al chofer cambiar pallets)", () => {
-    for (const s of STAGES) {
-      expect(puedeCorregirPallets("driver", s)).toBe(false);
-      expect(puedeCorregirPallets("sales", s)).toBe(false);
-    }
+  it("ventas nunca", () => {
+    for (const s of STAGES) expect(puedeCorregirPallets("sales", s)).toBe(false);
+  });
+  it("el chofer: solo en SU orden y lista (380)", () => {
+    for (const s of STAGES) expect(puedeCorregirPallets("driver", s, { miNombre: "Steven", asignado: "Steven" })).toBe(s === "ready");
+    expect(puedeCorregirPallets("driver", "ready", { miNombre: "Steven", asignado: "Otro" })).toBe(false);
+    expect(puedeCorregirPallets("driver", "ready", { miNombre: "Steven", asignado: null })).toBe(false);
+    expect(puedeCorregirPallets("driver", "ready", { miNombre: null, asignado: null })).toBe(false);
+    expect(puedeCorregirPallets("driver", "ready")).toBe(false);
   });
 });
 

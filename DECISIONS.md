@@ -54030,6 +54030,25 @@ Métricas y fuente (`lib/kpi-metas.ts`): choferes — paradas, paradas/día, a t
 Datos: `/api/kpi-metas/almacen` lee con la sesión; quien no es gerencia recibe solo sus propios eventos. Migración 378 (`kpi_goal_overrides`, RLS: cada quien lee las suyas, gerencia todas, escribe el admin) ESCRITA, NO aplicada; sin ella la pantalla funciona y no ofrece «Set goal». Aviso semanal: solo el texto (`kpi-metas-aviso.ts`, en su idioma, positivo); falta programarlo. No entra al resumen diario de Notion.
 Verificado: demo local en navegador, escritorio y teléfono (chofer, almacén, admin). En el demo las series son inventadas (`kpi-metas-demo.ts`); NO verificado con datos reales.
 
+
+## D-NEXT · El chofer también corrige los pallets de SU orden lista (migración 380)
+
+**Fecha:** 2026-12-05 · **Migración 380** (`380_chofer_corrige_pallets.sql`), escrita, **no aplicada**. Aprobado por el
+dueño: los choferes también pueden editar pallets, en sus órdenes asignadas, con el mismo diálogo «📦 Editar pallets»,
+historial y avisos que almacén (entrada anterior, PR #1083).
+
+- **Base:** la 380 re-crea `guard_delivery_stage` desde la definición EN VIVO (pg_get_functiondef, 2026-12-06) y solo
+  añade un bloque «-- 380»: chofer, misma etapa `ready`, `assigned_driver` = su nombre, y lo ÚNICO que cambia es
+  `actual_pallets`. Esto reemplaza, solo para este caso, la regla de D-030 («siguen rechazados cambiar pallets»).
+- **App:** `puedeCorregirPallets` acepta al chofer en su orden lista; en su tarjeta (Mi ruta) sale la fila
+  «📦 Pallets: N · Editar pallets» arriba de las paradas.
+- **Probado contra la base, en una transacción que se deshizo:** sin la 380 el chofer recibe «You cannot edit an order in
+  the ready stage»; con la 380 cambia los pallets de su orden; pallets + tarifa en la misma escritura sigue rechazado; la
+  orden de otro no le llega (RLS, 0 filas). La función en vivo y el registro quedaron sin tocar.
+- **Demo:** como chofer en Mi ruta, escritorio y teléfono: botón, diálogo, 4 → 9, historial «Changed: Actual Pallets»
+  y aviso a logística.
+- **Orden de publicación:** si el código sale antes que la 380, el chofer ve el botón y la base le contesta con el error
+  de arriba. Aplicar la 380 antes o junto con el despliegue.
 ## D-NEXT · Avisos importantes al teléfono desde el servidor, en el idioma de cada quien (2026-12-05)
 
 El dueño aprobó cerrar los huecos del inventario de avisos («si arreglalo»).

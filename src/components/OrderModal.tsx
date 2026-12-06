@@ -2298,7 +2298,18 @@ export function OrderModal({
             {/* 367: cambio con regreso a tienda (el interruptor; el chofer lo ve en Mi ruta como parada R). */}
             {me.role !== "driver" && <CambioConRegreso pedido={existing} />}
             {me.role === "driver" ? (
-              <DriverDeliveryScreen order={existing} settings={settings} notify={notify} t={t} actions={stageActions} />
+              <>
+                {/* D-NEXT (380): el chofer corrige los pallets de SU orden lista, con el mismo diálogo que almacén. */}
+                {puedeCorregirPallets(me.role, stage, { miNombre: me.full_name, asignado: existing.assigned_driver }) && (
+                  <div className="detail-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+                    <span>📦 {t("Pallets", "Pallets")}: <b>{existing.actual_pallets ?? existing.est_pallets ?? "—"}</b></span>
+                    <button type="button" className="btn btn-sm btn-ghost" data-editar-pallets onClick={() => setShowCorregirPallets(true)}>
+                      {t("📦 Edit pallets", "📦 Editar pallets")}
+                    </button>
+                  </div>
+                )}
+                <DriverDeliveryScreen order={existing} settings={settings} notify={notify} t={t} actions={stageActions} />
+              </>
             ) : showAllDetails ? (
               // Full detail table (opened from the preview).
               <>
@@ -2352,7 +2363,7 @@ export function OrderModal({
                       // Las facturas AÑADIDAS después (D-339), solo cuando hay alguna: la orden lleva más
                       // material del que se agendó y quien la prepara tiene que verlas todas.
                       ...((existing.invoices_extra ?? []).length ? [[t("Added invoices", "Facturas agregadas"), (existing.invoices_extra ?? []).join(", ")]] : []),
-                      [t("Actual Pallets", "Pallets Reales"), puedeCorregirPallets(me.role, stage) ? (
+                      [t("Actual Pallets", "Pallets Reales"), puedeCorregirPallets(me.role, stage, { miNombre: me.full_name, asignado: existing.assigned_driver }) ? (
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                           {existing.actual_pallets == null ? "—" : String(existing.actual_pallets)}
                           <button type="button" className="btn btn-sm btn-ghost" data-editar-pallets onClick={() => setShowCorregirPallets(true)}>
