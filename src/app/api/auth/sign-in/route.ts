@@ -76,6 +76,7 @@ export async function POST(req: Request) {
   });
 
   let puertaVista: Puerta | null = null;
+  let pase: number | null = null;
   const r = await decideEntrada({
     puerta: async () => {
       if (!adm) return null;
@@ -90,7 +91,8 @@ export async function POST(req: Request) {
         // llamada directa y lo contaría dos veces. Si falla, el gancho falla abierto igual.
         // bypass: la ruta deja probar la contraseña aunque la cuenta esté en espera (dispositivo de confianza). Si no, el
         // gancho sigue rechazando durante la espera aunque haya pase: un pase robado por una llamada directa no abre nada.
-        if (adm) await adm.rpc("security_login_pass", { p_identifier: identifier, p_bypass: !!(puertaVista?.blocked && puertaVista.try_anyway) }).then(() => undefined, () => undefined);
+        if (adm) pase = await adm.rpc("security_login_pass", { p_identifier: identifier, p_bypass: !!(puertaVista?.blocked && puertaVista.try_anyway) })
+          .then(({ data }) => (typeof data === "number" ? data : null), () => null);
         const { data, error } = await anon.auth.signInWithPassword({ email: identifier, password });
         return {
           session: data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token } : null,
@@ -100,7 +102,7 @@ export async function POST(req: Request) {
         return { session: null, error: { message: (e as Error).message } };
       } finally {
         // El pase vive solo lo que dura esta llamada.
-        if (adm) await adm.rpc("security_login_pass_clear", { p_identifier: identifier }).then(() => undefined, () => undefined);
+        if (adm && pase !== null) await adm.rpc("security_login_pass_clear", { p_id: pase }).then(() => undefined, () => undefined);
       }
     },
     anota: async (ok) => {
