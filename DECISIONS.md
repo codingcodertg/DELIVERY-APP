@@ -54064,3 +54064,17 @@ excel» y «Have X to allow clear filters».
   Lo puro en `lib/customers/excel-de-la-lista.ts`, con prueba.
 - **✕ en los filtros:** la tira «Filtered by» enseña cada columna filtrada como pastilla con su ✕, más «✕ Clear filters»
   para quitar todos los filtros de columna (como `FiltrosPuestos` de Órdenes, D-297).
+## D-NEXT · Avisos importantes al teléfono desde el servidor, en el idioma de cada quien (2026-12-05)
+
+El dueño aprobó cerrar los huecos del inventario de avisos («si arreglalo»).
+
+- **Push desde el servidor.** Suenan en el teléfono: anulada, rechazada, reprogramada, rechazo del cliente en la puerta, pallets corregidos, «espera tu aprobación» (`pending`) y la escalada de la hora de corte (`KINDS_CON_PUSH`, `push-de-avisos.ts`). Ya no depende del navegador de quien hace el cambio: un trigger por sentencia en `public.notifications` (migración 381) despierta `/api/cron/avisos-al-telefono` con `llama_cron`, y pg_cron la corre cada minuto como red de seguridad. **Sin duplicados:** antes de mandar se reclama `pushed_at` (null → ahora); `/api/push` y la ruta del servidor usan la misma función (`empujaAviso`). Solo lo de menos de 5 minutos.
+- **D-880 se mantiene en lo demás:** asignar paradas, publicar la ruta y la ayuda siguen sin sonar (D-880 los quitó a propósito). El chat de un admin sigue sonando por su propia ruta. `pending` y la hora de corte suenan pero NO cuentan en el número rojo; `pallets_corrected` pasa a importante.
+- **Idioma.** Título y cuerpo del push según `profiles.language`, con las plantillas de `aviso-en-tu-idioma.ts` (añadidas las de la hora de corte).
+- **Pallets corregidos.** Se guardan en inglés (`message`) y español (`message_es`); además de logística y el chofer, se avisa a almacén (si corrigió otra persona) y al vendedor de la orden.
+- **Hora de corte en el servidor** (`escalaPendientes`): una vez por orden, paso y día (`avisos_de_corte`, 381). `PendingDeadlineWatcher` ya no inserta avisos: solo pide la escalada al servidor (gerente/oficina/admin, máx. una vez por minuto), por si la 381 no está aplicada.
+- **Push unificado.** Quien no tiene FCM (`device_tokens`) recibe los avisos del hub por Web Push de Time Tracker; quien no tiene Web Push recibe los de Time Tracker por FCM. Nunca por los dos.
+
+Migración 381 (escrita, sin aplicar). Sin ella el código se comporta como antes: `/api/push` sigue mandando sin reclamo, el barrido no hace nada y la hora de corte la pide la pestaña abierta.
+- **Seguridad (revisión del PR):** la RLS deja a varios roles insertar avisos para otros, así que un aviso insertado por un navegador no se empuja tal cual. La 381 añade `created_by` (lo pone siempre un trigger con `auth.uid()`; nulo si lo inserta el servidor) y un trigger que impide al navegador cambiar `created_by` o `pushed_at`. El servidor solo empuja un aviso de navegador si quien lo creó puede avisar (gerencia/logística/admin, oficina o almacén con orden, el vendedor o chofer de la orden, o a sí mismo), y el texto lo arma por `kind` con la etiqueta de la orden leída de la base; el texto completo queda en la campana.
+- **Revierte D-880 en tres (dueño, 2026-12-05):** parada asignada (`assigned`), ruta publicada (`route_published`) y respuesta del admin a una solicitud de ayuda (`ayuda_respuesta`) vuelven a sonar en el teléfono, con las mismas reglas: una vez, en el idioma de quien lo recibe y con la autorización de quien lo creó. Siguen siendo secundarios en la campana (no cuentan en el número rojo).

@@ -2,6 +2,8 @@
 // Used by the scheduler (/api/cron) and by event actions (time-off, off-site).
 import webpush from "web-push";
 import { clockinRestHeaders } from "./rest";
+import { fcmConfigured, sendPush as sendFcm } from "@/lib/fcm";
+import { canalDelPush } from "@/lib/push-de-avisos";
 
 type Lang = "en" | "es";
 type P = Record<string, string | number>;
@@ -129,6 +131,24 @@ export async function sendToSub(sub: Sub, payload: { title: string; body: string
   }
 }
 
+/**
+ * Push unificado (2026-12-05): quien no tiene ninguna suscripción Web Push de Time Tracker (o el servidor no tiene
+ * claves VAPID) pero sí la app del hub en el teléfono (FCM, `public.device_tokens`) recibe el aviso por FCM.
+ * Nunca por los dos: si hay suscripción web, esta función no hace nada.
+ */
+export async function fcmSiNoHayWeb(userId: string, suscripciones: number, payload: { title: string; body: string; tag?: string }) {
+  if (suscripciones > 0 && ensureVapid()) return;
+  if (!fcmConfigured()) return;
+  const { url, key } = env();
+  const r = await fetch(`${url}/rest/v1/device_tokens?select=token&user_id=eq.${encodeURIComponent(userId)}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    cache: "no-store",
+  }).catch(() => null);
+  const tokens: string[] = r?.ok ? ((await r.json()) as { token: string }[]).map((x) => x.token) : [];
+  if (canalDelPush("web", { web: suscripciones, fcm: tokens.length, webListo: ensureVapid(), fcmListo: true }) !== "fcm") return;
+  await sendFcm(tokens, { title: payload.title, body: payload.body, data: { kind: payload.tag ?? "timetracker" } });
+}
+
 // --- Service-role REST helpers (for event-driven notifications) ---
 function env() {
   return { url: process.env.NEXT_PUBLIC_SUPABASE_URL!, key: process.env.SUPABASE_SERVICE_ROLE_KEY! };
@@ -169,6 +189,7 @@ export async function pushToUser(userId: string, companyId: string, type: string
     const r = await sendToSub(s, { title: "RTG Clock-In", body, url: "/timetracker", tag: type });
     if (r.gone && s.id) await deleteSub(s.id);
   }
+  await fcmSiNoHayWeb(userId, subs.length, { title: "RTG Clock-In", body, tag: type });
   await recordNotification(companyId, userId, type, body);
 }
 
@@ -216,10 +237,12 @@ export async function pushToOwners(companyId: string, type: string, params: P = 
     const body = notifyText(type, lang, params);
     if (!body) continue;
     await recordNotification(companyId, o.id, type, body);
-    for (const s of subs.filter((x) => x.employee_id === o.id)) {
+    const propias = subs.filter((x) => x.employee_id === o.id);
+    for (const s of propias) {
       const r = await sendToSub(s, { title: "RTG Clock-In", body, url, tag: type });
       if (r.gone && s.id) await deleteSub(s.id);
     }
+    await fcmSiNoHayWeb(o.id, propias.length, { title: "RTG Clock-In", body, tag: type });
   }
 }
 
@@ -238,9 +261,11 @@ export async function pushToManagers(companyId: string, type: string, params: P 
     const body = notifyText(type, lang, params);
     if (!body) continue;
     await recordNotification(companyId, m.id, type, body); // once per recipient
-    for (const s of subs.filter((x) => x.employee_id === m.id)) {
+    const propias = subs.filter((x) => x.employee_id === m.id);
+    for (const s of propias) {
       const r = await sendToSub(s, { title: "RTG Clock-In", body, url, tag: type });
       if (r.gone && s.id) await deleteSub(s.id);
     }
+    await fcmSiNoHayWeb(m.id, propias.length, { title: "RTG Clock-In", body, tag: type });
   }
 }

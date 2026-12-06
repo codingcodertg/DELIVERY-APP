@@ -21,12 +21,17 @@ export const KIND_ORDEN_RECHAZADA = "rejected";
 /** Una orden reprogramada a otra fecha (D-880, `avisoDeReprogramacion`). */
 export const KIND_REPROGRAMADA = "rescheduled";
 
-/** Los únicos que suenan y cuentan en el número rojo. */
+/** Pallets corregidos en una orden ya lista (`corregir-pallets.ts`): cambia la ruta y el camión. */
+export const KIND_PALLETS_CORREGIDOS = "pallets_corrected";
+
+/** Los que cuentan en el número rojo (y suenan en el teléfono: `push-de-avisos.ts`). */
 export const KINDS_IMPORTANTES: readonly string[] = [
   // Clientes (D-867, 243).
   AVISO_CLIENTE_NUEVA, AVISO_CLIENTE_APROBADA, AVISO_CLIENTE_RECHAZADA, AVISO_CLIENTE_REVISAR,
   // Entregas: anulada, rechazada (por la oficina o por el cliente en la puerta) y reprogramada.
   KIND_ANULADA, KIND_ORDEN_RECHAZADA, KIND_RECHAZADA, KIND_REPROGRAMADA,
+  // Pallets corregidos (dueño, 2026-12-05).
+  KIND_PALLETS_CORREGIDOS,
 ];
 
 export function claseDelAviso(kind: string | null | undefined): ClaseDelAviso {
