@@ -38,6 +38,17 @@ describe("la vista de entrada de Clientes", () => {
     expect(filtraPorVendedor(f)).toBe(true);
     expect(claves).toContain("rep_id");
   });
+  it("el VENDEDOR entra viendo los suyos y los sin asignar (junta 2026-12-07, Everto)", () => {
+    const cuentasV = (yo: string) =>
+      empresasQueSeVen(agrupaEnEmpresas(LISTA, FILTRO_INICIAL), filtrosDeEntrada(LISTA, yo, false, true), ORDENES_INICIALES, claves).map((e) => e.principal.account);
+    expect(cuentasV("ana")).toEqual(["Alfa Obras", "Delta Sin Vendedor", "Zeta Pisos"]);
+    expect(cuentasV("beto")).toEqual(["Bravo Tile", "Delta Sin Vendedor"]);
+    // Sin ningún sin vendedor en la lista, solo los suyos.
+    const sinHuerfanos = LISTA.filter((c) => c.rep_id);
+    expect([...filtrosDeEntrada(sinHuerfanos, "ana", false, true).rep_id]).toEqual(["Ana"]);
+    // Sin clientes propios, sigue entrando sin filtro.
+    expect(filtrosDeEntrada(LISTA, "nadie", false, true)).toEqual({});
+  });
   it("el admin entra viendo todos", () => {
     expect(filtrosDeEntrada(LISTA, "ana", true)).toEqual({});
     expect(cuentas("ana", true)).toEqual(["Alfa Obras", "Bravo Tile", "Delta Sin Vendedor", "Zeta Pisos"]);
@@ -56,7 +67,7 @@ describe("la vista de entrada de Clientes", () => {
   it("la pantalla lo usa: tamaño de entrada, filtro puesto una sola vez y «Ver todos» en la tabla vacía", () => {
     const pantalla = readFileSync("src/app/customers/Clientes.tsx", "utf8");
     expect(pantalla).toContain('useTamanoDeTabla("clientes", TAMANO_INICIAL_DE_CLIENTES)');
-    expect(pantalla).toContain("filtrosDeEntrada(lista, userId, esAdmin)");
+    expect(pantalla).toContain("filtrosDeEntrada(lista, userId, esAdmin, esVendedor)");
     expect(pantalla).toContain("entradaPuesta.current = true");
     expect(pantalla).toContain("data-ver-todos");
     // Solo se guarda lo que la persona ELIGE: un 100 guardado es una elección, no el valor de entrada de ayer.
