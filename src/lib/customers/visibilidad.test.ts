@@ -81,6 +81,11 @@ describe("D-NEXT (385): el vendedor, según su tienda", () => {
     expect(sql).toContain("if not erp.es_admin_de_clientes() then");
     expect((sql.match(/\$fn\$/g) ?? []).length % 2).toBe(0);
     expect(sql).toContain("values ('385_clientes_vendedor_por_tienda.sql'");
+    // Revisión de seguridad: los lectores security definer de erp.customers también exigen la regla de la fila.
+    for (const f of ["public.cuentas_de_clientes()", "erp.busca_clientes_para_asociar(p_q text)", "erp.empresa_en_mis_tiendas(p_company uuid)", "public.leads_cruce_en_mi_tienda(p_customer bigint)"]) {
+      expect(sql).toContain("CREATE OR REPLACE FUNCTION " + f);
+    }
+    expect(sql).toContain("lee erp.customers sin la regla de la fila");
   });
 });
 

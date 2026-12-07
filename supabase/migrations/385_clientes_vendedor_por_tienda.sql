@@ -22,6 +22,9 @@
 --   (...)))» sin el «and (p.role is distinct from 'sales' ...)»), y
 --   drop function erp.fija_reps_ven_todos_los_clientes(text, boolean); drop function erp.tiendas_de_clientes();
 --   alter table erp.stores drop column reps_see_all_customers;
+--   y recrear cuentas_de_clientes, busca_clientes_para_asociar, empresa_en_mis_tiendas y leads_cruce_en_mi_tienda sin la
+--   condicion erp.customers_ve_la_fila(...) añadida al final (cuentas_de_clientes llamaba a una firma de 2 argumentos que
+--   no existe: se dejo con la de 4).
 
 alter table erp.stores add column if not exists reps_see_all_customers boolean not null default false;
 update erp.stores set reps_see_all_customers = true where id in ('WES', 'BRO') and not reps_see_all_customers;
@@ -118,6 +121,114 @@ begin
   end if;
 end $chk$;
 
+-- ===========================================================================
+-- Lectores security definer de erp.customers (revision de seguridad): ademas de la tienda, la misma regla de la fila.
+-- Desde la definicion VIVA (2026-12-07). Solo se añade la condicion; nada mas cambia.
+-- ===========================================================================
+CREATE OR REPLACE FUNCTION public.cuentas_de_clientes()
+ RETURNS TABLE(account text, store text, contact text, phone text, address text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'erp'
+AS $fn$
+  select c.account::text,
+         c.store::text,
+         coalesce(nullif(btrim(c.contacts -> 0 ->> 'name'), ''), nullif(btrim(c.contact_name), ''))::text,
+         coalesce(nullif(btrim(c.contacts -> 0 -> 'phones' ->> 0), ''), nullif(btrim(c.phone), ''))::text,
+         nullif(btrim(c.address), '')::text
+  from erp.customers c
+  where public.has_deliveries_access()
+    and c.archived_at is null
+    and nullif(btrim(c.account), '') is not null
+    and erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store)
+    and coalesce((
+      select p.role = 'admin'
+          or (coalesce(cardinality(p.visible_stores), 0) = 0 and nullif(btrim(p.store), '') is null)
+          or (case upper(btrim(c.store))
+                when 'BRO' then 'RDZ Brownsville' when 'EDG' then 'RDZ Edinburg' when 'MCA' then 'RDZ McAllen'
+                when 'PHR' then 'RDZ Pharr' when 'WES' then 'RDZ Weslaco' when 'MIS' then 'RDZ Mission'
+                else btrim(c.store) end)
+             = any(case when coalesce(cardinality(p.visible_stores), 0) > 0 then p.visible_stores else array[btrim(p.store)] end)
+      from public.profiles p where p.id = auth.uid()
+    ), false)
+  order by c.account, c.store;
+$fn$;
+
+CREATE OR REPLACE FUNCTION erp.busca_clientes_para_asociar(p_q text)
+ RETURNS TABLE(company_id uuid, account text, stores text[], crm_type text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'erp'
+AS $fn$
+  with yo as (select erp.es_admin_de_clientes() as admin, erp.mis_tiendas_de_clientes() as tiendas),
+  casan as (
+    select distinct c.company_id
+      from erp.customers c, yo
+     where public.has_customers_access()
+       and erp.customers_can_write()
+       and length(btrim(coalesce(p_q, ''))) >= 2
+       and c.company_id is not null
+       and c.archived_at is null
+       and (c.account ilike '%' || btrim(p_q) || '%'
+            or coalesce(c.unified_account, '') ilike '%' || btrim(p_q) || '%'
+            or coalesce(c.contact_name, '') ilike '%' || btrim(p_q) || '%'
+            or coalesce(c.phone, '') ilike '%' || btrim(p_q) || '%')
+       and (yo.admin or exists (select 1 from erp.customers m
+                                 where m.company_id = c.company_id
+                                   and upper(btrim(coalesce(m.store, ''))) = any (yo.tiendas)))
+       and (yo.admin or erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
+  )
+  select k.company_id,
+         (array_agg(c.account order by c.id))[1],
+         array_agg(distinct c.store) filter (where c.store is not null),
+         (array_agg(coalesce(nullif(btrim(c.crm_type_group), ''), nullif(btrim(c.crm_type_store), '')) order by c.id)
+            filter (where coalesce(nullif(btrim(c.crm_type_group), ''), nullif(btrim(c.crm_type_store), '')) is not null))[1]
+    from casan k join erp.customers c on c.company_id = k.company_id and c.archived_at is null
+         and (erp.es_admin_de_clientes() or erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
+   group by k.company_id
+   order by 2
+   limit 30;
+$fn$;
+
+CREATE OR REPLACE FUNCTION erp.empresa_en_mis_tiendas(p_company uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'erp'
+AS $fn$
+  select erp.es_admin_de_clientes()
+      or exists (select 1 from erp.customers c
+                  where c.company_id = p_company
+                    and upper(btrim(coalesce(c.store, ''))) = any (erp.mis_tiendas_de_clientes())
+                    and erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store));
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.leads_cruce_en_mi_tienda(p_customer bigint)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $fn$
+  select p_customer is not null and exists (
+    select 1 from erp.customers c
+     where c.id = p_customer
+       and upper(btrim(coalesce(c.store, ''))) <> ''
+       and upper(btrim(coalesce(c.store, ''))) = erp.customers_codigo_de_tienda(public.leads_my_store())
+       and erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store)
+  );
+$fn$;
+
+do $chk2$
+declare def text; sig text;
+begin
+  foreach sig in array array['public.cuentas_de_clientes()', 'erp.busca_clientes_para_asociar(text)', 'erp.empresa_en_mis_tiendas(uuid)', 'public.leads_cruce_en_mi_tienda(bigint)', 'erp.asociados_de_la_empresa(uuid)', 'erp.asociaciones_pendientes(uuid)'] loop
+    def := pg_get_functiondef(sig::regprocedure);
+    if position('erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store)' in def) = 0 then
+      raise exception '385: % lee erp.customers sin la regla de la fila', sig;
+    end if;
+  end loop;
+end $chk2$;
+
 -- @ledger-below
 insert into public.schema_migrations (name, checksum)
-  values ('385_clientes_vendedor_por_tienda.sql', '8b0802c67fb5bc165cc29639c291ed8202c0b5953f9c466e5dbdc2020f5f3a99') on conflict (name) do nothing;
+  values ('385_clientes_vendedor_por_tienda.sql', '1751cdbac3175566354835359fa099d60b02fc84a536f6f2925a123be153854a') on conflict (name) do nothing;
