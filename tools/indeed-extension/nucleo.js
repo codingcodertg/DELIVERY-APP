@@ -234,9 +234,15 @@
    * Devuelve { puesto, seguro, puntos } (puesto null si no hay lista). Seguro = lo eligió antes, o coincidencia alta y
    * clara (Jaccard ≥ 0,75 y 0,2 por encima del segundo). Si no es seguro, el panel pide que lo revise.
    */
+  // Regla fija del dueño (dic 2026): hoy solo contratan dos puestos. Almacén/inventario → Warehouse Associate; todo lo
+  // demás → Sales Representative. El selector sigue ahí para cambiarlo a mano.
+  const RE_ALMACEN = /warehouse|inventor|almac[eé]n|bodega|forklift|montacarg|stock|picker|packer|shipping|receiving/i;
+
   function mejorPuesto(titulo, puestos, recordados) {
     const lista = (puestos || []).filter(Boolean);
     if (!lista.length) return { puesto: null, seguro: false, puntos: 0 };
+    const fijo = RE_ALMACEN.test(titulo || "") ? "Warehouse Associate" : "Sales Representative";
+    if (lista.includes(fijo)) return { puesto: fijo, seguro: true, puntos: 1 };
     const clave = normaliza(titulo || "").trim();
     const antes = recordados && recordados[clave];
     if (antes && lista.includes(antes)) return { puesto: antes, seguro: true, puntos: 1 };
