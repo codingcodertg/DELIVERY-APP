@@ -1,7 +1,7 @@
 /*
  * Content script en employers.indeed.com. Solo actúa cuando el dueño abre el detalle de una conversación o solicitud:
- *   - muestra un botón «Enviar a RTG Hub», un «Auto» (apagado por defecto) y «Copiar diagnóstico»;
- *   - con «Auto» encendido, envía cada detalle que abre, una vez (se recuerda por externalId en chrome.storage.local).
+ *   - muestra «Programar llamada», un botón «Enviar a RTG Hub» y «Copiar diagnóstico»;
+ *   - NUNCA envía solo (decisión del dueño, dic 2026): un candidato va a RTG Hub únicamente al pulsar «Enviar».
  * No hace clics en la página, no navega y no recorre nada por su cuenta: solo lee lo que el dueño ya tiene abierto.
  * Nada de esto se escribe en el log: el token vive en chrome.storage y nunca sale de la extensión salvo hacia el hub.
  */
@@ -11,10 +11,11 @@
 
   const N = globalThis.RTGNucleo;
   const X = globalThis.RTGExtractor;
-  const ESPERA_DOM_MS = 1500;
 
   let panel = null;
   let enCurso = false;
+  // Versiones anteriores tenían «Auto»: se borra la preferencia guardada para que no quede nada encendido.
+  try { chrome.storage.local.remove("auto"); } catch { /* sin storage */ }
 
   // ---------------------------------------------------------------------------
   // Almacenamiento (solo chrome.storage.local)
@@ -68,9 +69,6 @@
           <button class="enviar" id="enviar">Enviar a RTG Hub</button>
         </div>
         <div class="fila">
-          <label style="display:flex;gap:4px;align-items:center;cursor:pointer">
-            <input type="checkbox" id="auto"> Auto
-          </label>
           <span style="flex:1"></span>
           <button class="sec" id="diag">Copiar diagnóstico</button>
         </div>
@@ -82,7 +80,6 @@
       host,
       caja: sombra.querySelector(".caja"),
       enviar: sombra.querySelector("#enviar"),
-      auto: sombra.querySelector("#auto"),
       diag: sombra.querySelector("#diag"),
       toast: sombra.querySelector("#toast"),
       titulo: sombra.querySelector("#titulo"),
@@ -97,8 +94,7 @@
     panel.sinLlamada.addEventListener("change", () => panel.llamada.classList.toggle("apagada", panel.sinLlamada.checked));
     for (const el of [panel.fecha, panel.hora, panel.sinLlamada]) el.addEventListener("input", () => (llamadaTocada = true));
     preparaArrastre();
-    panel.enviar.addEventListener("click", () => envia({ manual: true }));
-    panel.auto.addEventListener("change", () => escribeStorage({ auto: panel.auto.checked }));
+    panel.enviar.addEventListener("click", () => envia());
     panel.diag.addEventListener("click", copiaDiagnostico);
     return panel;
   }
@@ -236,16 +232,16 @@
     });
   }
 
-  /** Lee el detalle abierto y lo manda. `manual` = el botón; si no, es el modo Auto (una vez por externalId). */
-  async function envia({ manual }) {
+  /** Lee el detalle abierto y lo manda. Solo desde el botón «Enviar a RTG Hub». */
+  async function envia() {
     if (enCurso) return;
     enCurso = true;
     if (panel) panel.enviar.disabled = true;
     try {
       const href = location.href;
       const item = await X.extraer(document, href);
-      // Lo que eligió el dueño en «Programar llamada» (solo al pulsar el botón; Auto deja que el hub lea la hora).
-      if (manual) {
+      // Lo que eligió el dueño en «Programar llamada».
+      {
         if (panel.sinLlamada.checked) item.noCall = true;
         else if (panel.fecha.value && panel.hora.value) {
           const [y, mo, d] = panel.fecha.value.split("-").map(Number);
@@ -256,10 +252,9 @@
         }
       }
       const { enviados = {} } = await leeStorage(["enviados"]);
-      if (!manual && N.yaEnviado(enviados, item.externalId)) return;
       muestraToast(`Enviando ${item.candidateName}…`);
       const res = await mandaAlServicio(item);
-      // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota: Auto no lo reintenta.
+      // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
       if (res.ok) await escribeStorage({ enviados: N.anotaEnviado(enviados, item.externalId, res.resultado && res.resultado.result) });
       muestraToast(N.textoDeResultado(res, item.candidateName));
     } catch (e) {
@@ -277,22 +272,16 @@
     const href = location.href;
     const tipo = X.tipoDePagina(href, document);
     // El panel sale en TODA página de Indeed: así «Copiar diagnóstico» siempre está a mano aunque la forma de la URL
-    // todavía no sea la que esperamos. «Auto» solo actúa en una página que sí reconocemos como detalle.
+    // todavía no sea la que esperamos. Enviar solo funciona en una página que sí reconocemos como detalle.
     montaPanel();
     panel.host.style.display = "";
-    const { auto = false } = await leeStorage(["auto"]);
-    panel.auto.checked = !!auto;
     muestraToast(tipo && tipo.detalle ? "" : "Abre un mensaje o una solicitud. Si ya está abierto, usa «Copiar diagnóstico».");
+    preparaLlamada(!!(tipo && tipo.detalle));
     if (!tipo || !tipo.detalle) return;
-    preparaLlamada(tipo && tipo.detalle);
     if (!enCurso) {
       const enc = X.encabezadoAbierto(document);
       if (enc && enc.nombre) muestraToast(`Conversación abierta: ${enc.nombre}${enc.puesto ? ` · ${enc.puesto}` : ""}`);
     }
-    const llave = huella();
-    if (auto) setTimeout(() => {
-      if (huella() === llave) envia({ manual: false });
-    }, ESPERA_DOM_MS);
   }
 
   // La bandeja de Indeed es una SPA: al cambiar de conversación a veces cambia la URL y a veces solo el DOM. La
