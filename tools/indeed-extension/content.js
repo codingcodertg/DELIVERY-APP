@@ -42,6 +42,13 @@
         .sec { background: #eef2f8; color: #1d2330; }
         .toast { margin-top: 8px; font-size: 12px; white-space: pre-wrap; }
         .oculto { display: none !important; }
+        .llamada { margin-top: 8px; padding: 6px; border: 1px solid #e1e6ef; border-radius: 8px; background: #f7f9fc; }
+        .llamada .t { font-weight: 600; font-size: 12px; }
+        .llamada .cita { font-size: 11px; color: #5b6475; font-style: italic; margin-top: 2px; overflow-wrap: anywhere; }
+        .llamada input[type=date], .llamada input[type=time] { font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid #c9d1de; border-radius: 5px; min-width: 0; }
+        .llamada input[type=date] { flex: 1.3; }
+        .llamada input[type=time] { flex: 1; }
+        .llamada.apagada input[type=date], .llamada.apagada input[type=time] { opacity: .45; }
         .titulo { display: flex; align-items: center; font-weight: 600; cursor: move; user-select: none; touch-action: none; }
         .titulo span { flex: 1; }
         .min { background: transparent; padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; }
@@ -51,6 +58,12 @@
       </style>
       <div class="caja">
         <div class="titulo" id="titulo"><span>RTG Hub</span><button class="min" id="min" title="Minimizar">–</button></div>
+        <div class="llamada" id="llamada">
+          <div class="t">Programar llamada <span style="font-weight:400;color:#5b6475">(hora de Texas)</span></div>
+          <div class="cita" id="cita"></div>
+          <div class="fila"><input type="date" id="fecha"><input type="time" id="hora" step="300"></div>
+          <div class="fila"><label style="display:flex;gap:4px;align-items:center;cursor:pointer;font-size:12px"><input type="checkbox" id="sinLlamada"> Sin llamada</label></div>
+        </div>
         <div class="fila">
           <button class="enviar" id="enviar">Enviar a RTG Hub</button>
         </div>
@@ -75,7 +88,14 @@
       titulo: sombra.querySelector("#titulo"),
       min: sombra.querySelector("#min"),
       pildora: sombra.querySelector("#pildora"),
+      llamada: sombra.querySelector("#llamada"),
+      cita: sombra.querySelector("#cita"),
+      fecha: sombra.querySelector("#fecha"),
+      hora: sombra.querySelector("#hora"),
+      sinLlamada: sombra.querySelector("#sinLlamada"),
     };
+    panel.sinLlamada.addEventListener("change", () => panel.llamada.classList.toggle("apagada", panel.sinLlamada.checked));
+    for (const el of [panel.fecha, panel.hora, panel.sinLlamada]) el.addEventListener("input", () => (llamadaTocada = true));
     preparaArrastre();
     panel.enviar.addEventListener("click", () => envia({ manual: true }));
     panel.auto.addEventListener("change", () => escribeStorage({ auto: panel.auto.checked }));
@@ -153,6 +173,31 @@
     escribeStorage({ panelMin: valor });
   }
 
+  // ---------------------------------------------------------------------------
+  // «Programar llamada»: se rellena con la hora que pide el candidato; el dueño la corrige o marca «Sin llamada».
+  // ---------------------------------------------------------------------------
+  let llamadaTocada = false;
+  let llamadaDe = "";
+
+  function preparaLlamada(hayDetalle) {
+    if (!panel) return;
+    panel.llamada.classList.toggle("oculto", !hayDetalle);
+    if (!hayDetalle) return;
+    const enc = X.encabezadoAbierto(document);
+    const quien = `${location.href}|${enc ? enc.nombre : ""}`;
+    if (quien !== llamadaDe) {
+      llamadaDe = quien;
+      llamadaTocada = false;
+    }
+    if (llamadaTocada) return; // no pisar lo que el dueño ya escribió en esta conversación
+    const s = N.sugerirLlamada(X.textoParaLlamada(document), new Date());
+    panel.fecha.value = s ? s.fecha : "";
+    panel.hora.value = s ? s.hora : "";
+    panel.sinLlamada.checked = !s;
+    panel.llamada.classList.toggle("apagada", !s);
+    panel.cita.textContent = s ? `«${s.cita}»` : "El candidato no pide hora. Elige una o deja «Sin llamada».";
+  }
+
   function muestraToast(texto) {
     if (!panel) return;
     panel.toast.textContent = texto;
@@ -199,6 +244,17 @@
     try {
       const href = location.href;
       const item = await X.extraer(document, href);
+      // Lo que eligió el dueño en «Programar llamada» (solo al pulsar el botón; Auto deja que el hub lea la hora).
+      if (manual) {
+        if (panel.sinLlamada.checked) item.noCall = true;
+        else if (panel.fecha.value && panel.hora.value) {
+          const [y, mo, d] = panel.fecha.value.split("-").map(Number);
+          const [h, mi] = panel.hora.value.split(":").map(Number);
+          const cuando = N.instanteChicago(y, mo, d, h, mi);
+          if (cuando.getTime() <= Date.now()) throw new Error("La hora de la llamada ya pasó: corrígela o marca «Sin llamada».");
+          item.callAt = cuando.toISOString();
+        }
+      }
       const { enviados = {} } = await leeStorage(["enviados"]);
       if (!manual && N.yaEnviado(enviados, item.externalId)) return;
       muestraToast(`Enviando ${item.candidateName}…`);
@@ -228,6 +284,7 @@
     panel.auto.checked = !!auto;
     muestraToast(tipo && tipo.detalle ? "" : "Abre un mensaje o una solicitud. Si ya está abierto, usa «Copiar diagnóstico».");
     if (!tipo || !tipo.detalle) return;
+    preparaLlamada(tipo && tipo.detalle);
     if (!enCurso) {
       const enc = X.encabezadoAbierto(document);
       if (enc && enc.nombre) muestraToast(`Conversación abierta: ${enc.nombre}${enc.puesto ? ` · ${enc.puesto}` : ""}`);

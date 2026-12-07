@@ -278,5 +278,11 @@
     ].join("\n");
   }
 
-  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico };
+  /** Texto de la conversación abierta para buscar la hora que pide el candidato (sus mensajes si se distinguen). */
+  function textoParaLlamada(doc) {
+    const c = contenedorDe(doc);
+    return mensajesDelCandidato(c) || (c.innerText || c.textContent || "").slice(-4000);
+  }
+
+  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
 })();

@@ -55,9 +55,17 @@ function mensaje(extra: Record<string, unknown> = {}) {
 /** Base falsa de `outlook_processed`: clave primaria por message_id, como en la base real. */
 function registroFalso() {
   const filas = new Map<string, Record<string, unknown>>();
+  const fichas = new Map<string, Record<string, unknown>>([["cand-1", { status: "registered" }], ["cand-2", { status: "interview" }]]);
+  const notas: Record<string, unknown>[] = [];
   const db = {
     schema: () => ({
-      from: () => ({
+      from: (tabla: string) => tabla === "candidates" ? {
+        select: () => ({ eq: (_c: string, id: string) => ({ maybeSingle: async () => ({ data: fichas.get(id) ?? null, error: null }) }) }),
+        update: (cambios: Record<string, unknown>) => ({ eq: (_c: string, id: string) => { Object.assign(fichas.get(id) ?? {}, cambios); return { error: null }; } }),
+      } : tabla === "contacts" ? {
+        insert: async (row: Record<string, unknown>) => { notas.push(row); return { error: null }; },
+      } : ({
+        select: () => ({ eq: (_c: string, id: string) => ({ maybeSingle: async () => ({ data: filas.get(id) ?? null, error: null }) }) }),
         insert: (row: Record<string, unknown>) => {
           if (filas.has(row.message_id as string)) return { error: { code: "23505", message: "duplicate key" } };
           filas.set(row.message_id as string, { ...row });
@@ -73,7 +81,7 @@ function registroFalso() {
       }),
     }),
   };
-  return { db: db as unknown as SupabaseClient, filas };
+  return { db: db as unknown as SupabaseClient, filas, fichas, notas };
 }
 
 beforeEach(() => {
@@ -282,5 +290,58 @@ describe("idempotencia", () => {
     const otra = await procesaElementoDeBot(db, it.items[0], new Date());
     expect(otra.result).toBe("skipped");
     expect(h.procesar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("llamada elegida en la extensión (callAt / noCall)", () => {
+  const ahora = new Date("2026-11-13T15:00:00Z");
+  it("valida callAt y noCall", () => {
+    expect(validaIngesta({ items: [mensaje({ callAt: "no es fecha" })] }).ok).toBe(false);
+    expect(validaIngesta({ items: [mensaje({ noCall: "si" })] }).ok).toBe(false);
+    expect(validaIngesta({ items: [mensaje({ noCall: true, callAt: "2026-11-14T16:00:00Z" })] }).ok).toBe(false);
+    const v = validaIngesta({ items: [mensaje({ callAt: "2026-11-14T16:00:00Z" })] });
+    expect(v.ok && v.items[0].callAt).toBe("2026-11-14T16:00:00.000Z");
+  });
+
+  it("con callAt: el hub no agenda por su cuenta, pone phone_date en la ficha, pasa a phone y anota", async () => {
+    const { db, fichas, notas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ callAt: "2026-11-14T16:00:00Z" })] });
+    if (!v.ok) throw new Error(v.error);
+    const r = await procesaElementoDeBot(db, v.items[0], ahora);
+    expect(r).toMatchObject({ result: "created", candidateId: "cand-1", scheduledAt: "2026-11-14T16:00:00.000Z" });
+    expect(fichas.get("cand-1")).toMatchObject({ phone_date: "2026-11-14T16:00:00.000Z", status: "phone" });
+    expect(notas).toHaveLength(1);
+  });
+
+  it("mensaje con callAt o noCall: procesarMensaje recibe sinAgendaAutomatica", async () => {
+    const { db } = registroFalso();
+    const v = validaIngesta({ items: [mensaje({ noCall: true })] });
+    if (!v.ok) throw new Error(v.error);
+    const r = await procesaElementoDeBot(db, v.items[0], ahora);
+    expect(h.procesar.mock.calls[0][1].sinAgendaAutomatica).toBe(true);
+    expect(r.scheduledAt).toBeNull();
+  });
+
+  it("ya enviado antes: con callAt se agenda igual en la misma ficha (sin volver a procesar)", async () => {
+    const { db, fichas } = registroFalso();
+    const v1 = validaIngesta({ items: [mensaje()] });
+    if (!v1.ok) throw new Error(v1.error);
+    await procesaElementoDeBot(db, v1.items[0], ahora);
+    const v2 = validaIngesta({ items: [mensaje({ callAt: "2026-11-16T20:00:00Z" })] });
+    if (!v2.ok) throw new Error(v2.error);
+    const r = await procesaElementoDeBot(db, v2.items[0], ahora);
+    expect(h.procesar).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ result: "noted", candidateId: "cand-2", scheduledAt: "2026-11-16T20:00:00.000Z" });
+    expect(fichas.get("cand-2")).toMatchObject({ phone_date: "2026-11-16T20:00:00.000Z", status: "interview" });
+  });
+
+  it("una hora ya pasada no se agenda", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ callAt: "2026-11-13T14:00:00Z" })] });
+    if (!v.ok) throw new Error(v.error);
+    const r = await procesaElementoDeBot(db, v.items[0], ahora);
+    expect(r.scheduledAt).toBeNull();
+    expect(r.error).toMatch(/ya pasó/);
+    expect(fichas.get("cand-1")?.phone_date).toBeUndefined();
   });
 });

@@ -99,6 +99,125 @@
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Hora de llamada que pide el candidato («call me at 3», «llámame mañana en la mañana»). Reglas, sin IA. Zona:
+  // America/Chicago (la del hub). Devuelve la sugerencia para el panel; el dueño la corrige antes de mandar.
+  // ---------------------------------------------------------------------------
+  const ZONA = "America/Chicago";
+  const DIAS_SEMANA = {
+    domingo: 0, sunday: 0, lunes: 1, monday: 1, martes: 2, tuesday: 2, miercoles: 3, wednesday: 3,
+    jueves: 4, thursday: 4, viernes: 5, friday: 5, sabado: 6, saturday: 6,
+  };
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  /** Fecha y hora de reloj en Chicago de un instante: { y, mo, d, h, mi, dow }. */
+  function relojChicago(fecha) {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" })
+        .formatToParts(fecha)
+        .map((x) => [x.type, x.value]),
+    );
+    const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
+    return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, dow };
+  }
+
+  /** El instante (Date) de una hora de reloj de Chicago (el día puede desbordar: d + 1 pasa de mes). */
+  function instanteChicago(y, mo, d, h, mi) {
+    const guess = Date.UTC(y, mo - 1, d, h, mi);
+    let t = guess;
+    for (let i = 0; i < 3; i++) {
+      const r = relojChicago(new Date(t));
+      const diff = Date.UTC(r.y, r.mo - 1, r.d, r.h, r.mi) - guess;
+      if (!diff) break;
+      t -= diff;
+    }
+    return new Date(t);
+  }
+
+  function normaliza(s) {
+    return (s || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/\b([ap])\.\s?m\.?/g, "$1m")
+      .replace(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, " ") // teléfonos fuera: sus dígitos no son horas
+      .replace(/\s+/g, " ");
+  }
+
+  function ajusta(h, mi, sufijo) {
+    if (mi > 59) return null;
+    if (sufijo === "24") return h <= 23 ? { h, mi } : null;
+    if (sufijo === "am" || sufijo === "pm") {
+      if (h < 1 || h > 12) return null;
+      if (sufijo === "pm" && h < 12) h += 12;
+      if (sufijo === "am" && h === 12) h = 0;
+      return { h, mi };
+    }
+    if (h >= 1 && h <= 6) return { h: h + 12, mi }; // «a las 3» = 3 de la tarde (horario laboral)
+    if (h >= 7 && h <= 12) return { h, mi };
+    return null;
+  }
+
+  /** Hora del texto normalizado: { h, mi } (24 h) o null. */
+  function horaDe(s) {
+    let m = /(?:after|despues de(?: las?)?)\s+(\d{1,2})(?::(\d{2}))?\s?(am|pm)?(?![\d:])/.exec(s);
+    if (m) return ajusta(+m[1], m[2] ? +m[2] : 0, m[3]);
+    m = /(?:before|antes de(?: las?)?)\s+(\d{1,2})(?::(\d{2}))?\s?(am|pm)?(?![\d:])/.exec(s);
+    if (m) {
+      const x = ajusta(+m[1], m[2] ? +m[2] : 0, m[3]);
+      return x && { h: Math.max(8, x.h - 1), mi: x.mi };
+    }
+    m = /(?<![\d:])(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?![a-z])/.exec(s);
+    if (m) return ajusta(+m[1], m[2] ? +m[2] : 0, m[3]);
+    m = /(?<![\d:/])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/.exec(s);
+    if (m) return ajusta(+m[1], +m[2], +m[1] > 12 ? "24" : null);
+    m = /(?:\bat|\ba las?|\baround|\ba eso de las?|@)\s+(\d{1,2})(?![\d:])/.exec(s);
+    if (m) return ajusta(+m[1], 0, null);
+    if (/\b(noon|mediodia)\b/.test(s)) return { h: 12, mi: 0 };
+    if (/\b(morning|en la manana|por la manana|temprano)\b/.test(s)) return { h: 10, mi: 0 };
+    if (/\b(afternoon|en la tarde|por la tarde)\b/.test(s)) return { h: 15, mi: 0 };
+    if (/\b(evening|tonight|en la noche|por la noche)\b/.test(s)) return { h: 18, mi: 0 };
+    return null;
+  }
+
+  /** Día pedido: { mas: días desde hoy } o { dow }, o null. */
+  function diaDe(s) {
+    if (/\b(pasado manana|day after tomorrow)\b/.test(s)) return { mas: 2 };
+    if (/\b(today|hoy|tonight|this (morning|afternoon|evening))\b/.test(s)) return { mas: 0 };
+    if (/\btomorrow\b/.test(s)) return { mas: 1 };
+    // «mañana» sola es el día siguiente; «en/por la mañana» es la parte del día («mañana en la mañana» = las dos).
+    if (/\bmanana\b/.test(s.replace(/\b(en|por|de) la manana\b/g, ""))) return { mas: 1 };
+    const m = /\b(domingo|sunday|lunes|monday|martes|tuesday|miercoles|wednesday|jueves|thursday|viernes|friday|sabado|saturday)\b/.exec(s);
+    if (m) return { dow: DIAS_SEMANA[m[1]] };
+    return null;
+  }
+
+  /**
+   * Sugerencia de llamada a partir de los mensajes del candidato (el trozo más reciente manda). `ahora` = Date o ISO.
+   * Devuelve { iso, fecha: "YYYY-MM-DD", hora: "HH:MM", cita } (hora de Chicago) o null si no pide ninguna.
+   */
+  function sugerirLlamada(texto, ahora) {
+    const base = new Date(ahora || Date.now());
+    const trozos = String(texto || "").split(/\n+|(?<=[.!?])\s+/).map((t) => t.trim()).filter(Boolean).reverse();
+    for (const trozo of trozos) {
+      const s = normaliza(trozo);
+      const hora = horaDe(s);
+      const dia = diaDe(s);
+      if (!hora && !dia) continue;
+      const { h, mi } = hora || { h: 10, mi: 0 };
+      const hoy = relojChicago(base);
+      const mas = dia && dia.mas !== undefined ? dia.mas : dia ? (dia.dow - hoy.dow + 7) % 7 : 0;
+      let cuando = instanteChicago(hoy.y, hoy.mo, hoy.d + mas, h, mi);
+      // Ya pasó (o faltan menos de 15 min): la siguiente vez — mañana, o la semana que viene si pidió un día de la semana.
+      if (cuando.getTime() <= base.getTime() + 15 * 60000 && !(dia && dia.mas > 0)) {
+        cuando = instanteChicago(hoy.y, hoy.mo, hoy.d + mas + (dia && dia.dow !== undefined ? 7 : 1), h, mi);
+      }
+      const r = relojChicago(cuando);
+      return { iso: cuando.toISOString(), fecha: r.y + "-" + pad2(r.mo) + "-" + pad2(r.d), hora: pad2(r.h) + ":" + pad2(r.mi), cita: trozo.slice(0, 160) };
+    }
+    return null;
+  }
+
   /** Calificaciones: las líneas tras el encabezado «Qualifications», separadas por •, hasta el primer enlace de acción. */
   function calificacionesDeTexto(texto) {
     const lineas = texto.split("\n").map((l) => l.trim());
@@ -172,6 +291,7 @@
       default:
         base = `Error: ${r.error || "no se pudo procesar"}`;
     }
+    if (r.error && /Llamada no agendada/.test(r.error)) base += ` · ${r.error.slice(r.error.indexOf("Llamada no agendada"))}`;
     if (r.scheduledAt) {
       const cuando = new Date(r.scheduledAt).toLocaleString("es-MX", FECHA);
       base += ` · llamada agendada ${cuando}`;
@@ -195,7 +315,7 @@
   }
 
   const API = {
-    hashCorto, idDeUrl, tipoDeUrl, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
+    hashCorto, idDeUrl, tipoDeUrl, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

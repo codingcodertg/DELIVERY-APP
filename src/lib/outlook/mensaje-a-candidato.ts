@@ -110,12 +110,14 @@ export async function procesarMensaje(
     replyToRelay: string | null;
     /** Teléfono de 10 dígitos que trae el bot (ya normalizado). Solo se usa si el texto no trae ninguno. */
     telefonoExtra?: string | null;
+    /** No agendar por la hora del texto (el dueño eligió la hora en la extensión, o «Sin llamada»). */
+    sinAgendaAutomatica?: boolean;
   },
 ): Promise<ResultadoMensaje> {
   const rec = db.schema("recruiting");
   const { mensaje: m } = p;
   const telefono = telefonoDeMensaje(m.texto) ?? p.telefonoExtra ?? null;
-  const hora = horaDeLlamada(m.texto, p.recibido);
+  const hora: ReturnType<typeof horaDeLlamada> = p.sinAgendaAutomatica ? { tipo: "ninguna" } : horaDeLlamada(m.texto, p.recibido);
   const busqueda = await buscarCandidatoParaMensaje(db, m.candidateName, m.puesto);
 
   if (busqueda.tipo === "ambiguo") {
