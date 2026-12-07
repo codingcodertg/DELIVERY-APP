@@ -304,3 +304,19 @@ export async function agendarLlamadaElegida(db: SupabaseClient, candidateId: str
   await rec.from("contacts").insert({ candidate_id: candidateId, type: "Note", note: `Llamada agendada desde la extensión de Indeed: ${cuando}.`, result: null });
   return cuando;
 }
+
+/**
+ * Puesto elegido en la extensión de Indeed → `candidates.role`. Solo si `forzar` (ficha recién creada) o si el
+ * puesto actual no es uno de `puestos`. Devuelve si cambió algo. Aquí por D-610 (ficheros que escriben candidatos).
+ */
+export async function ponPuestoElegido(db: SupabaseClient, candidateId: string, role: string, puestos: string[], forzar: boolean): Promise<boolean> {
+  const rec = db.schema("recruiting");
+  const { data, error: eLee } = await rec.from("candidates").select("role").eq("id", candidateId).maybeSingle();
+  if (eLee || !data) throw new Error(`No se pudo leer al candidato: ${eLee?.message ?? "no existe"}`);
+  const actual = (data as { role: string | null }).role;
+  if (actual === role) return false;
+  if (!forzar && actual && puestos.includes(actual)) return false;
+  const { error } = await rec.from("candidates").update({ role }).eq("id", candidateId);
+  if (error) throw new Error(`No se pudo poner el puesto: ${error.message}`);
+  return true;
+}

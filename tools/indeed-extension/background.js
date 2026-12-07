@@ -56,8 +56,27 @@ async function probar() {
   }
 }
 
+/** Puestos de Reclutamiento para el selector del panel. Se guardan 10 min para no pedirlos en cada conversación. */
+async function puestos() {
+  const { puestosCache } = await chrome.storage.local.get("puestosCache");
+  if (puestosCache && Date.now() - puestosCache.en < 10 * 60 * 1000) return { ok: true, puestos: puestosCache.lista };
+  const token = await leeToken();
+  if (!token) return { ok: false, error: "Falta el token." };
+  try {
+    const res = await fetch(`${HUB}/api/indeed-bot/puestos`, { credentials: "omit", headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) return { ok: false, status: res.status, error: N.mensajePorEstado(res.status) };
+    const j = await res.json().catch(() => ({}));
+    const lista = Array.isArray(j.puestos) ? j.puestos : [];
+    await chrome.storage.local.set({ puestosCache: { en: Date.now(), lista } });
+    return { ok: true, puestos: lista };
+  } catch {
+    return { ok: false, error: "Sin conexión con RTG Hub." };
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
-  const trabajo = msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : null;
+  const trabajo =
+    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : null;
   if (!trabajo) return false;
   trabajo.then(responder, () => responder({ ok: false, error: "Error interno de la extensión." }));
   return true;

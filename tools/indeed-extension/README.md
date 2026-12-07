@@ -22,6 +22,9 @@ cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza so
 
 - **Enviar a RTG Hub**: manda lo que ves en esa página. El resultado sale en el panel: «Perfil creado · llamada agendada
   lun 16 nov 12:00», «Ya estaba en RTG Hub», «Mensaje anotado» o el motivo si se omitió.
+- **Puesto en RTG Hub**: el título de Indeed («Applied to <puesto> in <ciudad>») se casa con un puesto de
+  Reclutamiento (de él salen las preguntas de la entrevista). Si no es seguro sale en amarillo: cámbialo o pulsa Enviar
+  dos veces para confirmar. Lo que eliges se recuerda para ese título.
 - **Programar llamada**: con la conversación abierta, el panel lee la hora que pide el candidato («llámame mañana a las
   3», «after 5pm», «tomorrow at 10»…) y rellena fecha y hora (hora de Texas), con la frase de donde salió. Se puede
   cambiar o marcar **Sin llamada**. Al pulsar **Enviar**, el hub pone esa llamada en la ficha (`phone_date`, la misma
