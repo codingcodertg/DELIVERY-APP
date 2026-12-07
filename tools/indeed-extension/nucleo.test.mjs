@@ -38,12 +38,13 @@ test("el texto del resultado: nombre, frase y agenda; nunca el teléfono", () =>
     { ok: true, resultado: { result: "created", scheduledAt: "2026-11-16T18:00:00.000Z", error: null } },
     "Jesse Sanchez",
   );
-  assert.match(t, /^Jesse Sanchez: Perfil creado · llamada agendada/);
+  assert.match(t, /^Jesse Sanchez: ✓ Enviado a RTG Hub · perfil creado · llamada agendada/);
   assert.match(t, /12:00/);
-  assert.equal(N.textoDeResultado({ ok: true, resultado: { result: "skipped", error: "ya recibido antes (mismo externalId): no se vuelve a procesar" } }), "Ya estaba enviado");
-  assert.equal(N.textoDeResultado({ ok: true, resultado: { result: "duplicate" } }), "Ya estaba en RTG Hub");
+  assert.equal(N.textoDeResultado({ ok: true, resultado: { result: "skipped", error: "ya recibido antes (mismo externalId): no se vuelve a procesar" } }), "✓ Ya estaba enviado");
+  assert.equal(N.textoDeResultado({ ok: true, resultado: { result: "duplicate" } }), "✓ Ya estaba en RTG Hub");
   assert.equal(N.textoDeResultado({ ok: false, error: "Falta el token" }), "Falta el token");
   assert.match(N.mensajePorEstado(401), /Token incorrecto/);
+  assert.match(N.mensajePorEstado(403), /0\.2\.1/);
 });
 
 test("teléfono, vacante y calificaciones desde texto", () => {

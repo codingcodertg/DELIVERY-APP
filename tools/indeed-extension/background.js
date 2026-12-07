@@ -20,6 +20,9 @@ async function enviar(item) {
   try {
     res = await fetch(RUTA, {
       method: "POST",
+      // Sin cookies: con la sesión del hub abierta en Chrome, la cookie + Origin chrome-extension:// hacía que el
+      // middleware CSRF (D-969) contestara 403 «bad origin». La ruta se autentica solo con el Bearer.
+      credentials: "omit",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({ items: [item] }),
     });
@@ -40,6 +43,9 @@ async function probar() {
   try {
     const res = await fetch(RUTA, {
       method: "POST",
+      // Sin cookies: con la sesión del hub abierta en Chrome, la cookie + Origin chrome-extension:// hacía que el
+      // middleware CSRF (D-969) contestara 403 «bad origin». La ruta se autentica solo con el Bearer.
+      credentials: "omit",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({ items: [] }),
     });
