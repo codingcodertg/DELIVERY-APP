@@ -127,17 +127,16 @@ test("zona America/Chicago con cambio de horario", () => {
 
 const PUESTOS = ["Accounting Associate", "Driver", "Inventory Coordinator", "Sales Representative", "Warehouse Associate", "Warehouse Supervisor"];
 
-test("puesto de RTG Hub para el título de Indeed", () => {
-  assert.deepEqual(N.mejorPuesto("Sales Representative", PUESTOS, {}), { puesto: "Sales Representative", seguro: true, puntos: 1 });
-  assert.equal(N.mejorPuesto("Sales Rep", PUESTOS, {}).puesto, "Sales Representative");
-  assert.equal(N.mejorPuesto("CDL Driver", PUESTOS, {}).puesto, "Driver");
-  // El caso del dueño: no es seguro (podría ser Inventory Coordinator o Warehouse Associate) → el panel pide revisar.
-  const iwc = N.mejorPuesto("Inventory and Warehouse Coordinator", PUESTOS, {});
-  assert.equal(iwc.puesto, "Inventory Coordinator");
-  assert.equal(iwc.seguro, false);
-  // Lo que eligió antes manda y es seguro.
-  const rec = { [N.claveDeTitulo("Inventory and Warehouse Coordinator")]: "Warehouse Associate" };
-  assert.deepEqual(N.mejorPuesto("Inventory and Warehouse Coordinator", PUESTOS, rec), { puesto: "Warehouse Associate", seguro: true, puntos: 1 });
-  assert.deepEqual(N.mejorPuesto("Chef", PUESTOS, {}), { puesto: null, seguro: false, puntos: 0 });
+test("puesto de RTG Hub: regla fija de dos puestos", () => {
+  const W = { puesto: "Warehouse Associate", seguro: true, puntos: 1 };
+  const S = { puesto: "Sales Representative", seguro: true, puntos: 1 };
+  assert.deepEqual(N.mejorPuesto("Inventory and Warehouse Coordinator", PUESTOS, {}), W);
+  assert.deepEqual(N.mejorPuesto("Warehouse Supervisor", PUESTOS, {}), W);
+  assert.deepEqual(N.mejorPuesto("Inventory Clerk", PUESTOS, {}), W);
+  assert.deepEqual(N.mejorPuesto("Sales Representative", PUESTOS, {}), S);
+  assert.deepEqual(N.mejorPuesto("Delivery Driver", PUESTOS, {}), S);
+  assert.deepEqual(N.mejorPuesto("", PUESTOS, {}), S);
+  // Sin esos puestos en la lista, vuelve al parecido (no seguro).
+  assert.equal(N.mejorPuesto("CDL Driver", ["Driver", "Accounting Associate"], {}).puesto, "Driver");
   assert.equal(N.mejorPuesto("Sales Representative", [], {}).puesto, null);
 });

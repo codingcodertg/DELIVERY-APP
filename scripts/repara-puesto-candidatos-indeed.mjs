@@ -12,8 +12,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 
 /** Título de Indeed → puesto de RTG Hub. CONFIRMAR CON EL DUEÑO antes de --escribe. */
 const MAPA = {
-  "inventory and warehouse coordinator": "Inventory Coordinator",
-  "applied to: inventory and warehouse coordinator": "Inventory Coordinator",
+  "inventory and warehouse coordinator": "Warehouse Associate",
+  "applied to: inventory and warehouse coordinator": "Warehouse Associate",
 };
 
 const escribe = process.argv.includes("--escribe");
