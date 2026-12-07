@@ -41,10 +41,16 @@
         .enviar:disabled { opacity: .6; cursor: wait; }
         .sec { background: #eef2f8; color: #1d2330; }
         .toast { margin-top: 8px; font-size: 12px; white-space: pre-wrap; }
-        .oculto { display: none; }
+        .oculto { display: none !important; }
+        .titulo { display: flex; align-items: center; font-weight: 600; cursor: move; user-select: none; touch-action: none; }
+        .titulo span { flex: 1; }
+        .min { background: transparent; padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; }
+        .pildora { position: fixed; z-index: 2147483647; background: #1f5fbf; color: #fff; border-radius: 999px;
+          padding: 6px 12px; font: 600 12px system-ui, sans-serif; cursor: move; user-select: none; touch-action: none;
+          box-shadow: 0 4px 12px rgba(0,0,0,.2); }
       </style>
       <div class="caja">
-        <div style="font-weight:600">RTG Hub</div>
+        <div class="titulo" id="titulo"><span>RTG Hub</span><button class="min" id="min" title="Minimizar">–</button></div>
         <div class="fila">
           <button class="enviar" id="enviar">Enviar a RTG Hub</button>
         </div>
@@ -56,7 +62,8 @@
           <button class="sec" id="diag">Copiar diagnóstico</button>
         </div>
         <div class="toast" id="toast"></div>
-      </div>`;
+      </div>
+      <div class="pildora oculto" id="pildora" title="Abrir RTG Hub">RTG Hub</div>`;
     document.documentElement.appendChild(host);
     panel = {
       host,
@@ -65,11 +72,85 @@
       auto: sombra.querySelector("#auto"),
       diag: sombra.querySelector("#diag"),
       toast: sombra.querySelector("#toast"),
+      titulo: sombra.querySelector("#titulo"),
+      min: sombra.querySelector("#min"),
+      pildora: sombra.querySelector("#pildora"),
     };
+    preparaArrastre();
     panel.enviar.addEventListener("click", () => envia({ manual: true }));
     panel.auto.addEventListener("change", () => escribeStorage({ auto: panel.auto.checked }));
     panel.diag.addEventListener("click", copiaDiagnostico);
     return panel;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Arrastrar (por la barra de título o la píldora), minimizar y recordar la posición
+  // ---------------------------------------------------------------------------
+  let pos = null; // { x, y } esquina superior izquierda; null = abajo a la derecha (por defecto)
+  let minimizado = false;
+
+  function visible() {
+    return minimizado ? panel.pildora : panel.caja;
+  }
+
+  function aplicaPosicion() {
+    panel.caja.classList.toggle("oculto", minimizado);
+    panel.pildora.classList.toggle("oculto", !minimizado);
+    const el = visible();
+    if (!pos) {
+      el.style.left = el.style.top = "";
+      el.style.right = "16px";
+      el.style.bottom = "16px";
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const x = Math.min(Math.max(0, pos.x), Math.max(0, window.innerWidth - r.width));
+    const y = Math.min(Math.max(0, pos.y), Math.max(0, window.innerHeight - r.height));
+    el.style.right = el.style.bottom = "auto";
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+  }
+
+  function preparaArrastre() {
+    leeStorage(["panelPos", "panelMin"]).then(({ panelPos, panelMin }) => {
+      pos = panelPos && Number.isFinite(panelPos.x) && Number.isFinite(panelPos.y) ? panelPos : null;
+      minimizado = !!panelMin;
+      aplicaPosicion();
+    });
+    const arrastra = (asa) => {
+      let inicio = null;
+      let movio = false;
+      asa.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || (e.target && e.target.id === "min")) return;
+        const r = visible().getBoundingClientRect();
+        inicio = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY };
+        movio = false;
+        asa.setPointerCapture(e.pointerId);
+      });
+      asa.addEventListener("pointermove", (e) => {
+        if (!inicio) return;
+        if (Math.abs(e.clientX - inicio.x0) + Math.abs(e.clientY - inicio.y0) > 3) movio = true;
+        if (!movio) return;
+        pos = { x: e.clientX - inicio.dx, y: e.clientY - inicio.dy };
+        aplicaPosicion();
+      });
+      asa.addEventListener("pointerup", () => {
+        if (!inicio) return;
+        inicio = null;
+        if (movio) escribeStorage({ panelPos: pos });
+        else if (asa === panel.pildora) cambiaMinimizado(false);
+      });
+    };
+    arrastra(panel.titulo);
+    arrastra(panel.pildora);
+    panel.min.addEventListener("click", () => cambiaMinimizado(true));
+    window.addEventListener("resize", aplicaPosicion);
+  }
+
+  function cambiaMinimizado(valor) {
+    minimizado = valor;
+    aplicaPosicion();
+    escribeStorage({ panelMin: valor });
   }
 
   function muestraToast(texto) {

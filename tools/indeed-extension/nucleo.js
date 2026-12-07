@@ -158,16 +158,16 @@
     let base;
     switch (r.result) {
       case "created":
-        base = "Perfil creado";
+        base = "✓ Enviado a RTG Hub · perfil creado";
         break;
       case "noted":
-        base = "Mensaje anotado";
+        base = "✓ Enviado a RTG Hub · mensaje anotado";
         break;
       case "duplicate":
-        base = "Ya estaba en RTG Hub";
+        base = "✓ Ya estaba en RTG Hub";
         break;
       case "skipped":
-        base = /^ya recibido/.test(r.error || "") ? "Ya estaba enviado" : `Omitido: ${r.error || "sin motivo"}`;
+        base = /^ya recibido/.test(r.error || "") ? "✓ Ya estaba enviado" : `Omitido: ${r.error || "sin motivo"}`;
         break;
       default:
         base = `Error: ${r.error || "no se pudo procesar"}`;
@@ -184,6 +184,9 @@
     const pistas = {
       400: "El hub rechazó los datos de este elemento.",
       401: "Token incorrecto: abre Opciones y pega el token de nuevo.",
+      403: "RTG Hub rechazó el envío (403, origen no permitido). Actualiza la extensión a la versión 0.2.1 o más nueva y recárgala en chrome://extensions.",
+      404: "No encontré la ruta del hub (404). Avisa a quien administra RTG Hub.",
+      500: "Error dentro de RTG Hub (500). Intenta de nuevo en un minuto; si sigue, copia el diagnóstico y avisa.",
       413: "El envío es demasiado grande.",
       429: "Demasiados envíos seguidos: espera un minuto.",
       503: "El hub no tiene INDEED_BOT_TOKEN configurado.",
