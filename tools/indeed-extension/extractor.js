@@ -15,6 +15,10 @@
       mensajes: /\/messages?(\/|$|\?)/i,
       solicitudes: /\/applications?(\/|$|\?)/i,
     },
+    // Bandeja de mensajes actual (confirmado con «Copiar diagnóstico» del dueño, dic 2026).
+    hilo: "[data-testid='indeed-messaging--Conversation']",
+    cabeceraHilo: "[data-testid='indeed-messaging--Conversation__header']",
+    eventosHilo: "[data-testid='indeed-messaging--ConversationEvents__container']",
     // TODO: el contenedor principal del detalle (si falla, se usa todo el documento).
     contenedor: ["main", "[role='main']"],
     // TODO: encabezado con el nombre del candidato.
@@ -49,6 +53,8 @@
   };
 
   const contenedorDe = (doc) => {
+    const hilo = doc.querySelector(SELECTORES.hilo);
+    if (hilo) return hilo;
     const enc = encabezadoAbierto(doc);
     if (enc && enc.nombre) return panelDelHilo(enc);
     for (const s of SELECTORES.contenedor) {
@@ -69,6 +75,25 @@
    * en el mismo encabezado. null si no hay conversación abierta.
    */
   function encabezadoAbierto(doc) {
+    // Bandeja actual de Indeed (diagnóstico real del dueño): data-testid estables.
+    const cab = doc.querySelector(SELECTORES.cabeceraHilo);
+    if (cab) {
+      const textoCab = (cab.innerText || cab.textContent || "").trim();
+      const vac = N.vacanteAplicada(textoCab);
+      let nombre = null;
+      for (const sel of ["h1, h2, h3, h4, [role='heading']", "span, div, a, p, strong, b"]) {
+        for (const c of cab.querySelectorAll(sel)) {
+          const t = (c.innerText || c.textContent || "").trim();
+          if (t && t.length <= 60 && !t.includes("\n") && N.pareceNombre(t) && !NO_NOMBRE.test(t)) { nombre = t; break; }
+        }
+        if (nombre) break;
+      }
+      if (!nombre) {
+        const primera = textoCab.split("\n")[0].trim();
+        if (N.pareceNombre(primera)) nombre = primera;
+      }
+      return { el: cab, nombre, puesto: vac && vac.puesto, ubicacion: vac && vac.ubicacion, testid: true };
+    }
     // Recorre solo los nodos de texto (barato): el que empieza con «Applied to» marca el encabezado; su elemento es
     // el padre (o el abuelo si el puesto viene en otra etiqueta).
     const hojas = [];
@@ -132,7 +157,9 @@
   }
 
   function mensajesDelCandidato(contenedor) {
+    const eventos = contenedor.querySelector(SELECTORES.eventosHilo);
     const todas = [...contenedor.querySelectorAll(SELECTORES.burbujas)];
+    if (!todas.length && eventos) return (eventos.innerText || eventos.textContent || "").trim().slice(-4000);
     const delCandidato = todas.filter((el) => {
       const marca = `${el.className || ""} ${el.getAttribute("data-testid") || ""}`;
       return !SELECTORES.esDelEmpleador.test(marca);
@@ -177,7 +204,7 @@
     const externalId = await N.externalIdDe({ kind: tipo.kind, url: href, nombre, puesto, primerTiempo: tiempo || ubicacion });
 
     const tel = contenedor.querySelector("a[href^='tel:']");
-    const phone = (tel && N.telefonoDeTexto(tel.getAttribute("href").replace(/^tel:/, ""))) || N.telefonoDeTexto(texto);
+    const phone = (tel && N.telefonoDeTexto(tel.getAttribute("href").replace(/^tel:/, ""))) || N.telefonoDeTexto(mensajesDelCandidato(contenedor)) || N.telefonoDeTexto(texto);
 
     if (tipo.kind === "message") {
       return {
