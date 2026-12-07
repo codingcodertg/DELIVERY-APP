@@ -1,11 +1,12 @@
 // Generates every iFloor icon from public/icon.svg (the "iF" logo).
 // Run from the repo root: node scripts/icons/genera-iconos.mjs
 import sharp from "sharp";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+mkdirSync("tools/indeed-extension/icons", { recursive: true });
 
 const fuente = readFileSync("public/icon.svg", "utf8");
-const NAVY = "#152238";
-const letras = fuente.match(/<g id="iF">[\s\S]*?<\/g>/)[0];
+const NAVY = "#0f172a";
+const letras = fuente.match(/<g id="iF"[\s\S]*?<\/g>/)[0];
 
 // Logo on a canvas: scale = size of the letters relative to the original 512 artwork.
 function svg({ fondo, rx = 0, escala = 1, lado = 512 }) {
@@ -34,7 +35,7 @@ async function haceIco(destino, s, lados) {
   writeFileSync(destino, ico(await Promise.all(lados.map(async (l) => [l, await png(s, l)]))));
 }
 
-const redondo = svg({ fondo: NAVY, rx: 96 });
+const redondo = svg({ fondo: NAVY, rx: 112 });
 const lleno = svg({ fondo: NAVY });
 
 // Web / PWA
@@ -50,12 +51,14 @@ writeFileSync("desktop/build/icon.svg", fuente);
 await haceIco("desktop/build/icon.ico", redondo, [16, 24, 32, 48, 64, 256]);
 
 // Android launcher. Legacy square + round, and the adaptive foreground
-// (108dp canvas, letters inside the 66dp safe circle; background is the navy color resource).
+// (108dp canvas, letters (scale 0.66) inside the 66dp safe circle; background is the navy color resource).
 const res = "mobile/android/app/src/main/res";
 const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 for (const [d, f] of Object.entries(dens)) {
-  writeFileSync(`${res}/mipmap-${d}/ic_launcher.png`, await png(svg({ fondo: NAVY, rx: 96, escala: 0.92 }), 48 * f));
+  writeFileSync(`${res}/mipmap-${d}/ic_launcher.png`, await png(svg({ fondo: NAVY, rx: 112, escala: 0.92 }), 48 * f));
   writeFileSync(`${res}/mipmap-${d}/ic_launcher_round.png`, await png(svg({ fondo: "circle", escala: 0.82 }), 48 * f));
-  writeFileSync(`${res}/mipmap-${d}/ic_launcher_foreground.png`, await png(svg({ escala: 0.78 }), 108 * f));
+  writeFileSync(`${res}/mipmap-${d}/ic_launcher_foreground.png`, await png(svg({ escala: 0.66 }), 108 * f));
 }
+// Indeed Chrome extension
+for (const l of [16, 32, 48, 128]) writeFileSync(`tools/indeed-extension/icons/icon-${l}.png`, await png(redondo, l));
 console.log("icons generated");
