@@ -20,7 +20,8 @@ import { crearCandidatoDesdeCorreo } from "./crear-candidato";
 import { enlaceSeguro } from "./html-lineal";
 import { telefonoDe, type CandidatoDeIndeed, type MensajeDeIndeed } from "./indeed";
 import { validaCv } from "./cv";
-import { agendarLlamadaElegida, procesarMensaje } from "./mensaje-a-candidato";
+import { agendarLlamadaElegida, ponPuestoElegido, procesarMensaje } from "./mensaje-a-candidato";
+import { leePuestos } from "./puestos-indeed";
 import { cierraRegistro, reclamaRegistro, type CierreRegistro } from "./registro";
 
 /** Como mucho este número de elementos por envío. */
@@ -32,7 +33,7 @@ export const MAX_TEXTO_MENSAJE = 20_000;
 /** Un CV de 10 MB en base64 ocupa unos 13,4 M caracteres; se deja margen de relleno. */
 export const MAX_CV_BASE64 = Math.ceil((10 * 1024 * 1024) / 3) * 4 + 4;
 
-const CLAVES_ELEMENTO = ["kind", "externalId", "receivedAt", "candidateName", "position", "location", "text", "phone", "qualifications", "links", "resume", "callAt", "noCall"] as const;
+const CLAVES_ELEMENTO = ["kind", "externalId", "receivedAt", "candidateName", "position", "location", "text", "phone", "qualifications", "links", "resume", "callAt", "noCall", "role"] as const;
 const CLAVES_ENLACES = ["application", "resume"] as const;
 const CLAVES_CV = ["filename", "contentBase64"] as const;
 
@@ -54,6 +55,8 @@ export interface ElementoDeBot {
   callAt: string | null;
   /** El dueño marcó «Sin llamada»: no se agenda nada aunque el texto traiga una hora. */
   noCall: boolean;
+  /** Puesto de RTG Hub que eligió el dueño en la extensión (va a `candidates.role`), o null. */
+  role: string | null;
 }
 
 export type ValidacionIngesta = { ok: true; items: ElementoDeBot[] } | { ok: false; error: string };
@@ -131,9 +134,12 @@ function validaElemento(x: unknown, ruta: string): ElementoDeBot {
   const noCall = x.noCall === true;
   if (noCall && callAt) throw new Error(`${ruta}: callAt y noCall no pueden ir juntos.`);
 
+  const role = opcional(x.role, `${ruta}.role`, 120);
+
   return {
     callAt,
     noCall,
+    role,
     kind: x.kind,
     externalId,
     receivedAt: new Date(cuando).toISOString(),
@@ -252,6 +258,19 @@ async function conLlamadaElegida(db: SupabaseClient, c: CierreRegistro, callAt: 
 }
 
 /**
+ * El puesto que eligió el dueño: solo si está en la lista de puestos de Reclutamiento (`leePuestos`). Se pone en la
+ * ficha si la creó este envío o si su puesto actual no es uno de la lista (el título de Indeed tal cual, o vacío): así
+ * no se cambia el puesto de alguien que ya estaba bien puesto.
+ */
+async function conPuestoElegido(db: SupabaseClient, c: CierreRegistro, role: string): Promise<CierreRegistro> {
+  if (!c.candidateId) return c;
+  const puestos = (await leePuestos(db)).map((p) => p.puesto);
+  if (!puestos.includes(role)) return { ...c, error: [c.error, `Puesto «${role}» no está en Reclutamiento; no se cambió.`].filter(Boolean).join(" ") };
+  const cambio = await ponPuestoElegido(db, c.candidateId, role, puestos, c.result === "created");
+  return cambio ? { ...c, detail: [c.detail, `Puesto: ${role}`].filter(Boolean).join(" · ") } : c;
+}
+
+/**
  * Procesa un elemento: lo reclama (si ya existía, lo omite), lo aplica según su tipo y anota el resultado. Un error no
  * tumba a los demás elementos del envío.
  */
@@ -276,7 +295,8 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
         const { data } = await db.schema("recruiting").from("outlook_processed").select("candidate_id").eq("message_id", messageId).maybeSingle();
         const candidateId = (data as { candidate_id: string | null } | null)?.candidate_id ?? null;
         const base: CierreRegistro = { result: "noted", candidateId, error: null, scheduledAt: null, detail: null };
-        const c = candidateId ? await conLlamadaElegida(db, base, it.callAt, ahora) : { ...base, result: "skipped" as const, error: "ya recibido antes, sin ficha a la que agendar" };
+        const conPuesto = candidateId && it.role ? await conPuestoElegido(db, base, it.role) : base;
+        const c = candidateId ? await conLlamadaElegida(db, conPuesto, it.callAt, ahora) : { ...base, result: "skipped" as const, error: "ya recibido antes, sin ficha a la que agendar" };
         return { externalId: it.externalId, ...c };
       } catch (e) {
         return { externalId: it.externalId, result: "failed", candidateId: null, scheduledAt: null, detail: null, error: mensajeSeguro(e) };
@@ -295,6 +315,7 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
   let cierre: CierreRegistro;
   try {
     cierre = it.kind === "message" ? await aplicaMensaje(db, it, ahora) : await aplicaSolicitud(db, it);
+    if (it.role && cierre.result !== "failed") cierre = await conPuestoElegido(db, cierre, it.role);
     if (it.callAt && cierre.result !== "failed") cierre = await conLlamadaElegida(db, cierre, it.callAt, ahora);
   } catch (e) {
     cierre = { result: "failed", candidateId: null, error: mensajeSeguro(e), scheduledAt: null, detail: null };

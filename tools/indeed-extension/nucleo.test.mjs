@@ -124,3 +124,20 @@ test("zona America/Chicago con cambio de horario", () => {
   assert.equal(N.sugerirLlamada("tomorrow at 3pm", "2026-07-06T15:00:00Z").iso, "2026-07-07T20:00:00.000Z");
   assert.equal(N.instanteChicago(2026, 11, 2, 9, 0).toISOString(), "2026-11-02T15:00:00.000Z");
 });
+
+const PUESTOS = ["Accounting Associate", "Driver", "Inventory Coordinator", "Sales Representative", "Warehouse Associate", "Warehouse Supervisor"];
+
+test("puesto de RTG Hub para el título de Indeed", () => {
+  assert.deepEqual(N.mejorPuesto("Sales Representative", PUESTOS, {}), { puesto: "Sales Representative", seguro: true, puntos: 1 });
+  assert.equal(N.mejorPuesto("Sales Rep", PUESTOS, {}).puesto, "Sales Representative");
+  assert.equal(N.mejorPuesto("CDL Driver", PUESTOS, {}).puesto, "Driver");
+  // El caso del dueño: no es seguro (podría ser Inventory Coordinator o Warehouse Associate) → el panel pide revisar.
+  const iwc = N.mejorPuesto("Inventory and Warehouse Coordinator", PUESTOS, {});
+  assert.equal(iwc.puesto, "Inventory Coordinator");
+  assert.equal(iwc.seguro, false);
+  // Lo que eligió antes manda y es seguro.
+  const rec = { [N.claveDeTitulo("Inventory and Warehouse Coordinator")]: "Warehouse Associate" };
+  assert.deepEqual(N.mejorPuesto("Inventory and Warehouse Coordinator", PUESTOS, rec), { puesto: "Warehouse Associate", seguro: true, puntos: 1 });
+  assert.deepEqual(N.mejorPuesto("Chef", PUESTOS, {}), { puesto: null, seguro: false, puntos: 0 });
+  assert.equal(N.mejorPuesto("Sales Representative", [], {}).puesto, null);
+});

@@ -218,6 +218,47 @@
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Puesto de RTG Hub para el título de Indeed («Applied to <título> in <ciudad>»).
+  // ---------------------------------------------------------------------------
+  const VACIAS = new Set(["and", "y", "of", "de", "the", "la", "el", "a", "for", "para", "in", "en"]);
+  const SINONIMOS = { rep: "representative", reps: "representative", sr: "senior", whse: "warehouse", inv: "inventory", asst: "assistant", coord: "coordinator" };
+  function palabrasDePuesto(s) {
+    return new Set(
+      normaliza(s).replace(/[^a-z0-9 ]+/g, " ").split(" ").filter((w) => w && !VACIAS.has(w)).map((w) => SINONIMOS[w] || w),
+    );
+  }
+
+  /**
+   * El mejor puesto para un título de Indeed. `recordados` = { título normalizado: puesto } que el dueño ya eligió.
+   * Devuelve { puesto, seguro, puntos } (puesto null si no hay lista). Seguro = lo eligió antes, o coincidencia alta y
+   * clara (Jaccard ≥ 0,75 y 0,2 por encima del segundo). Si no es seguro, el panel pide que lo revise.
+   */
+  function mejorPuesto(titulo, puestos, recordados) {
+    const lista = (puestos || []).filter(Boolean);
+    if (!lista.length) return { puesto: null, seguro: false, puntos: 0 };
+    const clave = normaliza(titulo || "").trim();
+    const antes = recordados && recordados[clave];
+    if (antes && lista.includes(antes)) return { puesto: antes, seguro: true, puntos: 1 };
+    const a = palabrasDePuesto(titulo);
+    const notas = lista
+      .map((p) => {
+        const b = palabrasDePuesto(p);
+        const comun = [...a].filter((w) => b.has(w)).length;
+        const union = new Set([...a, ...b]).size || 1;
+        return { puesto: p, puntos: comun / union };
+      })
+      .sort((x, y) => y.puntos - x.puntos);
+    const [primero, segundo = { puntos: 0 }] = notas;
+    if (!primero.puntos) return { puesto: null, seguro: false, puntos: 0 };
+    return { puesto: primero.puesto, seguro: primero.puntos >= 0.75 && primero.puntos - segundo.puntos >= 0.2, puntos: primero.puntos };
+  }
+
+  /** Clave con la que se recuerda la elección del dueño para ese título. */
+  function claveDeTitulo(titulo) {
+    return normaliza(titulo || "").trim();
+  }
+
   /** Calificaciones: las líneas tras el encabezado «Qualifications», separadas por •, hasta el primer enlace de acción. */
   function calificacionesDeTexto(texto) {
     const lineas = texto.split("\n").map((l) => l.trim());
@@ -315,7 +356,7 @@
   }
 
   const API = {
-    hashCorto, idDeUrl, tipoDeUrl, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
+    hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

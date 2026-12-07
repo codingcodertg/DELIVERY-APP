@@ -9,6 +9,9 @@ const h = vi.hoisted(() => ({
   procesar: vi.fn(),
 }));
 
+vi.mock("./puestos-indeed", () => ({
+  leePuestos: async () => [{ puesto: "Inventory Coordinator", conjunto: "Inventory Coordinator" }, { puesto: "Sales Representative", conjunto: "Sales Representative" }],
+}));
 vi.mock("./crear-candidato", () => ({ crearCandidatoDesdeCorreo: h.crear }));
 vi.mock("./mensaje-a-candidato", async (original) => ({ ...(await original<typeof import("./mensaje-a-candidato")>()), procesarMensaje: h.procesar }));
 
@@ -55,7 +58,7 @@ function mensaje(extra: Record<string, unknown> = {}) {
 /** Base falsa de `outlook_processed`: clave primaria por message_id, como en la base real. */
 function registroFalso() {
   const filas = new Map<string, Record<string, unknown>>();
-  const fichas = new Map<string, Record<string, unknown>>([["cand-1", { status: "registered" }], ["cand-2", { status: "interview" }]]);
+  const fichas = new Map<string, Record<string, unknown>>([["cand-1", { status: "registered", role: "Inventory and Warehouse Coordinator" }], ["cand-2", { status: "interview", role: "Sales Representative" }]]);
   const notas: Record<string, unknown>[] = [];
   const db = {
     schema: () => ({
@@ -343,5 +346,33 @@ describe("llamada elegida en la extensión (callAt / noCall)", () => {
     expect(r.scheduledAt).toBeNull();
     expect(r.error).toMatch(/ya pasó/);
     expect(fichas.get("cand-1")?.phone_date).toBeUndefined();
+  });
+});
+
+describe("puesto elegido en la extensión (role)", () => {
+  it("ficha creada: se pone el puesto elegido", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ role: "Inventory Coordinator" })] });
+    if (!v.ok) throw new Error(v.error);
+    const r = await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-1")?.role).toBe("Inventory Coordinator");
+    expect(r.detail).toMatch(/Puesto: Inventory Coordinator/);
+  });
+
+  it("ficha que ya tenía un puesto de la lista: no se cambia", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [mensaje({ role: "Inventory Coordinator" })] });
+    if (!v.ok) throw new Error(v.error);
+    await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-2")?.role).toBe("Sales Representative");
+  });
+
+  it("un puesto que no existe en Reclutamiento no se escribe", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ role: "Astronaut" })] });
+    if (!v.ok) throw new Error(v.error);
+    const r = await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-1")?.role).toBe("Inventory and Warehouse Coordinator");
+    expect(r.error).toMatch(/no está en Reclutamiento/);
   });
 });

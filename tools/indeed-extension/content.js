@@ -43,6 +43,11 @@
         .sec { background: #eef2f8; color: #1d2330; }
         .toast { margin-top: 8px; font-size: 12px; white-space: pre-wrap; }
         .oculto { display: none !important; }
+        .puesto { margin-top: 8px; padding: 6px; border: 1px solid #e1e6ef; border-radius: 8px; background: #f7f9fc; }
+        .puesto.revisar { background: #fff6d6; border-color: #e6c34a; }
+        .puesto .t { font-weight: 600; font-size: 12px; }
+        .puesto .nota { font-size: 11px; color: #5b6475; margin-top: 2px; overflow-wrap: anywhere; }
+        .puesto select { font: inherit; font-size: 12px; width: 100%; padding: 2px 4px; border: 1px solid #c9d1de; border-radius: 5px; margin-top: 4px; }
         .llamada { margin-top: 8px; padding: 6px; border: 1px solid #e1e6ef; border-radius: 8px; background: #f7f9fc; }
         .llamada .t { font-weight: 600; font-size: 12px; }
         .llamada .cita { font-size: 11px; color: #5b6475; font-style: italic; margin-top: 2px; overflow-wrap: anywhere; }
@@ -59,6 +64,11 @@
       </style>
       <div class="caja">
         <div class="titulo" id="titulo"><span>RTG Hub</span><button class="min" id="min" title="Minimizar">–</button></div>
+        <div class="puesto oculto" id="puestoCaja">
+          <div class="t">Puesto en RTG Hub</div>
+          <div class="nota" id="puestoNota"></div>
+          <select id="puesto"></select>
+        </div>
         <div class="llamada" id="llamada">
           <div class="t">Programar llamada <span style="font-weight:400;color:#5b6475">(hora de Texas)</span></div>
           <div class="cita" id="cita"></div>
@@ -86,11 +96,18 @@
       min: sombra.querySelector("#min"),
       pildora: sombra.querySelector("#pildora"),
       llamada: sombra.querySelector("#llamada"),
+      puestoCaja: sombra.querySelector("#puestoCaja"),
+      puestoNota: sombra.querySelector("#puestoNota"),
+      puesto: sombra.querySelector("#puesto"),
       cita: sombra.querySelector("#cita"),
       fecha: sombra.querySelector("#fecha"),
       hora: sombra.querySelector("#hora"),
       sinLlamada: sombra.querySelector("#sinLlamada"),
     };
+    panel.puesto.addEventListener("change", () => {
+      puestoTocado = true;
+      panel.puestoCaja.classList.remove("revisar");
+    });
     panel.sinLlamada.addEventListener("change", () => panel.llamada.classList.toggle("apagada", panel.sinLlamada.checked));
     for (const el of [panel.fecha, panel.hora, panel.sinLlamada]) el.addEventListener("input", () => (llamadaTocada = true));
     preparaArrastre();
@@ -194,6 +211,59 @@
     panel.cita.textContent = s ? `«${s.cita}»` : "El candidato no pide hora. Elige una o deja «Sin llamada».";
   }
 
+  // ---------------------------------------------------------------------------
+  // «Puesto en RTG Hub»: el título de Indeed casado con un puesto de Reclutamiento (de él salen las preguntas de la
+  // entrevista). Si no es seguro, se pinta en amarillo y Enviar pide confirmarlo.
+  // ---------------------------------------------------------------------------
+  let puestoTocado = false;
+  let confirmadoPuesto = false;
+  let puestoDe = "";
+  let tituloIndeed = null;
+  let puestoSeguro = false;
+
+  const pideAlServicio = (msg) =>
+    new Promise((r) => {
+      try {
+        chrome.runtime.sendMessage(msg, (res) => r(chrome.runtime.lastError ? null : res));
+      } catch {
+        r(null);
+      }
+    });
+
+  async function preparaPuesto(hayDetalle) {
+    if (!panel) return;
+    if (!hayDetalle) return panel.puestoCaja.classList.add("oculto");
+    const enc = X.encabezadoAbierto(document);
+    const quien = `${location.href}|${enc ? enc.nombre : ""}`;
+    if (quien === puestoDe && puestoTocado) return;
+    if (quien !== puestoDe) puestoTocado = false;
+    puestoDe = quien;
+    tituloIndeed = enc && enc.puesto ? enc.puesto : null;
+    const res = await pideAlServicio({ tipo: "puestos" });
+    if (!res || !res.ok || !res.puestos.length) return panel.puestoCaja.classList.add("oculto"); // hub viejo o sin token: sin selector
+    const { puestoPorTitulo = {} } = await leeStorage(["puestoPorTitulo"]);
+    const nombres = res.puestos.map((p) => p.puesto);
+    const m = N.mejorPuesto(tituloIndeed || "", nombres, puestoPorTitulo);
+    panel.puesto.textContent = "";
+    const vacia = document.createElement("option");
+    vacia.value = "";
+    vacia.textContent = "— Elige el puesto —";
+    panel.puesto.appendChild(vacia);
+    for (const p of res.puestos) {
+      const o = document.createElement("option");
+      o.value = p.puesto;
+      o.textContent = p.conjunto && p.conjunto !== p.puesto ? `${p.puesto} (preguntas: ${p.conjunto})` : p.puesto;
+      panel.puesto.appendChild(o);
+    }
+    panel.puesto.value = m.puesto || "";
+    puestoSeguro = m.seguro;
+    panel.puestoCaja.classList.remove("oculto");
+    panel.puestoCaja.classList.toggle("revisar", !m.seguro);
+    panel.puestoNota.textContent = tituloIndeed
+      ? `Indeed: «${tituloIndeed}»${m.seguro ? "" : " · revisa el puesto antes de enviar"}`
+      : "Indeed no muestra el puesto: elígelo.";
+  }
+
   function muestraToast(texto) {
     if (!panel) return;
     panel.toast.textContent = texto;
@@ -240,6 +310,21 @@
     try {
       const href = location.href;
       const item = await X.extraer(document, href);
+      // Puesto: si el selector está visible, es obligatorio; si no era seguro, el dueño tiene que haberlo tocado o
+      // pulsar Enviar una segunda vez (confirmación).
+      if (!panel.puestoCaja.classList.contains("oculto")) {
+        if (!panel.puesto.value) throw new Error("Elige el puesto en RTG Hub antes de enviar.");
+        if (!puestoSeguro && !puestoTocado && !confirmadoPuesto) {
+          confirmadoPuesto = true;
+          throw new Error(`¿El puesto es «${panel.puesto.value}»? Cámbialo o pulsa Enviar otra vez para confirmar.`);
+        }
+        item.role = panel.puesto.value;
+        if (tituloIndeed) {
+          const { puestoPorTitulo = {} } = await leeStorage(["puestoPorTitulo"]);
+          puestoPorTitulo[N.claveDeTitulo(tituloIndeed)] = panel.puesto.value;
+          await escribeStorage({ puestoPorTitulo });
+        }
+      }
       // Lo que eligió el dueño en «Programar llamada».
       {
         if (panel.sinLlamada.checked) item.noCall = true;
@@ -277,6 +362,8 @@
     panel.host.style.display = "";
     muestraToast(tipo && tipo.detalle ? "" : "Abre un mensaje o una solicitud. Si ya está abierto, usa «Copiar diagnóstico».");
     preparaLlamada(!!(tipo && tipo.detalle));
+    confirmadoPuesto = false;
+    preparaPuesto(!!(tipo && tipo.detalle));
     if (!tipo || !tipo.detalle) return;
     if (!enCurso) {
       const enc = X.encabezadoAbierto(document);
