@@ -115,9 +115,9 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   useEffect(() => {
     if (estado.tipo !== "listo" || entradaPuesta.current) return;
     entradaPuesta.current = true;
-    const deEntrada = filtrosDeEntrada(lista, userId, esAdmin);
+    const deEntrada = filtrosDeEntrada(lista, userId, esAdmin, esVendedor);
     if (Object.keys(deEntrada).length) setFiltrosCol((f) => (Object.keys(f).length ? f : deEntrada));
-  }, [estado.tipo, lista, userId, esAdmin]);
+  }, [estado.tipo, lista, userId, esAdmin, esVendedor]);
 
   // D-743 (216): las solicitudes de cliente nuevo. El admin las ve todas (y decide); vendedor y gerente, las suyas.
   const [solicitudes, setSolicitudes] = useState<SolicitudDeCliente[]>([]);
