@@ -14,7 +14,6 @@
   const ESPERA_DOM_MS = 1500;
 
   let panel = null;
-  let ultimaUrl = "";
   let enCurso = false;
 
   // ---------------------------------------------------------------------------
@@ -139,7 +138,7 @@
   // ---------------------------------------------------------------------------
   async function alCambiarPagina() {
     const href = location.href;
-    const tipo = X.tipoDePagina(href);
+    const tipo = X.tipoDePagina(href, document);
     // El panel sale en TODA página de Indeed: así «Copiar diagnóstico» siempre está a mano aunque la forma de la URL
     // todavía no sea la que esperamos. «Auto» solo actúa en una página que sí reconocemos como detalle.
     montaPanel();
@@ -148,17 +147,42 @@
     panel.auto.checked = !!auto;
     muestraToast(tipo && tipo.detalle ? "" : "Abre un mensaje o una solicitud. Si ya está abierto, usa «Copiar diagnóstico».");
     if (!tipo || !tipo.detalle) return;
+    if (!enCurso) {
+      const enc = X.encabezadoAbierto(document);
+      if (enc && enc.nombre) muestraToast(`Conversación abierta: ${enc.nombre}${enc.puesto ? ` · ${enc.puesto}` : ""}`);
+    }
+    const llave = huella();
     if (auto) setTimeout(() => {
-      if (location.href === href) envia({ manual: false });
+      if (huella() === llave) envia({ manual: false });
     }, ESPERA_DOM_MS);
   }
 
-  setInterval(() => {
-    if (location.href !== ultimaUrl) {
-      ultimaUrl = location.href;
-      alCambiarPagina();
-    }
-  }, 1000);
-  ultimaUrl = location.href;
-  alCambiarPagina();
+  // La bandeja de Indeed es una SPA: al cambiar de conversación a veces cambia la URL y a veces solo el DOM. La
+  // «huella» junta las dos cosas (URL + nombre y puesto del encabezado abierto); si cambia, se vuelve a revisar.
+  function huella() {
+    const enc = X.encabezadoAbierto(document);
+    return `${location.href}|${enc ? `${enc.nombre}|${enc.puesto}` : ""}`;
+  }
+
+  let ultimaHuella = "";
+  let espera = null;
+  function revisa() {
+    const h = huella();
+    if (h === ultimaHuella) return;
+    ultimaHuella = h;
+    alCambiarPagina();
+  }
+  const programa = () => {
+    clearTimeout(espera);
+    espera = setTimeout(revisa, 400);
+  };
+  new MutationObserver((cambios) => {
+    // Ignora los cambios del propio panel.
+    if (cambios.every((c) => panel && panel.host.contains(c.target))) return;
+    programa();
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("popstate", programa);
+  window.addEventListener("hashchange", programa);
+  setInterval(revisa, 1500);
+  revisa();
 })();
