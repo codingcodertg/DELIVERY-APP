@@ -54,6 +54,26 @@ test("teléfono, vacante y calificaciones desde texto", () => {
   assert.deepEqual(N.calificacionesDeTexto("Qualifications\nForklift • Spanish\nSee full application"), ["Forklift", "Spanish"]);
 });
 
+test("bandeja nueva de Indeed: id en ?id=, en el hash o en la ruta; tipo por la URL", () => {
+  assert.equal(N.idDeUrl("https://employers.indeed.com/inbox?id=Zz99yy88"), "Zz99yy88");
+  assert.equal(N.idDeUrl("https://employers.indeed.com/messages#/conversations/AbCd1234Ef"), "AbCd1234Ef");
+  assert.equal(N.idDeUrl("https://employers.indeed.com/messages#id=QQ11ww22"), "QQ11ww22");
+  assert.equal(N.idDeUrl("https://employers.indeed.com/messages"), null);
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/inbox?id=Zz99yy88"), "message");
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/conversations/AbCd1234Ef"), "message");
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/candidates?applicationId=Xy98Zw76"), "application");
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/jobs"), null);
+});
+
+test("encabezado «Applied to <puesto> in <ciudad>»", () => {
+  assert.deepEqual(N.vacanteAplicada("Korin Corral\nApplied to Inventory and Warehouse Coordinator in McAllen, TX\nView resume"), {
+    puesto: "Inventory and Warehouse Coordinator",
+    ubicacion: "McAllen, TX",
+  });
+  assert.deepEqual(N.vacanteAplicada("Se postuló a Chofer en Pharr, TX 78577"), { puesto: "Chofer", ubicacion: "Pharr, TX 78577" });
+  assert.equal(N.vacanteAplicada("Hola, quiero el trabajo"), null);
+});
+
 test("solo enlaces https de indeed.com", () => {
   assert.equal(N.enlaceIndeed("https://www.indeed.com/x"), "https://www.indeed.com/x");
   assert.equal(N.enlaceIndeed("http://www.indeed.com/x"), null);

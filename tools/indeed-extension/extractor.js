@@ -15,6 +15,10 @@
       mensajes: /\/messages?(\/|$|\?)/i,
       solicitudes: /\/applications?(\/|$|\?)/i,
     },
+    // Bandeja de mensajes actual (confirmado con «Copiar diagnóstico» del dueño, dic 2026).
+    hilo: "[data-testid='indeed-messaging--Conversation']",
+    cabeceraHilo: "[data-testid='indeed-messaging--Conversation__header']",
+    eventosHilo: "[data-testid='indeed-messaging--ConversationEvents__container']",
     // TODO: el contenedor principal del detalle (si falla, se usa todo el documento).
     contenedor: ["main", "[role='main']"],
     // TODO: encabezado con el nombre del candidato.
@@ -34,7 +38,25 @@
     mensajesMaximos: 3,
   };
 
+  /** Con encabezado abierto: el panel del hilo (sube desde el encabezado hasta antes de abarcar la lista lateral). */
+  const panelDelHilo = (enc) => {
+    let nodo = enc.el;
+    while (nodo.parentElement && nodo.parentElement !== nodo.ownerDocument.body) {
+      const p = nodo.parentElement;
+      if (p.querySelector("[aria-selected='true'], [role='listbox'], [role='list'], nav, aside")) {
+        const lista = p.querySelector("[aria-selected='true'], [role='listbox'], [role='list'], nav, aside");
+        if (!lista.contains(enc.el)) return nodo;
+      }
+      nodo = p;
+    }
+    return nodo;
+  };
+
   const contenedorDe = (doc) => {
+    const hilo = doc.querySelector(SELECTORES.hilo);
+    if (hilo) return hilo;
+    const enc = encabezadoAbierto(doc);
+    if (enc && enc.nombre) return panelDelHilo(enc);
     for (const s of SELECTORES.contenedor) {
       const el = doc.querySelector(s);
       if (el) return el;
@@ -42,22 +64,89 @@
     return doc.body;
   };
 
-  /** Tipo de página por la URL y si es un detalle (lleva id). */
-  function tipoDePagina(href) {
-    const path = (() => {
-      try {
-        return new URL(href).pathname + new URL(href).search;
-      } catch {
-        return "";
+  const RE_APLICADO = /^\s*(applied (to|for)|se postul[oó] (a|para)|postulado a)\s/i;
+  // Listas laterales de la bandeja: ahí también puede salir «Applied to…» de OTRAS conversaciones.
+  const NO_NOMBRE = /^(view|see|send|message|messages|reply|schedule|set up|more|show|hide|ver|enviar|mensaje|responder|copiar|applied|interview)\b/i;
+  const EN_LISTA = "[role='listbox'], [role='list'], [role='option'], [role='listitem'], li, nav, aside";
+
+  /**
+   * La conversación abierta según el DOM (la bandeja nueva de Indeed no siempre cambia la URL): el elemento más
+   * pequeño cuyo texto empieza con «Applied to … in …», fuera de la lista lateral, y el nombre del candidato que está
+   * en el mismo encabezado. null si no hay conversación abierta.
+   */
+  function encabezadoAbierto(doc) {
+    // Bandeja actual de Indeed (diagnóstico real del dueño): data-testid estables.
+    const cab = doc.querySelector(SELECTORES.cabeceraHilo);
+    if (cab) {
+      const textoCab = (cab.innerText || cab.textContent || "").trim();
+      const vac = N.vacanteAplicada(textoCab);
+      let nombre = null;
+      for (const sel of ["h1, h2, h3, h4, [role='heading']", "span, div, a, p, strong, b"]) {
+        for (const c of cab.querySelectorAll(sel)) {
+          const t = (c.innerText || c.textContent || "").trim();
+          if (t && t.length <= 60 && !t.includes("\n") && N.pareceNombre(t) && !NO_NOMBRE.test(t)) { nombre = t; break; }
+        }
+        if (nombre) break;
       }
-    })();
-    const kind = SELECTORES.paginas.mensajes.test(path) ? "message" : SELECTORES.paginas.solicitudes.test(path) ? "application" : null;
-    if (!kind) return null;
-    const detalle = N.idDeUrl(href) !== null;
-    return detalle ? { kind, detalle: true } : { kind, detalle: false };
+      if (!nombre) {
+        const primera = textoCab.split("\n")[0].trim();
+        if (N.pareceNombre(primera)) nombre = primera;
+      }
+      return { el: cab, nombre, puesto: vac && vac.puesto, ubicacion: vac && vac.ubicacion, testid: true };
+    }
+    // Recorre solo los nodos de texto (barato): el que empieza con «Applied to» marca el encabezado; su elemento es
+    // el padre (o el abuelo si el puesto viene en otra etiqueta).
+    const hojas = [];
+    const w = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */);
+    for (let n = w.nextNode(); n && hojas.length < 50; n = w.nextNode()) {
+      if (!RE_APLICADO.test(`${n.nodeValue} `)) continue;
+      let el = n.parentElement;
+      if (!el || el.closest("script, style, noscript, #rtg-indeed-host")) continue;
+      for (let i = 0; i < 2 && !N.vacanteAplicada(el.textContent.trim()) && el.parentElement; i++) el = el.parentElement;
+      if (el.textContent.trim().length <= 200) hojas.push(el);
+    }
+    if (!hojas.length) return null;
+    const fuera = hojas.filter((el) => !el.closest(EN_LISTA));
+    const el = fuera[0] || hojas.find((h) => h.closest("[aria-selected='true']"));
+    if (!el) return null;
+    const vacante = N.vacanteAplicada((el.innerText || el.textContent || "").trim());
+    // El nombre: sube hasta 5 niveles y busca un texto corto con forma de nombre (el encabezado del hilo).
+    let nombre = null;
+    let nodo = el;
+    for (let i = 0; i < 5 && nodo && !nombre; i++) {
+      nodo = nodo.parentElement;
+      if (!nodo) break;
+      for (const sel of ["h1, h2, h3, h4, [role='heading']", "span, div, a, p, strong, b"]) {
+        for (const c of nodo.querySelectorAll(sel)) {
+          if (c.contains(el) || el.contains(c) || c.closest(EN_LISTA)) continue;
+          const t = (c.innerText || c.textContent || "").trim();
+          if (t && t.length <= 60 && !t.includes("\n") && N.pareceNombre(t) && !NO_NOMBRE.test(t)) {
+            nombre = t;
+            break;
+          }
+        }
+        if (nombre) break;
+      }
+    }
+    return { el, nombre, puesto: vacante && vacante.puesto, ubicacion: vacante && vacante.ubicacion };
+  }
+
+  /**
+   * Tipo de página y si es un detalle. Primero la URL (ruta con id, ?id=, #/conversations/id); si la URL no basta,
+   * el DOM: una conversación abierta con su encabezado «Applied to … in …».
+   */
+  function tipoDePagina(href, doc) {
+    const kindUrl = N.tipoDeUrl(href);
+    if (kindUrl && N.idDeUrl(href) !== null) return { kind: kindUrl, detalle: true, por: "url" };
+    const enc = doc ? encabezadoAbierto(doc) : null;
+    if (enc && enc.nombre) return { kind: kindUrl || "message", detalle: true, por: "dom" };
+    if (!kindUrl) return null;
+    return { kind: kindUrl, detalle: false };
   }
 
   function nombreDelDetalle(doc, contenedor) {
+    const enc = encabezadoAbierto(doc);
+    if (enc && enc.nombre) return enc.nombre;
     for (const h of contenedor.querySelectorAll(SELECTORES.encabezados)) {
       const t = (h.innerText || "").trim();
       if (N.pareceNombre(t)) return t;
@@ -68,7 +157,9 @@
   }
 
   function mensajesDelCandidato(contenedor) {
+    const eventos = contenedor.querySelector(SELECTORES.eventosHilo);
     const todas = [...contenedor.querySelectorAll(SELECTORES.burbujas)];
+    if (!todas.length && eventos) return (eventos.innerText || eventos.textContent || "").trim().slice(-4000);
     const delCandidato = todas.filter((el) => {
       const marca = `${el.className || ""} ${el.getAttribute("data-testid") || ""}`;
       return !SELECTORES.esDelEmpleador.test(marca);
@@ -97,18 +188,23 @@
    * Lanza un Error con el motivo si no hay nombre (no se manda nada sin nombre).
    */
   async function extraer(doc, href) {
-    const tipo = tipoDePagina(href);
+    const tipo = tipoDePagina(href, doc);
     if (!tipo || !tipo.detalle) throw new Error("Esta página no es el detalle de una conversación o solicitud.");
     const contenedor = contenedorDe(doc);
     const texto = (contenedor.innerText || "").slice(0, 200_000);
     const nombre = nombreDelDetalle(doc, contenedor);
     if (!nombre) throw new Error("No encontré el nombre del candidato en esta página.");
-    const { puesto, ubicacion } = N.datosDeVacante(texto);
-    const receivedAt = primerTiempo(contenedor) || new Date().toISOString();
-    const externalId = await N.externalIdDe({ kind: tipo.kind, url: href, nombre, puesto, primerTiempo: receivedAt });
+    const enc = encabezadoAbierto(doc);
+    const deTexto = N.vacanteAplicada(texto) || N.datosDeVacante(texto);
+    const puesto = (enc && enc.puesto) || deTexto.puesto;
+    const ubicacion = (enc && enc.ubicacion) || deTexto.ubicacion;
+    const tiempo = primerTiempo(contenedor);
+    const receivedAt = tiempo || new Date().toISOString();
+    // Sin fecha en la página, el hash usa nombre + puesto + ciudad (no «ahora»): así Auto no repite la misma conversación.
+    const externalId = await N.externalIdDe({ kind: tipo.kind, url: href, nombre, puesto, primerTiempo: tiempo || ubicacion });
 
     const tel = contenedor.querySelector("a[href^='tel:']");
-    const phone = (tel && N.telefonoDeTexto(tel.getAttribute("href").replace(/^tel:/, ""))) || N.telefonoDeTexto(texto);
+    const phone = (tel && N.telefonoDeTexto(tel.getAttribute("href").replace(/^tel:/, ""))) || N.telefonoDeTexto(mensajesDelCandidato(contenedor)) || N.telefonoDeTexto(texto);
 
     if (tipo.kind === "message") {
       return {
@@ -182,5 +278,5 @@
     ].join("\n");
   }
 
-  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, extraer, diagnostico };
+  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico };
 })();

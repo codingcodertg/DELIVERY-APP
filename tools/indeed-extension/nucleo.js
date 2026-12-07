@@ -26,11 +26,17 @@
     } catch {
       return null;
     }
-    for (const k of ["conversationId", "applicationId", "id"]) {
-      const v = u.searchParams.get(k);
-      if (v && RE_ID.test(v)) return v;
+    // Indeed también pone el id en el hash de la bandeja (#/conversations/<id> o #id=<id>).
+    const hash = (u.hash || "").replace(/^#\/?/, "");
+    const [hashRuta, hashQuery] = hash.split("?");
+    const params = [u.searchParams, new URLSearchParams(hashQuery || (hashRuta.includes("=") ? hashRuta : ""))];
+    for (const k of ["conversationId", "threadId", "applicationId", "applicantId", "candidateId", "id"]) {
+      for (const p of params) {
+        const v = p.get(k);
+        if (v && RE_ID.test(v)) return v;
+      }
     }
-    const segs = u.pathname.split("/").filter(Boolean);
+    const segs = [...u.pathname.split("/"), ...(hashRuta.includes("=") ? [] : hashRuta.split("/"))].filter(Boolean);
     for (let i = segs.length - 1; i >= 0; i--) {
       if (RE_ID.test(segs[i]) && !SEGMENTOS_NO_ID.has(segs[i].toLowerCase())) return segs[i];
     }
@@ -67,6 +73,30 @@
       if (m) return { puesto: m[1].trim(), ubicacion: m[2].trim() };
     }
     return { puesto: null, ubicacion: null };
+  }
+
+  /**
+   * Encabezado de la conversación en la bandeja nueva de Indeed: «Applied to Inventory and Warehouse Coordinator in
+   * McAllen, TX» → puesto y ciudad. También en español («Se postuló a … en …»). null si no está.
+   */
+  function vacanteAplicada(texto) {
+    const re = /(?:^|\n)\s*(?:applied (?:to|for)|se postul[oó] (?:a|para)|postulado a)\s+(.+?)\s+(?:in|en)\s+([^\n]+?,\s*[A-Z]{2}(?:\s+\d{5})?)\s*(?:$|\n|[•·|])/i;
+    const m = re.exec(texto || "");
+    return m ? { puesto: m[1].trim(), ubicacion: m[2].trim() } : null;
+  }
+
+  /** Tipo de página por la URL: mensajes (bandeja, conversaciones) o solicitudes, o null. */
+  function tipoDeUrl(href) {
+    let u;
+    try {
+      u = new URL(href);
+    } catch {
+      return null;
+    }
+    const ruta = `${u.pathname}${u.search}${u.hash}`;
+    if (/\/(messages?|inbox|conversations?)(\/|$|\?|#)|[?&#](conversationId|threadId)=/i.test(ruta)) return "message";
+    if (/\/(applications?|applicants?|candidates?)(\/|$|\?|#)|[?&#](applicationId|applicantId)=/i.test(ruta)) return "application";
+    return null;
   }
 
   /** Calificaciones: las líneas tras el encabezado «Qualifications», separadas por •, hasta el primer enlace de acción. */
@@ -162,7 +192,7 @@
   }
 
   const API = {
-    hashCorto, idDeUrl, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
+    hashCorto, idDeUrl, tipoDeUrl, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

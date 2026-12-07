@@ -16,7 +16,9 @@ repositorio ni en el registro.
 
 ## Uso
 
-Abre en Indeed el **detalle** de una conversación o de una solicitud. Aparece un panel abajo a la derecha:
+Abre en Indeed el **detalle** de una conversación o de una solicitud. En la bandeja de **Messages** basta con tener la
+conversación seleccionada: la extensión la reconoce por la URL (`?id=`, `/conversations/<id>`, `#…`) o, si la URL no
+cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza sola al cambiar de conversación. Aparece un panel abajo a la derecha:
 
 - **Enviar a RTG Hub**: manda lo que ves en esa página. El resultado sale en el panel: «Perfil creado · llamada agendada
   lun 16 nov 12:00», «Ya estaba en RTG Hub», «Mensaje anotado» o el motivo si se omitió.
@@ -35,6 +37,12 @@ desde la extensión.
 
 Los selectores de la página de Indeed (`extractor.js`, objeto `SELECTORES`) son suposiciones marcadas `TODO`. Para
 corregirlos: abre el detalle, pulsa **Copiar diagnóstico** y mándalo. No hace falta tocar nada más.
+
+## Actualizar (versión nueva)
+
+Es una extensión **descomprimida** (no está en Chrome Web Store y no se actualiza sola). Tras traer la versión nueva a
+la carpeta, abre `chrome://extensions` y pulsa el botón de **recargar** (flecha circular) en la tarjeta «RTG Hub ·
+Indeed»; después recarga la pestaña de Indeed.
 
 ## Pruebas
 
