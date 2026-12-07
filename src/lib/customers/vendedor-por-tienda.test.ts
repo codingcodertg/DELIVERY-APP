@@ -91,7 +91,7 @@ describe("la pantalla", () => {
     expect(lista).toContain("const colsVisibles = vistaAcotada ? columnasDelVendedor() : columnasAPintar(prefCols);");
   });
   it("la fila que no es suya no abre la ficha, y lo dice", () => {
-    expect(lista).toContain("const abrible = puedeAbrirCliente(c, { esVendedor, userId });");
+    expect(lista).toContain("const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda });");
     expect(lista).toContain("onClick={() => { if (abrible) setFicha({ tipo: \"ver\", cliente: c }); }}");
     expect(lista).toContain('data-no-se-abre={abrible ? undefined : "1"}');
   });

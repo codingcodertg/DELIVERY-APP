@@ -54105,3 +54105,28 @@ El dueño aprobó cerrar los huecos del inventario de avisos («si arreglalo»).
 Migración 381 (escrita, sin aplicar). Sin ella el código se comporta como antes: `/api/push` sigue mandando sin reclamo, el barrido no hace nada y la hora de corte la pide la pestaña abierta.
 - **Seguridad (revisión del PR):** la RLS deja a varios roles insertar avisos para otros, así que un aviso insertado por un navegador no se empuja tal cual. La 381 añade `created_by` (lo pone siempre un trigger con `auth.uid()`; nulo si lo inserta el servidor) y un trigger que impide al navegador cambiar `created_by` o `pushed_at`. El servidor solo empuja un aviso de navegador si quien lo creó puede avisar (gerencia/logística/admin, oficina o almacén con orden, el vendedor o chofer de la orden, o a sí mismo), y el texto lo arma por `kind` con la etiqueta de la orden leída de la base; el texto completo queda en la campana.
 - **Revierte D-880 en tres (dueño, 2026-12-05):** parada asignada (`assigned`), ruta publicada (`route_published`) y respuesta del admin a una solicitud de ayuda (`ayuda_respuesta`) vuelven a sonar en el teléfono, con las mismas reglas: una vez, en el idioma de quien lo recibe y con la autorización de quien lo creó. Siguen siendo secundarios en la campana (no cuentan en el número rojo).
+
+
+## D-NEXT · Clientes: qué ve el vendedor depende de su tienda (WES y BRO, toda la tienda; MIS, MCA, PHR y EDG, los suyos y los sin vendedor); el vendedor abre los sin vendedor de su tienda (migración 385)
+
+**Fecha:** 2026-12-07 · **Pidió:** Roberto Rodriguez Jr (Admin), solicitud de ayuda 4013a8e6, desde Clientes · lista de clientes:
+*«wes, bro = each rep can see all customers of their store. mis, mca, phr, edg = see theirs and unassigned of their store. unassigned customers = can be opened by reps»*.
+
+**Qué cambia.** Acota D-748 (217) solo para el vendedor (`sales`): hasta hoy todo no-admin veía su tienda entera.
+- Ajuste por tienda, no a fuego: `erp.stores.reps_see_all_customers` (WES y BRO encendidas al aplicar la 385). Lo cambia el
+  admin (o admin de Clientes, 241) desde Clientes → botón «🏬 Vista del vendedor» (`AjusteDeTiendas.tsx`), con la función
+  `erp.fija_reps_ven_todos_los_clientes`; se lee con `erp.tiendas_de_clientes()` (erp.stores tiene la puerta de ERP que el
+  vendedor no tiene).
+- `erp.customers_ve_la_fila` (las dos firmas, desde la definición VIVA): el vendedor ve en su tienda todo si la tienda lo
+  tiene encendido; si no, solo las filas sin vendedor (`rep_id is null`). Sus propias filas siguen igual (rep_id, rep2_id,
+  created_by, en cualquier tienda). Admin, admin de Clientes, gerente y oficina: sin cambio.
+- Abrir (D-740): el vendedor abría solo los suyos; ahora también los sin vendedor de su tienda (`puedeAbrirCliente`). En WES/BRO
+  ve los de otros vendedores pero no los abre, como antes.
+- El gemelo `veLaFila` (D-793) sigue la misma regla; el Quote Builder lee el ajuste de la base.
+
+**Medido con ROLLBACK (2026-12-07, sesiones reales):** vendedor PHR sin clientes 375 → 221 (solo sin vendedor); vendedor PHR con 68
+propios 379 → 289; vendedor MCA 364 → 360; vendedor EDG y BRO sin cambio (EDG no tenía filas de otro vendedor; BRO está todo sin
+asignar); gerente PHR 375 → 375. Ningún no-admin puede cambiar el ajuste.
+
+**Supuestos / abierto:** «sin vendedor» = `rep_id` vacío; gerente y oficina no cambian; «abrir sin vendedor» = de su tienda. La
+búsqueda a toda la empresa (215, pocas columnas, no se abre) sigue enseñando nombres de clientes de otros vendedores.

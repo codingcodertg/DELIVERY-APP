@@ -7,6 +7,7 @@ import type { UserRole } from "@/lib/types";
 import { rolEnClientes } from "@/lib/customers/admin-de-clientes";
 import { BarraDeClientes } from "@/components/customers/barra";
 import { Clientes } from "./Clientes";
+import { TIENDAS } from "@/lib/customers/reglas";
 
 export const dynamic = "force-dynamic";
 const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
@@ -19,8 +20,21 @@ const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
  * solo enseña botones: `erp.customers_can_write()` lo vuelve a comprobar en cada escritura. La puerta (quién entra)
  * está en `layout.tsx`.
  */
-export default async function CustomersPage() {
+export default async function CustomersPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   if (SIN_BASE) {
+    // D-NEXT (385), solo en modo local sin base: `?como=PHR` enseña la vista de un vendedor de esa tienda (sin clientes
+    // propios), y `&todo=1` como si su tienda tuviera «el vendedor ve toda la tienda» encendido.
+    const sp = (await searchParams) ?? {};
+    const como = typeof sp.como === "string" ? sp.como.trim().toUpperCase() : "";
+    const tienda = [...TIENDAS, { code: "MIS", nombre: "RDZ Mission" }].find((x) => x.code === como);
+    if (tienda) {
+      return (
+        <>
+          <BarraDeClientes role="sales" fullName={`Demo rep ${tienda.code}`} email="demo@example.com" moduleAccess={null} />
+          <Clientes demo puedeEditar esVendedor edicionComoSolicitud userId="demo-rep" miTienda={tienda.nombre} demoTiendasQueVenTodo={sp.todo === "1" ? [tienda.code] : []} />
+        </>
+      );
+    }
     return (
       <>
         <BarraDeClientes role="admin" fullName="Demo" email="demo@example.com" moduleAccess={null} />

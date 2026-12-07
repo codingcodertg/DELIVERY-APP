@@ -15,6 +15,7 @@
  * - **Alta:** el vendedor es él, puesto de antemano y sin desplegable.
  */
 import { COLUMNAS, type Cliente, type Columna } from "./reglas";
+import { codigoDeTiendaDelPerfil } from "./visibilidad";
 
 // D-797 (el dueño, con captura de la lista del vendedor): «agrega la columna vendedor QB en el view de sales».
 export const COLUMNAS_DEL_VENDEDOR: readonly string[] = ["account", "store_count", "status_store", "rep_id"];
@@ -27,9 +28,15 @@ export function columnasDelVendedor(): Columna[] {
   return COLUMNAS.filter((c) => COLUMNAS_DEL_VENDEDOR.includes(c.key as string));
 }
 
-/** ¿Puede esta persona abrir la ficha? Quien no es vendedor, siempre; el vendedor, solo los suyos. */
-export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by"> & { rep2_id?: string | null }, yo: { esVendedor: boolean; userId: string }): boolean {
+/**
+ * ¿Puede esta persona abrir la ficha? Quien no es vendedor, siempre; el vendedor, los suyos y (D-NEXT, 385, solicitud
+ * 4013a8e6: «unassigned customers = can be opened by reps») los SIN vendedor de su tienda — los de otra tienda la base no
+ * se los deja leer, así que no se ofrecen.
+ */
+export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by"> & { rep2_id?: string | null; store?: string | null }, yo: { esVendedor: boolean; userId: string; miTienda?: string | null }): boolean {
   if (!yo.esVendedor) return true;
+  const mia = codigoDeTiendaDelPerfil(yo.miTienda);
+  if (!c.rep_id && !!mia && (c.store ?? "").trim().toUpperCase() === mia) return true;
   return (!!c.rep_id && c.rep_id === yo.userId) || (!!c.rep2_id && c.rep2_id === yo.userId) || (!!c.created_by && c.created_by === yo.userId);
 }
 

@@ -218,12 +218,23 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
   // Con dos letras o más se pregunta a la base (cuenta o contacto, lo que la política deje ver) y se afina a los que
   // esta persona puede elegir (el vendedor, los suyos; el admin, todos). En demo, una lista fija.
   const [buscaCliente, setBuscaCliente] = useState("");
+  // D-NEXT (385): las tiendas donde el vendedor ve todos los clientes; el gemelo (`veLaFila`) lo necesita.
+  const [tiendasQueVenTodo, setTiendasQueVenTodo] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!erp) return;
+    let vivo = true;
+    void erp.rpc("tiendas_de_clientes").then(({ data, error }) => {
+      if (!vivo || error) return;
+      setTiendasQueVenTodo(((data ?? []) as { id: string; reps_see_all_customers: boolean }[]).filter((s) => s.reps_see_all_customers).map((s) => s.id));
+    });
+    return () => { vivo = false; };
+  }, [erp]);
   const [opcionesDeCliente, setOpcionesDeCliente] = useState<ClienteParaCotizar[]>([]);
   useEffect(() => {
     if (!seBusca(buscaCliente) || !me) { setOpcionesDeCliente([]); return; }
     let vivo = true;
     // D-789/D-793: la regla de Clientes (`veLaFila`): rol y tienda del perfil, también cuando un admin entra «como» otro.
-    const yo = { id: me.id, role: me.role ?? (me.admin ? "admin" : null), store: me.store ?? null };
+    const yo = { id: me.id, role: me.role ?? (me.admin ? "admin" : null), store: me.store ?? null, tiendasQueVenTodo };
     const tarea = setTimeout(async () => {
       if (demo) { if (vivo) setOpcionesDeCliente(coincidencias(elegibles(CLIENTES_DEMO, yo), buscaCliente)); return; }
       if (!erp) return;
@@ -238,7 +249,7 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
       setOpcionesDeCliente(coincidencias(elegibles(filas, yo), buscaCliente));
     }, RETARDO_MS);
     return () => { vivo = false; clearTimeout(tarea); };
-  }, [buscaCliente, demo, erp, me]);
+  }, [buscaCliente, demo, erp, me, tiendasQueVenTodo]);
   const eligeCliente = (c: ClienteParaCotizar) => { setCliente({ ...relleno(c), customer_id: c.id }); setBuscaCliente(""); setOpcionesDeCliente([]); };
   const setEntrega = (patch: Partial<QuoteDraft["delivery"]>) => setDraft((d) => ({ ...d, delivery: { ...d.delivery, ...patch } }));
   const ponEntrega = (delivery: QuoteDraft["delivery"]) => setDraft((d) => ({ ...d, delivery }));

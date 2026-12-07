@@ -98,6 +98,9 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
   // D-780 (221): el historial, en memoria; lo escribe `guardar` (como el disparador) y las decisiones de edición.
   let historial: HistorialDeCliente[] = [];
   let historialNuevo = 0;
+  // D-NEXT (385): el ajuste por tienda, como lo deja la migración.
+  const tiendasDemo = [["BRO", "Brownsville"], ["EDG", "Edinburg"], ["MCA", "McAllen"], ["MIS", "Mission"], ["PHR", "Pharr"], ["WES", "Weslaco"]]
+    .map(([id, name]) => ({ id, name, reps_see_all_customers: id === "WES" || id === "BRO" }));
   const apunta = (h: Omit<HistorialDeCliente, "id" | "at" | "by" | "by_name" | "requested_name"> & Partial<Pick<HistorialDeCliente, "requested_name">>) => {
     historial = [historialDeLaBase({ ...h, id: ++historialNuevo, at: new Date().toISOString(), by: "demo", by_name: "Demo", requested_name: h.requested_name ?? null }), ...historial];
   };
@@ -199,6 +202,14 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
     // D-886 (250): proponer varias, con aprobación para el no admin y solo empresas de sus tiendas.
     async buscarParaAsociar(q) { return { ok: true, valor: buscaParaAsociar(lista, null, [], q, misTiendas, esAdmin, 30) }; },
     async misTiendasParaAsociar() { return { ok: true, valor: [...misTiendas] }; },
+    // D-NEXT (385): el ajuste por tienda, en memoria.
+    async tiendasDeClientes() { return { ok: true, valor: tiendasDemo.map((x) => ({ ...x })) }; },
+    async fijaRepsVenTodo(tienda, valor) {
+      const x = tiendasDemo.find((s) => s.id === tienda.trim().toUpperCase());
+      if (!x) return { ok: false as const, sinTabla: false, sinPermiso: false, duplicado: false, error: "Store not found" };
+      x.reps_see_all_customers = valor;
+      return { ok: true, valor: null };
+    },
     async proponerAsociaciones(clienteId, add, remove, nota) {
       const fila = lista.find((c) => c.id === clienteId);
       if (!fila?.company_id) return sinFila;

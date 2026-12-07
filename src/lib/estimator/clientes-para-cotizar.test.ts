@@ -9,7 +9,9 @@ describe("quién puede elegir qué", () => {
   // La regla es la de Clientes (`veLaFila`, 217); aquí solo que se aplica y que los archivados nunca entran.
   it("el vendedor: los suyos y los de su tienda, sin archivados; el admin, todos los vivos", () => {
     expect(elegibles(CLIENTES_DEMO, { id: "u-sales", role: "sales", store: null }).map((c) => c.id)).toEqual([1, 2]);
-    expect(elegibles(CLIENTES_DEMO, { id: "u-otro", role: "sales", store: "RDZ McAllen" }).map((c) => c.id)).toEqual([3]);
+    // D-NEXT (385): en una tienda con el ajuste encendido ve los de otro vendedor; apagado, no.
+    expect(elegibles(CLIENTES_DEMO, { id: "u-otro", role: "sales", store: "RDZ McAllen", tiendasQueVenTodo: ["MCA"] }).map((c) => c.id)).toEqual([3]);
+    expect(elegibles(CLIENTES_DEMO, { id: "u-otro", role: "sales", store: "RDZ McAllen", tiendasQueVenTodo: [] }).map((c) => c.id)).toEqual([]);
     expect(elegibles(CLIENTES_DEMO, { id: "u-admin", role: "admin", store: null }).map((c) => c.id)).toEqual([1, 2, 3]);
     expect(elegibles([{ ...CLIENTES_DEMO[0], archived_at: "2026-01-01" }], { id: "u-admin", role: "admin", store: null })).toEqual([]);
   });
