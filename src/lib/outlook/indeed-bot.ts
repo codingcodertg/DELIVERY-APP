@@ -20,8 +20,7 @@ import { crearCandidatoDesdeCorreo } from "./crear-candidato";
 import { enlaceSeguro } from "./html-lineal";
 import { telefonoDe, type CandidatoDeIndeed, type MensajeDeIndeed } from "./indeed";
 import { validaCv } from "./cv";
-import { procesarMensaje } from "./mensaje-a-candidato";
-import { cuandoEnBrownsville } from "./llamada-del-mensaje";
+import { agendarLlamadaElegida, procesarMensaje } from "./mensaje-a-candidato";
 import { cierraRegistro, reclamaRegistro, type CierreRegistro } from "./registro";
 
 /** Como mucho este número de elementos por envío. */
@@ -248,17 +247,7 @@ async function aplicaMensaje(db: SupabaseClient, it: ElementoDeBot, ahora: Date)
 async function conLlamadaElegida(db: SupabaseClient, c: CierreRegistro, callAt: string, ahora: Date): Promise<CierreRegistro> {
   if (!c.candidateId) return { ...c, error: [c.error, "Llamada no agendada: no hay una ficha única para este candidato."].filter(Boolean).join(" ") };
   if (Date.parse(callAt) <= ahora.getTime()) return { ...c, error: [c.error, "Llamada no agendada: la hora elegida ya pasó."].filter(Boolean).join(" ") };
-  const rec = db.schema("recruiting");
-  const { data: ficha, error: eLee } = await rec.from("candidates").select("status").eq("id", c.candidateId).maybeSingle();
-  if (eLee || !ficha) throw new Error(`No se pudo leer al candidato: ${eLee?.message ?? "no existe"}`);
-  const status = (ficha as { status: string | null }).status;
-  const { error } = await rec
-    .from("candidates")
-    .update({ phone_date: callAt, status: status === "registered" ? "phone" : status })
-    .eq("id", c.candidateId);
-  if (error) throw new Error(`No se pudo agendar la llamada: ${error.message}`);
-  const cuando = cuandoEnBrownsville(callAt);
-  await rec.from("contacts").insert({ candidate_id: c.candidateId, type: "Note", note: `Llamada agendada desde la extensión de Indeed: ${cuando}.`, result: null });
+  const cuando = await agendarLlamadaElegida(db, c.candidateId, callAt);
   return { ...c, scheduledAt: callAt, detail: [c.detail, `Llamada elegida: ${cuando}`].filter(Boolean).join(" · ") };
 }
 

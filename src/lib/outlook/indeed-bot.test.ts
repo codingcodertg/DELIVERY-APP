@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("./crear-candidato", () => ({ crearCandidatoDesdeCorreo: h.crear }));
-vi.mock("./mensaje-a-candidato", () => ({ procesarMensaje: h.procesar }));
+vi.mock("./mensaje-a-candidato", async (original) => ({ ...(await original<typeof import("./mensaje-a-candidato")>()), procesarMensaje: h.procesar }));
 
 import {
   MAX_CUERPO_INGESTA_BYTES,

@@ -17,7 +17,7 @@ import { choquesDeHorario } from "@/lib/recruiting/choque-de-horario";
 import { buscaDuplicado, digitosTel, patronTel } from "@/lib/recruiting/candidato-duplicado";
 import type { MensajeDeIndeed } from "./indeed";
 import { AVISO_SOLO_NOMBRE, camposVacios, crearCandidatoDesdeCorreo, llegoTelefonoTarde, MOTIVO_SIN_TELEFONO_MENSAJE } from "./crear-candidato";
-import { horaDeLlamada, planearAgenda, telefonoDeMensaje, type PlanAgenda } from "./llamada-del-mensaje";
+import { cuandoEnBrownsville, horaDeLlamada, planearAgenda, telefonoDeMensaje, type PlanAgenda } from "./llamada-del-mensaje";
 
 export type BusquedaCandidato = { tipo: "unico"; id: string } | { tipo: "ninguno" } | { tipo: "ambiguo"; cuantos: number };
 
@@ -283,4 +283,24 @@ export async function procesarMensaje(
     scheduledAt,
     detail: partes.join(" · "),
   };
+}
+
+/**
+ * La llamada que eligió el dueño en la extensión de Indeed: `phone_date` = esa hora, etapa registered → phone, y una
+ * nota. Vive aquí (no en indeed-bot.ts) porque este es uno de los dos ficheros de servidor autorizados a escribir
+ * candidatos (D-610). Devuelve la etiqueta legible de la hora.
+ */
+export async function agendarLlamadaElegida(db: SupabaseClient, candidateId: string, callAt: string): Promise<string> {
+  const rec = db.schema("recruiting");
+  const { data: ficha, error: eLee } = await rec.from("candidates").select("status").eq("id", candidateId).maybeSingle();
+  if (eLee || !ficha) throw new Error(`No se pudo leer al candidato: ${eLee?.message ?? "no existe"}`);
+  const status = (ficha as { status: string | null }).status;
+  const { error } = await rec
+    .from("candidates")
+    .update({ phone_date: callAt, status: status === "registered" ? "phone" : status })
+    .eq("id", candidateId);
+  if (error) throw new Error(`No se pudo agendar la llamada: ${error.message}`);
+  const cuando = cuandoEnBrownsville(callAt);
+  await rec.from("contacts").insert({ candidate_id: candidateId, type: "Note", note: `Llamada agendada desde la extensión de Indeed: ${cuando}.`, result: null });
+  return cuando;
 }
