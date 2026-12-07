@@ -22,7 +22,8 @@
 --   (...)))» sin el «and (p.role is distinct from 'sales' ...)»), y
 --   drop function erp.fija_reps_ven_todos_los_clientes(text, boolean); drop function erp.tiendas_de_clientes();
 --   alter table erp.stores drop column reps_see_all_customers;
---   y recrear cuentas_de_clientes, busca_clientes_para_asociar, empresa_en_mis_tiendas y leads_cruce_en_mi_tienda sin la
+--   y recrear cuentas_de_clientes, busca_clientes_para_asociar, empresa_en_mis_tiendas, leads_cruce_en_mi_tienda,
+--   asociados_de_la_empresa y asociaciones_pendientes sin la
 --   condicion erp.customers_ve_la_fila(...) añadida al final (cuentas_de_clientes llamaba a una firma de 2 argumentos que
 --   no existe: se dejo con la de 4).
 
@@ -165,6 +166,7 @@ AS $fn$
     select distinct c.company_id
       from erp.customers c, yo
      where public.has_customers_access()
+       and (yo.admin or erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
        and erp.customers_can_write()
        and length(btrim(coalesce(p_q, ''))) >= 2
        and c.company_id is not null
@@ -175,8 +177,8 @@ AS $fn$
             or coalesce(c.phone, '') ilike '%' || btrim(p_q) || '%')
        and (yo.admin or exists (select 1 from erp.customers m
                                  where m.company_id = c.company_id
-                                   and upper(btrim(coalesce(m.store, ''))) = any (yo.tiendas)))
-       and (yo.admin or erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
+                                   and upper(btrim(coalesce(m.store, ''))) = any (yo.tiendas)
+                                   and erp.customers_ve_la_fila(m.rep_id, m.rep2_id, m.created_by, m.store)))
   )
   select k.company_id,
          (array_agg(c.account order by c.id))[1],
@@ -218,17 +220,80 @@ AS $fn$
   );
 $fn$;
 
+CREATE OR REPLACE FUNCTION erp.asociados_de_la_empresa(p_company uuid)
+ RETURNS TABLE(id bigint, company_id uuid, account text, stores text[], crm_type text, all_archived boolean, created_by uuid, created_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'erp', 'pg_temp'
+AS $fn$
+  with puede as (
+    select public.has_customers_access()
+       and exists (select 1 from erp.customers c
+                    where c.company_id = p_company
+                      and erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store)) as si
+  ), pares as (
+    select x.id, case when x.company_a = p_company then x.company_b else x.company_a end as otra, x.created_by, x.created_at
+      from erp.customer_associations x, puede
+     where puede.si and p_company in (x.company_a, x.company_b)
+  )
+  select p.id, p.otra,
+         (array_agg(c.account order by (c.archived_at is not null), c.id))[1],
+         array_agg(distinct c.store) filter (where c.store is not null and c.archived_at is null),
+         (array_agg(coalesce(nullif(btrim(c.crm_type_group), ''), nullif(btrim(c.crm_type_store), '')) order by (c.archived_at is not null), c.id)
+            filter (where coalesce(nullif(btrim(c.crm_type_group), ''), nullif(btrim(c.crm_type_store), '')) is not null))[1],
+         bool_and(c.archived_at is not null),
+         p.created_by, p.created_at
+    from pares p join erp.customers c on c.company_id = p.otra
+     and (erp.es_admin_de_clientes() or erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
+   group by p.id, p.otra, p.created_by, p.created_at
+   order by 3, p.id;
+$fn$;
+
+CREATE OR REPLACE FUNCTION erp.asociaciones_pendientes(p_company uuid)
+ RETURNS TABLE(id bigint, op text, company_id uuid, account text, status text, requested_by uuid, created_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'erp', 'pg_temp'
+AS $fn$
+  select r.id, r.payload->>'op',
+         case when (r.payload->>'company')::uuid = p_company then (r.payload->>'other')::uuid else (r.payload->>'company')::uuid end,
+         case when erp.es_admin_de_clientes() or exists (
+           select 1 from erp.customers o
+            where o.company_id = case when (r.payload->>'company')::uuid = p_company then (r.payload->>'other')::uuid else (r.payload->>'company')::uuid end
+              and erp.customers_ve_la_fila(o.rep_id, o.rep2_id, o.created_by, o.store))
+         then case when (r.payload->>'company')::uuid = p_company then r.payload->>'associated_customer' else r.payload->>'account' end
+         else null end,
+         r.status, r.requested_by, r.created_at
+    from erp.customer_requests r
+   where public.has_customers_access()
+     and exists (select 1 from erp.customers c
+                  where c.company_id = p_company and erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store))
+     and r.kind = 'asociacion' and r.status in ('pending', 'review')
+     and p_company in ((r.payload->>'company')::uuid, (r.payload->>'other')::uuid)
+   order by r.created_at, r.id;
+$fn$;
+
+-- Autocomprobacion: en cada lector, CADA alias de erp.customers lleva la regla de la fila con ese alias.
 do $chk2$
-declare def text; sig text;
+declare def text; sig text; al text; n int; parts text[]; i int;
 begin
   foreach sig in array array['public.cuentas_de_clientes()', 'erp.busca_clientes_para_asociar(text)', 'erp.empresa_en_mis_tiendas(uuid)', 'public.leads_cruce_en_mi_tienda(bigint)', 'erp.asociados_de_la_empresa(uuid)', 'erp.asociaciones_pendientes(uuid)'] loop
     def := pg_get_functiondef(sig::regprocedure);
-    if position('erp.customers_ve_la_fila(c.rep_id, c.rep2_id, c.created_by, c.store)' in def) = 0 then
-      raise exception '385: % lee erp.customers sin la regla de la fila', sig;
-    end if;
+    parts := regexp_split_to_array(def, 'erp\.customers\s+');
+    n := 0;
+    for i in 2 .. coalesce(array_length(parts, 1), 0) loop
+      al := substring(parts[i] from '^([a-z_][a-z0-9_]*)');
+      if al is null or al in ('where', 'on', 'join', 'group', 'order', 'limit') then continue; end if;
+      n := n + 1;
+      -- la regla con ESE alias, en el mismo tramo (antes de la siguiente lectura de erp.customers)
+      if position(format('erp.customers_ve_la_fila(%1$s.rep_id, %1$s.rep2_id, %1$s.created_by, %1$s.store)', al) in parts[i]) = 0 then
+        raise exception '385: % lee erp.customers % (lectura %) sin la regla de la fila', sig, al, n;
+      end if;
+    end loop;
+    if n = 0 then raise exception '385: % no lee erp.customers con alias', sig; end if;
   end loop;
 end $chk2$;
 
 -- @ledger-below
 insert into public.schema_migrations (name, checksum)
-  values ('385_clientes_vendedor_por_tienda.sql', '1751cdbac3175566354835359fa099d60b02fc84a536f6f2925a123be153854a') on conflict (name) do nothing;
+  values ('385_clientes_vendedor_por_tienda.sql', 'd78555d3848be2aa5474d6b43517c0e0840fee277de5cec75db253bb98e2d07e') on conflict (name) do nothing;

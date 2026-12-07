@@ -85,7 +85,9 @@ describe("D-NEXT (385): el vendedor, según su tienda", () => {
     for (const f of ["public.cuentas_de_clientes()", "erp.busca_clientes_para_asociar(p_q text)", "erp.empresa_en_mis_tiendas(p_company uuid)", "public.leads_cruce_en_mi_tienda(p_customer bigint)"]) {
       expect(sql).toContain("CREATE OR REPLACE FUNCTION " + f);
     }
-    expect(sql).toContain("lee erp.customers sin la regla de la fila");
+    expect(sql).toContain("sin la regla de la fila");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION erp.asociados_de_la_empresa(p_company uuid)");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION erp.asociaciones_pendientes(p_company uuid)");
   });
 });
 
