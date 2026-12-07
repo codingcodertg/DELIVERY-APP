@@ -24,6 +24,9 @@ import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores"
  */
 export type Res<T> = { ok: true; valor: T } | { ok: false; sinTabla: boolean; sinPermiso: boolean; duplicado: boolean; error: string };
 
+/** D-NEXT (385): una tienda y si sus vendedores ven todos sus clientes. */
+export type TiendaDeClientes = { id: string; name: string; reps_see_all_customers: boolean };
+
 export interface AlmacenDeClientes {
   leer(): Promise<Res<Cliente[]>>;
   guardar(id: number, parche: Parche): Promise<Res<Cliente>>;
@@ -91,6 +94,10 @@ export interface AlmacenDeClientes {
   buscarParaAsociar?(q: string): Promise<Res<EmpresaParaAsociar[]>>;
   /** Las tiendas (códigos) en las que busca el no admin: su tienda y `visible_stores` (`erp.mis_tiendas_de_clientes`). */
   misTiendasParaAsociar?(): Promise<Res<string[]>>;
+  /** D-NEXT (385): las tiendas con su ajuste «el vendedor ve toda la tienda» (`erp.tiendas_de_clientes`). */
+  tiendasDeClientes?(): Promise<Res<TiendaDeClientes[]>>;
+  /** D-NEXT (385): lo cambia el admin (`erp.fija_reps_ven_todos_los_clientes`). */
+  fijaRepsVenTodo?(tienda: string, valor: boolean): Promise<Res<null>>;
   /** D-886 (250): añade y quita varias de una vez. El admin aplica; los demás crean solicitudes por aprobar. */
   proponerAsociaciones?(clienteId: number, add: readonly string[], remove: readonly number[], nota: string): Promise<Res<ResultadoDePropuesta>>;
   /** D-886 (250): las propuestas abiertas de una empresa («pendiente de aprobación»). */
@@ -315,6 +322,16 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
         const a = asociadoDeLaBase({ ...f, id: 0 });
         return { company_id: a.company_id, account: a.account, stores: a.stores, crm_type: a.crm_type };
       }) };
+    },
+    async tiendasDeClientes() {
+      const { data, error } = await sb.rpc("tiendas_de_clientes");
+      if (error) return { ...fallo(error), sinTabla: error.code === "PGRST202" || error.code === "42883" };
+      return { ok: true, valor: ((data ?? []) as Record<string, unknown>[]).map((f) => ({ id: String(f.id), name: String(f.name ?? f.id), reps_see_all_customers: f.reps_see_all_customers === true })) };
+    },
+    async fijaRepsVenTodo(tienda, valor) {
+      const { error } = await sb.rpc("fija_reps_ven_todos_los_clientes", { p_store: tienda, p_valor: valor });
+      if (error) return { ...fallo(error), sinTabla: error.code === "PGRST202" || error.code === "42883" };
+      return { ok: true, valor: null };
     },
     async misTiendasParaAsociar() {
       const { data, error } = await sb.rpc("mis_tiendas_de_clientes");

@@ -25,6 +25,8 @@ import { almacenDeLaBase, type AlmacenDeClientes } from "@/lib/customers/almacen
 import { almacenDemo } from "@/lib/customers/demo";
 import { FichaEnVentana, selCls } from "./FichaDeCliente";
 import { PedirVendedor } from "./PedirVendedor";
+import { AjusteDeTiendas } from "./AjusteDeTiendas";
+import { veLaFila } from "@/lib/customers/visibilidad";
 import { SolicitudesDeCliente } from "./SolicitudesDeCliente";
 import { BorradoresDelAlta } from "./BorradoresDelAlta";
 import { borraBorrador, claveDeLosBorradores, leeBorradores, type BorradorGuardado } from "@/lib/customers/borradores-del-alta";
@@ -66,7 +68,7 @@ type Ficha = { tipo: "ver"; cliente: Cliente; editar?: boolean } | { tipo: "nuev
 // D-728: `esAdmin` es «puede asignar vendedores» (admin y gerente, `puedeAsignarVendedores`); `esVendedor` esconde tarjetas de la ficha.
 // D-742: `puedePedirVendedor` es el gerente: no asigna, lo pide al admin; y ve solo su tienda, sin pastillas de tiendas.
 // D-743 (216): `altaComoSolicitud` (vendedor, gerente): el alta se manda como solicitud y la aprueba el admin.
-export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = false, puedeDecidirSolicitudes = false, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, altaComoSolicitud = false, edicionComoSolicitud = false, userId, miTienda = null }: { demo: boolean; puedeEditar: boolean; /** D-800 (226): la oficina pide altas sin editar. */ puedeDarDeAlta?: boolean; esAdmin?: boolean; /** D-865: decide solicitudes de cliente el admin del hub o el admin de Clientes (`rolEnClientes` → "admin", 241); no el gerente. */ puedeDecidirSolicitudes?: boolean; /** D-778: archiva solo el admin. */ puedeArchivar?: boolean; esVendedor?: boolean; puedePedirVendedor?: boolean; altaComoSolicitud?: boolean; /** D-780 (221): la edición del vendedor y del gerente es una solicitud que revisa el admin. */ edicionComoSolicitud?: boolean; userId: string; /** D-767: la tienda de quien mira (`profiles.store`): el alta la deja marcada. */ miTienda?: string | null }) {
+export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = false, puedeDecidirSolicitudes = false, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, altaComoSolicitud = false, edicionComoSolicitud = false, userId, miTienda = null, demoTiendasQueVenTodo }: { demo: boolean; puedeEditar: boolean; /** D-800 (226): la oficina pide altas sin editar. */ puedeDarDeAlta?: boolean; esAdmin?: boolean; /** D-865: decide solicitudes de cliente el admin del hub o el admin de Clientes (`rolEnClientes` → "admin", 241); no el gerente. */ puedeDecidirSolicitudes?: boolean; /** D-778: archiva solo el admin. */ puedeArchivar?: boolean; esVendedor?: boolean; puedePedirVendedor?: boolean; altaComoSolicitud?: boolean; /** D-780 (221): la edición del vendedor y del gerente es una solicitud que revisa el admin. */ edicionComoSolicitud?: boolean; userId: string; /** D-767: la tienda de quien mira (`profiles.store`): el alta la deja marcada. */ miTienda?: string | null; /** D-NEXT (385): solo la demo local de un vendedor (`?como=`): filtra como la base. */ demoTiendasQueVenTodo?: readonly string[] }) {
   const { t, lang } = usePrefs();
   const almacen: AlmacenDeClientes = useMemo(() => (demo ? almacenDemo() : almacenDeLaBase(createClient())), [demo]);
 
@@ -102,9 +104,10 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   const cargar = useCallback(async () => {
     const r = await almacen.leer();
     if (!r.ok) { setEstado(r.sinTabla ? { tipo: "sinTabla" } : { tipo: "error", texto: mensajeDeErrorAlCargar(r.error) }); return; }
-    setLista(r.valor);
+    // D-NEXT (385): en la demo de un vendedor, la lista que le daría la base (en la base real lo hace la RLS).
+    setLista(demo && esVendedor ? r.valor.filter((c) => veLaFila({ store: c.store, rep_id: c.rep_id ?? null, rep2_id: c.rep2_id ?? null, created_by: c.created_by ?? null }, { id: userId, role: "sales", store: miTienda, tiendasQueVenTodo: demoTiendasQueVenTodo ?? [] })) : r.valor);
     setEstado({ tipo: "listo" });
-  }, [almacen]);
+  }, [almacen, demo, esVendedor, userId, miTienda, demoTiendasQueVenTodo]);
   useEffect(() => { void cargar(); }, [cargar]);
   // La vista de entrada (`vista-por-defecto`): quien no es admin entra viendo SUS clientes, con el filtro de la columna
   // «Vendedor de comisión» puesto. Se pone UNA vez, al llegar la lista; después manda lo que la persona haga.
@@ -143,6 +146,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   const puedeCrear = puedeEditar || puedeDarDeAlta;
   const [borradores, setBorradores] = useState<BorradorGuardado[]>([]);
   const [verBorradores, setVerBorradores] = useState(false);
+  const [verAjusteDeTiendas, setVerAjusteDeTiendas] = useState(false);
   // Lo que una solicitud de ayuda dirá de esta pantalla (D-901). Del cliente, solo el nombre de la cuenta.
   useContextoDeAyuda("clientes", contextoDeClientes({
     ficha: ficha?.tipo === "ver" ? { tipo: "ver", cuenta: ficha.cliente.account, editar: ficha.editar } : ficha ? { tipo: "nuevo" } : null,
@@ -345,6 +349,13 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
             <Button variant="outline" onClick={() => void exportaExcel()} disabled={exportando || visibles.length === 0} data-exportar-excel
               title={t("Download what you see (filters, sort and columns) as an Excel file", "Descarga lo que ves (filtros, orden y columnas) en un Excel")}>
               ⬇ {exportando ? t("Exporting…", "Exportando…") : t("Export to Excel", "Exportar a Excel")}
+            </Button>
+          )}
+          {/* D-NEXT (385): qué ve el vendedor en cada tienda; lo cambia el admin. */}
+          {puedeDecidirSolicitudes && (
+            <Button variant="outline" onClick={() => setVerAjusteDeTiendas(true)} data-abrir-ajuste-de-tiendas
+              title={t("What sales reps see in each store", "Qué ven los vendedores en cada tienda")}>
+              🏬 {t("Rep visibility", "Vista del vendedor")}
             </Button>
           )}
           {(esAdmin || altaComoSolicitud || edicionComoSolicitud) && (
@@ -556,7 +567,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
               )}
               {visibles.slice(0, filasQueSePintan(cuantos, visibles.length)).map(({ clave, filas, principal: c }) => {
                 // D-740: el vendedor abre solo los suyos; los demás se ven y no se abren.
-                const abrible = puedeAbrirCliente(c, { esVendedor, userId });
+                const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda });
                 return (
                 <tr
                   key={clave}
@@ -711,6 +722,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
       {verSolicitudes && (
         <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} />
       )}
+      {verAjusteDeTiendas && <AjusteDeTiendas almacen={almacen} onClose={() => setVerAjusteDeTiendas(false)} t={t} />}
       {pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} onClose={() => setPidiendo(null)} t={t} />}
     </main>
   );

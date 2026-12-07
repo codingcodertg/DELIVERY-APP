@@ -74,6 +74,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "leads_llamadas_de_lead", "leads_estadisticas_de_llamadas", "leads_my_scope", "list_cycle_counts", "list_purchase_orders", "my_point_balance", "my_published_stops",
   "negative_balances", "phone_book", "po_receiving_detail", "product_vocabulary", "purchasing_groups", "reconcile_po",
   "pasos_del_relevo", "reorder_report", "review_tag_facets", "rutas_del_dia", "security_gate", "session_gate", "store_names", "suggest_po_line_matches",
+  "tiendas_de_clientes", // 385 (D-NEXT): las tiendas y si su vendedor ve todos los clientes; stable, solo lee.
   "mis_tiendas_de_clientes", // 250 (D-886): las tiendas en las que busca el no admin de Clientes; stable, solo lee.
   "tutorials",
   "tutorial_view_stats", // 267 (D-913): para el admin, cuántos vieron cada tutorial; stable, solo lee.
@@ -131,6 +132,7 @@ export const RPC_QUE_ESCRIBEN = [
   "aprueba_solicitud_de_cliente", "rechaza_solicitud_de_cliente", // 216 (D-743): deciden una solicitud de cliente nuevo.
   "aprueba_edicion_de_cliente", // 221 (D-780): aplica una edición pedida por vendedor o gerente.
   "propone_asociaciones", // 250 (D-886): añade o quita asociaciones (el admin) o crea solicitudes (los demás).
+  "fija_reps_ven_todos_los_clientes", // 385 (D-NEXT): el admin cambia qué ve el vendedor de una tienda.
   "aprueba_asociacion", // 250 (D-886): el admin aprueba una solicitud de asociación.
   "reconcile_cycle_count", "record_cycle_count", "reentrega_como_carga", "reject_external_match",
   "remove_product_relation", "reparte_cargas", "reparte_cargas_varias", "editar_cargas", "reprogramar_orden", "resolve_review_tag", "set_po_line_product",
