@@ -80,3 +80,47 @@ test("solo enlaces https de indeed.com", () => {
   assert.equal(N.enlaceIndeed("http://www.indeed.com/x"), null);
   assert.equal(N.enlaceIndeed("https://indeed.com.evil.net/x"), null);
 });
+
+// Lunes 7 dic 2026, 10:00 en Chicago (16:00 UTC).
+const LUNES_10 = "2026-12-07T16:00:00Z";
+const sug = (t, base = LUNES_10) => {
+  const s = N.sugerirLlamada(t, base);
+  return s && `${s.fecha} ${s.hora}`;
+};
+
+test("hora de llamada en español, frases reales", () => {
+  assert.equal(sug("llámame a las 3"), "2026-12-07 15:00");
+  assert.equal(sug("Mañana en la mañana porfa"), "2026-12-08 10:00");
+  assert.equal(sug("puedes llamarme hoy en la tarde?"), "2026-12-07 15:00");
+  assert.equal(sug("Después de las 5 estoy libre"), "2026-12-07 17:00");
+  assert.equal(sug("el viernes a las 11:30"), "2026-12-11 11:30");
+  assert.equal(sug("pasado mañana a mediodía"), "2026-12-09 12:00");
+  assert.equal(sug("Buenas tardes, me interesa. Llámeme mañana a las 2 p.m."), "2026-12-08 14:00");
+  assert.equal(sug("en la noche"), "2026-12-07 18:00");
+});
+
+test("hora de llamada en inglés, frases reales", () => {
+  assert.equal(sug("tomorrow at 10"), "2026-12-08 10:00");
+  assert.equal(sug("call me after 5pm"), "2026-12-07 17:00");
+  assert.equal(sug("Hi, call me Friday"), "2026-12-11 10:00");
+  assert.equal(sug("I'm free at 9"), "2026-12-08 09:00"); // las 9 ya pasaron hoy → mañana
+  assert.equal(sug("you can reach me this afternoon"), "2026-12-07 15:00");
+  assert.equal(sug("Monday morning works"), "2026-12-14 10:00"); // hoy lunes 10:00 ya pasó → el próximo lunes
+  assert.equal(sug("text me at 7:30 PM tonight"), "2026-12-07 19:30");
+  assert.equal(sug("anytime before 3"), "2026-12-07 14:00");
+});
+
+test("sin hora no sugiere nada; los teléfonos no se leen como horas; manda el mensaje más reciente", () => {
+  assert.equal(sug("Mi número es 956-555-0182, gracias"), null);
+  assert.equal(sug("Yes I am interested"), null);
+  assert.equal(sug("tomorrow at 10\nactually better Friday at 4"), "2026-12-11 16:00");
+  const s = N.sugerirLlamada("Hola. Llámame mañana a las 3. Gracias", LUNES_10);
+  assert.equal(s.cita, "Llámame mañana a las 3.");
+  assert.equal(s.iso, "2026-12-08T21:00:00.000Z");
+});
+
+test("zona America/Chicago con cambio de horario", () => {
+  // Verano (CDT, UTC-5): 15:00 Chicago = 20:00 UTC.
+  assert.equal(N.sugerirLlamada("tomorrow at 3pm", "2026-07-06T15:00:00Z").iso, "2026-07-07T20:00:00.000Z");
+  assert.equal(N.instanteChicago(2026, 11, 2, 9, 0).toISOString(), "2026-11-02T15:00:00.000Z");
+});

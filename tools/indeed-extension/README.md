@@ -22,8 +22,11 @@ cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza so
 
 - **Enviar a RTG Hub**: manda lo que ves en esa página. El resultado sale en el panel: «Perfil creado · llamada agendada
   lun 16 nov 12:00», «Ya estaba en RTG Hub», «Mensaje anotado» o el motivo si se omitió.
-- **Auto**: apagado por defecto. Encendido, la extensión manda cada detalle que abras, una sola vez. Lo recuerda por
-  identificador, así que no repite nada.
+- **Programar llamada**: con la conversación abierta, el panel lee la hora que pide el candidato («llámame mañana a las
+  3», «after 5pm», «tomorrow at 10»…) y rellena fecha y hora (hora de Texas), con la frase de donde salió. Se puede
+  cambiar o marcar **Sin llamada**. Al pulsar **Enviar**, el hub pone esa llamada en la ficha (`phone_date`, la misma
+  agenda de Reclutamiento). Si el candidato ya estaba enviado, volver a pulsar Enviar con otra hora la agenda igual.
+- **Nunca envía solo**: un candidato va a RTG Hub únicamente cuando pulsas **Enviar a RTG Hub**.
 - **Copiar diagnóstico**: copia un esquema de la página **sin texto personal** (etiquetas, clases y roles). Pégalo en el
   chat cuando algo no se lea bien.
 

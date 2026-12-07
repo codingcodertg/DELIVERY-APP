@@ -20,7 +20,7 @@ import { crearCandidatoDesdeCorreo } from "./crear-candidato";
 import { enlaceSeguro } from "./html-lineal";
 import { telefonoDe, type CandidatoDeIndeed, type MensajeDeIndeed } from "./indeed";
 import { validaCv } from "./cv";
-import { procesarMensaje } from "./mensaje-a-candidato";
+import { agendarLlamadaElegida, procesarMensaje } from "./mensaje-a-candidato";
 import { cierraRegistro, reclamaRegistro, type CierreRegistro } from "./registro";
 
 /** Como mucho este número de elementos por envío. */
@@ -32,7 +32,7 @@ export const MAX_TEXTO_MENSAJE = 20_000;
 /** Un CV de 10 MB en base64 ocupa unos 13,4 M caracteres; se deja margen de relleno. */
 export const MAX_CV_BASE64 = Math.ceil((10 * 1024 * 1024) / 3) * 4 + 4;
 
-const CLAVES_ELEMENTO = ["kind", "externalId", "receivedAt", "candidateName", "position", "location", "text", "phone", "qualifications", "links", "resume"] as const;
+const CLAVES_ELEMENTO = ["kind", "externalId", "receivedAt", "candidateName", "position", "location", "text", "phone", "qualifications", "links", "resume", "callAt", "noCall"] as const;
 const CLAVES_ENLACES = ["application", "resume"] as const;
 const CLAVES_CV = ["filename", "contentBase64"] as const;
 
@@ -50,6 +50,10 @@ export interface ElementoDeBot {
   qualifications: string[];
   links: { application: string | null; resume: string | null };
   resume: { nombreFichero: string; bytes: Buffer } | null;
+  /** Llamada que eligió el dueño en la extensión (ISO), o null. Manda sobre la hora que el hub lea del texto. */
+  callAt: string | null;
+  /** El dueño marcó «Sin llamada»: no se agenda nada aunque el texto traiga una hora. */
+  noCall: boolean;
 }
 
 export type ValidacionIngesta = { ok: true; items: ElementoDeBot[] } | { ok: false; error: string };
@@ -117,7 +121,19 @@ function validaElemento(x: unknown, ruta: string): ElementoDeBot {
     resume = { nombreFichero, bytes: Buffer.from(b64, "base64") };
   }
 
+  let callAt: string | null = null;
+  if (x.callAt !== undefined && x.callAt !== null) {
+    const c = Date.parse(texto(x.callAt, `${ruta}.callAt`, 1, 40));
+    if (Number.isNaN(c)) throw new Error(`${ruta}.callAt: fecha ISO no válida.`);
+    callAt = new Date(c).toISOString();
+  }
+  if (x.noCall !== undefined && typeof x.noCall !== "boolean") throw new Error(`${ruta}.noCall: true o false.`);
+  const noCall = x.noCall === true;
+  if (noCall && callAt) throw new Error(`${ruta}: callAt y noCall no pueden ir juntos.`);
+
   return {
+    callAt,
+    noCall,
     kind: x.kind,
     externalId,
     receivedAt: new Date(cuando).toISOString(),
@@ -216,8 +232,23 @@ async function aplicaMensaje(db: SupabaseClient, it: ElementoDeBot, ahora: Date)
     ahora: ahora.toISOString(),
     replyToRelay: null,
     telefonoExtra: it.phone,
+    // Lo que eligió el dueño manda: con callAt, el hub no agenda por su cuenta (se agenda abajo, a esa hora); con
+    // «Sin llamada», tampoco.
+    sinAgendaAutomatica: it.noCall || !!it.callAt,
   });
   return { result: out.resultado, candidateId: out.candidateId, error: out.error, scheduledAt: out.scheduledAt, detail: out.detail };
+}
+
+/**
+ * La llamada que eligió el dueño en la extensión: `phone_date` = esa hora en la ficha que salió del envío (la misma
+ * columna que usa el resto del flujo de reclutamiento: aparece en la agenda y en «Hoy»), etapa registered → phone, y
+ * una nota. No mira choques: la eligió una persona viendo la conversación.
+ */
+async function conLlamadaElegida(db: SupabaseClient, c: CierreRegistro, callAt: string, ahora: Date): Promise<CierreRegistro> {
+  if (!c.candidateId) return { ...c, error: [c.error, "Llamada no agendada: no hay una ficha única para este candidato."].filter(Boolean).join(" ") };
+  if (Date.parse(callAt) <= ahora.getTime()) return { ...c, error: [c.error, "Llamada no agendada: la hora elegida ya pasó."].filter(Boolean).join(" ") };
+  const cuando = await agendarLlamadaElegida(db, c.candidateId, callAt);
+  return { ...c, scheduledAt: callAt, detail: [c.detail, `Llamada elegida: ${cuando}`].filter(Boolean).join(" · ") };
 }
 
 /**
@@ -239,6 +270,18 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
     return { externalId: it.externalId, result: "failed", candidateId: null, scheduledAt: null, detail: null, error: mensajeSeguro(e) };
   }
   if (reclamo === "ya-reclamado") {
+    // Ya enviado antes, pero el dueño eligió una hora: se agenda en la ficha que salió de aquel envío.
+    if (it.callAt) {
+      try {
+        const { data } = await db.schema("recruiting").from("outlook_processed").select("candidate_id").eq("message_id", messageId).maybeSingle();
+        const candidateId = (data as { candidate_id: string | null } | null)?.candidate_id ?? null;
+        const base: CierreRegistro = { result: "noted", candidateId, error: null, scheduledAt: null, detail: null };
+        const c = candidateId ? await conLlamadaElegida(db, base, it.callAt, ahora) : { ...base, result: "skipped" as const, error: "ya recibido antes, sin ficha a la que agendar" };
+        return { externalId: it.externalId, ...c };
+      } catch (e) {
+        return { externalId: it.externalId, result: "failed", candidateId: null, scheduledAt: null, detail: null, error: mensajeSeguro(e) };
+      }
+    }
     return {
       externalId: it.externalId,
       result: "skipped",
@@ -252,6 +295,7 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
   let cierre: CierreRegistro;
   try {
     cierre = it.kind === "message" ? await aplicaMensaje(db, it, ahora) : await aplicaSolicitud(db, it);
+    if (it.callAt && cierre.result !== "failed") cierre = await conLlamadaElegida(db, cierre, it.callAt, ahora);
   } catch (e) {
     cierre = { result: "failed", candidateId: null, error: mensajeSeguro(e), scheduledAt: null, detail: null };
   }

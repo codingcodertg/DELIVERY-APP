@@ -144,7 +144,15 @@
     return { kind: kindUrl, detalle: false };
   }
 
+  // Títulos de Indeed que tienen forma de nombre (2–4 palabras) y no lo son. Llegaron al hub como «candidatos».
+  const TITULOS_DE_INDEED = /^(activity feed|manage candidates|manage jobs|all candidates|candidate details|job details|messages|inbox|new message|interview(s)? scheduled|find candidates|post a job|my jobs|view resume|see full application|employer dashboard)$/i;
+
   function nombreDelDetalle(doc, contenedor) {
+    const n = nombreCrudo(doc, contenedor);
+    return n && !TITULOS_DE_INDEED.test(n.trim()) && !NO_NOMBRE.test(n.trim()) ? n : null;
+  }
+
+  function nombreCrudo(doc, contenedor) {
     const enc = encabezadoAbierto(doc);
     if (enc && enc.nombre) return enc.nombre;
     for (const h of contenedor.querySelectorAll(SELECTORES.encabezados)) {
@@ -278,5 +286,11 @@
     ].join("\n");
   }
 
-  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico };
+  /** Texto de la conversación abierta para buscar la hora que pide el candidato (sus mensajes si se distinguen). */
+  function textoParaLlamada(doc) {
+    const c = contenedorDe(doc);
+    return mensajesDelCandidato(c) || (c.innerText || c.textContent || "").slice(-4000);
+  }
+
+  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
 })();
