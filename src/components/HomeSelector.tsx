@@ -23,6 +23,13 @@ import type { ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { CuentaDelHub, GorroDelHub, LucesDelHub, NieveDelHub, primerNombre } from "@/components/hub/TemaNavidad";
 import { TrineoDeSanta } from "@/components/hub/TrineoDeSanta";
 
+/** La tarjeta del Notification Center en el hub: todos tienen avisos, así que todos la ven. */
+const TARJETA_NOTIFICATION_CENTER = {
+  key: "notification-center", href: "/home/notificaciones", emoji: "🔔",
+  label_en: "Notification Center", label_es: "Notification Center",
+  desc_en: "All your notifications, and who gets what", desc_es: "Todos tus avisos, y quién recibe qué",
+};
+
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
 export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null, tema = null, modoDelTema = "auto" }: { me: Profile; suplantando?: boolean; cuenta?: { correo: string | null; usuario: string | null };
@@ -49,7 +56,10 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
   const available = accessibleModules(me.module_access)
     .filter((m) => m.key !== "customers" || puedeEntrarAClientes(me))
     // D-811: lo que el middleware va a rebotar no se ofrece.
-    .filter((m) => soloApps === null || soloApps.includes(m.key));
+    .filter((m) => soloApps === null || soloApps.includes(m.key))
+    // Notification Center (D-NEXT, el dueño 2026-12-08: «no solo un bell … que sea como un app, más grande»): una tarjeta
+    // grande para todos, en la misma lista (el admin la arrastra como las demás).
+    .concat(TARJETA_NOTIFICATION_CENTER);
   // `suplantando` lo decide el servidor (home/page.tsx) y solo lo miran las herramientas del admin real.
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));
   // The deliveries card's own href is a placeholder ("/") — it's the same

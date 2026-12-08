@@ -80,6 +80,7 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
       ...HERRAMIENTAS_DEL_HUB,
       ayuda: b("My help requests", "Mis solicitudes de ayuda"),
       "solicitudes-de-ayuda": b("Help requests (admin)", "Solicitudes de ayuda (admin)"),
+      notificaciones: b("Notification Center", "Notification Center"),
       "solicitudes-de-ayuda/:id/copiar": b("Help requests · Copy for Claude", "Solicitudes de ayuda · Copiar para Claude"),
       mapa: b("Company map", "Mapa de la empresa"),
       personalizar: b("Customize home", "Personalizar el inicio"),
