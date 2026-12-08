@@ -25,6 +25,8 @@ const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 const CAPACIDAD = 10;
 const HECHAS = ["ready", "picked_up", "delivered"];
 const RAZONES_QUITAR = [["Not ready", "No está lista"], ["Customer canceled", "Cliente canceló"], ["Doesn't fit", "No cabe"], ["Other", "Otro"], ["No reason", "Sin razón"]] as const;
+/** eta de una parada armada sin plan publicado: no hay hora. */
+const SIN_HORA = -1;
 const L = (m: number) => ((m - 450) / 600) * 100 + "%";
 const ciudad = (dir?: string | null) => (dir ?? "").split(",").map((x) => x.trim()).filter(Boolean)[1] ?? "";
 
@@ -33,6 +35,7 @@ const leeComoDataUrl = (f: File) => new Promise<string>((ok, mal) => { const r =
 export default function WarehouseArrivalsPage() {
   const { me, realRole, deliveries, settings, events, setStage, updateDelivery, addNote, notify } = useData();
   const { t } = usePrefs();
+  const hora = (m: number) => (m === SIN_HORA ? t("no published route", "sin ruta publicada") : hhmm(m));
   const esAdmin = realRole === "admin" || me?.role === "admin";
   // D-1126: el admin cambia de día con las flechas o el calendario; almacén siempre ve hoy.
   const hoy = DEMO ? "2026-11-23" : todayISO();
@@ -70,15 +73,29 @@ export default function WarehouseArrivalsPage() {
   const [demo, setDemo] = useState<{ dueno: Record<string, string | null>; etapa: Record<string, string> }>({ dueno: {}, etapa: {} });
 
   const porId = useMemo(() => new Map(deliveries.map((d) => [d.id, d])), [deliveries]);
+  // Sin plan publicado ese día: se arma con las órdenes del día que ya tienen chofer (assigned_driver), una parada P en
+  // la tienda de recogida y una D en el destino. No hay horas (las da el plan), así que van con SIN_HORA y la pantalla
+  // dice «sin ruta publicada» en lugar de la hora. Almacén ya lee estas órdenes (RLS de deliveries: approved→delivered).
+  // En el demo no hay base: `?sinplan` enseña este caso con las órdenes del demo (solo para verlo en pantalla).
+  const [sinPlanDemo, setSinPlanDemo] = useState(false);
+  useEffect(() => { if (DEMO) setSinPlanDemo(new URLSearchParams(window.location.search).has("sinplan")); }, []);
+  const sinPlan = DEMO ? sinPlanDemo : !!plan && plan.paradas.length === 0;
   const paradas: ParadaDeAlmacen[] = useMemo(() => {
-    if (DEMO) return fecha === hoy ? PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage })) : [];
+    if (DEMO && !sinPlan) return fecha === hoy ? PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage })) : [];
+    if (sinPlan) {
+      return deliveries.filter((d) => d.delivery_date === (DEMO ? todayISO() : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
+        const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "",
+          from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
+        return [{ ...base, k: "P" as const, place: base.from }, { ...base, k: "D" as const, place: "" }];
+      });
+    }
     return (plan?.paradas ?? []).flatMap((s) => {
       const d = porId.get(s.id);
       if (!d) return [];
       return [{ ...s, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "", from: d.pickup_name || d.store || "", to: d.delivery_name ?? "",
         pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }];
     });
-  }, [plan, porId, demo, fecha, hoy]);
+  }, [plan, porId, demo, fecha, hoy, sinPlan, deliveries]);
   const dueno = useCallback((p: ParadaDeAlmacen): string | null => {
     if (DEMO) return p.id in demo.dueno ? demo.dueno[p.id] : p.dr;
     const d = porId.get(p.id);
@@ -92,7 +109,7 @@ export default function WarehouseArrivalsPage() {
 
   const choferes = useMemo(() => ordenaChoferes(choferesDeLaTienda(paradas, tienda, dueno), tienda, ahora), [paradas, tienda, dueno, ahora]);
   const actual = choferes.find((x) => x.c.dr === sel) ?? choferes[0] ?? null;
-  const pasadaVista = pasada === undefined ? (actual ? pasadaMasCercana(actual.c, ahora) : null) : pasada;
+  const pasadaVista = pasada === undefined ? (actual && !sinPlan ? pasadaMasCercana(actual.c, ahora) : null) : pasada;
   const grupo = actual && pasadaVista != null ? actual.c.pasadas.find((g) => g[0].eta === pasadaVista) ?? null : null;
   const enGrupo = (p: ParadaDeAlmacen) => !grupo || grupo.some((x) => x.id === p.id && x.k === p.k);
   const deja = actual ? actual.c.aqui.filter((p) => p.k === "D" && enGrupo(p)) : [];
@@ -213,7 +230,7 @@ export default function WarehouseArrivalsPage() {
             <span><button onClick={() => abre(p)} style={{ padding: movil ? "6px 0" : 0, fontSize: 16, fontWeight: 800, color: "var(--text)", textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{p.code}</button>
               <span className="hint" style={{ margin: "0 0 0 8px" }}>#{p.no}{p.inv ? ` · Inv ${p.inv}` : ""}</span></span>
             <span className="hint" style={{ margin: 0, fontSize: 13 }}>
-              {tipo === "deja" ? `${t("Arrives", "Llega")} ${hhmm(p.eta)} · ${t("From", "Viene de")} ${p.from.replace("RDZ ", "")}` : `${t("Picks up", "Recoge")} ${hhmm(p.eta)} · ${p.type === "Intertienda" ? t("To store", "A tienda") + " " + p.to.replace("RDZ ", "") : t("Customer in", "Cliente en") + " " + p.city}`} · {p.pal} pallet{p.win ? ` · ${t("window", "ventana")} ${p.win}` : ""}
+              {tipo === "deja" ? `${p.eta === SIN_HORA ? t("Arrives · no time", "Llega · sin hora") : t("Arrives", "Llega") + " " + hora(p.eta)} · ${t("From", "Viene de")} ${p.from.replace("RDZ ", "")}` : `${p.eta === SIN_HORA ? t("Picks up · no time", "Recoge · sin hora") : t("Picks up", "Recoge") + " " + hora(p.eta)} · ${p.type === "Intertienda" ? t("To store", "A tienda") + " " + p.to.replace("RDZ ", "") : t("Customer in", "Cliente en") + " " + p.city}`} · {p.pal} pallet{p.win ? ` · ${t("window", "ventana")} ${p.win}` : ""}
             </span>
             {nf > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--green)" }}>{nf} {t(nf === 1 ? "photo" : "photos", nf === 1 ? "foto" : "fotos")}</span>}
           </span>
@@ -239,8 +256,8 @@ export default function WarehouseArrivalsPage() {
 
   // ---- Teléfono (D-1133): los mismos datos, acomodados para el dedo.
   const pestanaVista: "deja" | "lleva" = pestana ?? (deja.length || !lleva.length ? "deja" : "lleva");
-  const etiquetaDe = (e: (typeof choferes)[number]["e"]) => ({
-    tag: e.tipo === "aqui" ? t("At the store", "En la tienda") : e.tipo === "viene" ? t(`On the way · ${e.min} min`, `Viene para acá · ${e.min} min`) : e.tipo === "antes" ? t(`${e.paradas} stops before · ${hhmm(e.llega)}`, `${e.paradas} paradas antes · ${hhmm(e.llega)}`) : t("Done here", "Ya pasó"),
+  const etiquetaDe = (e: (typeof choferes)[number]["e"]) => sinPlan ? { tag: t("Assigned today · no published route", "Asignado hoy · sin ruta publicada"), cls: "var(--amber-soft)" } : ({
+    tag: e.tipo === "aqui" ? t("At the store", "En la tienda") : e.tipo === "viene" ? t(`On the way · ${e.min} min`, `Viene para acá · ${e.min} min`) : e.tipo === "antes" ? t(`${e.paradas} stops before · ${hora(e.llega)}`, `${e.paradas} paradas antes · ${hora(e.llega)}`) : t("Done here", "Ya pasó"),
     cls: e.tipo === "aqui" ? "var(--green-soft)" : e.tipo === "viene" ? "var(--amber-soft)" : "var(--paper)",
   });
   const bloqueRuta = actual ? (
@@ -256,7 +273,7 @@ export default function WarehouseArrivalsPage() {
                   <div key={id} style={{ borderTop: "1px solid var(--row-line)", padding: "8px 12px", display: "grid", gap: 2 }}>
                     <span className="between"><button onClick={() => abre(P)} style={{ padding: 0, fontWeight: 800, textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{P.code}</button>
                       {P.place === tienda && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--amber-text)" }}>{t("Leaves from here", "Sale de aquí")}</span>}</span>
-                    <span className="hint" style={{ margin: 0, overflowWrap: "anywhere" }}>{P.place.replace("RDZ ", "")} {hhmm(P.eta)} → {P.type === "Intertienda" ? P.to.replace("RDZ ", "") : P.city} {D ? hhmm(D.eta) : ""} · {P.pal} pallet</span>
+                    <span className="hint" style={{ margin: 0, overflowWrap: "anywhere" }}>{P.place.replace("RDZ ", "")} {hora(P.eta)} → {P.type === "Intertienda" ? P.to.replace("RDZ ", "") : P.city} {D ? hora(D.eta) : ""} · {P.pal} pallet</span>
                   </div>
                 );
               })}
@@ -308,6 +325,7 @@ export default function WarehouseArrivalsPage() {
         </div>
       )}
 
+      {sinPlan && choferes.length > 0 && <div className="banner">{t("No route is published for this day yet. These are the drivers with orders assigned that touch this store, without times.", "Aún no hay ruta publicada para este día. Estos son los choferes con órdenes asignadas que tocan esta tienda, sin hora.")}</div>}
       {error && <div className="banner err">{t("Couldn't read the route: ", "No se pudo leer la ruta: ")}{error}</div>}
 
       {movil ? (
@@ -333,9 +351,9 @@ export default function WarehouseArrivalsPage() {
               {/* Las horas en que pasa: botones grandes en lugar de la línea del día. */}
               <div data-pasadas-movil style={{ display: "flex", gap: 8, overflowX: "auto", scrollbarWidth: "none" }}>
                 <button className={"chip" + (pasadaVista == null ? " on" : "")} style={{ flex: "0 0 auto", minHeight: 44, padding: "0 16px", fontSize: 15 }} onClick={() => { setPasada(null); setPestana(null); }}>{t("All", "Todas")}</button>
-                {actual.c.pasadas.map((g) => (
+                {!sinPlan && actual.c.pasadas.map((g) => (
                   <button key={g[0].eta} className={"chip" + (pasadaVista === g[0].eta ? " on" : "")} style={{ flex: "0 0 auto", minHeight: 44, padding: "0 16px", fontSize: 15 }} onClick={() => { setPasada(g[0].eta); setPestana(null); }}>
-                    {hhmm(g[0].eta)} <span className="cnt">{g.length}</span>
+                    {hora(g[0].eta)} <span className="cnt">{g.length}</span>
                   </button>
                 ))}
               </div>
@@ -383,7 +401,9 @@ export default function WarehouseArrivalsPage() {
                 </span>
                 <div style={{ position: "relative", flex: 1, height: 34, borderRadius: 10, background: "var(--paper)" }}>
                   <span style={{ position: "absolute", left: L(ahora), top: -4, bottom: -4, width: 2, background: "var(--red)" }} />
-                  {c.pasadas.map((g) => {
+                  {sinPlan && <button onClick={() => { setSel(c.dr); setPasada(null); }} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", height: 26, padding: "0 10px", borderRadius: 999, border: `3px solid ${actual?.c.dr === c.dr ? "var(--ink)" : "var(--card)"}`, background: "var(--amber)", color: "var(--on-color, #fff)", fontSize: 11, fontWeight: 800 }}>
+                    {t(`No published route · drops ${c.aqui.filter((x) => x.k === "D").length} · takes ${c.aqui.filter((x) => x.k === "P").length}`, `Sin ruta publicada · deja ${c.aqui.filter((x) => x.k === "D").length} · se lleva ${c.aqui.filter((x) => x.k === "P").length}`)}</button>}
+                  {!sinPlan && c.pasadas.map((g) => {
                     const t0 = g[0].eta, t1 = g[g.length - 1].eta;
                     const aqui = ahora >= t0 && ahora <= t1 + 15, paso = ahora > t1 + 15;
                     const on = actual?.c.dr === c.dr && pasadaVista === t0;
@@ -408,7 +428,7 @@ export default function WarehouseArrivalsPage() {
             return (
               <button key={c.dr} className="card" onClick={() => { setSel(c.dr); setPasada(undefined); }}
                 style={{ margin: 0, padding: 12, textAlign: "left", border: on ? "2px solid var(--ink)" : undefined, background: on ? "var(--accent-soft)" : undefined }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 16 }}>{c.dr}</b><span className="hint" style={{ margin: 0 }}>{hhmm((c.aqui.find((h) => h.eta > ahora) ?? c.aqui[0]).eta)}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 16 }}>{c.dr}</b><span className="hint" style={{ margin: 0 }}>{sinPlan ? "" : hora((c.aqui.find((h) => h.eta > ahora) ?? c.aqui[0]).eta)}</span></div>
                 <span style={{ display: "inline-block", marginTop: 6, fontSize: 12, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: cls }}>{tag}</span>
                 <div className="hint">{t(`Drops ${c.aqui.filter((x) => x.k === "D").length} · Takes ${c.aqui.filter((x) => x.k === "P").length}`, `Deja ${c.aqui.filter((x) => x.k === "D").length} · Se lleva ${c.aqui.filter((x) => x.k === "P").length}`)}</div>
               </button>
