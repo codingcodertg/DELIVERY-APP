@@ -2506,6 +2506,16 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 }
 
 /* ---------- Notification Center (D-NEXT, /home/notificaciones) ---------- */
+/* Notification Center en el teléfono: la barra oscura en UN renglón (regla del dueño, barras-en-un-renglon). La regla
+   general de ≤ 520 px baja las pestañas a una fila propia; aquí solo hay dos, así que se quedan junto al nombre (que se
+   corta con «…») y la burbuja, y las pestañas se aprietan. */
+@media (max-width: 520px) {
+  .nc-app .topbar { flex-wrap: nowrap; }
+  .nc-app .topbar .entregas-marca { flex: 1 1 0; min-width: 0; }
+  .nc-app .topbar .entregas-barra-resto > .tabs { order: 0; flex: 0 1 auto; min-width: 0; gap: 2px; }
+  .nc-app .topbar .entregas-barra-resto > .tabs .tab { padding: 6px 8px; font-size: 13px; }
+  .nc-app .topbar .entregas-barra-resto .account-link { flex: 0 0 auto; }
+}
 .nc-app { min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); }
 .nc-cuerpo { flex: 1; min-height: 0; min-width: 0; width: 100%; box-sizing: border-box; }
 .nc-mias { display: flex; flex-direction: column; height: calc(100vh - 64px); }
