@@ -7,7 +7,8 @@ import {
 describe("role defaults", () => {
   it("gives admin every capability", () => {
     // Menos el de avisos «Nick» (matriz 2026-12-07): es por persona y no da acceso a nada; al admin no le viene del rol.
-    for (const c of CAPABILITIES) if (c.key !== "notif_customer_inventory") expect(hasCap({ role: "admin" }, c.key)).toBe(true);
+    // Ni «Sus órdenes se aprueban solas» (D-NEXT, 388): es de ventas y por persona.
+    for (const c of CAPABILITIES) if (c.key !== "notif_customer_inventory" && c.key !== "approves_own_orders") expect(hasCap({ role: "admin" }, c.key)).toBe(true);
   });
 
   it("keeps the default role matrix intact", () => {

@@ -87,10 +87,10 @@ function de(n: string): Definicion {
 }
 
 describe("la guardia de etapas no pierde permisos al redefinirse", () => {
-  it("hay definiciones y la última es la 380 (control)", () => {
+  it("hay definiciones y la última es la 388 (control)", () => {
     expect(DEFINICIONES.length).toBeGreaterThanOrEqual(3);
-    expect(ULTIMA.fichero).toBe("380_chofer_corrige_pallets.sql");
-    expect(ANTERIOR.fichero).toBe("373_juntar_ordenes.sql");
+    expect(ULTIMA.fichero).toBe("388_aprueba_sus_ordenes.sql");
+    expect(ANTERIOR.fichero).toBe("380_chofer_corrige_pallets.sql");
   });
 
   it("la última usa cada marca `rtg.*` que usa cualquier definición anterior", () => {

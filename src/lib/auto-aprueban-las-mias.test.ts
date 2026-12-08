@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { tiendasQueVe, todasLasMiasAutoAprueban } from "./auto-aprueban-las-mias";
+import { apruebaSusOrdenes, CAP_APRUEBA_SUS_ORDENES, tiendasQueVe, todasLasMiasAutoAprueban } from "./auto-aprueban-las-mias";
 
 /** D-801: el chip de entrada de Órdenes mira las tiendas que ve quien entra, no todas las de Ajustes. */
 const stores = [
@@ -41,5 +41,25 @@ describe("la pantalla", () => {
     const p = readFileSync(join(process.cwd(), "src/app/(app)/page.tsx"), "utf8").replace(/\r\n/g, "\n");
     expect(p).toContain("const autoApproveAll = todasLasMiasAutoAprueban(settings.stores, me);");
     expect(p).not.toContain("settings.stores.every((s) => s.auto_approve)");
+  });
+});
+
+describe("«Sus órdenes se aprueban solas» (D-NEXT, migración 388)", () => {
+  it("solo ventas con el permiso", () => {
+    expect(apruebaSusOrdenes({ role: "sales", permissions: [CAP_APRUEBA_SUS_ORDENES] })).toBe(true);
+    expect(apruebaSusOrdenes({ role: "sales", permissions: ["leads_private_pool"] })).toBe(false);
+    expect(apruebaSusOrdenes({ role: "driver", permissions: [CAP_APRUEBA_SUS_ORDENES] })).toBe(false);
+    expect(apruebaSusOrdenes(null)).toBe(false);
+  });
+  it("Everto en McAllen (no aprueba sola) entra en Programadas; Santa, no", () => {
+    const tiendas = [{ name: "RDZ Pharr", auto_approve: true }, { name: "RDZ McAllen", auto_approve: false }];
+    expect(todasLasMiasAutoAprueban(tiendas, { role: "sales", store: "RDZ McAllen", visible_stores: ["RDZ Pharr", "RDZ McAllen"], permissions: [CAP_APRUEBA_SUS_ORDENES] })).toBe(true);
+    expect(todasLasMiasAutoAprueban(tiendas, { role: "sales", store: "RDZ McAllen", permissions: [] })).toBe(false);
+  });
+  it("la base mira el mismo permiso y solo en lo suyo", () => {
+    const sql = readFileSync("supabase/migrations/388_aprueba_sus_ordenes.sql", "utf8");
+    expect(sql).toContain("'" + CAP_APRUEBA_SUS_ORDENES + "' = any(coalesce(p.permissions, '{}'))");
+    expect(sql).toContain("OLD.created_by is not distinct from auth.uid()");
+    expect(sql).toContain("and not public.account_requires_approval(NEW.account)");
   });
 });

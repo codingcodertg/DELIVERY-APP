@@ -6,6 +6,7 @@ import { PERMISO_OTRAS_TIENDAS, PERMISO_POOL_PRIVADO, seOfreceOtrasTiendas } fro
 import { PERMISO_SOLICITUDES_CLIENTE_INVENTARIO } from "./avisos-matriz";
 import { seOfreceClientes } from "./customers/reglas";
 import { CAP_TODAS_LAS_TIENDAS, seOfreceTodasLasTiendas } from "./todas-las-tiendas";
+import { CAP_APRUEBA_SUS_ORDENES } from "./auto-aprueban-las-mias";
 import { PERMISO_GERENTE as PERMISO_GERENTE_ALMACEN, PERMISO_SUPERVISOR as PERMISO_SUPERVISOR_ALMACEN } from "./almacen-ops/visibilidad";
 import { INFO_DE_NIVEL, NIVELES, esNivel, nivelPorDefecto } from "./almacen-ops/nivel";
 
@@ -1006,7 +1007,7 @@ export function permissionsFor(
 // on a non-admin only showed them a tab that led to "Admins only." With
 // Users moved to the hub (no longer a tab at all, see TABS above), keeping a
 // checkbox that never did anything would be actively misleading.
-export type Capability = "create" | "approve" | "fulfill" | "deliver" | "dashboard" | "settings" | "route_plan" | "history" | typeof CAP_TODAS_LAS_TIENDAS | typeof PERMISO_SOLICITUDES_CLIENTE_INVENTARIO;
+export type Capability = "create" | "approve" | "fulfill" | "deliver" | "dashboard" | "settings" | "route_plan" | "history" | typeof CAP_TODAS_LAS_TIENDAS | typeof PERMISO_SOLICITUDES_CLIENTE_INVENTARIO | typeof CAP_APRUEBA_SUS_ORDENES;
 
 export const CAPABILITIES: { key: Capability; en: string; es: string; desc_en: string; desc_es: string }[] = [
   { key: "create",    en: "Create orders",    es: "Crear órdenes",       desc_en: "Log new orders and submit them for approval", desc_es: "Registrar órdenes y enviarlas a aprobación" },
@@ -1025,6 +1026,11 @@ export const CAPABILITIES: { key: Capability; en: string; es: string; desc_en: s
   // pasárselo a otro. Solo decide quién recibe los avisos de solicitudes de cliente nuevas y de inventario nuevas
   // (migración 386); no abre ninguna pantalla.
   { key: PERMISO_SOLICITUDES_CLIENTE_INVENTARIO, en: "Gets customer & inventory requests", es: "Recibe solicitudes de clientes e inventario", desc_en: "Gets a notice (bell + phone) for every new customer / customer-change request and every new inventory request. Does not open any screen by itself.", desc_es: "Recibe un aviso (campana + teléfono) por cada solicitud nueva de cliente o de cambio de cliente y por cada solicitud nueva de inventario. No abre ninguna pantalla por sí solo." },
+  // D-NEXT (2026-12-08): el dueño, «There was a rule that Santa and Pablo need office approval for deliveries. Everto doesn't
+  // need that». Un vendedor con esto tiene SUS órdenes aprobadas solas aunque su tienda no apruebe sola (McAllen). Los
+  // motivos que obligan a oficina igual (cuenta marcada, hora/cupo, Intertienda sin PO) siguen mandando. Solo ventas;
+  // la base lo comprueba igual (migración 388, `aprueba_sus_ordenes()`).
+  { key: CAP_APRUEBA_SUS_ORDENES, en: "Own orders approve themselves", es: "Sus órdenes se aprueban solas", desc_en: "Their own orders go straight to Approved even if their store needs office approval. Flagged accounts, cut-off time / morning quota and Intertienda without PO still go to the office. Sales only.", desc_es: "Sus propias órdenes pasan directo a Aprobada aunque su tienda pida aprobación de oficina. Las cuentas marcadas, la hora de corte / cupo de la mañana y la Intertienda sin PO siguen yendo a oficina. Solo ventas." },
   { key: CAP_TODAS_LAS_TIENDAS, en: "See all stores", es: "Ver todas las tiendas", desc_en: "Orders, Dashboard and Pending invoice of every store, like admin and logistics — not only their own. Managers only. Does not let them delete or undo in other stores.", desc_es: "Órdenes, Panel y Factura pendiente de todas las tiendas, como admin y logística — no solo la suya. Solo para managers. No deja borrar ni deshacer en otras tiendas." },
 ];
 
@@ -1182,7 +1188,8 @@ export const MODULE_ACCESS: ModuleAccessConfig[] = [
     capabilitiesFromRole: (key) => ROLE_CAPS[key as UserRole] ?? [],
     // Todas se ofrecen a todos los roles, menos «Ver todas las tiendas» (D-559): al gerente (apagable) y a quien ya la
     // trae de su rol (admin, logística: fija). A ventas, oficina, almacén o chofer no se les dibuja: no les surtiría efecto.
-    capabilityOffered: (cap, key) => cap !== CAP_TODAS_LAS_TIENDAS || seOfreceTodasLasTiendas(key) || (ROLE_CAPS[key as UserRole] ?? []).includes(CAP_TODAS_LAS_TIENDAS),
+    capabilityOffered: (cap, key) => cap === CAP_APRUEBA_SUS_ORDENES ? key === "sales"
+      : cap !== CAP_TODAS_LAS_TIENDAS || seOfreceTodasLasTiendas(key) || (ROLE_CAPS[key as UserRole] ?? []).includes(CAP_TODAS_LAS_TIENDAS),
   },
   {
     key: "recruiting", label_en: "HR Management", label_es: "Gestión de RR. HH.",

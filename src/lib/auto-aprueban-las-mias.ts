@@ -1,6 +1,20 @@
 import type { NamedLocation } from "./types";
 
 /**
+ * D-NEXT (2026-12-08): permiso por persona «Sus órdenes se aprueban solas». El dueño: «There was a rule that Santa and
+ * Pablo need office approval for deliveries. Everto doesn't need that» — los tres venden desde McAllen, que no aprueba
+ * sola. Con esto, las órdenes PROPIAS de ese vendedor cuentan como de tienda que aprueba sola; nada más cambia (cuenta
+ * marcada, hora/cupo e Intertienda sin PO siguen mandando a oficina). La base aplica lo mismo: `aprueba_sus_ordenes()`
+ * en `guard_delivery_stage` (migración 388). Solo ventas, y solo en lo suyo.
+ */
+export const CAP_APRUEBA_SUS_ORDENES = "approves_own_orders" as const;
+
+/** ¿Este usuario tiene el permiso personal? Lee `permissions` del perfil (lo mismo que mira la base), solo para ventas. */
+export function apruebaSusOrdenes(yo: { role?: string | null; permissions?: readonly string[] | null } | null | undefined): boolean {
+  return !!yo && yo.role === "sales" && !!yo.permissions?.includes(CAP_APRUEBA_SUS_ORDENES);
+}
+
+/**
  * D-801 (2026-11-02): ¿auto-aprueban TODAS las tiendas que esta persona ve? Decide el chip de entrada de Órdenes para
  * gerente y vendedor («Pendiente» o «Programadas») y si el chip «Pendiente» se enseña.
  *
@@ -13,8 +27,9 @@ import type { NamedLocation } from "./types";
  */
 export function todasLasMiasAutoAprueban(
   stores: readonly Pick<NamedLocation, "name" | "auto_approve">[],
-  yo: { role?: string | null; store?: string | null; visible_stores?: readonly string[] | null } | null | undefined,
+  yo: { role?: string | null; store?: string | null; visible_stores?: readonly string[] | null; permissions?: readonly string[] | null } | null | undefined,
 ): boolean {
+  if (apruebaSusOrdenes(yo)) return true; // sus órdenes no esperan a oficina por la tienda (D-NEXT)
   if (stores.length === 0) return false;
   const nombres = tiendasQueVe(yo);
   const mias = nombres === null ? stores : stores.filter((s) => nombres.includes(s.name.trim().toLowerCase()));
