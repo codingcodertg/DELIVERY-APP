@@ -664,7 +664,7 @@ function ContactosParaEditar({ contactos, errores, onCambia, elegido, onElige, a
  * `cliente` null = alta. En el alta la tienda son CASILLAS (D-664): una por tienda y «Todas»; se crea una fila por tienda
  * marcada, todas de la misma empresa nueva, y al terminar la ventana enseña la de la primera tienda con sus pastillas.
  */
-export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
+export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
   cliente: Cliente | null;
   /** La lista que la pantalla ya tiene cargada: contra ella se busca el duplicado mientras se escribe (D-665). */
   lista?: readonly Cliente[];
@@ -692,6 +692,8 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
   /** D-742: el gerente no asigna vendedor: lo pide al admin con un botón que abre la ventana de quien llama. */
   puedePedirVendedor?: boolean;
   onPedirVendedor?: () => void;
+  /** Help 2026-12-08 (Everto): el vendedor pide el cliente para sí mismo; mismo flujo, otra etiqueta. */
+  pedirParaMi?: boolean;
   /** D-857: el borrador elegido en la lista «💾 Borradores»: el alta abre con él, y «Guardar borrador» lo actualiza. */
   borradorAlAbrir?: BorradorGuardado | null;
   /** D-857: la lista de borradores cambió (se guardó o se borró uno): quien llama la vuelve a leer. */
@@ -1070,7 +1072,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
             </div>
           )}
           {puedePedirVendedor && !editando && cliente && onPedirVendedor && (
-            <Button size="sm" variant="outline" onClick={onPedirVendedor} data-pedir-vendedor-al-admin>📩 {t("Request rep from admin", "Pedir vendedor al admin")}</Button>
+            <Button size="sm" variant="outline" onClick={onPedirVendedor} data-pedir-vendedor-al-admin>📩 {pedirParaMi ? t("Request this customer for me", "Pedir este cliente para mí") : t("Request rep from admin", "Pedir vendedor al admin")}</Button>
           )}
           <button type="button" onClick={pedirCierre} className="rounded-md px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100" aria-label={t("Close", "Cerrar")} data-cerrar-ficha>✕</button>
         </div>

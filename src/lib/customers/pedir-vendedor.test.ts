@@ -65,7 +65,7 @@ describe("las pantallas", () => {
   const pagina = sinComentarios(leer("src/app/customers/page.tsx"));
   it("la página dice quién pide y quién ve solo su tienda; la lista lo pasa a la ficha", () => {
     expect(pagina).toContain("puedePedirVendedor={puedePedirVendedor(role)}");
-    expect(lista).toContain("puedePedirVendedor={puedePedirVendedor}");
+    expect(lista).toContain("puedePedirVendedor={puedePedirVendedor || pideParaSi}");
   });
   it("sin pastillas de tiendas para quien ve solo la suya (vendedor y gerente)", () => {
     expect(lista).toContain("const soloSuTienda = vistaAcotada;");
@@ -76,7 +76,9 @@ describe("las pantallas", () => {
     expect(ficha).toContain("bloqueado={esVendedor || puedePedirVendedor}");
     expect(ficha).toContain("data-pedir-vendedor-al-admin");
     expect(ficha).toContain("onClick={onPedirVendedor} data-pedir-vendedor-al-admin");
-    expect(lista).toContain("{pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} onClose={() => setPidiendo(null)} t={t} />}");
+    expect(lista).toContain("{pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} paraMi={esVendedor && !puedePedirVendedor} onClose={() => setPidiendo(null)} t={t} />}");
+    // Help 2026-12-08: el vendedor se pide el cliente que no es suyo.
+    expect(lista).toContain('const pideParaSi = esVendedor && !puedePedirVendedor && ficha?.tipo === "ver" && ficha.cliente.rep_id !== userId;');
     expect(lista).toContain("onPedirVendedor={ficha.tipo === \"ver\" ? () => setPidiendo(ficha.cliente) : undefined}");
     expect(ficha).toContain('<option value="">{t("Unassigned", "Sin asignar")}</option>');
   });
