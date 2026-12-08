@@ -17,6 +17,7 @@ import { rcCall } from "@/lib/recruiting/utils";
 import { recogidaParaElChofer } from "@/lib/recogida-y-ruta-del-dia";
 import { suggestDeliveryFee } from "@/lib/pricing";
 import { cuentaRequiereAprobacion, naceAprobada, type QuienCrea } from "@/lib/cuenta-aprobacion";
+import { apruebaSusOrdenes } from "@/lib/auto-aprueban-las-mias";
 import { motivosDeAprobacion, ocupadasPorVentana, reglasDeAprobacion, textoDelMotivo, tiendaSinCupo, type FilaDeCupo, type MotivoDeAprobacion } from "@/lib/aprobacion-por-hora-y-cupo";
 import { porQueEsperaAprobacion } from "@/lib/por-que-espera-aprobacion";
 import { consultaDelCupo, franjasDelDia } from "@/lib/franjas-del-dia";
@@ -450,7 +451,10 @@ export function OrderModal({
   // to credit. Only customer Delivery orders placed on someone's behalf need one.
   // A store can be flagged "auto-approve" (Data page) — orders sold from it
   // skip manager approval and are created already Approved, for any creator.
-  const storeAutoApprove = !!settings.stores.find((s) => s.name === d.store)?.auto_approve;
+  // D-NEXT: o el vendedor tiene «Sus órdenes se aprueban solas» y la orden es SUYA (nueva, o la creó él) — la base exige
+  // lo mismo (migración 388). Entra como aprobación de la tienda, no de oficina: hora/cupo y cuenta siguen mandando.
+  const storeAutoApprove = !!settings.stores.find((s) => s.name === d.store)?.auto_approve
+    || (apruebaSusOrdenes(me) && (isNew || existing?.created_by === me.id));
   // La cuenta manda sobre la tienda (D-292): marcada, la orden nace pendiente pase lo que pase.
   const cuentaPideAprobacion = cuentaRequiereAprobacion(settings.accounts, d.account);
   // Belt and braces. The PO is now a REQUIRED field for Intertienda (the "po"

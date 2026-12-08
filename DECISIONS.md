@@ -54205,6 +54205,26 @@ fila apagada → nadie; RLS: no admin no escribe, `kinds` no se edita, filas �
 también sale en la campana; fila 11 sin push. Filas 19, 21 (no construida), 29–39 (Time Tracker y chat, otro sistema) se enseñan con 🔒.
 
 
+## D-NEXT — «Sus órdenes se aprueban solas»: permiso por persona para ventas (migración 388, sin aplicar)
+
+**Fecha:** 2026-12-08. **El dueño:** «There was a rule that Santa and Pablo need office approval for deliveries. Everto doesn't need that.»
+
+**Por qué pasaba:** la regla no era por persona, era por tienda. RDZ McAllen tiene `auto_approve = false` en Ajustes (las otras seis
+tiendas, `true`), y el guard (`store_auto_approves(NEW.store)`) y el cliente (`naceAprobada`) solo miran la tienda de la orden. Everto
+Prado vendía desde Pharr (aprueba sola); el 2026-12-08 se movió a McAllen, así que sus órdenes de McAllen iban a quedar pendientes como
+las de Santa Garza y Pablo Castilla. No existía ninguna excepción por persona.
+
+**Qué:** permiso fino `approves_own_orders` en Usuarios → Entregas («Sus órdenes se aprueban solas»), solo se ofrece a ventas. Con él,
+las órdenes PROPIAS del vendedor cuentan como de tienda que aprueba sola (`tiendaAutoAprueba`, no `creaComoOficina`): cuenta marcada,
+hora de corte/cupo e Intertienda sin PO siguen mandando a oficina igual. La base: `aprueba_sus_ordenes()` y un bloque «-- 388» en
+`guard_delivery_stage` (re-creada desde la definición en vivo), solo al crear o en una orden que él creó — así no aprueba las pendientes
+de Santa o Pablo. La migración le da el permiso a Everto.
+
+**Orden al publicar:** aplicar la 388 antes o junto con el código. Si alguien marca la casilla sin la 388, la app crea la orden
+«approved» y el guard viejo la rechaza («New orders start as draft or pending»).
+
+**Probado** con ROLLBACK en producción entrando como cada uno: Everto crea aprobada en McAllen → pasa; Santa → rechazada; Everto con
+cuenta marcada → rechazada (pendiente sí); Everto aprueba una pendiente de Santa → rechazada; su propia pendiente → pasa.
 
 
 ## D-NEXT — Ayudas de Roberto (2026-12-08): campana, centro de avisos plegable, tipos de RR. HH. agrupados, color de reprogramadas, tarjeta digital

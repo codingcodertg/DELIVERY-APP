@@ -144,7 +144,8 @@ describe("4 · la casilla en Usuarios", () => {
     }
   });
   it("las demás capacidades de Entregas se siguen ofreciendo a todos los roles", () => {
-    for (const c of CAPABILITIES.filter((x) => x.key !== CAP_TODAS_LAS_TIENDAS)) {
+    // «Sus órdenes se aprueban solas» (D-NEXT) solo se ofrece a ventas.
+    for (const c of CAPABILITIES.filter((x) => x.key !== CAP_TODAS_LAS_TIENDAS && x.key !== "approves_own_orders")) {
       for (const r of ["manager", "sales", "driver"]) expect(entregas.capabilityOffered?.(c.key, r), `${c.key}/${r}`).toBe(true);
     }
   });
