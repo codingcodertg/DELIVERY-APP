@@ -13,7 +13,7 @@ import {
 } from "@/lib/notificaciones-todas";
 import { etiquetaDeApp } from "@/lib/aviso-presentacion";
 import { ListaDeAvisos } from "@/components/ListaDeAvisos";
-import { CentroDeAvisos } from "@/components/CentroDeAvisos";
+import Link from "next/link";
 import { getMyNotifications } from "@/app/timetracker/clock-in/actions/myday";
 import { markReadByIds } from "@/app/timetracker/clock-in/actions/notifications";
 import { getMyTimeOff, getPendingForInbox } from "@/app/timetracker/clock-in/actions/timeoff";
@@ -94,7 +94,6 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
   const [appFiltro, setAppFiltro] = useState<FiltroDeApp>("todas");
   const [rrhh, setRrhh] = useState<AvisoRrhh[]>([]);
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [centroAbierto, setCentroAbierto] = useState(false);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -127,18 +126,12 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
     const accion = accionDelAviso(n, appActual);
     if (accion.tipo === "ir") {
       setOpen(false);
-      setCentroAbierto(false);
       router.push(accion.href);
       return;
     }
     setAbierta((k) => (k === n.key ? null : n.key));
   };
 
-  // El centro de avisos cierra a la campana: el foco vuelve al botón de la campana, donde estaba el usuario.
-  const cerrarCentro = () => {
-    setCentroAbierto(false);
-    btnRef.current?.focus();
-  };
 
   const cuenta = cuentaPorClase(notifications);
   // El número rojo: SOLO los importantes sin leer.
@@ -239,7 +232,10 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
           }}
         >
           <div className="notif-head">
-            <b>{t("Notifications", "Avisos")}</b>
+            {/* Roberto (help, 2026-12-08): el título ES el enlace al Notification Center (antes, un botón abajo del todo). */}
+            <Link href="/home/notificaciones" className="notif-head-enlace" data-abre-centro onClick={() => setOpen(false)}>
+              <b>{t("Notification center", "Centro de notificaciones")}</b>
+            </Link>
             {sinLeerAqui > 0 && (
               <button className="notif-clear" onClick={marcaVisibles}>
                 {t("Mark all read", "Marcar todo leído")}
@@ -287,17 +283,8 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
             <ListaDeAvisos visibles={visibles} mostrarApp={vista === "todas"} appActual={appActual}
               abierta={abierta} onPick={onPick} />
           )}
-
-          <button type="button" className="notif-centro-abrir" onClick={() => { setOpen(false); setCentroAbierto(true); }}>
-            {t("Notification center", "Centro de notificaciones")}
-          </button>
         </div>,
         document.body,
-      )}
-
-      {centroAbierto && (
-        <CentroDeAvisos todos={todos} appActual={appActual} abierta={abierta} onPick={onPick}
-          onMarcar={marcarLeidos} onCerrar={cerrarCentro} />
       )}
     </div>
   );
