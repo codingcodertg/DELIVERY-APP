@@ -15,9 +15,8 @@ describe("la escalada de la hora de corte (servidor)", () => {
     expect(p[0].seeds.map((s) => s.user_id)).toEqual(["m1", "m2"]);
     expect(p[0].seeds[0]).toMatchObject({ kind: "pending_deadline_manager", message: "Order #101 is still pending approval and needs immediate action", message_es: "La orden #101 sigue esperando aprobación y necesita atención inmediata" });
   });
-  it("pasado el de ventas: también a su vendedor (el asignado gana)", () => {
+  it("pasado el de ventas: ya NO se avisa al vendedor (matriz 2026-12-07, fila 5: Manager + AP)", () => {
     const p = planDeCorte({ ahora: "17:30", corteGerentes: "16:00", corteVentas: "17:00", pendientes: [{ ...orden, assigned_sales_rep: "s2" }], gerentes: [] });
-    expect(p.map((x) => x.clave)).toEqual(["d1:sales:17:00"]);
-    expect(p[0].seeds[0].user_id).toBe("s2");
+    expect(p).toEqual([]);
   });
 });

@@ -137,7 +137,8 @@ export async function escalaPendientes(admin: Admin): Promise<{ pasos: number; a
 
   const [{ data: pend }, { data: gers }] = await Promise.all([
     admin.from("deliveries").select("id, order_no, order_code, order_suffix, relay_step, created_by, assigned_sales_rep").eq("stage", "pending"),
-    admin.from("profiles").select("id").eq("role", "manager").or(filtroActivos()),
+    // Matriz 2026-12-07 (fila 5): Manager + AP. AP = todo `accounting` (la app no distingue AP de AR).
+    admin.from("profiles").select("id").in("role", ["manager", "accounting"]).or(filtroActivos()),
   ]);
   const plan = planDeCorte({
     ahora, corteGerentes, corteVentas,

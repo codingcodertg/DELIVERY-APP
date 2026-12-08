@@ -50,20 +50,21 @@ describe("correccionDePallets", () => {
 
 describe("avisosDeCorreccion", () => {
   const u = (id: string, role: UserRole, full_name = id, left_at: string | null = null) => ({ id, role, full_name, left_at }) as Profile;
-  const users = [u("l1", "logistics"), u("l2", "logistics", "l2", "2020-01-01"), u("w1", "warehouse"), u("d1", "driver", "Julio Jijon"), u("d2", "driver", "Otro"), u("a1", "admin")];
+  const sup = (id: string) => ({ ...u(id, "warehouse"), permissions: ["warehouse_ops_supervisor"] }) as Profile;
+  const users = [u("l1", "logistics"), u("l2", "logistics", "l2", "2020-01-01"), sup("w1"), u("w2", "warehouse"), u("d1", "driver", "Julio Jijon"), u("d2", "driver", "Otro"), u("a1", "admin")];
   const m = { en: "m", es: "m-es" };
-  it("logística activa y el chofer asignado; no a quien corrige (almacén)", () => {
+  it("logística activa; ya no el chofer asignado (matriz 2026-12-07); no a quien corrige (almacén)", () => {
     const s = avisosDeCorreccion({ pedido: { id: "x", order_no: 7, assigned_driver: "Julio Jijon" }, users, yoId: "w1", mensaje: m });
-    expect(s.map((n) => n.user_id).sort()).toEqual(["d1", "l1"]);
+    expect(s.map((n) => n.user_id).sort()).toEqual(["l1"]);
     expect(s.every((n) => n.kind === "pallets_corrected" && n.delivery_id === "x" && n.order_no === 7 && n.message === "m" && n.message_es === "m-es")).toBe(true);
   });
-  it("si corrige otra persona, almacén también se entera", () => {
+  it("si corrige otra persona, el SUPERVISOR de almacén también se entera (el asociado no)", () => {
     const s = avisosDeCorreccion({ pedido: { id: "x", order_no: 7, assigned_driver: null }, users, yoId: "l1", mensaje: m });
     expect(s.map((n) => n.user_id)).toEqual(["w1"]);
   });
-  it("y el vendedor de la orden (el asignado gana a quien la creó)", () => {
+  it("ya no al vendedor de la orden (matriz 2026-12-07, lista de quitados)", () => {
     const vend = [...users, u("s1", "sales"), u("s2", "sales")];
     const s = avisosDeCorreccion({ pedido: { id: "x", order_no: 7, assigned_driver: null, created_by: "s1", assigned_sales_rep: "s2" }, users: vend, yoId: "w1", mensaje: m });
-    expect(s.map((n) => n.user_id).sort()).toEqual(["l1", "s2"]);
+    expect(s.map((n) => n.user_id).sort()).toEqual(["l1"]);
   });
 });

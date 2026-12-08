@@ -96,13 +96,14 @@ describe("la nota: obligatoria, y en el evento", () => {
   });
 });
 
-describe("el aviso en la app: almacén de esa tienda (o su grupo) y logística, nunca quien lo hizo", () => {
+describe("el aviso en la app: supervisor de almacén de esa tienda (o su grupo) y logística, nunca quien lo hizo (matriz 2026-12-07)", () => {
   const tiendas = [{ name: "McAllen", address: "", group: "valle" }, { name: "Pharr", address: "", group: "valle" }, { name: "Mission", address: "" }];
   const users = [
     { id: "u-log", role: "logistics", store: null },
-    { id: "u-wh-mca", role: "warehouse", store: "McAllen" },
-    { id: "u-wh-pharr", role: "warehouse", store: "Pharr" },      // mismo grupo que McAllen
-    { id: "u-wh-mission", role: "warehouse", store: "Mission" },
+    { id: "u-wh-mca", role: "warehouse", store: "McAllen", permissions: ["warehouse_ops_supervisor"] },
+    { id: "u-wh-pharr", role: "warehouse", store: "Pharr", permissions: ["warehouse_ops_supervisor"] },      // mismo grupo que McAllen
+    { id: "u-wh-pharr-asoc", role: "warehouse", store: "Pharr" },  // asociado: ya no
+    { id: "u-wh-mission", role: "warehouse", store: "Mission", permissions: ["warehouse_ops_supervisor"] },
     { id: "u-wh-sin", role: "warehouse", store: null },
     { id: "u-admin", role: "admin", store: null },
     { id: "u-diego", role: "driver", store: null },
@@ -114,6 +115,8 @@ describe("el aviso en la app: almacén de esa tienda (o su grupo) y logística, 
       tiendas, etiqueta: "#7", nota: "faltan 2 cajas", chofer: "Diego Driver",
     });
     expect(s.map((x) => x.user_id)).toEqual(["u-log", "u-wh-mca", "u-wh-pharr"]);
+    // El supervisor, con su propio kind (suena en el teléfono); logística, el de siempre (solo campana).
+    expect(s[1].kind).toBe("picked_up_not_ready_sup");
     expect(s[0]).toEqual({
       user_id: "u-log", delivery_id: "d1", order_no: 7, kind: KIND_RECOGIDA_SIN_LISTO,
       message: "Order #7 was picked up before it was marked ready (Diego Driver) at RDZ McAllen Warehouse: faltan 2 cajas",

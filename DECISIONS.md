@@ -54130,3 +54130,49 @@ asignar); gerente PHR 375 → 375. Ningún no-admin puede cambiar el ajuste.
 
 **Supuestos / abierto:** «sin vendedor» = `rep_id` vacío; gerente y oficina no cambian; «abrir sin vendedor» = de su tienda. La
 búsqueda a toda la empresa (215, pocas columnas, no se abre) sigue enseñando nombres de clientes de otros vendedores.
+
+
+## D-NEXT · La matriz de avisos del dueño: quién recibe qué y por dónde (migración 386)
+
+**Fecha:** 2026-12-07 · **Pidió:** el dueño, hoja `notifications.xlsx` («Notification Matrix — Who Gets What, by Category»), con el
+plan fila por fila `plan-notificaciones.md`. Respuestas del dueño a las seis preguntas abiertas: *«1 yes, 2 yes, 3 yes, 4 yes, 5 yes, 6 yes»*.
+
+**Decisiones del dueño:** (1) toda celda «TBD» = campana + push; (2) AP = todo `accounting` (la app no distingue AP de AR);
+(3) «Nick» = un permiso por persona, «Recibe solicitudes de clientes e inventario» (`notif_customer_inventory`), dado a Nick
+Huerta y asignable a otros desde Usuarios → Entregas; (4) horas extra de más = pasar de 5 horas extra (45 h) en la semana de pago;
+(5) la fila 19 («estás en X») se queda solo en pantalla; (6) los avisos de Logística se construyen aunque hoy nadie tenga ese rol.
+
+**Quitado (lista de la hoja):** a la oficina cuando un vendedor o chofer anula (revierte el aviso de D-656/D-676; el vendedor de la
+orden sigue enterándose, D-880); al admin cuando un chofer toma una orden y al chofer que la tenía (solo logística, 386); al admin
+cada mensaje de ayuda (`ayuda_mensaje`; la conversación sigue en Solicitudes de ayuda); al chofer y al vendedor «pallets
+corregidos»; al vendedor la escalada de la hora de corte (`pending_deadline_sales`: la fila 5 no tiene columna de Ventas); al
+vendedor «aprobada» (fila 13); a los empleados «Great week» y el recordatorio del jueves; a los gerentes «almuerzo de más».
+Avisos al cliente (ya apagados en producción): se quitan la tarjeta de Ajustes «Avisos al cliente», el interruptor del SMS
+automático, `autoSendTracking`, la llamada al «en camino» y los crons de Vercel de la noche antes. El código de envío y sus
+columnas quedan (no se borran tablas ni rutas). El botón manual «Compartir seguimiento» no cambia.
+
+**Cambia de destinatario:** «aprobada» → todo almacén; «recogida sin estar lista» → supervisor de almacén de esa tienda (con push, kind
+`picked_up_not_ready_sup`) y logística (solo campana); «pallets corregidos» → logística y supervisor de almacén; hora de corte →
+gerentes y AP; rechazo en la puerta → también el vendedor de la orden (la hoja pide «failed» en la fila 13 y la app no tiene esa
+etapa: el rechazo del cliente es lo que la representa). Solicitudes de cliente: el admin (nueva) y el vendedor (respuesta) quedan
+solo en campana, como dice la hoja; Nick y los gerentes de la tienda reciben su copia con push (`*_gerente`).
+
+**Nuevo:** merma ajustada (admins), merma aprobada (supervisor de almacén de la tienda), resumen diario de merma 18:00 (gerentes de la
+tienda + AP), envío bajo el precio con descuento (gerentes + AP), entrega programada = la orden recibe fecha (supervisor de almacén de
+la tienda), orden sin fecha a la semana (su vendedor, una vez), lead en Cita o más (admins, la primera vez), vendedor sin llamadas ni
+notas en 24 h (él y sus gerentes, martes a sábado 9:00), cotización hecha (admins), solicitud de inventario nueva (Nick) y
+actualizada (gerentes de la tienda + AP), empleado nuevo en RR. HH. (admins + gerentes de su tienda), horas extra de más (gerentes,
+Time Tracker). Las etapas `ready`/`picked_up`/`delivered` al vendedor ahora suenan.
+
+**Arreglo de paso:** `notifications_pon_creador` ponía el id del usuario también en los avisos que escribe un trigger de la base, y el
+servidor los descartaba al empujar («quien lo creó no puede avisar»): la solicitud de cliente nueva nunca sonó. Ahora solo un insert
+del navegador (`current_user = 'authenticated'`) deja `created_by`.
+
+**Probado con ROLLBACK (2026-12-07, base real):** la 386 compila entera; lead a Cita → 3 avisos (admins) y la segunda vez ninguno;
+merma aprobada en Pharr → 1 (su supervisor); dos mermas ajustadas de golpe → 1 aviso por admin («2 scrap reports adjusted»);
+empleado nuevo en Pharr → 5 (3 admins + 2 gerentes de Pharr); `created_by` nulo en esos avisos.
+
+**Supuestos (sin respuesta del dueño):** «gerentes» = los de la tienda de quien pide (filas 23, 25, 27, 28) o de la tienda del reporte
+(fila 2); la hora de corte y la aprobación siguen a todos los gerentes, como hoy. «Solicitud de inventario» = `erp.product_requests`.
+`mgr_away_overdue` y `mgr_no_lunch` (no están en la hoja) se quedan.
+

@@ -2,6 +2,7 @@ import type { NotifSeed } from "@/lib/notifications";
 import type { NamedLocation, OrderEvent, Stage } from "@/lib/types";
 import { mismaTiendaOGrupo } from "@/lib/store-group";
 import { mensajeDelRelevo } from "@/lib/relevo-etiqueta";
+import { esSupervisorDeAlmacen, KIND_RECOGIDA_SIN_LISTO_SUPERVISOR } from "@/lib/avisos-matriz";
 
 // ============================================================
 // La recogida del chofer en «Mi ruta» y en su ficha (D-527, 2026-10-11). Cuatro pedidos del dueño, literales:
@@ -90,7 +91,7 @@ export const KIND_RECOGIDA_SIN_LISTO = "picked_up_not_ready";
  * («RDZ McAllen Warehouse», un punto de recogida guardado), y `store` es la tienda que vende y despacha (D-312).
  */
 export function avisosDeRecogidaSinListo(args: {
-  users: readonly { id: string; role: string; store?: string | null }[];
+  users: readonly { id: string; role: string; store?: string | null; permissions?: readonly string[] | null }[];
   actorId: string | null | undefined;
   pedido: { id: string; order_no: number | null; store?: string | null; pickup_name?: string | null };
   tiendas: readonly NamedLocation[];
@@ -102,11 +103,14 @@ export function avisosDeRecogidaSinListo(args: {
   const tienda = pedido.pickup_name || pedido.store || null;
   const esDeEsaTienda = (suya: string | null | undefined) =>
     [pedido.pickup_name, pedido.store].some((t) => !!t && mismaTiendaOGrupo(suya, t, tiendas));
+  // Matriz 2026-12-07 (fila 9): al SUPERVISOR de almacén de esa tienda (campana + push, su propio kind) y a logística
+  // (solo campana). El asociado de almacén ya no.
   return users
     .filter((u) => u.id !== actorId)
-    .filter((u) => u.role === "logistics" || (u.role === "warehouse" && esDeEsaTienda(u.store)))
+    .filter((u) => u.role === "logistics" || (esSupervisorDeAlmacen(u) && esDeEsaTienda(u.store)))
     .map((u) => ({
-      user_id: u.id, delivery_id: pedido.id, order_no: pedido.order_no, kind: KIND_RECOGIDA_SIN_LISTO,
+      user_id: u.id, delivery_id: pedido.id, order_no: pedido.order_no,
+      kind: u.role === "logistics" ? KIND_RECOGIDA_SIN_LISTO : KIND_RECOGIDA_SIN_LISTO_SUPERVISOR,
       message: `Order ${etiqueta} was picked up before it was marked ready${chofer ? ` (${chofer})` : ""}${tienda ? ` at ${tienda}` : ""}: ${nota}`,
     }));
 }

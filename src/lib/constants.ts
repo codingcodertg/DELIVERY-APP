@@ -3,6 +3,7 @@ import { estaDadoDeBaja } from "./baja";
 import { APK_DOWNLOAD_URL } from "@/lib/app-update";
 import type { Lang } from "./prefs";
 import { PERMISO_OTRAS_TIENDAS, PERMISO_POOL_PRIVADO, seOfreceOtrasTiendas } from "./leads/alcance";
+import { PERMISO_SOLICITUDES_CLIENTE_INVENTARIO } from "./avisos-matriz";
 import { seOfreceClientes } from "./customers/reglas";
 import { CAP_TODAS_LAS_TIENDAS, seOfreceTodasLasTiendas } from "./todas-las-tiendas";
 import { PERMISO_GERENTE as PERMISO_GERENTE_ALMACEN, PERMISO_SUPERVISOR as PERMISO_SUPERVISOR_ALMACEN } from "./almacen-ops/visibilidad";
@@ -1005,7 +1006,7 @@ export function permissionsFor(
 // on a non-admin only showed them a tab that led to "Admins only." With
 // Users moved to the hub (no longer a tab at all, see TABS above), keeping a
 // checkbox that never did anything would be actively misleading.
-export type Capability = "create" | "approve" | "fulfill" | "deliver" | "dashboard" | "settings" | "route_plan" | "history" | typeof CAP_TODAS_LAS_TIENDAS;
+export type Capability = "create" | "approve" | "fulfill" | "deliver" | "dashboard" | "settings" | "route_plan" | "history" | typeof CAP_TODAS_LAS_TIENDAS | typeof PERMISO_SOLICITUDES_CLIENTE_INVENTARIO;
 
 export const CAPABILITIES: { key: Capability; en: string; es: string; desc_en: string; desc_es: string }[] = [
   { key: "create",    en: "Create orders",    es: "Crear órdenes",       desc_en: "Log new orders and submit them for approval", desc_es: "Registrar órdenes y enviarlas a aprobación" },
@@ -1020,6 +1021,10 @@ export const CAPABILITIES: { key: Capability; en: string; es: string; desc_en: s
   // D-559 («Operations Manager»): el gerente ve Órdenes, Panel y «Factura pendiente» de TODAS las tiendas, como admin y
   // logística. Solo se ofrece —y solo surte efecto— al manager (`todas-las-tiendas.ts`). Leer, no escribir: borrar o
   // deshacer en otra tienda sigue cerrado. Es la ventana de tiendas, no la de días: eso es `history`.
+  // Matriz de avisos del dueño (2026-12-07, columna «Nick»): un permiso por persona, no un nombre fijo, para poder
+  // pasárselo a otro. Solo decide quién recibe los avisos de solicitudes de cliente nuevas y de inventario nuevas
+  // (migración 386); no abre ninguna pantalla.
+  { key: PERMISO_SOLICITUDES_CLIENTE_INVENTARIO, en: "Gets customer & inventory requests", es: "Recibe solicitudes de clientes e inventario", desc_en: "Gets a notice (bell + phone) for every new customer / customer-change request and every new inventory request. Does not open any screen by itself.", desc_es: "Recibe un aviso (campana + teléfono) por cada solicitud nueva de cliente o de cambio de cliente y por cada solicitud nueva de inventario. No abre ninguna pantalla por sí solo." },
   { key: CAP_TODAS_LAS_TIENDAS, en: "See all stores", es: "Ver todas las tiendas", desc_en: "Orders, Dashboard and Pending invoice of every store, like admin and logistics — not only their own. Managers only. Does not let them delete or undo in other stores.", desc_es: "Órdenes, Panel y Factura pendiente de todas las tiendas, como admin y logística — no solo la suya. Solo para managers. No deja borrar ni deshacer en otras tiendas." },
 ];
 

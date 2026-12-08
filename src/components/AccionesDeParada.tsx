@@ -14,7 +14,7 @@ import { EVENTO_DEJADO, escrituraDejarEnTienda } from "@/lib/leave-at-store";
 import { LeaveAtStore } from "@/components/LeaveAtStore";
 import { botonesConLlegada } from "@/lib/siguiente-de-mi-ruta";
 import { bannerDeRegreso, notaDejadaEnTienda, patchDejadaEnTienda } from "@/lib/regreso-a-tienda";
-import { orderLabel, nombreDeLaOrden } from "@/lib/utils";
+import { orderLabel, nombreDeLaOrden, orderOwner } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
 
 // ============================================================
@@ -273,6 +273,7 @@ export function AccionesDeParada({
             void pushNotifs(avisosDeRechazo({
               users, actorId: me?.id, delivery_id: pedido.id, order_no: pedido.order_no ?? null,
               etiqueta: `#${orderLabel(pedido)}`, razon, chofer: me?.full_name,
+              vendedorId: orderOwner(pedido),
             }));
           }}
         />

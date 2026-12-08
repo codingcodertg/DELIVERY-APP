@@ -3,10 +3,6 @@
 import { corteDeCapacitacion } from "@/lib/timetracker/capacitacion-servidor";
 import { createClient, isSupabaseConfigured } from "@/lib/clockin/supabase/server";
 import { centralShiftMs } from "@/lib/clockin/tz";
-import { pushToManagers } from "@/lib/clockin/notify";
-
-// A few minutes of slack before a lunch counts as "over" (walking back, etc.).
-const LUNCH_GRACE_MIN = 5;
 
 export type ActiveLeave = {
   id: string;
@@ -177,33 +173,6 @@ export async function endLeave(id: string, geo?: PunchGeo): Promise<{ ok: boolea
       .eq("id", paused.id);
   }
 
-  // Alert managers + the owner when a lunch runs past the scheduled break.
-  if (lv?.reason === "lunch" && lv.left_at) {
-    const mins = Math.round((Date.parse(returnedAt) - Date.parse(lv.left_at)) / 60000);
-    const centralDate = new Date(Date.now() - centralShiftMs(new Date())).toISOString().slice(0, 10);
-    const { data: shift } = await ctx.supabase
-      .from("scheduled_shifts")
-      .select("lunch_minutes")
-      .eq("employee_id", ctx.user.id)
-      .eq("shift_date", centralDate)
-      .limit(1)
-      .maybeSingle();
-    const allowed = (shift?.lunch_minutes as number) ?? 0;
-    if (allowed > 0 && mins > allowed + LUNCH_GRACE_MIN) {
-      const { data: me } = await ctx.supabase
-        .from("profiles")
-        .select("full_name, company_id")
-        .eq("id", ctx.user.id)
-        .maybeSingle();
-      if (me?.company_id) {
-        await pushToManagers(me.company_id as string, "mgr_lunch_over", {
-          name: me.full_name as string,
-          n: mins,
-          over: mins - allowed,
-          allowed,
-        });
-      }
-    }
-  }
+  // (El aviso a gerentes de «almuerzo de más», `mgr_lunch_over`, se quitó: matriz del dueño 2026-12-07.)
   return { ok: true };
 }

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { fcmSiNoHayWeb, notifyText, sendToSub, type Sub } from "@/lib/clockin/notify";
-import { scoreWeek } from "@/lib/clockin/scorecard";
+import { fcmSiNoHayWeb, HORAS_EXTRA_DE_MAS, notifyText, sendToSub, type Sub } from "@/lib/clockin/notify";
 import { centralShiftMs } from "@/lib/clockin/tz";
 import { clockinRestHeaders } from "@/lib/clockin/rest";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
@@ -110,7 +109,7 @@ export async function GET(req: Request) {
     todos: emps.map((e) => e.id!),
     enVentanaSemanal,
   });
-  const [todayEntries, weekEntries, subsRaw, sentRaw, weekLunch] = await Promise.all([
+  const [todayEntries, weekEntries, subsRaw, sentRaw, weekLunch, sentWeekOt] = await Promise.all([
     q(`time_entries?select=employee_id,clock_in_at,status&clock_in_at=gte.${todayStartIso}`),
     q(`time_entries?select=employee_id,clock_in_at,clock_out_at&clock_in_at=gte.${weekStartIso}`),
     destinatarios.length
@@ -118,6 +117,8 @@ export async function GET(req: Request) {
       : Promise.resolve([] as Row[]),
     q(`notifications?select=employee_id,type&created_at=gte.${todayStartIso}`),
     q(`exceptions?select=employee_id,left_at,returned_at&reason=eq.lunch&left_at=gte.${weekStartIso}`),
+    // Horas extra de más (matriz 2026-12-07): una vez por persona y SEMANA, así que se mira la semana entera.
+    q(`notifications?select=employee_id,type&type=like.mgr_excess_overtime*&created_at=gte.${weekStartIso}`),
   ]);
 
   const emp = new Map(emps.map((e) => [e.id!, e]));
@@ -164,7 +165,7 @@ export async function GET(req: Request) {
   for (const [id, lunch] of lunchMinByEmp) {
     workedMin.set(id, Math.max(0, (workedMin.get(id) ?? 0) - lunch));
   }
-  const already = new Set(sentRaw.map((n) => `${n.employee_id}|${n.type}`));
+  const already = new Set([...sentRaw, ...sentWeekOt].map((n) => `${n.employee_id}|${n.type}`));
 
   let fired = 0;
   async function send(subs: Sub[], recipientId: string, companyId: string, dedupKey: string, body: string) {
@@ -239,17 +240,14 @@ export async function GET(req: Request) {
     const wh = (workedMin.get(id) ?? 0) / 60;
     if (wh >= 40) await fireEmp(id, c, "overtime", "overtime");
     else if (wh >= 36) await fireEmp(id, c, "approaching_ot", "approaching_ot");
+    // Matriz del dueño (2026-12-07, fila 37): horas extra DE MÁS = más de 5 horas extra (45 h) en la semana de pago.
+    // A los gerentes, una vez por persona y semana (la semana va en la clave).
+    if (wh >= HORAS_EXTRA_DE_MAS) await alertManagers(c, "mgr_excess_overtime", `${id}:${weekStartIso.slice(0, 10)}`, { name: name(id), h: Math.floor(wh) });
   }
 
   // Payroll close — the pay week ends Thursday (Central).
   if (local.getUTCDay() === 4) {
-    // 9:00am — remind every employee to double-check their punches for the week.
-    if (nowMin >= 9 * 60 && nowMin <= 9 * 60 + 3) {
-      for (const e of emps) {
-        if (e.role === "owner" || e.role === "manager") continue;
-        await fireEmp(e.id!, e.company_id!, "payroll_verify", "payroll_verify");
-      }
-    }
+    // (El recordatorio de las 9:00 a cada empleado, `payroll_verify`, se quitó: matriz del dueño 2026-12-07.)
     // 2:00pm — remind managers + owner to review timestamps and approve hours.
     if (nowMin >= 14 * 60 && nowMin <= 14 * 60 + 3) {
       for (const c of new Set(emps.map((e) => e.company_id!))) {
@@ -258,35 +256,7 @@ export async function GET(req: Request) {
     }
   }
 
-  // weekly praise — Sunday around noon Central, celebrate a clean week
-  if (local.getUTCDay() === 0 && nowMin >= 12 * 60 && nowMin <= 12 * 60 + 3) {
-    const weekStartDate = new Date(dayStart - ((local.getUTCDay() + 6) % 7) * 86400000)
-      .toISOString()
-      .slice(0, 10);
-    const weekShifts = await q(
-      `scheduled_shifts?select=employee_id,shift_date,start_time,end_time,lunch_minutes&shift_date=gte.${weekStartDate}&shift_date=lte.${today}`,
-    );
-    const scores = scoreWeek(
-      weekShifts.map((s) => ({
-        employee_id: s.employee_id!,
-        shift_date: s.shift_date!,
-        start_time: s.start_time!,
-        end_time: s.end_time!,
-        lunch_minutes: Number(s.lunch_minutes ?? 0),
-      })),
-      weekEntries.map((e) => ({
-        employee_id: e.employee_id!,
-        clock_in_at: e.clock_in_at!,
-        clock_out_at: e.clock_out_at,
-      })),
-    );
-    for (const sc of scores.values()) {
-      if (sc.scheduledMins > 0 && sc.lateCount === 0 && sc.missed === 0 && sc.onTimeDays >= 3) {
-        const c = emp.get(sc.employeeId)?.company_id;
-        if (c) await fireEmp(sc.employeeId, c, "great_week", "great_week", { n: sc.onTimeDays });
-      }
-    }
-  }
+  // (El «Great week» del domingo, `great_week`, se quitó: matriz del dueño 2026-12-07.)
 
   // away past expected return
   for (const lv of leaves) {

@@ -2,6 +2,7 @@ import type { AppNotification } from "@/lib/notifications";
 import { esAvisoDeCliente } from "@/lib/customers/avisos-de-solicitud";
 import { destinoDelAviso } from "@/lib/destino-del-aviso";
 import { claseDelAviso, type ClaseDelAviso } from "@/lib/clase-del-aviso";
+import { KIND_SOLICITUD_CLIENTE_GERENTE } from "@/lib/avisos-matriz";
 
 // ============================================================
 // La vista «Todas» de la campana: los avisos de las tres apps en una sola lista.
@@ -53,7 +54,7 @@ export interface AvisoUnificado {
 
 /** La app a la que pertenece un aviso de la tabla común, por su `kind`. Lo que no es de Clientes es de Entregas. */
 export function appDelAviso(kind: string | null | undefined): AppAviso {
-  return kind && esAvisoDeCliente(kind) ? "clientes" : "entregas";
+  return kind && (esAvisoDeCliente(kind) || kind === KIND_SOLICITUD_CLIENTE_GERENTE) ? "clientes" : "entregas";
 }
 
 /** Une los avisos de Entregas/Clientes con los de RRHH, el más nuevo primero. No toca los originales. */

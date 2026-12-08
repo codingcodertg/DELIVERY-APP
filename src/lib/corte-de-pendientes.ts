@@ -1,5 +1,5 @@
 import type { NotifSeed } from "@/lib/notifications";
-import { orderLabel, orderOwner } from "@/lib/utils";
+import { orderLabel } from "@/lib/utils";
 
 // ============================================================
 // La escalada de la hora de corte (antes solo en `PendingDeadlineWatcher`, mientras hubiera una pestaña abierta).
@@ -46,17 +46,9 @@ export function planDeCorte(args: {
         })),
       });
     }
-    const dueno = orderOwner(d);
-    if (corteVentas && ahora >= corteVentas && dueno) {
-      pasos.push({
-        clave: `${d.id}:sales:${corteVentas}`,
-        seeds: [{
-          user_id: dueno, delivery_id: d.id, order_no: d.order_no, kind: "pending_deadline_sales",
-          message: `Your order ${x} is still pending approval — follow up with your manager`,
-          message_es: `Tu orden ${x} sigue esperando aprobación — habla con tu gerente`,
-        }],
-      });
-    }
+    // Matriz del dueño (2026-12-07, fila 5): la hora de corte avisa a Manager y AP; no hay columna de Ventas, así que
+    // el aviso al vendedor (`pending_deadline_sales`) ya no sale. `corteVentas` se sigue leyendo para no romper ajustes.
+    void corteVentas;
   }
   return pasos;
 }

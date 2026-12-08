@@ -62,6 +62,24 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["picked_up_not_ready", { en: "Picked up before ready", es: "Recogida sin estar lista" }],
   ["route_published", { en: "Route published", es: "Ruta publicada" }],
   ["employee_sales_fault", { en: "Sales fault", es: "Falta de ventas" }],
+  // La matriz de avisos del dueño (2026-12-07, lib/avisos-matriz.ts).
+  ["scrap_adjusted", { en: "Scrap adjusted", es: "Merma ajustada" }],
+  ["scrap_approved", { en: "Scrap approved", es: "Merma aprobada" }],
+  ["scrap_daily_summary", { en: "Scrap: end-of-day summary", es: "Merma: resumen del día" }],
+  ["fee_below_discount", { en: "Delivery fee below discount", es: "Envío bajo el descuento" }],
+  ["delivery_scheduled", { en: "New delivery scheduled", es: "Nueva entrega programada" }],
+  ["picked_up_not_ready_sup", { en: "Picked up before ready (supervisor)", es: "Recogida sin estar lista (supervisor)" }],
+  ["no_delivery_date_7d", { en: "No delivery date after a week", es: "Sin fecha de entrega en una semana" }],
+  ["pallets_corrected", { en: "Pallets corrected", es: "Pallets corregidos" }],
+  ["lead_appointment", { en: "Lead reached Appointment", es: "Lead llegó a Cita" }],
+  ["no_calls_24h", { en: "No calls in 24 h", es: "Sin llamadas en 24 h" }],
+  ["no_calls_24h_manager", { en: "Reps with no calls in 24 h", es: "Vendedores sin llamadas en 24 h" }],
+  ["quote_created", { en: "Quote made", es: "Cotización hecha" }],
+  ["cliente_solicitud_nueva_gerente", { en: "New customer request (manager)", es: "Solicitud de cliente (gerente)" }],
+  ["solicitud_respondida_gerente", { en: "Request answered (manager)", es: "Solicitud respondida (gerente)" }],
+  ["inventory_request_new", { en: "New inventory request", es: "Nueva solicitud de inventario" }],
+  ["inventory_request_updated", { en: "Inventory request updated", es: "Solicitud de inventario actualizada" }],
+  ["employee_added", { en: "New employee added", es: "Empleado nuevo" }],
 ]);
 
 /** Todos los tipos con nombre (para la prueba de que cada uno está en los dos idiomas). */

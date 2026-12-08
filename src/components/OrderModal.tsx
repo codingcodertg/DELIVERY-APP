@@ -11,6 +11,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
 import { ChoferYPallets } from "@/components/ChoferYPallets";
 import { canCreate, canDeliver, canEditFields, DELIVERY_WINDOW_PRESETS, driverNames, ROLE_INFO, roleLabel, stageInfo, stageLabel, ordersLikeOfficeManager, etapaAnterior, puedeDeshacer, puedeEntregarYa } from "@/lib/constants";
+import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
 import { colLabel, deliveryColumns, fmtDate, fmtDateShort, fmtDateTime, fmtMilitary, fmtMoney, fmtWindows, nowMilitary, orderLabel, palletDuration, palletVariance, telClean, todayISO } from "@/lib/utils";
 import { rcCall } from "@/lib/recruiting/utils";
 import { recogidaParaElChofer } from "@/lib/recogida-y-ruta-del-dia";
@@ -842,31 +843,8 @@ export function OrderModal({
     return payload;
   };
 
-  // Automatically text the customer their live tracking link when an order is
-  // created. No-ops silently if there's no phone or SMS isn't configured.
-  const autoSendTracking = async (row: Delivery) => {
-    // Opt-in only: admins switch this on in Settings (off by default).
-    if (!settings.rc_auto_sms_enabled) return;
-    const phone = telClean(row.delivery_phone);
-    if (phone.replace(/\D/g, "").length < 7) return;
-    const url = `${location.origin}/track/${row.id}`;
-    const who = row.contact ? `${row.contact}, ` : "";
-    const date = row.delivery_date ? fmtDate(row.delivery_date) : "";
-    const win = row.delivery_windows ? ` ${fmtWindows(row.delivery_windows)}` : "";
-    const message = t(
-      `Hi ${who}your RDZ delivery #${orderLabel(row)} is scheduled${date ? ` for ${date}${win}` : ""}. Track it live here: ${url}`,
-      `Hola ${who}su entrega RDZ #${orderLabel(row)} está programada${date ? ` para el ${date}${win}` : ""}. Siga su estado aquí: ${url}`,
-    );
-    try {
-      const res = await fetch("/api/notify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: "sms", to: phone, message }),
-      });
-      const b = await res.json().catch(() => ({}));
-      if (b.ok) notify(t("Tracking SMS sent to customer", "SMS de seguimiento enviado al cliente"));
-    } catch { /* non-blocking */ }
-  };
+  // (El SMS automático de seguimiento al crear la orden, `autoSendTracking`, se quitó: matriz del dueño 2026-12-07,
+  // lista de quitados. El botón manual «Compartir seguimiento» sigue.)
 
   /**
    * Una dirección a medias no se guarda, ni como borrador (D-589). El dueño, 2026-10-18: «delivery address always need
@@ -975,6 +953,7 @@ export function OrderModal({
       const row = await addDelivery(payload);
       setBusy(false);
       if (row) {
+        void pushNotifs(avisosAlGuardarOrden({ antes: null, despues: row, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
         // Un borrador NO queda programado, y hay que decirlo (D-531). Medido el 2026-10-12: un vendedor guardó el sábado
         // una orden con «Guardar borrador», leyó «Orden creada», y el lunes preguntó por qué no estaba programada.
         if ((payload.stage ?? "draft") === "draft") {
@@ -983,13 +962,16 @@ export function OrderModal({
         } else {
           notify(t(`Order #${orderLabel(row)} created`, `Orden #${orderLabel(row)} creada`));
         }
-        await autoSendTracking(row); onClose();
+        onClose();
       }
     } else {
       // Lote 2: con la versión con la que se abrió; si otra persona la cambió, no se pisa (ver `versionAbierta`).
       const ok = await updateDelivery(existing!.id, payload, { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
       setBusy(false);
-      if (ok) { notify(t("Saved", "Guardado")); setEditing(false); }
+      if (ok) {
+        notify(t("Saved", "Guardado")); setEditing(false);
+        void pushNotifs(avisosAlGuardarOrden({ antes: existing!, despues: { ...existing!, ...payload } as Delivery, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
+      }
     }
   };
 
@@ -3560,12 +3542,13 @@ export function OrderModal({
                       const row = await addDelivery(payload, { motivo: motivoDeOficina });
                       setBusy(false);
                       if (row) {
+                        void pushNotifs(avisosAlGuardarOrden({ antes: null, despues: row, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
                         notify(autoApprove
                           ? t(`Order #${orderLabel(row)} created and approved`, `Orden #${orderLabel(row)} creada y aprobada`)
                           : motivoDeOficina
                             ? t(`Order #${orderLabel(row)} needs office approval: ${textoDeMotivos(motivos, false)}`, `La orden #${orderLabel(row)} necesita aprobación de oficina: ${textoDeMotivos(motivos, true)}`)
                             : t(`Order #${orderLabel(row)} submitted for approval`, `Orden #${orderLabel(row)} enviada a aprobación`));
-                        await autoSendTracking(row); onClose();
+                        onClose();
                       }
                     }}>{!naceAprobada(quienCrea(motivosDeOficina))
                       ? t("Create (goes to approval)", "Crear (va a aprobación)")

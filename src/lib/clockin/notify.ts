@@ -22,6 +22,9 @@ function ensureVapid(): boolean {
   return configured;
 }
 
+/** Matriz del dueño (2026-12-07, fila 37): «horas extra de más» = más de 5 horas extra, o sea 45 h en la semana de pago. */
+export const HORAS_EXTRA_DE_MAS = 45;
+
 /** Un envío que no vuelve no puede quedarse colgado del cron entero. */
 const PUSH_TIMEOUT_MS = 5000;
 
@@ -70,6 +73,8 @@ export const MSG: Record<string, { en: (p: P) => string; es: (p: P) => string }>
     en: (p) => `${p.name} clocked out without punching a lunch break (${p.allowed} min scheduled).`,
     es: (p) => `${p.name} marcó salida sin registrar almuerzo (${p.allowed} min programados).`,
   },
+  // Matriz del dueño (2026-12-07, fila 37): más de 5 horas extra en la semana de pago.
+  mgr_excess_overtime: { en: (p) => `${p.name} is past 5 overtime hours this pay week (${p.h} h worked).`, es: (p) => `${p.name} pasó de 5 horas extra esta semana de pago (${p.h} h trabajadas).` },
   mgr_timeoff_request: { en: (p) => `${p.name} requested time off.`, es: (p) => `${p.name} solicitó tiempo libre.` },
   // Payroll close (pay week ends Thursday)
   payroll_verify: {

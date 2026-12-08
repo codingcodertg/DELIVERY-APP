@@ -178,12 +178,8 @@ describe("la pantalla llama a la decisión, no la copia", () => {
     expect(llano).toContain('if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && blockSubmit(existing)) return;');
   });
 
-  it("enviar NO vuelve a mandar el SMS de seguimiento", () => {
-    // Se manda al CREAR, y un borrador ya pasó por ahí: `save()` lo llama cuando `isNew`. Añadirlo
-    // aquí sería un segundo SMS al cliente por la misma orden.
-    const move = modal.slice(modal.indexOf("const move = async (to: Stage"), modal.indexOf("const depart = async ()"));
-    expect(move).not.toContain("autoSendTracking");
-    expect((modal.match(/await autoSendTracking\(row\)/g) ?? []).length).toBe(2);
+  it("ningún SMS automático de seguimiento (matriz del dueño 2026-12-07: quitado)", () => {
+    expect((modal.match(/await autoSendTracking\(/g) ?? []).length).toBe(0);
   });
 
   it("los sellos de aprobación los pone `setStage`, no el botón", () => {
