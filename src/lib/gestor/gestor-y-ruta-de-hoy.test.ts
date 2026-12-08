@@ -125,9 +125,9 @@ describe("d · (D-485) la parada en una tienda de RTG lleva su número en el map
 
 describe("a · el mapa nombra la orden por su factura", () => {
   it("con factura, la factura; sin ella, el ID y «sin factura»", () => {
-    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: " INV-3010 " }, t)).toBe("INV-3010");
-    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: null }, t)).toBe("#1013 (no invoice)");
-    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: "" }, es)).toBe("#1013 (sin factura)");
+    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: " INV-3010 ", po2: null }, t)).toBe("INV-3010");
+    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: null, po2: null }, t)).toBe("#1013 (no invoice)");
+    expect(nombreEnElMapa({ order_no: 13, order_code: "1013", invoice_num: "", po2: null }, es)).toBe("#1013 (sin factura)");
   });
   it("los tres rótulos de entrega del mapa la usan (con chofer, sin chofer, ya hecha)", () => {
     const m = leer("src/lib/mapa-de-rutas.ts");
@@ -176,7 +176,7 @@ describe("e · «Cuadrícula»: tarjetas compactas arriba, la tabla del nombre p
 });
 
 describe("b · «Ruta de hoy» es el Gestor de Rutas en solo lectura", () => {
-  const leidas = [{ id: "a1", invoice_num: "INV-1", account: "ACME", created_by: "u-ven", assigned_sales_rep: null } as unknown as Delivery];
+  const leidas = [{ id: "a1", invoice_num: "INV-1", po2: null, account: "ACME", created_by: "u-ven", assigned_sales_rep: null } as unknown as Delivery];
   const paradas: ParadaDelDia[] = [
     { id: "a1", order_no: 1, order_code: "A1", order_suffix: null, stage: "approved", assigned_driver: "Ana", route_seq: 0, pickup_seq: null, load_no: null,
       actual_pallets: null, est_pallets: 2, store: "RDZ Pharr", store_lat: 1, store_lng: 2, delivery_lat: 3, delivery_lng: 4, delivery_city: "Edinburg",
@@ -189,7 +189,7 @@ describe("b · «Ruta de hoy» es el Gestor de Rutas en solo lectura", () => {
     const [a, b] = ordenesDeRutaDeHoy(paradas, leidas);
     expect(a).toBe(leidas[0]);
     expect(b).toMatchObject({ id: "b1", order_code: "B1", stage: "delivered", assigned_driver: "Beto", route_seq: 1, actual_pallets: 3, store: "RDZ Pharr",
-      delivery_address: "McAllen", delivery_windows: "0900-1200", is_training: false, invoice_num: null, account: null, pod_delivered_at: "2026-10-06T15:00:00Z" });
+      delivery_address: "McAllen", delivery_windows: "0900-1200", is_training: false, invoice_num: null, po2: null, account: null, pod_delivered_at: "2026-10-06T15:00:00Z" });
   });
   it("la orden entera solo se abre si ya se lee, y un vendedor solo las suyas", () => {
     expect(ordenLegible("a1", leidas, { id: "u-log", role: "logistics" })).toBe(leidas[0]);

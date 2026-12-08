@@ -6,9 +6,9 @@ import { etiquetaDeOrden, idDeLaOrden, nombraLaOrden } from "./etiqueta";
 /** Cómo se nombra una orden en todo lo del plan de ruta (D-331): código Y factura. */
 
 const ORDENES = [
-  { id: "a", order_code: "RDZ-0012", order_no: 12, order_suffix: null, invoice_num: " F-9001 " },
-  { id: "b", order_code: null, order_no: 13, order_suffix: "b", invoice_num: null },
-  { id: "c", order_code: "RDZ-0014", order_no: 14, invoice_num: "   " },
+  { id: "a", order_code: "RDZ-0012", order_no: 12, order_suffix: null, invoice_num: " F-9001 ", po2: null },
+  { id: "b", order_code: null, order_no: 13, order_suffix: "b", invoice_num: null, po2: null },
+  { id: "c", order_code: "RDZ-0014", order_no: 14, invoice_num: "   ", po2: null },
 ];
 
 describe("código y factura", () => {

@@ -17,6 +17,8 @@
 import { formateadorDeFecha } from "./formateador";
 
 export interface ParadaDeAlmacen {
+  /** D-NEXT: «PO 17263» cuando la orden no tiene factura y sí PO; vacío si no. */
+  po?: string;
   /** id de la orden (deliveries.id). */
   id: string;
   /** Chofer en el plan publicado. */

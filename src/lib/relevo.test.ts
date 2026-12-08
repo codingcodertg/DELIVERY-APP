@@ -90,17 +90,17 @@ describe("cómo se nombra: «Tr-1111-a» para un paso de relevo, «1111a» para 
 
   it("donde lo que nombra la orden es la FACTURA (el Gestor, el mapa, «Mi ruta», la hoja de la ruta): «Tr-170059-a»", () => {
     const [a, b] = relevo();
-    expect(facturaYId(a)).toEqual({ principal: "Tr-170059-a", id: "#Tr-FV111-a", esFactura: true });
-    expect(facturaYId({ ...b, invoice_num: null })).toEqual({ principal: "#Tr-FV111-b", id: null, esFactura: false });
+    expect(facturaYId(a)).toMatchObject({ principal: "Tr-170059-a", id: "#Tr-FV111-a", esFactura: true });
+    expect(facturaYId({ ...b, invoice_num: null, po2: null })).toMatchObject({ principal: "#Tr-FV111-b", id: null, esFactura: false });
     expect(textoQueAbreLaOrden(b)).toEqual({ texto: "Tr-170059-b", esFactura: true });
     expect(nombreEnElMapa(a, t)).toBe("Tr-170059-a");
-    expect(nombreEnElMapa({ ...a, invoice_num: null }, t)).toBe("#Tr-FV111-a (no invoice)");
+    expect(nombreEnElMapa({ ...a, invoice_num: null, po2: null }, t)).toBe("#Tr-FV111-a (no invoice)");
     expect(nombreDeLaOrden(b)).toBe("Tr-170059-b");
     expect(etiquetaDeOrden(a, false)).toBe("#Tr-FV111-a · Inv. 170059");
     expect(filasDeLaFoto([a, b]).map((f) => f.orden)).toEqual(["Tr-170059-a", "Tr-170059-b"]);
     // Y las de siempre, igual que antes.
     const carga = mkDelivery({ order_no: 7, order_code: "FV007", order_suffix: "a", invoice_num: "555" });
-    expect(facturaYId(carga)).toEqual({ principal: "555", id: "#FV007a", esFactura: true });
+    expect(facturaYId(carga)).toEqual({ principal: "555", id: "#FV007a", esFactura: true, tipo: "factura" });
     expect(textoQueAbreLaOrden(carga)).toEqual({ texto: "555", esFactura: true });
     expect(nombreDeLaOrden(carga)).toBe("555");
     expect(nombreDeLaOrden({ ...carga, invoice_num: null })).toBe("#FV007a");

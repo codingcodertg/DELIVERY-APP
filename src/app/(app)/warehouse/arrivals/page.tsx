@@ -6,6 +6,7 @@
 // lo que hace almacén (Listo, Recibir, quitar, asignar) se ve al momento y el plan solo da el orden y las horas.
 // ============================================================
 
+import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
@@ -84,7 +85,7 @@ export default function WarehouseArrivalsPage() {
     if (DEMO && !sinPlan) return fecha === hoy ? PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage })) : [];
     if (sinPlan) {
       return deliveries.filter((d) => d.delivery_date === (DEMO ? todayISO() : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
-        const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "",
+        const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "",
           from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
         return [{ ...base, k: "P" as const, place: base.from }, { ...base, k: "D" as const, place: "" }];
       });
@@ -92,7 +93,7 @@ export default function WarehouseArrivalsPage() {
     return (plan?.paradas ?? []).flatMap((s) => {
       const d = porId.get(s.id);
       if (!d) return [];
-      return [{ ...s, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "", from: d.pickup_name || d.store || "", to: d.delivery_name ?? "",
+      return [{ ...s, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "", from: d.pickup_name || d.store || "", to: d.delivery_name ?? "",
         pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }];
     });
   }, [plan, porId, demo, fecha, hoy, sinPlan, deliveries]);
@@ -120,7 +121,7 @@ export default function WarehouseArrivalsPage() {
   const sinAsignar = useMemo(() => {
     if (DEMO) return PARADAS_DEMO.filter((p) => p.k === "P" && p.place === tienda && demo.dueno[p.id] === null);
     return deliveries.filter((d) => d.delivery_date === fecha && !d.assigned_driver && (d.pickup_name || d.store) === tienda && !["delivered", "canceled", "draft"].includes(d.stage))
-      .map((d) => ({ id: d.id, dr: "", seq: 0, k: "P" as const, place: tienda, eta: 0, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "", from: tienda, to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }));
+      .map((d) => ({ id: d.id, dr: "", seq: 0, k: "P" as const, place: tienda, eta: 0, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "", from: tienda, to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }));
   }, [deliveries, fecha, tienda, demo]);
 
   // ---- Acciones
@@ -228,7 +229,7 @@ export default function WarehouseArrivalsPage() {
             style={{ flex: "none", width: tam.ok, height: tam.ok, borderRadius: 12, border: `2px solid ${color}`, background: hecha ? color : "var(--card)", color: hecha ? "var(--on-color, #fff)" : color, fontSize: 22, fontWeight: 800 }}>✓</button>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <span><button onClick={() => abre(p)} style={{ padding: movil ? "6px 0" : 0, fontSize: 16, fontWeight: 800, color: "var(--text)", textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{p.code}</button>
-              <span className="hint" style={{ margin: "0 0 0 8px" }}>#{p.no}{p.inv ? ` · Inv ${p.inv}` : ""}</span></span>
+              <span className="hint" style={{ margin: "0 0 0 8px" }}>#{p.no}{p.inv ? ` · Inv ${p.inv}` : p.po ? ` · ${p.po}` : ""}</span></span>
             <span className="hint" style={{ margin: 0, fontSize: 13 }}>
               {tipo === "deja" ? `${p.eta === SIN_HORA ? t("Arrives · no time", "Llega · sin hora") : t("Arrives", "Llega") + " " + hora(p.eta)} · ${t("From", "Viene de")} ${p.from.replace("RDZ ", "")}` : `${p.eta === SIN_HORA ? t("Picks up · no time", "Recoge · sin hora") : t("Picks up", "Recoge") + " " + hora(p.eta)} · ${p.type === "Intertienda" ? t("To store", "A tienda") + " " + p.to.replace("RDZ ", "") : t("Customer in", "Cliente en") + " " + p.city}`} · {p.pal} pallet{p.win ? ` · ${t("window", "ventana")} ${p.win}` : ""}
             </span>

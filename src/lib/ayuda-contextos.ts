@@ -21,13 +21,14 @@ function fecha(iso: string | null | undefined): string {
 
 // ---- La ficha de la orden (Entregas, Gestor, Chofer, Almacén, Clientes…) --------------------------------------
 
-type OrdenAbierta = { invoice_num?: string | null; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null };
+type OrdenAbierta = { po2?: string | null; invoice_num?: string | null; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null };
 
 /** «Order form open: invoice 171838», o por su número de orden si aún no tiene factura. Sin orden, es la ficha nueva. */
 export function contextoDeOrden(orden: OrdenAbierta | null | undefined, editando = false): Bilingue {
   if (!orden) return b("New order form open", "Formulario de orden nueva abierto");
   const factura = (orden.invoice_num ?? "").trim();
-  const cual = factura ? b(`invoice ${factura}`, `factura ${factura}`) : b(`order #${orderLabel(orden)}`, `orden #${orderLabel(orden)}`);
+  const po = (orden.po2 ?? "").trim(); // D-NEXT: factura → PO → ID
+  const cual = factura ? b(`invoice ${factura}`, `factura ${factura}`) : po ? b(`PO ${po}`, `PO ${po}`) : b(`order #${orderLabel(orden)}`, `orden #${orderLabel(orden)}`);
   return editando
     ? b(`Order form open (editing): ${cual.en}`, `Ficha de orden abierta (editando): ${cual.es}`)
     : b(`Order form open: ${cual.en}`, `Ficha de orden abierta: ${cual.es}`);
