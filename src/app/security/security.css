@@ -167,6 +167,14 @@ table.perm-matrix thead th.who{z-index:2;background:var(--surface-2,var(--bg))}
 .perm-cell.on{background:var(--tint-green,rgba(31,157,97,.12));color:var(--green);border-color:var(--green)}
 .perm-cell.off{background:var(--surface-2,var(--bg));color:var(--off,#aab2bf);border-color:var(--line)}
 .perm-cell:disabled{cursor:not-allowed;opacity:.6}
+/* ★ = lo trae el rol por defecto (Roberto, 8 dic). Ámbar si el rol lo trae pero está apagado. */
+.perm-cell{position:relative}
+.perm-cstar{position:absolute;top:-6px;right:-6px;font-size:10px;line-height:1;color:#d99a00}
+.perm-cell.falta{border-color:#d99a00;border-style:dashed}
+.perm-star{color:#d99a00}
+.perm-star.falta{color:#c2410c}
+.perm-leyenda{margin:0 0 6px;font-size:12px}
+.perm-mfiltros{max-width:520px}
 .perm-livechip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px}
 .perm-livechip.on{color:var(--green);background:var(--tint-green,rgba(31,157,97,.1))}
 .perm-livechip.off{color:var(--gray,#6b7280)}
