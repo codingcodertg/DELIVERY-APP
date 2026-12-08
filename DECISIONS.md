@@ -54175,3 +54175,31 @@ empleado nuevo en Pharr → 5 (3 admins + 2 gerentes de Pharr); `created_by` nul
 (fila 2); la hora de corte y la aprobación siguen a todos los gerentes, como hoy. «Solicitud de inventario» = `erp.product_requests`.
 `mgr_away_overdue` y `mgr_no_lunch` (no están en la hoja) se quedan.
 
+
+
+## D-NEXT — Notification Center: la matriz de avisos en una tabla que el admin enciende y apaga (migración 387, sin aplicar)
+
+**Fecha:** 2026-12-08. **El dueño:** «no del notificaiton center quiero qeu sea como un app no asi pero no solo un bell si no qeu mas
+grande y que diga notificaicon center y que el admin pueda encendar y cbia rpermisos asi como el excel que te mande».
+
+**Qué:** una app nueva en el hub, `/home/notificaciones` («Notification Center», tarjeta grande en el inicio para todos). Pestaña
+«My notifications»: el centro de avisos de la campana en su propia pantalla (200 últimos + RR. HH.), con filtros por app/tipo,
+importantes/secundarias, solo sin leer y marcar leídas. Pestaña «Settings» (solo admin): la hoja notifications.xlsx como tabla estándar
+(▾, ⚙, mover, anchos): una fila por aviso con su switch general y, por puesto, 🔔 campana y 📱 push. Clic en la fila → tarjeta.
+
+**Cómo decide** (`src/lib/avisos-config.ts` y el trigger `avisos_config_filtra` de la 387, la misma regla): cada celda guarda los
+`kinds` que ese puesto recibe por esa fila. Fila apagada → el aviso no se crea para nadie. Destinatario en una celda del kind →
+campana y push salen de esa celda (las dos apagadas: no se crea; solo push: se crea ya leído y suena). Destinatario fuera de toda celda
+(p. ej. un gerente que es dueño de la orden y recibe «Lista») → como hoy. El push del servidor lee las mismas tablas; sin la 387 usa
+`KINDS_CON_PUSH`.
+
+**Por qué así y no reescribiendo cada trigger:** los avisos salen de ~15 sitios (SQL y TS). Un filtro BEFORE INSERT en
+`public.notifications` los cubre a todos sin tocar quién recibe qué; la tabla solo enciende o apaga lo que ya se manda. Una celda vacía
+(«—») no se puede encender: ningún código manda ese aviso a ese puesto.
+
+**Sin cambio al aplicar:** la semilla es el código de hoy (la prueba compara cada celda con `KINDS_CON_PUSH` y el SQL de la 387 con la
+semilla). Probado en PGlite (Postgres local): la semilla deja pasar todo; celda apagada quita solo a ese puesto; solo push → leído;
+fila apagada → nadie; RLS: no admin no escribe, `kinds` no se edita, filas 🔒 rechazadas.
+
+**Diferencias hoja ↔ código (manda el código):** fila 19 solo en pantalla (decisión del 2026-12-07); fila 40 la hoja dice «Push» y hoy
+también sale en la campana; fila 11 sin push. Filas 19, 21 (no construida), 29–39 (Time Tracker y chat, otro sistema) se enseñan con 🔒.

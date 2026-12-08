@@ -29,7 +29,7 @@ function Cifras({ total, sinLeer }: { total: number; sinLeer: number }) {
  * campana recupera el foco al cerrar. Lo que hace un aviso al pulsarlo lo decide quien lo monta (`onPick`), igual que en
  * la campana.
  */
-export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, onCerrar }: {
+export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, onCerrar, enLinea = false, pie }: {
   /** Todos los avisos que la campana tiene (Entregas, Clientes y RRHH), ya unidos y ordenados. */
   todos: readonly AvisoUnificado[];
   appActual: LugarDeLaCampana;
@@ -39,6 +39,10 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
   /** Marca como leídos los avisos listados (los que ya lo están se ignoran). */
   onMarcar: (items: AvisoUnificado[]) => void;
   onCerrar: () => void;
+  /** Notification Center (D-NEXT): dentro de su propia pantalla, no encima de otra (sin portal, sin ✕, sin bloquear el scroll). */
+  enLinea?: boolean;
+  /** Texto del pie (cuántos se cargan). Sin él, el de la campana. */
+  pie?: string;
 }) {
   const { t } = usePrefs();
   const [sel, setSel] = useState<SeleccionDelCentro>(SELECCION_INICIAL);
@@ -58,6 +62,7 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
 
   // Al abrir: el cuerpo de la página no se desplaza por detrás, el foco entra al diálogo y Esc lo cierra.
   useEffect(() => {
+    if (enLinea) return;
     const scrollAntes = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogoRef.current?.focus();
@@ -67,19 +72,19 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
       document.body.style.overflow = scrollAntes;
       window.removeEventListener("keydown", alPulsar);
     };
-  }, []);
+  }, [enLinea]);
 
   const bilingue = (e: EtiquetaBilingue) => t(e.en, e.es);
   const nombre = sel.app === "todas" ? t("All", "Todas")
     : sel.tipo === null ? etiquetaDeApp(sel.app, t)
     : `${etiquetaDeApp(sel.app, t)} · ${bilingue(etiquetaDelTipo(sel.tipo))}`;
 
-  return createPortal(
+  const contenido = (
     <div
       ref={dialogoRef}
-      className="notif-centro"
-      role="dialog"
-      aria-modal="true"
+      className={"notif-centro" + (enLinea ? " en-linea" : "")}
+      role={enLinea ? "region" : "dialog"}
+      aria-modal={enLinea ? undefined : true}
       aria-label={t("Notification center", "Centro de notificaciones")}
       tabIndex={-1}
     >
@@ -90,8 +95,10 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
             {t(`${delGrupo.length} total · ${sinLeerDelGrupo} unread`, `${delGrupo.length} en total · ${sinLeerDelGrupo} sin leer`)}
           </span>
         </div>
-        <button type="button" className="notif-clear btn-cerrar-panel" onClick={() => onCerrar()}
-          aria-label={t("Close", "Cerrar")} title={t("Close", "Cerrar")}>✕</button>
+        {!enLinea && (
+          <button type="button" className="notif-clear btn-cerrar-panel" onClick={() => onCerrar()}
+            aria-label={t("Close", "Cerrar")} title={t("Close", "Cerrar")}>✕</button>
+        )}
       </div>
 
       <div className="notif-centro-cuerpo">
@@ -152,14 +159,14 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
           </div>
 
           <div className="notif-centro-pie">
-            {t(
+            {pie ?? t(
               "Loaded: the last 50 Deliveries and Customers notifications, and the last 60 HR ones.",
               "Se cargan los últimos 50 avisos de Entregas y Clientes, y los últimos 60 de RRHH.",
             )}
           </div>
         </section>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return enLinea ? contenido : createPortal(contenido, document.body);
 }

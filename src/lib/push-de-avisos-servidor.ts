@@ -5,6 +5,7 @@ import { sendToSub, type Sub } from "@/lib/clockin/notify";
 import { canalDelPush, creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 import { planDeCorte, yaPasoAlgunCorte, type OrdenPendiente } from "@/lib/corte-de-pendientes";
 import { filtroActivos } from "@/lib/baja";
+import { decideAviso, kindsQuePuedenSonar, renglonesDeLaBase, type RenglonDeAviso } from "@/lib/avisos-config";
 import { nowHHMM, todayISO } from "@/lib/utils";
 
 // ============================================================
@@ -63,12 +64,32 @@ interface FilaDeAviso { id: string; user_id: string; message: string; message_es
 const COLUMNAS = "id, user_id, message, message_es, kind, delivery_id, created_at";
 const COLUMNAS_381 = COLUMNAS + ", created_by";
 
+/**
+ * La configuración del Notification Center (migración 387), o null si no está (o no se puede leer): entonces todo
+ * como antes, con `KINDS_CON_PUSH`. Nunca lanza.
+ */
+export async function leeConfigDeAvisos(admin: Admin): Promise<RenglonDeAviso[] | null> {
+  try {
+    const [a, c] = await Promise.all([
+      admin.from("avisos_config").select("fila, categoria, titulo_en, titulo_es, encendido, controlable, nota"),
+      admin.from("avisos_config_celdas").select("fila, columna, kinds, campana, push"),
+    ]);
+    if (a?.error || c?.error || !Array.isArray(a?.data) || !Array.isArray(c?.data) || !a.data.length) return null;
+    return renglonesDeLaBase(a.data as never, c.data as never);
+  } catch {
+    return null;
+  }
+}
+
 /** Reclama y empuja un aviso. Devuelve por qué no salió, si no salió. */
-export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()): Promise<{ enviados: number; canal?: string | null; omitido?: string }> {
+export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), configDada?: RenglonDeAviso[] | null): Promise<{ enviados: number; canal?: string | null; omitido?: string }> {
+  // Notification Center (387): lo que el admin apagó no suena; lo que encendió con push, sí.
+  const config = configDada === undefined ? await leeConfigDeAvisos(admin) : configDada;
+  const suenan = kindsQuePuedenSonar(config, KINDS_CON_PUSH);
   const desde = new Date(ahora - EDAD_MAXIMA_DEL_PUSH_MS).toISOString();
   let fila: FilaDeAviso | null = null;
   const reclamo = await admin.from("notifications").update({ pushed_at: new Date(ahora).toISOString() })
-    .eq("id", id).is("pushed_at", null).in("kind", KINDS_CON_PUSH as string[]).gte("created_at", desde)
+    .eq("id", id).is("pushed_at", null).in("kind", suenan).gte("created_at", desde)
     .select(COLUMNAS_381).maybeSingle();
   let con381 = true;
   if (reclamo.error) {
@@ -77,14 +98,18 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()):
     // Sin la 381: como antes, sin reclamo.
     const { data } = await admin.from("notifications").select(COLUMNAS).eq("id", id).maybeSingle();
     const f = data as FilaDeAviso | null;
-    if (f && KINDS_CON_PUSH.includes(f.kind) && f.created_at >= desde) fila = f;
+    if (f && suenan.includes(f.kind) && f.created_at >= desde) fila = f;
   } else {
     fila = reclamo.data as FilaDeAviso | null;
   }
   if (!fila) return { enviados: 0, omitido: "ya enviado, viejo o no suena" };
 
-  const { data: perfil } = await admin.from("profiles").select("language").eq("id", fila.user_id).maybeSingle();
+  const { data: perfil } = await admin.from("profiles").select(config ? "language, role, permissions" : "language").eq("id", fila.user_id).maybeSingle();
   const lang = (perfil as { language?: string | null } | null)?.language;
+  if (config) {
+    const p = perfil as { role?: string | null; permissions?: string[] | null } | null;
+    if (!decideAviso(config, fila.kind, { role: p?.role ?? "", permissions: p?.permissions ?? [] }).push) return { enviados: 0, omitido: "apagado en Notification Center" };
+  }
   let texto: { title: string; body: string };
   if (con381 && fila.created_by) {
     // Lo insertó un navegador: se comprueba quién lo creó, y el texto lo arma el servidor (no se confía en `message`).
@@ -114,13 +139,14 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now()):
 
 /** Todos los avisos que suenan, recientes y sin empujar. */
 export async function barreAvisos(admin: Admin, ahora = Date.now()): Promise<{ revisados: number; enviados: number; sinColumna?: boolean }> {
+  const config = await leeConfigDeAvisos(admin);
   const { data, error } = await admin.from("notifications").select("id")
-    .is("pushed_at", null).in("kind", KINDS_CON_PUSH as string[])
+    .is("pushed_at", null).in("kind", kindsQuePuedenSonar(config, KINDS_CON_PUSH))
     .gte("created_at", new Date(ahora - EDAD_MAXIMA_DEL_PUSH_MS).toISOString())
     .order("created_at").limit(200);
   if (error) return { revisados: 0, enviados: 0, sinColumna: faltaEnLaBase(error, "pushed_at") };
   let enviados = 0;
-  for (const { id } of data ?? []) enviados += (await empujaAviso(admin, id as string, ahora)).enviados;
+  for (const { id } of data ?? []) enviados += (await empujaAviso(admin, id as string, ahora, config)).enviados;
   return { revisados: (data ?? []).length, enviados };
 }
 
