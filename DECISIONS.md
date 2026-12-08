@@ -54225,3 +54225,22 @@ de Santa o Pablo. La migración le da el permiso a Everto.
 
 **Probado** con ROLLBACK en producción entrando como cada uno: Everto crea aprobada en McAllen → pasa; Santa → rechazada; Everto con
 cuenta marcada → rechazada (pendiente sí); Everto aprueba una pendiente de Santa → rechazada; su propia pendiente → pasa.
+
+
+## D-NEXT — Ayudas de Roberto (2026-12-08): campana, centro de avisos plegable, tipos de RR. HH. agrupados, color de reprogramadas, tarjeta digital
+
+**Fecha:** 2026-12-08. **Quién:** Roberto (help requests con capturas), autorizado por el dueño.
+
+1. **Campana:** el título del panel es el enlace «Notification center» → `/home/notificaciones` (antes, un botón abajo que abría el
+   centro encima de la pantalla). El centro superpuesto de la campana se quitó: ya no había forma de abrirlo.
+2. **Centro de avisos** (`CentroDeAvisos`, el mismo en la campana y en Notification Center): las apps de la izquierda van plegadas;
+   un clic abre una y cierra la otra; otro clic la pliega.
+3. **Tipos crudos:** `tipoDelAviso` se queda con lo de antes de «:» (`mgr_late:<id>:<turno>` → `mgr_late`), y los `mgr_*` del
+   fichaje tienen nombre EN/ES. Antes salía un renglón por aviso.
+4. **Gestor · Rutas:** la fila P se pinta por veces reprogramada (cambios de fecha día→día en `order_events` «edited», que escriben la
+   edición y `reprogramar_orden`): 0 verde, 1 amarillo claro, 2 rojo claro, 3+ rojo claro con letra rojo oscuro. Gana sobre el rojo de
+   «arrastrada» (una arrastrada ya cuenta al menos 1). La ventana de eventos de la app (1000) cubre ~5 días (medido 2026-12-08), así que
+   los cambios de fecha de las órdenes del día se leen aparte. Un «Deshacer» cuenta como un cambio más. Sin migración.
+5. **Tarjeta digital:** «Llamar» marca `phone` (trabajo); WhatsApp y Mensaje, `whatsapp` (personal). Antes los tres el personal. Si
+   falta uno, se usa el otro.
+

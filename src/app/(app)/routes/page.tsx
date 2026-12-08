@@ -129,7 +129,7 @@ import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { celdaPropiaDelPlan, claseDeLaFilaDelPlan } from "@/lib/route-plan/celdas-del-plan";
 import { CabeceraConMenu, FiltrosPuestos, MenuDeColumnaAbierto, type ColumnaConMenu } from "@/components/CabeceraConMenu";
 import { SIN_FILTRO_EN_PARADAS, filasOcultas, paradaVisible, valorDeOrdenEnParadas, type ValoresDeOrden } from "@/lib/filtro-de-paradas";
-import { arrastradaDesde } from "@/lib/arrastrada-de-otro-dia";
+import { arrastradaDesde, nivelDeReprogramacion, vecesReprogramada } from "@/lib/arrastrada-de-otro-dia";
 import { SelectorDeColumnas } from "@/components/SelectorDeColumnas";
 import { BotonDelCamion } from "@/components/BotonDelCamion";
 
@@ -2306,6 +2306,38 @@ export default function RoutesPage() {
     for (const e of events) { const lista = m.get(e.delivery_id); if (lista) lista.push(e); else m.set(e.delivery_id, [e]); }
     return m;
   }, [events]);
+  // Roberto (help, 2026-12-08): el color de la recogida dice cuántas veces se reprogramó la orden. La ventana de eventos de
+  // la app (los últimos 1000) cubre ~5 días (medido 2026-12-08), corta para contar: los cambios de fecha de las órdenes del
+  // día se leen aparte, solo esos (`edited` con «Delivery Date:»), y se juntan con los de la ventana sin repetir.
+  const [cambiosDeFechaLeidos, setCambiosDeFechaLeidos] = useState<{ id: string; delivery_id: string; kind: string; note: string | null }[]>([]);
+  const idsDelDia = useMemo(() => dayOrders.map((d) => d.id).sort().join(","), [dayOrders]);
+  useEffect(() => {
+    if (SIN_BASE || !idsDelDia) return;
+    let vivo = true;
+    const ids = idsDelDia.split(",");
+    void (async () => {
+      const leidos: { id: string; delivery_id: string; kind: string; note: string | null }[] = [];
+      for (let i = 0; i < ids.length; i += 150) {
+        const { data } = await createClient().from("order_events").select("id, delivery_id, kind, note")
+          .eq("kind", "edited").like("note", "%Delivery Date:%").in("delivery_id", ids.slice(i, i + 150)).range(0, 4999);
+        if (data) leidos.push(...(data as typeof leidos));
+      }
+      if (vivo) setCambiosDeFechaLeidos(leidos);
+    })();
+    return () => { vivo = false; };
+  }, [idsDelDia]);
+  const vecesPorOrden = useMemo(() => {
+    const vistos = new Set<string>();
+    const todos: { delivery_id: string; kind: string; note: string | null }[] = [];
+    for (const e of [...events, ...cambiosDeFechaLeidos]) { if (vistos.has(e.id)) continue; vistos.add(e.id); todos.push(e); }
+    const porOrden = new Map<string, typeof todos>();
+    for (const e of todos) { const l = porOrden.get(e.delivery_id); if (l) l.push(e); else porOrden.set(e.delivery_id, [e]); }
+    const m = new Map<string, number>();
+    for (const [id, l] of porOrden) { const n = vecesReprogramada(id, l); if (n > 0) m.set(id, n); }
+    return m;
+  }, [events, cambiosDeFechaLeidos]);
+  /** El nivel de color de una recogida: el de su orden más reprogramada. */
+  const reprogramadaDeLaFila = (ordenes: readonly Delivery[]) => nivelDeReprogramacion(Math.max(0, ...ordenes.map((x) => vecesPorOrden.get(x.id) ?? 0)));
   // Saltadas hoy y rechazadas por el cliente (D-487): la misma pastilla que en Órdenes, en la columna de Etapa.
   const marcasDeParada = useMemo(() => marcasDeParadas(events, todayISO()), [events]);
   // `nombreDe` (D-652): la columna «Vendedor» que el plan hereda de Órdenes pinta el nombre, no el id.
@@ -4642,7 +4674,7 @@ export default function RoutesPage() {
           const hora = hecho ? horaReal(d, fp.tipo) : null;
           const que = fp.tipo === "P" ? { en: "Picked up", es: "Recogida" } : hecho ? { en: "Delivered", es: "Entregada" } : { en: "On the truck, on its way", es: "En el camión, en camino" };
           return (
-            <tr key={`hecha-${fp.tipo}-${d.id}`} {...(me.role === "admin" && !soloLectura && fp.tipo === "D" && hecho ? { ...filaArrastrable({ tipo: "hecha", ruta: u.key, orden: d.id }), ...sueltaSobreHecha(u.key, d.id) } : {})} data-hecha={fp.estado} data-hecha-tipo={fp.tipo} data-arrastrada={fp.tipo === "P" ? arrastreDeLaFila([d])?.fechas : undefined} data-etiqueta-del-dia={dia.etiqueta[k]} className={`fila-hecha${fp.tipo === "P" ? ` ${claseDeLaFilaDelPlan("P")}` : ""}`}
+            <tr key={`hecha-${fp.tipo}-${d.id}`} {...(me.role === "admin" && !soloLectura && fp.tipo === "D" && hecho ? { ...filaArrastrable({ tipo: "hecha", ruta: u.key, orden: d.id }), ...sueltaSobreHecha(u.key, d.id) } : {})} data-hecha={fp.estado} data-hecha-tipo={fp.tipo} data-arrastrada={fp.tipo === "P" ? arrastreDeLaFila([d])?.fechas : undefined} data-reprogramada={fp.tipo === "P" ? reprogramadaDeLaFila([d]) : undefined} data-etiqueta-del-dia={dia.etiqueta[k]} className={`fila-hecha${fp.tipo === "P" ? ` ${claseDeLaFilaDelPlan("P")}` : ""}`}
               title={t(`${que.en}${hora ? ` at ${hora}` : ""} — it stays on the list; it can't be moved`, `${que.es}${hora ? ` a las ${hora}` : ""} — sigue en la lista; no se mueve`)}>
               {/* Su número de parada del día y su etiqueta (D-529; hasta aquí, solo «✓P» / «🚚D»): el dueño, «when a order is
                   delviered dont take the number of the stop away». El ✓ o el 🚚 siguen diciendo que está hecha o en camino. */}
@@ -5231,7 +5263,7 @@ export default function RoutesPage() {
                         );
                         return (
                           <tr key={`P-${fi}-${clave}`} data-recogida={etiquetaDeLaFila} className={`${claseDeLaFilaDelPlan("P")}${claseDeGrupo(f)}${claseDeSoltar}`}
-                            data-arrastrada={arrastradaDeLaRecogida?.fechas}
+                            data-arrastrada={arrastradaDeLaRecogida?.fechas} data-reprogramada={reprogramadaDeLaFila(suyas)}
                             data-fila-arrastrable={seArrastra ? "parada" : undefined} {...arrastre} {...soltar}
                             title={arrastradaDeLaRecogida ? `${arrastradaDeLaRecogida.texto} — ${t("Show this stop on the map", "Ver esta parada en el mapa")}` : t("Show this stop on the map", "Ver esta parada en el mapa")}
                             onClick={(e) => { e.stopPropagation(); if (esControlDeLaFila(e.target as Element)) return; setOrdenesResaltadas((s) => alternaResaltada(s, suyas.map((x) => x.id))); }}

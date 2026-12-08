@@ -48,6 +48,9 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
   const [sel, setSel] = useState<SeleccionDelCentro>(SELECCION_INICIAL);
   const [soloSinLeer, setSoloSinLeer] = useState(false);
   const [clase, setClase] = useState<FiltroDeClase>("todas");
+  // Roberto (help, 2026-12-08): las apps de la izquierda van plegadas; un clic abre una (y cierra la que estuviera abierta),
+  // otro clic sobre la misma la pliega. Aparte de `sel`, para que plegar no cambie lo que se está viendo.
+  const [appAbierta, setAppAbierta] = useState<AppAviso | null>(null);
   const dialogoRef = useRef<HTMLDivElement>(null);
   // Esc y el efecto de abajo usan siempre la última versión de `onCerrar`, sin reengancharse en cada render.
   const cerrarRef = useRef(onCerrar);
@@ -112,12 +115,16 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
           {grupos.apps.map((g) => (
             <Fragment key={g.app}>
               <button type="button" data-grupo={g.app} data-nivel="app" aria-pressed={sel.app === g.app && sel.tipo === null}
+                aria-expanded={appAbierta === g.app}
                 className={"notif-centro-grupo" + (sel.app === g.app && sel.tipo === null ? " on" : "")}
-                onClick={() => setSel({ app: g.app, tipo: null })}>
-                <span className="notif-centro-nombre">{etiquetaDeApp(g.app, t)}</span>
+                onClick={() => { setSel({ app: g.app, tipo: null }); setAppAbierta((a) => (a === g.app ? null : g.app)); }}>
+                <span className="notif-centro-nombre">
+                  <span className="notif-centro-flecha" aria-hidden="true">{appAbierta === g.app ? "▾" : "▸"}</span>
+                  {etiquetaDeApp(g.app, t)}
+                </span>
                 <Cifras total={g.total} sinLeer={g.sinLeer} />
               </button>
-              {g.tipos.map((tp) => (
+              {appAbierta === g.app && g.tipos.map((tp) => (
                 <button type="button" key={tp.tipo} data-grupo={g.app} data-nivel="tipo"
                   data-activa={sel.app === g.app ? "si" : "no"} aria-pressed={sel.app === g.app && sel.tipo === tp.tipo}
                   className={"notif-centro-grupo notif-centro-tipo" + (sel.app === g.app && sel.tipo === tp.tipo ? " on" : "")}

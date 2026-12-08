@@ -98,6 +98,8 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   // D-748: la vista ACOTADA es la de todos menos el admin (vendedor, gerente, oficina): su tienda, cuatro columnas fijas,
   // sin «⚙ Columnas», sin arrastre, sin pastillas de tiendas ni «Archivados», y la búsqueda en toda la empresa.
   const vistaAcotada = !esAdmin;
+  // Help 2026-12-08 (Everto Prado): el vendedor pide al admin que un cliente que ve (sin asignar o de otro) sea suyo.
+  const pideParaSi = esVendedor && !puedePedirVendedor && ficha?.tipo === "ver" && ficha.cliente.rep_id !== userId;
   const soloSuTienda = vistaAcotada;
   const cajaRef = useRef<HTMLDivElement>(null);
 
@@ -692,8 +694,9 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
           puedeEditar={puedeEditar || (ficha.tipo === "nuevo" && puedeDarDeAlta)}
           puedeArchivar={puedeArchivar}
           esVendedor={esVendedor}
-          puedePedirVendedor={puedePedirVendedor}
+          puedePedirVendedor={puedePedirVendedor || pideParaSi}
           onPedirVendedor={ficha.tipo === "ver" ? () => setPidiendo(ficha.cliente) : undefined}
+          pedirParaMi={pideParaSi}
           yo={userId}
           miTienda={miTienda}
           altaComoSolicitud={altaComoSolicitud}
@@ -723,7 +726,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
         <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} />
       )}
       {verAjusteDeTiendas && <AjusteDeTiendas almacen={almacen} onClose={() => setVerAjusteDeTiendas(false)} t={t} />}
-      {pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} onClose={() => setPidiendo(null)} t={t} />}
+      {pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} paraMi={esVendedor && !puedePedirVendedor} onClose={() => setPidiendo(null)} t={t} />}
     </main>
   );
 }

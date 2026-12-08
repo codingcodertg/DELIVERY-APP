@@ -52,6 +52,8 @@
   --plan-recoger-bg: #eef9f2;
   /* La recogida de una orden ARRASTRADA de otro día (`arrastradaDesde`): rojo claro, la misma familia de luminosidad que el verde. */
   --plan-recoger-arrastrada-bg: #fbe9e9;
+  --plan-recoger-reprog1-bg: #fdf6d8;
+  --plan-recoger-reprog3-ink: #8b1a1a;
   --plan-entregar-bg: #fff9e0;
   --grupo-recoger-bg: #d3efdd;
   --grupo-entregar-bg: #fcefb4;
@@ -103,6 +105,8 @@
   /* Los pares oscuros de la tabla del plan (D-435): el mismo matiz, apenas por encima de la tarjeta (#1a212c). */
   --plan-recoger-bg: #172a21;
   --plan-recoger-arrastrada-bg: #3a1f22;
+  --plan-recoger-reprog1-bg: #3a3418;
+  --plan-recoger-reprog3-ink: #ff9b9b;
   --plan-entregar-bg: #2a2818;
   --grupo-recoger-bg: #1f3d2d;
   --grupo-entregar-bg: #3d3819;
@@ -539,6 +543,12 @@ table.orders tr.fila-grupo-recoger td { background: var(--plan-recoger-bg); }
 /* La recogida arrastrada (`data-arrastrada`, la pone la tabla de paradas) va en rojo claro, en vez del verde: después de las reglas
    verdes, con la misma especificidad, para ganarles. La fila conserva su clase verde; solo cambia el fondo. */
 table.orders tr[data-arrastrada] td { background: var(--plan-recoger-arrastrada-bg); }
+/* Roberto (help, 2026-12-08): las veces que se reprogramó la orden de la recogida. Sin marca = programada una vez (verde, la
+   de arriba); 1 = amarillo claro; 2 = rojo claro; 3 o más = rojo claro con letra rojo oscuro. Va después de la arrastrada:
+   si la orden viene de otro día, manda el número de veces (una arrastrada se reprogramó al menos una vez). */
+table.orders tr[data-reprogramada="1"] td { background: var(--plan-recoger-reprog1-bg); }
+table.orders tr[data-reprogramada="2"] td, table.orders tr[data-reprogramada="3"] td { background: var(--plan-recoger-arrastrada-bg); }
+table.orders tr[data-reprogramada="3"] td, table.orders tr[data-reprogramada="3"] td *:not(.sema):not(input):not(button) { color: var(--plan-recoger-reprog3-ink) !important; }
 /* La raya de inicio de grupo es una sombra hacia dentro, no un borde (D-459): el borde hacía esas filas medio píxel más
    altas que las demás, y la tabla de paradas tiene todas sus filas del mismo alto. */
 table.orders tr.fila-grupo-inicio.fila-grupo-recoger td { box-shadow: inset 0 2px 0 var(--green); }
@@ -1326,6 +1336,9 @@ a.mapa-casilla:hover, a.mapa-casilla:focus-visible { background: var(--paper); b
 .notif-centro-grupo:hover { background: var(--card-hover); }
 .notif-centro-grupo.on { color: var(--text); background: var(--accent-soft); }
 .notif-centro-tipo { padding-left: 24px; font-size: 12.5px; font-weight: 500; }
+.notif-centro-flecha { display: inline-block; width: 14px; color: var(--gray); }
+.notif-head-enlace { color: var(--accent, #2563eb); text-decoration: underline; text-underline-offset: 2px; }
+.notif-head-enlace:hover { text-decoration-thickness: 2px; }
 .notif-centro-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notif-centro-cifras { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .notif-centro-cifra { font-size: 12px; color: var(--gray); font-variant-numeric: tabular-nums; }

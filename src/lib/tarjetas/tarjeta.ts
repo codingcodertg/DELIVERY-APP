@@ -24,9 +24,9 @@ export interface TarjetaPublica {
   rolEs: string;
   rolEn: string;
   tienda: ClaveDeTienda | null;
-  /** Teléfono de la persona (la línea de la tienda, si es distinta del celular). */
+  /** Teléfono de TRABAJO (`phone`): lo marca el botón «Llamar». */
   telefono: string | null;
-  /** Celular para llamar, escribir y WhatsApp. */
+  /** Número PERSONAL (`whatsapp`; si no hay, el de trabajo): WhatsApp y mensaje de texto. */
   celular: string | null;
   correo: string | null;
   fotoUrl: string | null;
