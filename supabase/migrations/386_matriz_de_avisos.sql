@@ -23,8 +23,8 @@
 --      push-de-avisos.test.ts compara las dos). Salen: pending_deadline_sales y los cuatro cliente_solicitud_* (la hoja
 --      los deja solo en la campana); entran los de la matriz.
 --   8. El permiso «Nick» a Nick Huerta.
---   9. pg_cron 'avisos-diarios' cada hora (minuto 7): resumen de merma, orden sin fecha a la semana, vendedor sin
---      llamadas. La ruta decide por la hora de Texas y reclama cada trabajo una vez por día.
+--   9. pg_cron 'avisos-diarios' cada hora (minuto 7): resumen de merma, orden sin fecha a la semana. La
+--      ruta decide por la hora de Texas y reclama cada trabajo una vez por día.
 --
 -- Vuelta atrás:
 --   select cron.unschedule('avisos-diarios');
@@ -569,7 +569,7 @@ create or replace function public.avisa_al_telefono()
 begin
   if exists (
     select 1 from nuevas
-     where kind = any (array['canceled', 'rejected', 'customer_rejected', 'rescheduled', 'pallets_corrected', 'pending', 'pending_deadline_manager', 'assigned', 'route_published', 'ayuda_respuesta', 'scrap_adjusted', 'scrap_approved', 'scrap_daily_summary', 'fee_below_discount', 'delivery_scheduled', 'picked_up_not_ready_sup', 'no_delivery_date_7d', 'ready', 'picked_up', 'delivered', 'lead_appointment', 'no_calls_24h', 'no_calls_24h_manager', 'quote_created', 'cliente_solicitud_nueva_gerente', 'solicitud_respondida_gerente', 'inventory_request_new', 'inventory_request_updated', 'employee_added'])
+     where kind = any (array['canceled', 'rejected', 'customer_rejected', 'rescheduled', 'pallets_corrected', 'pending', 'pending_deadline_manager', 'assigned', 'route_published', 'ayuda_respuesta', 'scrap_adjusted', 'scrap_approved', 'scrap_daily_summary', 'fee_below_discount', 'delivery_scheduled', 'picked_up_not_ready_sup', 'no_delivery_date_7d', 'ready', 'picked_up', 'delivered', 'lead_appointment', 'quote_created', 'cliente_solicitud_nueva_gerente', 'solicitud_respondida_gerente', 'inventory_request_new', 'inventory_request_updated', 'employee_added'])
   ) then
     begin
       perform public.llama_cron('/api/cron/avisos-al-telefono');
@@ -590,4 +590,4 @@ update public.profiles
 -- 9 · Los avisos diarios, cada hora (la ruta decide por la hora de Texas).
 select cron.schedule('avisos-diarios', '7 * * * *', $cron$select public.llama_cron('/api/cron/avisos-diarios')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('386_matriz_de_avisos.sql', '135b1047851bd2c709ef9085304f6fcd912ecb0f27d51aedb6a7bb7bed84ad50') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('386_matriz_de_avisos.sql', '1a3a0e51d0a306f381db417d35a72993f5c154fefbbf60faff40cc7674448a7f') on conflict (name) do nothing;

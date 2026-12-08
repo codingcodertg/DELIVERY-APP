@@ -54159,8 +54159,7 @@ solo en campana, como dice la hoja; Nick y los gerentes de la tienda reciben su 
 
 **Nuevo:** merma ajustada (admins), merma aprobada (supervisor de almacén de la tienda), resumen diario de merma 18:00 (gerentes de la
 tienda + AP), envío bajo el precio con descuento (gerentes + AP), entrega programada = la orden recibe fecha (supervisor de almacén de
-la tienda), orden sin fecha a la semana (su vendedor, una vez), lead en Cita o más (admins, la primera vez), vendedor sin llamadas ni
-notas en 24 h (él y sus gerentes, martes a sábado 9:00), cotización hecha (admins), solicitud de inventario nueva (Nick) y
+la tienda), orden sin fecha a la semana (su vendedor, una vez), lead en Cita o más (admins, la primera vez), cotización hecha (admins), solicitud de inventario nueva (Nick) y
 actualizada (gerentes de la tienda + AP), empleado nuevo en RR. HH. (admins + gerentes de su tienda), horas extra de más (gerentes,
 Time Tracker). Las etapas `ready`/`picked_up`/`delivered` al vendedor ahora suenan.
 

@@ -7,7 +7,7 @@ describe("qué suena en el teléfono", () => {
     for (const k of ["assigned", "route_published", "ayuda_respuesta", "canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager",
       // Matriz del dueño 2026-12-07.
       "scrap_adjusted", "scrap_approved", "scrap_daily_summary", "fee_below_discount", "delivery_scheduled", "picked_up_not_ready_sup", "no_delivery_date_7d",
-      "ready", "picked_up", "delivered", "lead_appointment", "no_calls_24h", "no_calls_24h_manager", "quote_created", "cliente_solicitud_nueva_gerente",
+      "ready", "picked_up", "delivered", "lead_appointment", "quote_created", "cliente_solicitud_nueva_gerente",
       "solicitud_respondida_gerente", "inventory_request_new", "inventory_request_updated", "employee_added"]) {
       expect(suenaEnElTelefono(k), k).toBe(true);
     }

@@ -38,8 +38,6 @@ export const KIND_RECOGIDA_SIN_LISTO_SUPERVISOR = "picked_up_not_ready_sup";
 export const KIND_SIN_FECHA_UNA_SEMANA = "no_delivery_date_7d";
 // Leads y cotizador.
 export const KIND_LEAD_CITA = "lead_appointment";
-export const KIND_SIN_LLAMADAS_24H = "no_calls_24h";
-export const KIND_SIN_LLAMADAS_24H_GERENTE = "no_calls_24h_manager";
 export const KIND_COTIZACION_HECHA = "quote_created";
 // Clientes: la copia de Nick y de los gerentes (con push); la del admin y la del vendedor siguen solo en la campana.
 export const KIND_SOLICITUD_CLIENTE_GERENTE = "cliente_solicitud_nueva_gerente";
