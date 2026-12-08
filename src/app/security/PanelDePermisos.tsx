@@ -163,16 +163,7 @@ function Cuerpo({ vivo, usoPorApp }: { vivo: Record<string, VivoDeUsuario>; usoP
         <div className="perm-panes">
           {/* Lista */}
           <div>
-            <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search…", "Buscar…")} aria-label={t("Search", "Buscar")}
-                style={{ flex: 1, minWidth: 0, font: "inherit", fontSize: 13, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-2, var(--bg))", color: "var(--ink, inherit)" }} />
-              <select value={rolf} onChange={(e) => setRolf(e.target.value)} aria-label={t("Filter", "Filtrar")}
-                style={{ font: "inherit", fontSize: 13, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-2, var(--bg))", color: "var(--ink, inherit)" }}>
-                <option value="">{t("All", "Todos")}</option>
-                <option value="__live">● {t("Live only", "Solo en vivo")}</option>
-                {ROLE_ORDER.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)}
-              </select>
-            </div>
+            <Filtros q={q} setQ={setQ} rolf={rolf} setRolf={setRolf} lang={lang} t={t} />
             <ul className="perm-list">
               {lista.map((u) => {
                 const v = vivo[u.id]; const on = !!v?.online;
@@ -211,8 +202,12 @@ function Cuerpo({ vivo, usoPorApp }: { vivo: Record<string, VivoDeUsuario>; usoP
           </div>
         </div>
       ) : (
-        <Matriz users={lista} allKeys={ALL_KEYS} vivo={vivo} lang={lang} t={t} ocupado={ocupado}
+        <>
+          <div className="perm-mfiltros"><Filtros q={q} setQ={setQ} rolf={rolf} setRolf={setRolf} lang={lang} t={t} /></div>
+          <p className="hint perm-leyenda">★ {t("= comes with the person's role by default", "= lo trae el rol de la persona por defecto")}</p>
+          <Matriz users={lista} allKeys={ALL_KEYS} vivo={vivo} lang={lang} t={t} ocupado={ocupado}
           onCell={(u, k, on) => void corre(() => toggleModulo(u, k, on))} />
+        </>
       )}
     </div>
   );
@@ -227,6 +222,7 @@ function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, o
   const on = !!vivo?.online;
   const marcadas = tiendasMarcadas(u);
   const perfilDeSuRol = PERFILES_DE_ROL.find((p) => p.role === u.role && p.id !== "regional") ?? null;
+  const defDeRol = modulosPorDefecto(u.role);
   const [bajaOpen, setBajaOpen] = useState(false);
   const [motivoBaja, setMotivoBaja] = useState("");
   return (
@@ -304,6 +300,7 @@ function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, o
         <div className="perm-mods">
           {GRUPOS_DE_PERMISOS.flatMap((g) => g.keys).map((key) => {
             const has = tieneModulo(u, key);
+            const porRol = defDeRol.includes(key);
             const conRol = tieneRolPropio(key) && has;
             const rolActual = rolDeApp(u, key);
             // 289: punto verde/gris por app — verde si está live ahí o la usó en ≤2 días; gris con la última vez si no.
@@ -312,7 +309,7 @@ function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, o
               <div className={`perm-mod ${has ? "on" : ""}`} key={key} data-mod={key}>
                 <span className="perm-mic">{ICONO[key] ?? "▫️"}</span>
                 <span className="perm-mx">
-                  <span className="perm-mt">{etiquetaDeModulo(key, lang)}</span>
+                  <span className="perm-mt">{etiquetaDeModulo(key, lang)}{porRol && <span className={`perm-star ${has ? "" : "falta"}`} data-star={key} title={has ? t("Comes with the role", "Lo trae el rol") : t("Comes with the role, but it is OFF", "Lo trae el rol, pero está APAGADO")}> ★</span>}</span>
                   {est && (
                     <span className={`perm-uso ${est.estado}`} data-uso={est.estado}
                       title={est.estado === "verde" ? t("Active", "Activa") : t("Not used in a while", "Sin usar hace rato")}>
@@ -374,6 +371,7 @@ function Matriz({ users, allKeys, vivo, lang, t, ocupado, onCell }: {
         <tbody>
           {users.map((u) => {
             const v = vivo[u.id]; const on = !!v?.online;
+            const defDeRol = modulosPorDefecto(u.role);
             return (
               <tr key={u.id}>
                 <td className="who">
@@ -387,10 +385,12 @@ function Matriz({ users, allKeys, vivo, lang, t, ocupado, onCell }: {
                 </td>
                 {allKeys.map((k) => {
                   const has = tieneModulo(u, k);
+                  const porRol = defDeRol.includes(k);
                   return (
                     <td key={k}>
-                      <button className={`perm-cell ${has ? "on" : "off"}`} disabled={ocupado || u.role === "admin"} aria-label={`${u.full_name} — ${etiquetaDeModulo(k, lang)}`}
-                        onClick={() => onCell(u, k, !has)}>{has ? "✓" : "·"}</button>
+                      <button className={`perm-cell ${has ? "on" : "off"}${porRol ? " def" : ""}${porRol && !has ? " falta" : ""}`} data-star={porRol ? k : undefined}
+                        title={porRol ? (has ? t("Comes with the role", "Lo trae el rol") : t("Comes with the role, but it is OFF", "Lo trae el rol, pero está APAGADO")) : undefined} disabled={ocupado || u.role === "admin"} aria-label={`${u.full_name} — ${etiquetaDeModulo(k, lang)}`}
+                        onClick={() => onCell(u, k, !has)}>{has ? "✓" : "·"}{porRol && <span className="perm-cstar" aria-hidden>★</span>}</button>
                     </td>
                   );
                 })}
@@ -401,6 +401,27 @@ function Matriz({ users, allKeys, vivo, lang, t, ocupado, onCell }: {
       </table>
     </div>
   );
+}
+
+/** Barra de búsqueda + filtro de rol/en vivo; la MISMA en «Por persona» y en «Matriz» (Roberto, 8 dic). */
+function Filtros({ q, setQ, rolf, setRolf, lang, t }: { q: string; setQ: (v: string) => void; rolf: string; setRolf: (v: string) => void; lang: "en" | "es"; t: (en: string, es: string) => string }) {
+  const est = { font: "inherit", fontSize: 13, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface-2, var(--bg))", color: "var(--ink, inherit)" } as const;
+  return (
+    <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search…", "Buscar…")} aria-label={t("Search", "Buscar")} style={{ ...est, flex: 1, minWidth: 0 }} />
+      <select value={rolf} onChange={(e) => setRolf(e.target.value)} aria-label={t("Filter", "Filtrar")} style={est}>
+        <option value="">{t("All", "Todos")}</option>
+        <option value="__live">● {t("Live only", "Solo en vivo")}</option>
+        {ROLE_ORDER.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** Los módulos que el ROL de la persona trae por defecto: los del perfil de su rol (★, Roberto 8 dic). Admin: ninguno
+ *  marcado (tiene todo por su rol). No es el Supervisor regional: ese perfil es una capacidad extra, no el rol base. */
+function modulosPorDefecto(role: string): readonly ModuleAccessKey[] {
+  return PERFILES_DE_ROL.find((p) => p.role === role && p.id !== "regional")?.modules ?? [];
 }
 
 // ---- helpers de presentación ----
