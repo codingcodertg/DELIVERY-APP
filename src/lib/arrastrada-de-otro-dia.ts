@@ -19,7 +19,7 @@ function diaDe(v: string | null | undefined): string | null {
 }
 
 /** Los cambios de fecha de una nota, como pares {de, a} de días. Los que no tienen fecha de los dos lados se dejan fuera. */
-function cambiosDeFecha(nota: string | null): { de: string; a: string }[] {
+export function cambiosDeFecha(nota: string | null): { de: string; a: string }[] {
   const r: { de: string; a: string }[] = [];
   const re = /Delivery Date: (.+?) → (.+?)(?= · |$)/g;
   for (const m of (nota ?? "").matchAll(re)) {
@@ -50,4 +50,27 @@ export function arrastradaDesde(
   }
   if (!ultimo) return null;
   return ultimo.de < ultimo.a ? ultimo.de : null;
+}
+
+/**
+ * Cuántas veces se REPROGRAMÓ una orden (Roberto, help 2026-12-08: el color de la recogida en la pestaña Rutas del Gestor
+ * dice cuántas veces se movió de fecha). Cuenta cada cambio de fecha del historial que va de un día a OTRO día: lo escriben
+ * la edición y `reprogramar_orden` (173) igual, «Delivery Date: X → Y». Poner la fecha por primera vez («—» antes) no
+ * cuenta: eso es programarla. Un «Deshacer» también es un cambio de fecha y cuenta (la orden se movió otra vez).
+ */
+export function vecesReprogramada(
+  id: string,
+  eventos: readonly Pick<OrderEvent, "delivery_id" | "kind" | "note">[],
+): number {
+  let n = 0;
+  for (const e of eventos) {
+    if (e.delivery_id !== id || e.kind !== "edited") continue;
+    for (const c of cambiosDeFecha(e.note)) if (c.de !== c.a) n++;
+  }
+  return n;
+}
+
+/** El color de la recogida según las veces: 0 = verde (la de siempre), 1 = amarillo claro, 2 = rojo claro, 3+ = rojo claro con letra roja. */
+export function nivelDeReprogramacion(veces: number): "1" | "2" | "3" | undefined {
+  return veces <= 0 ? undefined : veces === 1 ? "1" : veces === 2 ? "2" : "3";
 }

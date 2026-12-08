@@ -10,7 +10,7 @@ describe("la tabla de paradas: la recogida de una orden arrastrada sale en rojo 
   const pagina = plano(leer("src/app/(app)/routes/page.tsx"));
 
   it("lee los eventos de cada orden y pregunta de qué día viene (la regla pura)", () => {
-    expect(pagina).toContain('import { arrastradaDesde } from "@/lib/arrastrada-de-otro-dia";');
+    expect(pagina).toContain('import { arrastradaDesde, nivelDeReprogramacion, vecesReprogramada } from "@/lib/arrastrada-de-otro-dia";');
     expect(pagina).toContain("const eventosPorOrden = useMemo(");
     expect(pagina).toContain("const de = arrastradaDesde(x, eventosPorOrden.get(x.id) ?? []);");
   });

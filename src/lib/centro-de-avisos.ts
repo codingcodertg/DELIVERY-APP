@@ -80,6 +80,21 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["inventory_request_new", { en: "New inventory request", es: "Nueva solicitud de inventario" }],
   ["inventory_request_updated", { en: "Inventory request updated", es: "Solicitud de inventario actualizada" }],
   ["employee_added", { en: "New employee added", es: "Empleado nuevo" }],
+  // Time Tracker: alertas al gerente del fichaje (`MSG` en lib/clockin/notify.ts). Su `type` llega como «mgr_late:<id>:<turno>»
+  // (la clave anti-repetición): `tipoDelAviso` se queda con lo de antes de «:», y aquí tienen nombre (Roberto, 2026-12-08).
+  ["mgr_late", { en: "Late", es: "Llegada tarde" }],
+  ["mgr_auto_clocked_out", { en: "Auto clocked out", es: "Salida automática" }],
+  ["mgr_forgot_clockout", { en: "Forgot clock-out", es: "Olvidó marcar salida" }],
+  ["mgr_away_overdue", { en: "Past return time", es: "Pasó su hora de regreso" }],
+  ["mgr_offsite", { en: "Clocked in off-site", es: "Entrada fuera del sitio" }],
+  ["mgr_offsite_out", { en: "Clocked out off-site", es: "Salida fuera del sitio" }],
+  ["mgr_unscheduled", { en: "Clocked in without a shift", es: "Entrada sin turno" }],
+  ["mgr_other_site", { en: "Clocked in at another store", es: "Entrada en otra tienda" }],
+  ["mgr_other_site_out", { en: "Clocked out at another store", es: "Salida en otra tienda" }],
+  ["mgr_lunch_over", { en: "Long lunch", es: "Almuerzo largo" }],
+  ["mgr_no_lunch", { en: "No lunch punched", es: "Sin almuerzo marcado" }],
+  ["mgr_excess_overtime", { en: "Excess overtime", es: "Exceso de horas extra" }],
+  ["mgr_timeoff_request", { en: "Time-off request", es: "Solicitud de tiempo libre" }],
 ]);
 
 /** Todos los tipos con nombre (para la prueba de que cada uno está en los dos idiomas). */
@@ -93,7 +108,13 @@ export function etiquetaDelTipo(tipo: string): EtiquetaBilingue {
 
 /** El tipo de un aviso de la lista unida: su `kind` si es de la tabla común, su `type` si es de RRHH. */
 export function tipoDelAviso(n: AvisoUnificado): string {
-  return n.base ? n.base.kind : (n.tipo ?? "");
+  return tipoBase(n.base ? n.base.kind : (n.tipo ?? ""));
+}
+
+/** El tipo sin su sufijo: «mgr_late:20848eee…:7» → «mgr_late». Así se agrupan en uno, en vez de un renglón por aviso. */
+export function tipoBase(tipo: string): string {
+  const i = tipo.indexOf(":");
+  return i < 0 ? tipo : tipo.slice(0, i);
 }
 
 export interface GrupoDeTipo { tipo: string; total: number; sinLeer: number }

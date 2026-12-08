@@ -38,7 +38,9 @@ export function TarjetaPublica({ tarjeta }: { tarjeta: Tarjeta }) {
   const primero = primerNombre(tarjeta.nombre);
   const celular = tarjeta.celular;
   const lineaTienda = tarjeta.telefono && tarjeta.telefono !== celular ? tarjeta.telefono : null;
-  const linkLlamar = enlaceLlamar(celular);
+  // Roberto (help, 2026-12-08): «Llamar» marca el teléfono de TRABAJO (`phone`) y WhatsApp/SMS el PERSONAL (`whatsapp`).
+  // Antes los tres usaban el personal. Si falta uno, se usa el otro: mejor un número que ningún botón.
+  const linkLlamar = enlaceLlamar(tarjeta.telefono || celular);
   const linkWa = enlaceWhatsApp(celular, mensajeDeWhatsApp(lang, primero));
   const linkSms = enlaceMensaje(celular);
   const linkMail = enlaceCorreo(tarjeta.correo);
