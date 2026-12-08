@@ -4,17 +4,24 @@ import { canalDelPush, creadorPuedeAvisar, KINDS_CON_PUSH, suenaEnElTelefono, te
 
 describe("qué suena en el teléfono", () => {
   it("lo que pidió el dueño suena", () => {
-    for (const k of ["assigned", "route_published", "ayuda_respuesta", "canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager", "pending_deadline_sales"]) {
+    for (const k of ["assigned", "route_published", "ayuda_respuesta", "canceled", "rejected", "rescheduled", "customer_rejected", "pending", "pallets_corrected", "pending_deadline_manager",
+      // Matriz del dueño 2026-12-07.
+      "scrap_adjusted", "scrap_approved", "scrap_daily_summary", "fee_below_discount", "delivery_scheduled", "picked_up_not_ready_sup", "no_delivery_date_7d",
+      "ready", "picked_up", "delivered", "lead_appointment", "quote_created", "cliente_solicitud_nueva_gerente",
+      "solicitud_respondida_gerente", "inventory_request_new", "inventory_request_updated", "employee_added"]) {
       expect(suenaEnElTelefono(k), k).toBe(true);
     }
   });
   it("lo demás no suena; el chat lo empuja su propia ruta", () => {
-    for (const k of ["ayuda_mensaje", "chat", "approved", "delivered", "", null]) {
+    // Matriz 2026-12-07: las solicitudes de cliente al admin y al vendedor son solo campana; «aprobada» al almacén y
+    // «recogida sin lista» a logística, también; la escalada al vendedor ya no existe.
+    for (const k of ["ayuda_mensaje", "chat", "approved", "tomada_por_chofer", "picked_up_not_ready", "pending_deadline_sales",
+      "cliente_solicitud_nueva", "cliente_solicitud_aprobada", "cliente_solicitud_rechazada", "cliente_solicitud_revisar", "", null]) {
       expect(suenaEnElTelefono(k as string), String(k)).toBe(false);
     }
   });
-  it("la lista del trigger (migración 381) es la misma que la de TypeScript", () => {
-    const sql = readFileSync("supabase/migrations/381_avisos_al_telefono.sql", "utf8");
+  it("la lista del trigger (hoy, migración 386) es la misma que la de TypeScript", () => {
+    const sql = readFileSync("supabase/migrations/386_matriz_de_avisos.sql", "utf8");
     const m = sql.match(/kind = any \(array\[([^\]]*)\]\)/);
     expect(m).not.toBeNull();
     const enSql = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort();

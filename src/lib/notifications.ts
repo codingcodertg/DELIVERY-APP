@@ -6,12 +6,11 @@ import { soloActivos } from "@/lib/baja";
 //
 // A stage transition fans out to the people who need to act next:
 //   → pending    managers          "an order needs approval"
-//   → approved   warehouse + sales "approved — fulfill it" / "your order was approved"
+//   → approved   warehouse         "approved — fulfill it" (matriz 2026-12-07: ya no al vendedor)
 //   → rejected   sales             "your order was rejected (reason)"
 //   → ready      sales             "your order is ready"
 //   → delivered  sales             "your order was delivered"
-//   → canceled   managers + office "<rep> canceled order #X: reason" — only when a sales rep cancels (D-656)
-//                + the order's sales rep, always (D-880)
+//   → canceled   the order's sales rep (D-880). The office copy (D-656/D-676) was removed by the 2026-12-07 matrix.
 //
 // The same logic drives both the Supabase and local providers, so the
 // two stay in lock-step. The actor is never notified about their own action.
@@ -42,7 +41,7 @@ export function notificationsForStage(args: {
   delivery_id: string | null;
   creatorId: string | null;
   actorId: string | null;
-  /** El rol de quien hace el cambio. Hoy solo lo mira la anulación: la de un vendedor se avisa a la oficina (D-656). */
+  /** El rol de quien hace el cambio. Ya no se usa (la anulación a la oficina se quitó, matriz 2026-12-07); se acepta para no romper llamadas. */
   actorRole?: Profile["role"] | null;
   users: Profile[];
   reason?: string | null;
@@ -51,7 +50,7 @@ export function notificationsForStage(args: {
   /** D-898: es un paso de relevo y después de él quedan más. Entonces «entregado» es «llegó a la tienda de relevo». */
   faltanPasos?: boolean;
 }): NotifSeed[] {
-  const { stage, order_no, order_code, delivery_id, creatorId, actorId, actorRole, users, reason, etiqueta, faltanPasos } = args;
+  const { stage, order_no, order_code, delivery_id, creatorId, actorId, users, reason, etiqueta, faltanPasos } = args;
   const seeds: NotifSeed[] = [];
   const label = etiqueta || (order_code ? `#${order_code}` : (order_no != null ? `#${order_no}` : ""));
 
@@ -70,8 +69,9 @@ export function notificationsForStage(args: {
       for (const m of [...withRole("manager"), ...withRole("accounting")]) push(m.id, "pending", `Order ${label} is awaiting your approval${reason ? `: ${reason}` : ""}`);
       break;
     case "approved":
+      // Matriz del dueño (2026-12-07, fila 7): a almacén (supervisor y asociado). Fila 13: al vendedor ya NO se le avisa
+      // «aprobada» (todas las etapas menos Aprobada y Preparando).
       for (const w of withRole("warehouse")) push(w.id, "approved", `Order ${label} was approved — ready to prepare`);
-      push(creatorId, "approved", `Your order ${label} was approved`);
       break;
     case "rejected":
       push(creatorId, "rejected", `Your order ${label} was rejected${reason ? `: ${reason}` : ""}`);
@@ -94,10 +94,9 @@ export function notificationsForStage(args: {
       // D-676 (196): y el chofer, que anula SU orden ya recogida.
       // D-880: y SIEMPRE a su vendedor (quien la creó o a quien se le asignó), que es de quien es la orden. Si la anula él
       // mismo, `push` no le avisa (nunca al que actúa).
+      // Matriz del dueño (2026-12-07): «Manager & Office: sales rep or driver canceled an order» está en la lista de
+      // QUITADOS, así que lo de D-656/D-676 (avisar a la oficina) ya no sale. Queda solo el aviso a su vendedor.
       push(creatorId, "canceled", `Your order ${label} was canceled${reason ? `: ${reason}` : ""}`);
-      if (actorRole !== "sales" && actorRole !== "driver") break;
-      const quien = users.find((u) => u.id === actorId)?.full_name?.trim() || (actorRole === "driver" ? "A driver" : "A sales rep");
-      for (const m of [...withRole("manager"), ...withRole("accounting")]) push(m.id, "canceled", `${quien} canceled order ${label}${reason ? `: ${reason}` : ""}`);
       break;
     }
     default:

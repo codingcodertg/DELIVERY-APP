@@ -316,10 +316,12 @@ export function avisosDeRechazo(args: {
   etiqueta: string;
   razon: string;
   chofer: string | null | undefined;
+  /** Matriz 2026-12-07 (fila 13, «failed»): el vendedor de la orden también se entera de que la entrega falló. */
+  vendedorId?: string | null;
 }): NotifSeed[] {
-  const { users, actorId, delivery_id, order_no, etiqueta, razon, chofer } = args;
+  const { users, actorId, delivery_id, order_no, etiqueta, razon, chofer, vendedorId } = args;
   return users
-    .filter((u) => (u.role === "logistics" || u.role === "admin") && u.id !== actorId)
+    .filter((u) => (u.role === "logistics" || u.role === "admin" || (!!vendedorId && u.id === vendedorId)) && u.id !== actorId)
     .map((u) => ({
       user_id: u.id, delivery_id, order_no, kind: KIND_RECHAZADA,
       message: `Order ${etiqueta} was rejected by the customer${chofer ? ` (${chofer})` : ""}: ${razon}`,

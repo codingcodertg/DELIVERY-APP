@@ -33,7 +33,6 @@ import { EVENTO_NO_ENCONTRADA, NOTA_NO_ENCONTRADA, avisoUbicacion, claveDireccio
 import { EVENTO_FUERA_DE_REGION, NOTA_FUERA_DE_REGION, avisoFueraDeLaRegion, puntoDentroDeLaRegion } from "@/lib/direccion-completa";
 import { nextOrderCode, codeBand } from "@/lib/order-code";
 import { applyOutbox, isOfflineError, loadOutbox, pendingIds, saveOutbox, type OutboxItem } from "@/lib/outbox";
-import { pedirAvisoEnCamino } from "@/lib/avisos-cliente";
 import { APP_VERSIONS } from "@/lib/app-versions";
 import { enqueueFix, flushFixes, loadGpsOutbox, saveGpsOutbox, type QueuedFix } from "@/lib/gps-outbox";
 import { appDelTurno } from "@/lib/gps-del-turno";
@@ -470,9 +469,6 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // doesn't have to be declared before it.
   const reloadAllRef = useRef<(() => Promise<void>) | null>(null);
   const logEventRef = useRef<((id: string, kind: string, note?: string) => Promise<void>) | null>(null);
-  // El interruptor del aviso «en camino» (D-416, 150), para la cola offline, que se declara antes que los ajustes.
-  const avisoEnCaminoRef = useRef<boolean | undefined>(undefined);
-  avisoEnCaminoRef.current = settings.notify_on_the_way_enabled;
   // Dónde está cada chofer AHORA: un almacén aparte (lib/ubicaciones-de-choferes.tsx). Un ping de GPS ya no
   // repinta a los consumidores de `useData()`; solo a quien usa `useUbicacionesDeChoferes()`.
   const [almacenUbicaciones] = useState(() => crearAlmacenDeUbicaciones());
@@ -586,8 +582,6 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
               : `A queued change was rejected: ${mensajeDelGuard(error.message, lang) ?? error.message}`);
           } else {
             void logEventRef.current?.(it.deliveryId, it.kind ?? it.stage, it.note);
-            // Una parada cerrada sin señal también mueve la ruta: el aviso «en camino» se pide al llegar (D-416).
-            pedirAvisoEnCamino(it.deliveryId, it.stage, avisoEnCaminoRef.current);
           }
           remaining = remaining.filter((r) => r.id !== it.id);
           saveOutbox(remaining);
@@ -2053,14 +2047,12 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // tienda»— lo pasa, para que en el historial no se confunda con una reversión cualquiera.
       void logEvent(id, kind ?? stage, note);
       void emitStageNotifs({ stage, order_no: order?.order_no ?? null, order_code: order?.order_code ?? null, delivery_id: id, creatorId: order ? orderOwner(order) : null, reason: note, ...(order ? relevoParaElAviso(order, deliveries) : {}) });
-      // Aviso «en camino» al cliente de la parada que ahora es la siguiente (D-416, 150). Solo si está encendido en
-      // Ajustes; el servidor rehace la ruta y decide. En modo enseñanza no se llega aquí (sale arriba).
-      pedirAvisoEnCamino(id, stage, settings.notify_on_the_way_enabled);
+      // (El aviso «en camino» al cliente, D-416, se quitó: matriz del dueño 2026-12-07, lista de quitados.)
       // Intertienda Customer (346): al aprobarse (o pasar a una etapa de ETAPAS_PARA_PARTIR) se parte sola.
       if (current && ETAPAS_PARA_PARTIR.includes(stage) && !ETAPAS_PARA_PARTIR.includes(current.stage)) void partirRef.current?.({ ...current, ...patch } as Delivery);
       return true;
     },
-    [supabase, me, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, settings.notify_on_the_way_enabled, lang],
+    [supabase, me, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
   );
 
   /**
@@ -2118,7 +2110,6 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         return resto2 ? [resto2, ...movida] : movida;
       });
       void emitStageNotifs({ stage: "picked_up", order_no: current.order_no, order_code: current.order_code ?? null, delivery_id: pedido.id, creatorId: orderOwner(current), reason: nota, ...relevoParaElAviso(current, deliveries) });
-      pedirAvisoEnCamino(pedido.id, "picked_up", settings.notify_on_the_way_enabled);
       if (ETAPAS_PARA_PARTIR.includes("picked_up") && !ETAPAS_PARA_PARTIR.includes(current.stage)) void partirRef.current?.({ ...current, ...patchOriginal } as Delivery);
       if (resto2) {
         void ubicarSiHaceFalta(resto2.id, resto2);
@@ -2127,7 +2118,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       }
       return res;
     },
-    [supabase, me, notify, lang, teaching, effectiveDeliveries, deliveries, settings.order_type_rules, settings.stores, settings.notify_on_the_way_enabled, emitStageNotifs, ubicarSiHaceFalta],
+    [supabase, me, notify, lang, teaching, effectiveDeliveries, deliveries, settings.order_type_rules, settings.stores, emitStageNotifs, ubicarSiHaceFalta],
   );
 
   const eventsFor = useCallback(

@@ -1,5 +1,11 @@
 import { KINDS_IMPORTANTES } from "@/lib/clase-del-aviso";
 import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
+import {
+  KIND_COTIZACION_HECHA, KIND_EMPLEADO_NUEVO, KIND_ENTREGA_PROGRAMADA, KIND_ENVIO_BAJO_DESCUENTO, KIND_INVENTARIO_ACTUALIZADA,
+  KIND_INVENTARIO_NUEVA, KIND_LEAD_CITA, KIND_MERMA_AJUSTADA, KIND_MERMA_APROBADA, KIND_MERMA_RESUMEN_DEL_DIA,
+  KIND_RECOGIDA_SIN_LISTO_SUPERVISOR, KIND_SIN_FECHA_UNA_SEMANA,
+  KIND_SOLICITUD_CLIENTE_GERENTE, KIND_SOLICITUD_RESPONDIDA_GERENTE,
+} from "@/lib/avisos-matriz";
 
 // ============================================================
 // Qué avisos de la campana suenan en el teléfono, y con qué texto (2026-12-05).
@@ -12,16 +18,41 @@ import { textoEnTuIdioma } from "@/lib/aviso-en-tu-idioma";
 // D-880 se revirtió en parte (dueño, 2026-12-05): asignar parada, ruta publicada y respuesta a la ayuda vuelven a sonar. El chat de un admin
 // suena, pero lo empuja su propia ruta (`/api/chat/send`), así que aquí no está: saldría dos veces.
 //
-// ¡Esta lista vive también en SQL (el trigger de la 381)! `push-de-avisos.test.ts` comprueba que sean iguales.
+// ¡Esta lista vive también en SQL (el trigger `avisa_al_telefono`, hoy el de la migración 386)! `push-de-avisos.test.ts`
+// comprueba que sean iguales.
 // ============================================================
 
-/** Además de los importantes de la campana: los de aprobación, que suenan pero no cuentan en el número rojo. */
-export const KINDS_DE_APROBACION: readonly string[] = ["pending", "pending_deadline_manager", "pending_deadline_sales"];
+/** Además de los importantes de la campana: los de aprobación, que suenan pero no cuentan en el número rojo.
+ *  `pending_deadline_sales` ya no sale (matriz 2026-12-07, fila 5: sin columna de Ventas). */
+export const KINDS_DE_APROBACION: readonly string[] = ["pending", "pending_deadline_manager"];
 
 /** El dueño, 2026-12-05: vuelven a sonar (revierte D-880 para estos tres): parada asignada, ruta publicada y respuesta a la ayuda. */
 export const KINDS_DE_CHOFER_Y_AYUDA: readonly string[] = ["assigned", "route_published", "ayuda_respuesta"];
 
-export const KINDS_CON_PUSH: readonly string[] = [...KINDS_IMPORTANTES, ...KINDS_DE_APROBACION, ...KINDS_DE_CHOFER_Y_AYUDA];
+/**
+ * La matriz del dueño (2026-12-07, `avisos-matriz.ts`): todo lo que la hoja marca «Bell + Push» (y cada «TBD», que el
+ * dueño decidió que sea campana + push). Las etapas `ready`, `picked_up` y `delivered` solo le llegan al vendedor
+ * (fila 13). No cuentan en el número rojo: son secundarios que suenan.
+ */
+export const KINDS_DE_LA_MATRIZ_CON_PUSH: readonly string[] = [
+  KIND_MERMA_AJUSTADA, KIND_MERMA_APROBADA, KIND_MERMA_RESUMEN_DEL_DIA,
+  KIND_ENVIO_BAJO_DESCUENTO, KIND_ENTREGA_PROGRAMADA, KIND_RECOGIDA_SIN_LISTO_SUPERVISOR, KIND_SIN_FECHA_UNA_SEMANA,
+  "ready", "picked_up", "delivered",
+  KIND_LEAD_CITA, KIND_COTIZACION_HECHA,
+  KIND_SOLICITUD_CLIENTE_GERENTE, KIND_SOLICITUD_RESPONDIDA_GERENTE,
+  KIND_INVENTARIO_NUEVA, KIND_INVENTARIO_ACTUALIZADA, KIND_EMPLEADO_NUEVO,
+];
+
+/**
+ * Importantes que NO suenan: la hoja (filas 23–25) pone solo «Bell» al admin y al vendedor en las solicitudes de
+ * cliente. Siguen en el número rojo; el push lo llevan las copias para Nick y los gerentes (`*_gerente`).
+ */
+export const KINDS_IMPORTANTES_SIN_PUSH: readonly string[] = KINDS_IMPORTANTES.filter((k) => k.startsWith("cliente_solicitud_"));
+
+export const KINDS_CON_PUSH: readonly string[] = [
+  ...KINDS_IMPORTANTES.filter((k) => !KINDS_IMPORTANTES_SIN_PUSH.includes(k)),
+  ...KINDS_DE_APROBACION, ...KINDS_DE_CHOFER_Y_AYUDA, ...KINDS_DE_LA_MATRIZ_CON_PUSH,
+];
 
 export function suenaEnElTelefono(kind: string | null | undefined): boolean {
   return !!kind && KINDS_CON_PUSH.includes(kind);
@@ -72,6 +103,13 @@ export function textoDeServidor(kind: string, etiqueta: string | null, language:
     ayuda_respuesta: ["You got a reply to your help request", "Tienes una respuesta a tu solicitud de ayuda"],
     pending_deadline_manager: [`Order${x} is still pending approval and needs immediate action`, `La orden${x} sigue esperando aprobación y necesita atención inmediata`],
     pending_deadline_sales: [`Your order${x} is still pending approval — follow up with your manager`, `Tu orden${x} sigue esperando aprobación — habla con tu gerente`],
+    // Matriz 2026-12-07: los que inserta un navegador.
+    ready: [`Your order${x} is ready for delivery`, `Tu orden${x} está lista para entregar`],
+    picked_up: [`Your order${x} was picked up — out for delivery`, `Tu orden${x} fue recogida — va en camino`],
+    delivered: [`Your order${x} was delivered`, `Tu orden${x} fue entregada`],
+    fee_below_discount: [`Order${x}: the delivery fee is below the discount price — check it`, `Orden${x}: el envío está por debajo del precio con descuento — revísalo`],
+    delivery_scheduled: [`New delivery scheduled: order${x}`, `Nueva entrega programada: orden${x}`],
+    picked_up_not_ready_sup: [`Order${x} was picked up before it was marked ready`, `La orden${x} se recogió antes de marcarla lista`],
   };
   const par = t[kind] ?? (kind.startsWith("cliente_") ? ["New notice in Customers", "Nuevo aviso en Clientes"] : ["You have a new notice", "Tienes un aviso nuevo"]);
   return { title: es ? "RTG Hub · Aviso" : "RTG Hub · Notice", body: es ? par[1] : par[0] };

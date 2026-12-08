@@ -124,23 +124,15 @@ describe("cuándo: la noche antes a la hora de Ajustes, en Texas", () => {
   });
 });
 
-describe("vercel.json: una entrada diaria por cada hora que se puede elegir, en verano y en invierno", () => {
-  const vercel = JSON.parse(leer("vercel.json")) as { crons: { path: string; schedule: string }[] };
-  const nuestros = vercel.crons.filter((c) => c.path.startsWith("/api/cron/avisos-noche-antes/"));
-  it("10 entradas, diarias, cada una con su franja = su hora UTC", () => {
-    expect(nuestros).toHaveLength(10);
-    for (const c of nuestros) {
-      const m = c.schedule.match(/^0 (\d{1,2}) \* \* \*$/);
-      expect(m, c.schedule).not.toBeNull();
-      expect(Number(c.path.split("/").pop())).toBe(Number(m![1]));
-    }
+describe("matriz del dueño 2026-12-07: los avisos al cliente se quitaron", () => {
+  it("vercel.json ya no programa la noche antes", () => {
+    const vercel = JSON.parse(leer("vercel.json")) as { crons: { path: string }[] };
+    expect(vercel.crons.filter((c) => c.path.startsWith("/api/cron/avisos-noche-antes/"))).toEqual([]);
   });
-  it("cada hora elegible de Texas tiene un cron que cae en ella, en CDT (UTC-5) y en CST (UTC-6)", () => {
-    const horasUtc = new Set(nuestros.map((c) => Number(c.schedule.split(" ")[1])));
-    for (const h of HORAS_NOCHE_ANTES) {
-      expect(horasUtc.has((h + 5) % 24), `CDT ${h}`).toBe(true);
-      expect(horasUtc.has((h + 6) % 24), `CST ${h}`).toBe(true);
-    }
+  it("data-provider ya no pide el «en camino», y Ajustes no enseña la tarjeta", () => {
+    expect(leer("src/lib/data-provider.tsx")).not.toContain("pedirAvisoEnCamino(");
+    expect(leer("src/app/(app)/settings/page.tsx")).not.toContain("<AvisosAlCliente");
+    expect(leer("src/app/(app)/settings/page.tsx")).not.toContain("rc_auto_sms_enabled: v");
   });
 });
 
@@ -243,12 +235,6 @@ describe("pedirAvisoEnCamino (lo que hace la app al guardar una etapa)", () => {
     expect(() => pedirAvisoEnCamino("a", "delivered", true, f)).not.toThrow();
     await new Promise((r) => setTimeout(r, 0));
   });
-  it("data-provider lo llama en setStage y al vaciar la cola offline, con el interruptor de Ajustes", () => {
-    const src = leer("src/lib/data-provider.tsx");
-    expect(src).toContain("pedirAvisoEnCamino(id, stage, settings.notify_on_the_way_enabled);");
-    expect(src).toContain("pedirAvisoEnCamino(it.deliveryId, it.stage, avisoEnCaminoRef.current);");
-    expect(src).toContain("avisoEnCaminoRef.current = settings.notify_on_the_way_enabled;");
-  });
 });
 
 describe("la base sin la 150 no se rompe", () => {
@@ -268,11 +254,6 @@ describe("la base sin la 150 no se rompe", () => {
     expect(src).not.toContain("laBaseTieneAvisos(deliveries)");
     expect(src).not.toContain('data-campo="notify_pref"');
     expect(src).not.toContain('data-campo="customer_lang"');
-  });
-  it("Ajustes enseña la tarjeta con su comprobación", () => {
-    const src = leer("src/app/(app)/settings/page.tsx");
-    expect(src).toContain("<AvisosAlCliente settings={settings}");
-    expect(src).toContain("const hayColumnas = laBaseTieneAjustesDeAvisos(settings);");
   });
 });
 

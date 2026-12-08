@@ -1,6 +1,6 @@
 import { soloActivos } from "@/lib/baja";
 import type { Delivery, Profile, Stage, UserRole } from "@/lib/types";
-import { orderOwner } from "@/lib/utils";
+import { esSupervisorDeAlmacen } from "@/lib/avisos-matriz";
 import type { NotifSeed } from "@/lib/notifications";
 
 /**
@@ -76,12 +76,10 @@ export function avisosDeCorreccion(args: {
 }): NotifSeed[] {
   const { pedido, users, yoId, mensaje } = args;
   const activos = soloActivos(users);
-  const vendedor = orderOwner({ created_by: pedido.created_by ?? null, assigned_sales_rep: pedido.assigned_sales_rep ?? null });
+  // Matriz 2026-12-07 (fila 10): logística y supervisor de almacén (este, solo si lo corrigió otro: nunca a quien lo
+  // hizo). El chofer y el vendedor de la orden están en la lista de QUITADOS.
   const destino = activos.filter((u) => u.id !== yoId
-    && (u.role === "logistics"
-      || u.role === "warehouse"
-      || u.id === vendedor
-      || (!!pedido.assigned_driver && u.role === "driver" && u.full_name === pedido.assigned_driver)));
+    && (u.role === "logistics" || esSupervisorDeAlmacen(u)));
   return destino.map((u) => ({
     user_id: u.id, delivery_id: pedido.id, order_no: pedido.order_no ?? null, kind: "pallets_corrected",
     message: mensaje.en, message_es: mensaje.es,
