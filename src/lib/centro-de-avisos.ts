@@ -71,6 +71,8 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["picked_up_not_ready_sup", { en: "Picked up before ready (supervisor)", es: "Recogida sin estar lista (supervisor)" }],
   ["no_delivery_date_7d", { en: "No delivery date after a week", es: "Sin fecha de entrega en una semana" }],
   ["pallets_corrected", { en: "Pallets corrected", es: "Pallets corregidos" }],
+  ["pending_deadline_manager", { en: "Pending past the cutoff", es: "Pendiente pasada la hora de corte" }],
+  ["pending_deadline_sales", { en: "Pending past the cutoff (rep, no longer sent)", es: "Pendiente pasada la hora de corte (vendedor, ya no sale)" }],
   ["lead_appointment", { en: "Lead reached Appointment", es: "Lead llegó a Cita" }],
   ["no_calls_24h", { en: "No calls in 24 h", es: "Sin llamadas en 24 h" }],
   ["no_calls_24h_manager", { en: "Reps with no calls in 24 h", es: "Vendedores sin llamadas en 24 h" }],
