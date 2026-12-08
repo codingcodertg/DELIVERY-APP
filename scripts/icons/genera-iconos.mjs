@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 mkdirSync("tools/indeed-extension/icons", { recursive: true });
 
 const fuente = readFileSync("public/icon.svg", "utf8");
-const NAVY = "#0b1220";
+const NAVY = "#031128";
 const letrasTextura = fuente.match(/<!--logo-->([\s\S]*?)<!--\/logo-->/)[1];
 // <= 32 px: same shapes without the brushed-edge filters, so tiny icons stay crisp.
 const letrasLisas = letrasTextura.replace(/ filter="url\(#[\w-]+\)"/g, "");
