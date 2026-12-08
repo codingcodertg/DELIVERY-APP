@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planResumenDeMerma, planSinFecha, planSinLlamadas, trabajosDeLaHora } from "@/lib/avisos-diarios";
+import { nombreParaComparar, planResumenDeMerma, planSinFecha, planSinLlamadas, trabajosDeLaHora } from "@/lib/avisos-diarios";
 
 describe("avisos diarios de la matriz (2026-12-07)", () => {
   it("qué toca a cada hora de Texas", () => {
@@ -31,6 +31,10 @@ describe("avisos diarios de la matriz (2026-12-07)", () => {
     const s = planSinFecha({ ordenes, yaAvisadas: new Set(["z"]) });
     expect(s.map((x) => [x.delivery_id, x.user_id])).toEqual([["a", "v"], ["b", "c"]]);
     expect(s[0].kind).toBe("no_delivery_date_7d");
+  });
+
+  it("los nombres se comparan sin acentos (RingCentral escribe «Briseno»)", () => {
+    expect(nombreParaComparar(" Juan Briseño ")).toBe(nombreParaComparar("juan briseno"));
   });
 
   it("sin llamadas: el vendedor sin llamada ni nota, y el resumen a su gerente", () => {

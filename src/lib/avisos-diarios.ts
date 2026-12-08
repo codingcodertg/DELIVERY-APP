@@ -83,16 +83,21 @@ export function planSinFecha(args: { ordenes: readonly OrdenSinFecha[]; yaAvisad
   return seeds;
 }
 
+/** RingCentral escribe los nombres sin acentos («Briseno»); el perfil, con ellos («Briseño»). Se comparan sin acentos. */
+export function nombreParaComparar(n: string | null | undefined): string {
+  return String(n ?? "").normalize("NFD").replace(/[\u{300}-\u{36f}]/gu, "").trim().toLowerCase();
+}
+
 /** Fila 21: el vendedor sin llamadas ni notas de leads en 24 h, y un resumen a los gerentes de su tienda. */
 export function planSinLlamadas(args: {
   vendedores: readonly Persona[];
   gerentes: readonly Persona[];
-  /** Nombres (en minúsculas) con al menos una llamada de RingCentral en 24 h. */
+  /** Nombres (`nombreParaComparar`) con al menos una llamada de RingCentral en 24 h. */
   conLlamada: ReadonlySet<string>;
   /** Ids con al menos una nota de lead en 24 h. */
   conNota: ReadonlySet<string>;
 }): NotifSeed[] {
-  const sin = args.vendedores.filter((v) => !args.conNota.has(v.id) && !args.conLlamada.has((v.full_name ?? "").trim().toLowerCase()));
+  const sin = args.vendedores.filter((v) => !args.conNota.has(v.id) && !args.conLlamada.has(nombreParaComparar(v.full_name)));
   const seeds: NotifSeed[] = sin.map((v) => ({
     user_id: v.id, delivery_id: null, order_no: null, kind: KIND_SIN_LLAMADAS_24H,
     message: "No calls in the last 24 hours — follow up with your existing and prospect customers",

@@ -17,7 +17,7 @@
 --   5. assign_requests_avisa (fila 25): la respuesta también a los gerentes de la tienda de quien pidió.
 --   6. Nuevos triggers: merma ajustada → admins (fila 1); merma aprobada → supervisores de almacén de la tienda
 --      (fila 3); cotización hecha → admins (fila 22); lead en Cita o más allá → admins (fila 20); solicitud de
---      inventario nueva → «Nick» (fila 26) y actualizada → gerentes de la tienda + AP (fila 27); empleado nuevo en
+--      inventario nueva → «Nick» (fila 26) y actualizada → gerentes de la tienda de quien la pidió + AP (fila 27); empleado nuevo en
 --      RR. HH. → admins + gerentes de su tienda (fila 28).
 --   7. avisa_al_telefono: la lista de kinds que suenan = KINDS_CON_PUSH de src/lib/push-de-avisos.ts (la prueba
 --      push-de-avisos.test.ts compara las dos). Salen: pending_deadline_sales y los cuatro cliente_solicitud_* (la hoja
@@ -520,7 +520,10 @@ begin
            || coalesce(': ' || nullif(btrim(NEW.decision_note), ''), ''),
          '/erp/requests'
     from public.profiles p
-   where (p.role = 'accounting' or (p.role = 'manager' and p.store is not distinct from NEW.requester_store))
+   -- requester_store es el código de erp.stores («PHR»); profiles.store es el nombre del hub («RDZ Pharr»): se compara
+   -- con la tienda del perfil de quien la pidió, como en las solicitudes de cliente.
+   where (p.role = 'accounting'
+          or (p.role = 'manager' and p.store is not distinct from (select r.store from public.profiles r where r.id = NEW.requester)))
      and p.id is distinct from auth.uid()
      and (p.left_at is null or p.left_at > hoy);
   return null;
@@ -587,4 +590,4 @@ update public.profiles
 -- 9 · Los avisos diarios, cada hora (la ruta decide por la hora de Texas).
 select cron.schedule('avisos-diarios', '7 * * * *', $cron$select public.llama_cron('/api/cron/avisos-diarios')$cron$);
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('386_matriz_de_avisos.sql', 'c899e58b42f03cac5c14a39a0e4dca19c8687d2242a88193e651120a8d6d5995') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('386_matriz_de_avisos.sql', '135b1047851bd2c709ef9085304f6fcd912ecb0f27d51aedb6a7bb7bed84ad50') on conflict (name) do nothing;

@@ -1237,6 +1237,10 @@ export function OrderModal({
     }
     const ok = await setStage(existing.id, to, note, extra);
     if (ok && latePickupFix) void attachLateFix(existing.id, latePickupFix, "pickup");
+    // Matriz 2026-12-07 (filas 6 y 8): enviar un borrador cuenta como «programar» y como guardar el envío.
+    if (ok && esEnvioDeBorrador(existing.stage, to)) {
+      void pushNotifs(avisosAlGuardarOrden({ antes: existing, despues: { ...existing, stage: to }, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
+    }
     setBusy(false);
     if (ok) { notify(t(`Moved to ${stageLabel(to, lang)}`, `Movido a ${stageLabel(to, lang)}`)); onClose(); }
   };

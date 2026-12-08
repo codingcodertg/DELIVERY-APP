@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { empujaAviso, faltaEnLaBase } from "@/lib/push-de-avisos-servidor";
-import { planResumenDeMerma, planSinFecha, planSinLlamadas, trabajosDeLaHora, type OrdenSinFecha, type TrabajoDiario } from "@/lib/avisos-diarios";
+import { nombreParaComparar, planResumenDeMerma, planSinFecha, planSinLlamadas, trabajosDeLaHora, type OrdenSinFecha, type TrabajoDiario } from "@/lib/avisos-diarios";
 import { KIND_SIN_FECHA_UNA_SEMANA } from "@/lib/avisos-matriz";
 import { filtroActivos } from "@/lib/baja";
 import { BUSINESS_TZ, todayISO } from "@/lib/utils";
@@ -83,7 +83,7 @@ async function planDe(admin: Admin, t: TrabajoDiario, hoy: string): Promise<Noti
   return planSinLlamadas({
     vendedores: todos.filter((p) => p.role === "sales" && (p.module_access ?? []).includes("leads")),
     gerentes: todos.filter((p) => p.role === "manager"),
-    conLlamada: new Set((llamadas ?? []).map((l) => String(l.rep_name ?? "").trim().toLowerCase()).filter(Boolean)),
+    conLlamada: new Set((llamadas ?? []).map((l) => nombreParaComparar(l.rep_name as string | null)).filter(Boolean)),
     conNota: new Set((notas ?? []).map((n) => n.actor as string)),
   });
 }
