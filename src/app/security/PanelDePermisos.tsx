@@ -6,7 +6,7 @@ import { DataProvider as ProveedorDelHub, useData as useHub } from "@/lib/data-p
 import { usePrefs } from "@/lib/prefs";
 import { MODO_DEMO } from "@/lib/recruiting/modo-demo";
 import { AvisoDeDemo } from "@/components/recruiting/AvisoDeDemo";
-import { ROLE_ORDER, roleLabel, type ModuleAccessKey } from "@/lib/constants";
+import { ROLE_ORDER, ROLES_ADJUNTABLES, conRolAdjunto, rolesAdjuntos, roleLabel, type ModuleAccessKey } from "@/lib/constants";
 import {
   colorDeRol, etiquetaDeModulo, tieneModulo,
 } from "@/lib/hub-usuarios-permisos";
@@ -193,6 +193,7 @@ function Cuerpo({ vivo, usoPorApp }: { vivo: Record<string, VivoDeUsuario>; usoP
                 onModulo={(k, on) => void corre(() => toggleModulo(actual, k, on))}
                 onRolApp={(k, r) => void corre(() => cambiaRol(actual, k, r))}
                 onRolDeliveries={(r) => void corre(() => hub.updateUserRole(actual.id, r))}
+                onRolAdjunto={(r, on) => void corre(() => hub.updateUserPermissions(actual.id, conRolAdjunto(actual.permissions, r, on)))}
                 onStore={(s) => void corre(() => hub.updateUserStore(actual.id, s))}
                 onVisibleStores={(ss) => void corre(() => hub.updateUserVisibleStores(actual.id, ss))}
                 onPerfil={(p) => { if (window.confirm(t(`Apply the "${lang === "es" ? p.label_es : p.label_en}" profile to ${actual.full_name}? It sets the role and grants that profile's apps.`, `¿Aplicar el perfil «${p.label_es}» a ${actual.full_name}? Pone el rol y concede las apps de ese perfil.`))) void corre(async () => { await aplicaPerfil(actual, p); notify(t(`Applied: ${p.label_en}.`, `Aplicado: ${p.label_es}.`)); }); }}
@@ -213,11 +214,11 @@ function Cuerpo({ vivo, usoPorApp }: { vivo: Record<string, VivoDeUsuario>; usoP
   );
 }
 
-function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, onModulo, onRolApp, onRolDeliveries, onStore, onVisibleStores, onPerfil, onBaja }: {
+function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, onModulo, onRolApp, onRolDeliveries, onRolAdjunto, onStore, onVisibleStores, onPerfil, onBaja }: {
   u: Profile; vivo: VivoDeUsuario | undefined; uso: UsoPorApp | undefined; lang: "en" | "es"; t: (en: string, es: string) => string; ocupado: boolean; esAdmin: boolean; tiendas: string[];
   rolDeApp: (u: Profile, key: ModuleAccessKey) => string | null;
   onModulo: (key: ModuleAccessKey, on: boolean) => void; onRolApp: (key: ModuleAccessKey, role: string) => void;
-  onRolDeliveries: (role: UserRole) => void; onStore: (store: string | null) => void; onVisibleStores: (stores: string[]) => void; onPerfil: (perfil: PerfilDeRol) => void; onBaja: (motivo: string | null) => void;
+  onRolDeliveries: (role: UserRole) => void; onRolAdjunto: (role: UserRole, on: boolean) => void; onStore: (store: string | null) => void; onVisibleStores: (stores: string[]) => void; onPerfil: (perfil: PerfilDeRol) => void; onBaja: (motivo: string | null) => void;
 }) {
   const on = !!vivo?.online;
   const marcadas = tiendasMarcadas(u);
@@ -251,6 +252,22 @@ function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, o
             {ROLE_ORDER.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)}
           </select>
         </div>
+        {/* D-NEXT: rol adjunto — ve y hace lo de ese rol ADEMÁS del suyo (p. ej. oficina que cubre almacén). */}
+        {u.role !== "admin" && (
+          <div className="perm-field" data-campo="rol-adjunto">
+            <label>{t("Extra role (also sees)", "Rol adjunto (ve también)")}</label>
+            {ROLES_ADJUNTABLES.filter((r) => r !== u.role).map((r) => {
+              const puesto = rolesAdjuntos(u).includes(r);
+              return (
+                <label key={r} className="perm-check">
+                  <input type="checkbox" checked={puesto} disabled={ocupado} data-accion={`rol-adjunto-${r}`} onChange={(e) => onRolAdjunto(r, e.target.checked)} />
+                  <span>{roleLabel(r, lang)}</span>
+                </label>
+              );
+            })}
+            <div className="hint" style={{ margin: "4px 0 0" }}>{t("Their tabs and steps, plus their own.", "Sus pestañas y pasos, además de los suyos.")}</div>
+          </div>
+        )}
         <div className="perm-field">
           <label>{t("Home store", "Tienda base")}</label>
           <select className="perm-mrole" style={{ maxWidth: "none" }} value={u.store ?? ""} disabled={ocupado} data-campo="tienda" onChange={(e) => onStore(e.target.value || null)}>
