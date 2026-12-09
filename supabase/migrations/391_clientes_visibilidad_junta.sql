@@ -120,4 +120,4 @@ begin
   end if;
 end $chk$;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('389_clientes_visibilidad_junta.sql', 'c7bd6a93725af710cec3a98acb5ebd95d061162566def3dde87fbbb93ec7bdaa') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('391_clientes_visibilidad_junta.sql', 'c7bd6a93725af710cec3a98acb5ebd95d061162566def3dde87fbbb93ec7bdaa') on conflict (name) do nothing;
