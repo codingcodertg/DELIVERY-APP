@@ -1,4 +1,6 @@
-import { APPS_AVISO, type AppAviso, type AvisoUnificado, type FiltroDeApp } from "@/lib/notificaciones-todas";
+import type { AvisoUnificado } from "@/lib/notificaciones-todas";
+import { esAvisoDeCliente } from "@/lib/customers/avisos-de-solicitud";
+import { KIND_SOLICITUD_CLIENTE_GERENTE, KIND_SOLICITUD_RESPONDIDA_GERENTE } from "@/lib/avisos-matriz";
 import { claseDelAviso, type ClaseDelAviso } from "@/lib/clase-del-aviso";
 
 // ============================================================
@@ -18,7 +20,7 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   // Entregas: las etapas de una orden (`notificationsForStage`, lib/notifications.ts).
   ["pending", { en: "Awaiting approval", es: "Por aprobar" }],
   ["approved", { en: "Approved", es: "Aprobada" }],
-  ["rejected", { en: "Rejected order", es: "Orden rechazada" }],
+  ["rejected", { en: "Rejected", es: "Rechazada" }],
   ["ready", { en: "Ready for delivery", es: "Lista para entregar" }],
   ["picked_up", { en: "Picked up", es: "Recogida" }],
   ["delivered", { en: "Delivered", es: "Entregada" }],
@@ -27,7 +29,6 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   // Entregas: otros avisos de una orden o de una parada.
   ["assigned", { en: "Assigned to you", es: "Asignada a ti" }],
   ["tomada_por_chofer", { en: "Taken by a driver", es: "Tomada por un chofer" }],
-  ["customer_rejected", { en: "Rejected by the customer", es: "Rechazada por el cliente" }],
   ["chat", { en: "Chat", es: "Chat" }],
   // Entregas: solicitudes de asignación (lib/solicitud-de-asignacion.ts).
   ["assign_request", { en: "Assignment request", es: "Solicitud de asignación" }],
@@ -68,15 +69,13 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["scrap_daily_summary", { en: "Scrap: end-of-day summary", es: "Merma: resumen del día" }],
   ["fee_below_discount", { en: "Delivery fee below discount", es: "Envío bajo el descuento" }],
   ["delivery_scheduled", { en: "New delivery scheduled", es: "Nueva entrega programada" }],
-  ["picked_up_not_ready_sup", { en: "Picked up before ready (supervisor)", es: "Recogida sin estar lista (supervisor)" }],
   ["no_delivery_date_7d", { en: "No delivery date after a week", es: "Sin fecha de entrega en una semana" }],
   ["pallets_corrected", { en: "Pallets corrected", es: "Pallets corregidos" }],
   ["pending_deadline_manager", { en: "Pending past the cutoff", es: "Pendiente pasada la hora de corte" }],
-  ["pending_deadline_sales", { en: "Pending past the cutoff (rep, no longer sent)", es: "Pendiente pasada la hora de corte (vendedor, ya no sale)" }],
+  ["pending_deadline_sales", { en: "Pending past the cutoff (old)", es: "Pendiente pasada la hora de corte (viejo)" }],
   ["lead_appointment", { en: "Lead reached Appointment", es: "Lead llegó a Cita" }],
   ["quote_created", { en: "Quote made", es: "Cotización hecha" }],
-  ["cliente_solicitud_nueva_gerente", { en: "New customer request (manager)", es: "Solicitud de cliente (gerente)" }],
-  ["solicitud_respondida_gerente", { en: "Request answered (manager)", es: "Solicitud respondida (gerente)" }],
+  ["solicitud_respondida_gerente", { en: "Customer request answered", es: "Solicitud de cliente respondida" }],
   ["inventory_request_new", { en: "New inventory request", es: "Nueva solicitud de inventario" }],
   ["inventory_request_updated", { en: "Inventory request updated", es: "Solicitud de inventario actualizada" }],
   ["employee_added", { en: "New employee added", es: "Empleado nuevo" }],
@@ -106,9 +105,59 @@ export function etiquetaDelTipo(tipo: string): EtiquetaBilingue {
   return ETIQUETAS_DE_TIPO.get(tipo) ?? { en: tipo, es: tipo };
 }
 
-/** El tipo de un aviso de la lista unida: su `kind` si es de la tabla común, su `type` si es de RRHH. */
+/**
+ * Junta con Roberto (2026-12-08): tipos que son el mismo aviso para quien lo lee se enseñan como uno solo. «Rejected by
+ * the customer» (`customer_rejected`, el chofer en la puerta) va dentro de «Rejected»; las copias de la matriz para el
+ * supervisor o el gerente, con su tipo de siempre. El `kind` guardado no cambia: solo cómo se agrupa aquí.
+ */
+const TIPO_IGUAL_A: Record<string, string> = {
+  customer_rejected: "rejected",
+  picked_up_not_ready_sup: "picked_up_not_ready",
+  [KIND_SOLICITUD_CLIENTE_GERENTE]: "cliente_solicitud_nueva",
+};
+
+/** El tipo de un aviso de la lista unida: su `kind` si es de la tabla común, su `type` si es de RRHH (ya fusionado). */
 export function tipoDelAviso(n: AvisoUnificado): string {
-  return tipoBase(n.base ? n.base.kind : (n.tipo ?? ""));
+  const t = tipoBase(n.base ? n.base.kind : (n.tipo ?? ""));
+  return TIPO_IGUAL_A[t] ?? t;
+}
+
+// ------------------------------------------------------------
+// Las pestañas del centro (junta con Roberto, 2026-12-08): cada aviso en SU app. Antes todo lo de la tabla común que no
+// era de Clientes caía en «Deliveries» (ayuda, merma, leads, empleado nuevo) y el fichaje entero en «HR».
+// Solo el centro usa estas categorías; la campana y su navegación siguen con `AppAviso`.
+// ------------------------------------------------------------
+export type CategoriaDelCentro = "entregas" | "almacen" | "clientes" | "ventas" | "rrhh" | "timetracker" | "ayuda";
+export const CATEGORIAS_DEL_CENTRO: readonly CategoriaDelCentro[] = ["entregas", "almacen", "clientes", "ventas", "rrhh", "timetracker", "ayuda"];
+
+const NOMBRE_DE_CATEGORIA: Record<CategoriaDelCentro, EtiquetaBilingue> = {
+  entregas: { en: "Deliveries", es: "Entregas" },
+  almacen: { en: "Warehouse", es: "Almacén" },
+  clientes: { en: "Customers", es: "Clientes" },
+  ventas: { en: "Leads & Quotes", es: "Leads y cotizaciones" },
+  rrhh: { en: "HR", es: "RRHH" },
+  timetracker: { en: "Time Tracker", es: "Time Tracker" },
+  ayuda: { en: "Help request", es: "Solicitudes de ayuda" },
+};
+export const nombreDeCategoria = (c: CategoriaDelCentro): EtiquetaBilingue => NOMBRE_DE_CATEGORIA[c];
+
+const KINDS_DE_AYUDA = new Set(["ayuda_respuesta", "ayuda_mensaje", "ayuda_atendida"]);
+const KINDS_DE_ALMACEN = new Set(["scrap_adjusted", "scrap_approved", "scrap_daily_summary", "inventory_request_new", "inventory_request_updated"]);
+const KINDS_DE_VENTAS = new Set(["lead_appointment", "quote_created"]);
+const KINDS_DE_RRHH = new Set(["employee_added"]);
+/** Los `type` de `clockin.notifications` que son de Time Tracker (solicitudes y alertas al gerente); el resto, RRHH. */
+const esTipoDeTimeTracker = (t: string) => t.startsWith("mgr_") || t.startsWith("time_off_") || t === "exception_pending";
+
+/** La pestaña de un aviso en el centro. */
+export function categoriaDelAviso(n: AvisoUnificado): CategoriaDelCentro {
+  if (!n.base) return esTipoDeTimeTracker(tipoBase(n.tipo ?? "")) ? "timetracker" : "rrhh";
+  const k = n.base.kind ?? "";
+  if (KINDS_DE_AYUDA.has(k)) return "ayuda";
+  if (KINDS_DE_ALMACEN.has(k)) return "almacen";
+  if (KINDS_DE_VENTAS.has(k)) return "ventas";
+  if (KINDS_DE_RRHH.has(k)) return "rrhh";
+  if (esAvisoDeCliente(k) || k === KIND_SOLICITUD_CLIENTE_GERENTE || k === KIND_SOLICITUD_RESPONDIDA_GERENTE) return "clientes";
+  return "entregas";
 }
 
 /** El tipo sin su sufijo: «mgr_late:20848eee…:7» → «mgr_late». Así se agrupan en uno, en vez de un renglón por aviso. */
@@ -118,7 +167,7 @@ export function tipoBase(tipo: string): string {
 }
 
 export interface GrupoDeTipo { tipo: string; total: number; sinLeer: number }
-export interface GrupoDeApp { app: AppAviso; total: number; sinLeer: number; tipos: GrupoDeTipo[] }
+export interface GrupoDeApp { app: CategoriaDelCentro; total: number; sinLeer: number; tipos: GrupoDeTipo[] }
 export interface GruposDelCentro { total: number; sinLeer: number; apps: GrupoDeApp[] }
 
 /**
@@ -126,21 +175,22 @@ export interface GruposDelCentro { total: number; sinLeer: number; apps: GrupoDe
  * avisos); los tipos, del más numeroso al menos, para que el más ruidoso quede arriba.
  */
 export function gruposDelCentro(avisos: readonly AvisoUnificado[]): GruposDelCentro {
-  const porApp = new Map<AppAviso, Map<string, GrupoDeTipo>>();
+  const porApp = new Map<CategoriaDelCentro, Map<string, GrupoDeTipo>>();
   let total = 0;
   let sinLeer = 0;
   for (const n of avisos) {
     total++;
     if (!n.read) sinLeer++;
-    let tipos = porApp.get(n.app);
-    if (!tipos) { tipos = new Map(); porApp.set(n.app, tipos); }
+    const cat = categoriaDelAviso(n);
+    let tipos = porApp.get(cat);
+    if (!tipos) { tipos = new Map(); porApp.set(cat, tipos); }
     const tipo = tipoDelAviso(n);
     let g = tipos.get(tipo);
     if (!g) { g = { tipo, total: 0, sinLeer: 0 }; tipos.set(tipo, g); }
     g.total++;
     if (!n.read) g.sinLeer++;
   }
-  const apps: GrupoDeApp[] = APPS_AVISO.filter((a) => porApp.has(a)).map((app) => {
+  const apps: GrupoDeApp[] = CATEGORIAS_DEL_CENTRO.filter((a) => porApp.has(a)).map((app) => {
     const tipos = [...porApp.get(app)!.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
     return {
       app,
@@ -153,7 +203,7 @@ export function gruposDelCentro(avisos: readonly AvisoUnificado[]): GruposDelCen
 }
 
 /** Lo que el centro tiene seleccionado: una app (o «todas») y, opcionalmente, un tipo dentro de esa app. */
-export interface SeleccionDelCentro { app: FiltroDeApp; tipo: string | null }
+export interface SeleccionDelCentro { app: "todas" | CategoriaDelCentro; tipo: string | null }
 
 export const SELECCION_INICIAL: SeleccionDelCentro = { app: "todas", tipo: null };
 
@@ -169,7 +219,7 @@ export function avisosDelCentro(
   avisos: readonly AvisoUnificado[], sel: SeleccionDelCentro, soloSinLeer: boolean, clase: FiltroDeClase = "todas",
 ): AvisoUnificado[] {
   return avisos.filter((n) =>
-    (sel.app === "todas" || n.app === sel.app)
+    (sel.app === "todas" || categoriaDelAviso(n) === sel.app)
     && (sel.tipo === null || tipoDelAviso(n) === sel.tipo)
     && (clase === "todas" || claseDelAvisoUnificado(n) === clase)
     && (!soloSinLeer || !n.read));

@@ -10,6 +10,7 @@
 //   · Renglón apagado (switch general) → el aviso no se crea para nadie.
 //   · Si el destinatario cae en alguna celda del kind (por su rol/permiso): campana y push salen de ESAS celdas.
 //     Las dos apagadas → no se crea. Solo push → se crea ya leído (no ensucia la campana) y suena.
+//   · 390: un ADMIN que no cae en ninguna celda del kind → no se crea (su columna es estricta).
 //   · Si no cae en ninguna celda (p. ej. un gerente que creó la orden recibe «Lista» como su dueño): sale como hoy.
 //     Así, con la semilla, nada cambia: cada celda sembrada está encendida tal como el código manda hoy.
 //   · La tabla APAGA o enciende lo que ya se manda; no inventa destinatarios: una celda vacía («—») no se puede encender,
@@ -112,6 +113,28 @@ export const SEMILLA_DE_AVISOS: readonly RenglonDeAviso[] = [
   r(40, "Messaging", "Reply to your help request", "Respuesta a tu solicitud de ayuda", [bp("all_staff", "ayuda_respuesta")]),
 ];
 
+/**
+ * Junta con Roberto (2026-12-08, migración 390): la matriz tal como queda.
+ *   · «Bell + Push» en TODA celda controlable (antes 7 solo campana: filas 7, 9 logística, 11, 23 admin, 24, 25 ventas).
+ *   · Fila 12 («Customer rejected the order at the door») se borra: era el mismo aviso que «rejected» de la fila 13.
+ *     Su kind `customer_rejected` pasa a la celda de Ventas de la fila 13. El admin deja de recibirlo (ver la regla de
+ *     abajo); logística lo sigue recibiendo como hoy (no cae en ninguna celda, sale con su push de siempre).
+ *   · Fila 40 (respuesta a tu ayuda) pasa a la categoría «Help request».
+ * Es una función sobre la semilla de la 387 (que no se toca: ya está aplicada y su prueba la compara literal).
+ */
+export function matrizDeLaJunta(semilla: readonly RenglonDeAviso[] = SEMILLA_DE_AVISOS): RenglonDeAviso[] {
+  return semilla.filter((x) => x.fila !== 12).map((x) => ({
+    ...x,
+    categoria: x.fila === 40 ? "Help request" : x.categoria,
+    celdas: x.celdas.map((cel) => ({
+      ...cel,
+      kinds: x.fila === 13 && cel.columna === "sales" ? [...cel.kinds, "customer_rejected"] : [...cel.kinds],
+      ...(x.controlable ? { campana: true, push: true } : {}),
+    })),
+  }));
+}
+export const MATRIZ_DE_LA_JUNTA: readonly RenglonDeAviso[] = matrizDeLaJunta();
+
 /** Lo que el filtro necesita saber de quien recibe. */
 export interface Destinatario { role: string; permissions?: readonly string[] | null }
 
@@ -143,6 +166,10 @@ export function decideAviso(config: readonly RenglonDeAviso[], kind: string, u: 
   if (renglones.some((x) => !x.encendido)) return { crear: false, leido: false, push: false };
   const mias = columnasDe(u);
   const celdas = renglones.flatMap((x) => x.celdas).filter((cel) => cel.kinds.includes(kind) && mias.includes(cel.columna));
+  // 390 (junta con Roberto 2026-12-08): para el ADMIN la matriz es estricta. Un kind que está en la matriz y no tiene
+  // celda de Admin no le llega (p. ej. «Ready», «Picked up», «Canceled» de una orden que él creó). Los demás puestos,
+  // como antes: sin celda, sale como hoy.
+  if (!celdas.length && mias.includes("admin")) return { crear: false, leido: false, push: false };
   if (!celdas.length) return { crear: true, leido: false, push: pushPorDefecto };
   const campana = celdas.some((cel) => cel.campana);
   const push = celdas.some((cel) => cel.push);

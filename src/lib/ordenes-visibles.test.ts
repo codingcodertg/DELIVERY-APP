@@ -320,7 +320,7 @@ describe("la pantalla le pide las dos listas a la función", () => {
     expect(filas).toContain("const pendientes = listas.conPendientes.filter((d) => facturaPendiente(d, reglas));");
     expect(filas).toContain("c[PESTANA_DOCUMENTO_PENDIENTE] = (filtro === PESTANA_DOCUMENTO_PENDIENTE ? pendientes.filter(pasaElPreset) : pendientes).length;");
     expect(filas).toContain("return listas.conPendientes.filter((d) => facturaPendiente(d, reglas) && pasaElPreset(d));");
-    expect(llano).toContain("const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas }), [visible, conPendientes, atrasadas]);");
+    expect(llano).toContain("const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas, llegadas }), [visible, conPendientes, atrasadas, llegadas]);");
   });
 
   it("y las cuentas de etapa y «Todas» siguen saliendo de la lista normal", () => {

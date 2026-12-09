@@ -4,6 +4,7 @@ import { usePrefs } from "@/lib/prefs";
 import { mensajeDelAviso } from "@/lib/customers/avisos-de-solicitud";
 import { accionDelAviso, type AppAviso, type LugarDeLaCampana, type AvisoUnificado } from "@/lib/notificaciones-todas";
 import { ago, COLOR_DE_APP, colorDelAviso, etiquetaDeApp } from "@/lib/aviso-presentacion";
+import { categoriaDelAviso, nombreDeCategoria } from "@/lib/centro-de-avisos";
 
 /**
  * Las entradas de la lista de avisos: el texto, el punto de color, la etiqueta de app y la tarjeta que se abre bajo un
@@ -37,7 +38,7 @@ export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick
               <span className="notif-dot" style={{ background: dotColor }} />
               <span className="notif-body">
                 {mostrarApp && (
-                  <span className="notif-app" style={{ color: COLOR_DE_APP[n.app] }}>{etiquetaDeApp(n.app, t)}</span>
+                  <span className="notif-app" style={{ color: COLOR_DE_APP[n.app] }}>{(() => { const e = nombreDeCategoria(categoriaDelAviso(n)); return t(e.en, e.es); })()}</span>
                 )}
                 <span className="notif-msg">{texto}</span>
                 <span className="notif-time">{ago(n.created_at, t)}</span>

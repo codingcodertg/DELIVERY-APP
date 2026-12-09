@@ -27,6 +27,7 @@ import type { LlamadaDeLead } from "@/lib/leads/llamadas-rc";
 import { Estadisticas } from "./Estadisticas";
 import { LlamadasDelLead } from "./LlamadasDelLead";
 import { etiquetaDeSemana, semanaInicial, semanasDelPool } from "@/lib/leads/semanas";
+import { textoDeUltimaCarga, ultimaCarga } from "@/lib/leads/ultima-carga";
 import { cotizacionesPorLead, enlaceACotizacion, enlaceACotizar, idDeParametro, puedeCotizarLead, type CotizacionDeLead } from "@/lib/leads/cotizar";
 import { enlaceDeLaBase, enlaceDemo, type AlmacenDelEnlace } from "@/lib/leads/enlace";
 // D-850: los teléfonos se enseñan en la forma única del hub; el Excel los trae de mil maneras («956.555.0123», «956-555-0123»).
@@ -224,6 +225,8 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   }), [delBanco, poolFiltro, elige, cruzadoDeMiTienda]);
   // El origen también cuenta en los números: lo que cuenta un chip es lo que se ve con ese origen.
   const delOrigen = useMemo(() => delPool.filter((l) => deOrigen(l, origen)), [delPool, origen]);
+  // «Last updated» (D-NEXT): la última carga de lo que se ve con este origen (Roberto, junta 2026-12-08).
+  const ultima = useMemo(() => ultimaCarga(delOrigen), [delOrigen]);
   const cuentaOrigen = (o: FiltroDeOrigen) => vigentes(delPool).filter((l) => deOrigen(l, o)).length;
   // Cuántos posibles duplicados hay con el origen y la semana elegidos.
   const posiblesCuenta = delOrigen.filter((l) => idsPosibles.has(l.id)).length;
@@ -442,6 +445,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
                   <h3 className="ld-titulo-de-lista">
                     {t("Leads in this pool", "Leads en este pool")} <span className="count-tag" data-cuenta-banco>{visibles.length}</span>
                   </h3>
+                  <span className="ld-ultima-carga" data-ultima-carga={ultima ?? ""}>{t("Last updated", "Última actualización")}: {textoDeUltimaCarga(ultima, lang)}</span>
                   {hueco && refrescar}
                 </div>
                 {/* El origen (la pestaña única): STXP, GOV o los dos. Solo lo ve quien tiene el STXP; si no, no hay nada que elegir. */}

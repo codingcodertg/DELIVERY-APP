@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AvisoUnificado } from "@/lib/notificaciones-todas";
 import {
-  avisosDelCentro, claseDelAvisoUnificado, etiquetaDelTipo, gruposDelCentro, SELECCION_INICIAL, tipoDelAviso,
+  avisosDelCentro, categoriaDelAviso, claseDelAvisoUnificado, etiquetaDelTipo, gruposDelCentro, SELECCION_INICIAL, tipoDelAviso,
 } from "@/lib/centro-de-avisos";
 
 /** Un aviso de la lista unida. Sin `tipo` ni `base` salvo que se pidan: así se ve la forma real de cada uno. */
@@ -25,7 +25,7 @@ describe("etiquetaDelTipo: un nombre en los dos idiomas para cada tipo que exist
   it("las etapas de una orden (Entregas)", () => {
     expect(etiquetaDelTipo("pending")).toEqual({ en: "Awaiting approval", es: "Por aprobar" });
     expect(etiquetaDelTipo("approved")).toEqual({ en: "Approved", es: "Aprobada" });
-    expect(etiquetaDelTipo("rejected")).toEqual({ en: "Rejected order", es: "Orden rechazada" });
+    expect(etiquetaDelTipo("rejected")).toEqual({ en: "Rejected", es: "Rechazada" });
     expect(etiquetaDelTipo("ready")).toEqual({ en: "Ready for delivery", es: "Lista para entregar" });
     expect(etiquetaDelTipo("picked_up")).toEqual({ en: "Picked up", es: "Recogida" });
     expect(etiquetaDelTipo("delivered")).toEqual({ en: "Delivered", es: "Entregada" });
@@ -35,7 +35,7 @@ describe("etiquetaDelTipo: un nombre en los dos idiomas para cada tipo que exist
 
   it("los demás avisos de Entregas: asignación, chat, solicitudes y ayuda", () => {
     for (const kind of [
-      "assigned", "tomada_por_chofer", "customer_rejected", "chat",
+      "assigned", "tomada_por_chofer", "chat",
       "assign_request", "assign_request_approved", "assign_request_rejected",
       "ayuda_atendida", "ayuda_respuesta", "ayuda_mensaje",
     ]) {
@@ -166,5 +166,27 @@ describe("centro: importantes y secundarios (D-880) y tipos nuevos", () => {
     for (const k of ["skipped", "resumed", "arrived_pickup", "arrived_delivery", "received", "route_published", "employee_sales_fault", "picked_up_not_ready"]) {
       expect(etiquetaDelTipo(k).es).not.toBe(k);
     }
+  });
+});
+
+describe("junta con Roberto (2026-12-08): cada aviso en su pestaña, sin duplicados", () => {
+  it("ayuda en «Help request», merma e inventario en Warehouse, leads/cotizaciones aparte, fichaje en Time Tracker", () => {
+    expect(categoriaDelAviso(base("1", "ayuda_respuesta"))).toBe("ayuda");
+    expect(categoriaDelAviso(base("2", "ayuda_mensaje"))).toBe("ayuda");
+    expect(categoriaDelAviso(base("3", "scrap_adjusted"))).toBe("almacen");
+    expect(categoriaDelAviso(base("4", "inventory_request_new"))).toBe("almacen");
+    expect(categoriaDelAviso(base("5", "lead_appointment"))).toBe("ventas");
+    expect(categoriaDelAviso(base("6", "employee_added"))).toBe("rrhh");
+    expect(categoriaDelAviso(base("7", "solicitud_respondida_gerente"))).toBe("clientes");
+    expect(categoriaDelAviso(base("8", "ready"))).toBe("entregas");
+    expect(categoriaDelAviso(rrhh("9", "mgr_late:abc:7"))).toBe("timetracker");
+    expect(categoriaDelAviso(rrhh("10", "time_off_pending"))).toBe("timetracker");
+    expect(categoriaDelAviso(rrhh("11", "out_of_radius"))).toBe("rrhh");
+  });
+
+  it("«Rejected by the customer» se cuenta dentro de «Rejected»", () => {
+    const g = gruposDelCentro([base("a", "rejected"), base("b", "customer_rejected"), base("c", "ayuda_respuesta")]);
+    expect(g.apps.map((a) => a.app)).toEqual(["entregas", "ayuda"]);
+    expect(g.apps[0].tipos).toEqual([{ tipo: "rejected", total: 2, sinLeer: 2 }]);
   });
 });

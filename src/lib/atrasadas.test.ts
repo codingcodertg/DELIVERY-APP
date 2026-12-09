@@ -234,7 +234,7 @@ describe("la pantalla usa todo esto, y no una copia", () => {
 
   it("pide las tres listas a `ordenesVisibles` y se las pasa enteras a las cuentas y a las filas", () => {
     expect(pagina).toContain("const { visibles: visible, conPendientes, atrasadas, alcancePendientes, alcanceLista } = useMemo( () => ordenesVisibles(deliveries, {");
-    expect(pagina).toContain("const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas }), [visible, conPendientes, atrasadas]);");
+    expect(pagina).toContain("const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas, llegadas }), [visible, conPendientes, atrasadas, llegadas]);");
   });
 
   it("las cuentas y las filas salen de las mismas listas, con el mismo filtro y el mismo chip de fecha", () => {

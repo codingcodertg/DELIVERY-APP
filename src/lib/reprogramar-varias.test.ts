@@ -54,7 +54,7 @@ describe("la pestaña «Pending Delivery Date» de Órdenes", () => {
     const listas = { visibles, conPendientes, atrasadas: [] };
     const cuentas = cuentasDeOrdenes(listas, PESTANA_FECHA_PENDIENTE, () => true, {});
     const p = pastillasDeOrdenes({ etapas: ["approved"], todasAprueban: false, cuentas, filtro: PESTANA_FECHA_PENDIENTE, pendientesSinTienda: false });
-    expect(p[p.length - 1]).toMatchObject({ key: PESTANA_FECHA_PENDIENTE, cuenta: 2, activa: true });
+    expect(p.find((x) => x.key === PESTANA_FECHA_PENDIENTE)).toMatchObject({ key: PESTANA_FECHA_PENDIENTE, cuenta: 2, activa: true });
     expect(filasDeOrdenes(listas, PESTANA_FECHA_PENDIENTE, () => false, {}).map((x) => x.id)).toEqual(["1", "5"]);
   });
 });
