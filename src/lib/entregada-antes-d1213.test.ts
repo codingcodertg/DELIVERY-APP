@@ -20,8 +20,9 @@ describe("D-1213 · Marcar entregada ya: día anterior y chofer (admin)", () => 
 describe("D-1213 · búsqueda global", () => {
   const pagina = readFileSync(join(__dirname, "..", "app", "(app)", "page.tsx"), "utf8");
   const visibles = readFileSync(join(__dirname, "ordenes-visibles.ts"), "utf8");
-  it("typing a search ignores the Today/Tomorrow chip and the stage pill", () => {
-    expect(pagina).toContain("if (qDiferida.trim()) return true;");
+  it("typing a search ignores the stage pill but stays inside the date chip (Roberto, 2026-12-09); «All» searches every date", () => {
+    expect(pagina).not.toContain("if (qDiferida.trim()) return true;");
+    expect(pagina).toContain("data-buscar-todas-las-fechas");
     expect(pagina).toContain('view === "board" || qDiferida.trim() ? PASTILLA_TODAS : filter');
   });
   it("a manager sees past orders only when searching, and the full history loads for it", () => {

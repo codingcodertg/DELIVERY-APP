@@ -2462,8 +2462,8 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .fn-g { display: grid; gap: 0 10px; }
 .fn-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fn-g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.fn-g-tarifa { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 84px; }
-.fn-g-fecha { grid-template-columns: minmax(0, 1fr) 84px; max-width: 420px; }
+.fn-g-tarifa { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 150px; }
+.fn-g-fecha { grid-template-columns: minmax(0, 1fr) 150px; max-width: 480px; }
 .fn-misma { align-self: end; }
 .fn-check { display: flex; align-items: center; gap: 8px; cursor: pointer; text-transform: none; letter-spacing: 0; }
 .fn-check input { width: auto; margin: 0; }
@@ -2474,7 +2474,7 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 @media (max-width: 640px) {
   .fn-g3 { grid-template-columns: minmax(0, 1fr); }
   .fn-g2 { grid-template-columns: minmax(0, 1fr); }
-  .fn-g-tarifa { grid-template-columns: minmax(0, 1fr) 84px; }
+  .fn-g-tarifa { grid-template-columns: minmax(0, 1fr) 150px; }
   .fn-g-tarifa > :first-child { grid-column: 1 / -1; }
 }
 

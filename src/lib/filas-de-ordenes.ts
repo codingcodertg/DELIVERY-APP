@@ -49,7 +49,8 @@ export function filasDeOrdenes(
   if (filtro === PESTANA_ATRASADAS) return listas.atrasadas.filter(pasaElPreset);
   // «Fecha pendiente» (D-994): las que esperan su día, de todas las etapas vivas. Sin día, el chip de fecha no las corta.
   if (filtro === PESTANA_FECHA_PENDIENTE) return ordenesSinFecha(listas.visibles, listas.conPendientes);
-  // «Llegó» (D-NEXT): entregadas en los últimos días, el chip de fecha no las corta (su día ya pasó).
+  // «Llegó» (D-NEXT): órdenes de cliente en Programmed cuyo material ya llegó de otra tienda; el chip de fecha no las corta
+  // (muchas esperan su día: sin fecha todavía).
   if (filtro === PESTANA_LLEGO) return [...(listas.llegadas ?? [])];
   // Tampoco la de factura pendiente: enseña toda orden sin factura (D-465), de todas las etapas vivas.
   if (filtro === PESTANA_DOCUMENTO_PENDIENTE) {

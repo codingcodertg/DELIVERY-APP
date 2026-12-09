@@ -240,7 +240,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           <div className="fn-g fn-g-tarifa">
             {lista(t("Store sold from", "Vendido desde"), f.store, (v) => { setFac("store", v); setTiendaVende(v); }, reqF.has("store"), marca(faltaF.has("store")))}
             {fac("delivery_fee", t("Delivery fee ($)", "Costo de entrega ($)"), "number")}
-            {fac("est_pallets", t("Pallets", "Pallets"), "number")}
+            {fac("est_pallets", t("Total Pallets", "Pallets totales"), "number")}
           </div>
           {f.delivery_address.trim() && (
             <div className="fn-tarifa" data-tarifa>
@@ -286,7 +286,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
             </div>
             <div className="fn-g fn-g-fecha">
               {soCampo("delivery_date", t("Delivery date", "Fecha de entrega"), "date")}
-              {soCampo("est_pallets", t("Pallets", "Pallets"), "number")}
+              {soCampo("est_pallets", t("Pending Pallets", "Pallets pendientes"), "number")}
             </div>
             {so.delivery_date && <CupoDeDias fecha={so.delivery_date} rol={me.role} es={lang === "es"} onElige={(v) => setSO("delivery_date", v)} orden={{ pickup_name: so.pickup_name, store: so.store }} />}
             <div className="fn-g fn-g2">
