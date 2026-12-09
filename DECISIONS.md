@@ -54288,3 +54288,17 @@ can program the delivery of the stuff that arrived.» y [00:40:56] «can you mak
 - **Leads · «Last updated»** junto a «Leads in this pool»: la fecha más nueva de `last_seen_at`/`imported_at` de lo que se ve con el origen
   elegido. Lectura en producción (2026-12-08): STXP (`privado`) última carga 2026-12-01 14:48 UTC (239 leads, semana 4); ningún lead con
   `registered_date` 2026-11-30 (el más nuevo, 2026-11-27); GOV (`tdlr`) última carga 2026-10-05. Sin migración.
+## D-NEXT — Rol adjunto: una persona ve y hace lo de un segundo rol además del suyo (oficina + almacén)
+
+**Fecha:** 2026-12-08. **Quién:** el dueño: «sí a Carlos Fuentes desbloquéale y que tenga un rol adjunto de warehouse para que pueda ver las
+rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RDZ Pharr) cubre a Baudelio Sepeda (almacén).
+
+- **Dónde vive:** `profiles.permissions` con `rol_adjunto:<rol>` (hoy solo `warehouse`, `ROLES_ADJUNTABLES`). Solo un admin cambia
+  `permissions`, así que no hay columna ni guardia nueva. Se pone/quita en HR · Permissions (casilla «Rol adjunto»).
+- **Cliente:** `tieneRol(u, r)` / `rolesAdjuntos(u)` en `constants.ts`. `canOpenTab` abre las pestañas del rol adjunto aunque el rol propio
+  tenga pestañas fijas (D-480 sigue para permisos sueltos); `hasCap`/`extraCaps` suman las capacidades del rol adjunto; `puedeRecibir` y las
+  etiquetas de la barra (Choferes, Rutas) lo aceptan. **Solo suma:** los chequeos que restringen por rol (órdenes visibles, tienda fija de almacén,
+  pantallas de chofer) siguen mirando `role`.
+- **Base (389, sin aplicar):** `tiene_rol_adjunto()`; `guard_delivery_stage` re-creado desde producción con un bloque que da los pasos de
+  almacén hacia delante (comenzar, listo, recoger, recibir, devolver a tienda) — sin él oficina no puede (solo el gerente, 145). `security_gate` NO se toca (revisión de seguridad): la puerta de dispositivo y la web bloqueada siguen mirando el rol real. Para usar Entregas en el teléfono, alguien de un rol de solo escritorio necesita además la excepción por persona (`security_policy.web_exempt`, D-826), que pone un admin. La lectura no cambia (oficina ya ve todas las etapas, 131).
+- **Teléfono:** la APK iFloor es un WebView de rtg-hub.vercel.app; no hace falta APK nueva.

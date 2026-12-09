@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { TABS, ROLE_INFO, ROLE_ORDER, canOpenTab, roleHome, roleLabel, vaEnGeneral } from "@/lib/constants";
+import { TABS, ROLE_INFO, ROLE_ORDER, canOpenTab, roleHome, roleLabel, tieneRol, vaEnGeneral } from "@/lib/constants";
 import { pestanasEnOrden } from "@/lib/orden-de-pestanas";
 import { pestanasDeLaFila } from "@/lib/barra-de-entregas";
 import { opcionesDelMenuDeCuenta } from "@/lib/account-menu";
@@ -113,8 +113,8 @@ export function TopBar({ me: propMe }: { me: Profile }) {
     // D-1136 (solicitud de ayuda de Roberto, 22 nov): para almacén la barra dice «Orders · Drivers · Routes». La pantalla de
     // llegadas va de los choferes que pasan por la tienda, y el mapa, de sus rutas. Admin conserva los nombres de siempre
     // (ya tiene «Driver» y «Routes Manager»).
-    if (me.role === "warehouse" && tb.id === "wh-arrivals") return t("🚚 Drivers", "🚚 Choferes");
-    if (me.role === "warehouse" && tb.id === "map") return t("🌐 Routes", "🌐 Rutas");
+    if (tieneRol(me, "warehouse") && tb.id === "wh-arrivals") return t("🚚 Drivers", "🚚 Choferes");
+    if (tieneRol(me, "warehouse") && tb.id === "map") return t("🌐 Routes", "🌐 Rutas");
     return lang === "es" ? tb.label_es : tb.label;
   };
 
