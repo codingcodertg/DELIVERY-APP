@@ -150,14 +150,14 @@ export interface VistaFiltrada<T> {
  * Las cuentas y las filas salen de la misma `visibles`: la pastilla y la tabla no pueden decir
  * cosas distintas.
  */
-export function filtraLaVistaDeAlmacen<T extends Pick<Delivery, "stage" | "invoice_num" | "order_no">>(
+export function filtraLaVistaDeAlmacen<T extends Pick<Delivery, "stage" | "invoice_num" | "order_no"> & { po2?: string | null }>(
   lista: readonly T[],
   filtro: FiltroDeVista,
   dentroDeLaVentana: (d: T) => boolean,
 ): VistaFiltrada<T> {
   const needle = filtro.q.trim().toLowerCase();
   const visibles = lista.filter((d) => (needle
-    ? (d.invoice_num || "").toLowerCase().includes(needle)
+    ? (d.invoice_num || "").toLowerCase().includes(needle) || (d.po2 || "").toLowerCase().includes(needle) // D-NEXT: también el PO
     : dentroDeLaVentana(d)));
   const cuentas: Record<string, number> = {};
   for (const d of visibles) cuentas[d.stage] = (cuentas[d.stage] ?? 0) + 1;

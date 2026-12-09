@@ -2481,12 +2481,13 @@ export default function RoutesPage() {
     const n = facturaYId(d);
     const gesto = abreLaOrden(d);
     const codigo = `#${orderLabel(d)}`;
-    const po = textoBajoLaFactura(d);
+    // D-NEXT: sin factura y con PO, el PO ya es el texto principal: no se repite debajo.
+    const po = n.tipo === "po" ? null : textoBajoLaFactura(d);
     const titulo = tituloDeLaFactura(d, codigo, lang === "es");
     return (
       <span className="factura-e-id">
         <span {...gesto} data-abre-la-orden data-factura={n.esFactura ? "" : undefined} style={n.esFactura ? { ...gesto.style, fontWeight: 700 } : { ...gesto.style, color: "var(--gray)" }}
-          title={n.esFactura && !po ? [gesto.title, titulo].filter(Boolean).join(" · ") : gesto.title}>{n.principal}</span>
+          title={n.esFactura && (!po || n.tipo === "po") ? [gesto.title, titulo].filter(Boolean).join(" · ") : gesto.title}>{n.principal}</span>
         {po && <span data-po-de-la-orden title={titulo}>{po}</span>}
       </span>
     );

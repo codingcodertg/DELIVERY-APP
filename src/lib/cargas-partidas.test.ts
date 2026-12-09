@@ -321,7 +321,7 @@ describe("las pantallas usan la regla (la prueba se alimenta de quien llama)", (
     // antes; un paso de relevo, «Tr-<factura>-b»—, y «carga 1 de 2» sigue justo detrás.
     expect(miRuta).toContain("{nombreEnMiRuta(next)}{etiquetaDeLaCarga(next)}");
     expect(miRuta).toContain("{nombreEnMiRuta(d)}{etiquetaDeLaCarga(d)}");
-    expect(miRuta).toContain("facturasDeLaOrden(d).join(\", \") || `#${orderLabel(d)}`");
+    expect(miRuta).toContain("numeroDeLaOrden(d, { todasLasFacturas: true }).texto");
     expect(miRuta).toContain("cargaDe(d, hermanasDe(deliveries, d))");
   });
 });

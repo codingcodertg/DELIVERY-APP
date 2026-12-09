@@ -56,7 +56,7 @@ export async function GET(req: Request) {
   const entregas: EntregaDelKpi[] = [];
   const listas: EventoDeOrden[] = [];
   for (const t of trozos(ids, TROZO_DE_IDS)) {
-    let qo = supabase.from("deliveries").select("id, order_code, invoice_num, store, pickup_name, delivery_date").in("id", t);
+    let qo = supabase.from("deliveries").select("id, order_code, invoice_num, po2, store, pickup_name, delivery_date").in("id", t);
     if (tiendas) qo = qo.in("store", tiendas);
     const [o, l] = await Promise.all([
       qo,

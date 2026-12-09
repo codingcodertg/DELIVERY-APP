@@ -14,6 +14,7 @@
 // ============================================================
 
 import { numeroConLetra } from "./relevo-etiqueta";
+import { numeroDeLaOrden } from "./numero-de-la-orden";
 
 /** Lo mínimo que hace falta para nombrar una orden: la factura, si la tiene, y su código. */
 export interface OrdenNombrable {
@@ -26,6 +27,9 @@ export interface OrdenNombrable {
   /** De `deliveries`: la letra de una carga partida (FA100a) y el paso de un relevo (Tr-…-a), como `nombreDeLaOrden`. */
   order_suffix?: string | null;
   relay_step?: number | null;
+  /** D-NEXT: el PO (`po2` en `deliveries`; `po` en las paradas del plan). Sin factura, nombra la orden «PO 17263». */
+  po2?: string | null;
+  po?: string | null;
 }
 
 export interface EtiquetaDeOrden {
@@ -37,6 +41,8 @@ export interface EtiquetaDeOrden {
   codigo: string;
   /** La factura limpia, o `null`. */
   factura: string | null;
+  /** D-NEXT: el PO limpio, o `null`. Sin factura y con PO, `texto` es «PO 17263» y no es suplente. */
+  po: string | null;
 }
 
 const limpia = (x: string | null | undefined): string => (x ?? "").trim();
@@ -46,8 +52,11 @@ export function etiquetaDeOrden(o: OrdenNombrable): EtiquetaDeOrden {
   const conLetra = (x: string) => (o.order_suffix != null || o.relay_step != null ? numeroConLetra(x, o) : x);
   const factura = limpia(o.invoice_num) || limpia(o.factura) || null;
   const codigo = conLetra(limpia(o.order_code) || limpia(o.codigo));
-  if (factura) return { texto: conLetra(factura), suplente: false, codigo, factura: conLetra(factura) };
-  return { texto: codigo ? `#${codigo}` : "—", suplente: true, codigo, factura: null };
+  // D-NEXT: factura → PO → código (`numeroDeLaOrden`).
+  const n = numeroDeLaOrden({ invoice_num: factura, po2: o.po2 ?? o.po ?? null, order_code: limpia(o.order_code) || limpia(o.codigo) });
+  if (factura) return { texto: conLetra(factura), suplente: false, codigo, factura: conLetra(factura), po: n.po };
+  if (n.tipo === "po") return { texto: n.texto, suplente: false, codigo, factura: null, po: n.po };
+  return { texto: codigo ? `#${codigo}` : "—", suplente: true, codigo, factura: null, po: null };
 }
 
 type T = (en: string, es: string) => string;
@@ -62,6 +71,7 @@ export function textoDeEtiqueta(e: EtiquetaDeOrden, t: T): string {
 
 /** Lo que se dice al pasar el ratón: la factura y el código, para que nada se pierda. */
 export function tituloDeEtiqueta(e: EtiquetaDeOrden, t: T): string {
+  if (!e.factura && e.po) return e.codigo ? t(`PO ${e.po} · order ${e.codigo} · no invoice number`, `PO ${e.po} · orden ${e.codigo} · sin número de factura`) : t(`PO ${e.po}`, `PO ${e.po}`);
   if (!e.factura) return e.codigo ? t(`Order ${e.codigo} · no invoice number`, `Orden ${e.codigo} · sin número de factura`) : t("No invoice number", "Sin número de factura");
   return e.codigo ? t(`Invoice ${e.factura} · order ${e.codigo}`, `Factura ${e.factura} · orden ${e.codigo}`) : t(`Invoice ${e.factura}`, `Factura ${e.factura}`);
 }

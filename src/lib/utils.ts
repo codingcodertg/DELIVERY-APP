@@ -3,6 +3,7 @@ import { parseWindow } from "./dispatch";
 import { ROLE_CAPS } from "./constants";
 import { formateadorDeFecha } from "@/lib/formateador";
 import { esPasoDeRelevo, numeroConLetra } from "./relevo-etiqueta";
+import { numeroDeLaOrden, type OrdenConNumero } from "./numero-de-la-orden";
 
 /** Deterministic fallback color for a driver with no assigned color yet, so
  * map pins/route markers are still distinguishable before a manager sets
@@ -82,8 +83,7 @@ export const orderLabel = (d: { order_code?: string | null; order_no: number; or
 
 /** What NAMES an order where the invoice comes first: its invoice, or "#<code>" without one (the rule several dialogs
  * wrote inline as `invoice_num || #orderLabel`). A relay-transfer step (D-898, 256) reads "Tr-<invoice>-a". */
-export const nombreDeLaOrden = (d: { invoice_num?: string | null; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null }): string =>
-  d.invoice_num ? (esPasoDeRelevo(d) ? numeroConLetra(d.invoice_num.trim(), d) : d.invoice_num) : `#${orderLabel(d)}`;
+export const nombreDeLaOrden = (d: OrdenConNumero & { order_no: number }): string => numeroDeLaOrden(d).texto;
 
 /** Default base for teaching-mode (sandbox) order numbers. */
 export const TRAINING_ORDER_BASE = 900000;

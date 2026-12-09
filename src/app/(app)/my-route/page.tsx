@@ -57,6 +57,7 @@ import { RecordatorioDeMarca } from "@/components/RecordatorioDeMarca";
 import { muestraElPlanEnMiRuta } from "@/lib/barra-de-entregas";
 import { TomarFacturaAjena } from "@/components/TomarFacturaAjena";
 import { InterruptorTextoGrande } from "@/components/TextoGrande";
+import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 
 // ============================================================
 // "My route" — the driver's read-only copy of what logistics planned.
@@ -205,7 +206,7 @@ export default function MyRoutePage() {
     const c = cargaDe(d, hermanasDe(deliveries, d)); return c ? <span className="hint" data-carga> · {etiquetaDeCarga(c, lang === "es")}</span> : null;
   };
   /** Lo que nombra la orden en «Mi ruta»: sus facturas, o su código; un paso de relevo, «Tr-<factura>-b». */
-  const nombreEnMiRuta = (d: Delivery) => (esPasoDeRelevo(d) ? nombreDeLaOrden(d) : facturasDeLaOrden(d).join(", ") || `#${orderLabel(d)}`);
+  const nombreEnMiRuta = (d: Delivery) => numeroDeLaOrden(d, { todasLasFacturas: true }).texto; // D-NEXT: factura(s) → PO → código
 
   /** Abre la ficha de una orden, en un paso o sin paso (tocar el texto de una parada o el mapa). */
   const abrirOrden = (d: Delivery, paso?: "recoger" | "entregar") => { setAbrirEn(paso); setOpen(d); };

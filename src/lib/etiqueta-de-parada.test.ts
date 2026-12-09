@@ -7,7 +7,7 @@ const es = (_en: string, es: string) => es;
 describe("D-912: la etiqueta de una orden en el Recorrido", () => {
   it("nombra la orden por su factura cuando la tiene", () => {
     const e = etiquetaDeOrden({ invoice_num: " 70412 ", order_code: "FW171" });
-    expect(e).toEqual({ texto: "70412", suplente: false, codigo: "FW171", factura: "70412" });
+    expect(e).toMatchObject({ texto: "70412", suplente: false, codigo: "FW171", factura: "70412" });
     expect(textoDeEtiqueta(e, t)).toBe("70412");
     // El código no se pierde: va en el título.
     expect(tituloDeEtiqueta(e, t)).toBe("Invoice 70412 · order FW171");
@@ -16,7 +16,7 @@ describe("D-912: la etiqueta de una orden en el Recorrido", () => {
 
   it("sin factura, enseña el código como suplente, dicho claramente", () => {
     const e = etiquetaDeOrden({ invoice_num: null, order_code: "FW171" });
-    expect(e).toEqual({ texto: "#FW171", suplente: true, codigo: "FW171", factura: null });
+    expect(e).toMatchObject({ texto: "#FW171", suplente: true, codigo: "FW171", factura: null });
     expect(textoDeEtiqueta(e, t)).toBe("#FW171 (no invoice)");
     expect(textoDeEtiqueta(e, es)).toBe("#FW171 (sin factura)");
     expect(tituloDeEtiqueta(e, t)).toBe("Order FW171 · no invoice number");

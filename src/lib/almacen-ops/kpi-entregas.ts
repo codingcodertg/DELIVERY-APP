@@ -19,6 +19,7 @@
  * Todo puro: recibe las filas de `deliveries` y `order_events` y devuelve números. Sin React, sin base. Lo usan la
  * ruta del servidor (`/api/almacen-ops/kpi-entregas`), la pantalla y las pruebas.
  */
+import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { diaEnTexas } from "./fecha-del-dano";
 
 /** Los tipos de evento que cuentan (`order_events.kind`, los mismos que `Stage` en `types.ts`). */
@@ -36,6 +37,8 @@ export interface EntregaDelKpi {
   id: string;
   order_code: string | null;
   invoice_num: string | null;
+  /** D-NEXT: el PO, que nombra la orden cuando no hay factura. */
+  po2?: string | null;
   /** La tienda de donde sale (la que vende: `deliveries.store`). */
   store: string | null;
   pickup_name: string | null;
@@ -140,7 +143,7 @@ export function evaluarOrdenes(
     const minutos = l ? Math.round((ms(recogidaEn) - ms(l.en)) / 60_000) : null;
     out.push({
       id,
-      factura: (e.invoice_num ?? "").trim() || (e.order_code ?? "").trim() || id.slice(0, 8),
+      factura: numeroDeLaOrden({ ...e, po2: e.po2 ?? null }).tipo !== "id" ? numeroDeLaOrden({ ...e, po2: e.po2 ?? null }).texto : (e.order_code ?? "").trim() || id.slice(0, 8), // D-NEXT
       tienda: (e.store ?? "").trim() || SIN_TIENDA,
       dia,
       semana: domingoDe(dia),

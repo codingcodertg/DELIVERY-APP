@@ -1,5 +1,5 @@
 import { orderLabel } from "@/lib/utils";
-import { esPasoDeRelevo, numeroConLetra } from "@/lib/relevo-etiqueta";
+import { numeroDeLaOrden, type TipoDeNumero } from "@/lib/numero-de-la-orden";
 
 /**
  * Cómo se nombra una orden en todo lo del plan de ruta (D-331): su código Y su número de factura.
@@ -9,11 +9,13 @@ import { esPasoDeRelevo, numeroConLetra } from "@/lib/relevo-etiqueta";
  * VIVO de la orden (`deliveries`), no de la foto del plan: los planes ya guardados no la llevan, y quien ve el plan ve
  * esas órdenes. Una orden que ya no está a la vista se nombra por el principio de su referencia, como antes.
  */
-export type OrdenParaNombrar = { id: string; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null; invoice_num?: string | null };
+export type OrdenParaNombrar = { id: string; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null; invoice_num?: string | null; invoices_extra?: readonly (string | null)[] | null; po2: string | null | undefined };
 
 export function etiquetaDeOrden(d: OrdenParaNombrar, es: boolean): string {
-  const factura = (d.invoice_num ?? "").trim();
-  return factura ? `#${orderLabel(d)} · ${es ? "Fact." : "Inv."} ${factura}` : `#${orderLabel(d)}`;
+  // D-NEXT: factura, y si no PO, al lado del código (`numeroDeLaOrden`).
+  const n = numeroDeLaOrden(d);
+  if (n.tipo === "factura") return `#${orderLabel(d)} · ${es ? "Fact." : "Inv."} ${(d.invoice_num ?? "").trim() || n.facturas[0]}`;
+  return n.tipo === "po" ? `#${orderLabel(d)} · ${n.texto}` : `#${orderLabel(d)}`;
 }
 
 /** `ref` puede ser el id de la orden o el de una de sus cargas (`<id>#b`). */
@@ -42,18 +44,18 @@ export function idDeLaOrden(ordenes: readonly OrdenParaNombrar[], ref: string): 
  * código va al lado, más pequeño (`id`). Una orden SIN factura (una intertienda, un borrador) se nombra por su código, en gris
  * (`esFactura: false`), y entonces no hay nada que poner al lado (`id: null`): la misma regla que «Sin asignar» (D-408).
  */
-export interface FacturaYId { principal: string; id: string | null; esFactura: boolean }
+export interface FacturaYId { principal: string; id: string | null; /** Hay factura O PO (no se enseña el ID como suplente). */ esFactura: boolean; tipo: TipoDeNumero }
 export function facturaYId(d: Omit<OrdenParaNombrar, "id">): FacturaYId {
-  const factura = (d.invoice_num ?? "").trim();
+  // D-NEXT (2026-12-08): la jerarquía del dueño, factura → PO → ID, vive en `numeroDeLaOrden`. Con factura o PO, el código
+  // va al lado, pequeño; sin ninguno, el código es lo principal, en gris. D-898 (256): un paso de relevo, «Tr-<factura>-a».
+  const n = numeroDeLaOrden(d);
   const codigo = `#${orderLabel(d)}`;
-  // D-898 (256): un paso de relevo se nombra «Tr-<factura>-a» también donde lo que nombra la orden es su factura.
-  if (factura && esPasoDeRelevo(d)) return { principal: numeroConLetra(factura, d), id: codigo, esFactura: true };
-  return factura ? { principal: factura, id: codigo, esFactura: true } : { principal: codigo, id: null, esFactura: false };
+  return n.tipo === "id" ? { principal: codigo, id: null, esFactura: false, tipo: "id" } : { principal: n.texto, id: codigo, esFactura: true, tipo: n.tipo };
 }
 
 /** Lo mismo desde una referencia del plan (el id de la orden o el de una de sus cargas, `<id>#b`). Una orden que ya no está a
  *  la vista, por el principio de su referencia, como `nombraLaOrden`. */
 export function facturaYIdDeLaOrden(ordenes: readonly OrdenParaNombrar[], ref: string): FacturaYId {
   const d = ordenes.find((x) => x.id === ref.split("#")[0]);
-  return d ? facturaYId(d) : { principal: ref.slice(0, 8), id: null, esFactura: false };
+  return d ? facturaYId(d) : { principal: ref.slice(0, 8), id: null, esFactura: false, tipo: "id" };
 }

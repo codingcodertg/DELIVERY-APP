@@ -5,6 +5,7 @@ import { facturasDeLaOrden } from "@/lib/agregar-material";
 import { fmtWindows, nombreDeLaOrden, orderLabel } from "@/lib/utils";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
 import type { Delivery } from "@/lib/types";
+import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 
 // ============================================================
 // «📸 PNG para el chofer» en el Gestor (D-536, 2026-10-12). El dueño: «crea una opcion para crear una imagen png del
@@ -87,7 +88,7 @@ export function filasDeLaFoto(stops: readonly Delivery[]): FilaDeLaFoto[] {
   return stops.map((d, i) => ({
     n: i + 1,
     // D-898 (256): un paso de transferencia por relevo sale en la hoja como «Tr-<factura>-a», no como la factura sola.
-    orden: esPasoDeRelevo(d) ? nombreDeLaOrden(d) : facturasDeLaOrden(d).join(", ") || `#${orderLabel(d)}`,
+    orden: numeroDeLaOrden(d, { todasLasFacturas: true }).texto, // D-NEXT: factura(s) → PO → código
     cuenta: d.account || d.delivery_name || "—",
     direccion: d.delivery_address || "—",
     ventana: fmtWindows(d.delivery_windows),

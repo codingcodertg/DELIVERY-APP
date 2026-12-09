@@ -148,7 +148,7 @@ function ListaDelChofer({ plegada = false }: { plegada?: boolean }) {
       if (storeFilter && d.store !== storeFilter && d.assigned_driver !== me.full_name) return false;
       // Searching matches by invoice # specifically and bypasses the date
       // window below — that's the one way to reach older history here.
-      if (needle) return (d.invoice_num || "").toLowerCase().includes(needle);
+      if (needle) return (d.invoice_num || "").toLowerCase().includes(needle) || (d.po2 || "").toLowerCase().includes(needle); // D-NEXT: también el PO
       // Near-term work only: two days back through tomorrow. Older history is
       // reachable by the invoice search above; reprogramming a slipped order
       // back into the window brings it straight back.

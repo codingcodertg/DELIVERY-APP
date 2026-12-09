@@ -54246,6 +54246,23 @@ cuenta marcada → rechazada (pendiente sí); Everto aprueba una pendiente de Sa
 
 
 
+## D-NEXT — Qué número nombra una orden: factura → PO → ID, en una sola función
+
+**Fecha:** 2026-12-08. **Quién:** el dueño (captura de «Sin asignar», orden FY540): «¿por qué en esa orden FY540 no aparece el PO? Te
+había dicho la jerarquía: invoice, y si no PO, y si no ID; de verdad el ID no me importa».
+
+**Qué fallaba.** FY540 (Intertienda, sin factura, `po2 = 17263`) salía «#FY540» en «Sin asignar». Cada etiquetador decidía por su
+cuenta y todos saltaban de la factura directo al ID: `facturaYId`, `etiquetaDeOrden` (Recorrido y plan), `nombreDeLaOrden`,
+`textoQueAbreLaOrden`, `nombreEnElMapa`, la foto de la ruta, «Mi ruta», Llegadas del almacén, el KPI de entregas, la tarjeta del chofer.
+
+**Qué se hizo.** `src/lib/numero-de-la-orden.ts` (`numeroDeLaOrden`) es la única regla: 1) factura (`invoice_num`, o la primera de
+`invoices_extra`), 2) PO (`po2`, el único campo de PO; se enseña «PO 17263», sin duplicar un «PO» escrito a mano), 3) «#código».
+Todos los anteriores pasan por ella. Con PO la orden ya no se marca «(sin factura)» ni en gris: el PO es un número de verdad. En la
+tabla de paradas (D-1187) el PO no se repite debajo cuando ya es lo principal. Las búsquedas del Chofer y del Almacén también
+encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una pantalla sin el PO no compile.
+
+**Fuera:** las columnas propias (ID, PO #, Factura #), los diálogos de juntar que nombran los dos números, «Tomar factura ajena»
+(busca por factura, su RPC no trae PO) y las paradas de «Ruta de hoy» (`rutas_del_dia`, no traen ni factura ni PO). Sin migración.
 ## D-NEXT — Deliveries · Drivers (almacén) lee la ruta real del Gestor, no solo el plan publicado
 
 **Fecha:** 2026-12-08. **Quién:** el dueño, con captura de Baudelio (almacén, RDZ Pharr): «¿por qué le aparece unpublished route si la ruta ya está?».

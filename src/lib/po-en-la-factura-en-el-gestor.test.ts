@@ -16,7 +16,7 @@ describe("La PO bajo la factura en la lista de paradas del Gestor (D-1187)", () 
 
   it("la página importa el helper y la celda de la parada lo usa para el texto gris y su título", () => {
     expect(pagina).toContain('import { textoBajoLaFactura, tituloDeLaFactura } from "@/lib/po-en-la-factura";');
-    expect(celda).toContain("const po = textoBajoLaFactura(d);");
+    expect(celda).toContain("const po = n.tipo === \"po\" ? null : textoBajoLaFactura(d);");
     expect(celda).toContain("const titulo = tituloDeLaFactura(d, codigo, lang === \"es\");");
     expect(celda).toContain("{po && <span data-po-de-la-orden title={titulo}>{po}</span>}");
   });
@@ -24,7 +24,7 @@ describe("La PO bajo la factura en la lista de paradas del Gestor (D-1187)", () 
   it("sin PO no va nada debajo: el ID no se pinta como respaldo, y se queda en el `title` del enlace", () => {
     expect(celda).not.toContain("data-id-de-la-orden");
     expect(celda).not.toContain("n.id");
-    expect(celda).toContain("title={n.esFactura && !po ? [gesto.title, titulo].filter(Boolean).join(\" · \") : gesto.title}");
+    expect(celda).toContain("title={n.esFactura && (!po || n.tipo === \"po\") ? [gesto.title, titulo].filter(Boolean).join(\" · \") : gesto.title}");
   });
 
   it("la celda conserva la factura que abre la orden y el estilo de `.factura-e-id`; el texto gris usa la misma clase", () => {

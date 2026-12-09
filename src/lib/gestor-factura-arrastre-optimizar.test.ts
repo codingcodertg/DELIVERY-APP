@@ -33,18 +33,18 @@ const forma = (l: readonly ParadaDeLaLista[]) => l.map((p) => (p.tipo === "P" ? 
 
 // =====================================================================================================================
 describe("1 · la FACTURA nombra la orden en todas las tablas del Gestor, con el ID al lado", () => {
-  const conFactura = { order_no: 515, order_code: "FS515", order_suffix: null, invoice_num: " 170032 " };
-  const sinFactura = { order_no: 77, order_code: "IT77", order_suffix: null, invoice_num: "  " };
+  const conFactura = { order_no: 515, order_code: "FS515", order_suffix: null, invoice_num: " 170032 ", po2: null };
+  const sinFactura = { order_no: 77, order_code: "IT77", order_suffix: null, invoice_num: "  ", po2: null };
 
   it("con factura: la factura es lo principal y el ID va al lado; sin factura: el ID, en gris, y nada al lado", () => {
-    expect(facturaYId(conFactura)).toEqual({ principal: "170032", id: "#FS515", esFactura: true });
-    expect(facturaYId(sinFactura)).toEqual({ principal: "#IT77", id: null, esFactura: false });
-    expect(facturaYId({ order_no: 9, invoice_num: null })).toEqual({ principal: "#9", id: null, esFactura: false });
+    expect(facturaYId(conFactura)).toMatchObject({ principal: "170032", id: "#FS515", esFactura: true });
+    expect(facturaYId(sinFactura)).toMatchObject({ principal: "#IT77", id: null, esFactura: false });
+    expect(facturaYId({ order_no: 9, invoice_num: null, po2: null })).toMatchObject({ principal: "#9", id: null, esFactura: false });
   });
   it("desde una referencia del plan: la de una carga (`id#b`) es su orden; una que ya no está, el principio de su referencia", () => {
     const ordenes = [{ id: "abc", ...conFactura }];
-    expect(facturaYIdDeLaOrden(ordenes, "abc#b")).toEqual({ principal: "170032", id: "#FS515", esFactura: true });
-    expect(facturaYIdDeLaOrden(ordenes, "zzzzzzzzzzzz")).toEqual({ principal: "zzzzzzzz", id: null, esFactura: false });
+    expect(facturaYIdDeLaOrden(ordenes, "abc#b")).toMatchObject({ principal: "170032", id: "#FS515", esFactura: true });
+    expect(facturaYIdDeLaOrden(ordenes, "zzzzzzzzzzzz")).toMatchObject({ principal: "zzzzzzzz", id: null, esFactura: false });
   });
   it("la tabla de PARADAS de cada chofer pinta la factura (que abre la orden) y el ID debajo; sin factura, el ID en gris", () => {
     const celda = trozo("const facturaConSuId = (d: Delivery) => {", "// ---- Las cargas de una orden");

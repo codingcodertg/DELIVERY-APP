@@ -31,6 +31,8 @@ export interface OrdenDelMapa extends OrdenAsignada {
   order_suffix?: string | null;
   /** D-481 (a): el pin nombra la orden por su factura; sin ella, por su ID y «sin factura». */
   invoice_num?: string | null;
+  /** D-NEXT: sin factura, el pin dice el PO. */
+  po2?: string | null;
   stage: string;
   assigned_driver: string | null;
   delivery_lat: number | null;

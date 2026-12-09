@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { createPortal } from "react-dom";
@@ -229,7 +230,7 @@ const ID_COLUMN: OrderColumn = {
   key: "__id",
   en: "ID",
   es: "ID",
-  value: (d, { byInvoice }) => (byInvoice ? (d.invoice_num ? nombreDeLaOrden(d) : orderLabel(d)) : orderLabel(d)),
+  value: (d, { byInvoice }) => (byInvoice ? (numeroDeLaOrden(d).tipo !== "id" ? nombreDeLaOrden(d) : orderLabel(d)) : orderLabel(d)),
   cell: (d, { lang, byInvoice, recibidas, marcas, accion, me }) => {
     const s = pastillaDeEtapa(d, recibidas, lang, me);
     // En línea con la factura (D-572): el toque no abre la orden. Antes iba debajo del ID y la fila crecía una línea.
@@ -240,6 +241,8 @@ const ID_COLUMN: OrderColumn = {
     // An order can carry several invoices ("177987, 177986") or none at all.
     // Falling back to the order code keeps the row from ever going blank.
     const invoice = (d.invoice_num || "").trim();
+    // D-NEXT: sin factura, el PO («PO 17263»): la jerarquía factura → PO → ID (`numeroDeLaOrden`).
+    const poSinFactura = invoice ? null : (numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : null);
     // An order can carry several invoices ("178137, 178138, 178139"). Showing
     // them all is right on a phone card, where the driver matches paperwork
     // against every one of them and there is a line to spare — but on the
@@ -279,12 +282,12 @@ const ID_COLUMN: OrderColumn = {
                     {invRest > 0 && <span className="inv-more">+{invRest}</span>}
                   </span>
                 </>
-              ) : null}
+              ) : poSinFactura ? <span className="inv-all" data-po-de-la-orden>{poSinFactura}</span> : null}
               {accionEnLinea}
               {/* El documento que el tipo exige y falta (D-310): pastilla, y para quien puede, el
                   número escrito aquí mismo. Ocupa el sitio del «—»: la fila no crece. Va aparte de la
                   factura porque a una Intertienda le puede faltar el PO teniendo factura. */}
-              <DocumentoPendiente d={d} vacio={invoice ? null : "—"} />
+              <DocumentoPendiente d={d} vacio={invoice || poSinFactura ? null : "—"} />
             </span>
 
             <span className="drv-l"><span className="row-type">{d.order_type || "—"}</span></span>
