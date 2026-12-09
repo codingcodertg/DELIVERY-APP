@@ -22,6 +22,12 @@ export interface Tienda {
 }
 
 /** Marca y enlaces de siempre. Una red en "" no se enseña. */
+/**
+ * La imagen de la vista previa (WhatsApp, iMessage…): el logo de la empresa, NUNCA la foto de la persona
+ * (Roberto, 2026-12-09: «They want it to not show their face»). `?v=` para que los que cachean la pidan de nuevo.
+ */
+export const IMAGEN_OG_DE_TARJETAS = "/tarjetas/og.png?v=2";
+
 export const MARCA = {
   nombre: "Rodriguez Tile Group",
   web: "https://rdztilegroup.com",
