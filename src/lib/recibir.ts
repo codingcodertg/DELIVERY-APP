@@ -1,6 +1,6 @@
 import type { Delivery, NamedLocation, OrderEvent, Profile, Stage, UserRole } from "@/lib/types";
 import type { Lang } from "@/lib/prefs";
-import { stageInfo, stageLabel } from "@/lib/constants";
+import { stageInfo, stageLabel, tieneRol } from "@/lib/constants";
 import { iconoDeFotos, tituloDeFotos } from "@/lib/fotos-en-la-etapa";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
 import { esParaRecibir, tiendasDeAlmacen, type ReglaDeTipo } from "@/lib/almacen";
@@ -55,12 +55,12 @@ export const RECIBIDO_COLOR = "#5f9a2a";
  *   tienda y las de su grupo. Sin tienda, nada.
  */
 export function puedeRecibir(
-  me: { role: UserRole; store?: string | null } | null | undefined,
+  me: { role: UserRole; store?: string | null; permissions?: string[] | null } | null | undefined,
   d: Pick<Partial<Delivery>, "store" | "pickup_name" | "delivery_name"> & { stage: Stage },
   regla: ReglaDeTipo,
   tiendas: NamedLocation[],
 ): boolean {
-  if (!me || me.role !== "warehouse") return false;
+  if (!me || !tieneRol(me, "warehouse")) return false; // rol adjunto también (D-NEXT, 389)
   if (d.stage !== "picked_up") return false;
   return esParaRecibir(d, regla, tiendasDeAlmacen(me.store, tiendas));
 }

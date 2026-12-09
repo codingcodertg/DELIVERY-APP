@@ -54274,3 +54274,20 @@ encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una panta
   y `route_locks` solo dice qué ruta está bloqueada.
 - **Cambio:** Drivers usa, en este orden: horas del Gestor (`delivery_eta_plans` del día) → plan publicado → órdenes asignadas sin hora (con el aviso).
   Una parada sin hora apuntada dice «sin hora». Almacén ya lee `delivery_eta_plans` (política select: `has_deliveries_access()`): **sin migración**.
+
+## D-NEXT — Rol adjunto: una persona ve y hace lo de un segundo rol además del suyo (oficina + almacén)
+
+**Fecha:** 2026-12-08. **Quién:** el dueño: «sí a Carlos Fuentes desbloquéale y que tenga un rol adjunto de warehouse para que pueda ver las
+rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RDZ Pharr) cubre a Baudelio Sepeda (almacén).
+
+- **Dónde vive:** `profiles.permissions` con `rol_adjunto:<rol>` (hoy solo `warehouse`, `ROLES_ADJUNTABLES`). Solo un admin cambia
+  `permissions`, así que no hay columna ni guardia nueva. Se pone/quita en HR · Permissions (casilla «Rol adjunto»).
+- **Cliente:** `tieneRol(u, r)` / `rolesAdjuntos(u)` en `constants.ts`. `canOpenTab` abre las pestañas del rol adjunto aunque el rol propio
+  tenga pestañas fijas (D-480 sigue para permisos sueltos); `hasCap`/`extraCaps` suman las capacidades del rol adjunto; `puedeRecibir` y las
+  etiquetas de la barra (Choferes, Rutas) lo aceptan. **Solo suma:** los chequeos que restringen por rol (órdenes visibles, tienda fija de almacén,
+  pantallas de chofer) siguen mirando `role`.
+- **Base (389, sin aplicar):** `tiene_rol_adjunto()`; `guard_delivery_stage` re-creado desde producción con un bloque que da los pasos de
+  almacén hacia delante (comenzar, listo, recoger, recibir, devolver a tienda) — sin él oficina no puede (solo el gerente, 145); `security_gate`
+  devuelve `warehouse` como rol de la puerta con el adjunto, para que la web bloqueada en teléfono (D-816: accounting es de solo escritorio) no lo
+  mande al Time Tracker. La lectura no cambia (oficina ya ve todas las etapas, 131).
+- **Teléfono:** la APK iFloor es un WebView de rtg-hub.vercel.app; no hace falta APK nueva.
