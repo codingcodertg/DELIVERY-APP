@@ -94,7 +94,7 @@ export function useAvisosPropios({ canal, demoYo, limite = 50 }: { canal: string
  * quien mira de `public.notifications` y los pinta con la misma `CampanaDeAvisos`. En el hub (`appActual="hub"`) todo
  * aviso es de otra app, así que al pulsarlo se abre en tarjeta. `demoYo`: en el demo, de quién son los avisos.
  */
-export function CampanaPropia({ appActual, demoYo }: { appActual: LugarDeLaCampana; demoYo?: string }) {
+export function CampanaPropia({ appActual, demoYo, esAdmin = false }: { appActual: LugarDeLaCampana; demoYo?: string; esAdmin?: boolean }) {
   const { avisos, marcaLeido, marcaVarios, sinBase } = useAvisosPropios({ canal: appActual, demoYo });
   if (sinBase && !demoYo) return null;
   return (
@@ -105,6 +105,7 @@ export function CampanaPropia({ appActual, demoYo }: { appActual: LugarDeLaCampa
       appActual={appActual}
       cargarRrhh={cargarAvisosRrhh}
       marcaRrhhLeidos={marcarRrhhLeidos}
+      esAdmin={esAdmin}
     />
   );
 }

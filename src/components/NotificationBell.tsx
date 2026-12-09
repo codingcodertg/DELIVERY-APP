@@ -49,7 +49,9 @@ export function marcarRrhhLeidos(ids: string[]): void {
 
 /** Bell with an unread badge + dropdown of the current user's workflow alerts. */
 export function NotificationBell() {
-  const { notifications, markNotifRead } = useData();
+  const { notifications, markNotifRead, me } = useData();
+  // El Notification Center es solo del admin (el dueño, 2026-12-08): los demás ven el título sin enlace.
+  const esAdmin = me?.role === "admin";
   return (
     <CampanaDeAvisos
       notifications={notifications}
@@ -57,6 +59,7 @@ export function NotificationBell() {
       appActual="entregas"
       cargarRrhh={cargarAvisosRrhh}
       marcaRrhhLeidos={marcarRrhhLeidos}
+      esAdmin={esAdmin}
     />
   );
 }
@@ -75,7 +78,9 @@ type Vista = "todas" | ClaseDelAviso;
  * «Todas» junta las tres apps (Entregas, Clientes y RRHH) con una etiqueta por aviso y un filtro por app. Lo de RRHH viene
  * de `cargarRrhh`, al abrir el panel. El número rojo sigue siendo solo los importantes de la tabla común.
  */
-export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, appActual = "entregas", cargarRrhh, marcaRrhhLeidos }: {
+export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, appActual = "entregas", cargarRrhh, marcaRrhhLeidos, esAdmin = false }: {
+  /** Solo el admin ve el enlace al Notification Center (el dueño, 2026-12-08). */
+  esAdmin?: boolean;
   notifications: readonly AppNotification[];
   markNotifRead: (id: string) => unknown;
   /** Marca varios de golpe (Clientes, una sola escritura). Sin él, uno a uno con `markNotifRead`. */
@@ -233,9 +238,11 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
         >
           <div className="notif-head">
             {/* Roberto (help, 2026-12-08): el título ES el enlace al Notification Center (antes, un botón abajo del todo). */}
-            <Link href="/home/notificaciones" className="notif-head-enlace" data-abre-centro onClick={() => setOpen(false)}>
-              <b>{t("Notification center", "Centro de notificaciones")}</b>
-            </Link>
+            {esAdmin ? (
+              <Link href="/home/notificaciones" className="notif-head-enlace" data-abre-centro onClick={() => setOpen(false)}>
+                <b>{t("Notification center", "Centro de notificaciones")}</b>
+              </Link>
+            ) : <b>{t("Notifications", "Avisos")}</b>}
             {sinLeerAqui > 0 && (
               <button className="notif-clear" onClick={marcaVisibles}>
                 {t("Mark all read", "Marcar todo leído")}
