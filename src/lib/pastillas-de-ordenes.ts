@@ -1,6 +1,7 @@
 import { PESTANA_DOCUMENTO_PENDIENTE } from "@/lib/documento-pendiente";
 import { PESTANA_ATRASADAS } from "@/lib/atrasadas";
 import { PESTANA_FECHA_PENDIENTE } from "@/lib/fecha-pendiente-pestana";
+import { PESTANA_LLEGO } from "@/lib/llego-pestana";
 
 /**
  * La fila de pastillas de Órdenes: cuáles salen, en qué orden y cuál está encendida (D-313).
@@ -72,6 +73,8 @@ export function pastillasDeOrdenes(args: {
   salida.push(pastilla(PESTANA_DOCUMENTO_PENDIENTE, "chip-pend"));
   // «Pending Delivery Date» (D-994, Roberto), la última, también siempre: las órdenes programadas sin día.
   salida.push(pastilla(PESTANA_FECHA_PENDIENTE, "chip-pend"));
+  // «Arrived» / «Llegó» (D-NEXT, Roberto 2026-12-08): lo que llegó de otra tienda, para programar su entrega. Siempre.
+  salida.push(pastilla(PESTANA_LLEGO, "chip-llego"));
 
   return salida;
 }

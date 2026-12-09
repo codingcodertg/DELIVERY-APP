@@ -54275,6 +54275,19 @@ encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una panta
 - **Cambio:** Drivers usa, en este orden: horas del Gestor (`delivery_eta_plans` del día) → plan publicado → órdenes asignadas sin hora (con el aviso).
   Una parada sin hora apuntada dice «sin hora». Almacén ya lee `delivery_eta_plans` (política select: `has_deliveries_access()`): **sin migración**.
 
+## D-NEXT — Órdenes · pestaña «Arrived» / «Llegó» y Leads · «Last updated»
+
+**Fecha:** 2026-12-08. **Quién:** Roberto en la junta con el dueño (notas 2026-12-08_2056): [00:35:09] «Maybe we can call it arrived. So they
+can program the delivery of the stuff that arrived.» y [00:40:56] «can you make a note here, maybe, like last update and the date?». El dueño: «haz 1 al 9».
+
+- **«Llegó»** es una pastilla más de Órdenes (al final, en verde), con la misma tabla estándar. Qué cuenta como llegó, sin columna nueva
+  (`src/lib/llego-pestana.ts`): un viaje que termina en tienda (tipo `storeToStore` —Intertienda, Transfer— o paso A de relevo /
+  Intertienda Customer, `relay_step = 1`), con destino (`delivery_name`) en las tiendas de quien mira (admin y logística: todas; los demás,
+  su tienda y su grupo, como Recepción de almacén), en etapa `delivered`, y entregado en los últimos 7 días (`pod_delivered_at`, o el día).
+  **Descartado:** `arrived_at` (026) — marca la llegada del chofer a la parada aunque no haya dejado la carga.
+- **Leads · «Last updated»** junto a «Leads in this pool»: la fecha más nueva de `last_seen_at`/`imported_at` de lo que se ve con el origen
+  elegido. Lectura en producción (2026-12-08): STXP (`privado`) última carga 2026-12-01 14:48 UTC (239 leads, semana 4); ningún lead con
+  `registered_date` 2026-11-30 (el más nuevo, 2026-11-27); GOV (`tdlr`) última carga 2026-10-05. Sin migración.
 ## D-NEXT — Rol adjunto: una persona ve y hace lo de un segundo rol además del suyo (oficina + almacén)
 
 **Fecha:** 2026-12-08. **Quién:** el dueño: «sí a Carlos Fuentes desbloquéale y que tenga un rol adjunto de warehouse para que pueda ver las
