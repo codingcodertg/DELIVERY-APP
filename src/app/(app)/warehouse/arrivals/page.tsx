@@ -279,7 +279,7 @@ export default function WarehouseArrivalsPage() {
 
   // ---- Teléfono (D-1133): los mismos datos, acomodados para el dedo.
   const pestanaVista: "deja" | "lleva" = pestana ?? (deja.length || !lleva.length ? "deja" : "lleva");
-  const etiquetaDe = (e: (typeof choferes)[number]["e"]) => sinPlan ? { tag: t("Assigned today · no published route", "Asignado hoy · sin ruta publicada"), cls: "var(--amber-soft)" } : ({
+  const etiquetaDe = (e: (typeof choferes)[number]["e"]) => soloLectura && fecha === manana ? { tag: t("Tomorrow · review", "Mañana · revisión"), cls: "var(--accent-soft)" } : sinPlan ? { tag: t("Assigned today · no published route", "Asignado hoy · sin ruta publicada"), cls: "var(--amber-soft)" } : ({
     tag: e.tipo === "aqui" ? t("At the store", "En la tienda") : e.tipo === "viene" ? t(`On the way · ${e.min} min`, `Viene para acá · ${e.min} min`) : e.tipo === "antes" ? t(`${e.paradas} stops before · ${hora(e.llega)}`, `${e.paradas} paradas antes · ${hora(e.llega)}`) : t("Done here", "Ya pasó"),
     cls: e.tipo === "aqui" ? "var(--green-soft)" : e.tipo === "viene" ? "var(--amber-soft)" : "var(--paper)",
   });
@@ -401,7 +401,7 @@ export default function WarehouseArrivalsPage() {
                 </button>
               </div>
               <div className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
-                {pestanaVista === "lleva" && lleva.some((p) => !hechaLleva(p)) && (
+                {pestanaVista === "lleva" && !soloLectura && lleva.some((p) => !hechaLleva(p)) && (
                   <div style={{ padding: "10px 12px", borderBottom: "1px solid var(--row-line)" }}>
                     <button className="btn btn-ghost" style={{ width: "100%", justifyContent: "center", minHeight: 44 }} onClick={() => { for (const p of lleva) void listo(p); }}>✓ {t("All ready", "Listo todo")}</button>
                   </div>
@@ -480,7 +480,7 @@ export default function WarehouseArrivalsPage() {
               </div>
               <div className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
                 {cabecera("2", t("Taking", "Se va a llevar"), t("Tap ✓ when it's ready", "Toca ✓ cuando esté listo"), "var(--amber-text)", "var(--amber-soft)", `${lleva.filter(hechaLleva).length}/${lleva.length}`,
-                  lleva.some((p) => !hechaLleva(p)) ? () => { for (const p of lleva) void listo(p); } : undefined, t("All ready", "Listo todo"))}
+                  !soloLectura && lleva.some((p) => !hechaLleva(p)) ? () => { for (const p of lleva) void listo(p); } : undefined, t("All ready", "Listo todo"))}
                 {lleva.length ? lleva.map((p) => fila(p, "lleva")) : <div className="hint" style={{ padding: 16, margin: 0 }}>{t("Nothing to pick up here.", "No recoge nada aquí.")}</div>}
               </div>
             </div>
