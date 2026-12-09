@@ -188,6 +188,8 @@ export function canOpenTab(id: string, u: CapUser | null | undefined): boolean {
   if (!u) return false;
   const tb = TABS.find((t) => t.id === id);
   if (!tb) return false;
+  // Rol adjunto (D-NEXT): la pestaña de ese rol se abre como si fuera el suyo, también para oficina.
+  if (tb.roles && tb.roles.some((r) => tieneRol(u, r))) return true;
   // Oficina, por ahora, solo con las pestañas de su rol (D-480): un permiso suelto no le abre otra.
   if (tb.roles && !tb.roles.includes(u.role) && ROLES_CON_PESTANAS_FIJAS.includes(u.role)) return false;
   return !tb.roles || tb.roles.includes(u.role) || (tb.cap ? extraCaps(u).includes(tb.cap) : false);
@@ -1394,13 +1396,51 @@ export interface CapUser { role: UserRole; permissions?: string[] | null }
 export function hasCap(u: CapUser | null | undefined, cap: Capability): boolean {
   if (!u) return false;
   if (ROLE_CAPS[u.role]?.includes(cap)) return true;
+  // Rol adjunto (D-NEXT): lo que trae el segundo rol cuenta igual que lo del propio.
+  if (rolesAdjuntos(u).some((r) => ROLE_CAPS[r]?.includes(cap))) return true;
   return !!u.permissions?.includes(cap);
 }
 
 /** Extra capabilities granted to this user beyond what their role already gives. */
 export function extraCaps(u: CapUser): Capability[] {
   const base = ROLE_CAPS[u.role] ?? [];
-  return (u.permissions ?? []).filter((p): p is Capability => !base.includes(p as Capability));
+  const sueltos = (u.permissions ?? []).filter((p): p is Capability => !base.includes(p as Capability) && !p.startsWith(PREFIJO_ROL_ADJUNTO));
+  const delAdjunto = rolesAdjuntos(u).flatMap((r) => ROLE_CAPS[r] ?? []).filter((c) => !base.includes(c));
+  return [...new Set([...sueltos, ...delAdjunto])];
+}
+
+/**
+ * ROL ADJUNTO (D-NEXT, migración 389). El dueño, 2026-12-08: «sí a Carlos Fuentes desbloquéale y que tenga un rol
+ * adjunto de warehouse para que pueda ver las rutas y que lo pueda ver desde su teléfono usando el app».
+ *
+ * Un segundo rol que la persona tiene ADEMÁS del suyo: ve las pestañas de los dos y hace lo de los dos. Vive en
+ * `permissions` como `rol_adjunto:<rol>` (solo un admin cambia `permissions`), así que no hay columna nueva. En la base,
+ * `tiene_rol_adjunto()` le abre los pasos de almacén en `guard_delivery_stage` y `security_gate` lo deja entrar por teléfono.
+ *
+ * Solo SUMA: los chequeos que restringen (`ordenes-visibles`, la tienda fija del almacén, «no eres chofer») siguen
+ * mirando `role`, que no cambia.
+ */
+export const PREFIJO_ROL_ADJUNTO = "rol_adjunto:";
+/** Los roles que se pueden adjuntar. Hoy solo almacén: es lo que se pidió y lo único que la base (389) sabe abrir. */
+export const ROLES_ADJUNTABLES: UserRole[] = ["warehouse"];
+
+export function rolesAdjuntos(u: CapUser | null | undefined): UserRole[] {
+  if (!u) return [];
+  return (u.permissions ?? [])
+    .filter((p) => p.startsWith(PREFIJO_ROL_ADJUNTO))
+    .map((p) => p.slice(PREFIJO_ROL_ADJUNTO.length) as UserRole)
+    .filter((r) => ROLES_ADJUNTABLES.includes(r) && r !== u.role);
+}
+
+/** ¿Tiene esta persona el rol `r`, como propio o adjunto? Úsese solo en chequeos que DAN algo. */
+export function tieneRol(u: CapUser | null | undefined, r: UserRole): boolean {
+  return !!u && (u.role === r || rolesAdjuntos(u).includes(r));
+}
+
+/** Pone o quita el rol adjunto en una lista de permisos, sin tocar lo demás. */
+export function conRolAdjunto(permissions: readonly string[] | null | undefined, r: UserRole, puesto: boolean): string[] {
+  const sin = (permissions ?? []).filter((p) => p !== PREFIJO_ROL_ADJUNTO + r);
+  return puesto ? [...sin, PREFIJO_ROL_ADJUNTO + r] : sin;
 }
 
 // ---- Permissions helpers --------------------------------------------------
