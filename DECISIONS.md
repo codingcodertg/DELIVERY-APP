@@ -54274,6 +54274,21 @@ encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una panta
   y `route_locks` solo dice qué ruta está bloqueada.
 - **Cambio:** Drivers usa, en este orden: horas del Gestor (`delivery_eta_plans` del día) → plan publicado → órdenes asignadas sin hora (con el aviso).
   Una parada sin hora apuntada dice «sin hora». Almacén ya lee `delivery_eta_plans` (política select: `has_deliveries_access()`): **sin migración**.
+## D-NEXT — Notification Center: la matriz de Roberto (campana + push en todo, sin «Rejected» duplicado) y pestañas por app
+
+**Fecha:** 2026-12-08. **Quién:** el dueño y Roberto (junta 2026-12-08, «haz 1 al 9»): «do bell and push on everything», «you can
+delete this one because it's already here» (fila 12), «I don't want these» (Ready, Taken by driver, Canceled), y sacar Help reply /
+Help message / Scrap adjusted de Deliveries.
+
+- **Matriz (migración 390, sin aplicar):** toda celda controlable con campana + push; fila 12 borrada y `customer_rejected` en la celda
+  de Ventas de la fila 13; fila 40 en la categoría «Help request». `avisos_config_filtra` y `decideAviso`: para el **admin** la matriz es
+  estricta (un kind de la matriz sin celda de Admin no se le crea). Los demás puestos, igual que antes. Logística sigue recibiendo el
+  rechazo en la puerta.
+- **Medido antes:** desde la 387 Roberto solo recibió `scrap_adjusted` y `ayuda_respuesta`; Ready/Taken/Canceled eran avisos viejos
+  (del 9 nov al 1 dic). `scripts/avisos-admin-viejos-leidos.mjs` los marca leídos (no se ha corrido).
+- **Pestañas del centro** (`categoriaDelAviso`, solo el centro; la campana sigue con `AppAviso`): Deliveries, Warehouse (merma e
+  inventario), Customers, Leads & Quotes, HR, Time Tracker (`mgr_*`, `time_off_*`, `exception_pending`) y Help request. «Rejected by
+  the customer» se cuenta dentro de «Rejected»; las copias de supervisor/gerente, con su tipo.
 
 ## D-NEXT — Órdenes · pestaña «Arrived» / «Llegó» y Leads · «Last updated»
 
