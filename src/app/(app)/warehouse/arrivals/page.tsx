@@ -35,6 +35,18 @@ const ciudad = (dir?: string | null) => (dir ?? "").split(",").map((x) => x.trim
 
 const leeComoDataUrl = (f: File) => new Promise<string>((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => mal(r.error); r.readAsDataURL(f); });
 
+
+// Ayuda 3287d06d (el dueño): las tarjetas enseñaban «FY538 #2165 · Inv 173046», con el ID grande. Manda la jerarquía de
+// `numeroDeLaOrden`: la factura, y si no el PO; si hay las dos, las dos. El ID solo cuando no hay ninguna.
+function facturaYPo(d: Parameters<typeof numeroDeLaOrden>[0]): { inv: string; po: string } {
+  const n = numeroDeLaOrden(d);
+  return { inv: n.tipo === "factura" ? n.texto : "", po: n.po ? `PO ${n.po}` : "" };
+}
+/** Lo que se enseña en grande: la factura, si no el PO, si no el código. */
+const nombreDeParada = (p: { inv: string; po?: string; code: string }) => p.inv || p.po || p.code;
+/** Lo de al lado, en gris: el PO cuando también hay factura. */
+const segundoNumero = (p: { inv: string; po?: string }) => (p.inv && p.po ? p.po : "");
+
 export default function WarehouseArrivalsPage() {
   const { me, realRole, deliveries, settings, events, setStage, updateDelivery, addNote, notify } = useData();
   const { t } = usePrefs();
@@ -106,7 +118,7 @@ export default function WarehouseArrivalsPage() {
     if (sinPlan || plan?.fuente === "gestor" || (DEMO && fecha !== hoy)) {
       const etas = sinPlan ? undefined : plan?.etas;
       return deliveries.filter((d) => d.delivery_date === (DEMO ? demoDia(fecha) : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
-        const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "",
+        const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, ...facturaYPo(d), type: d.order_type ?? "",
           from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
         return [{ ...base, k: "P" as const, place: base.from, eta: etas?.get(`P:${d.id}`) ?? SIN_HORA }, { ...base, k: "D" as const, place: "", eta: etas?.get(`D:${d.id}`) ?? SIN_HORA }];
       });
@@ -114,7 +126,7 @@ export default function WarehouseArrivalsPage() {
     return (plan?.paradas ?? []).flatMap((s) => {
       const d = porId.get(s.id);
       if (!d) return [];
-      return [{ ...s, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "", from: d.pickup_name || d.store || "", to: d.delivery_name ?? "",
+      return [{ ...s, code: orderLabel(d), no: d.order_no, ...facturaYPo(d), type: d.order_type ?? "", from: d.pickup_name || d.store || "", to: d.delivery_name ?? "",
         pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }];
     });
   }, [plan, porId, demo, fecha, hoy, sinPlan, deliveries]);
@@ -142,7 +154,7 @@ export default function WarehouseArrivalsPage() {
   const sinAsignar = useMemo(() => {
     if (DEMO) return PARADAS_DEMO.filter((p) => p.k === "P" && p.place === tienda && demo.dueno[p.id] === null);
     return deliveries.filter((d) => d.delivery_date === fecha && !d.assigned_driver && (d.pickup_name || d.store) === tienda && !["delivered", "canceled", "draft"].includes(d.stage))
-      .map((d) => ({ id: d.id, dr: "", seq: 0, k: "P" as const, place: tienda, eta: 0, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "", from: tienda, to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }));
+      .map((d) => ({ id: d.id, dr: "", seq: 0, k: "P" as const, place: tienda, eta: 0, code: orderLabel(d), no: d.order_no, ...facturaYPo(d), type: d.order_type ?? "", from: tienda, to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) }));
   }, [deliveries, fecha, tienda, demo]);
 
   // ---- Acciones
@@ -191,7 +203,7 @@ export default function WarehouseArrivalsPage() {
     setQuitando(null);
     if (soloLectura) return;
     const antes = dueno(p);
-    const texto = t(`${p.code} is now unassigned`, `${p.code} quedó sin asignar`) + (razon ? ` · ${razon}` : "");
+    const texto = t(`${nombreDeParada(p)} is now unassigned`, `${nombreDeParada(p)} quedó sin asignar`) + (razon ? ` · ${razon}` : "");
     if (DEMO) {
       setDemo((s) => ({ ...s, dueno: { ...s.dueno, [p.id]: null } }));
       setAviso({ texto, deshacer: () => { setDemo((s) => ({ ...s, dueno: { ...s.dueno, [p.id]: antes } })); setAviso(null); } });
@@ -205,12 +217,12 @@ export default function WarehouseArrivalsPage() {
   }
   async function asignar(p: ParadaDeAlmacen, dr: string) {
     if (!estaAqui || soloLectura) return;
-    if (DEMO) { setDemo((s) => ({ ...s, dueno: { ...s.dueno, [p.id]: dr } })); setAviso({ texto: t(`${p.code} assigned to ${dr}`, `${p.code} asignada a ${dr}`) }); return; }
+    if (DEMO) { setDemo((s) => ({ ...s, dueno: { ...s.dueno, [p.id]: dr } })); setAviso({ texto: t(`${nombreDeParada(p)} assigned to ${dr}`, `${nombreDeParada(p)} asignada a ${dr}`) }); return; }
     setOcupado(p.id);
     const ok = await updateDelivery(p.id, { assigned_driver: dr } as Partial<Delivery>);
     if (ok) await addNote(p.id, t(`Warehouse assigned it to ${dr} at the store`, `Almacén se la asignó a ${dr} en la tienda`));
     setOcupado(null);
-    if (ok) setAviso({ texto: t(`${p.code} assigned to ${dr}`, `${p.code} asignada a ${dr}`), deshacer: async () => { setAviso(null); await updateDelivery(p.id, { assigned_driver: null } as Partial<Delivery>); } });
+    if (ok) setAviso({ texto: t(`${nombreDeParada(p)} assigned to ${dr}`, `${nombreDeParada(p)} asignada a ${dr}`), deshacer: async () => { setAviso(null); await updateDelivery(p.id, { assigned_driver: null } as Partial<Delivery>); } });
   }
   async function subeFotos(p: ParadaDeAlmacen, files: FileList | null) {
     const lista = Array.from(files ?? []);
@@ -250,8 +262,8 @@ export default function WarehouseArrivalsPage() {
             disabled={ocupado === p.id || soloLectura} onClick={() => void (tipo === "deja" ? recibir(p) : listo(p))}
             style={{ flex: "none", width: tam.ok, height: tam.ok, opacity: soloLectura && !hecha ? 0.4 : 1, borderRadius: 12, border: `2px solid ${color}`, background: hecha ? color : "var(--card)", color: hecha ? "var(--on-color, #fff)" : color, fontSize: 22, fontWeight: 800 }}>✓</button>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-            <span><button onClick={() => abre(p)} style={{ padding: movil ? "6px 0" : 0, fontSize: 16, fontWeight: 800, color: "var(--text)", textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{p.code}</button>
-              <span className="hint" style={{ margin: "0 0 0 8px" }}>#{p.no}{p.inv ? ` · Inv ${p.inv}` : p.po ? ` · ${p.po}` : ""}</span></span>
+            <span><button onClick={() => abre(p)} style={{ padding: movil ? "6px 0" : 0, fontSize: 16, fontWeight: 800, color: "var(--text)", textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{nombreDeParada(p)}</button>
+              {segundoNumero(p) && <span className="hint" style={{ margin: "0 0 0 8px" }}>{segundoNumero(p)}</span>}</span>
             <span className="hint" style={{ margin: 0, fontSize: 13 }}>
               {tipo === "deja" ? `${p.eta === SIN_HORA ? t("Arrives · no time", "Llega · sin hora") : t("Arrives", "Llega") + " " + hora(p.eta)} · ${t("From", "Viene de")} ${p.from.replace("RDZ ", "")}` : `${p.eta === SIN_HORA ? t("Picks up · no time", "Recoge · sin hora") : t("Picks up", "Recoge") + " " + hora(p.eta)} · ${p.type === "Intertienda" ? t("To store", "A tienda") + " " + p.to.replace("RDZ ", "") : t("Customer in", "Cliente en") + " " + p.city}`} · {p.pal} pallet{p.win ? ` · ${t("window", "ventana")} ${p.win}` : ""}
             </span>
@@ -294,7 +306,7 @@ export default function WarehouseArrivalsPage() {
                 if (!P) return null;
                 return (
                   <div key={id} style={{ borderTop: "1px solid var(--row-line)", padding: "8px 12px", display: "grid", gap: 2 }}>
-                    <span className="between"><button onClick={() => abre(P)} style={{ padding: 0, fontWeight: 800, textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{P.code}</button>
+                    <span className="between"><button onClick={() => abre(P)} style={{ padding: 0, fontWeight: 800, textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{nombreDeParada(P)}</button>{segundoNumero(P) && <span className="hint" style={{ margin: "0 0 0 6px" }}>{segundoNumero(P)}</span>}
                       {P.place === tienda && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--amber-text)" }}>{t("Leaves from here", "Sale de aquí")}</span>}</span>
                     <span className="hint" style={{ margin: 0, overflowWrap: "anywhere" }}>{P.place.replace("RDZ ", "")} {hora(P.eta)} → {P.type === "Intertienda" ? P.to.replace("RDZ ", "") : P.city} {D ? hora(D.eta) : ""} · {P.pal} pallet</span>
                   </div>
@@ -314,7 +326,7 @@ export default function WarehouseArrivalsPage() {
                   const pk = picoDeCarga(paradas, actual.c.dr, dueno, p.id), cabe = pk <= CAPACIDAD, nombre = actual.c.dr.split(" ")[0];
                   return (
                     <div key={p.id} style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                      <span style={{ flex: "1 1 220px", minWidth: 0 }}><button onClick={() => abre(p)} style={{ padding: 0, fontWeight: 800, textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{p.code}</button>
+                      <span style={{ flex: "1 1 220px", minWidth: 0 }}><button onClick={() => abre(p)} style={{ padding: 0, fontWeight: 800, textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{nombreDeParada(p)}</button>{segundoNumero(p) && <span className="hint" style={{ margin: "0 0 0 6px" }}>{segundoNumero(p)}</span>}
                         <span className="hint" style={{ margin: 0, display: "block" }}>{p.type === "Intertienda" ? t("To store", "A tienda") + " " + p.to.replace("RDZ ", "") : p.city} · {p.pal} pallet</span></span>
                       <button className={"btn btn-sm " + (estaAqui ? (cabe ? "btn-primary" : "btn-ghost") : "")} disabled={!estaAqui || ocupado === p.id} onClick={() => void asignar(p, actual.c.dr)}
                         style={!estaAqui ? { background: "var(--paper)", color: "var(--gray)" } : !cabe ? { color: "var(--amber-text)", boxShadow: "inset 0 0 0 1.5px var(--amber)" } : undefined}>

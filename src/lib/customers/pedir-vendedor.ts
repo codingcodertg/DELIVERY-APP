@@ -48,3 +48,34 @@ export function mensajeDePeticion(p: PeticionDeVendedor, lang: "en" | "es"): str
   if (nota) lineas.push(es ? `Nota: ${nota}` : `Note: ${nota}`);
   return lineas.join("\n");
 }
+
+/**
+ * Ayuda 74d37fae (Everto Prado, vendedor): «ADD THE OPTION TO REQUEST ADDING NEW STORE». La tienda de la ficha la cambia
+ * o agrega solo el admin; el vendedor la pide como el vendedor (`PedirVendedor`): una solicitud de ayuda con el cliente,
+ * su tienda de hoy y la que pide. «Agregar» = que el cliente esté también en esa tienda; «cambiar» = que se mueva.
+ */
+export interface PeticionDeTienda {
+  cliente: { id: number; account: string; store: string };
+  /** Las tiendas donde ya está la empresa (nombres legibles). */
+  tiendasHoy: readonly string[];
+  /** La tienda pedida (nombre legible, p. ej. «McAllen (MCA)»). */
+  tiendaPedida: string;
+  modo: "agregar" | "cambiar";
+  nota: string;
+}
+
+export function mensajeDePeticionDeTienda(p: PeticionDeTienda, lang: "en" | "es"): string {
+  const es = lang === "es";
+  const hoy = p.tiendasHoy.length ? p.tiendasHoy.join(", ") : "—";
+  const lineas = [
+    es ? "Solicitud de tienda para un cliente (Clientes)" : "Store request for a customer (Customers)",
+    es ? `Cliente: ${p.cliente.account} (${p.cliente.store}, #${p.cliente.id})` : `Customer: ${p.cliente.account} (${p.cliente.store}, #${p.cliente.id})`,
+    es ? `Tienda hoy: ${hoy}` : `Store today: ${hoy}`,
+    p.modo === "agregar"
+      ? (es ? `Pide AGREGAR la tienda: ${p.tiendaPedida}` : `Requests ADDING the store: ${p.tiendaPedida}`)
+      : (es ? `Pide CAMBIAR a la tienda: ${p.tiendaPedida}` : `Requests CHANGING to the store: ${p.tiendaPedida}`),
+  ];
+  const nota = p.nota.trim();
+  if (nota) lineas.push(es ? `Nota: ${nota}` : `Note: ${nota}`);
+  return lineas.join("\n");
+}

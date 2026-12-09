@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mensajeDePeticion, paginaDeLaPeticion, puedePedirVendedor, SIN_ASIGNAR } from "./pedir-vendedor";
+import { mensajeDePeticion, paginaDeLaPeticion, puedePedirVendedor, SIN_ASIGNAR, mensajeDePeticionDeTienda } from "./pedir-vendedor";
 import { celda, puedeAsignarVendedores, textoDeCampo, CAMPOS, type Cliente } from "./reglas";
 import { clienteDeBusqueda } from "./vendedor-por-tienda";
 
@@ -88,5 +88,13 @@ describe("las pantallas", () => {
     expect(v).toContain("ficheros: [],");
     expect(v).toContain("page: paginaDeLaPeticion(cliente.id),");
     expect(v).toContain("appVersion: APP_VERSIONS.customers,");
+  });
+});
+
+describe("mensajeDePeticionDeTienda (ayuda 74d37fae)", () => {
+  it("dice cliente, tienda hoy y la pedida", () => {
+    const m = mensajeDePeticionDeTienda({ cliente: { id: 7, account: "3F. RENOVATIONS LLC", store: "PHR" }, tiendasHoy: ["Pharr (PHR)"], tiendaPedida: "McAllen (MCA)", modo: "agregar", nota: " " }, "es");
+    expect(m).toBe("Solicitud de tienda para un cliente (Clientes)\nCliente: 3F. RENOVATIONS LLC (PHR, #7)\nTienda hoy: Pharr (PHR)\nPide AGREGAR la tienda: McAllen (MCA)");
+    expect(mensajeDePeticionDeTienda({ cliente: { id: 7, account: "X", store: "PHR" }, tiendasHoy: [], tiendaPedida: "W", modo: "cambiar", nota: "ok" }, "en")).toContain("Requests CHANGING to the store: W\nNote: ok");
   });
 });

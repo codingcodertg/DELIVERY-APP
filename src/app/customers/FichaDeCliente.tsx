@@ -21,6 +21,7 @@ import { hayRedes, NOMBRE_DE_RED, parcheDeRedes, REDES, redesDe, redesEnEdicion,
 import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
 import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
 import { HistorialDelCliente } from "./HistorialDelCliente";
+import { PedirTienda } from "./PedirTienda";
 import { AsociacionesDelCliente } from "./AsociacionesDelCliente";
 import { HistorialDeTratos } from "./HistorialDeTratos";
 import { claveDeEmpresa } from "@/lib/customers/duplicados";
@@ -701,6 +702,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
   t: T;
 }) {
   const nuevo = cliente === null;
+  const [pidiendoTienda, setPidiendoTienda] = useState(false);
   const original = useMemo(() => formDe(cliente), [cliente]);
   // D-740: en el alta, el vendedor es él (y el desplegable va bloqueado). Va en el FORMULARIO y no en `original`, para
   // que `parcheDe` lo cuente como cambio y llegue a la base.
@@ -1102,6 +1104,10 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
               </button>
             );
           })}
+          {/* Ayuda 74d37fae: quien no es admin pide otra tienda para el cliente (agregarla o cambiarlo), como «Pedir vendedor». */}
+          {!nuevo && (esVendedor || puedePedirVendedor || edicionComoSolicitud) && (
+            <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" onClick={() => setPidiendoTienda(true)} data-pedir-otra-tienda>📩 {t("Request another store", "Pedir otra tienda")}</Button>
+          )}
           {/* D-668: el teléfono y el correo ya no van aquí arriba, sueltos («956-… Omar»): van en la tarjeta «Contacto»,
               con su persona. */}
           {puedeEditar && !nuevo && tiendas.length > 1 && (
@@ -1190,6 +1196,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
             )}
           </div>
         )}
+        {pidiendoTienda && cliente && <PedirTienda cliente={cliente} hermanas={hermanas} onClose={() => setPidiendoTienda(false)} t={t} />}
         {/* La burbuja de Ayuda va fija abajo a la derecha, por encima de todo, y por debajo de 1400 px cae encima de la
             ventana: tapaba «Guardar» en el teléfono (medido a 390 px). Este hueco (el de D-530) deja que lo último suba por
             encima de ella. Es un elemento y no un relleno: el `.modal` del teléfono fija su `padding` y ganaba. */}
