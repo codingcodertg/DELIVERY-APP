@@ -68,14 +68,14 @@ describe("D-NEXT (385): el vendedor, según su tienda", () => {
     expect(puedeAbrirCliente({ rep_id: "otro", created_by: null, store: "MCA" }, { esVendedor: true, userId: "v", miTienda: "RDZ Mission" })).toBe(false);
   });
   it("la 389 en la base: columna por tienda, las dos firmas desde la viva y sin perder nada", () => {
-    const sql = leer("supabase/migrations/389_clientes_visibilidad_junta.sql");
+    const sql = leer("supabase/migrations/391_clientes_visibilidad_junta.sql");
     expect(sql).toContain("add column if not exists reps_see_unassigned_from text[] not null default '{}'");
     expect((sql.match(/-- 389: Mission/g) ?? []).length).toBe(2);
     expect(sql).toContain("p_rep = auth.uid() or p_rep2 = auth.uid() or p_creador = auth.uid()");
     expect(sql).toContain("p.customers_role = 'admin'");
     expect(sql).toContain("grant execute on function erp.tiendas_de_clientes() to authenticated;");
     expect(sql).not.toMatch(/update erp\.stores/);
-    expect(sql).toContain("values ('389_clientes_visibilidad_junta.sql'");
+    expect(sql).toContain("values ('391_clientes_visibilidad_junta.sql'");
   });
   it("MIS, MCA, PHR, EDG: los suyos y los sin vendedor de su tienda; no los de otro vendedor", () => {
     expect(veLaFila(fila("PHR"), phr)).toBe(true);
