@@ -23,7 +23,7 @@ import type { ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { CuentaDelHub, GorroDelHub, LucesDelHub, NieveDelHub, primerNombre } from "@/components/hub/TemaNavidad";
 import { TrineoDeSanta } from "@/components/hub/TrineoDeSanta";
 
-/** La tarjeta del Notification Center en el hub: todos tienen avisos, así que todos la ven. */
+/** La tarjeta del Notification Center en el hub: solo el admin (el dueño, 2026-12-08: «solo es para admin ahora»). */
 const TARJETA_NOTIFICATION_CENTER = {
   key: "notification-center", href: "/home/notificaciones", emoji: "🔔",
   label_en: "Notification Center", label_es: "Notification Center",
@@ -59,7 +59,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
     .filter((m) => soloApps === null || soloApps.includes(m.key))
     // Notification Center (D-NEXT, el dueño 2026-12-08: «no solo un bell … que sea como un app, más grande»): una tarjeta
     // grande para todos, en la misma lista (el admin la arrastra como las demás).
-    .concat(TARJETA_NOTIFICATION_CENTER);
+    .concat(me.role === "admin" ? [TARJETA_NOTIFICATION_CENTER] : []);
   // `suplantando` lo decide el servidor (home/page.tsx) y solo lo miran las herramientas del admin real.
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));
   // The deliveries card's own href is a placeholder ("/") — it's the same
@@ -180,7 +180,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
           <span style={{ flex: 1 }}>{t("Which one do you want to open?", "¿Cuál quieres abrir?")}</span>
           {/* D-NEXT: la campana general del hub, en la fila de «¿Cuál quieres abrir?» (no flotando en una esquina, y sin
               chocar con la cuenta atrás de Navidad). Abre el mismo centro con los avisos de todas las apps, en tarjeta. */}
-          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} /></div>
+          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} esAdmin={me.role === "admin"} /></div>
           {puedeOrdenarElHub(me) && (
             <button type="button" className={ordenando ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"} data-hub-ordenar onClick={() => setOrdenando((v) => !v)}>
               {ordenando ? t("Done", "Listo") : t("↕ Reorder", "↕ Reordenar")}
