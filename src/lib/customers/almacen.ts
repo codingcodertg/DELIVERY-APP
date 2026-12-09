@@ -25,7 +25,7 @@ import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores"
 export type Res<T> = { ok: true; valor: T } | { ok: false; sinTabla: boolean; sinPermiso: boolean; duplicado: boolean; error: string };
 
 /** D-NEXT (385): una tienda y si sus vendedores ven todos sus clientes. */
-export type TiendaDeClientes = { id: string; name: string; reps_see_all_customers: boolean };
+export type TiendaDeClientes = { id: string; name: string; reps_see_all_customers: boolean; /** D-NEXT (389): otras tiendas cuyos sin vendedor ven sus vendedores. Sin la 389, vacío. */ reps_see_unassigned_from?: string[] };
 
 export interface AlmacenDeClientes {
   leer(): Promise<Res<Cliente[]>>;
@@ -326,7 +326,7 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     async tiendasDeClientes() {
       const { data, error } = await sb.rpc("tiendas_de_clientes");
       if (error) return { ...fallo(error), sinTabla: error.code === "PGRST202" || error.code === "42883" };
-      return { ok: true, valor: ((data ?? []) as Record<string, unknown>[]).map((f) => ({ id: String(f.id), name: String(f.name ?? f.id), reps_see_all_customers: f.reps_see_all_customers === true })) };
+      return { ok: true, valor: ((data ?? []) as Record<string, unknown>[]).map((f) => ({ id: String(f.id), name: String(f.name ?? f.id), reps_see_all_customers: f.reps_see_all_customers === true, reps_see_unassigned_from: Array.isArray(f.reps_see_unassigned_from) ? (f.reps_see_unassigned_from as unknown[]).map(String) : [] })) };
     },
     async fijaRepsVenTodo(tienda, valor) {
       const { error } = await sb.rpc("fija_reps_ven_todos_los_clientes", { p_store: tienda, p_valor: valor });

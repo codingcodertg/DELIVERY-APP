@@ -149,6 +149,16 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   const [borradores, setBorradores] = useState<BorradorGuardado[]>([]);
   const [verBorradores, setVerBorradores] = useState(false);
   const [verAjusteDeTiendas, setVerAjusteDeTiendas] = useState(false);
+  // D-NEXT (389): qué otras tiendas aportan sus sin vendedor a este vendedor (Mission → McAllen), leído de la base.
+  const [sinVendedorDeOtras, setSinVendedorDeOtras] = useState<Record<string, string[]> | null>(null);
+  useEffect(() => {
+    if (!esVendedor || !almacen.tiendasDeClientes) return;
+    let vivo = true;
+    void almacen.tiendasDeClientes().then((r) => {
+      if (vivo && r.ok && r.valor.some((s) => Array.isArray(s.reps_see_unassigned_from))) setSinVendedorDeOtras(Object.fromEntries(r.valor.map((s) => [s.id, s.reps_see_unassigned_from ?? []])));
+    });
+    return () => { vivo = false; };
+  }, [almacen, esVendedor]);
   // Lo que una solicitud de ayuda dirá de esta pantalla (D-901). Del cliente, solo el nombre de la cuenta.
   useContextoDeAyuda("clientes", contextoDeClientes({
     ficha: ficha?.tipo === "ver" ? { tipo: "ver", cuenta: ficha.cliente.account, editar: ficha.editar } : ficha ? { tipo: "nuevo" } : null,
@@ -569,7 +579,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
               )}
               {visibles.slice(0, filasQueSePintan(cuantos, visibles.length)).map(({ clave, filas, principal: c }) => {
                 // D-740: el vendedor abre solo los suyos; los demás se ven y no se abren.
-                const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda });
+                const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda, sinVendedorDeOtras });
                 return (
                 <tr
                   key={clave}

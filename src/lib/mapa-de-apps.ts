@@ -189,10 +189,10 @@ export const FLECHAS: Flecha[] = [
     de: "leads", a: "quote-builder", conectada: true,
     evidencia: "conectada (2026-10-15): el botón de la tarjeta del lead, src/app/leads/Leads.tsx:764 «data-crear-cotizacion», " +
       "solo para quien puede, src/lib/leads/cotizar.ts:31 «export function puedeCotizarLead»; el Quote Builder lee el lead " +
-      "y rellena el borrador, src/app/estimator/Estimador.tsx:487 «borradorDesdeLead(que.lead»; la cotización nueva guarda " +
+      "y rellena el borrador, src/app/estimator/Estimador.tsx:492 «borradorDesdeLead(que.lead»; la cotización nueva guarda " +
       "su lead, src/lib/estimator/almacen.ts:248 «export function filaNueva», en la columna " +
       "supabase/migrations/175_cotizacion_de_lead.sql:32 «add column if not exists lead_id»; la cotización dice de qué lead " +
-      "sale, src/app/estimator/Estimador.tsx:722 «data-de-lead=», y el lead cuenta sus cotizaciones, " +
+      "sale, src/app/estimator/Estimador.tsx:727 «data-de-lead=», y el lead cuenta sus cotizaciones, " +
       "src/app/leads/Leads.tsx:753 «data-cotizaciones=».",
     pendiente: "el enlace guardado (cotización ↔ lead) espera la migración 175; hasta entonces se rellena y se guarda sin enlace",
   },

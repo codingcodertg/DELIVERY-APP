@@ -54131,6 +54131,40 @@ asignar); gerente PHR 375 → 375. Ningún no-admin puede cambiar el ajuste.
 **Supuestos / abierto:** «sin vendedor» = `rep_id` vacío; gerente y oficina no cambian; «abrir sin vendedor» = de su tienda. La
 búsqueda a toda la empresa (215, pocas columnas, no se abre) sigue enseñando nombres de clientes de otros vendedores.
 
+> **Nota (2026-12-08):** la parte «WES y BRO, toda la tienda» queda **reemplazada** por la entrada siguiente (junta del dueño
+> con Roberto, migración 389): WES y BRO pasan a «los suyos + sin vendedor». El resto de esta entrada sigue vigente.
+
+## D-NEXT · Clientes: WES y BRO ven solo los suyos y los sin vendedor; Mission ve también los sin vendedor de McAllen (migración 389)
+
+**Fecha:** 2026-12-08 · **Pidió:** Roberto Rodriguez Jr, en la junta con el dueño (`meet-notas/juntas/2026-12-08_2056_junta`, [00:26:39]):
+*«Weslaco and Brownsville see every customer and I change it. They see all the unassigned and theirs, but not other people's. Mission
+store, current rep is Magali. She can also see McAllen's unassigned … because they're a shared store»*. El dueño: «haz 1 al 9».
+
+**La regla del vendedor queda así (todas las apps, D-793):** los suyos (rep_id, rep2_id o creados por él) + los SIN vendedor
+de su tienda; nunca los de otro vendedor. Mission, además, los SIN vendedor de McAllen (solo de ida: McAllen no ve los de Mission).
+Gerente y oficina, su tienda entera; admin y admin de Clientes, todo. Sin cambio.
+
+- **WES y BRO = dato, no función:** es exactamente lo que la 385 hace con `reps_see_all_customers = false`. El botón «🏬 Vista del
+  vendedor» lo puede apagar; queda además en el script `scripts/clientes/visibilidad-junta-2026-12-08.mjs` (ensayo por defecto,
+  `--escribe` con respaldo JSON). El gemelo arranca ya sin tiendas «ven todo».
+- **Mission → McAllen:** columna nueva `erp.stores.reps_see_unassigned_from text[]` (por tienda). La 389 la añade y re-crea las dos
+  `erp.customers_ve_la_fila` **desde la definición VIVA** con un solo bloque «-- 389»; `erp.tiendas_de_clientes()` la devuelve
+  (drop + create + grants: cambia la forma). El valor MIS → {MCA} lo pone el mismo script. El gemelo (`veLaFila`,
+  `puedeAbrirCliente`, Quote Builder) lo lee de la base; sin la 389, el de partida (MIS → MCA). El diálogo «Vista del vendedor»
+  enseña «También los sin vendedor de: McAllen». Abrir: también esos (la 385 ya deja abrir los sin vendedor).
+- **Descartado `profiles.visible_stores` para Magaly:** para ventas también acota las ÓRDENES (`tiendas_visibles()`, 131): hoy ella
+  (null) ve todas; con {Mission, McAllen} perdería las demás. Y una regla genérica «sin vendedor de tus visible_stores» le daría a
+  Everto Prado (MCA, con {Pharr, McAllen}) los sin vendedor de Pharr, que nadie pidió.
+
+**Medido (2026-12-08, solo lectura, emulando la regla vieja y la nueva con SELECT, no archivados):** WES (Sergio) 63 → 63 y BRO
+(Roberto Contreras, Alberto, Zulema) 292 → 292: hoy todos los clientes de esas tiendas están sin vendedor, así que el cambio no
+quita nada todavía; empezará a contar cuando se asignen. Magaly (MIS) 0 → 308 (los 308 sin vendedor de McAllen; Mission no tiene
+clientes propios). EDG, MCA y PHR sin cambio (186–344). Sin probar en transacción contra la base (no se permitió en esta sesión).
+
+**Abierto:** los lectores con su propio filtro de tienda (`cuentas_de_clientes` de Entregas, `mis_tiendas_de_clientes` para asociar)
+no le suman McAllen a Magaly: ve y abre esos clientes en Clientes y Quote Builder, pero no salen en el buscador de cuenta de Entregas
+ni para asociar. Orden: aplicar la 389, luego el script con `--escribe`.
+
 
 ## D-NEXT · La matriz de avisos del dueño: quién recibe qué y por dónde (migración 386)
 

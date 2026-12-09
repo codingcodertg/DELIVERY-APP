@@ -220,12 +220,17 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
   const [buscaCliente, setBuscaCliente] = useState("");
   // D-NEXT (385): las tiendas donde el vendedor ve todos los clientes; el gemelo (`veLaFila`) lo necesita.
   const [tiendasQueVenTodo, setTiendasQueVenTodo] = useState<string[] | null>(null);
+  // D-NEXT (389): por tienda, las otras cuyos sin vendedor ven sus vendedores (Mission → McAllen).
+  const [sinVendedorDeOtras, setSinVendedorDeOtras] = useState<Record<string, string[]> | null>(null);
   useEffect(() => {
     if (!erp) return;
     let vivo = true;
     void erp.rpc("tiendas_de_clientes").then(({ data, error }) => {
       if (!vivo || error) return;
-      setTiendasQueVenTodo(((data ?? []) as { id: string; reps_see_all_customers: boolean }[]).filter((s) => s.reps_see_all_customers).map((s) => s.id));
+      const filas = (data ?? []) as { id: string; reps_see_all_customers: boolean; reps_see_unassigned_from?: string[] | null }[];
+      setTiendasQueVenTodo(filas.filter((s) => s.reps_see_all_customers).map((s) => s.id));
+      // Sin la 389 la columna no llega: se queda el de partida del gemelo.
+      if (filas.some((s) => Array.isArray(s.reps_see_unassigned_from))) setSinVendedorDeOtras(Object.fromEntries(filas.map((s) => [s.id, s.reps_see_unassigned_from ?? []])));
     });
     return () => { vivo = false; };
   }, [erp]);
@@ -234,7 +239,7 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
     if (!seBusca(buscaCliente) || !me) { setOpcionesDeCliente([]); return; }
     let vivo = true;
     // D-789/D-793: la regla de Clientes (`veLaFila`): rol y tienda del perfil, también cuando un admin entra «como» otro.
-    const yo = { id: me.id, role: me.role ?? (me.admin ? "admin" : null), store: me.store ?? null, tiendasQueVenTodo };
+    const yo = { id: me.id, role: me.role ?? (me.admin ? "admin" : null), store: me.store ?? null, tiendasQueVenTodo, sinVendedorDeOtras };
     const tarea = setTimeout(async () => {
       if (demo) { if (vivo) setOpcionesDeCliente(coincidencias(elegibles(CLIENTES_DEMO, yo), buscaCliente)); return; }
       if (!erp) return;
@@ -249,7 +254,7 @@ export function Estimador({ me: meServidor, demo, extension: extensionServidor, 
       setOpcionesDeCliente(coincidencias(elegibles(filas, yo), buscaCliente));
     }, RETARDO_MS);
     return () => { vivo = false; clearTimeout(tarea); };
-  }, [buscaCliente, demo, erp, me, tiendasQueVenTodo]);
+  }, [buscaCliente, demo, erp, me, tiendasQueVenTodo, sinVendedorDeOtras]);
   const eligeCliente = (c: ClienteParaCotizar) => { setCliente({ ...relleno(c), customer_id: c.id }); setBuscaCliente(""); setOpcionesDeCliente([]); };
   const setEntrega = (patch: Partial<QuoteDraft["delivery"]>) => setDraft((d) => ({ ...d, delivery: { ...d.delivery, ...patch } }));
   const ponEntrega = (delivery: QuoteDraft["delivery"]) => setDraft((d) => ({ ...d, delivery }));
