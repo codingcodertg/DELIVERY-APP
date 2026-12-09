@@ -25,7 +25,7 @@ const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 const CAPACIDAD = 10;
 const HECHAS = ["ready", "picked_up", "delivered"];
 const RAZONES_QUITAR = [["Not ready", "No está lista"], ["Customer canceled", "Cliente canceló"], ["Doesn't fit", "No cabe"], ["Other", "Otro"], ["No reason", "Sin razón"]] as const;
-/** eta de una parada armada sin plan publicado: no hay hora. */
+/** eta de una parada sin hora (ni el Gestor ni un plan publicado la tienen). */
 const SIN_HORA = -1;
 const L = (m: number) => ((m - 450) / 600) * 100 + "%";
 const ciudad = (dir?: string | null) => (dir ?? "").split(",").map((x) => x.trim()).filter(Boolean)[1] ?? "";
@@ -35,7 +35,7 @@ const leeComoDataUrl = (f: File) => new Promise<string>((ok, mal) => { const r =
 export default function WarehouseArrivalsPage() {
   const { me, realRole, deliveries, settings, events, setStage, updateDelivery, addNote, notify } = useData();
   const { t } = usePrefs();
-  const hora = (m: number) => (m === SIN_HORA ? t("no published route", "sin ruta publicada") : hhmm(m));
+  const hora = (m: number) => (m === SIN_HORA ? t("no time", "sin hora") : hhmm(m));
   const esAdmin = realRole === "admin" || me?.role === "admin";
   // D-1126: el admin cambia de día con las flechas o el calendario; almacén siempre ve hoy.
   const hoy = DEMO ? "2026-11-23" : todayISO();
@@ -48,8 +48,11 @@ export default function WarehouseArrivalsPage() {
   const suya = DEMO && me?.store && !me.store.startsWith("RDZ ") ? "RDZ " + me.store : (me?.store ?? "");
   const tienda = esAdmin ? (tiendaElegida || suya || "RDZ Pharr") : suya;
 
-  // ---- La ruta publicada de hoy
-  const [plan, setPlan] = useState<{ paradas: { id: string; dr: string; seq: number; k: "P" | "D"; place: string; eta: number }[] } | null>(null);
+  // ---- La ruta de hoy. La verdad es la del Gestor de Rutas: chofer y orden en `deliveries` (assigned_driver, route_seq) y
+  // la llegada de cada parada en `delivery_eta_plans` (la que el Gestor mide y apunta, 194/260). Logística arma y bloquea
+  // ahí y casi nunca «publica», así que leer solo `route_plans` publicado decía «sin ruta» con la ruta hecha (Baudelio,
+  // Pharr, 2026-12-08). Orden: horas del Gestor → plan publicado → órdenes asignadas sin hora.
+  const [plan, setPlan] = useState<{ fuente: "gestor" | "publicado" | "ninguna"; etas?: Map<string, number>; paradas: { id: string; dr: string; seq: number; k: "P" | "D"; place: string; eta: number }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (DEMO) return;
@@ -57,14 +60,23 @@ export default function WarehouseArrivalsPage() {
     setPlan(null); setError(null);
     void (async () => {
       const db = createClient();
-      const { data: p, error: e1 } = await db.from("route_plans").select("id").eq("plan_date", fecha).eq("status", "published").order("version", { ascending: false }).limit(1).maybeSingle();
+      const [{ data: et, error: e0 }, { data: p, error: e1 }] = await Promise.all([
+        db.from("delivery_eta_plans").select("delivery_id, kind, eta").eq("plan_date", fecha).range(0, 4999),
+        db.from("route_plans").select("id").eq("plan_date", fecha).eq("status", "published").order("version", { ascending: false }).limit(1).maybeSingle(),
+      ]);
       if (!vivo) return;
+      const etas = new Map<string, number>();
+      for (const x of e0 ? [] : et ?? []) {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(x.eta ?? ""));
+        if (m && x.delivery_id) etas.set(`${x.kind === "P" ? "P" : "D"}:${x.delivery_id}`, Number(m[1]) * 60 + Number(m[2]));
+      }
+      if (etas.size) { setPlan({ fuente: "gestor", etas, paradas: [] }); return; }
       if (e1) { setError(e1.message); return; }
-      if (!p) { setPlan({ paradas: [] }); return; }
+      if (!p) { setPlan({ fuente: "ninguna", paradas: [] }); return; }
       const { data: s, error: e2 } = await db.from("route_plan_stops").select("delivery_id, driver_name, seq, kind, place, eta").eq("plan_id", p.id);
       if (!vivo) return;
       if (e2) { setError(e2.message); return; }
-      setPlan({ paradas: (s ?? []).filter((x) => x.delivery_id).map((x) => ({ id: x.delivery_id as string, dr: x.driver_name as string, seq: x.seq as number, k: x.kind === "P" ? "P" : "D", place: (x.place as string) ?? "", eta: x.eta as number })) });
+      setPlan({ fuente: "publicado", paradas: (s ?? []).filter((x) => x.delivery_id).map((x) => ({ id: x.delivery_id as string, dr: x.driver_name as string, seq: x.seq as number, k: x.kind === "P" ? "P" : "D", place: (x.place as string) ?? "", eta: x.eta as number })) });
     })();
     return () => { vivo = false; };
   }, [fecha]);
@@ -79,14 +91,15 @@ export default function WarehouseArrivalsPage() {
   // En el demo no hay base: `?sinplan` enseña este caso con las órdenes del demo (solo para verlo en pantalla).
   const [sinPlanDemo, setSinPlanDemo] = useState(false);
   useEffect(() => { if (DEMO) setSinPlanDemo(new URLSearchParams(window.location.search).has("sinplan")); }, []);
-  const sinPlan = DEMO ? sinPlanDemo : !!plan && plan.paradas.length === 0;
+  const sinPlan = DEMO ? sinPlanDemo : plan?.fuente === "ninguna" || (plan?.fuente === "publicado" && plan.paradas.length === 0);
   const paradas: ParadaDeAlmacen[] = useMemo(() => {
     if (DEMO && !sinPlan) return fecha === hoy ? PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage })) : [];
-    if (sinPlan) {
+    if (sinPlan || plan?.fuente === "gestor") {
+      const etas = sinPlan ? undefined : plan?.etas;
       return deliveries.filter((d) => d.delivery_date === (DEMO ? todayISO() : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
         const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: d.invoice_num ?? "", type: d.order_type ?? "",
           from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
-        return [{ ...base, k: "P" as const, place: base.from }, { ...base, k: "D" as const, place: "" }];
+        return [{ ...base, k: "P" as const, place: base.from, eta: etas?.get(`P:${d.id}`) ?? SIN_HORA }, { ...base, k: "D" as const, place: "", eta: etas?.get(`D:${d.id}`) ?? SIN_HORA }];
       });
     }
     return (plan?.paradas ?? []).flatMap((s) => {
@@ -330,7 +343,7 @@ export default function WarehouseArrivalsPage() {
 
       {movil ? (
         <div data-almacen-movil style={{ display: "grid", gap: 12 }}>
-          {!choferes.length && <div className="card empty" style={{ margin: 0 }}>{plan || DEMO ? (fecha === hoy ? t("No driver comes by this store today.", "Ningún chofer pasa por esta tienda hoy.") : t("No published route passes by this store that day.", "Ninguna ruta publicada pasa por esta tienda ese día.")) : t("Loading today's route…", "Cargando la ruta de hoy…")}</div>}
+          {!choferes.length && <div className="card empty" style={{ margin: 0 }}>{plan || DEMO ? (fecha === hoy ? t("No driver comes by this store today.", "Ningún chofer pasa por esta tienda hoy.") : t("No route passes by this store that day.", "Ninguna ruta pasa por esta tienda ese día.")) : t("Loading today's route…", "Cargando la ruta de hoy…")}</div>}
           {/* Los choferes: fichas que se deslizan de lado. */}
           <div data-choferes-movil style={{ display: "flex", gap: 8, overflowX: "auto", scrollbarWidth: "none", scrollSnapType: "x proximity" }}>
             {choferes.map(({ c, e }) => {
@@ -415,7 +428,7 @@ export default function WarehouseArrivalsPage() {
               </div>
             );
           })}
-          {!choferes.length && <div className="hint">{plan || DEMO ? (fecha === hoy ? t("No driver comes by this store today.", "Ningún chofer pasa por esta tienda hoy.") : t("No published route passes by this store that day.", "Ninguna ruta publicada pasa por esta tienda ese día.")) : t("Loading today's route…", "Cargando la ruta de hoy…")}</div>}
+          {!choferes.length && <div className="hint">{plan || DEMO ? (fecha === hoy ? t("No driver comes by this store today.", "Ningún chofer pasa por esta tienda hoy.") : t("No route passes by this store that day.", "Ninguna ruta pasa por esta tienda ese día.")) : t("Loading today's route…", "Cargando la ruta de hoy…")}</div>}
         </div>
       </div>
 
