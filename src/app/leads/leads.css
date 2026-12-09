@@ -290,6 +290,7 @@
 .leads-app .ld-titulo-de-lista .count-tag { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .leads-app .ld-titulo-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .leads-app .ld-titulo-fila .ld-releer { margin-left: auto; }
+.leads-app .ld-ultima-carga { font-size: 12px; color: var(--muted); }
 
 /* Los controles de Leads en la barra de arriba (la casa y el nombre de la app van a la izquierda). La barra es oscura en
    claro y en oscuro: el texto va claro, y el elegido, sólido en el color de acento, como la pestaña de la barra

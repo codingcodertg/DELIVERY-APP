@@ -4,6 +4,7 @@ import { facturaPendiente, PESTANA_DOCUMENTO_PENDIENTE } from "@/lib/documento-p
 import { PESTANA_ATRASADAS } from "@/lib/atrasadas";
 import { PASTILLA_TODAS } from "@/lib/pastillas-de-ordenes";
 import { ordenesSinFecha, PESTANA_FECHA_PENDIENTE } from "@/lib/fecha-pendiente-pestana";
+import { PESTANA_LLEGO } from "@/lib/llego-pestana";
 
 /**
  * Las filas de la tabla de Órdenes y las cuentas de sus pastillas, **escritas una vez** (D-384).
@@ -33,6 +34,8 @@ export type ListasDeOrdenes = {
   conPendientes: readonly Delivery[];
   /** Todas las atrasadas abiertas que la persona ve (`vaAAtrasadas`): ayer incluida. Están también en `visibles`. */
   atrasadas: readonly Delivery[];
+  /** «Arrived» / «Llegó» (D-NEXT): lo que llegó de otra tienda a las de quien mira (`ordenesQueLlegaron`). Opcional. */
+  llegadas?: readonly Delivery[];
 };
 
 /** Las filas que enseña la tabla con la pastilla `filtro` puesta. */
@@ -46,6 +49,8 @@ export function filasDeOrdenes(
   if (filtro === PESTANA_ATRASADAS) return listas.atrasadas.filter(pasaElPreset);
   // «Fecha pendiente» (D-994): las que esperan su día, de todas las etapas vivas. Sin día, el chip de fecha no las corta.
   if (filtro === PESTANA_FECHA_PENDIENTE) return ordenesSinFecha(listas.visibles, listas.conPendientes);
+  // «Llegó» (D-NEXT): entregadas en los últimos días, el chip de fecha no las corta (su día ya pasó).
+  if (filtro === PESTANA_LLEGO) return [...(listas.llegadas ?? [])];
   // Tampoco la de factura pendiente: enseña toda orden sin factura (D-465), de todas las etapas vivas.
   if (filtro === PESTANA_DOCUMENTO_PENDIENTE) {
     return listas.conPendientes.filter((d) => facturaPendiente(d, reglas) && pasaElPreset(d));
@@ -74,5 +79,6 @@ export function cuentasDeOrdenes(
   c[PESTANA_DOCUMENTO_PENDIENTE] = (filtro === PESTANA_DOCUMENTO_PENDIENTE ? pendientes.filter(pasaElPreset) : pendientes).length;
   c[PESTANA_ATRASADAS] = (filtro === PESTANA_ATRASADAS ? listas.atrasadas.filter(pasaElPreset) : listas.atrasadas).length;
   c[PESTANA_FECHA_PENDIENTE] = ordenesSinFecha(listas.visibles, listas.conPendientes).length;
+  c[PESTANA_LLEGO] = (listas.llegadas ?? []).length;
   return c;
 }
