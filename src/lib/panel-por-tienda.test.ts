@@ -124,7 +124,8 @@ describe("la pantalla usa el corte, en todas sus tarjetas", () => {
 
   it("KPIs, gráficas y tablas beben de la lista acotada", () => {
     expect(panel).toContain("const scoped = useMemo(() => inDateRange(delPanel, from, to), [delPanel, from, to]);");
-    expect(panel).toContain("salesRepStatsThisMonth(delPanel, users)");
+    // «Usuarios — este mes» se cambió por «Vendedores» (junta 2026-12-08), que bebe de `scoped`: sus tiendas y su rango.
+    expect(panel).toContain("<VendedoresDelPanel ordenes={scoped}");
     expect(panel).toContain("<AttentionPanel deliveries={delPanel}");
   });
 

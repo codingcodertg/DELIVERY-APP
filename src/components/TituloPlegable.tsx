@@ -3,13 +3,17 @@
  * Título de tarjeta que la pliega y despliega (junta con el dueño, 2026-11-20: «if possible, make everything
  * collapsible»). Va en lugar del <h2> de una `.card`: al tocarlo, la tarjeta esconde todo menos el título.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 
-export function TituloPlegable({ children }: { children: ReactNode }) {
+/** `plegadaAlInicio`: la tarjeta empieza cerrada (junta 2026-12-08, «demasiados datos»: lo secundario, plegado). */
+export function TituloPlegable({ children, plegadaAlInicio = false }: { children: ReactNode; plegadaAlInicio?: boolean }) {
   const { t } = usePrefs();
   const ref = useRef<HTMLHeadingElement>(null);
-  const [plegada, setPlegada] = useState(false);
+  const [plegada, setPlegada] = useState(plegadaAlInicio);
+  useEffect(() => {
+    if (plegadaAlInicio) ref.current?.closest(".card")?.classList.add("tarjeta-plegada");
+  }, [plegadaAlInicio]);
   const cambiar = () => {
     const n = !plegada;
     setPlegada(n);
