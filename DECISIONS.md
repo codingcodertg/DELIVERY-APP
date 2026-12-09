@@ -54367,3 +54367,27 @@ rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RD
 - **Base (389, sin aplicar):** `tiene_rol_adjunto()`; `guard_delivery_stage` re-creado desde producción con un bloque que da los pasos de
   almacén hacia delante (comenzar, listo, recoger, recibir, devolver a tienda) — sin él oficina no puede (solo el gerente, 145). `security_gate` NO se toca (revisión de seguridad): la puerta de dispositivo y la web bloqueada siguen mirando el rol real. Para usar Entregas en el teléfono, alguien de un rol de solo escritorio necesita además la excepción por persona (`security_policy.web_exempt`, D-826), que pone un admin. La lectura no cambia (oficina ya ve todas las etapas, 131).
 - **Teléfono:** la APK iFloor es un WebView de rtg-hub.vercel.app; no hace falta APK nueva.
+
+## D-NEXT — Órdenes: «Arrived» redefinida, búsqueda dentro del periodo, captura de Ayuda con la fila de pastillas, «Total / Pending Pallets»
+
+**Fecha:** 2026-12-09. **Quién:** Roberto (admin), solicitudes de ayuda bbad5235, af40946f y 7b0f1cee, en Deliveries → Órdenes (página principal).
+
+- **«Arrived» / «Llegó» (redefine la D-NEXT del 2026-12-08, PR #1121).** Roberto: «The arrived tab counts the orders that arrived from
+  another store but are pending to be delivered to customer. It gets removed from the tab once it moves to preparing or other stage.
+  Arrived acts like Programmed but programmed is when you do have stock since the beginning». Ya no son las intertiendas entregadas
+  (7 días): son **órdenes de cliente** en `approved` (Programmed) cuyo material venía de otra tienda y ya llegó (`src/lib/llego-pestana.ts`):
+  1. **Customer Sales Order** (377): la factura tiene SO (`sales_order_of` = su id, `sales_order_tab` = 1, 2…); llegó cuando todas
+     las SO no anuladas (al menos una) están `delivered`.
+  2. **Relevo / Intertienda Customer** (256, D-1174): el paso b (`relay_step` ≥ 2, hermanas por `order_no`) cuyo tipo no es de
+     tienda a tienda; llegó cuando el paso anterior está `delivered` (`pasoAnterior`). Una Transfer por relevo (b a otra tienda) no cuenta.
+  Al pasar a Preparing (o cualquier otra etapa) sale sola. Tiendas: `pickup_name` o `store` en las de quien mira (admin y logística: todas).
+  El chip de fecha no la corta (muchas esperan su día). Sin columna nueva, sin migración. Las facturas (`invoices`) no enlazan
+  órdenes entre sí: no entran.
+- **Búsqueda dentro del periodo.** Con «Today»/«Tomorrow» la búsqueda ya no sale de todas las fechas (deshace la parte global de D-1213):
+  busca dentro del periodo; «All» busca en todas. Si no hay nada, la tabla vacía ofrece **«Search all dates»** (pone «All»). La pastilla
+  de etapa se sigue ignorando al buscar.
+- **Captura de Ayuda.** Con la fila de pastillas corrida a la derecha (`scrollLeft` > 0), snapdom la pintaba en blanco (una fila flex
+  con scroll; la tabla, de bloque, sale bien). Durante la foto la fila vuelve a `scrollLeft = 0` y sus hijos se corren con `translate`;
+  luego se deja como estaba (`filasFlexSinScroll`, `CapturaDeAyuda.tsx`).
+- **Formulario Customer Sales Order:** «1 · Invoice» → «Total Pallets» / «Pallets totales»; cada SO → «Pending Pallets» / «Pallets
+  pendientes». La columna del campo pasa de 84 px a 150 px para que la etiqueta quepa en un renglón.

@@ -182,7 +182,13 @@ export function calientaCaptura(): void {
  *  de ahí se recorta la ventana por el scroll (D-733); si el recorte no sale (medidas a cero), va la foto entera. */
 export async function tomaFotogramaDeLaPagina(): Promise<FotogramaDeCaptura> {
   const snapdom = await cargaSnapdom();
-  const lienzo = await snapdom.toCanvas(document.body, opcionesDeLaPagina(true));
+  const deshaz = filasFlexSinScroll();
+  let lienzo: HTMLCanvasElement;
+  try {
+    lienzo = await snapdom.toCanvas(document.body, opcionesDeLaPagina(true));
+  } finally {
+    deshaz();
+  }
   const r = recorteDeLaVista(lienzo, document.body.getBoundingClientRect(), window);
   if (!r) return aFotograma(lienzo, { ancho: lienzo.width, alto: lienzo.height });
   const vista = document.createElement("canvas");
@@ -192,6 +198,29 @@ export async function tomaFotogramaDeLaPagina(): Promise<FotogramaDeCaptura> {
   if (!ctx) throw new ErrorDeCaptura("sin-fotograma");
   ctx.drawImage(lienzo, r.sx, r.sy, r.sw, r.sh, 0, 0, r.ancho, r.alto);
   return aFotograma(vista, { ancho: r.ancho, alto: r.alto });
+}
+
+/**
+ * Roberto (ayuda af40946f, 2026-12-09): en Órdenes, con la fila de pastillas de etapa corrida a la derecha (para ver
+ * «Arrived»), la captura salía con esa fila VACÍA. snapdom pinta bien una caja con scroll de bloque (la tabla), pero una fila
+ * FLEX (o grid) con `scrollLeft` > 0 le sale en blanco. Mientras dura la foto, esa fila vuelve a `scrollLeft = 0` y sus
+ * hijos se corren lo mismo con `translate` (que no pisa su `transform`): en pantalla se ve igual, y snapdom la pinta.
+ * Devuelve cómo dejarlo como estaba.
+ */
+function filasFlexSinScroll(): () => void {
+  const deshacer: (() => void)[] = [];
+  for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+    const x = el.scrollLeft;
+    if (x <= 0) continue;
+    const d = getComputedStyle(el).display;
+    if (!/flex|grid/.test(d)) continue;
+    const hijos = Array.from(el.children).filter((h): h is HTMLElement => h instanceof HTMLElement);
+    const antes = hijos.map((h) => h.style.translate);
+    hijos.forEach((h) => { h.style.translate = `${-x}px 0px`; });
+    el.scrollLeft = 0;
+    deshacer.push(() => { hijos.forEach((h, i) => { h.style.translate = antes[i]; }); el.scrollLeft = x; });
+  }
+  return () => deshacer.forEach((f) => { try { f(); } catch { /* si la fila ya no está, nada que deshacer */ } });
 }
 
 /**

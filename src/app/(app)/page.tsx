@@ -479,8 +479,8 @@ export default function OrdersPage() {
   }, [me?.role, settings.manager_pending_cutoff, settings.sales_pending_cutoff]);
 
   const pasaElPreset = useCallback((d: Delivery): boolean => {
-    // D-1213: la búsqueda es GLOBAL (el dueño: «si estoy en hoy y la orden es de ayer no me aparece… que sea global»).
-    if (qDiferida.trim()) return true;
+    // La búsqueda filtra DENTRO del periodo elegido (Roberto, ayuda bbad5235, 2026-12-09: con «Today» salían órdenes de
+    // todas las fechas). D-1213 la había hecho global; ahora lo global es «All» o el botón «Search all dates» del aviso.
     if (preset === "today" && !isToday(d.delivery_date)) return false;
     if (preset === "tomorrow" && !isTomorrow(d.delivery_date)) return false;
     if (preset === "overdue" && !isOverdue(d)) return false;
@@ -489,7 +489,7 @@ export default function OrdersPage() {
     if (preset === "unassigned" && !awaitingDriver(d)) return false;
     if (preset === "mine" && orderOwner(d) !== me?.id) return false;
     return true;
-  }, [preset, me?.id, qDiferida]);
+  }, [preset, me?.id]);
 
   // Las cuentas y las filas salen de la MISMA función de `lib` y de las mismas tres listas (D-384):
   // antes eran dos `useMemo` escritos aquí, y cada pastilla con lista propia tenía que acordarse de
@@ -746,7 +746,9 @@ export default function OrdersPage() {
       </b>
       <span>
         {q.trim()
-          ? t("Check the number or name, or clear the search to see every order again.", "Revise el número o el nombre, o borre la búsqueda para volver a verlas todas.")
+          ? (preset !== "all" && etiquetaDelPreset
+            ? t(`Searching only in ${etiquetaDelPreset.toLowerCase()}. Search all dates, or clear the search.`, `Se busca solo en ${etiquetaDelPreset.toLowerCase()}. Busque en todas las fechas, o borre la búsqueda.`)
+            : t("Check the number or name, or clear the search to see every order again.", "Revise el número o el nombre, o borre la búsqueda para volver a verlas todas."))
           : preset !== "all" && etiquetaDelPreset
             ? (filter === PASTILLA_TODAS
               ? t(`No orders for ${(etiquetaDelPreset ?? "").toLowerCase()}. Other days may have some.`,
@@ -759,7 +761,7 @@ export default function OrdersPage() {
       </span>
       <span className="entregas-vacio-acciones">
         {q.trim() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQ("")}>✕ {t("Clear search", "Borrar la búsqueda")}</button>}
-        {!q.trim() && preset !== "all" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPreset("all")}>{t("Show all dates", "Ver todas las fechas")}</button>}
+        {preset !== "all" && <button type="button" className="btn btn-ghost btn-sm" data-buscar-todas-las-fechas onClick={() => setPreset("all")}>{q.trim() ? t("Search all dates", "Buscar en todas las fechas") : t("Show all dates", "Ver todas las fechas")}</button>}
         {!q.trim() && filter !== PASTILLA_TODAS && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setFilter(PASTILLA_TODAS); setPreset((antes) => presetAlElegirPastilla(PASTILLA_TODAS, antes, "all")); }}>
             {t("Show every stage", "Ver todas las etapas")}

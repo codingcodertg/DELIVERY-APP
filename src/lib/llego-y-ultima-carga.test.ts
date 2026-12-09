@@ -6,26 +6,37 @@ import { pastillasDeOrdenes } from "./pastillas-de-ordenes";
 import { ultimaCarga, textoDeUltimaCarga } from "./leads/ultima-carga";
 
 const reglas = { Intertienda: { storeToStore: true, homeIsDestination: true }, Customer: { storeToStore: false } };
-const ahora = new Date("2026-12-08T18:00:00Z");
-const o = (p: Partial<Delivery>): Delivery => ({ id: "x", stage: "delivered", order_type: "Intertienda", delivery_name: "RDZ Pharr", pod_delivered_at: "2026-12-08T15:00:00Z", delivery_date: "2026-12-08", relay_step: null, ...p } as Delivery);
+const o = (p: Partial<Delivery>): Delivery => ({ id: "x", order_no: 1, stage: "approved", order_type: "Customer", store: "RDZ Pharr", pickup_name: "RDZ Pharr", delivery_name: "Cliente", delivery_date: null, relay_step: null, sales_order_of: null, is_training: false, ...p } as Delivery);
+const it_ = (p: Partial<Delivery>) => o({ order_type: "Intertienda", stage: "delivered", pod_delivered_at: "2026-12-08T15:00:00Z", ...p });
 
-describe("«Llegó»: lo que llegó de otra tienda a las mías", () => {
+describe("«Llegó»: órdenes de cliente cuyo material ya llegó de otra tienda y siguen en Programmed", () => {
   const lista = [
-    o({ id: "1" }),
-    o({ id: "2", stage: "picked_up" as Delivery["stage"] }),
-    o({ id: "3", order_type: "Customer" }),
-    o({ id: "4", order_type: "Customer", relay_step: 1 }),
-    o({ id: "5", delivery_name: "RDZ McAllen" }),
-    o({ id: "6", pod_delivered_at: "2026-11-20T15:00:00Z", delivery_date: "2026-11-20" }),
+    // Customer Sales Order: factura F1 con dos SO entregadas → llegó.
+    o({ id: "F1", order_no: 101 }), it_({ id: "S1", order_no: 102, sales_order_of: "F1", sales_order_tab: 1 }),
+    it_({ id: "S2", order_no: 103, sales_order_of: "F1", sales_order_tab: 2, stage: "canceled" }),
+    // F2: una SO todavía en camino → no.
+    o({ id: "F2", order_no: 104 }), it_({ id: "S3", order_no: 105, sales_order_of: "F2", stage: "picked_up" as Delivery["stage"] }),
+    // F3: ya en Preparing → sale de la pestaña.
+    o({ id: "F3", order_no: 106, stage: "fulfilling" }), it_({ id: "S4", order_no: 107, sales_order_of: "F3" }),
+    // Intertienda Customer: paso a entregado, paso b (al cliente) en Programmed → llegó.
+    it_({ id: "Ra", order_no: 108, order_suffix: "a", relay_step: 1, order_type: "Customer" }),
+    o({ id: "Rb", order_no: 108, order_suffix: "b", relay_step: 2 }),
+    // Transfer por relevo: el paso b va a otra tienda → no es de cliente.
+    it_({ id: "Ta", order_no: 109, order_suffix: "a", relay_step: 1 }),
+    o({ id: "Tb", order_no: 109, order_suffix: "b", relay_step: 2, order_type: "Intertienda" }),
+    // Orden de cliente con stock desde el principio (sin SO ni relevo) → es Programmed, no Llegó.
+    o({ id: "P", order_no: 110 }),
+    // De otra tienda.
+    o({ id: "F4", order_no: 111, store: "RDZ McAllen", pickup_name: "RDZ McAllen" }), it_({ id: "S5", order_no: 112, sales_order_of: "F4" }),
   ];
-  it("entregada, de tienda a tienda (o paso A de relevo), a mi tienda y reciente", () => {
-    expect(ordenesQueLlegaron(lista, { reglas, misTiendas: ["rdz pharr"], ahora }).map((d) => d.id).sort()).toEqual(["1", "4"]);
+  it("solo las que esperaban material y ya lo tienen, en mi tienda", () => {
+    expect(ordenesQueLlegaron(lista, { reglas, misTiendas: ["rdz pharr"] }).map((d) => d.id).sort()).toEqual(["F1", "Rb"]);
   });
   it("admin y logística (null) ven todas las tiendas", () => {
-    expect(ordenesQueLlegaron(lista, { reglas, misTiendas: null, ahora }).map((d) => d.id).sort()).toEqual(["1", "4", "5"]);
+    expect(ordenesQueLlegaron(lista, { reglas, misTiendas: null }).map((d) => d.id).sort()).toEqual(["F1", "F4", "Rb"]);
   });
   it("la pastilla sale y cuenta lo mismo que enseña", () => {
-    const llegadas = ordenesQueLlegaron(lista, { reglas, misTiendas: null, ahora });
+    const llegadas = ordenesQueLlegaron(lista, { reglas, misTiendas: null });
     const listas = { visibles: [], conPendientes: [], atrasadas: [], llegadas };
     const c = cuentasDeOrdenes(listas, PESTANA_LLEGO, () => true, reglas);
     expect(filasDeOrdenes(listas, PESTANA_LLEGO, () => false, reglas)).toHaveLength(c[PESTANA_LLEGO]);
