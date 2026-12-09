@@ -54287,7 +54287,5 @@ rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RD
   etiquetas de la barra (Choferes, Rutas) lo aceptan. **Solo suma:** los chequeos que restringen por rol (órdenes visibles, tienda fija de almacén,
   pantallas de chofer) siguen mirando `role`.
 - **Base (389, sin aplicar):** `tiene_rol_adjunto()`; `guard_delivery_stage` re-creado desde producción con un bloque que da los pasos de
-  almacén hacia delante (comenzar, listo, recoger, recibir, devolver a tienda) — sin él oficina no puede (solo el gerente, 145); `security_gate`
-  devuelve `warehouse` como rol de la puerta con el adjunto, para que la web bloqueada en teléfono (D-816: accounting es de solo escritorio) no lo
-  mande al Time Tracker. La lectura no cambia (oficina ya ve todas las etapas, 131).
+  almacén hacia delante (comenzar, listo, recoger, recibir, devolver a tienda) — sin él oficina no puede (solo el gerente, 145). `security_gate` NO se toca (revisión de seguridad): la puerta de dispositivo y la web bloqueada siguen mirando el rol real. Para usar Entregas en el teléfono, alguien de un rol de solo escritorio necesita además la excepción por persona (`security_policy.web_exempt`, D-826), que pone un admin. La lectura no cambia (oficina ya ve todas las etapas, 131).
 - **Teléfono:** la APK iFloor es un WebView de rtg-hub.vercel.app; no hace falta APK nueva.

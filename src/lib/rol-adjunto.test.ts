@@ -32,9 +32,10 @@ describe("rol adjunto (D-NEXT, 389)", () => {
     expect(conRolAdjunto(["create", "rol_adjunto:warehouse"], "warehouse", true)).toEqual(["create", "rol_adjunto:warehouse"]);
     expect(conRolAdjunto(["rol_adjunto:warehouse", "create"], "warehouse", false)).toEqual(["create"]);
   });
-  it("la migración 389 abre los pasos de almacén y la puerta del teléfono", () => {
+  it("la migración 389 abre los pasos de almacén y no toca la puerta de dispositivos", () => {
     const sql = readFileSync("supabase/migrations/389_rol_adjunto.sql", "utf8");
     expect(sql).toContain("public.tiene_rol_adjunto('warehouse')");
-    expect(sql).toContain("when 'rol_adjunto:warehouse' = any (coalesce(pr.permissions, '{}')) then 'warehouse'");
+    // La puerta de dispositivo/web NO se toca: sigue con el rol real (revisión de seguridad).
+    expect(sql).not.toContain("security_gate(");
   });
 });

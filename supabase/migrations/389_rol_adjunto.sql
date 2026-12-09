@@ -10,12 +10,10 @@
 --   2. Re-crea guard_delivery_stage desde la definición EN VIVO (leída 2026-12-09 con pg_get_functiondef, md5
 --      fb39830c8cbe687a5be3db77186eaf7a) y solo añade el bloque «-- 389»: los pasos de almacén hacia delante. Sin esto
 --      oficina no puede comenzar/listo/recoger/recibir (solo el gerente, 145).
---   3. Re-crea security_gate desde la definición EN VIVO: con 'rol_adjunto:warehouse' devuelve role = 'warehouse', así
---      la web bloqueada en teléfono (D-816, roles de solo escritorio: manager/sales/logistics/accounting) no lo manda
---      al Time Tracker. Es lo que dejaba a oficina sin Entregas en el teléfono.
+--   3. security_gate NO se toca (revisión de seguridad): la puerta de dispositivo/web sigue mirando el rol real.
 --   La lectura (RLS de deliveries) no cambia: oficina ya ve todas las etapas (rama «else true» de la 131).
 --
--- Cómo deshacer: volver a aplicar el guard de la 388 y security_gate de la 229/su última versión;
+-- Cómo deshacer: volver a aplicar el guard de la 388;
 --   drop function public.tiene_rol_adjunto(text); delete from public.schema_migrations where name = '389_rol_adjunto.sql';
 --
 -- Sin begin/commit propios, a propósito: quien aplica envuelve el fichero en una transacción.
@@ -530,24 +528,5 @@ begin
 
   raise exception 'Not allowed';
 end $$;
-
-CREATE OR REPLACE FUNCTION public.security_gate(p_device text)
- RETURNS TABLE(enforced boolean, role text, device_status text, device_kind text, visit_open boolean, web_blocked boolean, web_exempt boolean)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'clockin', 'pg_temp'
-AS $$
-  select
-    coalesce((select p.enforced from public.security_policy p where p.id = 1), false),
-    -- 389: con rol adjunto, la puerta lo trata como ese rol (hoy solo 'warehouse', que no es de solo-escritorio): asi
-    -- la persona de oficina que cubre almacen entra desde el telefono (APK o navegador). Sin adjunto, su rol de siempre.
-    (select case when 'rol_adjunto:warehouse' = any (coalesce(pr.permissions, '{}')) then 'warehouse' else pr.role::text end
-       from public.profiles pr where pr.id = auth.uid()),
-    coalesce((select d.status from public.security_devices d where d.id = p_device), 'none'),
-    (select d.kind from public.security_devices d where d.id = p_device),
-    exists (select 1 from clockin.vehicle_trips t where t.employee_id = auth.uid() and t.ended_at is null),
-    coalesce((select p.web_blocked from public.security_policy p where p.id = 1), false),
-    coalesce((select auth.uid() = any (p.web_exempt) from public.security_policy p where p.id = 1), false);
-$$;
 
 -- @ledger-below

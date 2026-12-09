@@ -265,7 +265,7 @@ function Detalle({ u, vivo, uso, lang, t, ocupado, esAdmin, tiendas, rolDeApp, o
                 </label>
               );
             })}
-            <div className="hint" style={{ margin: "4px 0 0" }}>{t("Their tabs and steps, also on the phone app.", "Sus pestañas y pasos, también en la app del teléfono.")}</div>
+            <div className="hint" style={{ margin: "4px 0 0" }}>{t("Their tabs and steps, plus their own.", "Sus pestañas y pasos, además de los suyos.")}</div>
           </div>
         )}
         <div className="perm-field">

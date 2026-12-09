@@ -3,7 +3,8 @@
 // rutas y que lo pueda ver desde su teléfono usando el app». Cubre a Baudelio Sepeda (almacén, RDZ Pharr).
 //
 // ANTES DE CORRERLO: la migración 389 aplicada y el PR del rol adjunto publicado. Sin la 389 la base le rechaza los pasos
-// de almacén y el teléfono lo sigue mandando al Time Tracker.
+// de almacén. TELÉFONO: con rol 'accounting' la web bloqueada (D-816) lo manda al Time Tracker; el adjunto NO salta esa
+// puerta (revisión de seguridad). Hace falta además que un admin lo ponga en la excepción por persona (security_policy.web_exempt).
 //
 //   node --env-file=.env.local scripts/carlos-adjunto-warehouse-2026-12-09.mjs                # solo el adjunto
 //   node --env-file=.env.local scripts/carlos-adjunto-warehouse-2026-12-09.mjs --rol-oficina  # y además rol = accounting
