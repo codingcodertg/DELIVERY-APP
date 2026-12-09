@@ -64,6 +64,11 @@ export function AjusteDeTiendas({ almacen, onClose, onCambio, t }: { almacen: Al
                   <div className="text-xs text-slate-500">
                     {s.reps_see_all_customers ? t("Reps see every customer of the store", "Los vendedores ven todos los clientes de la tienda") : t("Reps see their own + unassigned", "Los vendedores ven los suyos + sin vendedor")}
                   </div>
+                  {(s.reps_see_unassigned_from ?? []).length > 0 && (
+                    <div className="text-xs text-slate-500" data-sin-vendedor-de={(s.reps_see_unassigned_from ?? []).join(",")}>
+                      {t("Also the unassigned of: ", "También los sin vendedor de: ")}{(s.reps_see_unassigned_from ?? []).map((c) => tiendas?.find((x) => x.id === c)?.name ?? c).join(", ")}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

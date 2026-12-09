@@ -15,7 +15,7 @@
  * - **Alta:** el vendedor es él, puesto de antemano y sin desplegable.
  */
 import { COLUMNAS, type Cliente, type Columna } from "./reglas";
-import { codigoDeTiendaDelPerfil } from "./visibilidad";
+import { tiendasSinVendedorQueVe } from "./visibilidad";
 
 // D-797 (el dueño, con captura de la lista del vendedor): «agrega la columna vendedor QB en el view de sales».
 export const COLUMNAS_DEL_VENDEDOR: readonly string[] = ["account", "store_count", "status_store", "rep_id"];
@@ -31,12 +31,12 @@ export function columnasDelVendedor(): Columna[] {
 /**
  * ¿Puede esta persona abrir la ficha? Quien no es vendedor, siempre; el vendedor, los suyos y (D-NEXT, 385, solicitud
  * 4013a8e6: «unassigned customers = can be opened by reps») los SIN vendedor de su tienda — los de otra tienda la base no
- * se los deja leer, así que no se ofrecen.
+ * se los deja leer, así que no se ofrecen. D-NEXT (389): también los sin vendedor de las tiendas que su tienda tiene
+ * añadidas (Mission → McAllen, `erp.stores.reps_see_unassigned_from`).
  */
-export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by"> & { rep2_id?: string | null; store?: string | null }, yo: { esVendedor: boolean; userId: string; miTienda?: string | null }): boolean {
+export function puedeAbrirCliente(c: Pick<Cliente, "rep_id" | "created_by"> & { rep2_id?: string | null; store?: string | null }, yo: { esVendedor: boolean; userId: string; miTienda?: string | null; sinVendedorDeOtras?: Readonly<Record<string, readonly string[]>> | null }): boolean {
   if (!yo.esVendedor) return true;
-  const mia = codigoDeTiendaDelPerfil(yo.miTienda);
-  if (!c.rep_id && !!mia && (c.store ?? "").trim().toUpperCase() === mia) return true;
+  if (!c.rep_id && tiendasSinVendedorQueVe({ store: yo.miTienda, sinVendedorDeOtras: yo.sinVendedorDeOtras }).includes((c.store ?? "").trim().toUpperCase())) return true;
   return (!!c.rep_id && c.rep_id === yo.userId) || (!!c.rep2_id && c.rep2_id === yo.userId) || (!!c.created_by && c.created_by === yo.userId);
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { codigoDeTiendaDelPerfil, filasQueVe, suTiendaVeTodo, veLaFila } from "./visibilidad";
+import { codigoDeTiendaDelPerfil, filasQueVe, suTiendaVeTodo, tiendasSinVendedorQueVe, veLaFila } from "./visibilidad";
 import { puedeAbrirCliente } from "./vendedor-por-tienda";
 
 /**
@@ -44,10 +44,38 @@ describe("el gemelo de erp.customers_ve_la_fila", () => {
 describe("D-NEXT (385): el vendedor, según su tienda", () => {
   const wes = { id: "v", role: "sales" as const, store: "RDZ Weslaco" };
   const phr = { id: "v", role: "sales" as const, store: "RDZ Pharr" };
-  it("WES y BRO (de partida): todos los de su tienda, también los de otro vendedor", () => {
-    expect(suTiendaVeTodo(wes)).toBe(true);
-    expect(suTiendaVeTodo({ store: "RDZ Brownsville" })).toBe(true);
-    expect(veLaFila(fila("WES", "otro"), wes)).toBe(true);
+  it("D-NEXT (389): WES y BRO (de partida) ya NO ven los de otro vendedor; los sin vendedor y los suyos, sí", () => {
+    expect(suTiendaVeTodo(wes)).toBe(false);
+    expect(suTiendaVeTodo({ store: "RDZ Brownsville" })).toBe(false);
+    expect(veLaFila(fila("WES", "otro"), wes)).toBe(false);
+    expect(veLaFila(fila("WES"), wes)).toBe(true);
+    expect(veLaFila(fila("WES", "v"), wes)).toBe(true);
+    expect(veLaFila(fila("BRO", "otro"), { ...wes, store: "RDZ Brownsville" })).toBe(false);
+  });
+  it("D-NEXT (389): Mission ve también los SIN vendedor de McAllen, no los de otro vendedor ni de otras tiendas", () => {
+    const mis = { id: "v", role: "sales" as const, store: "RDZ Mission" };
+    expect(tiendasSinVendedorQueVe(mis)).toEqual(["MIS", "MCA"]);
+    expect(veLaFila(fila("MCA"), mis)).toBe(true);
+    expect(veLaFila(fila("MCA", "otro"), mis)).toBe(false);
+    expect(veLaFila(fila("PHR"), mis)).toBe(false);
+    expect(veLaFila(fila("MIS"), mis)).toBe(true);
+    // McAllen no recibe los de Mission (es de un solo sentido) y un gerente de Mission no gana McAllen.
+    expect(veLaFila(fila("MIS"), { ...mis, store: "RDZ McAllen" })).toBe(false);
+    expect(veLaFila(fila("MCA"), { id: "m", role: "manager", store: "RDZ Mission" })).toBe(false);
+    // Manda lo leído de la base.
+    expect(veLaFila(fila("MCA"), { ...mis, sinVendedorDeOtras: {} })).toBe(false);
+    expect(puedeAbrirCliente({ rep_id: null, created_by: null, store: "MCA" }, { esVendedor: true, userId: "v", miTienda: "RDZ Mission" })).toBe(true);
+    expect(puedeAbrirCliente({ rep_id: "otro", created_by: null, store: "MCA" }, { esVendedor: true, userId: "v", miTienda: "RDZ Mission" })).toBe(false);
+  });
+  it("la 389 en la base: columna por tienda, las dos firmas desde la viva y sin perder nada", () => {
+    const sql = leer("supabase/migrations/389_clientes_visibilidad_junta.sql");
+    expect(sql).toContain("add column if not exists reps_see_unassigned_from text[] not null default '{}'");
+    expect((sql.match(/-- 389: Mission/g) ?? []).length).toBe(2);
+    expect(sql).toContain("p_rep = auth.uid() or p_rep2 = auth.uid() or p_creador = auth.uid()");
+    expect(sql).toContain("p.customers_role = 'admin'");
+    expect(sql).toContain("grant execute on function erp.tiendas_de_clientes() to authenticated;");
+    expect(sql).not.toMatch(/update erp\.stores/);
+    expect(sql).toContain("values ('389_clientes_visibilidad_junta.sql'");
   });
   it("MIS, MCA, PHR, EDG: los suyos y los sin vendedor de su tienda; no los de otro vendedor", () => {
     expect(veLaFila(fila("PHR"), phr)).toBe(true);

@@ -18,15 +18,33 @@ import { TIENDAS } from "./reglas";
  * D-NEXT (385, solicitud 4013a8e6): el VENDEDOR ya no ve su tienda entera en todas: solo si su tienda tiene
  * `erp.stores.reps_see_all_customers` (WES y BRO al escribirla). En las demás ve los suyos y los SIN vendedor de su tienda.
  * Gerente, oficina y demás roles siguen viendo su tienda entera.
+ *
+ * D-NEXT (389, junta del dueño con Roberto, 2026-12-08): (1) Weslaco y (2) Brownsville pasan a la regla general —los suyos
+ * y los SIN vendedor de su tienda, no los de otros vendedores— apagando su `reps_see_all_customers` (dato, no función).
+ * (3) Mission ve además los SIN vendedor de McAllen («they're a shared store»): `erp.stores.reps_see_unassigned_from`
+ * (por tienda: MIS → {MCA}). Solo los sin vendedor; los de otro vendedor de McAllen, no.
  */
 export type QuienMira = {
   id: string; role: UserRole | null | undefined; store: string | null | undefined;
   /** Códigos de las tiendas donde el vendedor ve todos los clientes (`erp.tiendas_de_clientes()`). Sin cargar: las de la 385. */
   tiendasQueVenTodo?: readonly string[] | null;
+  /** D-NEXT (389): por código de tienda, las OTRAS tiendas cuyos clientes sin vendedor ven sus vendedores
+   *  (`erp.stores.reps_see_unassigned_from`). Sin cargar: el de partida. */
+  sinVendedorDeOtras?: Readonly<Record<string, readonly string[]>> | null;
 };
 
-/** Lo que la 385 deja puesto. Solo el valor de partida del gemelo cuando aún no se leyó la base; manda la base. */
-export const TIENDAS_QUE_VEN_TODO_DE_PARTIDA: readonly string[] = ["WES", "BRO"];
+/** Valor de partida del gemelo cuando aún no se leyó la base; manda la base. D-NEXT (389): ninguna (antes WES y BRO). */
+export const TIENDAS_QUE_VEN_TODO_DE_PARTIDA: readonly string[] = [];
+/** D-NEXT (389): Mission ve también los sin vendedor de McAllen. Valor de partida; manda la base. */
+export const SIN_VENDEDOR_DE_OTRAS_DE_PARTIDA: Readonly<Record<string, readonly string[]>> = { MIS: ["MCA"] };
+
+/** Las tiendas cuyos clientes SIN vendedor ve este vendedor: la suya y las que su tienda tenga añadidas (389). */
+export function tiendasSinVendedorQueVe(yo: Pick<QuienMira, "store" | "sinVendedorDeOtras">): string[] {
+  const mia = codigoDeTiendaDelPerfil(yo.store);
+  if (!mia) return [];
+  const mapa = yo.sinVendedorDeOtras ?? SIN_VENDEDOR_DE_OTRAS_DE_PARTIDA;
+  return [mia, ...(mapa[mia] ?? []).map((c) => c.trim().toUpperCase()).filter((c) => c && c !== mia)];
+}
 
 /** ¿En la tienda de este vendedor se ven todos los clientes? */
 export function suTiendaVeTodo(yo: Pick<QuienMira, "store" | "tiendasQueVenTodo">): boolean {
@@ -54,6 +72,8 @@ export function veLaFila(c: FilaDeCliente, yo: QuienMira): boolean {
     // D-NEXT (385): el vendedor, en su tienda, todo solo si su tienda lo tiene puesto; si no, los sin vendedor.
     if (yo.role !== "sales" || !c.rep_id || suTiendaVeTodo(yo)) return true;
   }
+  // D-NEXT (389): los SIN vendedor de las otras tiendas que su tienda tiene añadidas (Mission → McAllen).
+  if (yo.role === "sales" && !c.rep_id && tiendasSinVendedorQueVe(yo).includes((c.store ?? "").trim().toUpperCase())) return true;
   // D-NEXT (382): también el segundo vendedor de comisión (la 4-argumentos de la base).
   return yo.role === "sales" && ((!!c.rep_id && c.rep_id === yo.id) || (!!c.rep2_id && c.rep2_id === yo.id) || (!!c.created_by && c.created_by === yo.id));
 }
