@@ -54263,3 +54263,14 @@ encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una panta
 
 **Fuera:** las columnas propias (ID, PO #, Factura #), los diálogos de juntar que nombran los dos números, «Tomar factura ajena»
 (busca por factura, su RPC no trae PO) y las paradas de «Ruta de hoy» (`rutas_del_dia`, no traen ni factura ni PO). Sin migración.
+## D-NEXT — Deliveries · Drivers (almacén) lee la ruta real del Gestor, no solo el plan publicado
+
+**Fecha:** 2026-12-08. **Quién:** el dueño, con captura de Baudelio (almacén, RDZ Pharr): «¿por qué le aparece unpublished route si la ruta ya está?».
+
+- **Causa:** `warehouse/arrivals` solo leía `route_plans` con `status = 'published'` (+ `route_plan_stops`). Logística arma y bloquea la ruta en el
+  Gestor y casi nunca publica: el 2026-12-08 solo había v1/v2 *discarded* y v3 *draft*, y la pantalla caía en «No route is published».
+- **Dónde vive la ruta real:** chofer y orden en `deliveries.assigned_driver` / `route_seq`; la llegada de cada parada (P y D) la mide el Gestor y
+  la apunta en `delivery_eta_plans` (194/260, `eta` "HH:MM", una fila por orden, día y tipo). `route_drafts` son fotos guardadas (solo admin/logística)
+  y `route_locks` solo dice qué ruta está bloqueada.
+- **Cambio:** Drivers usa, en este orden: horas del Gestor (`delivery_eta_plans` del día) → plan publicado → órdenes asignadas sin hora (con el aviso).
+  Una parada sin hora apuntada dice «sin hora». Almacén ya lee `delivery_eta_plans` (política select: `has_deliveries_access()`): **sin migración**.
