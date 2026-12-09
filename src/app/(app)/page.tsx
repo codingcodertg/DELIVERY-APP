@@ -26,6 +26,7 @@ import { alternaTodasLasVisibles } from "@/lib/marcar-todas";
 import { cuentasDeOrdenes, filasDeOrdenes } from "@/lib/filas-de-ordenes";
 import { PESTANA_ATRASADAS } from "@/lib/atrasadas";
 import { PESTANA_FECHA_PENDIENTE } from "@/lib/fecha-pendiente-pestana";
+import { PESTANA_LLEGO, ordenesQueLlegaron } from "@/lib/llego-pestana";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { OrdersBoard } from "@/components/OrdersBoard";
 import { OrderModal } from "@/components/OrderModalLazy";
@@ -494,7 +495,17 @@ export default function OrdersPage() {
   // antes eran dos `useMemo` escritos aquí, y cada pastilla con lista propia tenía que acordarse de
   // contar sobre la lista de la que listaba. Cómo cuenta cada una —la normal por el chip de fecha
   // (D-357), factura pendiente y «Outdated» por el chip solo estando dentro (D-380)— está allí.
-  const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas }), [visible, conPendientes, atrasadas]);
+  // «Llegó» (D-NEXT): lo que llegó de otra tienda a las mías. Admin y logística ven todas las tiendas; los demás, la suya
+  // y su grupo (`tiendasDeAlmacen`, el mismo corte que Recepción de almacén).
+  const llegadas = useMemo(() => {
+    if (!me) return [];
+    const todas = me.role === "admin" || me.role === "logistics";
+    return ordenesQueLlegaron(deliveries, {
+      reglas: settings.order_type_rules ?? {},
+      misTiendas: todas ? null : tiendasDeAlmacen(me.store, settings.stores),
+    });
+  }, [deliveries, me, settings.order_type_rules, settings.stores]);
+  const listas = useMemo(() => ({ visibles: visible, conPendientes, atrasadas, llegadas }), [visible, conPendientes, atrasadas, llegadas]);
   const counts = useMemo(
     () => cuentasDeOrdenes(listas, filter, pasaElPreset, settings.order_type_rules ?? {}),
     [listas, filter, pasaElPreset, settings.order_type_rules],
@@ -541,7 +552,9 @@ export default function OrdersPage() {
         ? t("Outdated", "Expiradas")
         : key === PESTANA_FECHA_PENDIENTE
           ? t("Pending Delivery Date", "Fecha pendiente")
-          : stageLabel(key, lang);
+          : key === PESTANA_LLEGO
+            ? t("Arrived", "Llegó")
+            : stageLabel(key, lang);
   // Aplicar un filtro guardado: lo que se pueda, tal cual; lo que no, fuera y dicho. Pulsar el encendido lo apaga: quita los
   // filtros de columna y el orden, como pulsar la pastilla de etapa encendida vuelve a «Todas» (D-313).
   const aplicaGuardado = (g: FiltroGuardado, encendido: boolean) => {

@@ -384,6 +384,8 @@
    sitio del «—» de la celda # y no pasa de una línea: la fila no crece. El formulario en fila, igual. */
 .chip.chip-pend { border-color: var(--amber); color: var(--amber-text); background: var(--amber-soft); }
 .chip.chip-pend.on { background: var(--amber); border-color: var(--amber); color: #fff; }
+.chip.chip-llego { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.chip.chip-llego.on { background: var(--green); border-color: var(--green); color: #fff; }
 /* «Outdated» (D-384): las atrasadas abiertas, en el rojo de la etiqueta «Tarde» de la fila. */
 .chip.chip-late { border-color: var(--red-chip-line); color: var(--red-chip-text); background: var(--red-chip-bg); }
 .chip.chip-late.on { background: var(--red); border-color: var(--red); color: #fff; }
