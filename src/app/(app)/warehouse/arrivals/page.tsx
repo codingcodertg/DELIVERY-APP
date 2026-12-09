@@ -28,6 +28,8 @@ const HECHAS = ["ready", "picked_up", "delivered"];
 const RAZONES_QUITAR = [["Not ready", "No está lista"], ["Customer canceled", "Cliente canceló"], ["Doesn't fit", "No cabe"], ["Other", "Otro"], ["No reason", "Sin razón"]] as const;
 /** eta de una parada sin hora (ni el Gestor ni un plan publicado la tienen). */
 const SIN_HORA = -1;
+/** En el demo las órdenes viven en el día real; corre ese día lo mismo que la fecha elegida se aleja del día del demo. */
+const demoDia = (f: string) => { const d = new Date(todayISO() + "T12:00:00"); d.setDate(d.getDate() + Math.round((Date.parse(f) - Date.parse("2026-11-23")) / 864e5)); return d.toISOString().slice(0, 10); };
 const L = (m: number) => ((m - 450) / 600) * 100 + "%";
 const ciudad = (dir?: string | null) => (dir ?? "").split(",").map((x) => x.trim()).filter(Boolean)[1] ?? "";
 
@@ -43,7 +45,13 @@ export default function WarehouseArrivalsPage() {
   const [fechaElegida, setFechaElegida] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [pasada, setPasada] = useState<number | null | undefined>(undefined);
-  const fecha = esAdmin && fechaElegida ? fechaElegida : hoy;
+  // Almacén (D-NEXT): ayer / hoy / mañana, para revisar en la noche la orden del día siguiente. Solo hoy se marca.
+  const corre = (n: number) => { const d = new Date(hoy + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const ayer = corre(-1), manana = corre(1);
+  const fecha = fechaElegida && (esAdmin || fechaElegida === ayer || fechaElegida === manana) ? fechaElegida : hoy;
+  /** Almacén en un día que no es hoy: solo mirar (ayer ya pasó, mañana es para revisar). El admin sigue como antes. */
+  const soloLectura = !esAdmin && fecha !== hoy;
+  const eligeDia = (f: string | null) => { setFechaElegida(f); setSel(null); setPasada(undefined); };
   const mueveDia = (n: number) => { const d = new Date(fecha + "T12:00:00"); d.setDate(d.getDate() + n); setFechaElegida(d.toISOString().slice(0, 10)); setSel(null); setPasada(undefined); };
   const [tiendaElegida, setTiendaElegida] = useState<string>("");
   const suya = DEMO && me?.store && !me.store.startsWith("RDZ ") ? "RDZ " + me.store : (me?.store ?? "");
@@ -94,10 +102,10 @@ export default function WarehouseArrivalsPage() {
   useEffect(() => { if (DEMO) setSinPlanDemo(new URLSearchParams(window.location.search).has("sinplan")); }, []);
   const sinPlan = DEMO ? sinPlanDemo : plan?.fuente === "ninguna" || (plan?.fuente === "publicado" && plan.paradas.length === 0);
   const paradas: ParadaDeAlmacen[] = useMemo(() => {
-    if (DEMO && !sinPlan) return fecha === hoy ? PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage })) : [];
-    if (sinPlan || plan?.fuente === "gestor") {
+    if (DEMO && !sinPlan && fecha === hoy) return PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage }));
+    if (sinPlan || plan?.fuente === "gestor" || (DEMO && fecha !== hoy)) {
       const etas = sinPlan ? undefined : plan?.etas;
-      return deliveries.filter((d) => d.delivery_date === (DEMO ? todayISO() : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
+      return deliveries.filter((d) => d.delivery_date === (DEMO ? demoDia(fecha) : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
         const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, inv: numeroDeLaOrden(d).tipo === "factura" ? numeroDeLaOrden(d).texto : "", po: numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : "", type: d.order_type ?? "",
           from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
         return [{ ...base, k: "P" as const, place: base.from, eta: etas?.get(`P:${d.id}`) ?? SIN_HORA }, { ...base, k: "D" as const, place: "", eta: etas?.get(`D:${d.id}`) ?? SIN_HORA }];
@@ -161,14 +169,14 @@ export default function WarehouseArrivalsPage() {
   const hechaDeja = (p: ParadaDeAlmacen) => p.stage === "delivered" || recibidas.has(p.id);
 
   async function listo(p: ParadaDeAlmacen) {
-    if (hechaLleva(p)) return;
+    if (soloLectura || hechaLleva(p)) return;
     if (DEMO) { setDemo((s) => ({ ...s, etapa: { ...s.etapa, [p.id]: "ready" } })); return; }
     setOcupado(p.id);
     await setStage(p.id, "ready", t("Ready (Warehouse · arrivals)", "Lista (Almacén · llegadas)"));
     setOcupado(null);
   }
   async function recibir(p: ParadaDeAlmacen) {
-    if (hechaDeja(p)) return;
+    if (soloLectura || hechaDeja(p)) return;
     if (DEMO) { setDemo((s) => ({ ...s, etapa: { ...s.etapa, [p.id]: "delivered" } })); return; }
     const d = porId.get(p.id);
     if (!d || !puedeRecibir(me, d, orderTypeRule(d.order_type, settings.order_type_rules), settings.stores)) {
@@ -181,6 +189,7 @@ export default function WarehouseArrivalsPage() {
   }
   async function quitar(p: ParadaDeAlmacen, razon: string | null) {
     setQuitando(null);
+    if (soloLectura) return;
     const antes = dueno(p);
     const texto = t(`${p.code} is now unassigned`, `${p.code} quedó sin asignar`) + (razon ? ` · ${razon}` : "");
     if (DEMO) {
@@ -195,7 +204,7 @@ export default function WarehouseArrivalsPage() {
     if (ok) setAviso({ texto, deshacer: async () => { setAviso(null); await updateDelivery(p.id, { assigned_driver: antes } as Partial<Delivery>); } });
   }
   async function asignar(p: ParadaDeAlmacen, dr: string) {
-    if (!estaAqui) return;
+    if (!estaAqui || soloLectura) return;
     if (DEMO) { setDemo((s) => ({ ...s, dueno: { ...s.dueno, [p.id]: dr } })); setAviso({ texto: t(`${p.code} assigned to ${dr}`, `${p.code} asignada a ${dr}`) }); return; }
     setOcupado(p.id);
     const ok = await updateDelivery(p.id, { assigned_driver: dr } as Partial<Delivery>);
@@ -205,7 +214,7 @@ export default function WarehouseArrivalsPage() {
   }
   async function subeFotos(p: ParadaDeAlmacen, files: FileList | null) {
     const lista = Array.from(files ?? []);
-    if (!lista.length) return;
+    if (!lista.length || soloLectura) return;
     if (DEMO) { setFotos((f) => ({ ...f, [p.id]: (f[p.id] ?? 0) + lista.length })); return; }
     const d = porId.get(p.id);
     if (!d) return;
@@ -238,8 +247,8 @@ export default function WarehouseArrivalsPage() {
       <div key={p.id + p.k} style={{ borderBottom: "1px solid var(--row-line)", background: hecha ? "var(--green-soft)" : "var(--card)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}>
           <button aria-label={tipo === "deja" ? t("Receive", "Recibir") : t("Ready", "Listo")} title={tipo === "deja" ? t("Receive", "Recibir") : t("Ready", "Listo")}
-            disabled={ocupado === p.id} onClick={() => void (tipo === "deja" ? recibir(p) : listo(p))}
-            style={{ flex: "none", width: tam.ok, height: tam.ok, borderRadius: 12, border: `2px solid ${color}`, background: hecha ? color : "var(--card)", color: hecha ? "var(--on-color, #fff)" : color, fontSize: 22, fontWeight: 800 }}>✓</button>
+            disabled={ocupado === p.id || soloLectura} onClick={() => void (tipo === "deja" ? recibir(p) : listo(p))}
+            style={{ flex: "none", width: tam.ok, height: tam.ok, opacity: soloLectura && !hecha ? 0.4 : 1, borderRadius: 12, border: `2px solid ${color}`, background: hecha ? color : "var(--card)", color: hecha ? "var(--on-color, #fff)" : color, fontSize: 22, fontWeight: 800 }}>✓</button>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <span><button onClick={() => abre(p)} style={{ padding: movil ? "6px 0" : 0, fontSize: 16, fontWeight: 800, color: "var(--text)", textDecoration: "underline", textDecorationColor: "var(--line)", textUnderlineOffset: 3 }}>{p.code}</button>
               <span className="hint" style={{ margin: "0 0 0 8px" }}>#{p.no}{p.inv ? ` · Inv ${p.inv}` : p.po ? ` · ${p.po}` : ""}</span></span>
@@ -249,10 +258,10 @@ export default function WarehouseArrivalsPage() {
             {nf > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--green)" }}>{nf} {t(nf === 1 ? "photo" : "photos", nf === 1 ? "foto" : "fotos")}</span>}
           </span>
           <span style={{ flex: "none", display: "flex", flexDirection: movil ? "column" : "row", gap: movil ? 6 : 10 }}>
-          <label title={t("Photos: camera or gallery, as many as you want", "Fotos: cámara o galería, las que quieras")} className="btn btn-sm" style={{ flex: "none", width: tam.boton, height: tam.boton, justifyContent: "center", border: "1px solid var(--line)", background: "var(--card)", cursor: "pointer", padding: 0 }}>
+          {!soloLectura && <label title={t("Photos: camera or gallery, as many as you want", "Fotos: cámara o galería, las que quieras")} className="btn btn-sm" style={{ flex: "none", width: tam.boton, height: tam.boton, justifyContent: "center", border: "1px solid var(--line)", background: "var(--card)", cursor: "pointer", padding: 0 }}>
             📷<input type="file" accept="image/*" multiple hidden onChange={(e) => { void subeFotos(p, e.target.files); e.target.value = ""; }} />
-          </label>
-          {tipo === "lleva" && (
+          </label>}
+          {tipo === "lleva" && !soloLectura && (
             <button aria-label={t("Unassign", "Quitar")} title={t("Unassign", "Quitar")} onClick={() => setQuitando(quitando === p.id ? null : p.id)}
               style={{ flex: "none", width: tam.boton, height: tam.boton, borderRadius: 8, border: "1px solid var(--line)", background: "var(--card)", color: "var(--red)", fontSize: 18 }}>✕</button>
           )}
@@ -277,7 +286,7 @@ export default function WarehouseArrivalsPage() {
   const bloqueRuta = actual ? (
             <div className="card" style={{ margin: "6px 0 0", padding: 0, overflow: "hidden" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px" }}>
-                <b style={{ flex: 1, minWidth: 0 }}>{t("Today's whole route", "Toda su ruta de hoy")} · {new Set(actual.c.mias.map((x) => x.id)).size} {t("orders", "órdenes")}</b>
+                <b style={{ flex: 1, minWidth: 0 }}>{fecha === hoy ? t("Today's whole route", "Toda su ruta de hoy") : fecha === manana ? t("Tomorrow's whole route", "Toda su ruta de mañana") : fecha === ayer ? t("Yesterday's whole route", "Toda su ruta de ayer") : t("Whole route that day", "Toda su ruta ese día")} · {new Set(actual.c.mias.map((x) => x.id)).size} {t("orders", "órdenes")}</b>
                 <button className="btn btn-sm btn-ghost" style={movil ? { minHeight: 40 } : undefined} onClick={() => setVerRuta(!verRuta)}>{verRuta ? t("Hide", "Ocultar") : t("See all", "Ver todas")}</button>
               </div>
               {verRuta && Array.from(new Set(actual.c.mias.map((x) => x.id))).map((id) => {
@@ -293,7 +302,7 @@ export default function WarehouseArrivalsPage() {
               })}
             </div>
   ) : null;
-  const bloqueSinAsignar = actual && sinAsignar.length > 0 ? (
+  const bloqueSinAsignar = actual && sinAsignar.length > 0 && !soloLectura ? (
             <div className="card" style={{ margin: 0, background: "var(--accent-soft)" }}>
               <div className="between" style={{ flexWrap: "wrap", gap: 6 }}>
                 <b>{t("Unassigned at this store", "Sin asignar en esta tienda")}</b>
@@ -323,6 +332,17 @@ export default function WarehouseArrivalsPage() {
 
   return (
     <div style={{ paddingBottom: 96 }}>
+      {!esAdmin && (
+        <div data-dias-almacen style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, marginBottom: 12, overflowX: "auto" }}>
+          <span style={{ display: "inline-flex", flex: "none", gap: 2, background: "var(--card)", border: "1px solid var(--line)", borderRadius: 8, padding: 2 }}>
+            {([[ayer, t("Yesterday", "Ayer")], [hoy, t("Today", "Hoy")], [manana, t("Tomorrow", "Mañana")]] as const).map(([f, txt]) => (
+              <button key={f} aria-pressed={fecha === f} onClick={() => eligeDia(f === hoy ? null : f)}
+                style={{ padding: movil ? "8px 14px" : "5px 12px", minHeight: movil ? 40 : undefined, borderRadius: 6, fontSize: 13, fontWeight: 700, background: fecha === f ? "var(--accent)" : "transparent", color: fecha === f ? "var(--on-color, #fff)" : "var(--ink-soft)" }}>{txt}</button>
+            ))}
+          </span>
+          {soloLectura && <span className="hint" style={{ margin: 0, flex: "none", whiteSpace: "nowrap" }}>{fecha === manana ? t("Review only", "Solo revisión") : t("View only", "Solo lectura")}</span>}
+        </div>
+      )}
       {esAdmin && (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
