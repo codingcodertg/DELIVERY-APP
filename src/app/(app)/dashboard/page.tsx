@@ -5,7 +5,7 @@ import { AttentionPanel } from "@/components/AttentionPanel";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import {
-  approvalTurnaroundMs, driverKpis, driverQualityKpis, driverShiftKpis, inDateRange, salesRepStatsThisMonth,
+  approvalTurnaroundMs, driverKpis, driverQualityKpis, driverShiftKpis, inDateRange,
 } from "@/lib/analytics";
 import { PuntualidadPorChofer } from "@/components/PuntualidadPorChofer";
 import { ReportesDeChoferes } from "@/components/ReportesDeChoferes";
@@ -32,6 +32,7 @@ import { IndicadoresDelPanel } from "@/components/panel/IndicadoresDelPanel";
 import { TendenciaDelPanel } from "@/components/panel/TendenciaDelPanel";
 import { ComparacionDelPanel } from "@/components/panel/ComparacionDelPanel";
 import { OrderModal } from "@/components/OrderModalLazy";
+import { VendedoresDelPanel } from "@/components/panel/VendedoresDelPanel";
 import { periodoAnterior, resumenDelPeriodo, seriePorPeriodo } from "@/lib/panel-resumen";
 import { hoyCentral, sumaDias } from "@/lib/hoy-central";
 import "./panel.css";
@@ -42,6 +43,8 @@ const SECCIONES = [
   { key: "explorar", en: "🧮 Pivot tables", es: "🧮 Tablas dinámicas" },
   { key: "choferes", en: "🚚 Drivers", es: "🚚 Choferes" },
   { key: "tiendas", en: "🏬 Stores & accounts", es: "🏬 Tiendas y cuentas" },
+  // Junta con Roberto (2026-12-08): «which sales reps are not charging enough». Cobrado, debió y perdido por vendedor.
+  { key: "vendedores", en: "💲 Sales reps", es: "💲 Vendedores" },
 ] as const;
 
 // Default the date-range to the last 30 days.
@@ -67,6 +70,8 @@ export default function DashboardPage() {
   const [rangeMode, setRangeMode] = useState<RangeMode>("custom");
   // Las tablas de choferes (detalle) se ven solo si se pide: el resumen de arriba es lo que se lee.
   const [verDetalles, setVerDetalles] = useState(false);
+  // Tiendas: lo esencial (comparación y millas/gas por tienda) a la vista; cuentas y encuesta, a un clic (junta 2026-12-08).
+  const [verMasTiendas, setVerMasTiendas] = useState(false);
 
   const setRange = (f: string, tt: string, mode: RangeMode) => {
     setFrom(f);
@@ -217,9 +222,6 @@ export default function DashboardPage() {
     [scoped, settings.stores, settings.order_type_rules],
   );
   const turnaround = useMemo(() => approvalTurnaroundMs(scoped, events), [scoped, events]);
-  // Not scoped to the from/to range picker above — this is always "this
-  // calendar month", regardless of what range is selected elsewhere on the page.
-  const repStats = useMemo(() => salesRepStatsThisMonth(delPanel, users), [delPanel, users]);
 
   if (!me) return null;
 
@@ -442,7 +444,7 @@ export default function DashboardPage() {
 
           {/* ---------- Driver idle time (shift clock) ---------- */}
           <div className="card">
-            <TituloPlegable>⏱️ {t("Driver idle time", "Tiempo inactivo de choferes")}</TituloPlegable>
+            <TituloPlegable plegadaAlInicio>⏱️ {t("Driver idle time", "Tiempo inactivo de choferes")}</TituloPlegable>
             <p className="hint" style={{ marginTop: -6, marginBottom: 10 }}>
               {t(
                 "On-clock time from the shift clock, minus time actively out on a delivery (from departure/pickup → delivered).",
@@ -476,9 +478,7 @@ export default function DashboardPage() {
 
           {vista === "tiendas" && (
             <>
-              {!variasTiendas && <ComparacionDelPanel ordenes={scoped} hoy={todayISO()} por="tienda" id="dash-por-tienda" titulo={t("Your store in the period", "Su tienda en el periodo")} />}
-              {/* Solo entregas a clientes: en un traslado la «cuenta» es otra tienda, y no es un cliente. */}
-              <ComparacionDelPanel ordenes={clientesDelRango} hoy={todayISO()} por="cuenta" id="dash-por-cuenta" tope={10} titulo={t("Top accounts (customer deliveries)", "Cuentas principales (entregas a clientes)")} />
+              <ComparacionDelPanel ordenes={scoped} hoy={todayISO()} por="tienda" id="dash-por-tienda" titulo={variasTiendas ? t("Stores compared", "Comparación entre tiendas") : t("Your store in the period", "Su tienda en el periodo")} />
           {/* ---------- Millas y gas por tienda (D-738) ---------- */}
           <div className="card" data-panel-millas-por-tienda>
             <TituloPlegable>⛽ {t("Miles & fuel share by store", "Millas y gas por tienda")}</TituloPlegable>
@@ -524,27 +524,23 @@ export default function DashboardPage() {
 
           {/* ---------- Satisfacción del cliente: la encuesta de la página de seguimiento (D-418, 151) ---------- */}
           {/* Mismas órdenes que el resto del Panel (`scoped`): sus tiendas y su rango. Solo admin, logística y gerentes. */}
-          <EncuestaDelPanel desde={from} entregasDelPanel={scoped} />
-
-          {/* ---------- Sales rep performance, this month ---------- */}
-          <div className="card">
-            <TituloPlegable>🧑‍💼 {t("Users — this month", "Usuarios — este mes")}</TituloPlegable>
-            {repStats.length === 0 ? (
-              <div className="empty">{t("No orders logged this month.", "Sin órdenes registradas este mes.")}</div>
-            ) : (
-              <TablaEstandar id="dash-usuarios-mes" sinCaja data-tabla="dash-usuarios-mes" filas={repStats} claveDe={(r) => r.rep}
-                columnas={[
-                  { key: "usuario", en: "User", es: "Usuario", ancho: 180, fija: true, valor: (r) => r.rep, celda: (r) => <strong>{r.rep}</strong> },
-                  { key: "entregas", en: "Deliveries", es: "Entregas", ancho: 110, numerico: true, valor: (r) => r.deliveries },
-                  { key: "cobrado", en: "Charged total", es: "Total cobrado", ancho: 130, numerico: true, valor: (r) => r.chargedTotal, celda: (r) => fmtMoney(r.chargedTotal) },
-                  { key: "promedio", en: "Avg $/delivery", es: "Prom. $/entrega", ancho: 140, numerico: true, valor: (r) => r.avgPerDelivery, celda: (r) => fmtMoney(r.avgPerDelivery) },
-                  { key: "millas", en: "Miles", es: "Millas", ancho: 100, numerico: true, valor: (r) => r.miles, celda: (r) => num1(r.miles) },
-                  { key: "dolarmi", en: "$/mi", es: "$/mi", ancho: 100, numerico: true, valor: (r) => r.revPerMile, celda: (r) => (r.revPerMile == null ? "—" : <strong>{fmtMoney(r.revPerMile)}</strong>) },
-                ]} />
-            )}
+          <div style={{ display: "flex", justifyContent: "center", margin: "0 0 16px" }}>
+            <button className="btn btn-ghost" onClick={() => setVerMasTiendas((v) => !v)} aria-expanded={verMasTiendas} data-mas-tiendas>
+              {verMasTiendas ? t("Hide accounts & survey ▴", "Ocultar cuentas y encuesta ▴") : t("Show accounts & survey ▾", "Ver cuentas y encuesta ▾")}
+            </button>
           </div>
+          {verMasTiendas && (
+            <>
+              {/* Solo entregas a clientes: en un traslado la «cuenta» es otra tienda, y no es un cliente. */}
+              <ComparacionDelPanel ordenes={clientesDelRango} hoy={todayISO()} por="cuenta" id="dash-por-cuenta" tope={10} titulo={t("Top accounts (customer deliveries)", "Cuentas principales (entregas a clientes)")} />
+              <EncuestaDelPanel desde={from} entregasDelPanel={scoped} />
             </>
           )}
+
+            </>
+          )}
+
+          {vista === "vendedores" && <VendedoresDelPanel ordenes={scoped} usuarios={users} settings={settings} desde={from} hasta={to} tienda={tiendaElegida} />}
 
           {vista === "explorar" && <TablaDinamica ordenes={scoped} clientes={clientesDelRango} usuarios={users} />}
         </>

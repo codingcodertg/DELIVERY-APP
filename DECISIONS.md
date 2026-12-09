@@ -54274,3 +54274,19 @@ encuentran por PO. `po2` es obligatorio en el tipo de entrada para que una panta
   y `route_locks` solo dice qué ruta está bloqueada.
 - **Cambio:** Drivers usa, en este orden: horas del Gestor (`delivery_eta_plans` del día) → plan publicado → órdenes asignadas sin hora (con el aviso).
   Una parada sin hora apuntada dice «sin hora». Almacén ya lee `delivery_eta_plans` (política select: `has_deliveries_access()`): **sin migración**.
+
+## D-NEXT — Panel: pestaña «Vendedores» (cobrado / debió / perdido) y limpieza de «Tiendas»
+
+**Fecha:** 2026-12-08. **Quién:** Roberto, en la junta (`[00:42:26]`, `[00:45:03]`): «which sales reps are not charging enough… salesperson, how much
+they charged, how much they should have charged, and how much was lost»; y de los KPIs: «maybe we should start cleaning this because there's so many».
+
+- **Nuevo:** Panel → 💲 Vendedores (`VendedoresDelPanel`, reglas en `lib/tarifa-por-vendedor.ts`). Por vendedor (`orderOwner`), con el rango y la
+  tienda del Panel: órdenes, cobrado, debió, perdido, bajo tabla, de más, con descuento, sin cálculo, antes de la tabla, millas. Exporta CSV.
+- **«Debió»** = `deliveryFee` de `pricing.ts` (zona del pin, si no de la ciudad; lista, o descuento si `fee_discounted`), sin recargo de mismo día.
+  Solo tipos que cobran (`cobraTarifa`), sin canceladas ni rechazadas. **La tabla entró el 2026-12-03 (D-1265):** lo anterior solo se cuenta, no se
+  evalúa — si no, noviembre saldría con pérdidas inventadas. Sin millas → «sin cálculo», nunca $0. **Perdido** suma solo lo cobrado de menos; lo de
+  más va en su columna y no se resta.
+- **Sale:** «Usuarios — este mes» (no seguía el rango del Panel). **Plegado:** en Tiendas, cuentas principales y encuesta pasan detrás de un botón; en
+  Choferes, «Tiempo inactivo» empieza plegado (`TituloPlegable plegadaAlInicio`).
+- **Comprobado contra producción (solo lectura, 2026-12-03…08):** Roberto Contreras 10 órdenes/$1,730 y Francisca Reyes 8/$890 cuadran con SQL; el
+  perdido de Roberto ($239) cuadra a mano orden por orden. Sin migración.
