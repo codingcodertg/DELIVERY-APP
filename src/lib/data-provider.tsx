@@ -937,9 +937,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     deliveries: async (plan) => {
       let r: { data: unknown; error: unknown } = { data: [], error: null };
       if (plan.leer.length) {
+        // Las MISMAS columnas que la consulta entera, opcionales incluidas (relay_step, route_fixed, return_*…). Antes se
+        // pedía solo COLUMNAS_DE_LA_LISTA, que las deja fuera, y la fila leída REEMPLAZA a la del estado: tras cualquier
+        // cambio en tiempo real la orden perdía su relay_step y dejaba de verse como relevo, sin «Deshacer relevo»
+        // (FY553, 2026-12-09) hasta recargar la página.
         const pedir = (columnas: string) => supabase.from("deliveries").select(columnas).in("id", plan.leer);
-        r = await pedir(COLUMNAS_DE_LA_LISTA);
-        if (faltaPhotoCount(r.error as { code?: string; message?: string } | null)) r = await pedir(COLUMNAS_DE_LA_LISTA_SIN_CONTEO);
+        const conOpcionales = (base: string) => leeConOpcionales((columnas) => pedir(columnas), base, COLUMNAS_OPCIONALES_DE_LA_LISTA);
+        r = await conOpcionales(COLUMNAS_DE_LA_LISTA);
+        if (faltaPhotoCount(r.error as { code?: string; message?: string } | null)) r = await conOpcionales(COLUMNAS_DE_LA_LISTA_SIN_CONTEO);
         if (r.error) return r;
       }
       const leidas = (r.data ?? []) as Delivery[];
@@ -2101,7 +2106,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       }
 
       // La base ya escribió las dos filas y sus historiales. Aquí van los avisos y la vista local, como antes.
-      const { data: filaResto } = await supabase.from("deliveries").select(COLUMNAS_DE_LA_LISTA).eq("id", res.restoId).maybeSingle();
+      const { data: filaResto } = await leeConOpcionales((columnas) => supabase.from("deliveries").select(columnas).eq("id", res.restoId).maybeSingle(), COLUMNAS_DE_LA_LISTA, COLUMNAS_OPCIONALES_DE_LA_LISTA);
       const resto2 = (filaResto ?? null) as Delivery | null;
       const letra = pedido.order_suffix ?? "a";
       setDeliveries((prev) => {
