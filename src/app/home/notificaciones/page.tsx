@@ -15,13 +15,15 @@ export const dynamic = "force-dynamic";
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
 /**
- * Notification Center (D-NEXT, 2026-12-08): la app de avisos del hub. Todos ven «My notifications»; el admin, además,
+ * Notification Center (D-NEXT, 2026-12-08): la app de avisos del hub, SOLO para el admin (el dueño, 2026-12-08).
+ * Quien no es admin vuelve al hub. El admin ve «My notifications» y
  * «Settings» (la matriz del Excel, con su switch general y campana/push por puesto). La configuración se lee aquí con
  * la sesión (RLS de la 387: la leen los autenticados, la escribe el admin). Sin la 387, la pantalla lo dice y enseña la
  * semilla (lo que el código manda hoy) sin dejar guardar.
  */
 export default async function NotificacionesPage() {
   if (LOCAL_MODE) {
+    if (PERFIL_DEMO.role !== "admin") redirect("/home");
     return <NotificationCenter me={{ id: PERFIL_DEMO.id, role: PERFIL_DEMO.role, module_access: PERFIL_DEMO.module_access ?? null, nombre: PERFIL_DEMO.full_name }}
       config={SEMILLA_DE_AVISOS as RenglonDeAviso[]} estado="demo" />;
   }
@@ -37,7 +39,8 @@ export default async function NotificacionesPage() {
   const role = (profile.role ?? "sales") as UserRole;
   const me = { id: profile.id as string, role, module_access: (profile.module_access as string[] | null) ?? null, nombre: (profile.full_name as string | null)?.trim() || user.email || "" };
 
-  if (role !== "admin") return <NotificationCenter me={me} config={[]} estado="ok" />;
+  // El dueño, 2026-12-08: «notification center solo es para admin ahora». Los demás se quedan con su campana.
+  if (role !== "admin") redirect("/home");
 
   const [a, c] = await Promise.all([
     supabase.from("avisos_config").select("fila, categoria, titulo_en, titulo_es, encendido, controlable, nota"),
