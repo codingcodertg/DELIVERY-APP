@@ -5,7 +5,7 @@ import type { UserRole } from "@/lib/types";
 import { ProfileReadError } from "@/components/ProfileReadError";
 import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
 import { PERFIL_DEMO } from "@/lib/home/demo-data";
-import { renglonesDeLaBase, SEMILLA_DE_AVISOS, type RenglonDeAviso } from "@/lib/avisos-config";
+import { MATRIZ_DE_LA_JUNTA, renglonesDeLaBase, SEMILLA_DE_AVISOS, type RenglonDeAviso } from "@/lib/avisos-config";
 import { NotificationCenter } from "./NotificationCenter";
 
 export const metadata: Metadata = { title: "Notification Center" };
@@ -23,7 +23,7 @@ const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 export default async function NotificacionesPage() {
   if (LOCAL_MODE) {
     return <NotificationCenter me={{ id: PERFIL_DEMO.id, role: PERFIL_DEMO.role, module_access: PERFIL_DEMO.module_access ?? null, nombre: PERFIL_DEMO.full_name }}
-      config={SEMILLA_DE_AVISOS as RenglonDeAviso[]} estado="demo" />;
+      config={MATRIZ_DE_LA_JUNTA as RenglonDeAviso[]} estado="demo" />;
   }
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();

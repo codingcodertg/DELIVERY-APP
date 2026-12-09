@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { columnasDe, decideAviso, kindsQuePuedenSonar, SEMILLA_DE_AVISOS, sqlDeLaSemilla, type RenglonDeAviso } from "@/lib/avisos-config";
+import { columnasDe, decideAviso, kindsQuePuedenSonar, MATRIZ_DE_LA_JUNTA, SEMILLA_DE_AVISOS, sqlDeLaSemilla, type RenglonDeAviso } from "@/lib/avisos-config";
 import { KINDS_CON_PUSH, suenaEnElTelefono } from "@/lib/push-de-avisos";
 
 const MIGRACION = readFileSync(join(process.cwd(), "supabase/migrations/387_notification_center.sql"), "utf8");
@@ -29,9 +29,9 @@ describe("Notification Center: la semilla es lo que el código manda hoy", () =>
     expect(MIGRACION.replace(/\r\n/g, "\n")).toContain(sqlDeLaSemilla());
   });
 
-  it("con la semilla, ninguna decisión cambia para ningún rol", () => {
+  it("con la semilla, ninguna decisión cambia para ningún rol (salvo el admin: estricto desde la 390, ver abajo)", () => {
     const personas = [
-      { role: "admin" }, { role: "manager" }, { role: "accounting" }, { role: "sales" }, { role: "driver" }, { role: "logistics" },
+      { role: "manager" }, { role: "accounting" }, { role: "sales" }, { role: "driver" }, { role: "logistics" },
       { role: "warehouse" }, { role: "warehouse", permissions: ["warehouse_ops_supervisor"] }, { role: "sales", permissions: ["notif_customer_inventory"] },
     ];
     const kinds = new Set([...KINDS_CON_PUSH, ...SEMILLA_DE_AVISOS.flatMap((r) => r.celdas.flatMap((c) => c.kinds)), "chat", "approved"]);
@@ -75,5 +75,49 @@ describe("Notification Center: lo que hace el admin", () => {
     expect(columnasDe({ role: "accounting" })).toEqual(["ap", "ar", "all_staff"]);
     expect(columnasDe({ role: "warehouse", permissions: ["warehouse_ops_supervisor"] })).toEqual(["wh_sup", "all_staff"]);
     expect(columnasDe({ role: "manager", permissions: ["notif_customer_inventory"] })).toEqual(["nick", "manager", "all_staff"]);
+  });
+});
+
+describe("390: la matriz de la junta con Roberto (2026-12-08)", () => {
+  const M390 = readFileSync(join(process.cwd(), "supabase/migrations/390_matriz_de_la_junta.sql"), "utf8");
+
+  it("toda celda controlable con campana y push", () => {
+    for (const r of MATRIZ_DE_LA_JUNTA.filter((x) => x.controlable)) for (const cel of r.celdas) {
+      expect([cel.campana, cel.push], `fila ${r.fila} ${cel.columna}`).toEqual([true, true]);
+    }
+  });
+
+  it("sin la fila 12 duplicada: customer_rejected vive con «rejected» en la fila 13", () => {
+    expect(MATRIZ_DE_LA_JUNTA.some((r) => r.fila === 12)).toBe(false);
+    const ventas = MATRIZ_DE_LA_JUNTA.find((r) => r.fila === 13)!.celdas.find((c) => c.columna === "sales")!;
+    expect(ventas.kinds).toEqual(expect.arrayContaining(["rejected", "customer_rejected"]));
+    expect(MATRIZ_DE_LA_JUNTA.find((r) => r.fila === 40)!.categoria).toBe("Help request");
+  });
+
+  it("al admin no le llega lo que su columna no marca (Ready, Picked up, Canceled, Taken by driver, Rejected by customer)", () => {
+    const admin = { role: "admin" };
+    for (const k of ["ready", "picked_up", "delivered", "canceled", "rejected", "customer_rejected", "tomada_por_chofer", "rescheduled"]) {
+      expect(decideAviso(MATRIZ_DE_LA_JUNTA, k, admin).crear, k).toBe(false);
+    }
+    for (const k of ["scrap_adjusted", "lead_appointment", "quote_created", "cliente_solicitud_nueva", "assign_request", "employee_added", "ayuda_respuesta"]) {
+      expect(decideAviso(MATRIZ_DE_LA_JUNTA, k, admin), k).toEqual({ crear: true, leido: false, push: true });
+    }
+    // Fuera de la matriz (chat, kinds viejos): al admin le sigue llegando como siempre.
+    expect(decideAviso(MATRIZ_DE_LA_JUNTA, "chat", admin).crear).toBe(true);
+  });
+
+  it("los demás puestos sin celda, como antes (logística sigue recibiendo el rechazo en la puerta, con push)", () => {
+    expect(decideAviso(MATRIZ_DE_LA_JUNTA, "customer_rejected", { role: "logistics" })).toEqual({ crear: true, leido: false, push: true });
+    expect(decideAviso(MATRIZ_DE_LA_JUNTA, "ready", { role: "manager" }).crear).toBe(true);
+    expect(decideAviso(MATRIZ_DE_LA_JUNTA, "approved", { role: "warehouse" })).toEqual({ crear: true, leido: false, push: true });
+  });
+
+  it("la 390 hace lo mismo en SQL", () => {
+    const sql = M390.replace(/\r\n/g, "\n");
+    expect(sql).toContain("delete from public.avisos_config where fila = 12;");
+    expect(sql).toContain("set campana = true, push = true");
+    expect(sql).toContain("array_append(kinds, 'customer_rejected')");
+    expect(sql).toContain("update public.avisos_config set categoria = 'Help request' where fila = 40;");
+    expect(sql).toContain("if campana is null and 'admin' = any(mias) then return null; end if;");
   });
 });

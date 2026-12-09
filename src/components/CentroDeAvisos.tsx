@@ -3,10 +3,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePrefs } from "@/lib/prefs";
-import type { AppAviso, AvisoUnificado, LugarDeLaCampana } from "@/lib/notificaciones-todas";
-import { etiquetaDeApp } from "@/lib/aviso-presentacion";
+import type { AvisoUnificado, LugarDeLaCampana } from "@/lib/notificaciones-todas";
 import {
-  avisosDelCentro, claseDelAvisoUnificado, etiquetaDelTipo, type FiltroDeClase, gruposDelCentro, SELECCION_INICIAL, type EtiquetaBilingue, type SeleccionDelCentro,
+  avisosDelCentro, type CategoriaDelCentro, claseDelAvisoUnificado, nombreDeCategoria, etiquetaDelTipo, type FiltroDeClase, gruposDelCentro, SELECCION_INICIAL, type EtiquetaBilingue, type SeleccionDelCentro,
 } from "@/lib/centro-de-avisos";
 import { ListaDeAvisos } from "@/components/ListaDeAvisos";
 
@@ -50,7 +49,7 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
   const [clase, setClase] = useState<FiltroDeClase>("todas");
   // Roberto (help, 2026-12-08): las apps de la izquierda van plegadas; un clic abre una (y cierra la que estuviera abierta),
   // otro clic sobre la misma la pliega. Aparte de `sel`, para que plegar no cambie lo que se está viendo.
-  const [appAbierta, setAppAbierta] = useState<AppAviso | null>(null);
+  const [appAbierta, setAppAbierta] = useState<CategoriaDelCentro | null>(null);
   const dialogoRef = useRef<HTMLDivElement>(null);
   // Esc y el efecto de abajo usan siempre la última versión de `onCerrar`, sin reengancharse en cada render.
   const cerrarRef = useRef(onCerrar);
@@ -79,8 +78,8 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
 
   const bilingue = (e: EtiquetaBilingue) => t(e.en, e.es);
   const nombre = sel.app === "todas" ? t("All", "Todas")
-    : sel.tipo === null ? etiquetaDeApp(sel.app, t)
-    : `${etiquetaDeApp(sel.app, t)} · ${bilingue(etiquetaDelTipo(sel.tipo))}`;
+    : sel.tipo === null ? bilingue(nombreDeCategoria(sel.app))
+    : `${bilingue(nombreDeCategoria(sel.app))} · ${bilingue(etiquetaDelTipo(sel.tipo))}`;
 
   const contenido = (
     <div
@@ -120,7 +119,7 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
                 onClick={() => { setSel({ app: g.app, tipo: null }); setAppAbierta((a) => (a === g.app ? null : g.app)); }}>
                 <span className="notif-centro-nombre">
                   <span className="notif-centro-flecha" aria-hidden="true">{appAbierta === g.app ? "▾" : "▸"}</span>
-                  {etiquetaDeApp(g.app, t)}
+                  {bilingue(nombreDeCategoria(g.app))}
                 </span>
                 <Cifras total={g.total} sinLeer={g.sinLeer} />
               </button>
