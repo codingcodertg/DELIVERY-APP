@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 import { TarjetaPublica } from "@/components/tarjetas/TarjetaPublica";
 import { tarjetaPublicaPorSlug } from "@/lib/tarjetas/servidor";
 import { ORIGEN_DE_TARJETAS } from "@/lib/tarjetas/host";
-import { MARCA } from "@/lib/tarjetas/datos";
+import { IMAGEN_OG_DE_TARJETAS, MARCA } from "@/lib/tarjetas/datos";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
-/** Título, descripción y Open Graph propios de cada persona: nombre, rol y foto. Sin datos internos. */
+/** Título, descripción y Open Graph propios de cada persona: nombre y rol. La imagen es el logo de la empresa, nunca su foto. */
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const t = await tarjetaPublicaPorSlug(slug);
@@ -29,8 +29,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       url,
       siteName: MARCA.nombre,
       type: "profile",
-      images: t.fotoUrl ? [{ url: t.fotoUrl, alt: t.nombre }] : undefined,
+      images: [{ url: IMAGEN_OG_DE_TARJETAS, width: 1200, height: 630, alt: MARCA.nombre }],
     },
+    twitter: { card: "summary_large_image", title: titulo, description: descripcion, images: [IMAGEN_OG_DE_TARJETAS] },
   };
 }
 

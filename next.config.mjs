@@ -54,6 +54,21 @@ const nextConfig = {
   //  - COOP `same-origin-allow-popups`: el login de Outlook/Microsoft es por REDIRECCIÓN (no popup),
   //    así que `same` estricto también valdría; se deja `allow-popups` para no romper ventanas que el
   //    Hub abre a propósito (Waze, WhatsApp, PDFs en otra pestaña).
+  // Tarjetas NFC (businesscard.rdztilegroup.com): los íconos que el navegador o WhatsApp piden por su cuenta en la raíz
+  // (/favicon.ico, /apple-touch-icon.png…) son los de la marca, no los del hub; y el manifest del hub no se sirve ahí.
+  // `beforeFiles` para que gane a los ficheros de `public/` (y el middleware no mira estáticos).
+  async rewrites() {
+    const h = [{ type: "host", value: "businesscard.rdztilegroup.com" }];
+    return {
+      beforeFiles: [
+        { source: "/favicon.ico", has: h, destination: "/tarjetas/favicon.ico" },
+        { source: "/icon.svg", has: h, destination: "/tarjetas/icon-192.png" },
+        { source: "/apple-touch-icon.png", has: h, destination: "/tarjetas/apple-touch-icon.png" },
+        { source: "/apple-touch-icon-precomposed.png", has: h, destination: "/tarjetas/apple-touch-icon.png" },
+        { source: "/manifest.webmanifest", has: h, destination: "/tarjeta/no-encontrada" },
+      ],
+    };
+  },
   async headers() {
     // Hosts externos que carga el Hub, sacados de un grep de src/ y public/ (scripts, imágenes, fetch
     // desde el navegador, iframes, fuentes, workers). Lo que se pide desde el servidor (Google Routes,
