@@ -1,4 +1,4 @@
--- 392: Clientes — la solicitud de edición también aplica el 2.º vendedor de comisión. ESCRITA, SIN APLICAR.
+-- 393: Clientes — la solicitud de edición también aplica el 2.º vendedor de comisión. ESCRITA, SIN APLICAR.
 --
 -- Ayuda b2b0ed94 (Pablo Castilla, punto 3: «we currently don't have an option where there's a #2 rep in the same store»).
 -- La 382 añadió rep2_id / rep2_store, pero erp.aprueba_edicion_de_cliente (221) nunca se tocó: al aprobar la solicitud
@@ -47,4 +47,4 @@ begin
 end $function$
 ;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('392_aprueba_edicion_con_segundo_vendedor.sql', '045281c1867650c05ebe527acaaad39bfae6565310f4b4023c9b7a4008703473') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('393_aprueba_edicion_con_segundo_vendedor.sql', '045281c1867650c05ebe527acaaad39bfae6565310f4b4023c9b7a4008703473') on conflict (name) do nothing;
