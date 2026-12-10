@@ -21,6 +21,9 @@
 --   5. Ligar una SO (sales_order_of): solo el dueño de la factura (o admin / logistica), con la factura en draft o
 --      pending_material; despues solo admin / logistica la cambia. Entrar en pending_material exige ser el dueño (o gerente /
 --      office) y tener al menos una SO; ventas y chofer editan y anulan en pending_material solo SU orden. Bloquea la fila de la factura antes de contar: dos SO entregadas a la vez no la dejan atras.
+--   6. (SOP del dueño, 2026-12-10) columna nueva deliveries.tentative_date (date, nula): la «Fecha tentativa» de una
+--      Customer Sales Order. Solo informa: ninguna regla de cupo, rutas ni programacion la lee; guard_pendiente_material
+--      no la mira (sigue mirando delivery_date). Se edita con las mismas reglas que el resto de la fila.
 -- QUE NO HACE: no toca filas (hoy no hay facturas con SO), ni politicas, ni el relevo / Intertienda Customer.
 -- Si una SO entregada se deshace (delivered -> picked_up) despues de avanzar la factura, la factura sigue en approved; la 377
 -- le impide la fecha mientras esa SO no vuelva a estar entregada.
@@ -30,6 +33,10 @@
 --   drop trigger if exists deliveries_zz_avanza_por_material on public.deliveries;
 --   drop function if exists public.guard_pendiente_material();
 --   drop function if exists public.avanza_factura_por_material();
+
+-- 6. Fecha tentativa (solo informa).
+alter table public.deliveries add column if not exists tentative_date date;
+comment on column public.deliveries.tentative_date is 'Fecha tentativa de una Customer Sales Order (392, SOP 2026-12-10): solo informa; no programa ni cuenta para cupo/rutas.';
 
 -- Base: la viva tiene que ser la que se copio (la de la 389). Si alguien la cambio despues, parar.
 do $base$
@@ -705,7 +712,10 @@ begin
   if not exists (select 1 from pg_trigger where tgrelid = 'public.deliveries'::regclass and tgname = 'deliveries_zz_avanza_por_material' and not tgisinternal) then
     raise exception '392: falta deliveries_zz_avanza_por_material';
   end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'deliveries' and column_name = 'tentative_date') then
+    raise exception '392: falta deliveries.tentative_date';
+  end if;
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('392_pendiente_de_material.sql', '99f0e7907ce82a261a915ad514b7ca994f1bbafaa189cf244c3dfdbf8d87af63') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('392_pendiente_de_material.sql', '3538c44b40f44836231a9ad93801779543636fee8e694406b38384d4dd117d42') on conflict (name) do nothing;

@@ -441,7 +441,22 @@ export function demoDeliveries(settings: Settings): Delivery[] {
   // factura pasa sola a Programmed y sale en «Arrived».
   const facturaSO = mk(1096, 6, 4.1, { stage: "pending_material", store: "McAllen", account: "Garza Remodeling",
     delivery_date: null, delivery_windows: null, delivery_fee: 80, delivery_address: "2200 N 10th St, McAllen TX",
-    created_by: "u-sales", delivery_lat: 26.2290, delivery_lng: -98.2240, delivery_pin_source: "geocoded" });
+    created_by: "u-sales", delivery_lat: 26.2290, delivery_lng: -98.2240, delivery_pin_source: "geocoded",
+    tentative_date: iso(5) });
+  // SOP 2026-12-10: otra venta sin existencia, CON factura 12345, cuya SO1 acaba de pedir el vendedor sin PO ni fecha de
+  // llegada: espera en PEND APPR a que la oficina le ponga los dos y la apruebe (la Intertienda la hace la oficina).
+  const facturaSO2 = mk(1098, 7, 6.3, { stage: "pending_material", store: "McAllen", account: "Casa Bella", invoice_num: "12345",
+    delivery_date: null, delivery_windows: null, delivery_fee: 95, delivery_address: "4100 N 23rd St, McAllen TX",
+    created_by: "u-sales", assigned_sales_rep: "u-sales", delivery_lat: 26.2420, delivery_lng: -98.2420, delivery_pin_source: "geocoded",
+    tentative_date: iso(7) });
+  rows.push(
+    facturaSO2,
+    mk(1099, 7, 12.0, { stage: "pending", store: "Weslaco", order_type: "Intertienda", account: "McAllen", invoice_num: null,
+      so_num: "SO-7790", po2: null, delivery_date: null, delivery_windows: null, pickup_name: "Weslaco", pickup_address: storeAddr("Weslaco"),
+      delivery_name: "McAllen", delivery_address: storeAddr("McAllen"), created_by: "u-sales", assigned_sales_rep: "u-sales",
+      delivery_lat: 26.2034, delivery_lng: -98.2300, delivery_pin_source: "geocoded",
+      sales_order_of: facturaSO2.id, sales_order_tab: 1 }),
+  );
   rows.push(
     facturaSO,
     mk(1097, 6, 14.2, { stage: "picked_up", store: "Edinburg", order_type: "Intertienda", account: "McAllen",

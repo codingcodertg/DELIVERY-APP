@@ -10,6 +10,7 @@ import { claveDeRutaAuto } from "@/lib/auto-optimiza-la-ruta";
 import { type AppNotification, notificationsForStage } from "@/lib/notifications";
 import { canTransition, puedeAnular } from "@/lib/constants";
 import { facturasQueAvanzan, NOTA_MATERIAL_LLEGO, porQueNoSeProgramaSinMaterial } from "@/lib/pendiente-de-material";
+import { faltaParaAprobarLaSO } from "@/lib/formulario-nuevo-borrador";
 import { esSuyaParaAnular } from "@/lib/ordenes-visibles";
 import { borrarOrden, puedeBorrar } from "@/lib/deshacer-y-borrar";
 import { changedFieldsNote, orderOwner, todayISO } from "@/lib/utils";
@@ -484,6 +485,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
     const sinFacturaAlMover = escrituraSinFactura(cur, { stage, ...extra }, s.settings.order_type_rules);
     if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
+    const soSinPO = faltaParaAprobarLaSO(cur, stage, extra);
+    if (soSinPO) { notify(soSinPO.en); return false; }
     // Mismo espejo del guard que el proveedor real (D-291, 122).
     const entrandoEnAnulada = stage === "canceled" && (!cur || cur.stage !== "canceled");
     // Quién anula y desde dónde: aquí no hay guard que lo diga, así que lo dice su espejo (`puedeAnular`, con la dueñez

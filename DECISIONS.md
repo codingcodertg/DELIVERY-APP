@@ -54425,3 +54425,36 @@ delivered has to follow the order». Revisa D-1269 (la factura sin número se qu
   dueño. Ligar una SO (`sales_order_of`) es del dueño de la factura (o admin/logística) con la factura en borrador o PEND MAT, y después solo
   admin/logística la cambia. Entrar en PEND MAT exige ser el dueño (o gerente/office) y tener al menos una SO; ventas y chofer editan y anulan
   en PEND MAT solo SU orden (`puedeAnular` igual). El demo avanza siempre a Programmed (no simula la regla de aprobación de la tienda).
+
+
+## D-NEXT — SOP de entregas alineado con el hub: la Intertienda la hace la oficina, fecha tentativa, «SO de factura»
+
+**Fecha:** 2026-12-10. **Quién:** el dueño: «la intertienda lo hace office si has esas 6 diferencias del sop». Amplía el D-NEXT de
+Pending Material (misma rama, migración 392 sin aplicar).
+
+1. **Aprobación de oficina (PEND APPR):** sin cambio.
+2. **Fecha tentativa** (`deliveries.tentative_date`, date, nula; columna nueva en la **392**). En el formulario Customer Sales Order,
+   bloque «1 · Factura», campo opcional «Tentative date / Fecha tentativa». Se edita en la ficha mientras espera el material (bloque
+   «Fecha tentativa») y, al llegar, sale en «3 · Factura (al llegar)» como «Sugerencia: la fecha tentativa … [Usarla]». **Solo informa:**
+   ninguna regla de cupo, rutas, reprogramar ni `guard_pendiente_material` la lee (sigue mirando `delivery_date`). Va en
+   `COLUMNAS_OPCIONALES_DE_LA_LISTA` y el alta la escribe aparte, después: sin la 392 la lista y el guardado siguen funcionando.
+3. **Fecha de llegada de la SO:** ya no es obligatoria para el vendedor (`OBLIGATORIOS_DE_LA_SO` sin `delivery_date`). La etiqueta
+   pasa a «Arrival date (office) / Fecha de llegada (oficina)»; el PO, «PO # (office)».
+4. **Nombres de etapas:** el hub no cambia. Copia del SOP con los nombres del hub en `Downloads/update delivery SOP (hub).docx`
+   (cambios en azul; el original sin tocar). «Pending Invoice» del SOP no tiene etapa equivalente: se dejó tal cual.
+5. **«SO1 de factura 12345»** (`etiquetaDeLaSO`, `EtiquetaDeSO`): chip en la lista (escritorio, bajo el ID; teléfono, renglón propio) y
+   en la cabecera de la ficha de cada SO. Sin número todavía: «SO1 de #FV1096 (sin factura aún)»; factura fuera de la vista de quien
+   mira: «SO1 de una orden de cliente».
+6. **La Intertienda la hace la oficina.** Lo mínimo, sin tocar permisos de la base:
+   - **Quién crea las SO:** las sigue creando quien guarda la Customer Sales Order (el formulario nuevo, hoy solo admin con `?nuevo=1`).
+     Las reglas de la 392 (las SO cuentan si son del mismo dueño de la factura; ligar `sales_order_of` es del dueño o admin/logística)
+     obligan a que sea así: si la oficina creara las SO aparte, la factura no avanzaría sola. Lo que pasa a la oficina es **completar y
+     aprobar** cada SO: PO y fecha de llegada.
+   - **Aprobar una SO** (fila con `sales_order_of`) exige PO # y fecha de llegada (`faltaParaAprobarLaSO`, en los dos proveedores, para
+     todo camino que llame a `setStage`). Solo en la app; la base no lo repite.
+   - **Intertienda suelta (ficha de siempre):** a quien no es oficina (ventas, chofer, almacén) ya no se le exige ni se le para el envío
+     por el PO / «PO o factura» en tipos de tienda a tienda (`sinElPODeOficina`, `submitBlockers(…, rol)`). Va a PEND APPR por «Intertienda
+     sin PO» (regla de siempre de `naceAprobada`) y la oficina pone el PO. Oficina (admin, logística, gerente, office) sigue con el PO
+     obligatorio al crearla. El `docRef` de Intertienda en producción no se comprobó: vale para «po» y para «any».
+- **Demo:** factura #1098 (factura 12345, PEND MAT, fecha tentativa) con su SO1 #1099 en PEND APPR sin PO ni fecha.
+- **Revisar con el dueño:** si quiere que la base también impida aprobar una SO sin PO/fecha, y si el vendedor debe dejar de ver el campo PO.

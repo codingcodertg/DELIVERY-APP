@@ -173,8 +173,20 @@ const SUBMIT_BLOCKING_KEYS: ReadonlySet<string> = new Set(["est_pallets", "doc_r
  * submission (or a resubmit). Everything else stays a dismissible warning.
  * `tiendas` (settings.stores) is required: the same-store rule compares the
  * origin store's saved address too (D-276). */
-export function submitBlockers(d: Partial<Delivery>, rules: OrderTypeRules, tiendas: NamedLocation[]): MissingField[] {
-  return [...missingFields(d, rules).filter((m) => SUBMIT_BLOCKING_KEYS.has(m.key)), ...conflictosDeSitio(d, rules, tiendas)];
+export function submitBlockers(d: Partial<Delivery>, rules: OrderTypeRules, tiendas: NamedLocation[], rol?: string | null): MissingField[] {
+  return [...sinElPODeOficina(missingFields(d, rules), d, rules, rol).filter((m) => SUBMIT_BLOCKING_KEYS.has(m.key)), ...conflictosDeSitio(d, rules, tiendas)];
+}
+
+const ROLES_DE_OFICINA = new Set(["admin", "logistics", "manager", "accounting"]);
+/**
+ * SOP aprobado por el dueño (2026-12-10): «la intertienda lo hace office». En una orden de tienda a tienda (Intertienda) el
+ * PO lo pone la OFICINA: a quien no es oficina (ventas, chofer, almacén) no se le exige —ni se le para el envío— el PO ni
+ * el «PO o factura». La orden va a «Pending Approval» (PEND APPR) por «Intertienda sin PO» y la oficina lo pone al
+ * aprobar. Sin `rol`, nada cambia (las pruebas y llamadas viejas).
+ */
+export function sinElPODeOficina(lista: MissingField[], d: Partial<Delivery>, rules: OrderTypeRules, rol?: string | null): MissingField[] {
+  if (!rol || ROLES_DE_OFICINA.has(rol) || !isStoreToStore(d.order_type, rules)) return lista;
+  return lista.filter((m) => m.key !== "po2" && m.key !== "doc_ref");
 }
 
 /**

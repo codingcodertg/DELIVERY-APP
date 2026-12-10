@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/client";
 import { stageLabel } from "@/lib/constants";
 import { etapaDeLaFacturaAlGuardar, PEND_MAT } from "@/lib/pendiente-de-material";
 import {
-  estadoDeLlegada, etapaDeLaFacturaAlCrear, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
+  estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
 } from "@/lib/formulario-nuevo-borrador";
 import type { Delivery, Profile } from "@/lib/types";
@@ -57,7 +57,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   onClose: () => void;
   onAtras: () => void;
 }) {
-  const { settings, users, deliveries, addDelivery, deleteDelivery, setStage, notify } = useData();
+  const { settings, users, deliveries, addDelivery, deleteDelivery, updateDelivery, setStage, notify } = useData();
   const { AccountCombo, BuscaFactura, WindowSel } = campos;
   const { t, lang } = usePrefs();
   const tiendas = useMemo(() => settings.stores ?? [], [settings.stores]);
@@ -147,8 +147,11 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     try {
       const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
       // La factura nace en borrador; si alguna SO no se puede crear se borra todo y no queda media orden.
-      const madre = await addDelivery({ ...factura, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
+      // La fecha tentativa va DESPUÉS, aparte: sin la 392 la base no tiene la columna y el alta entera fallaría.
+      const { tentative_date: tentativa, ...sinTentativa } = factura;
+      const madre = await addDelivery({ ...sinTentativa, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
       if (!madre) return;
+      if (tentativa) await updateDelivery(madre.id, { tentative_date: tentativa }, { quiet: true });
       const hechas: string[] = [];
       for (const v of ventas) {
         const fila = await addDelivery({ ...v, stage: "pending", sales_order_of: madre.id }, { motivo: "SO" + v.sales_order_tab + " de #" + (madre.order_code ?? madre.order_no) });
@@ -226,6 +229,15 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
               )}
             </div>
           </div>
+          {esSO && (
+            <div className="fn-g fn-g2" data-fecha-tentativa>
+              <Campo label={t("Tentative date (optional)", "Fecha tentativa (opcional)")}>
+                <input type="date" data-campo="tentative_date" value={f.tentative_date} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} onChange={(e) => setFac("tentative_date", e.target.value)} />
+              </Campo>
+              <div className="hint" style={{ alignSelf: "center", margin: 0, fontSize: 12 }}>{t("Only informs: it does not schedule, nor count for the daily quota or routes. You pick the real date when the material arrives.",
+                "Solo informa: no programa ni cuenta para el cupo ni las rutas. La fecha real se elige cuando llega el material.")}</div>
+            </div>
+          )}
           {!esSO && (
             <>
               <div className="fn-g fn-g2">
@@ -290,13 +302,13 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
               )}
             </div>
             <div className="fn-g fn-g-fecha">
-              {soCampo("delivery_date", t("Delivery date", "Fecha de entrega"), "date")}
+              {soCampo("delivery_date", t("Arrival date (office)", "Fecha de llegada (oficina)"), "date")}
               {soCampo("est_pallets", t("Pending Pallets", "Pallets pendientes"), "number")}
             </div>
             {so.delivery_date && <CupoDeDias fecha={so.delivery_date} rol={me.role} es={lang === "es"} onElige={(v) => setSO("delivery_date", v)} orden={{ pickup_name: so.pickup_name, store: so.store }} />}
             <div className="fn-g fn-g2">
               {soCampo("so_num", "SO #")}
-              {soCampo("po2", t("PO #", "PO #"))}
+              {soCampo("po2", t("PO # (office)", "PO # (oficina)"))}
               {lista(t("Store sold from", "Vendido desde"), so.store, (v) => setSO("store", v), true, marca(faltaSO.has("store")))}
               {soCampo("invoice_num", t("Store Sold From Invoice #", "Factura # de la tienda vendedora"))}
               {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")))}
@@ -304,6 +316,8 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
               <Campo label={t("Dropoff name", "Nombre de destino")}><input value={miTienda} disabled /></Campo>
               <Campo label={t("Address (auto: your store)", "Dirección (automática: su tienda)")}><input value={direccionDe(miTienda)} disabled /></Campo>
             </div>
+            <div className="hint" data-oficina-so>🏢 {t("The office creates the Intertienda: it puts the PO # and the arrival date before approving this SO. You don't need them.",
+              "La Intertienda la hace la oficina: pone el PO # y la fecha de llegada antes de aprobar esta SO. Usted no los necesita.")}</div>
             <div className="hint" data-pin-so>📍 {t("Map pin: your store's location (automatic).", "Pin en el mapa: la ubicación de su tienda (automático).")}</div>
             <Campo label={t("Notes", "Notas")}><textarea value={so.notes} onChange={(e) => setSO("notes", e.target.value)} rows={2} /></Campo>
           </div>
@@ -388,8 +402,19 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
     if (ok && enviada !== false) notify(t("Customer delivery scheduled" + (factura.stage === "draft" ? " and sent for approval." : "."), "Entrega al cliente agendada" + (factura.stage === "draft" ? " y enviada a aprobación." : ".")));
   };
   const rojo = (k: string) => intento && falta.some((x) => x.en.toLowerCase().startsWith(k));
+  // Fecha tentativa (SOP 2026-12-10): se cambia mientras espera el material; al llegar, es la sugerencia para agendar.
+  const tentativa = (factura.tentative_date ?? "").slice(0, 10);
+  const cambiaTentativa = async (x: string) => { await updateDelivery(factura.id, { tentative_date: x || null }); };
   return (
     <div data-ordenes-de-venta>
+      <section className="fn-bloque" data-bloque="fecha-tentativa">
+        <div className="fn-cab"><span>{t("Tentative date", "Fecha tentativa")}</span><span className="fn-cab-nota">{t("informative only: not scheduled", "solo informa: no programa")}</span></div>
+        <div className="fn-cuerpo">
+          {puedeEditar && !llegada.llegaron
+            ? <input type="date" data-campo="tentative_date" defaultValue={tentativa} key={tentativa} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} onBlur={(e) => { if (e.target.value !== tentativa) void cambiaTentativa(e.target.value); }} style={{ maxWidth: 200 }} />
+            : <span data-tentativa-valor>{tentativa || "—"}</span>}
+        </div>
+      </section>
       <section className="fn-bloque" data-bloque="ordenes-de-venta">
         <div className="fn-cab"><span>{t("2 · Sales orders", "2 · Órdenes de venta")}</span><span className="fn-cab-nota">{llegada.llegadas}/{llegada.total} {t("at the store", "en la tienda")}</span></div>
         <div className="fn-cuerpo">
@@ -410,6 +435,12 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
         </div>
         <div className="fn-cuerpo">
           {espera && <div className="hint">{espera[lang === "es" ? "es" : "en"]}</div>}
+          {llegada.llegaron && tentativa && !v.delivery_date && puedeEditar && (
+            <div className="hint" data-sugerencia-tentativa>
+              {t("Suggested: the tentative date ", "Sugerencia: la fecha tentativa ")}<b>{tentativa}</b>{" "}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setV((p) => ({ ...p, delivery_date: tentativa }))}>{t("Use it", "Usarla")}</button>
+            </div>
+          )}
           <fieldset disabled={!llegada.llegaron || !puedeEditar || guardando} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="fn-g fn-g2">
               <Campo label={t("Invoice #", "Factura #")} req invalido={rojo("invoice")}>
@@ -432,4 +463,11 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
       </section>
     </div>
   );
+}
+
+/** «SO1 de factura 12345» (SOP 2026-12-10): junto al número de una SO, en la lista y en la ficha. Nada si no es una SO. */
+export function EtiquetaDeSO({ d, todas, lang, style }: { d: Pick<Delivery, "sales_order_of" | "sales_order_tab">; todas: readonly Delivery[]; lang: "en" | "es"; style?: React.CSSProperties }) {
+  const e = etiquetaDeLaSO(d, todas);
+  if (!e) return null;
+  return <span className="sema" data-so-de-factura style={{ background: "var(--bg-soft, #eef2f7)", color: "var(--text, #1f2937)", fontWeight: 600, display: "inline-block", maxWidth: "100%", whiteSpace: "normal", lineHeight: 1.25, ...style }}>{e[lang]}</span>;
 }

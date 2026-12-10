@@ -66,7 +66,7 @@ import { seOfreceLaVentana, ventanaDelOtroTipoDeDia, ventanaDeTodoElDia, ventana
 import { decisionAlConfirmar, hayQueAvisar, siguienteIndice, sugerenciasPara } from "@/lib/account-combobox";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { AddressInput } from "@/components/AddressInput";
-import { FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
+import { EtiquetaDeSO, FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
 import { tipoDeLaFichaDeSiempre, TIPOS_NUEVOS, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
@@ -91,7 +91,7 @@ import { tiendasParaElMapa } from "@/lib/store-pins";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { suggestDriver, windowConflicts } from "@/lib/dispatch";
 import { checkSchedule } from "@/lib/scheduling";
-import { isStoreToStore, orderTypeRule, missingFields, missingKeys, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
+import { isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
 import { AVISO_CUENTA_OBLIGATORIA, faltaLaCuenta } from "@/lib/cuenta-obligatoria";
 import { eligeDestino, eligeOrigen, mismaDireccion, opcionesDeDestino, opcionesDeOrigen, origenEsDestino, tiendaDestinoMostrada, eligeRecogida, opcionesDeRecogida } from "@/lib/order-endpoints";
 import { conTiendaDeLaRecogida, esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
@@ -565,7 +565,8 @@ export function OrderModal({
   const computeMissing = (draft: Draft): MissingField[] => {
     // «Fecha pendiente» (sin fecha, a propósito): no se cuenta la fecha ni la ventana como «faltante» — es válido
     // dejarlas en blanco; logística le pone el día después.
-    const base = missingFields(draft, settings.order_type_rules)
+    // La Intertienda la hace la oficina (SOP 2026-12-10): el PO no se le pide a ventas (`sinElPODeOficina`).
+    const base = sinElPODeOficina(missingFields(draft, settings.order_type_rules), draft, settings.order_type_rules, me.role)
       .filter((m) => !(!draft.delivery_date && (m.key === "delivery_date" || m.key === "delivery_windows")));
     if (needsSalesRep && !draft.assigned_sales_rep) {
       return [...base, { key: "assigned_sales_rep", en: "User", es: "Usuario" }];
@@ -575,6 +576,7 @@ export function OrderModal({
   const missing = computeMissing(d);
   const missingSet = new Set(missingKeys(d, settings.order_type_rules));
   if (!d.delivery_date) { missingSet.delete("delivery_date"); missingSet.delete("delivery_windows"); }
+  if (sinElPODeOficina([{ key: "po2", en: "", es: "" }], d, settings.order_type_rules, me.role).length === 0) { missingSet.delete("po2"); missingSet.delete("doc_ref"); }
   if (needsSalesRep && !d.assigned_sales_rep) missingSet.add("assigned_sales_rep");
   // Ventas sin cuenta en una orden de cliente (`cuenta-obligatoria`): el campo se pinta en rojo y el envío lo para `blockSubmit`.
   if (faltaLaCuenta(me.role, d, settings.order_type_rules)) missingSet.add("account");
@@ -718,7 +720,7 @@ export function OrderModal({
       campo?.focus();
       return true;
     }
-    const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores);
+    const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role);
     if (!blockers.length) return false;
     // What is MISSING and what CONTRADICTS itself read differently (D-267): «still missing: the
     // origin and destination are the same» would make no sense. The wording lives in `textoDeBloqueo`
@@ -2154,6 +2156,7 @@ export function OrderModal({
               {!isNew && existing && <PastillaDeRelevo d={existing} lang={lang} style={{ marginLeft: 8 }} />}
               {!isNew && existing && <PastillaDeRegreso d={existing} lang={lang} />}
               {!isNew && existing && <EtiquetaDelPasoAnterior d={existing} todas={deliveries} lang={lang} style={{ marginLeft: 8 }} />}
+              {!isNew && existing && <EtiquetaDeSO d={existing} todas={deliveries} lang={lang} style={{ marginLeft: 8 }} />}
               {dirty && <span className="sema" style={{ background: "var(--amber)", color: "#fff", marginLeft: 8 }}>● {t("Unsaved", "Sin guardar")}</span>}
             </h3>
             <div className="sub" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

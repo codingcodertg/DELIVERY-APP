@@ -1,6 +1,6 @@
 "use client";
 
-import { faltaFacturaAlAgendar, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
+import { faltaFacturaAlAgendar, faltaParaAprobarLaSO, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
 import { porQueNoSeProgramaSinMaterial } from "./pendiente-de-material";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
@@ -1985,6 +1985,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // «Forzar estado» del admin pasan por aqui (D-399, 146). El admin tambien: el dueno dijo «siempre».
       const sinFacturaAlMover = escrituraSinFactura(current, { stage, ...extra }, settings.order_type_rules);
       if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
+      // SOP 2026-12-10: la SO (Intertienda de una Customer Sales Order) no se aprueba sin PO y fecha de llegada; los pone la oficina.
+      const soSinPO = faltaParaAprobarLaSO(current, stage, extra);
+      if (soSinPO) { notify(soSinPO[lang]); return false; }
       // Anular deja motivo, siempre y desde donde sea (D-291, 122). Es el espejo del guard: la base
       // rechazaría la escritura igual, pero un camino que la manda y falla deja al usuario mirando un
       // error de Postgres. El que llegaba aquí sin motivo era el botón de anular en bloque.

@@ -57,11 +57,13 @@ export type Factura = {
   pin_source: "manual" | "geocoded" | null;
   route_miles: number | null;
   fee_discounted: boolean;
+  /** Fecha tentativa (D-NEXT, SOP del dueño 2026-12-10): solo informa; no programa ni cuenta para cupo ni rutas. "" = sin. */
+  tentative_date: string;
 };
 
 /** Una pestaña SO (SO1, SO2…): el material que viene de una tienda a la tienda del vendedor. */
 export type PestanaSO = {
-  delivery_date: string;
+  delivery_date: string;          // la fecha de llegada: la pone la oficina con el PO (SOP 2026-12-10); opcional aquí
   est_pallets: string;
   so_num: string;
   po2: string;                    // lo pone la oficina después (Carlos Fuentes)
@@ -75,7 +77,7 @@ export type PestanaSO = {
 export const facturaVacia = (): Factura => ({
   invoice_num: "", delivery_date: "", delivery_windows: "", account: "", contact: "", delivery_phone: "", delivery_fee: "",
   est_pallets: "", store: "", pickup_name: "", pickup_address: "", delivery_name: "", delivery_address: "", notes: "",
-  pin: null, pin_source: null, route_miles: null, fee_discounted: false,
+  pin: null, pin_source: null, route_miles: null, fee_discounted: false, tentative_date: "",
 });
 export const pestanaVacia = (): PestanaSO => ({ delivery_date: "", est_pallets: "", so_num: "", po2: "", invoice_num: "", store: "", pickup_name: "", pickup_address: "", notes: "" });
 
@@ -95,8 +97,12 @@ export function obligatoriosDeLaFactura(tipo: TipoNuevo): (keyof Factura)[] {
   return tipo === "customer_invoice" ? ["invoice_num", ...base, "delivery_name"] : base;
 }
 
-/** En una pestaña SO: Delivery date, Est pallets, SO #, Store sold from y Pickup warehouse (y su dirección). PO e Invoice los pone la oficina. */
-export const OBLIGATORIOS_DE_LA_SO: readonly (keyof PestanaSO)[] = ["delivery_date", "est_pallets", "so_num", "store", "pickup_name", "pickup_address"];
+/**
+ * En una pestaña SO: Est pallets, SO #, Store sold from y Pickup warehouse (y su dirección). PO, fecha de llegada e Invoice
+ * los pone la OFICINA (SOP aprobado por el dueño, 2026-12-10: «la intertienda lo hace office»): al vendedor no se le exigen.
+ * La oficina los pone antes de aprobar la SO (`faltaParaAprobarLaSO`).
+ */
+export const OBLIGATORIOS_DE_LA_SO: readonly (keyof PestanaSO)[] = ["est_pallets", "so_num", "store", "pickup_name", "pickup_address"];
 
 const TEXTO_DEL_CAMPO: Record<string, Bilingue> = {
   invoice_num: { en: "Invoice #", es: "Factura #" },
@@ -236,6 +242,8 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
     delivery_pin_source: f.pin ? f.pin_source ?? "manual" : null,
     route_miles: f.route_miles,
     fee_discounted: f.fee_discounted,
+    // Solo en una Sales Order (sin existencia): una Customer Invoice ya lleva su fecha de verdad.
+    tentative_date: esSO ? nulo(f.tentative_date ?? "") : null,
     customer_type: tipoDeClientePorDefecto(f.account),
     assigned_sales_rep: c.me.id,
   };
@@ -324,4 +332,53 @@ export function tipoDeLaFichaDeSiempre(valor: TipoNuevo, tipos: readonly string[
  */
 export function etapaDeLaFacturaAlCrear(f: Pick<Factura, "invoice_num">): "pending" | "draft" {
   return lleno(f.invoice_num) ? "pending" : "draft";
+}
+
+// ---- SOP del dueño (2026-12-10): la Intertienda la hace la oficina, fecha tentativa, «SO de factura» ----------------------
+
+const OFICINA = new Set(["admin", "logistics", "manager", "accounting"]);
+/** ¿Este rol es oficina (pone PO y fecha de llegada de las Intertiendas)? admin, logística, gerente de oficina y office. */
+export const esOficina = (rol: string | null | undefined): boolean => OFICINA.has(String(rol ?? ""));
+
+/**
+ * Antes de APROBAR una SO (una Intertienda ligada a una factura por `sales_order_of`) la oficina le pone el PO y la fecha de
+ * llegada: el vendedor ya no los da. `null` = pasa (no es una SO, no se aprueba, o ya los tiene / los trae el cambio).
+ */
+export function faltaParaAprobarLaSO(
+  orden: (Pick<Delivery, "stage" | "po2" | "delivery_date"> & { sales_order_of?: string | null }) | null | undefined,
+  destino: string,
+  extra?: Partial<Delivery> | null,
+): Bilingue | null {
+  if (!orden?.sales_order_of || destino !== "approved" || orden.stage === "approved") return null;
+  const po = extra && "po2" in extra ? extra.po2 : orden.po2;
+  const fecha = extra && "delivery_date" in extra ? extra.delivery_date : orden.delivery_date;
+  const falta: Bilingue[] = [];
+  if (!lleno(po)) falta.push({ en: "PO #", es: "PO #" });
+  if (!lleno(fecha)) falta.push({ en: "arrival date", es: "fecha de llegada" });
+  if (!falta.length) return null;
+  return {
+    en: `Office: put the ${falta.map((x) => x.en).join(" and ")} on this sales order (Intertienda) before approving it.`,
+    es: `Oficina: ponga ${falta.map((x) => x.es).join(" y ")} a esta orden de venta (Intertienda) antes de aprobarla.`,
+  };
+}
+
+type ConFactura = Pick<Delivery, "id" | "invoice_num" | "order_no"> & { order_code?: string | null };
+
+/**
+ * «SO1 de factura 12345»: en la lista y en la ficha de una SO, a qué factura del cliente pertenece. Sin número de factura
+ * todavía, el de la orden («SO1 de #FV220 (sin factura aún)»). Si la factura no está a la vista (p. ej. almacén de otra
+ * tienda), solo «SO1 de una orden de cliente». `null` = no es una SO.
+ */
+export function etiquetaDeLaSO(
+  so: { sales_order_of?: string | null; sales_order_tab?: number | null },
+  todas: readonly ConFactura[],
+): Bilingue | null {
+  if (!so.sales_order_of) return null;
+  const n = "SO" + (so.sales_order_tab ?? "");
+  const madre = todas.find((x) => x.id === so.sales_order_of);
+  if (!madre) return { en: `${n} of a customer order`, es: `${n} de una orden de cliente` };
+  const factura = String(madre.invoice_num ?? "").trim();
+  if (factura) return { en: `${n} of invoice ${factura}`, es: `${n} de factura ${factura}` };
+  const id = "#" + (madre.order_code ?? madre.order_no);
+  return { en: `${n} of ${id} (no invoice yet)`, es: `${n} de ${id} (sin factura aún)` };
 }

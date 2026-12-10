@@ -152,14 +152,15 @@ describe("required-field rules across real orders", () => {
   it("passes every order that is past draft", () => {
     // Anything submitted for approval or beyond should be complete.
     // Pending Material (392) tampoco: la fecha, la ventana y la factura se ponen al llegar el material.
-    const live = orders.filter((o) => !["draft", "canceled", "pending_material"].includes(o.stage));
+    // SOP 2026-12-10: una SO en Pending Approval espera a que la oficina le ponga PO y fecha de llegada.
+    const live = orders.filter((o) => !["draft", "canceled", "pending_material"].includes(o.stage) && !(o.sales_order_of && o.stage === "pending"));
     for (const o of live) {
       expect(missingFields(o, settings.order_type_rules), `#${o.order_no} (${o.order_type}) is missing fields`).toEqual([]);
     }
   });
 
   it("accepts the Intertienda order on its SO # alone", () => {
-    const intra = orders.find((o) => o.order_type === "Intertienda")!;
+    const intra = orders.find((o) => o.order_type === "Intertienda" && !o.sales_order_of)!;
     expect(intra.invoice_num).toBeNull();
     expect(intra.so_num).toBeTruthy();
     expect(missingFields(intra, settings.order_type_rules)).toEqual([]);

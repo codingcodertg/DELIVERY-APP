@@ -168,7 +168,7 @@ describe("el modal usa estas reglas, en los dos caminos de envío", () => {
 
   it("crear-y-enviar y guardar pasan los dos por `passesChecks`, que llama a `submitBlockers`", () => {
     expect(modal).toContain("if (blockSubmit(draft)) return false;");
-    expect(modal).toContain("const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores);");
+    expect(modal).toContain("const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role);");
     // Guardar una orden que no es borrador, y el botón de crear y enviar.
     // Nota D-557: guardar le pasa si la factura repetida ya se respondió en «Juntar en #X» / «Dejarla aparte».
     expect(modal).toContain('if ((payload.stage ?? "draft") !== "draft" && !(await passesChecks(payload, { facturaYaDecidida: facturaDecidida }))) return;');
