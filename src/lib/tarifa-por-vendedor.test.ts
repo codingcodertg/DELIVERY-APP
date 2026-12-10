@@ -51,3 +51,14 @@ describe("tarifaPorVendedor", () => {
     expect(f.vendedor).toBe("? dd29c061");
   });
 });
+
+describe("ayuda 92ef5e9d: las cifras del panel cuadran", () => {
+  it("cobrado (evaluadas) − debió = de más − perdido; lo de más no tapa lo perdido", () => {
+    const [f] = tarifaPorVendedor([o({ delivery_fee: 60 }), o({ delivery_fee: 500 }), o({ delivery_fee: 70, delivery_date: "2026-11-01" })], nombres);
+    expect(f.perdido).toBe(40);
+    expect(f.deMas).toBe(400);
+    expect(f.cobrado).toBe(630);
+    expect(f.cobradoEvaluado).toBe(560);
+    expect(f.cobradoEvaluado - f.debio).toBe(f.deMas - f.perdido);
+  });
+});
