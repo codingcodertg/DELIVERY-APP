@@ -15,7 +15,7 @@
 --   · Reportes de choferes / Marcas contra GPS (src/lib/reportes-choferes/carga.ts): un día de hace más de 31 días
 --     sale sin rastro del teléfono (el del camión, TrackSolid en truck_track_days, sigue).
 --   · Track / Recorrido del día y Route plan actuals: lo mismo para una fecha vieja.
--- Si eso importa, cambiar '31 days' por '63 days' abajo (y en la comprobación) antes de aplicar.
+-- Si eso importa, cambiar '63 days' por '63 days' abajo (y en la comprobación) antes de aplicar.
 --
 -- La poda de la app (90 días, src/lib/driver-locations-prune.ts) se queda: con esto ya no encuentra nada que borrar.
 -- Índice: driver_locations_time_idx (recorded_at desc) ya existe; el primer día borra ~10 días (~27 mil filas).
@@ -37,13 +37,13 @@ begin
 end $$;
 
 select cron.schedule('limpia-gps-de-choferes', '50 9 * * *', $cron$
-  delete from public.driver_locations where recorded_at < now() - interval '31 days';
+  delete from public.driver_locations where recorded_at < now() - interval '63 days';
 $cron$);
 
 do $$
 begin
   if not exists (select 1 from cron.job where jobname = 'limpia-gps-de-choferes' and schedule = '50 9 * * *'
-                   and command like '%driver_locations%31 days%') then
+                   and command like '%driver_locations%63 days%') then
     raise exception 'La 394 no programó limpia-gps-de-choferes';
   end if;
 end $$;
