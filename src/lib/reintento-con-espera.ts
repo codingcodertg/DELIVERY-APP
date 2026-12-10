@@ -38,7 +38,7 @@ export interface ErrorDeConsulta {
 
 /**
  * ¿Vale la pena reintentar? Sí: sin respuesta (red, cancelada), 5xx, 408, 429, tiempo agotado de la base (57014),
- * conexión caída (08xxx) o un mensaje de tiempo/red. No: el resto de los 4xx (un permiso, una columna que no
+ * conexión caída (08xxx), 401 o un mensaje de tiempo/red. No: el resto de los 4xx (un permiso, una columna que no
  * existe), que van a fallar igual dentro de un minuto.
  */
 export function esReintentable(r: ErrorDeConsulta): boolean {
@@ -48,7 +48,9 @@ export function esReintentable(r: ErrorDeConsulta): boolean {
   if (/timeout|timed out|fetch|network|abort|canceling statement/.test(msg)) return true;
   const s = typeof r.status === "number" ? r.status : 0;
   if (!s) return true;
-  if (s >= 500 || s === 408 || s === 429) return true;
+  // 401: la sesión pudo caducar a mitad de la carga; `ensureSession` la renueva antes del siguiente intento, y si murió
+  // de verdad el reintentador ya está bloqueado (authGone).
+  if (s >= 500 || s === 401 || s === 408 || s === 429) return true;
   return !(s >= 400 && s < 500);
 }
 
@@ -60,15 +62,29 @@ export function fallosDeLaCarga(resultados: readonly unknown[]): null | { reinte
 }
 
 /**
- * Una sola ejecución en vuelo: mientras corre, quien llame recibe la MISMA promesa (no se lanzan dos cargas
- * enteras a la vez porque coincidieron el foco, la red y el reintento).
+ * Una carga entera a la vez, sin perder la última petición. Mientras una corre, la primera llamada que llega deja
+ * UNA ejecución en cola (con la versión de `fn` más reciente, por si cambiaron las consultas) y las siguientes
+ * comparten esa misma cola. Así quien llama tras guardar algo recibe una carga que empezó DESPUÉS de su escritura,
+ * y diez llamadas seguidas son, como mucho, dos cargas.
  */
-export function unaALaVez<T>(fn: () => Promise<T>): () => Promise<T> {
-  let enVuelo: Promise<T> | null = null;
-  return () => {
-    if (enVuelo) return enVuelo;
-    enVuelo = fn().finally(() => { enVuelo = null; });
-    return enVuelo;
+export function crearColaDeCarga() {
+  let enVuelo: Promise<void> | null = null;
+  let siguiente: { fn: () => Promise<void>; p: Promise<void> } | null = null;
+  const correr = (fn: () => Promise<void>): Promise<void> => {
+    const p = fn().finally(() => { if (enVuelo === p) enVuelo = null; });
+    enVuelo = p;
+    return p;
+  };
+  return {
+    pedir(fn: () => Promise<void>): Promise<void> {
+      if (!enVuelo) return correr(fn);
+      if (siguiente) { siguiente.fn = fn; return siguiente.p; }
+      const cola: { fn: () => Promise<void>; p: Promise<void> } = { fn, p: Promise.resolve() };
+      cola.p = enVuelo.catch(() => {}).then(() => { siguiente = null; return correr(cola.fn); });
+      siguiente = cola;
+      return cola.p;
+    },
+    get ocupada() { return enVuelo !== null; },
   };
 }
 
@@ -79,6 +95,8 @@ export interface OpcionesDelReintentador {
   fallo: () => null | { reintentable: boolean };
   /** Sin sesión no se reintenta (cada intento sería un 401); lo destraba volver a entrar. */
   bloqueado: () => boolean;
+  /** Hay una carga en vuelo: no se arma ni se dispara nada hasta que termine (su resultado decide). */
+  ocupado?: () => boolean;
   azar?: () => number;
   ahora?: () => number;
 }
@@ -91,6 +109,7 @@ export interface OpcionesDelReintentador {
 export function crearReintentador(o: OpcionesDelReintentador) {
   const azar = o.azar ?? Math.random;
   const ahora = o.ahora ?? (() => Date.now());
+  const ocupado = o.ocupado ?? (() => false);
   let intentos = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let parado = false;
@@ -105,13 +124,16 @@ export function crearReintentador(o: OpcionesDelReintentador) {
     void o.cargar().catch(() => { /* la marca de fallo la pone la carga */ }).then(trasCargar);
   };
   function revisar() {
-    if (parado || timer) return;
+    if (parado || timer || ocupado()) return;
     const f = o.fallo();
     if (!f) { intentos = 0; return; }
     if (!f.reintentable || o.bloqueado() || intentos >= INTENTOS_MAX) return;
     timer = setTimeout(() => {
       timer = null;
       if (parado || !o.fallo() || o.bloqueado()) return;
+      // Otra carga (la de una pantalla, la de un guardado) ya está preguntando: su resultado decide; el latido
+      // vuelve a mirar después. No cuenta como intento.
+      if (ocupado()) return;
       intentar();
     }, esperaDeReintento(intentos + 1, azar));
   }

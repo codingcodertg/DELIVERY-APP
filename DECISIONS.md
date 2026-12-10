@@ -54408,7 +54408,7 @@ rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RD
 - **5 · Reintentos con espera (`src/lib/reintento-con-espera.ts`).** La recuperación de `reloadAll` pasa de intentos fijos + latido de
   15 s (y reintento inmediato en cada foco/red/pestaña) a: 1 s, 2 s, 4 s… tope 60 s, jitter entre la mitad y el total, ocho por racha;
   vuelve a cero al primer acierto; un 4xx (salvo 408/429) no se reintenta solo; 5xx, 57014, 08xxx y red sí. Foco/red/pestaña: una
-  racha nueva como mucho cada 5 s (llegan juntos) y nada con la pestaña oculta. Una sola carga entera en vuelo (`reloadEnVueloRef`).
+  racha nueva como mucho cada 5 s (llegan juntos) y nada con la pestaña oculta. Una carga entera a la vez (`crearColaDeCarga`): con una en vuelo, las demás comparten UNA en cola que empieza después (quien recarga tras guardar ve lo suyo); el reintentador no arma nada mientras hay carga en vuelo. 401 sí se reintenta (`ensureSession` renueva antes). Time Tracker y Recruiting siguen con su reintento de 15 s (no tocados). Almacén también abre el canal de posiciones (muestra dónde va el camión).
 - **6 · log_temp_files = 10MB (396, sin aplicar).** `alter database` está prohibido sin superusuario; `alter role authenticator/postgres
   set` sí (probado y deshecho). Solo conexiones nuevas.
 - **Extras.** Recruiting: fuera las 11 suscripciones a tablas `recruiting.*` (no están en la publicación; nunca recibían nada); queda

@@ -67,7 +67,7 @@ import type { CampoDeDocumento } from "@/lib/order-document";
 import { checkSession } from "@/lib/session-guard";
 import { SessionExpired } from "@/components/SessionExpired";
 import { eventosVisibles } from "@/lib/eventos-visibles";
-import { crearReintentador, fallosDeLaCarga } from "@/lib/reintento-con-espera";
+import { crearColaDeCarga, crearReintentador, fallosDeLaCarga } from "@/lib/reintento-con-espera";
 import { mensajeDeJuntar } from "@/lib/juntar-ordenes";
 
 const DEFAULT_SETTINGS: Settings = {
@@ -674,8 +674,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // Si el último fallo de la carga entera vale la pena reintentarlo solo (5xx, tiempo agotado, red) o no (un 4xx):
   // lo lee el reintentador de abajo (D-NEXT carga de Supabase). Los intentos de la racha los lleva él.
   const loadRetryableRef = useRef(true);
-  // La carga entera en vuelo: dos llamadas que coinciden (foco + reintento + cambio de pantalla) comparten una.
-  const reloadEnVueloRef = useRef<{ fn: unknown; p: Promise<void> } | null>(null);
+  // Una carga entera a la vez (crearColaDeCarga): con una en vuelo, las que llegan comparten UNA en cola que empieza al
+  // terminar aquella, así quien recarga tras guardar ve su escritura.
+  const [colaDeCarga] = useState(() => crearColaDeCarga());
   const ensureSession = useCallback(async () => {
     // Devuelve si HAY sesión, y eso es lo importante ahora. Antes solo refrescaba y se
     // encogía de hombros; reloadAll seguía y disparaba las consultas igual.
@@ -890,49 +891,34 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     return true;
   }, [supabase, hayAutoOptimizar, teaching, estadoAutoDeRutas]);
 
-  const reloadAll = useMemo(() => {
-    const yo = {};
-    return (): Promise<void> => {
-      // Una carga entera a la vez (D-NEXT carga de Supabase). Si la que está en vuelo es de ESTA misma versión de reloadAll, se
-      // comparte; si es de una anterior (cambió la ventana de fechas, la sesión…), esta corre al terminar aquella,
-      // para no perder sus datos nuevos ni lanzar dos cargas enteras juntas.
-      const actual = reloadEnVueloRef.current;
-      if (actual && actual.fn === yo) return actual.p;
-      const correr = async () => {
-        try {
-          // Sin sesión no se pregunta: una consulta anónima ya no devuelve datos, devuelve
-          // 401. Se marca como fallida y el efecto de recuperación reintenta en cuanto la
-          // sesión aparezca — que es lo que pasa un instante después al hidratar.
-          if (!(await ensureSession())) {
-            loadFailedRef.current = true;
-            loadRetryableRef.current = true;
-            return;
-          }
-          const results = await Promise.all(ALL_QUERIES.map((q) => loaders[q]()));
-          void cargaEstadoAuto();
-          setReady(true);
+  const reloadAll = useCallback((): Promise<void> => colaDeCarga.pedir(async () => {
+    try {
+      // Sin sesión no se pregunta: una consulta anónima ya no devuelve datos, devuelve
+      // 401. Se marca como fallida y el efecto de recuperación reintenta en cuanto la
+      // sesión aparezca — que es lo que pasa un instante después al hidratar.
+      if (!(await ensureSession())) {
+        loadFailedRef.current = true;
+        loadRetryableRef.current = true;
+        return;
+      }
+      const results = await Promise.all(ALL_QUERIES.map((q) => loaders[q]()));
+      void cargaEstadoAuto();
+      setReady(true);
 
-          // Un error DEVUELTO no es una excepción: supabase-js contesta { data: null, error }
-          // sin lanzar nada, así que Promise.all resolvía tan tranquilo, los setters se
-          // saltaban por `if (x.data)` y la pantalla quedaba vacía y "lista". Ese es el
-          // camino exacto del 401 anónimo: ni un error visible, ni un reintento.
-          const fallo = fallosDeLaCarga(results);
-          loadFailedRef.current = !!fallo;
-          loadRetryableRef.current = fallo ? fallo.reintentable : true;
-        } catch {
-          loadFailedRef.current = true;
-          loadRetryableRef.current = true;
-        } finally {
-          setReady(true);
-        }
-      };
-      const p: Promise<void> = (actual ? actual.p.catch(() => {}).then(correr) : correr()).finally(() => {
-        if (reloadEnVueloRef.current?.p === p) reloadEnVueloRef.current = null;
-      });
-      reloadEnVueloRef.current = { fn: yo, p };
-      return p;
-    };
-  }, [ensureSession, loaders, cargaEstadoAuto]);
+      // Un error DEVUELTO no es una excepción: supabase-js contesta { data: null, error }
+      // sin lanzar nada, así que Promise.all resolvía tan tranquilo, los setters se
+      // saltaban por `if (x.data)` y la pantalla quedaba vacía y "lista". Ese es el
+      // camino exacto del 401 anónimo: ni un error visible, ni un reintento.
+      const fallo = fallosDeLaCarga(results);
+      loadFailedRef.current = !!fallo;
+      loadRetryableRef.current = fallo ? fallo.reintentable : true;
+    } catch {
+      loadFailedRef.current = true;
+      loadRetryableRef.current = true;
+    } finally {
+      setReady(true);
+    }
+  }), [colaDeCarga, ensureSession, loaders, cargaEstadoAuto]);
 
 
   /**
@@ -1076,6 +1062,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Sin sesión no se reintenta: cada intento sale como anónimo y desde 081 eso es un
       // 401. Lo que desbloquea esto es volver a entrar, y para eso está el aviso.
       bloqueado: () => authGoneRef.current,
+      ocupado: () => colaDeCarga.ocupada,
     });
     // El primer vistazo, por si la carga inicial ya se cayó (antes: intentos fijos a 0,4 / 1,5 / 4 s).
     const primero = setTimeout(reintentador.revisar, 400);

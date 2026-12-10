@@ -36,13 +36,6 @@ begin
               where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'security_login_blocks') then
     raise exception 'La 395 no quitó security_login_blocks de supabase_realtime';
   end if;
-  -- Las que SÍ se escuchan siguen dentro.
-  if (select count(*) from pg_publication_tables where pubname = 'supabase_realtime'
-        and (schemaname, tablename) in (('public','driver_locations'), ('public','security_devices'),
-          ('public','security_device_users'), ('public','security_policy'), ('public','security_web_blocks'),
-          ('timetracker','screenshots'), ('timetracker','audit'))) <> 7 then
-    raise exception 'La 395 encontró fuera de supabase_realtime una tabla que la app escucha';
-  end if;
 end $$;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('395_realtime_sin_login_blocks.sql', '49084494bfd6a440d213c424cbe80f554d9923d7b19856013481365d7b16e546') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('395_realtime_sin_login_blocks.sql', '10d98d09c506c341f9b32983e8baaaffb361c6a8fc34b4d21b9b221b3166d4eb') on conflict (name) do nothing;

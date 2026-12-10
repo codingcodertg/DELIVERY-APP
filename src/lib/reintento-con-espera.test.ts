@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  crearReintentador, esperaDeReintento, esReintentable, fallosDeLaCarga, unaALaVez,
+  crearColaDeCarga, crearReintentador, esperaDeReintento, esReintentable, fallosDeLaCarga,
   ESPERA_TOPE_MS, INTENTOS_MAX, SEPARACION_MIN_MS,
 } from "./reintento-con-espera";
 
@@ -23,6 +23,7 @@ describe("esReintentable", () => {
     [{ status: 0, error: { message: "TypeError: Failed to fetch" } }, true],
     [{ error: { message: "AbortError" } }, true],
     [{ status: 429, error: { message: "too many" } }, true],
+    [{ status: 401, error: { message: "JWT expired" } }, true],
     [{ status: 400, error: { code: "42703", message: "column x does not exist" } }, false],
     [{ status: 403, error: { code: "42501", message: "permission denied" } }, false],
   ])("%j → %s", (r, esperado) => {
@@ -35,16 +36,30 @@ describe("esReintentable", () => {
   });
 });
 
-describe("unaALaVez", () => {
-  it("dos llamadas a la vez comparten la misma ejecución", async () => {
-    let n = 0;
+describe("crearColaDeCarga", () => {
+  it("con una en vuelo, las llamadas siguientes comparten UNA carga que empieza después, con la fn más nueva", async () => {
+    const cola = crearColaDeCarga();
+    const orden: string[] = [];
     let soltar!: () => void;
-    const f = unaALaVez(() => { n++; return new Promise<void>((r) => { soltar = r; }); });
-    const a = f(); const b = f();
-    expect(a).toBe(b);
-    soltar(); await a;
-    void f();
-    expect(n).toBe(2);
+    const lenta = () => { orden.push("a"); return new Promise<void>((r) => { soltar = r; }); };
+    const p1 = cola.pedir(lenta);
+    expect(cola.ocupada).toBe(true);
+    const p2 = cola.pedir(async () => { orden.push("b"); });
+    const p3 = cola.pedir(async () => { orden.push("c"); });
+    expect(p2).toBe(p3);
+    expect(orden).toEqual(["a"]);
+    soltar(); await p1; await p2;
+    expect(orden).toEqual(["a", "c"]);
+    expect(cola.ocupada).toBe(false);
+  });
+  it("si la primera falla, la de la cola corre igual", async () => {
+    const cola = crearColaDeCarga();
+    let n = 0;
+    const p1 = cola.pedir(async () => { throw new Error("x"); });
+    const p2 = cola.pedir(async () => { n++; });
+    await expect(p1).rejects.toThrow("x");
+    await p2;
+    expect(n).toBe(1);
   });
 });
 
@@ -114,6 +129,29 @@ describe("crearReintentador", () => {
     expect(r.nuevo()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(llamadas.length).toBe(2);
+    r.parar();
+  });
+
+  it("con una carga lenta en vuelo (8 s), el latido no arma intentos de más ni dobla la espera", async () => {
+    let fallo: null | { reintentable: boolean } = { reintentable: true };
+    let ocupada = false;
+    const inicios: number[] = [];
+    const r = crearReintentador({
+      cargar: async () => { inicios.push(Date.now()); ocupada = true; await new Promise((res) => setTimeout(res, 8_000)); ocupada = false; },
+      fallo: () => fallo,
+      bloqueado: () => false,
+      ocupado: () => ocupada,
+      azar: () => 1,
+    });
+    const latido = setInterval(r.revisar, 5_000);
+    r.revisar();
+    const t0 = Date.now();
+    await vi.advanceTimersByTimeAsync(1_000 + 8_000 + 2_000 + 8_000 + 4_000);
+    // 1 s → carga de 8 s → 2 s → carga de 8 s → 4 s: tres cargas, y la espera sigue 1-2-4, no se dobló de más.
+    expect(inicios.map((x) => x - t0)).toEqual([1_000, 11_000, 23_000]);
+    expect(r.intentos).toBe(3);
+    fallo = null;
+    clearInterval(latido);
     r.parar();
   });
 
