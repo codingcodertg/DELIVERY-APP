@@ -18,7 +18,7 @@ import {
   textoDeTelefonos, type Contacto, type ContactoEnEdicion,
 } from "@/lib/customers/contactos";
 import { hayRedes, NOMBRE_DE_RED, parcheDeRedes, REDES, redesDe, redesEnEdicion, textoDeRed, urlDeRed, type Redes, type RedesEnEdicion } from "@/lib/customers/redes";
-import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
+import { vendedoresEnOrden, vendedoresParaElSegundo, type Vendedor } from "@/lib/customers/vendedores";
 import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
 import { HistorialDelCliente } from "./HistorialDelCliente";
 import { PedirTienda } from "./PedirTienda";
@@ -35,7 +35,7 @@ import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/t
 import {
   avisoDeErrores, cierraLaFicha, columnasDeLaFicha, ESTADOS, estadoClase, estadoLabel, estaArchivado, fecha, filasOcultas, filasPorGrupoQueVe, formDe, GRUPO_OCULTO, HISTORIAS, historiaLabel,
   IMPUESTOS, impuestoLabel, motivoLabel, nombreDeTienda, PARCHE_DESARCHIVAR, parcheArchivar, parcheDe, QB_ESTADOS, qbLabel,
-  textoDeFila, TIENDAS, veElCampo, webUrl,
+  textoDeFila, TIENDAS, veElCampo, webUrl, CAMPOS_QUE_NO_EDITA_EL_VENDEDOR,
   type Campo, type Cliente, type FilaDeFicha,
 } from "@/lib/customers/reglas";
 
@@ -97,13 +97,24 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
   t: T;
 }) {
   const deLaFila = useMemo(() => contactosDe(cliente), [cliente]);
+  // Ayuda b2b0ed94, punto 3: al pedir la edición de un cliente que ya existe, el vendedor puede proponer el 2.º vendedor.
+  const segundoAbierto = esVendedor && !!cliente;
   const linea = (fila: FilaDeFicha) => {
     if (editando && direccionUnica && fila.key === "address") return null;
     if (editando && fila.campo && form && onCampo) {
       return (
         <label key={fila.key} className="block space-y-1 py-1.5" data-campo={fila.key}>
           <span className="text-xs text-slate-500">{t(fila.en, fila.es)}</span>
-          <ControlDeCampo campo={fila.campo} valor={form[fila.key] ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)} vendedores={vendedores} bloqueado={esVendedor || puedePedirVendedor} t={t} />
+          {esVendedor && CAMPOS_QUE_NO_EDITA_EL_VENDEDOR.includes(fila.key) ? (
+            // Ayuda b2b0ed94, punto 2: el vendedor las ve y no las cambia.
+            <Input value={form[fila.key] ?? ""} disabled readOnly data-solo-lectura className="disabled:bg-slate-50 disabled:text-slate-500" />
+          ) : segundoAbierto && fila.key === "rep2_id" ? (
+            // Ayuda b2b0ed94, punto 3: el vendedor propone el 2.º vendedor, de la misma tienda (va en la solicitud).
+            <ControlDeCampo campo={fila.campo} valor={form.rep2_id ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)}
+              vendedores={vendedoresParaElSegundo(vendedores ?? [], { store: cliente?.store, rep_id: form.rep_id || cliente?.rep_id }, form.rep2_id)} t={t} />
+          ) : (
+            <ControlDeCampo campo={fila.campo} valor={form[fila.key] ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)} vendedores={vendedores} bloqueado={esVendedor || puedePedirVendedor} t={t} />
+          )}
         </label>
       );
     }

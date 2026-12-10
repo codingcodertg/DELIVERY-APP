@@ -183,3 +183,13 @@ describe("D-684: asignar vendedores de golpe (solo admin)", () => {
     expect(leer("src/app/customers/page.tsx")).toContain("esAdmin={puedeAsignarVendedores(role)}");
   });
 });
+
+describe("ayuda b2b0ed94: el 2.º vendedor, de la misma tienda", () => {
+  it("solo los de la tienda de la ficha, sin el 1.º; el ya puesto se queda", async () => {
+    const { vendedoresParaElSegundo } = await import("./vendedores");
+    const v = [{ id: "a", full_name: "A", store: "MCA" }, { id: "b", full_name: "B", store: "MCA" }, { id: "c", full_name: "C", store: "PHR" }, { id: "d", full_name: "D" }];
+    expect(vendedoresParaElSegundo(v, { store: "mca", rep_id: "a" }).map((x) => x.id)).toEqual(["b"]);
+    expect(vendedoresParaElSegundo(v, { store: "MCA", rep_id: "a" }, "c").map((x) => x.id)).toEqual(["b", "c"]);
+    expect(vendedoresParaElSegundo(v, { store: null, rep_id: null })).toEqual([]);
+  });
+});
