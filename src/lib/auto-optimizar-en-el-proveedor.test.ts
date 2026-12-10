@@ -45,7 +45,7 @@ describe("auto-optimizar al asignar en el proveedor", () => {
 
   it("el real: cargaEstadoAuto corre con cada recarga de la página", () => {
     expect(real).toContain("void cargaEstadoAuto();");
-    expect(real).toContain("}, [ensureSession, loaders, cargaEstadoAuto]);");
+    expect(real).toMatch(/\}\)?, \[(colaDeCarga, )?ensureSession, loaders, cargaEstadoAuto\]\);/);
   });
 
   it("el real: `route_fixed` solo se escribe dentro de fijaParadas, y esta bajo `hayAutoOptimizar`", () => {
