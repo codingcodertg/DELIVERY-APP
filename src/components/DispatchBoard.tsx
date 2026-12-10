@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { stageInfo, stageLabel } from "@/lib/constants";
+import { stageInfo, stageLabel, stageShort } from "@/lib/constants";
 import { fmtWindows } from "@/lib/utils";
 import { facturaYId } from "@/lib/route-plan/etiqueta";
 import type { Delivery } from "@/lib/types";
@@ -81,7 +81,7 @@ export function DispatchBoard({
                       {n.id && <span className="hint" data-id-de-la-orden style={{ margin: "0 0 0 6px", fontSize: 11 }}>{n.id}</span>}
                     </span>
                   ); })()}
-                  <span className="sema" style={{ background: stageInfo(d.stage).color, color: "#fff" }}>{stageLabel(d.stage, lang)}</span>
+                  <span className="sema" style={{ background: stageInfo(d.stage).color, color: "#fff" }} title={stageLabel(d.stage, lang)}>{stageShort(d.stage, lang)}</span>
                 </div>
                 <div style={{ fontSize: 13, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {d.account || t("(no account)", "(sin cuenta)")}

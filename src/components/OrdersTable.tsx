@@ -4,7 +4,7 @@ import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { createPortal } from "react-dom";
-import { stageLabel } from "@/lib/constants";
+import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
 import { estadoDeLaCabecera } from "@/lib/marcar-todas";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa, type Pastilla } from "@/lib/recibir";
@@ -111,7 +111,7 @@ export const ORDER_COLUMNS: OrderColumn[] = [
       // sin abrir la ficha). En una línea, recortado por CSS; entero en el `title`.
       const rechazo = d.stage === "rejected" ? (d.rejected_reason ?? "").trim() : "";
       const porQue = d.stage === "canceled" ? motivoDeAnulacion(d, motivos ?? [], lang) : rechazo;
-      const burbuja = <span className="sema" title={p.texto} style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>;
+      const burbuja = <span className="sema" title={p.texto === stageShort(d.stage, lang) ? stageLabel(d.stage, lang) : p.texto} style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>;
       return (
         <>
           {celdaDeEtapa ? celdaDeEtapa(d, p, burbuja) : burbuja}

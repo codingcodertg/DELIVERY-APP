@@ -22,6 +22,7 @@ import { LOCAL_LATLNG } from "@/lib/zonas-de-entrega";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { createClient } from "@/lib/supabase/client";
 import { stageLabel } from "@/lib/constants";
+import { etapaDeLaFacturaAlGuardar, PEND_MAT } from "@/lib/pendiente-de-material";
 import {
   estadoDeLlegada, etapaDeLaFacturaAlCrear, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
@@ -159,17 +160,21 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
         }
         hechas.push(fila.id);
       }
-      // Cada SO va a aprobación («Pendiente»). La factura también si ya tiene su número; si no, se queda en borrador
-      // esperando las SO (D-399: un Customer no sale de borrador sin factura) y se envía en el tercer paso.
+      // Cada SO va a aprobación («Pending Approval»). La factura de una Sales Order ya no se queda en borrador: entra en
+      // Pending Material (392) y espera sus SO; pasa sola a Programmed cuando se entregan. Sin SO (Customer Invoice), como antes.
       const n = madre.order_code ?? madre.order_no;
-      if (etapaDeLaFacturaAlCrear(f) === "pending") {
+      if (etapaDeLaFacturaAlGuardar(hechas.length > 0, etapaDeLaFacturaAlCrear(f)) === PEND_MAT) {
+        const ok = await setStage(madre.id, PEND_MAT);
+        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be put in Pending Material.", "La orden #" + n + " se guardó como borrador pero no se pudo poner en Pendiente de material.")); onClose(); return; }
+        notify(t("Order #" + n + " saved: Pending Material until its " + hechas.length + " sales order(s) arrive. The sales orders went for approval.",
+          "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + hechas.length + " orden(es) de venta. Las órdenes de venta se enviaron a aprobación."));
+      } else if (etapaDeLaFacturaAlCrear(f) === "pending") {
         const ok = await setStage(madre.id, "pending");
         if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be sent for approval.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar a aprobación.")); onClose(); return; }
         notify(t("Order #" + n + " sent for approval" + (hechas.length ? " with " + hechas.length + " sales order(s)" : "") + ".",
           "Orden #" + n + " enviada a aprobación" + (hechas.length ? " con " + hechas.length + " orden(es) de venta" : "") + "."));
       } else {
-        notify(t("Sales orders of #" + n + " sent for approval (" + hechas.length + "). The customer invoice waits as a draft until they arrive.",
-          "Órdenes de venta de #" + n + " enviadas a aprobación (" + hechas.length + "). La factura del cliente espera en borrador hasta que lleguen."));
+        notify(t("Order #" + n + " saved as a draft.", "Orden #" + n + " guardada como borrador."));
       }
       onClose();
     } finally { setGuardando(false); }
@@ -376,7 +381,8 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
     if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
     setGuardando(true);
     const ok = await updateDelivery(factura.id, { invoice_num: v.invoice_num.trim(), delivery_windows: v.delivery_windows, delivery_date: v.delivery_date });
-    // La factura que esperaba en borrador (sin número al crearla) se envía a aprobación ahora que lo tiene.
+    // La factura que esperaba en borrador (las de antes de la 392) se envía a aprobación ahora que tiene número. Una en
+    // Pending Material ya pasó sola a Programmed al llegar el material: aquí solo se agenda.
     const enviada = ok && (factura.stage === "draft" || factura.stage === "rejected") ? await setStage(factura.id, "pending") : ok;
     setGuardando(false);
     if (ok && enviada !== false) notify(t("Customer delivery scheduled" + (factura.stage === "draft" ? " and sent for approval." : "."), "Entrega al cliente agendada" + (factura.stage === "draft" ? " y enviada a aprobación." : ".")));

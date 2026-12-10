@@ -17,7 +17,7 @@ import type { Delivery, Settings, VueltaLejanaGuardada } from "@/lib/types";
 /** Las etapas en las que una orden tiene día pero no ha salido: las que ve y mueve el Gestor (y «Armar rutas»). */
 const ETAPAS_MOVIBLES: ReadonlySet<string> = new Set(ETAPAS_RUTEABLES);
 /** Las que no cuentan para nada: no son órdenes de verdad, o ya no existen. Una entregada SÍ cuenta: ese viaje se hizo. */
-const ETAPAS_QUE_NO_CUENTAN: ReadonlySet<string> = new Set(["draft", "canceled", "rejected"]);
+const ETAPAS_QUE_NO_CUENTAN: ReadonlySet<string> = new Set(["draft", "canceled", "rejected", "pending_material"]);
 
 type Fila = Pick<Delivery, "id" | "stage" | "order_type" | "store" | "delivery_name" | "delivery_lat" | "delivery_lng" | "delivery_date" |
   "delivery_windows" | "est_pallets" | "actual_pallets" | "is_training"> & Partial<Pick<Delivery, "pickup_name" | "priority" | "morning_priority">>;

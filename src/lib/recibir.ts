@@ -1,6 +1,6 @@
 import type { Delivery, NamedLocation, OrderEvent, Profile, Stage, UserRole } from "@/lib/types";
 import type { Lang } from "@/lib/prefs";
-import { stageInfo, stageLabel, tieneRol } from "@/lib/constants";
+import { stageInfo, stageShort, tieneRol } from "@/lib/constants";
 import { iconoDeFotos, tituloDeFotos } from "@/lib/fotos-en-la-etapa";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
 import { esParaRecibir, tiendasDeAlmacen, type ReglaDeTipo } from "@/lib/almacen";
@@ -101,7 +101,7 @@ export function pastillaDeEtapa(
 ): Pastilla {
   const base = esRecibida(d, recibidas)
     ? { texto: lang === "es" ? "Recibido" : "Received", color: RECIBIDO_COLOR }
-    : { texto: stageLabel(d.stage, lang), color: stageInfo(d.stage).color };
+    : { texto: stageShort(d.stage, lang), color: stageInfo(d.stage).color };
   const icono = me === undefined ? null : iconoDeFotos(me, d);
   if (!icono) return base;
   return { ...base, icono, titulo: tituloDeFotos(conteoDeFotos(d), lang) };

@@ -257,6 +257,8 @@ export function OrderModal({
       telefono: o.delivery_phone,
     }));
   const stage: Stage = existing?.stage ?? "draft";
+  // Pending Material (392): sin fecha, chofer ni ruta hasta que llegue el material (la base lo repite).
+  const sinMaterial = stage === "pending_material";
   // Qué puede tocar esta persona en esta orden (D-480): el formulario entero, solo la fecha de entrega (ventas, en
   // una orden suya fuera del borrador) o nada. Una sola respuesta para el botón «Editar», los campos y lo que se guarda.
   const alcance: AlcanceDeEdicion = alcanceDeEdicion({ rol: me.role, miId: me.id, orden: existing });
@@ -2698,7 +2700,7 @@ export function OrderModal({
                  "Solo puede cambiar la fecha de entrega de esta orden. Lo demás queda como está.")}
             </div>
             <div className="grid g2">
-              <Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={fechaPendiente} invalid={!fechaPendiente && !d.delivery_date} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
+              <Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={fechaPendiente || sinMaterial} invalid={!fechaPendiente && !d.delivery_date} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
             </div>
             <label className="check" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, cursor: "pointer" }} data-campo="fecha-pendiente">
               <input type="checkbox" checked={fechaPendiente} onChange={(e) => alternarFechaPendiente(e.target.checked)} />
@@ -2785,8 +2787,9 @@ export function OrderModal({
               </div>
             )}
             {/* ---- Schedule ---- */}
+            {sinMaterial && <div className="hint" data-pend-mat style={{ color: "var(--amber)" }}>⏳ {t("Pending Material: no date, driver or route until the linked Intertienda is delivered at the store.", "Pendiente de material: sin fecha, chofer ni ruta hasta que se entregue en la tienda la Intertienda ligada.")}</div>}
             <div className="grid g2">
-              <Txt label={t("Delivery Date", "Fecha de Entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={!salesFields || fechaPendiente} invalid={!fechaPendiente && missingSet.has("delivery_date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
+              <Txt label={t("Delivery Date", "Fecha de Entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={!salesFields || fechaPendiente || sinMaterial} invalid={!fechaPendiente && missingSet.has("delivery_date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
               <WindowSel val={d.delivery_windows} fecha={d.delivery_date} on={(v) => set("delivery_windows", v)} disabled={!salesFields || fechaPendiente} invalid={!fechaPendiente && missingSet.has("delivery_windows")} t={t} />
             </div>
             {salesFields && (
@@ -3261,7 +3264,7 @@ export function OrderModal({
                 <div className="section-label">{t("Warehouse / Preparing", "Almacén / Preparación")}</div>
                 <div className="grid g2">
                   <Txt label={t("Actual Pallets (warehouse)", "Pallets Reales (almacén)")} type="number" val={d.actual_pallets ?? ""} on={(v) => set("actual_pallets", v === "" ? null : Number(v))} disabled={!whFields} placeholder={d.est_pallets != null ? t(`est. ${d.est_pallets}`, `est. ${d.est_pallets}`) : ""} />
-                  <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={driverNames(users)} on={(v) => set("assigned_driver", v)} disabled={!adminFields} placeholder={t("Unassigned", "Sin asignar")} />
+                  <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={driverNames(users)} on={(v) => set("assigned_driver", v)} disabled={!adminFields || sinMaterial} placeholder={t("Unassigned", "Sin asignar")} />
                 </div>
                 {(() => {
                   const v = palletVariance(d);

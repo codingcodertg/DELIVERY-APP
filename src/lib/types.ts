@@ -63,8 +63,10 @@ export interface Profile {
 // ---- Workflow stages ------------------------------------------------------
 // draft → pending → approved → fulfilling → ready → delivered
 // off-ramps: rejected (manager), canceled
+// pending_material (392): la factura de una Customer Sales Order espera sus SO (Intertiendas) y pasa sola a approved.
 export type Stage =
   | "draft"
+  | "pending_material"
   | "pending"
   | "approved"
   | "rejected"

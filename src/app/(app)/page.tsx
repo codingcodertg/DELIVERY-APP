@@ -8,7 +8,7 @@ import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
 import { preguntaDelBloque, reparteParaElBloque } from "@/lib/cambio-en-bloque";
-import { AUTO_CANCEL_LATE_ENABLED, canCreate, driverNames, filterStagesFor, puedeAnular, ROLE_DEFAULT_COLUMNS, STAGES, stageInfo, stageLabel } from "@/lib/constants";
+import { AUTO_CANCEL_LATE_ENABLED, canCreate, driverNames, filterStagesFor, puedeAnular, ROLE_DEFAULT_COLUMNS, STAGES, stageInfo, stageLabel, stageShort } from "@/lib/constants";
 import { createClient } from "@/lib/supabase/client";
 import { colocaColumna, mueveColumna, ordenEfectivo } from "@/lib/orden-de-columnas";
 import { CLAVE_DE_COLUMNAS, anchosDeUnRol, anchosValidos, claveDelNavegador, columnasDe, columnasDeVentas, guardaColumnas, hayQueSembrar, leeColumnas, semillaDelNavegador, valorDeColumnas, type AnchosPorRol, type ClienteDePrefs, type ColumnasPorRol, type FiltroGuardado, type PlantillaDeColumnas } from "@/lib/user-prefs";
@@ -554,7 +554,7 @@ export default function OrdersPage() {
           ? t("Pending Delivery Date", "Fecha pendiente")
           : key === PESTANA_LLEGO
             ? t("Arrived", "Llegó")
-            : stageLabel(key, lang);
+            : stageShort(key, lang);
   // Aplicar un filtro guardado: lo que se pueda, tal cual; lo que no, fuera y dicho. Pulsar el encendido lo apaga: quita los
   // filtros de columna y el orden, como pulsar la pastilla de etapa encendida vuelve a «Todas» (D-313).
   const aplicaGuardado = (g: FiltroGuardado, encendido: boolean) => {

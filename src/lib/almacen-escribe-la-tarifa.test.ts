@@ -49,7 +49,9 @@ describe("no se abre de rebote ningún otro campo de ventas", () => {
     // 20 con «Fecha pendiente»: la Fecha de Entrega y su ventana pasan a `disabled={!salesFields || fechaPendiente}`
     // (misma puerta de ventas + se deshabilitan cuando la orden queda sin fecha). Siguen colgando de salesFields.
     expect((ficha.match(/disabled=\{!salesFields\}/g) ?? []).length).toBe(20);
-    expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente\}/g) ?? []).length).toBe(2);
+    // 392: la Fecha de Entrega también se cierra en Pending Material (`|| sinMaterial`); la ventana no.
+    expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente\}/g) ?? []).length).toBe(1);
+    expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente \|\| sinMaterial\}/g) ?? []).length).toBe(1);
     expect((ficha.match(/disabled=\{!tarifaEditable\}/g) ?? []).length).toBe(1);
   });
   it("los campos que son de ventas y NO de la tarifa siguen cerrados para almacén", () => {

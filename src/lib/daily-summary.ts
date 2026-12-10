@@ -64,7 +64,7 @@ export function buildDailySummary(
     perDriver.set(who, cur);
   }
 
-  const missed = scheduled.filter((d) => !done(d) && !["canceled", "rejected", "draft"].includes(d.stage));
+  const missed = scheduled.filter((d) => !done(d) && !["canceled", "rejected", "draft", "pending_material"].includes(d.stage));
   const overdueUnassigned = deliveries.filter((d) =>
     !d.assigned_driver &&
     ["approved", "fulfilling", "ready"].includes(d.stage) &&

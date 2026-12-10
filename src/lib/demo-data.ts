@@ -436,6 +436,21 @@ export function demoDeliveries(settings: Settings): Delivery[] {
     }),
   );
 
+  // ---- Customer Sales Order en Pending Material (392) ----
+  // La factura del cliente espera su SO1 (Intertienda de Edinburg a McAllen, ya en el camión). Al entregarse la SO, la
+  // factura pasa sola a Programmed y sale en «Arrived».
+  const facturaSO = mk(1096, 6, 4.1, { stage: "pending_material", store: "McAllen", account: "Garza Remodeling",
+    delivery_date: null, delivery_windows: null, delivery_fee: 80, delivery_address: "2200 N 10th St, McAllen TX",
+    created_by: "u-sales", delivery_lat: 26.2290, delivery_lng: -98.2240, delivery_pin_source: "geocoded" });
+  rows.push(
+    facturaSO,
+    mk(1097, 6, 14.2, { stage: "picked_up", store: "Edinburg", order_type: "Intertienda", account: "McAllen",
+      so_num: "SO-7781", delivery_name: "McAllen", delivery_address: storeAddr("McAllen"),
+      delivery_windows: "1600-1800", approved_by: "u-mgr", approved_at: stamp(200), assigned_driver: "Diego Driver",
+      delivery_lat: 26.2034, delivery_lng: -98.2300, delivery_pin_source: "geocoded",
+      sales_order_of: facturaSO.id, sales_order_tab: 1 }),
+  );
+
   // ---- Bulk unassigned pool for testing Route Planning ----
   // 30 more same-day orders, no driver yet, spread across every store — a
   // big sandbox for assigning drivers and optimizing routes. Left unassigned

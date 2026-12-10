@@ -342,7 +342,7 @@ export function deliveryRisk(d: Delivery, now: Date = new Date()): DeliveryRisk 
  */
 export function awaitingDriver(d: { assigned_driver?: string | null; stage?: string | null }): boolean {
   if (d.assigned_driver) return false;
-  return !["draft", "delivered", "canceled", "rejected"].includes(d.stage ?? "");
+  return !["draft", "delivered", "canceled", "rejected", "pending_material"].includes(d.stage ?? "");
 }
 
 /** Whole days between two ISO timestamps (a - b), floored. */

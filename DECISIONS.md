@@ -54391,3 +54391,32 @@ rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RD
   luego se deja como estaba (`filasFlexSinScroll`, `CapturaDeAyuda.tsx`).
 - **Formulario Customer Sales Order:** «1 · Invoice» → «Total Pallets» / «Pallets totales»; cada SO → «Pending Pallets» / «Pallets
   pendientes». La columna del campo pasa de 84 px a 150 px para que la etiqueta quepa en un renglón.
+
+
+## D-NEXT — Customer Sales Order: etapa «Pending Material» (PEND MAT) y «Pending Approval» (PEND APPR)
+
+**Fecha:** 2026-12-10. **Quién:** el dueño: «if you create a customer sales order and you save it will not stay in borrador or draft
+it would create a new stage called Pending Material meaning is pending from that intertienda to be delivered PEND MAT and PEND APPR
+this meaning pending approval so we dont confuse them and remember pending material it cant be schedule before the material
+delivered has to follow the order». Revisa D-1269 (la factura sin número se quedaba en borrador).
+
+- **Etapa nueva `pending_material`** («Pending Material», corta **PEND MAT**, «Pendiente de material»; color propio). `pending` sigue
+  siendo la misma etapa, ahora con corta **PEND APPR** («Pendiente de aprobación» en español; antes «Pendiente» a secas). Las cortas
+  salen en las pastillas de Órdenes, la fila de la tabla/tarjeta y el tablero de despacho; el nombre largo, al pasar el ratón y en el resto.
+- **Al guardar una Customer Sales Order** la factura (entrega al cliente) entra en Pending Material, con o sin Invoice #; sus SO van a
+  aprobación como siempre. Customer Invoice (sin SO) no cambia. Si la base aún no tiene la 392, la factura se queda en borrador y lo dice.
+- **No se programa antes del material:** en Pending Material no recibe fecha, chofer ni puesto en la ruta (app: `porQueNoSeProgramaSinMaterial`
+  en los dos proveedores y campos cerrados en la ficha; base: `guard_pendiente_material`, para todos, admin incluido). Queda fuera del cupo,
+  de las rutas, de reprogramar, de «pedir chofer» y de «Factura pendiente».
+- **Pasa sola a Programmed** cuando la última SO viva queda entregada en la tienda (al menos una entregada; las anuladas no cuentan). Sale en
+  «Arrived» y ahí se ponen Invoice #, fecha y ventana (paso 3, D-1269). Base: `avanza_factura_por_material` (bloquea la factura antes de
+  contar, marca `rtg.pend_mat`); demo: `facturasQueAvanzan`. Si se anulan todas las SO, se queda en Pending Material (se anula a mano).
+  Si una SO entregada se deshace después, la factura sigue en Programmed y la 377 le impide la fecha.
+- **Una sola aprobación (supuesto, a confirmar con el dueño):** la factura llega a Programmed sin pasar otra vez por Pending Approval; la
+  aprobación la llevan sus SO. Si quiere que el lado del cliente se apruebe aparte, es cambiar el destino del salto a `pending`.
+- **D-1269 en la base:** una factura con SO no recibe fecha sin Invoice # (hasta hoy solo lo decía la app).
+- **Migración 392, SIN aplicar** (la aprueba el dueño): re-crea `guard_delivery_stage` y `guard_factura_obligatoria` desde la definición viva
+  (2026-12-10) con líneas marcadas «-- 392» (solo suman), y dos disparadores nuevos. Hoy no hay facturas con SO en producción: nada que migrar.
+  Hasta aplicarla, la app guarda en borrador como antes. Aplicarla ANTES de publicar este cambio.
+- **No toca** el relevo / Intertienda Customer (D-1174).
+- **Apps viejas** (APK/escritorio de antes): pintan la etapa nueva como «Draft» (`stageInfo` cae al primero) hasta actualizarse.

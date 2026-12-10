@@ -34,7 +34,7 @@ export interface Kpis {
   onTimePct: number | null; // delivered on/before delivery_date ÷ delivered with a date
 }
 
-const activeStages: Stage[] = ["draft", "pending", "approved", "fulfilling", "ready", "picked_up"];
+const activeStages: Stage[] = ["draft", "pending_material", "pending", "approved", "fulfilling", "ready", "picked_up"];
 
 export function computeKpis(deliveries: Delivery[]): Kpis {
   let pending = 0, approved = 0, inWarehouse = 0, outForDelivery = 0, delivered = 0, canceled = 0;
