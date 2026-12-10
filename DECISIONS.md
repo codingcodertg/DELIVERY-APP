@@ -54391,3 +54391,25 @@ rutas y que lo pueda ver desde su teléfono usando el app». Carlos (oficina, RD
   luego se deja como estaba (`filasFlexSinScroll`, `CapturaDeAyuda.tsx`).
 - **Formulario Customer Sales Order:** «1 · Invoice» → «Total Pallets» / «Pallets totales»; cada SO → «Pending Pallets» / «Pallets
   pendientes». La columna del campo pasa de 84 px a 150 px para que la etiqueta quepa en un renglón.
+
+## D-NEXT — Carga sobre Supabase (Micro, sin subir de plan): limpieza de GPS, realtime, reintentos con espera, log_temp_files
+
+**Fecha:** 2026-12-10. **Quién:** el dueño, sobre la auditoría de caídas: «haz el 2, 3, 4, 5 6 la 1 no porque no vamos a gastar mas».
+
+- **2 · driver_locations a 31 días (394, sin aplicar).** pg_cron `limpia-gps-de-choferes` a las 9:50 UTC borra lo de más de 31 días
+  (31 y no 30: Reportes de choferes pide hasta 31 días). Sustituye en la práctica a la poda de 90 días de D-200 (la de roll-schedules
+  sigue, ya sin nada que borrar). **Lee más atrás:** Puntualidad (rango de hasta 62 días: las millas por GPS de días > 31 salen sin
+  teléfono) y Track / Reportes / actuals al elegir una fecha vieja. Si importa, subir el intervalo a 63 días antes de aplicar.
+- **3 · Realtime (395, sin aplicar).** Solo sale `security_login_blocks`: es la única de la lista sin `postgres_changes` en src.
+  `security_devices/_device_users/_policy/_web_blocks` (panel de Seguridad), `timetracker.screenshots` (diario), `timetracker.audit`
+  (admin del Time Tracker) y `driver_locations` (mapa en vivo) **se quedan**: tienen quien las escuche.
+- **4 · Canal de driver_locations: ya estaba hecho.** El canal y la consulta solo arrancan en `pedir()` (contador de usos de
+  `useUbicacionesDeChoferes`), que solo usan Track, Rutas y Almacén. Sin cambio.
+- **5 · Reintentos con espera (`src/lib/reintento-con-espera.ts`).** La recuperación de `reloadAll` pasa de intentos fijos + latido de
+  15 s (y reintento inmediato en cada foco/red/pestaña) a: 1 s, 2 s, 4 s… tope 60 s, jitter entre la mitad y el total, ocho por racha;
+  vuelve a cero al primer acierto; un 4xx (salvo 408/429) no se reintenta solo; 5xx, 57014, 08xxx y red sí. Foco/red/pestaña: una
+  racha nueva como mucho cada 5 s (llegan juntos) y nada con la pestaña oculta. Una sola carga entera en vuelo (`reloadEnVueloRef`).
+- **6 · log_temp_files = 10MB (396, sin aplicar).** `alter database` está prohibido sin superusuario; `alter role authenticator/postgres
+  set` sí (probado y deshecho). Solo conexiones nuevas.
+- **Extras.** Recruiting: fuera las 11 suscripciones a tablas `recruiting.*` (no están en la publicación; nunca recibían nada); queda
+  `profiles`. ChatFlotante: el filtro `from_user=eq.` es válido (la columna existe y los logs de realtime no muestran error): sin cambio.

@@ -177,6 +177,11 @@ describe("se puede volver de «gone», y en los TRES proveedores", () => {
     // El reintento periódico sigue saliéndose temprano cuando la sesión está dada por muerta.
     for (const p of proveedores) {
       const src = leer(p);
+      // data-provider usa el reintentador con espera (D-NEXT carga de Supabase): la sesión muerta lo BLOQUEA (no programa nada).
+      if (src.includes("crearReintentador(")) {
+        expect(src, p).toContain("bloqueado: () => authGoneRef.current");
+        continue;
+      }
       const retry = src.slice(src.indexOf("const retry = () => {"), src.indexOf("const fresh = () => {"));
       expect(retry, p).toContain("if (authGoneRef.current) return;");
     }

@@ -67,6 +67,7 @@ import type { CampoDeDocumento } from "@/lib/order-document";
 import { checkSession } from "@/lib/session-guard";
 import { SessionExpired } from "@/components/SessionExpired";
 import { eventosVisibles } from "@/lib/eventos-visibles";
+import { crearReintentador, fallosDeLaCarga } from "@/lib/reintento-con-espera";
 import { mensajeDeJuntar } from "@/lib/juntar-ordenes";
 
 const DEFAULT_SETTINGS: Settings = {
@@ -670,8 +671,11 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // La sesión se murió del todo. En un ref además de en el estado porque el efecto de
   // recuperación se monta una sola vez y no vuelve a leer las props.
   const authGoneRef = useRef(false);
-  // Intentos de la racha actual. Vuelve a cero al primer acierto.
-  const retriesRef = useRef(0);
+  // Si el último fallo de la carga entera vale la pena reintentarlo solo (5xx, tiempo agotado, red) o no (un 4xx):
+  // lo lee el reintentador de abajo (D-NEXT carga de Supabase). Los intentos de la racha los lleva él.
+  const loadRetryableRef = useRef(true);
+  // La carga entera en vuelo: dos llamadas que coinciden (foco + reintento + cambio de pantalla) comparten una.
+  const reloadEnVueloRef = useRef<{ fn: unknown; p: Promise<void> } | null>(null);
   const ensureSession = useCallback(async () => {
     // Devuelve si HAY sesión, y eso es lo importante ahora. Antes solo refrescaba y se
     // encogía de hombros; reloadAll seguía y disparaba las consultas igual.
@@ -886,32 +890,50 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     return true;
   }, [supabase, hayAutoOptimizar, teaching, estadoAutoDeRutas]);
 
-  const reloadAll = useCallback(async () => {
-    try {
-      // Sin sesión no se pregunta: una consulta anónima ya no devuelve datos, devuelve
-      // 401. Se marca como fallida y el efecto de recuperación reintenta en cuanto la
-      // sesión aparezca — que es lo que pasa un instante después al hidratar.
-      if (!(await ensureSession())) {
-        loadFailedRef.current = true;
-        return;
-      }
-      const results = await Promise.all(ALL_QUERIES.map((q) => loaders[q]()));
-      void cargaEstadoAuto();
-      setReady(true);
+  const reloadAll = useMemo(() => {
+    const yo = {};
+    return (): Promise<void> => {
+      // Una carga entera a la vez (D-NEXT carga de Supabase). Si la que está en vuelo es de ESTA misma versión de reloadAll, se
+      // comparte; si es de una anterior (cambió la ventana de fechas, la sesión…), esta corre al terminar aquella,
+      // para no perder sus datos nuevos ni lanzar dos cargas enteras juntas.
+      const actual = reloadEnVueloRef.current;
+      if (actual && actual.fn === yo) return actual.p;
+      const correr = async () => {
+        try {
+          // Sin sesión no se pregunta: una consulta anónima ya no devuelve datos, devuelve
+          // 401. Se marca como fallida y el efecto de recuperación reintenta en cuanto la
+          // sesión aparezca — que es lo que pasa un instante después al hidratar.
+          if (!(await ensureSession())) {
+            loadFailedRef.current = true;
+            loadRetryableRef.current = true;
+            return;
+          }
+          const results = await Promise.all(ALL_QUERIES.map((q) => loaders[q]()));
+          void cargaEstadoAuto();
+          setReady(true);
 
-      // Un error DEVUELTO no es una excepción: supabase-js contesta { data: null, error }
-      // sin lanzar nada, así que Promise.all resolvía tan tranquilo, los setters se
-      // saltaban por `if (x.data)` y la pantalla quedaba vacía y "lista". Ese es el
-      // camino exacto del 401 anónimo: ni un error visible, ni un reintento.
-      const fallo = results.some((r) => r && "error" in r && r.error);
-      loadFailedRef.current = fallo;
-      if (!fallo) retriesRef.current = 0;
-    } catch {
-      loadFailedRef.current = true;
-    } finally {
-      setReady(true);
-    }
+          // Un error DEVUELTO no es una excepción: supabase-js contesta { data: null, error }
+          // sin lanzar nada, así que Promise.all resolvía tan tranquilo, los setters se
+          // saltaban por `if (x.data)` y la pantalla quedaba vacía y "lista". Ese es el
+          // camino exacto del 401 anónimo: ni un error visible, ni un reintento.
+          const fallo = fallosDeLaCarga(results);
+          loadFailedRef.current = !!fallo;
+          loadRetryableRef.current = fallo ? fallo.reintentable : true;
+        } catch {
+          loadFailedRef.current = true;
+          loadRetryableRef.current = true;
+        } finally {
+          setReady(true);
+        }
+      };
+      const p: Promise<void> = (actual ? actual.p.catch(() => {}).then(correr) : correr()).finally(() => {
+        if (reloadEnVueloRef.current?.p === p) reloadEnVueloRef.current = null;
+      });
+      reloadEnVueloRef.current = { fn: yo, p };
+      return p;
+    };
   }, [ensureSession, loaders, cargaEstadoAuto]);
+
 
   /**
    * Re-run only the queries behind the tables a realtime burst touched (G-15). Same session
@@ -1046,48 +1068,50 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   ensureSessionRef.current = ensureSession;
   useEffect(() => {
     if (typeof window === "undefined") return;
-    let stop = false;
-    const retry = () => {
-      if (stop || !loadFailedRef.current || retriesRef.current >= 5) return;
+    // Reintentos con espera creciente (D-NEXT carga de Supabase, auditoría de caídas de Supabase): 1 s, 2 s, 4 s… hasta 60 s con
+    // jitter, ocho por racha; un 4xx que no se arregla reintentando no se reintenta solo. Ver reintento-con-espera.ts.
+    const reintentador = crearReintentador({
+      cargar: () => reloadRef.current(),
+      fallo: () => (loadFailedRef.current ? { reintentable: loadRetryableRef.current } : null),
       // Sin sesión no se reintenta: cada intento sale como anónimo y desde 081 eso es un
       // 401. Lo que desbloquea esto es volver a entrar, y para eso está el aviso.
-      if (authGoneRef.current) return;
-      retriesRef.current += 1;
-      void reloadRef.current();
-    };
-    const timers = [400, 1500, 4000].map((ms) => setTimeout(retry, ms));
-    // Late: para un fallo posterior al arranque, cuando los tres de arriba ya pasaron.
-    const tick = setInterval(retry, 15_000);
-    // Volver a la ventana o recuperar la conexión da intentos NUEVOS: el tope está para que
+      bloqueado: () => authGoneRef.current,
+    });
+    // El primer vistazo, por si la carga inicial ya se cayó (antes: intentos fijos a 0,4 / 1,5 / 4 s).
+    const primero = setTimeout(reintentador.revisar, 400);
+    // Latido BARATO: no toca la red; solo arma el temporizador de espera si alguna carga (la de una ráfaga de
+    // realtime, por ejemplo) marcó fallo entretanto. Antes este latido de 15 s era el reintento mismo.
+    const tick = setInterval(reintentador.revisar, 5_000);
+    // Volver a la ventana o recuperar la conexión da una racha NUEVA: el tope está para que
     // la app no machaque al servidor sola, no para castigar a quien vuelve una hora después
-    // y se encuentra la pantalla vacía con los cinco ya gastados.
+    // y se encuentra la pantalla vacía. `focus`, `online` y `visibilitychange` llegan juntos: el
+    // reintentador deja pasar uno cada 5 s.
     const fresh = () => {
-      retriesRef.current = 0;
       // Volver a la ventana vuelve a preguntar por la sesión **aunque se la haya dado por
       // muerta**. Es el momento exacto del fallo: el ordenador despierta, los temporizadores
       // de los cinco clientes disparan a la vez, uno gana la carrera del refresco y los demás
       // reciben «Already Used». Si para entonces la sesión está viva, el aviso se retira solo.
       //
-      // Solo en este gesto y no en el latido de 15 s: con la sesión muerta de verdad, un
-      // sondeo periódico sería una llamada de refresco cada quince segundos contra un token
+      // Solo en este gesto y no en el latido: con la sesión muerta de verdad, un
+      // sondeo periódico sería una llamada de refresco cada pocos segundos contra un token
       // que no va a revivir.
       if (authGoneRef.current) {
         // Con la pestaña ocultándose, no. `visibilitychange` dispara también AL IRSE, y
         // preguntar por la sesión de una ventana que deja de verse es una petición que nadie
-        // va a aprovechar. La guarda va solo en esta rama: el reintento de abajo se comportaba
-        // así desde antes y no es de esta decisión cambiarlo.
+        // va a aprovechar.
         if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
         void ensureSessionRef.current().then((ok) => { if (ok) void reloadRef.current(); });
         return;
       }
-      retry();
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      reintentador.nuevo();
     };
     window.addEventListener("focus", fresh);
     window.addEventListener("online", fresh);
     document.addEventListener("visibilitychange", fresh);
     return () => {
-      stop = true;
-      timers.forEach(clearTimeout);
+      reintentador.parar();
+      clearTimeout(primero);
       clearInterval(tick);
       window.removeEventListener("focus", fresh);
       window.removeEventListener("online", fresh);
