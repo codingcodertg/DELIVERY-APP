@@ -22,7 +22,7 @@ import {
 import type { Delivery } from "@/lib/types";
 import { redondeaDinero, sumaDinero, sumaMillas } from "@/lib/totales";
 import { alcanceDelPanel, choferesDelPanel, ordenesDelPanel } from "@/lib/panel-por-tienda";
-import { millasPorTienda, paradasDeMillas } from "@/lib/millas-por-tienda";
+import { millasPorTienda, paradasDeMillas, repartoDeDiesel } from "@/lib/millas-por-tienda";
 import { TituloPlegable } from "@/components/TituloPlegable";
 import { esTraslado, separaTraslados } from "@/lib/traslados-de-chofer";
 import { ResumenDeChoferes } from "@/components/ResumenDeChoferes";
@@ -221,6 +221,17 @@ export default function DashboardPage() {
     () => millasPorTienda(paradasDeMillas(scoped, settings.stores, settings.order_type_rules)),
     [scoped, settings.stores, settings.order_type_rules],
   );
+  // Diesel del mes (el dueño, 2026-12-10): el total de las facturas, recordado por rango en este navegador; sin base.
+  const claveDiesel = `panel-diesel:${from}:${to}`;
+  const [dieselTexto, setDieselTexto] = useState("");
+  useEffect(() => {
+    try { setDieselTexto(localStorage.getItem(claveDiesel) ?? ""); } catch { setDieselTexto(""); }
+  }, [claveDiesel]);
+  const guardaDiesel = (v: string) => {
+    setDieselTexto(v);
+    try { if (v.trim()) localStorage.setItem(claveDiesel, v); else localStorage.removeItem(claveDiesel); } catch { /* sin almacenamiento */ }
+  };
+  const reparto = useMemo(() => repartoDeDiesel(gas.filas, Number(dieselTexto) || 0), [gas.filas, dieselTexto]);
   const turnaround = useMemo(() => approvalTurnaroundMs(scoped, events), [scoped, events]);
 
   if (!me) return null;
@@ -482,6 +493,11 @@ export default function DashboardPage() {
           {/* ---------- Millas y gas por tienda (D-738) ---------- */}
           <div className="card" data-panel-millas-por-tienda>
             <TituloPlegable>⛽ {t("Miles & fuel share by store", "Millas y gas por tienda")}</TituloPlegable>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+              <span className="hint">{t("Fuel spend $", "Gasto de diesel $")}</span>
+              <input type="number" inputMode="decimal" min={0} step="0.01" data-diesel-del-mes value={dieselTexto} placeholder="0.00"
+                onChange={(e) => guardaDiesel(e.target.value)} style={{ width: 130 }} />
+            </label>
             <p className="hint" style={{ marginTop: -6, marginBottom: 10 }}>
               {t(
                 "Delivered or picked-up orders in the range, grouped into stops (same day, driver and destination). Store-to-store orders count for the store that receives. Miles are Google's store → destination.",
@@ -504,6 +520,7 @@ export default function DashboardPage() {
                   { key: "mi-otro", en: "Other mi", es: "Otro mi", ancho: 120, numerico: true, valor: (f) => f.millasOtro, celda: (f) => num1(f.millasOtro) },
                   { key: "n-otro", en: "Other #", es: "Otro #", ancho: 110, numerico: true, valor: (f) => f.ordenesOtro },
                   { key: "gas", en: "% of fuel", es: "% del gas", ancho: 110, numerico: true, valor: (f) => f.pctGas, celda: (f) => <strong>{pctTexto(f.pctGas)}</strong> },
+                  ...(reparto.size ? [{ key: "diesel", en: "Fuel $", es: "Diesel $", ancho: 120, numerico: true, valor: (f: (typeof gas.filas)[number]) => reparto.get(f.tienda) ?? 0, celda: (f: (typeof gas.filas)[number]) => <strong>{fmtMoney(reparto.get(f.tienda) ?? 0)}</strong> }] : []),
                 ]}
                 totales={{
                   tienda: t("Total", "Total"),
@@ -517,6 +534,7 @@ export default function DashboardPage() {
                   "mi-otro": <strong>{num1(gas.total.millasOtro)}</strong>,
                   "n-otro": <strong>{gas.total.ordenesOtro}</strong>,
                   gas: <strong>{pctTexto(gas.total.pctGas)}</strong>,
+                  ...(reparto.size ? { diesel: <strong>{fmtMoney([...reparto.values()].reduce((s, v) => s + v, 0))}</strong> } : {}),
                 }} />
 
             )}

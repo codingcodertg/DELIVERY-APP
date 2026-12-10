@@ -200,3 +200,23 @@ export function millasPorTienda(paradas: readonly ParadaDeMillas[]): { filas: Mi
   total.pctGas = total.millas > 0 ? 100 : null;
   return { filas, total };
 }
+
+/**
+ * Reparto del gasto de diesel en dólares (el dueño, 2026-12-10: «si ponlo en el hub»): total × millas ÷ total de millas,
+ * a centavos, con el ajuste del centavo (resto mayor) para que la suma cuadre exacta con lo que se escribió.
+ * Devuelve un Map tienda → dólares. Sin millas o sin total válido: Map vacío.
+ */
+export function repartoDeDiesel(filas: readonly Pick<MillasDeTienda, "tienda" | "millas">[], total: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const centavos = Math.round(total * 100);
+  const millas = filas.reduce((s, f) => s + Math.max(0, f.millas), 0);
+  if (!Number.isFinite(centavos) || centavos <= 0 || millas <= 0) return out;
+  const partes = filas.map((f, i) => {
+    const exacto = (centavos * Math.max(0, f.millas)) / millas;
+    return { i, base: Math.floor(exacto), resto: exacto - Math.floor(exacto) };
+  });
+  let falta = centavos - partes.reduce((s, p) => s + p.base, 0);
+  for (const p of [...partes].sort((a, b) => b.resto - a.resto || a.i - b.i)) { if (falta <= 0) break; p.base++; falta--; }
+  for (const p of partes) out.set(filas[p.i].tienda, p.base / 100);
+  return out;
+}
