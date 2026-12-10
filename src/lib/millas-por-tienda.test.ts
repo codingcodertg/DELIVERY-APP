@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mkDelivery } from "@/lib/__fixtures";
 import {
-  claseDeOrden, destinoDeParada, millasPorTienda, paradasDeMillas, SIN_CHOFER, tiendaQuePaga, TOPE_MILLAS_CREIBLES,
-} from "./millas-por-tienda";
+  claseDeOrden, destinoDeParada, millasPorTienda, paradasDeMillas, SIN_CHOFER, tiendaQuePaga, TOPE_MILLAS_CREIBLES, repartoDeDiesel } from "./millas-por-tienda";
 import type { NamedLocation } from "./types";
 
 /**
@@ -176,5 +175,24 @@ describe("por tipo: Cliente, Intertienda y Otro (D-1111)", () => {
     expect(norte).toMatchObject({ millasCliente: 10, ordenesCliente: 2, millasOtro: 7, ordenesOtro: 1, millasIntertienda: 0, ordenesIntertienda: 0 });
     expect(sur).toMatchObject({ millasIntertienda: 15, ordenesIntertienda: 1, millasCliente: 0 });
     expect(total.millasCliente + total.millasIntertienda + total.millasOtro).toBeCloseTo(total.millas, 6);
+  });
+});
+
+describe("repartoDeDiesel", () => {
+  it("reparte por millas y la suma cuadra al centavo", () => {
+    const filas = [{ tienda: "A", millas: 1 }, { tienda: "B", millas: 1 }, { tienda: "C", millas: 1 }];
+    const r = repartoDeDiesel(filas, 100);
+    expect([...r.values()].reduce((s, v) => Math.round((s + v) * 100) / 100, 0)).toBe(100);
+    expect(r.get("A")).toBe(33.34);
+    expect(r.get("B")).toBe(33.33);
+  });
+  it("proporcional", () => {
+    const r = repartoDeDiesel([{ tienda: "A", millas: 300 }, { tienda: "B", millas: 100 }], 7962.33);
+    expect(r.get("A")! + r.get("B")!).toBeCloseTo(7962.33, 2);
+    expect(r.get("B")).toBe(1990.58);
+  });
+  it("vacío sin total o sin millas", () => {
+    expect(repartoDeDiesel([{ tienda: "A", millas: 5 }], 0).size).toBe(0);
+    expect(repartoDeDiesel([{ tienda: "A", millas: 0 }], 50).size).toBe(0);
   });
 });
