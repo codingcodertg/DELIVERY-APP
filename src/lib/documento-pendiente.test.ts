@@ -53,7 +53,7 @@ describe("documentoPendiente: el documento que exige el TIPO, no «la factura» 
   });
 
   it("en borrador, rechazada y anulada no se espera; en todas las demás etapas sí", () => {
-    const sin: Stage[] = ["draft", "rejected", "canceled"];
+    const sin: Stage[] = ["draft", "rejected", "canceled", "pending_material"];
     for (const { key } of STAGES) {
       const r = documentoPendiente(orden({ stage: key }), reglas);
       if (sin.includes(key)) expect(r, key).toBeNull(); else expect(r?.campo, key).toBe("invoice_num");
@@ -297,7 +297,9 @@ describe("125: lo que la base le abre a ventas es lo mismo que la pantalla le of
 
   it("las etapas que la base excluye son las que la regla de la pantalla no marca", () => {
     const enSql = /old_stage not in \(([^)]*)\)/.exec(bloque)![1].split(",").map((s) => s.trim().replace(/'/g, "")).sort();
-    const enApp = STAGES.map((s) => s.key).filter((k) => !documentoPendiente(orden({ stage: k }), reglas)).sort();
+    // Pending Material (392) tampoco espera factura (se pone al llegar el material), y ahí ventas ya edita entera SU orden
+    // por la rama de misma etapa: el bloque de la 125 no la necesita.
+    const enApp = STAGES.map((s) => s.key).filter((k) => !documentoPendiente(orden({ stage: k }), reglas) && k !== "pending_material").sort();
     expect(enSql).toEqual(enApp);
   });
 

@@ -121,7 +121,7 @@ describe("ejecutarReprogramacion", () => {
     const f = clienteFalso({ ordenes: [] });
     await ejecutarReprogramacion(f.cliente, { ahora: AHORA, ensayo: true });
     const lectura = f.ops.find((x) => x.tabla === "deliveries")!;
-    expect(lectura.filtros).toEqual(["eq:is_training=false", `lt:delivery_date=${HOY}`, "not:stage:in=(delivered,canceled,draft,rejected)"]);
+    expect(lectura.filtros).toEqual(["eq:is_training=false", `lt:delivery_date=${HOY}`, "not:stage:in=(delivered,canceled,draft,rejected,pending_material)"]);
   });
 
   it("de verdad: cambia la fecha solo si sigue siendo la leída, y escribe el evento con el valor anterior", async () => {

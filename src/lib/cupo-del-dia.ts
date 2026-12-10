@@ -25,7 +25,7 @@ export const MINUTOS_POR_PARADA = 20;
 /** Una orden sin `route_miles` todavía: 12 mi de ida (mediana de la flota), 24 ida y vuelta. */
 export const MILLAS_IDA_POR_DEFECTO = 12;
 /** Etapas que no ocupan cupo. El borrador tampoco: no ha reservado el día. */
-export const ETAPAS_SIN_CUPO = ["canceled", "rejected", "draft"] as const;
+export const ETAPAS_SIN_CUPO = ["canceled", "rejected", "draft", "pending_material"] as const;
 
 export type PerfilDeChofer = { id: string; nombre: string; maxOrdenes: number; maxMillas: number };
 export type Cupo = { ordenes: number; millas: number; minutos: number };

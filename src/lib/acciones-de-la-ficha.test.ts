@@ -85,7 +85,7 @@ describe("la principal: el paso que hace avanzar la orden para quien la mira", (
   it("admin, en cada etapa", () => {
     const a = (stage: Stage) => principal(entrada("admin", stage, { edicion: "todo" }));
     expect(STAGES.map((s) => [s.key, a(s.key as Stage)])).toEqual([
-      ["draft", "enviar"], ["pending", "aprobar"], ["rejected", "reenviar"], ["approved", "comenzar"],
+      ["draft", "enviar"], ["pending_material", null], ["pending", "aprobar"], ["rejected", "reenviar"], ["approved", "comenzar"],
       ["fulfilling", "marcar_listo"], ["ready", "recoger"], ["picked_up", "marcar_entregado"], ["delivered", null], ["canceled", null],
     ]);
   });

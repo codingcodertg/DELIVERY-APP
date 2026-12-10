@@ -4,7 +4,7 @@ import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { createPortal } from "react-dom";
-import { stageLabel } from "@/lib/constants";
+import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
 import { estadoDeLaCabecera } from "@/lib/marcar-todas";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa, type Pastilla } from "@/lib/recibir";
@@ -43,6 +43,7 @@ import type { VistaDeTabla } from "@/lib/filtros-guardados";
 import { etiquetaDePrioridad, prioridadDe, seDestaca, valorDePrioridad } from "@/lib/prioridad";
 import { DocumentoPendiente } from "@/components/DocumentoPendiente";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo } from "@/components/RelevoDeLaOrden";
+import { EtiquetaDeSO } from "@/components/FormularioNuevoBorrador";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import type { CancelReason, Delivery, Profile, UserRole } from "@/lib/types";
 import { IconoDeFotos } from "@/components/IconoDeFotos";
@@ -111,7 +112,7 @@ export const ORDER_COLUMNS: OrderColumn[] = [
       // sin abrir la ficha). En una línea, recortado por CSS; entero en el `title`.
       const rechazo = d.stage === "rejected" ? (d.rejected_reason ?? "").trim() : "";
       const porQue = d.stage === "canceled" ? motivoDeAnulacion(d, motivos ?? [], lang) : rechazo;
-      const burbuja = <span className="sema" title={p.texto} style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>;
+      const burbuja = <span className="sema" title={p.texto === stageShort(d.stage, lang) ? stageLabel(d.stage, lang) : p.texto} style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>;
       return (
         <>
           {celdaDeEtapa ? celdaDeEtapa(d, p, burbuja) : burbuja}
@@ -214,9 +215,16 @@ enOrdenDePartida(ORDER_COLUMNS);
 export const DEFAULT_COLUMNS = ["po", "type", "account", "stage", "store", "date", "pallets", "driver", "address", "windows"];
 
 /** El chip del paso b, en una celda de la tabla (que no tiene hooks): lee las órdenes que la base ya tiene, sin pedir nada. */
-function ChipDelPasoDeLaFila({ d, lang, style }: { d: Delivery; lang: "en" | "es"; style?: React.CSSProperties }) {
+function ChipDelPasoDeLaFila({ d, lang, style, conSO = true }: { d: Delivery; lang: "en" | "es"; style?: React.CSSProperties; conSO?: boolean }) {
   const { deliveries } = useData();
-  return <EtiquetaDelPasoAnterior d={d} todas={deliveries} lang={lang} style={style} />;
+  return <><EtiquetaDelPasoAnterior d={d} todas={deliveries} lang={lang} style={style} />{conSO && d.sales_order_of && <div><EtiquetaDeSO d={d} todas={deliveries} lang={lang} style={{ marginTop: 2 }} /></div>}</>;
+}
+
+/** «SO1 de factura 12345» en la tarjeta del teléfono: renglón propio, a todo lo ancho (SOP 2026-12-10). */
+function SODeLaTarjeta({ d, lang }: { d: Delivery; lang: "en" | "es" }) {
+  const { deliveries } = useData();
+  if (!d.sales_order_of) return null;
+  return <span className="drv-motivo" data-so-de-la-tarjeta><EtiquetaDeSO d={d} todas={deliveries} lang={lang} /></span>;
 }
 
 // Pseudo-column for the always-visible ID, so it gets the same sort/filter UI.
@@ -305,7 +313,8 @@ const ID_COLUMN: OrderColumn = {
                   driver shouldn't have to decode an abbreviation. */}
               {d.store && <span className="store-tag">{d.store}</span>}
             </span>
-            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><PastillaDeRegreso d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} /></span>
+            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><PastillaDeRegreso d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} conSO={false} /></span>
+            <SODeLaTarjeta d={d} lang={lang} />
             {/* D-1018: en el teléfono la rechazada dice por qué en su tarjeta (en la tabla va junto a la pastilla de etapa). */}
             {d.stage === "rejected" && (d.rejected_reason ?? "").trim() && (
               <span className="drv-motivo" data-motivo-de-rechazo>{lang === "es" ? "Motivo: " : "Reason: "}{(d.rejected_reason ?? "").trim()}</span>

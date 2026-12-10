@@ -123,7 +123,7 @@ describe("lo decide la regla del tipo, no el nombre «Customer»", () => {
     expect(bloquea(undefined, { order_type: "Obra", stage: "approved", invoice_num: "" }, conObra)).toBe(true);
   });
   it("las etapas libres son exactamente borrador, rechazada y anulada", () => {
-    expect([...ETAPAS_SIN_FACTURA].sort()).toEqual(["canceled", "draft", "rejected"]);
+    expect([...ETAPAS_SIN_FACTURA].sort()).toEqual(["canceled", "draft", "pending_material", "rejected"]);
   });
 });
 
@@ -233,7 +233,9 @@ describe("la 146", () => {
     const m = /if coalesce\(NEW\.stage, 'draft'\) in \(([^)]*)\) then return NEW; end if;/.exec(codigo(funcion));
     expect(m).not.toBeNull();
     const etapas = m![1].split(",").map((x) => x.trim().replace(/'/g, "")).sort();
-    expect(etapas).toEqual([...ETAPAS_SIN_FACTURA].sort());
+    // La 392 agrega Pending Material en una línea aparte de la función re-creada.
+    expect(etapas).toEqual([...ETAPAS_SIN_FACTURA].filter((x) => x !== "pending_material").sort());
+    expect(readFileSync("supabase/migrations/392_pendiente_de_material.sql", "utf8")).toContain("if NEW.stage = 'pending_material' then return NEW; end if; -- 392");
   });
 
   it("las viejas sin factura pasan si la escritura no cambia etapa ni tipo (la misma excepción que la pantalla)", () => {

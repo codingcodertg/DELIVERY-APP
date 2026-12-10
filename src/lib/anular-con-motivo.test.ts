@@ -27,7 +27,7 @@ const sql = leer("supabase/migrations/122_anular_con_motivo.sql");
  *  leía la 122, y entre medias el guard se redefinió muchas veces: el espejo comparaba con una versión vieja. La primera
  *  prueba de abajo dice cuándo deja de ser la última. Hoy: la 349 (recupera los permisos que la 321 y la 346 dejaron
  *  fuera; antes era la 244, que leía la versión sin esos permisos y dejaba la prueba verde). */
-const GUARD_VIVO = "389_rol_adjunto.sql";
+const GUARD_VIVO = "392_pendiente_de_material.sql";
 const guardVivo = leer(`supabase/migrations/${GUARD_VIVO}`);
 const modal = leer("src/components/OrderModal.tsx");
 const lista = leer("src/app/(app)/page.tsx");
@@ -84,17 +84,19 @@ describe("quién anula y desde dónde: la app y la base dicen lo mismo", () => {
       .filter((f) => f.endsWith(".sql") && /function public\.guard_delivery_stage\(\)/i.test(leer(`${dir}/${f}`)))
       .sort();
     expect(conGuard.at(-1)).toBe(GUARD_VIVO);
-    expect(conGuard.at(-2)).toBe("388_aprueba_sus_ordenes.sql");
+    expect(conGuard.at(-2)).toBe("389_rol_adjunto.sql");
   });
 
   it("el tramo del guard se encontró y trae las cinco líneas de anular (control)", () => {
     expect(bloqueEtapas.length).toBeGreaterThan(400);
-    expect(permisosDeAnular.length).toBe(5);
+    // 6 desde la 392: Pending Material se anula como un borrador.
+    expect(permisosDeAnular.length).toBe(7);
     expect([...new Set(permisosDeAnular.flatMap((p) => p.etapas))].sort()).toEqual(
-      ["approved", "draft", "fulfilling", "pending", "picked_up", "ready", "rejected"],
+      ["approved", "draft", "fulfilling", "pending", "pending_material", "picked_up", "ready", "rejected"],
     );
     // Las de ventas y (D-676) del chofer son las ÚNICAS que miran de quién es la orden.
     expect(permisosDeAnular.filter((p) => p.soloSuya)).toEqual([
+      { roles: ["sales", "driver"], etapas: ["pending_material"], soloSuya: true },
       { roles: ["sales"], etapas: ["pending", "approved", "fulfilling", "ready"], soloSuya: true },
       { roles: ["driver"], etapas: ["picked_up"], soloSuya: true },
     ]);

@@ -66,7 +66,7 @@ export type MarcaDeParada = { marca: "rechazada"; at: string; motivo: string | n
  * rechazada en la tienda hasta que alguien decida.
  */
 const CIERRAN_RECHAZO = new Set<string>([
-  "draft", "pending", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled", KIND_RECIBIDA,
+  "draft", "pending_material", "pending", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled", KIND_RECIBIDA,
 ]);
 
 type EventoDeParada = Pick<OrderEvent, "delivery_id" | "kind" | "created_at" | "note">;

@@ -38,8 +38,8 @@ describe("obligatorios por tipo", () => {
   it("teléfono de 7+ dígitos, tarifa 0 vale, pallets más de 0", () => {
     expect(faltanEnLaFactura({ ...facturaLlena(), delivery_phone: "12-34", delivery_fee: "", est_pallets: "0" }, "customer_invoice")).toEqual(["delivery_phone", "delivery_fee", "est_pallets"]);
   });
-  it("cada SO pide fecha, pallets, SO #, vendido desde y recogida; PO e Invoice no (los pone la oficina)", () => {
-    expect(faltanEnLaSO(pestanaVacia())).toEqual(["delivery_date", "est_pallets", "so_num", "store", "pickup_name", "pickup_address"]);
+  it("cada SO pide pallets, SO #, vendido desde y recogida; fecha de llegada, PO e Invoice no (los pone la oficina, SOP 2026-12-10)", () => {
+    expect(faltanEnLaSO(pestanaVacia())).toEqual(["est_pallets", "so_num", "store", "pickup_name", "pickup_address"]);
     expect(faltanEnLaSO(soLlena())).toEqual([]);
   });
   it("todoLoQueFalta nombra la pestaña y exige al menos una SO", () => {

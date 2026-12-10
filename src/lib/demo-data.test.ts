@@ -59,7 +59,8 @@ describe("dashboard KPIs over the full dataset", () => {
   it("counts every order exactly once across the buckets", () => {
     const drafts = orders.filter((o) => o.stage === "draft").length;
     const rejected = orders.filter((o) => o.stage === "rejected").length;
-    const summed = k.pending + k.approved + k.inWarehouse + k.outForDelivery + k.delivered + k.canceled + drafts + rejected;
+    const pendMat = orders.filter((o) => o.stage === "pending_material").length;
+    const summed = k.pending + k.approved + k.inWarehouse + k.outForDelivery + k.delivered + k.canceled + drafts + rejected + pendMat;
     expect(summed).toBe(k.total);
   });
 
@@ -150,14 +151,16 @@ describe("volume grouping", () => {
 describe("required-field rules across real orders", () => {
   it("passes every order that is past draft", () => {
     // Anything submitted for approval or beyond should be complete.
-    const live = orders.filter((o) => !["draft", "canceled"].includes(o.stage));
+    // Pending Material (392) tampoco: la fecha, la ventana y la factura se ponen al llegar el material.
+    // SOP 2026-12-10: una SO en Pending Approval espera a que la oficina le ponga PO y fecha de llegada.
+    const live = orders.filter((o) => !["draft", "canceled", "pending_material"].includes(o.stage) && !(o.sales_order_of && o.stage === "pending"));
     for (const o of live) {
       expect(missingFields(o, settings.order_type_rules), `#${o.order_no} (${o.order_type}) is missing fields`).toEqual([]);
     }
   });
 
   it("accepts the Intertienda order on its SO # alone", () => {
-    const intra = orders.find((o) => o.order_type === "Intertienda")!;
+    const intra = orders.find((o) => o.order_type === "Intertienda" && !o.sales_order_of)!;
     expect(intra.invoice_num).toBeNull();
     expect(intra.so_num).toBeTruthy();
     expect(missingFields(intra, settings.order_type_rules)).toEqual([]);

@@ -23,7 +23,7 @@ import { missingFields, textoDeBloqueo, type MissingField, type OrderTypeRules }
  */
 
 /** Las etapas en las que una orden todavía no necesita la factura, o ya da igual. */
-export const ETAPAS_SIN_FACTURA: ReadonlySet<Stage> = new Set<Stage>(["draft", "rejected", "canceled"]);
+export const ETAPAS_SIN_FACTURA: ReadonlySet<Stage> = new Set<Stage>(["draft", "rejected", "canceled", "pending_material"]);
 
 const lleno = (v: unknown) => !!String(v ?? "").trim();
 

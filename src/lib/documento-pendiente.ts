@@ -52,7 +52,7 @@ export function presetAlElegirPastilla<P extends string>(clave: string, presetAc
 }
 
 /** Etapas en las que todavía no se espera el documento, o ya da igual. */
-const ETAPAS_SIN_DOCUMENTO: readonly Stage[] = ["draft", "rejected", "canceled"];
+const ETAPAS_SIN_DOCUMENTO: readonly Stage[] = ["draft", "rejected", "canceled", "pending_material"];
 
 type OrdenConDocumento = Pick<Delivery, "stage" | "order_type" | CampoDeDocumento>;
 

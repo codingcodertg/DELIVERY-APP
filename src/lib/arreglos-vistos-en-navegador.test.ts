@@ -64,7 +64,8 @@ describe("2 · una celda de pastillas no las parte", () => {
   });
   it("una pastilla recortada dice su texto entero al pasar el ratón", () => {
     // D-409: el texto sale de `pastillaDeEtapa` («Received» incluido); el title sigue siendo el mismo texto que se pinta.
-    expect(tabla).toContain('<span className="sema" title={p.texto}');
+    // 392: la pastilla puede decir la corta (PEND MAT); el ratón dice la larga.
+    expect(tabla).toContain('<span className="sema" title={p.texto === stageShort(d.stage, lang) ? stageLabel(d.stage, lang) : p.texto}');
   });
   it("y los anchos por defecto siguen siendo los compactos de D-344", () => {
     const anchos = leer("src/lib/use-col-widths.ts");

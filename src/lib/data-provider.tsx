@@ -1,6 +1,7 @@
 "use client";
 
-import { faltaFacturaAlAgendar, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
+import { faltaFacturaAlAgendar, faltaParaAprobarLaSO, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
+import { porQueNoSeProgramaSinMaterial } from "./pendiente-de-material";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
 import { esDeLaOrden, pideEnUnaOrden } from "@/lib/customers/abrir-trato";
@@ -1416,6 +1417,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Ni se le vacia la factura, ni se cambia a un tipo que la pide sin ponerla (D-399, 146).
       const sinFacturaAlEditar = escrituraSinFactura(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
       if (sinFacturaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinFacturaAlEditar, lang)); return false; }
+      // Pending Material (392): ni fecha, ni chofer, ni ruta hasta que llegue el material. La base lo repite.
+      const sinMaterial = porQueNoSeProgramaSinMaterial(effectiveDeliveries.find((c) => c.id === id), patchIn);
+      if (sinMaterial) { if (!opts?.quiet) notify(sinMaterial[lang]); return false; }
       // Customer Sales Order (377, borrador): la entrega al cliente no recibe fecha mientras falte alguna de sus SO. La base lo repite.
       if (lePoneFecha(patchIn)) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; }
         const sinVentana = faltaVentanaAlAgendar(effectiveDeliveries.find((c) => c.id === id) ?? { id }, patchIn, effectiveDeliveries);
@@ -1981,6 +1985,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // «Forzar estado» del admin pasan por aqui (D-399, 146). El admin tambien: el dueno dijo «siempre».
       const sinFacturaAlMover = escrituraSinFactura(current, { stage, ...extra }, settings.order_type_rules);
       if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
+      // SOP 2026-12-10: la SO (Intertienda de una Customer Sales Order) no se aprueba sin PO y fecha de llegada; los pone la oficina.
+      const soSinPO = faltaParaAprobarLaSO(current, stage, extra);
+      if (soSinPO) { notify(soSinPO[lang]); return false; }
       // Anular deja motivo, siempre y desde donde sea (D-291, 122). Es el espejo del guard: la base
       // rechazaría la escritura igual, pero un camino que la manda y falla deja al usuario mirando un
       // error de Postgres. El que llegaba aquí sin motivo era el botón de anular en bloque.
@@ -2180,6 +2187,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // de Recomendaciones: un solo sitio para los dos. La función de la base (173) no lo mira.
       // Una orden para hoy (mismo día): aquí no se bloquea; lo pregunta la pantalla (`ReprogramarOrden`, `same-day`).
       if (problema) { const m = textoDelProblema(problema, me?.role); avisa(lang === "es" ? m.es : m.en); return false; }
+      // Pending Material (392): sin fecha hasta que llegue el material.
+      if (fecha && !deshacer) { const sinMaterial = porQueNoSeProgramaSinMaterial(deliveries.find((c) => c.id === id), { delivery_date: fecha }); if (sinMaterial) { avisa(sinMaterial[lang === "es" ? "es" : "en"]); return false; } }
       // Customer Sales Order (377, borrador): sin fecha hasta que lleguen todas sus SO.
       if (fecha && !deshacer) { const espera = porQueNoSeAgenda({ id }, deliveries); if (espera) { avisa(espera[lang === "es" ? "es" : "en"]); return false; }
         const sinVentana = faltaVentanaAlAgendar(deliveries.find((c) => c.id === id) ?? { id }, { delivery_date: fecha }, deliveries);

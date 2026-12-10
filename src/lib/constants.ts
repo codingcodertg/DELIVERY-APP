@@ -30,6 +30,8 @@ export const DEFAULT_HELP_EMAIL = "careers@rdztilegroup.net";
 export interface StageInfo {
   key: Stage;
   label: string;
+  /** Etiqueta corta para pastillas y chips (PEND MAT / PEND APPR, el dueño 2026-12-10). Sin ella, `label`. */
+  short?: string;
   color: string;
   // Which board group a stage belongs to (for filtering chips).
   group: "sales" | "approval" | "warehouse" | "done";
@@ -37,7 +39,10 @@ export interface StageInfo {
 
 export const STAGES: StageInfo[] = [
   { key: "draft",      label: "Draft",          color: "#6b7686", group: "sales" },
-  { key: "pending",    label: "Pending Approval", color: "#e9a13b", group: "approval" },
+  // 392 (2026-12-10): la factura de una Customer Sales Order guardada espera aquí a que se entreguen sus SO (las
+  // Intertiendas ligadas); no se programa antes y pasa sola a Programmed. «PEND MAT» frente a «PEND APPR» para no confundirlas.
+  { key: "pending_material", label: "Pending Material", short: "PEND MAT", color: "#c2185b", group: "sales" },
+  { key: "pending",    label: "Pending Approval", short: "PEND APPR", color: "#e9a13b", group: "approval" },
   { key: "rejected",   label: "Rejected",       color: "#d64545", group: "approval" },
   { key: "approved",   label: "Programmed",     color: "#2456c9", group: "warehouse" },
   { key: "fulfilling", label: "Preparing",      color: "#7c4dbc", group: "warehouse" },
@@ -56,9 +61,9 @@ export function stageInfo(key: string): StageInfo {
 // (admin, logistics) get every stage in the canonical STAGES order.
 export const ROLE_FILTER_STAGES: Partial<Record<UserRole, Stage[]>> = {
   warehouse: ["approved", "ready", "fulfilling", "picked_up", "delivered"],
-  sales:     ["pending", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
-  manager:   ["pending", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
-  accounting: ["pending", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
+  sales:     ["pending", "pending_material", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
+  manager:   ["pending", "pending_material", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
+  accounting: ["pending", "pending_material", "draft", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"],
   driver:    ["ready", "picked_up", "delivered", "pending", "fulfilling"],
 };
 
@@ -69,7 +74,8 @@ export function filterStagesFor(role: UserRole): Stage[] {
 // Spanish stage labels + a language-aware lookup used across the UI.
 export const STAGE_ES: Record<Stage, string> = {
   draft: "Borrador",
-  pending: "Pendiente",
+  pending_material: "Pendiente de material",
+  pending: "Pendiente de aprobación",
   rejected: "Rechazado",
   approved: "Programado",
   fulfilling: "Preparando",
@@ -82,6 +88,16 @@ export const STAGE_ES: Record<Stage, string> = {
 export function stageLabel(key: string, lang: Lang): string {
   const info = stageInfo(key);
   return lang === "es" ? STAGE_ES[info.key] ?? info.label : info.label;
+}
+
+/** Las cortas en español (las que no están aquí usan la larga). */
+const STAGE_SHORT_ES: Partial<Record<Stage, string>> = { pending_material: "PEND MAT", pending: "PEND APROB" };
+
+/** La etiqueta corta de pastillas y chips: «PEND MAT» / «PEND APPR»; las demás etapas, su nombre de siempre. */
+export function stageShort(key: string, lang: Lang): string {
+  const info = stageInfo(key);
+  if (lang === "es") return STAGE_SHORT_ES[info.key] ?? stageLabel(key, lang);
+  return info.short ?? info.label;
 }
 
 /** ¿Esta pestaña va dentro del menú «General» para esta persona? (D-347) */
@@ -1459,7 +1475,10 @@ const LEGAL_TRANSITIONS: Record<Stage, Stage[]> = {
   // la MISMA regla que crearlo (`etapaAlEnviar`), así que el salto tiene que existir aquí o los dos
   // proveedores lo rechazan antes de salir del navegador. Esta lista dice qué saltos hay; quién los
   // da lo siguen diciendo `etapaAlEnviar` y, detrás, el guard de la 127.
-  draft:      ["pending", "approved", "canceled"],
+  // `pending_material` (392): al guardar una Customer Sales Order la factura entra ahí; sale sola a `approved` cuando
+  // llegan sus SO (lo hace la base, `avanza_factura_por_material`, y el demo con `avanzaFacturasPorMaterial`), nunca a mano.
+  draft:      ["pending", "approved", "canceled", "pending_material"],
+  pending_material: ["canceled"],
   // Anular una orden viva es de gerente, office y admin — la etapa lo permite y `puedeAnular` dice
   // quién (D-291, 122). Antes solo se anulaba un borrador o una rechazada, así que el cliente que
   // llamaba para cancelar una orden ya aprobada no tenía camino.
@@ -1529,6 +1548,8 @@ export function puedeAnular(r: UserRole, stage: Stage, suya = false): boolean {
   if (ordersLikeOfficeManager(r)) return true;
   if (r === "sales" || r === "driver") {
     if (stage === "draft" || stage === "rejected") return true;
+    // 392: Pending Material, solo SU orden (la creó o es su vendedor), como el guard.
+    if (stage === "pending_material") return suya;
     // D-656 (191) y D-663 (192): el vendedor anula SU orden hasta «Listo». Desde `picked_up` (la carga ya va en el
     // camión) se lo pide al chofer o a la oficina.
     return r === "sales" && suya && (stage === "pending" || stage === "approved" || stage === "fulfilling" || stage === "ready");
@@ -1651,10 +1672,10 @@ export function canEditFields(r: UserRole, stage: Stage): boolean {
   // rechazaría la escritura, así que ofrecerle el botón sería ofrecer un error.
   if (stage === "draft") return r !== "warehouse";
   // Fuera del borrador, ventas edita mientras está pendiente o rechazada.
-  if (r === "sales") return stage === "pending" || stage === "rejected";
+  if (r === "sales") return stage === "pending" || stage === "rejected" || stage === "pending_material";
   if (r === "warehouse") return ["approved", "fulfilling", "ready", "picked_up", "delivered"].includes(stage);
   // El borrador ya se decidió arriba, así que aquí solo quedan las otras dos del chofer.
-  if (r === "driver") return stage === "pending" || stage === "rejected";
+  if (r === "driver") return stage === "pending" || stage === "rejected" || stage === "pending_material";
   if (ordersLikeOfficeManager(r)) return true;
   return false;
 }

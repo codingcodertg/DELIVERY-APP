@@ -52,7 +52,7 @@ export interface ParadaDelDia {
 }
 
 /** Las etapas que NO son de una ruta: lo que aún no es una orden, y lo que ya no lo es. Las mismas que excluye la 160. */
-export const ETAPAS_FUERA_DE_RUTA: ReadonlySet<string> = new Set(["draft", "rejected", "canceled"]);
+export const ETAPAS_FUERA_DE_RUTA: ReadonlySet<string> = new Set(["draft", "rejected", "canceled", "pending_material"]);
 /** Lo pendiente de una ruta: lo que el Gestor de Rutas asigna y mueve (su `ROUTE_STAGES`). */
 export const ETAPAS_PENDIENTES_DE_RUTA: readonly string[] = ["pending", "approved", "fulfilling", "ready"];
 

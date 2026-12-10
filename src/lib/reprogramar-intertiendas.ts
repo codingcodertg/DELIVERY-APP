@@ -16,7 +16,7 @@ import { saltaDomingo } from "@/lib/dia-de-entrega";
 /** Las etapas en las que una orden ya no se mueve: terminada, anulada, sin enviar o rechazada.
  * `pending` (esperando aprobación) y `picked_up` (cargada, sin entregar) SÍ se mueven: siguen sin
  * entregarse, que es lo único que mira la frase del dueño. */
-export const ETAPAS_QUE_NO_SE_MUEVEN = ["delivered", "canceled", "draft", "rejected"] as const;
+export const ETAPAS_QUE_NO_SE_MUEVEN = ["delivered", "canceled", "draft", "rejected", "pending_material"] as const;
 
 /** Una Intertienda es el tipo cuya regla es tienda-a-tienda Y tiene la tienda de quien la crea como
  * destino (`homeIsDestination`). Transfer es tienda-a-tienda pero NO «que recibe»: no entra. La regla

@@ -63,8 +63,10 @@ export interface Profile {
 // ---- Workflow stages ------------------------------------------------------
 // draft → pending → approved → fulfilling → ready → delivered
 // off-ramps: rejected (manager), canceled
+// pending_material (392): la factura de una Customer Sales Order espera sus SO (Intertiendas) y pasa sola a approved.
 export type Stage =
   | "draft"
+  | "pending_material"
   | "pending"
   | "approved"
   | "rejected"
@@ -123,6 +125,9 @@ export interface Delivery {
   sales_order_of?: string | null;
   /** El número de pestaña de esa SO (1 = SO1…). */
   sales_order_tab?: number | null;
+  /** Fecha tentativa de una Customer Sales Order (392, SOP 2026-12-10): solo informa al cliente/oficina; NO programa, no
+   *  cuenta para cupo ni rutas. Se enseña en la ficha y como sugerencia al agendar cuando llega el material. */
+  tentative_date?: string | null;
   relay_step?: number | null;
 
   stage: Stage;

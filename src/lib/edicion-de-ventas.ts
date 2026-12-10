@@ -38,6 +38,8 @@ export function alcanceDeEdicion(args: {
   if (!canEditFields(rol, orden.stage)) return "nada";
   if (rol !== "sales") return "todo";
   if (orden.stage === "draft") return "todo";
+  // Pending Material (392): su dueño la sigue editando entera (la fecha no: la bloquea la etapa).
+  if (orden.stage === "pending_material") return orderOwner(orden) === miId ? "todo" : "nada";
   return orderOwner(orden) === miId ? "solo_fecha" : "nada";
 }
 

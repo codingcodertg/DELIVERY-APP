@@ -117,7 +117,7 @@ export default function WarehouseArrivalsPage() {
     if (DEMO && !sinPlan && fecha === hoy) return PARADAS_DEMO.map((p) => ({ ...p, stage: demo.etapa[p.id] ?? p.stage }));
     if (sinPlan || plan?.fuente === "gestor" || (DEMO && fecha !== hoy)) {
       const etas = sinPlan ? undefined : plan?.etas;
-      return deliveries.filter((d) => d.delivery_date === (DEMO ? demoDia(fecha) : fecha) && d.assigned_driver && !["canceled", "draft"].includes(d.stage)).flatMap((d) => {
+      return deliveries.filter((d) => d.delivery_date === (DEMO ? demoDia(fecha) : fecha) && d.assigned_driver && !["canceled", "draft", "pending_material"].includes(d.stage)).flatMap((d) => {
         const base = { id: d.id, dr: d.assigned_driver as string, seq: d.route_seq ?? 0, eta: SIN_HORA, code: orderLabel(d), no: d.order_no, ...facturaYPo(d), type: d.order_type ?? "",
           from: d.pickup_name || d.store || "", to: d.delivery_name ?? "", pal: Number(d.actual_pallets ?? d.est_pallets ?? 0), stage: d.stage, win: d.delivery_windows ?? "", city: ciudad(d.delivery_address) };
         return [{ ...base, k: "P" as const, place: base.from, eta: etas?.get(`P:${d.id}`) ?? SIN_HORA }, { ...base, k: "D" as const, place: "", eta: etas?.get(`D:${d.id}`) ?? SIN_HORA }];

@@ -56,7 +56,7 @@ describe("quién puede retomar un borrador", () => {
   it("las demás etapas no se tocan", () => {
     const fuera = STAGES.map((s) => s.key).filter((s) => s !== "draft");
     for (const s of fuera) {
-      expect([s, canEditFields("sales", s)]).toEqual([s, s === "pending" || s === "rejected"]);
+      expect([s, canEditFields("sales", s)]).toEqual([s, s === "pending" || s === "rejected" || s === "pending_material"]);
       expect([s, canEditFields("warehouse", s)]).toEqual([s, ["approved", "fulfilling", "ready", "picked_up", "delivered"].includes(s)]);
       expect([s, canEditFields("logistics", s)]).toEqual([s, false]);
     }

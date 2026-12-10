@@ -120,7 +120,7 @@ export function motivoPorHora(
 }
 
 /** Las órdenes que gastan cupo: las vivas —ni borrador, ni anulada, ni rechazada—, reales, de una tienda con cupo. */
-const ETAPAS_SIN_CUPO = new Set(["draft", "canceled", "rejected"]);
+const ETAPAS_SIN_CUPO = new Set(["draft", "canceled", "rejected", "pending_material"]);
 
 export interface FilaDeCupo { id: string; store: string | null; delivery_windows: string | null; stage: string | null; is_training?: boolean | null }
 

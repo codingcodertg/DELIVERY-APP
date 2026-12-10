@@ -9,6 +9,8 @@ import type { Delivery, DriverAvailability, DriverIncident, DriverLocation, Driv
 import { claveDeRutaAuto } from "@/lib/auto-optimiza-la-ruta";
 import { type AppNotification, notificationsForStage } from "@/lib/notifications";
 import { canTransition, puedeAnular } from "@/lib/constants";
+import { facturasQueAvanzan, NOTA_MATERIAL_LLEGO, porQueNoSeProgramaSinMaterial } from "@/lib/pendiente-de-material";
+import { faltaParaAprobarLaSO } from "@/lib/formulario-nuevo-borrador";
 import { esSuyaParaAnular } from "@/lib/ordenes-visibles";
 import { borrarOrden, puedeBorrar } from "@/lib/deshacer-y-borrar";
 import { changedFieldsNote, orderOwner, todayISO } from "@/lib/utils";
@@ -201,6 +203,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlEditar.length) { notify(avisoNoVaANingunSitio(choqueAlEditar, "en")); return false; }
     const sinFacturaAlEditar = escrituraSinFactura(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules);
     if (sinFacturaAlEditar.length) { notify(avisoSinFactura(sinFacturaAlEditar, "en")); return false; }
+    // Pending Material (392), como el proveedor real y la base.
+    const sinMaterial = porQueNoSeProgramaSinMaterial(s.deliveries.find((c) => c.id === id), patch);
+    if (sinMaterial) { notify(sinMaterial.en); return false; }
     // La MISMA nota que el proveedor de verdad (D-372): «Delivery Date: 2026-09-20 → 2026-12-25». El demo la escribía
     // vacía, así que el historial del incidente no se podía ni mirar aquí — y esta pantalla existe justo para mirarla.
     const antes = s.deliveries.find((c) => c.id === id) as unknown as Record<string, unknown> | undefined;
@@ -480,6 +485,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
     const sinFacturaAlMover = escrituraSinFactura(cur, { stage, ...extra }, s.settings.order_type_rules);
     if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
+    const soSinPO = faltaParaAprobarLaSO(cur, stage, extra);
+    if (soSinPO) { notify(soSinPO.en); return false; }
     // Mismo espejo del guard que el proveedor real (D-291, 122).
     const entrandoEnAnulada = stage === "canceled" && (!cur || cur.stage !== "canceled");
     // Quién anula y desde dónde: aquí no hay guard que lo diga, así que lo dice su espejo (`puedeAnular`, con la dueñez
@@ -522,7 +529,14 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     };
     // Intertienda Customer (346): al aprobarse (o pasar a una etapa de ETAPAS_DE_PARTIR) se parte sola.
     const alPasarAEtapa = !!cur && ETAPAS_DE_PARTIR.includes(stage) && !ETAPAS_DE_PARTIR.includes(cur.stage);
-    persist(alPasarAEtapa ? conLaPartidaDeLaTienda(despues, id) : despues);
+    let final = alPasarAEtapa ? conLaPartidaDeLaTienda(despues, id) : despues;
+    // Pending Material (392): la SO que llega a la tienda deja pasar sola a su factura a Programmed (espejo de la base).
+    const movida = final.deliveries.find((c) => c.id === id);
+    for (const fid of facturasQueAvanzan(final.deliveries, movida)) {
+      const ahora = new Date().toISOString();
+      final = { ...final, deliveries: final.deliveries.map((c) => (c.id === fid ? { ...c, stage: "approved" as Stage, approved_at: ahora, updated_at: ahora } : c)), events: addEvent(final, fid, "approved", NOTA_MATERIAL_LLEGO) };
+    }
+    persist(final);
     return true;
   }, [me, persist, notify, conLaPartidaDeLaTienda]);
 

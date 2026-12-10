@@ -265,7 +265,7 @@ export function choferesConRuta(
   ordenes: readonly { assigned_driver?: string | null; delivery_date?: string | null; stage?: string | null }[],
   fecha: string,
 ): string[] {
-  const fuera = new Set(["draft", "rejected", "canceled"]);
+  const fuera = new Set(["draft", "rejected", "canceled", "pending_material"]);
   const nombres = new Map<string, string>();
   for (const o of ordenes) {
     const n = (o.assigned_driver ?? "").trim();
