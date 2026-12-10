@@ -152,3 +152,36 @@ export function detalleDeCambios(cambios: Record<string, { de: unknown; a: unkno
   const partes = Object.entries(cambios).map(([c, v]) => `${c}: ${v.de ?? "—"} → ${v.a ?? "—"}`);
   return partes.length ? partes.join(" · ") : null;
 }
+
+
+// ---- Ficha del empleado: el título cerrado de HISTORIAL (2026-12-10, el dueño: «abierto de inicio o con contador de faltas»).
+/** Lo disciplinario que hace abrir solo el HISTORIAL: amonestación, reprimenda y los dos reportes negativos de almacén. */
+export const KINDS_QUE_ABREN = ["employee_warning", "employee_reprimand", "employee_insubordination", "employee_zone_infraction"] as const;
+
+export interface ResumenDelHistorial { total: number; faltas: number; amonestaciones: number; abrir: boolean }
+
+/**
+ * Cuenta lo del expediente para el título. Las faltas de ventas solo cuentan con `verFaltas` (admin del hub; la RLS de la 365
+ * ya no se las da a nadie más, esto es la segunda llave). Una falta borrada (368) no cuenta. Abre solo con faltas o amonestaciones.
+ */
+export function resumenDelHistorial(
+  filas: readonly { kind: string; voided_at?: string | null }[], { verFaltas }: { verFaltas: boolean },
+): ResumenDelHistorial {
+  const visibles = filas.filter((f) => verFaltas || f.kind !== "employee_sales_fault");
+  const faltas = visibles.filter((f) => f.kind === "employee_sales_fault" && !f.voided_at).length;
+  const amonestaciones = visibles.filter((f) => (KINDS_QUE_ABREN as readonly string[]).includes(f.kind)).length;
+  return { total: visibles.length, faltas, amonestaciones, abrir: faltas + amonestaciones > 0 };
+}
+
+/** «HISTORIAL · 1 falta de ventas · 2 amonestaciones», o «HISTORIAL · 5 registros»; sin resumen (cargando), solo el título. */
+export function tituloDelHistorial(r: ResumenDelHistorial | null, lang: "en" | "es"): string {
+  const es = lang === "es";
+  const base = es ? "HISTORIAL" : "HISTORY";
+  if (!r) return base;
+  const n = (k: number, en1: string, enN: string, es1: string, esN: string) => `${k} ${es ? (k === 1 ? es1 : esN) : (k === 1 ? en1 : enN)}`;
+  const partes: string[] = [];
+  if (r.faltas) partes.push(n(r.faltas, "sales fault", "sales faults", "falta de ventas", "faltas de ventas"));
+  if (r.amonestaciones) partes.push(n(r.amonestaciones, "warning", "warnings", "amonestación", "amonestaciones"));
+  if (!partes.length) partes.push(n(r.total, "record", "records", "registro", "registros"));
+  return [base, ...partes].join(" · ");
+}

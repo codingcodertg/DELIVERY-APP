@@ -26,7 +26,7 @@ import {
 import { UsuariosPorCrear } from "@/components/recruiting/UsuariosPorCrear";
 import { cuentaPorCuenta, filtraPorCuenta, tieneUsuario, type FiltroCuenta } from "@/lib/recruiting/usuarios-rrhh";
 import { AgregarDialog, AmonestarDialog, BajaDialog, ReactivarDialog, faltaMigracion } from "./acciones";
-import type { AccionDisciplinaria } from "@/lib/recruiting/historial";
+import { tituloDelHistorial, type AccionDisciplinaria, type ResumenDelHistorial } from "@/lib/recruiting/historial";
 import { BloqueTimeTracker } from "./time-tracker";
 import { useOrdenYFiltro } from "@/lib/use-orden-y-filtro";
 import { CabeceraConMenu, FiltrosPuestos, MenuDeColumnaAbierto } from "@/components/CabeceraConMenu";
@@ -511,6 +511,9 @@ function Ficha({
   const { notify, settings, me, hub, roles: puestosDeAjustes } = useData();
   // D-725: la contraseña nueva se pone desde «Cuenta del hub» (antes estaba en «Permisos»). Solo un admin del hub.
   const [contrasenaNueva, setContrasenaNueva] = useState<string | null>(null);
+  // HISTORIAL (2026-12-10): contador en el título cerrado y se abre solo con faltas o amonestaciones.
+  const [resumenHistorial, setResumenHistorial] = useState<ResumenDelHistorial | null>(null);
+  useEffect(() => { setResumenHistorial(null); }, [persona.id]);
   const puedeContrasena = hub?.role === "admin" && !!persona.profile_id;
   const ponContrasena = async () => {
     if (!persona.profile_id) return;
@@ -1083,8 +1086,9 @@ function Ficha({
       </Seccion>
 
       {/* D-734: lo que pasó con esta persona: bajas, altas, acceso al hub y sus activos, con quién, cuándo y por qué. */}
-      <Seccion id="historial" titulo={t("HISTORY", "HISTORIAL")}>
-        <HistorialDeRrhh employeeId={persona.id} compacto />
+      <Seccion id="historial"
+        titulo={tituloDelHistorial(resumenHistorial, lang)} abierta={!!resumenHistorial?.abrir}>
+        <HistorialDeRrhh employeeId={persona.id} compacto onResumen={setResumenHistorial} />
       </Seccion>
 
       <Seccion id="cuenta" titulo={t("HUB ACCOUNT", "CUENTA DEL HUB")}>

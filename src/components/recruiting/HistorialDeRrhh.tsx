@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { MODO_DEMO } from "@/lib/recruiting/modo-demo";
 import { listHistory } from "@/app/recruiting/actions/historial";
-import { esDeEmpleado, etiquetaDeHistorial, type EntradaDeHistorial } from "@/lib/recruiting/historial";
+import { esDeEmpleado, etiquetaDeHistorial, resumenDelHistorial, type EntradaDeHistorial, type ResumenDelHistorial } from "@/lib/recruiting/historial";
 import { fmtDateTime } from "@/lib/utils";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import { KIND_FALTA_DE_VENTAS, detalleDeFalta, estaAnulada, etiquetaDeFalta, faltasDemo, puedeBorrarFalta } from "@/lib/faltas-de-ventas";
@@ -51,8 +51,10 @@ function QueDeFalta({ e, lang, onOrden }: { e: EntradaDeHistorial; lang: "en" | 
  * y motivo. Sin filtro es todo; con `employeeId` lo de esa persona; con `assetId` lo de ese correo o número. La tabla
  * es `<TablaEstandar>` (CLAUDE.md, docs/ESTANDAR-DE-TABLAS.md): ▾, ⚙, cabeceras que se mueven y anchos por persona.
  */
-export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = false }: {
+export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = false, onResumen }: {
   employeeId?: string; assetId?: string; recarga?: number; compacto?: boolean;
+  /** La ficha del empleado: el contador del título cerrado y si se abre sola (faltas solo para el admin). */
+  onResumen?: (r: ResumenDelHistorial | null) => void;
 }) {
   const { t, lang } = usePrefs();
   const { hub } = useData();
@@ -72,6 +74,7 @@ export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = f
     setRows(r.rows); setErr(null);
   }, [employeeId, assetId]);
   useEffect(() => { void cargar(); }, [cargar, recarga]);
+  useEffect(() => { onResumen?.(rows === null ? null : resumenDelHistorial(rows, { verFaltas: puedeBorrar })); }, [rows, puedeBorrar, onResumen]);
 
   if (rows === null) return <div className="hint">{t("Loading…", "Cargando…")}</div>;
   if (sinTabla) return <div className="hint" data-aviso="212">{t("Migration 212 is not applied yet: there is no HR history.", "Falta aplicar la migración 212: no hay historial todavía.")}</div>;
