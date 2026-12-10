@@ -1,3 +1,4 @@
+import { codigoDeTiendaDelPerfil } from "./visibilidad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { soloActivos } from "@/lib/baja";
 import { creaUnaPorUna, type ResultadoDelAlta } from "./alta";
@@ -388,12 +389,12 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     async vendedores() {
       // Los perfiles son de `public`, no de `erp`. Si no se pueden leer, la lista sale igual, sin nombres (el id).
       try {
-        const { data, error } = await sb.schema("public").from("perfiles_publicos").select("id, full_name, left_at").eq("role", "sales").order("full_name");
+        const { data, error } = await sb.schema("public").from("perfiles_publicos").select("id, full_name, left_at, store").eq("role", "sales").order("full_name");
         if (error) return fallo(error);
-        const todos = (data ?? []) as { id: string; full_name: string | null; left_at: string | null }[];
+        const todos = (data ?? []) as { id: string; full_name: string | null; left_at: string | null; store?: string | null }[];
         nombres = nombresDeVendedores(todos.map((p) => ({ id: p.id, full_name: p.full_name ?? "" })));
         // D-707: los nombres de todos (un cliente viejo sigue diciendo quién lo llevaba); para elegir, solo activos.
-        const valor = soloActivos(todos).map((p) => ({ id: p.id, full_name: p.full_name ?? "" }));
+        const valor = soloActivos(todos).map((p) => ({ id: p.id, full_name: p.full_name ?? "", ...(p.store ? { store: codigoDeTiendaDelPerfil(p.store) } : {}) }));
         return { ok: true, valor };
       } catch (e) {
         return fallo({ message: e instanceof Error ? e.message : String(e) });

@@ -7,7 +7,18 @@ import type { Cliente } from "./reglas";
  * los suyos y los que creó él (lo decide la base: política de la 198); en la ficha, al editar y al crear, se elige el
  * vendedor en un desplegable, y a los que no tienen se les puede poner.
  */
-export interface Vendedor { id: string; full_name: string }
+/** `store`: el código de su tienda (MCA, PHR…), cuando el perfil la tiene; sirve para ofrecer el 2.º vendedor de la misma tienda. */
+export interface Vendedor { id: string; full_name: string; store?: string | null }
+
+/**
+ * Ayuda b2b0ed94 (Pablo Castilla, punto 3: «we currently don't have an option where there's a #2 rep in the same store»).
+ * El vendedor que pide editar un cliente que ya existe (la edición es una solicitud que aprueba el admin, D-780) puede
+ * proponer el 2.º vendedor de comisión: solo los vendedores de la tienda de esa ficha, y nunca el mismo del 1.º.
+ */
+export function vendedoresParaElSegundo(vendedores: readonly Vendedor[], c: { store: string | null | undefined; rep_id: string | null | undefined }, actual?: string | null): Vendedor[] {
+  const tienda = (c.store ?? "").trim().toUpperCase();
+  return vendedores.filter((v) => v.id === actual || (!!tienda && (v.store ?? "").toUpperCase() === tienda && v.id !== c.rep_id));
+}
 
 /** Los vendedores por nombre, para pintar la lista y la ficha. */
 export const nombresDeVendedores = (v: readonly Vendedor[]): ReadonlyMap<string, string> =>

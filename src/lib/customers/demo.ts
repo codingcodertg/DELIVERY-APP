@@ -17,7 +17,7 @@ import { asociadasDe, asociadosDesdeLaLista, buscaParaAsociar, claveDePar, empre
  * son clasificación nuestra y la pantalla los traduce.
  */
 /** D-683: los vendedores del demo (los de Leads). */
-export const VENDEDORES_DEMO: readonly Vendedor[] = [{ id: "demo-ana", full_name: "Ana Demo" }, { id: "demo-beto", full_name: "Beto Demo" }];
+export const VENDEDORES_DEMO: readonly Vendedor[] = [{ id: "demo-ana", full_name: "Ana Demo", store: "MCA" }, { id: "demo-beto", full_name: "Beto Demo", store: "MCA" }];
 const NOMBRES_DEMO = nombresDeVendedores(VENDEDORES_DEMO);
 
 const base = (n: number, c: Partial<Cliente>): Cliente => ({

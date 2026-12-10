@@ -643,6 +643,13 @@ export const GRUPOS_QUE_NO_VE_EL_VENDEDOR_EN_EL_ALTA: readonly string[] = [...GR
 /** D-858: en el alta, de «Cuenta» el vendedor solo ve «Vendedor de comisión» (`rep_id`, que es él); de «Otros», todo menos el tipo CRM. */
 export const CAMPOS_QUE_NO_VE_EL_VENDEDOR_EN_EL_ALTA: readonly string[] = ["unified_account", "rep2_id", "rep2_store", "rep_store", "rep_qb", "rep_history", "crm_type_store", "crm_type_group"];
 
+/**
+ * Ayuda b2b0ed94 (Pablo Castilla, punto 2, captura de ALPHA HOMES con «Vendedor grupo (QB)» y «Vendedor grupo
+ * (historial)» marcados: «these 2 fields are not editable for reps»). Son iniciales de QuickBooks del grupo: el vendedor
+ * las ve, pero al pedir una edición no las cambia (salen como texto bloqueado y no entran en el parche).
+ */
+export const CAMPOS_QUE_NO_EDITA_EL_VENDEDOR: readonly string[] = ["rep_qb", "rep_history"];
+
 /** Quién mira la ficha, para decidir qué tarjetas y qué campos se pintan. `alta` = «Nuevo cliente» (aún no hay fila). */
 export interface QuienVeLaFicha { esVendedor: boolean; alta: boolean }
 
