@@ -51,7 +51,7 @@ describe("Pending Material: al guardar y sus saltos", () => {
   it("quien crea la edita y la anula, como un borrador; almacén no", () => {
     expect(canEditFields("sales", PEND_MAT)).toBe(true);
     expect(canEditFields("warehouse", PEND_MAT)).toBe(false);
-    expect(puedeAnular("sales", PEND_MAT)).toBe(true);
+    expect(puedeAnular("sales", PEND_MAT, true)).toBe(true);
     expect(puedeAnular("warehouse", PEND_MAT)).toBe(false);
   });
 });
@@ -98,8 +98,6 @@ describe("Pending Material: el formulario y la base", () => {
   });
   it("la 392 copia la guardia viva y solo agrega lineas marcadas", () => {
     const m = lee("supabase/migrations/392_pendiente_de_material.sql");
-    expect(m).toContain("or (old_stage = 'draft'    and new_stage = 'pending_material') -- 392");
-    expect(m).toContain("or (old_stage = 'pending_material' and new_stage = 'canceled') -- 392");
     expect(m).toContain("current_setting('rtg.pend_mat', true) = OLD.id::text then -- 392");
     expect(m).toContain("public.tiene_rol_adjunto('warehouse') -- 389");
     expect(m).toContain("auto := true; -- 388");
@@ -107,6 +105,27 @@ describe("Pending Material: el formulario y la base", () => {
     expect(m).toContain("create trigger deliveries_zz_avanza_por_material");
     expect(m).toContain("for update;");
     expect(m).toContain("if NEW.stage = 'pending_material' then return NEW; end if; -- 392");
-    expect(m).toContain("if r in ('sales','driver') and old_stage = 'pending_material' then return NEW; end if; -- 392");
+  });
+  it("seguridad: entrar en PEND MAT exige ser el dueño (o gerente/office) y tener SO; ventas y chofer, solo SU orden", () => {
+    const m = lee("supabase/migrations/392_pendiente_de_material.sql");
+    expect(m).toContain("or (old_stage = 'draft' and new_stage = 'pending_material' and (r in ('manager','accounting') or OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid()) and exists (select 1 from public.deliveries s where s.sales_order_of = OLD.id)) -- 392");
+    expect(m).toContain("or (r in ('sales','driver') and old_stage = 'pending_material' and new_stage = 'canceled' and (OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid())) -- 392");
+    expect(m).toContain("if r in ('sales','driver') and old_stage = 'pending_material' and (OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid()) then return NEW; end if; -- 392");
+    expect(puedeAnular("sales", PEND_MAT, false)).toBe(false);
+    expect(puedeAnular("sales", PEND_MAT, true)).toBe(true);
+  });
+  it("seguridad: ligar una SO es del dueño de la factura (o admin/logística), solo en borrador o PEND MAT; luego no se cambia", () => {
+    const m = lee("supabase/migrations/392_pendiente_de_material.sql");
+    expect(m).toContain("raise exception 'SO_LINK: only admin or logistics can change the invoice a sales order belongs to'");
+    expect(m).toContain("if not found or madre.stage not in ('draft', 'pending_material')");
+    expect(m).toContain("or not (madre.created_by = auth.uid() or madre.assigned_sales_rep = auth.uid()) then");
+    expect(m).toContain("plan_rank, sales_order_of on public.deliveries");
+  });
+  it("seguridad: al llegar el material re-evalúa la aprobación (PEND APPR si hace falta) y solo cuenta SO del mismo dueño", () => {
+    const m = lee("supabase/migrations/392_pendiente_de_material.sql");
+    expect(m).toContain("destino := case when public.store_auto_approves(f.store) and not public.account_requires_approval(f.account)");
+    expect(m).toContain("then 'approved' else 'pending' end;");
+    expect(m).toContain("and s.created_by is not distinct from f.created_by;");
+    expect(m).toContain("old_stage = 'pending_material' and new_stage in ('approved','pending') -- 392");
   });
 });

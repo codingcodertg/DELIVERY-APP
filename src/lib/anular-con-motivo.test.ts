@@ -90,12 +90,13 @@ describe("quién anula y desde dónde: la app y la base dicen lo mismo", () => {
   it("el tramo del guard se encontró y trae las cinco líneas de anular (control)", () => {
     expect(bloqueEtapas.length).toBeGreaterThan(400);
     // 6 desde la 392: Pending Material se anula como un borrador.
-    expect(permisosDeAnular.length).toBe(6);
+    expect(permisosDeAnular.length).toBe(7);
     expect([...new Set(permisosDeAnular.flatMap((p) => p.etapas))].sort()).toEqual(
       ["approved", "draft", "fulfilling", "pending", "pending_material", "picked_up", "ready", "rejected"],
     );
     // Las de ventas y (D-676) del chofer son las ÚNICAS que miran de quién es la orden.
     expect(permisosDeAnular.filter((p) => p.soloSuya)).toEqual([
+      { roles: ["sales", "driver"], etapas: ["pending_material"], soloSuya: true },
       { roles: ["sales"], etapas: ["pending", "approved", "fulfilling", "ready"], soloSuya: true },
       { roles: ["driver"], etapas: ["picked_up"], soloSuya: true },
     ]);

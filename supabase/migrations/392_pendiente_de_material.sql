@@ -14,9 +14,13 @@
 --   3. guard_pendiente_material() + disparador (nuevo): una orden en pending_material NO recibe fecha, chofer ni puesto en la
 --      ruta (plan_rank), ni entra en esa etapa con ellos. Y una factura con SO no recibe fecha sin Invoice # (D-1269, que
 --      hasta hoy solo decia la app). Vale para todos, admin incluido, como la 377.
---   4. avanza_factura_por_material() + disparador AFTER UPDATE OF stage en la SO: cuando la ultima SO viva queda entregada
---      (o anulada, con al menos una entregada), la factura pasa sola de pending_material a approved (Programmed, sale en la
---      pestaña Arrived). Bloquea la fila de la factura antes de contar: dos SO entregadas a la vez no la dejan atras.
+--   4. avanza_factura_por_material() + disparador AFTER UPDATE OF stage en la SO: cuando la ultima SO viva (del mismo
+--      dueño) queda entregada (o anulada, con al menos una entregada), la factura sale sola de pending_material con la regla
+--      de aprobacion de siempre: tienda que aprueba sola y cuenta sin aprobacion -> approved (Programmed, pestaña Arrived);
+--      si no -> pending (PEND APPR).
+--   5. Ligar una SO (sales_order_of): solo el dueño de la factura (o admin / logistica), con la factura en draft o
+--      pending_material; despues solo admin / logistica la cambia. Entrar en pending_material exige ser el dueño (o gerente /
+--      office) y tener al menos una SO; ventas y chofer editan y anulan en pending_material solo SU orden. Bloquea la fila de la factura antes de contar: dos SO entregadas a la vez no la dejan atras.
 -- QUE NO HACE: no toca filas (hoy no hay facturas con SO), ni politicas, ni el relevo / Intertienda Customer.
 -- Si una SO entregada se deshace (delivered -> picked_up) despues de avanzar la factura, la factura sigue en approved; la 377
 -- le impide la fecha mientras esa SO no vuelva a estar entregada.
@@ -250,7 +254,7 @@ begin
   -- llega a la tienda la ultima de sus SO: la escribe avanza_factura_por_material() con la marca rtg.pend_mat = su id,
   -- a nombre de quien entrego la SO (un chofer, almacen). Sin la marca no pasa (el admin, que se salta el guard
   -- mas arriba, si puede moverla a mano).
-  if TG_OP = 'UPDATE' and old_stage = 'pending_material' and new_stage = 'approved' -- 392
+  if TG_OP = 'UPDATE' and old_stage = 'pending_material' and new_stage in ('approved','pending') -- 392
      and current_setting('rtg.pend_mat', true) = OLD.id::text then -- 392
     return NEW; -- 392
   end if; -- 392
@@ -282,7 +286,7 @@ begin
 
   if new_stage is not distinct from old_stage then
     if r in ('sales','driver') and old_stage in ('draft','pending','rejected') then return NEW; end if;
-    if r in ('sales','driver') and old_stage = 'pending_material' then return NEW; end if; -- 392
+    if r in ('sales','driver') and old_stage = 'pending_material' and (OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid()) then return NEW; end if; -- 392
     -- 125: ventas pone la factura que FALTA en SU orden, y nada mas. La orden es suya (la creo o se
     -- le asigno), la factura estaba vacia y deja de estarlo, y es lo unico que cambia: una copia de
     -- NEW con la factura y el `updated_at` viejos tiene que ser identica a OLD. No sobrescribe una
@@ -475,8 +479,9 @@ begin
     or (old_stage = 'draft'    and new_stage = 'canceled')
     or (old_stage = 'rejected' and new_stage = 'canceled')
     -- 392: al guardar una Customer Sales Order, la factura entra en Pending Material (espera sus SO); se anula como un borrador.
-    or (old_stage = 'draft'    and new_stage = 'pending_material') -- 392
-    or (old_stage = 'pending_material' and new_stage = 'canceled') -- 392
+    or (old_stage = 'draft' and new_stage = 'pending_material' and (r in ('manager','accounting') or OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid()) and exists (select 1 from public.deliveries s where s.sales_order_of = OLD.id)) -- 392
+    or (r in ('manager','accounting') and old_stage = 'pending_material' and new_stage = 'canceled') -- 392
+    or (r in ('sales','driver') and old_stage = 'pending_material' and new_stage = 'canceled' and (OLD.created_by = auth.uid() or OLD.assigned_sales_rep = auth.uid())) -- 392
     -- 122: gerente y office anulan una orden viva; el motivo lo exige el bloque de arriba.
     or (r in ('manager','accounting') and new_stage = 'canceled' and old_stage in ('pending','approved','fulfilling','ready'))
     -- 191 (D-656) y 192 (D-663): ventas anula SU orden hasta «Listo»: la creo o es su vendedor, la misma duenez que la
@@ -593,7 +598,24 @@ end $function$;
 
 create or replace function public.guard_pendiente_material()
   returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  r text := coalesce(public.current_user_role(), 'sales');
+  madre public.deliveries%rowtype;
 begin
+  -- Quien liga una SO a una factura: el dueño de la factura (o admin / logistica), solo con la factura en borrador o
+  -- Pending Material; una vez ligada, solo admin / logistica la cambia o la suelta.
+  if auth.uid() is not null and r not in ('admin', 'logistics') then
+    if TG_OP = 'UPDATE' and OLD.sales_order_of is not null and NEW.sales_order_of is distinct from OLD.sales_order_of then
+      raise exception 'SO_LINK: only admin or logistics can change the invoice a sales order belongs to';
+    end if;
+    if NEW.sales_order_of is not null and (TG_OP = 'INSERT' or NEW.sales_order_of is distinct from OLD.sales_order_of) then
+      select * into madre from public.deliveries where id = NEW.sales_order_of;
+      if not found or madre.stage not in ('draft', 'pending_material')
+         or not (madre.created_by = auth.uid() or madre.assigned_sales_rep = auth.uid()) then
+        raise exception 'SO_LINK: a sales order can only be linked to your own customer invoice while it is a draft or in Pending Material';
+      end if;
+    end if;
+  end if;
   if NEW.stage = 'pending_material' then
     if NEW.delivery_date is not null
        and (TG_OP = 'INSERT' or OLD.stage is distinct from 'pending_material' or NEW.delivery_date is distinct from OLD.delivery_date) then
@@ -620,7 +642,7 @@ end $$;
 
 drop trigger if exists deliveries_guard_pendiente_material on public.deliveries;
 create trigger deliveries_guard_pendiente_material
-  before insert or update of stage, delivery_date, assigned_driver, plan_rank on public.deliveries
+  before insert or update of stage, delivery_date, assigned_driver, plan_rank, sales_order_of on public.deliveries
   for each row execute function public.guard_pendiente_material();
 
 create or replace function public.avanza_factura_por_material()
@@ -629,6 +651,7 @@ declare
   f public.deliveries%rowtype;
   vivas int;
   llegadas int;
+  destino text;
 begin
   -- Bloquear la factura ANTES de contar: dos SO entregadas a la vez se ven una a la otra.
   select * into f from public.deliveries where id = NEW.sales_order_of for update;
@@ -636,13 +659,21 @@ begin
   select count(*) filter (where s.stage not in ('delivered', 'canceled')),
          count(*) filter (where s.stage = 'delivered')
     into vivas, llegadas
-    from public.deliveries s where s.sales_order_of = f.id;
+    from public.deliveries s where s.sales_order_of = f.id
+     and s.created_by is not distinct from f.created_by; -- solo las SO del mismo dueño que la factura
   if vivas > 0 or llegadas = 0 then return null; end if;
+  -- La regla de aprobación de siempre: tienda que aprueba sola y cuenta sin aprobación -> Programmed; si no, PEND APPR.
+  destino := case when public.store_auto_approves(f.store) and not public.account_requires_approval(f.account)
+                  then 'approved' else 'pending' end;
   perform set_config('rtg.pend_mat', f.id::text, true);
-  update public.deliveries set stage = 'approved', approved_at = now() where id = f.id;
+  if destino = 'approved' then
+    update public.deliveries set stage = 'approved', approved_at = now() where id = f.id;
+  else
+    update public.deliveries set stage = 'pending' where id = f.id;
+  end if;
   perform set_config('rtg.pend_mat', '', true);
   insert into public.order_events (delivery_id, kind, note, created_by)
-  values (f.id, 'approved', 'Material arrived: all sales orders delivered at the store (Pending Material -> Programmed)', auth.uid());
+  values (f.id, destino, 'Material arrived: all sales orders delivered at the store (Pending Material -> ' || case when destino = 'approved' then 'Programmed' else 'Pending Approval' end || ')', auth.uid());
   return null;
 end $$;
 
@@ -677,4 +708,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('392_pendiente_de_material.sql', 'c745a94d8acdb6a965330cda6a8b9af0164155bb80b92390b7604a9d6c1f880b') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('392_pendiente_de_material.sql', '99f0e7907ce82a261a915ad514b7ca994f1bbafaa189cf244c3dfdbf8d87af63') on conflict (name) do nothing;

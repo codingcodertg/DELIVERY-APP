@@ -54420,3 +54420,8 @@ delivered has to follow the order». Revisa D-1269 (la factura sin número se qu
   Hasta aplicarla, la app guarda en borrador como antes. Aplicarla ANTES de publicar este cambio.
 - **No toca** el relevo / Intertienda Customer (D-1174).
 - **Apps viejas** (APK/escritorio de antes): pintan la etapa nueva como «Draft» (`stageInfo` cae al primero) hasta actualizarse.
+- **Revisión de seguridad (mismo día):** al llegar el material la factura re-evalúa la regla de aprobación: tienda que aprueba sola y cuenta
+  sin aprobación → Programmed; si no → **Pending Approval** (reemplaza el supuesto de «una sola aprobación»). Solo cuentan las SO del mismo
+  dueño. Ligar una SO (`sales_order_of`) es del dueño de la factura (o admin/logística) con la factura en borrador o PEND MAT, y después solo
+  admin/logística la cambia. Entrar en PEND MAT exige ser el dueño (o gerente/office) y tener al menos una SO; ventas y chofer editan y anulan
+  en PEND MAT solo SU orden (`puedeAnular` igual). El demo avanza siempre a Programmed (no simula la regla de aprobación de la tienda).
