@@ -99,10 +99,14 @@ describe("lo que se escribe", () => {
 });
 
 describe("el interruptor", () => {
-  it("solo el admin real, apagado por defecto, ?nuevo=1 lo enciende", () => {
+  it("admin y vendedor (rol real), apagado por defecto, ?nuevo=1 lo enciende", () => {
     expect(veElBorrador("admin", "")).toEqual({ puede: true, encendidoPorEnlace: false });
     expect(veElBorrador("admin", "?nuevo=1")).toEqual({ puede: true, encendidoPorEnlace: true });
-    expect(veElBorrador("sales", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
+    expect(veElBorrador("sales", "")).toEqual({ puede: true, encendidoPorEnlace: false });
+    expect(veElBorrador("sales", "?nuevo=1")).toEqual({ puede: true, encendidoPorEnlace: true });
+    expect(veElBorrador("driver", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
+    expect(veElBorrador("manager", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
+    expect(veElBorrador(null, "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
   });
   it("la ficha lo usa con el rol REAL (no el de «ver como»)", () => {
     const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
