@@ -90,13 +90,14 @@ const numero = (v: string) => (lleno(v) ? Number(v) : NaN);
  * Los campos en ROJO (obligatorios) de la parte factura, según la última captura del Excel (00-38-02). Desde la junta del
  * 2026-12-04 el Invoice # de una Sales Order es OPCIONAL al empezar («if it's a sales order, they won't have an invoice
  * number»): se exige en el tercer paso, al llegar las SO (`faltaParaAgendarAlLlegar`).
- *   · Customer Invoice: Invoice #, Account, Contact, Phone, Delivery fee, Est pallets, Store sold from, Pickup warehouse,
- *     Dropoff name y las tres direcciones. (El tipo de orden también es rojo; aquí ya viene elegido.)
- *   · Customer Sales Order (bloque factura): lo mismo menos Dropoff name, que en su captura está en negro (la dirección sí).
+ *   · Customer Invoice: Invoice #, Account, Contact, Phone, Delivery fee, Est pallets, Store sold from, Pickup warehouse
+ *     y las tres direcciones. (El tipo de orden también es rojo; aquí ya viene elegido.) El Dropoff name es OPCIONAL
+ *     desde el 2026-12-10 (Roberto: «Nombre de destino es opcional», aprobado por el dueño), igual que en la Sales Order.
+ *   · Customer Sales Order (bloque factura): lo mismo menos el Invoice # (ver arriba).
  */
 export function obligatoriosDeLaFactura(tipo: TipoNuevo): (keyof Factura)[] {
   const base: (keyof Factura)[] = ["account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address"];
-  return tipo === "customer_invoice" ? ["invoice_num", ...base, "delivery_name"] : base;
+  return tipo === "customer_invoice" ? ["invoice_num", ...base] : base;
 }
 
 /**
