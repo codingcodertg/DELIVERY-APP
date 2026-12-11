@@ -50,7 +50,7 @@ export function CambioObligatorioForm({ nombre, destino, demo = false }: { nombr
         return;
       }
       if (d.codigo === "no_hace_falta") { window.location.href = destino; return; }
-      const propios: string[] = ["corta", "sin_letra", "sin_digito", "no_coinciden", "suplantando"];
+      const propios: string[] = ["corta", "no_coinciden", "suplantando"];
       setMsg((tr) =>
         d.codigo && propios.includes(d.codigo)
           ? mensajeCambioObligatorio(d.codigo as CodigoCambioObligatorio, tr)

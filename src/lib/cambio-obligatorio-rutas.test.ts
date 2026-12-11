@@ -106,8 +106,8 @@ describe("POST /api/profile/password/forced", () => {
     expect(falso.updateUser).not.toHaveBeenCalled();
   });
 
-  it("la misma regla que la pantalla: corta, sin cifra o sin letra", async () => {
-    for (const [nueva, codigo] of [["tracker", "corta"], ["corta", "corta"], ["", "corta"], ["solo-letras-largas", "sin_digito"], ["1234567890", "sin_letra"]] as const) {
+  it("la misma regla que la pantalla: solo corta (menos de 8)", async () => {
+    for (const [nueva, codigo] of [["tracker", "corta"], ["corta", "corta"], ["", "corta"], ["abcdefg", "corta"]] as const) {
       const r = await pide({ nueva });
       expect(r.status, nueva).toBe(400);
       expect((await r.json()).codigo, nueva).toBe(codigo);

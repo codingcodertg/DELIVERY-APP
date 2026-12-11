@@ -12,8 +12,6 @@ import { falloDeRegla, MIN_CONTRASENA, mensajeDeRegla } from "@/lib/contrasena-r
 export type CodigoContrasena =
   | "falta_actual"
   | "corta"
-  | "sin_letra"
-  | "sin_digito"
   | "no_coinciden"
   | "actual_incorrecta"
   | "sin_correo"
@@ -75,10 +73,8 @@ export function mensajeDeContrasena(
     case "falta_actual":
       return t("Enter your current password.", "Escribe tu contraseña actual.");
     case "corta":
-    case "sin_letra":
-    case "sin_digito":
-      // La regla entera (10, letras y números) y lo que falta, en los dos idiomas.
-      return `${mensajeDeRegla(codigo, t)} ${t(`The password needs at least ${MIN_CONTRASENA} characters, with letters and numbers.`, `La contraseña necesita al menos ${MIN_CONTRASENA} caracteres, con letras y números.`)}`;
+      // La regla entera (solo el mínimo de caracteres), en los dos idiomas.
+      return `${mensajeDeRegla(codigo, t)} ${t(`The password needs at least ${MIN_CONTRASENA} characters.`, `La contraseña necesita al menos ${MIN_CONTRASENA} caracteres.`)}`;
     case "no_coinciden":
       return t("The new passwords don't match.", "Las contraseñas nuevas no coinciden.");
     case "actual_incorrecta":

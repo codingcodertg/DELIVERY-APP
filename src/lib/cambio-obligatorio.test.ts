@@ -88,16 +88,16 @@ describe("a dónde vuelve (destinoTrasCambio)", () => {
 });
 
 describe("qué contraseña vale (validaNuevaObligatoria)", () => {
-  it("sin contraseña genérica literal: la regla es la del hub (letras y cifras, desde 10)", () => {
+  it("sin contraseña genérica literal: la regla es la del hub (solo mínimo 8 caracteres)", () => {
     expect(validaNuevaObligatoria({ nueva: "tracker" })).toBe("corta");
-    expect(validaNuevaObligatoria({ nueva: "solo-letras-largas" })).toBe("sin_digito");
-    expect(validaNuevaObligatoria({ nueva: "1234567890" })).toBe("sin_letra");
+    expect(validaNuevaObligatoria({ nueva: "solo-letras-largas" })).toBeNull();
+    expect(validaNuevaObligatoria({ nueva: "12345678" })).toBeNull();
     expect(validaNuevaObligatoria({ nueva: "camion-azul-9" })).toBeNull();
   });
   it(`al menos ${MIN_CONTRASENA_NUEVA} caracteres`, () => {
-    expect(MIN_CONTRASENA_NUEVA).toBe(10);
-    expect(validaNuevaObligatoria({ nueva: "a".repeat(9) + "1" })).toBeNull(); // 10
-    expect(validaNuevaObligatoria({ nueva: "a".repeat(9) })).toBe("corta");
+    expect(MIN_CONTRASENA_NUEVA).toBe(8);
+    expect(validaNuevaObligatoria({ nueva: "a".repeat(8) })).toBeNull(); // 8
+    expect(validaNuevaObligatoria({ nueva: "a".repeat(7) })).toBe("corta");
   });
   it("repetirla tiene que coincidir; el servidor no la recibe y no la mira", () => {
     expect(validaNuevaObligatoria({ nueva: "camion-azul-9", confirmacion: "camion-azul-8" })).toBe("no_coinciden");
@@ -105,7 +105,7 @@ describe("qué contraseña vale (validaNuevaObligatoria)", () => {
     expect(validaNuevaObligatoria({ nueva: "camion-azul-9" })).toBeNull();
   });
   it("cada código tiene su texto en los dos idiomas, y distinto", () => {
-    const codigos: CodigoCambioObligatorio[] = ["corta", "sin_letra", "sin_digito", "no_coinciden", "no_hace_falta", "suplantando"];
+    const codigos: CodigoCambioObligatorio[] = ["corta", "no_coinciden", "no_hace_falta", "suplantando"];
     const en = codigos.map((c) => mensajeCambioObligatorio(c, (e) => e));
     const es = codigos.map((c) => mensajeCambioObligatorio(c, (_e, s) => s));
     expect(new Set(en).size).toBe(codigos.length);

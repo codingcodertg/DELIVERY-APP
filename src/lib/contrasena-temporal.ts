@@ -13,7 +13,7 @@ function elegir<T>(a: readonly T[]): T {
 
 /**
  * Una contraseña temporal que se puede leer por teléfono: `Palabra-Palabra-1234-xy` (p. ej. `Swift-Puma-4821-kq`).
- * Cumple la regla de `contrasena-regla.ts` (más de 10 caracteres, letras y cifras) y sale de `randomInt`, que es
+ * Cumple la regla de `contrasena-regla.ts` (mínimo 8 caracteres; esta lleva más de 20, con letras y cifras) y sale de `randomInt`, que es
  * criptográfico; antes salía de `Math.random`.
  */
 export function generaContrasenaTemporal(): string {
