@@ -74,6 +74,19 @@ export function ventanasParaLaFecha(iso: string | null | undefined, actual?: str
   });
 }
 
+/**
+ * La ventana que el formulario pone sola. Roberto, 2026-12-10: «Time window should default to 830-530». Sin fecha, la de
+ * entre semana (8:30-5:30); con fecha, la «todo el día» de ese día (en sábado la de sábado). Una elegida a mano se respeta:
+ * solo se cambia si está vacía o es la «todo el día» del otro tipo de día (lo mismo que hace la ficha de siempre).
+ */
+export function ventanaPorDefecto(fecha: string | null | undefined, actual?: string | null): string {
+  const a = (actual ?? "").trim();
+  const f = (fecha ?? "").trim();
+  if (!f) return a || WEEKDAY_ALL_DAY_WINDOW;
+  if (a && a !== ventanaDelOtroTipoDeDia(f)) return a;
+  return ventanaDeTodoElDia(f);
+}
+
 /** El minuto en que cierra ese día: el final de su ventana de «todo el día». */
 export function cierraA(iso: string | null | undefined): number {
   return parseWindow(ventanaDeTodoElDia(iso))?.[1] ?? Infinity;

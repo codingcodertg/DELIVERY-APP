@@ -1,5 +1,6 @@
 import type { Delivery, NamedLocation, Profile } from "./types";
 import { tipoDeClientePorDefecto } from "./customer-type";
+import { WEEKDAY_ALL_DAY_WINDOW } from "./constants";
 
 /**
  * BORRADOR DEL FORMULARIO NUEVO DE ROBERTO (junta del 2026-12-03, migración 377 aplicada; revisado en la junta del
@@ -75,7 +76,8 @@ export type PestanaSO = {
 };
 
 export const facturaVacia = (): Factura => ({
-  invoice_num: "", delivery_date: "", delivery_windows: "", account: "", contact: "", delivery_phone: "", delivery_fee: "",
+  // La ventana arranca en «Todo el día (8:30-5:30)» (Roberto, 2026-12-10); en sábado la cambia `ventanaPorDefecto`.
+  invoice_num: "", delivery_date: "", delivery_windows: WEEKDAY_ALL_DAY_WINDOW, account: "", contact: "", delivery_phone: "", delivery_fee: "",
   est_pallets: "", store: "", pickup_name: "", pickup_address: "", delivery_name: "", delivery_address: "", notes: "",
   pin: null, pin_source: null, route_miles: null, fee_discounted: false, tentative_date: "",
 });
