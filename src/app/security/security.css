@@ -222,4 +222,10 @@ table.perm-matrix thead th.who{z-index:2;background:var(--surface-2,var(--bg))}
 .salud-nota { margin-top: -6px; }
 .salud-destacada td { font-weight: 700; }
 
+.salud { grid-template-columns: minmax(0, 1fr); }
+.salud > * { min-width: 0; }
+.salud-bot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.salud-bot .salud-grilla { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+.salud-bot .salud-grilla > * { min-width: 0; }
+.salud-etiqueta { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--gray); }
 .salud-sin-datos { border-left: 3px solid var(--line); padding-left: 10px; color: var(--gray); }

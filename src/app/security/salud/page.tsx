@@ -3,6 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { leerSalud, CACHE_MS, type Salud } from "@/lib/security/salud-servidor";
 import { etiquetaDeConsulta, horasDesde, porHora, ritmoDeDisco, veredictos, sinDatos, GB, MB, type Veredicto } from "@/lib/security/salud";
 import { BotonesDeSalud } from "./BotonesDeSalud";
+import { VigilanciaDelBot } from "./VigilanciaDelBot";
+import { correChequeos, clienteDeServicio, leeHistorial } from "@/lib/salud-sistema-servidor";
+import { vigilanciaDeDemo } from "@/lib/salud-sistema-demo";
 import "../security.css";
 
 export const dynamic = "force-dynamic";
@@ -43,13 +46,17 @@ export default async function SaludPage() {
     return (
       <div className="container sec salud">
         <div className="sec-head"><h1>📊 Salud del sistema</h1></div>
-        <p className="hint">En el demo no hay base ni Vercel que medir.</p>
+        {(() => { const d = vigilanciaDeDemo(); return <VigilanciaDelBot leidoEn={d.leidoEn} nivel={d.nivel} chequeos={d.chequeos} historial={d.historial} motivoHistorial={null} />; })()}
+        <p className="hint">Demo: datos inventados (Google Maps caído a propósito). El resto de la pantalla necesita la base y Vercel.</p>
         <Link className="btn" href="/security">← Central Hub Monitoring</Link>
       </div>
     );
   }
   const supabase = await createClient();
-  const s: Salud = await leerSalud(supabase);
+  const sb = clienteDeServicio();
+  const [s, bot, hist]: [Salud, Awaited<ReturnType<typeof correChequeos>>, Awaited<ReturnType<typeof leeHistorial>>] = await Promise.all([
+    leerSalud(supabase), correChequeos(), sb ? leeHistorial(sb) : Promise.resolve({ filas: [], motivo: "faltan las variables de Supabase" }),
+  ]);
   const esc = s.escrituras.datos;
   const arc = s.archivos.datos;
   const bd = s.base.datos;
@@ -96,6 +103,8 @@ export default async function SaludPage() {
       </div>
       <p className="hint">Leído: {fecha(new Date(s.leidoEn).toISOString())} · se guarda {CACHE_MS / 60_000} min si todo salió bien; si algo falla, se vuelve a intentar pronto.</p>
       <BotonesDeSalud />
+      <VigilanciaDelBot leidoEn={bot.leidoEn} nivel={bot.nivel} chequeos={bot.chequeos} historial={hist.filas} motivoHistorial={hist.motivo} />
+      <h2>💾 Disco y escrituras</h2>
 
       {/* El correo de Supabase: Disk IO. */}
       <Tarjeta v={disco} grande />

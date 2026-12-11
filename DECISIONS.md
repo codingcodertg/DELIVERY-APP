@@ -54478,3 +54478,13 @@ Rehecho limpio sobre main (sustituye a la PR #1133, que se quedó en conflicto c
   tumbó la conexión de la app en producción y se revirtió. No se vuelve a intentar: nunca tocar roles de conexión en una migración.
 - **Extras.** Recruiting: fuera las 11 suscripciones a tablas `recruiting.*` (no están en la publicación; nunca recibían nada); queda
   `profiles`.
+
+
+---
+
+## D-NEXT · Bot de salud del sistema (vigilancia y alertas)
+
+**Fecha:** 2026-12-11 · **Pidió:** el dueño («quiero que hagas ese bot para el health del sistema»).
+**Razón:** Supabase se colgó dos veces (cada ~15 días), la facturación de Google Maps se apagó sin aviso (mapas y millas caídos) y un ALTER ROLE tumbó producción; nadie se enteró hasta que la gente se quejó.
+**Qué hace:** `/api/salud-sistema` (secreto `x-salud-secreto` = `SALUD_BOT_SECRET`, o admin con sesión) corre 8 chequeos (base, Auth, Google Maps con caché de 30 min, Resend, pg_cron, tamaño, conexiones, errores de la app), cada uno ok/warn/fail con mensaje y «qué hacer». Un bot en la laptop del dueño (`tools/salud-bot`, Programador de tareas cada 5 min) avisa con notificación de Windows y pide a `/api/salud-sistema/alerta` el correo (Resend, destinatario fijo `SALUD_ALERTA_CORREO`) y la campana, solo al cambiar (2 fallas seguidas) y al recuperarse. pg_cron cada hora (`/api/cron/salud-sistema`, migración 397) guarda el historial y pone en la campana los cambios a atención/falla. Pantalla: «🤖 Vigilancia» arriba de Salud del sistema.
+**Se descartó:** vigilar desde pg_cron solo (muere con la base) o desde Vercel Cron (diario). **Consecuencia aceptada:** si la laptop está apagada, la caída de la base solo la ve el monitor externo de `/api/salud-base`. «1 GB» de referencia para el tamaño es la RAM de Micro, no el disco (8 GB): constante `LIMITE_BASE_BYTES`.
