@@ -22,6 +22,7 @@ import { LOCAL_LATLNG } from "@/lib/zonas-de-entrega";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { createClient } from "@/lib/supabase/client";
 import { stageLabel } from "@/lib/constants";
+import { ventanaPorDefecto } from "@/lib/delivery-windows";
 import { etapaDeLaFacturaAlGuardar, PEND_MAT } from "@/lib/pendiente-de-material";
 import {
   estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
@@ -106,6 +107,11 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const guardadas = useMemo(() => settings.accounts ?? [], [settings.accounts]);
   const opciones = useMemo(() => opcionesDeCuenta({ clientes, guardadas, pasadas: deliveries.map((x) => x.account) }), [clientes, guardadas, deliveries]);
   const origen = useMemo(() => new Map(clientes.length ? opciones.map((o) => [o.nombre, o.origen] as const) : []), [opciones, clientes.length]);
+
+  // La ventana sigue a la fecha: «todo el día» de ese día (8:30-5:30, o la de sábado), sin pisar una elegida a mano.
+  useEffect(() => {
+    setF((p) => { const w = ventanaPorDefecto(p.delivery_date, p.delivery_windows); return w === p.delivery_windows ? p : { ...p, delivery_windows: w }; });
+  }, [f.delivery_date]);
 
   const setFac = <K extends keyof Factura>(k: K, v: Factura[K]) => setF((p) => ({ ...p, [k]: v }));
   const setSO = <K extends keyof PestanaSO>(k: K, v: PestanaSO[K]) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, [k]: v } : s)));
@@ -382,10 +388,14 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
   const { updateDelivery, setStage, notify } = useData();
   const ventas = ordenesDeVentaDe(todas, factura.id);
   const llegada = estadoDeLlegada(factura, todas);
-  const [v, setV] = useState({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: factura.delivery_windows ?? "" });
+  const [v, setV] = useState({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: ventanaPorDefecto(factura.delivery_date, factura.delivery_windows) });
   const [intento, setIntento] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  useEffect(() => { setV({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: factura.delivery_windows ?? "" }); }, [factura.invoice_num, factura.delivery_date, factura.delivery_windows]);
+  useEffect(() => { setV({ invoice_num: factura.invoice_num ?? "", delivery_date: factura.delivery_date ?? "", delivery_windows: ventanaPorDefecto(factura.delivery_date, factura.delivery_windows) }); }, [factura.invoice_num, factura.delivery_date, factura.delivery_windows]);
+  // Al elegir la fecha del tercer paso, la ventana sigue a la fecha (8:30-5:30 o la de sábado), sin pisar una elegida a mano.
+  useEffect(() => {
+    setV((p) => { const w = ventanaPorDefecto(p.delivery_date, p.delivery_windows); return w === p.delivery_windows ? p : { ...p, delivery_windows: w }; });
+  }, [v.delivery_date]);
   if (!ventas.length) return null;
   const espera = porQueNoSeAgenda(factura, todas);
   const falta = faltaParaAgendarAlLlegar(v);
