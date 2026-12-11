@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { planResumenDeMerma, planSinFecha, trabajosDeLaHora } from "@/lib/avisos-diarios";
+import { correoDelReinicio, duenoDeLosAvisos, DUENO_DE_LOS_AVISOS_DE_SISTEMA, KIND_REINICIO_DE_SUPABASE, planReinicioDeSupabase, planResumenDeMerma, planSinFecha, trabajosDeLaHora } from "@/lib/avisos-diarios";
 
 describe("avisos diarios de la matriz (2026-12-07)", () => {
   it("qué toca a cada hora de Texas", () => {
     expect(trabajosDeLaHora(18)).toEqual(["merma"]);
     expect(trabajosDeLaHora(9)).toEqual(["sin_fecha"]);
     expect(trabajosDeLaHora(12)).toEqual([]);
+  });
+
+  it("reinicio de Supabase: solo domingo a las 21 de Texas, al dueño, campana + correo", () => {
+    expect(trabajosDeLaHora(21, "Sun")).toEqual(["reinicio_supabase"]);
+    expect(trabajosDeLaHora(21, "Sat")).toEqual([]);
+    expect(trabajosDeLaHora(21)).toEqual([]);
+    expect(trabajosDeLaHora(20, "Sun")).toEqual([]);
+    expect(duenoDeLosAvisos({})).toBe(DUENO_DE_LOS_AVISOS_DE_SISTEMA);
+    expect(duenoDeLosAvisos({ AVISO_DUENO_ID: " x " })).toBe("x");
+    const [s] = planReinicioDeSupabase("d1");
+    expect(s).toMatchObject({ user_id: "d1", kind: KIND_REINICIO_DE_SUPABASE, delivery_id: null });
+    expect(s.message_es).toContain("Restart project");
+    expect(correoDelReinicio().texto).toContain("/api/salud-base");
   });
 
   it("merma: gerente de esa tienda y todo AP; sin merma, nada", () => {

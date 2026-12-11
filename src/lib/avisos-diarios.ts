@@ -9,6 +9,8 @@ import {
 //
 //   · Fila 2  (18:00 Texas): resumen del día si hoy se subió merma → gerentes de esa tienda + AP (todo `accounting`).
 //   · Fila 16 (9:00 Texas): orden sin fecha de entrega a la semana de crearse → su vendedor, una sola vez por orden.
+//   · Domingo 21:00 Texas (2026-12-10): recordatorio al dueño de reiniciar el proyecto de Supabase (se colgaba cada
+//     ~15 días). Campana + correo; ver `planReinicioDeSupabase`.
 //
 // pg_cron corre en UTC y Texas cambia de horario: por eso se llama CADA HORA y aquí se decide por la hora de Texas;
 // cada trabajo se reclama una vez por día en `avisos_de_corte` (clave `diario:<trabajo>`), así un reintento no duplica.
@@ -17,13 +19,16 @@ import {
 export const HORA_RESUMEN_DE_MERMA = 18;
 export const HORA_AVISOS_DE_LA_MANANA = 9;
 
-export type TrabajoDiario = "merma" | "sin_fecha";
+export const HORA_REINICIO_DE_SUPABASE = 21;
+
+export type TrabajoDiario = "merma" | "sin_fecha" | "reinicio_supabase";
 
 /** Qué trabajos tocan a esta hora de Texas (0–23). */
-export function trabajosDeLaHora(hora: number): TrabajoDiario[] {
+export function trabajosDeLaHora(hora: number, diaDeLaSemana?: string): TrabajoDiario[] {
   const t: TrabajoDiario[] = [];
   if (hora === HORA_RESUMEN_DE_MERMA) t.push("merma");
   if (hora === HORA_AVISOS_DE_LA_MANANA) t.push("sin_fecha");
+  if (hora === HORA_REINICIO_DE_SUPABASE && diaDeLaSemana === "Sun") t.push("reinicio_supabase");
   return t;
 }
 
@@ -76,4 +81,36 @@ export function planSinFecha(args: { ordenes: readonly OrdenSinFecha[]; yaAvisad
     });
   }
   return seeds;
+}
+
+// ---- Recordatorio semanal: reiniciar Supabase (2026-12-10) ----------------------------------------------------------
+// El proyecto (plan Micro) se colgaba cada ~15 días con 504 en todo el hub; un reinicio lo arreglaba. El dueño aprobó
+// un recordatorio el domingo a las 9 PM de Texas. Va al dueño (`DUENO_DE_LOS_AVISOS_DE_SISTEMA`, o la variable
+// AVISO_DUENO_ID) por la campana y por correo. No suena en el teléfono: hoy ningún admin tiene registro de push.
+
+export const KIND_REINICIO_DE_SUPABASE = "supabase_restart_reminder";
+/** El perfil del dueño (ANDRES UGARTE, admin). Se puede cambiar con AVISO_DUENO_ID sin tocar el código. */
+export const DUENO_DE_LOS_AVISOS_DE_SISTEMA = "acf43ad5-a937-419b-980c-ef57d45b67c6";
+
+export function duenoDeLosAvisos(env: Record<string, string | undefined> = process.env): string {
+  return env.AVISO_DUENO_ID?.trim() || DUENO_DE_LOS_AVISOS_DE_SISTEMA;
+}
+
+export const PASOS_DEL_REINICIO_EN = "Supabase Dashboard → project iwhcsvgujydebdyllcqu → Settings → General → Restart project. It takes 2–3 minutes; the hub is down meanwhile, so do it while nobody works.";
+export const PASOS_DEL_REINICIO_ES = "Supabase Dashboard → proyecto iwhcsvgujydebdyllcqu → Settings → General → Restart project. Tarda 2–3 minutos y el hub no responde mientras tanto: hazlo cuando nadie esté trabajando.";
+
+export function planReinicioDeSupabase(dueno: string): NotifSeed[] {
+  return [{
+    user_id: dueno, delivery_id: null, order_no: null, kind: KIND_REINICIO_DE_SUPABASE,
+    message: `Weekly reminder: restart the Supabase project. ${PASOS_DEL_REINICIO_EN}`,
+    message_es: `Recordatorio semanal: reinicia el proyecto de Supabase. ${PASOS_DEL_REINICIO_ES}`,
+  }];
+}
+
+/** El correo del recordatorio (asunto y texto, en español: el dueño usa el hub en español). */
+export function correoDelReinicio(): { asunto: string; texto: string } {
+  return {
+    asunto: "RTG Hub: reinicia Supabase esta noche",
+    texto: `Recordatorio semanal (domingo 9 PM).\n\n${PASOS_DEL_REINICIO_ES}\n\nDespués abre https://rtg-hub.vercel.app/api/salud-base : debe decir "ok": true.\n\n— RTG Hub`,
+  };
 }

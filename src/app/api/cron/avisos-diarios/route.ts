@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { empujaAviso, faltaEnLaBase } from "@/lib/push-de-avisos-servidor";
-import { planResumenDeMerma, planSinFecha, trabajosDeLaHora, type OrdenSinFecha, type TrabajoDiario } from "@/lib/avisos-diarios";
+import { correoDelReinicio, duenoDeLosAvisos, planReinicioDeSupabase, planResumenDeMerma, planSinFecha, trabajosDeLaHora, type OrdenSinFecha, type TrabajoDiario } from "@/lib/avisos-diarios";
+import { proveedorDelEntorno } from "@/lib/mensajeria";
 import { KIND_SIN_FECHA_UNA_SEMANA } from "@/lib/avisos-matriz";
 import { filtroActivos } from "@/lib/baja";
 import { BUSINESS_TZ, todayISO } from "@/lib/utils";
@@ -24,8 +25,9 @@ export async function GET(req: Request) {
   const ahora = new Date();
   const partes = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TZ, hour: "numeric", hourCycle: "h23", weekday: "short" }).formatToParts(ahora);
   const hora = Number(partes.find((p) => p.type === "hour")?.value ?? -1);
+  const dia = partes.find((p) => p.type === "weekday")?.value;
   const forzado = url.searchParams.get("trabajo") as TrabajoDiario | null;
-  const trabajos = forzado ? [forzado] : trabajosDeLaHora(hora);
+  const trabajos = forzado ? [forzado] : trabajosDeLaHora(hora, dia);
   if (!trabajos.length) return NextResponse.json({ ok: true, hora, trabajos: [] });
 
   try {
@@ -39,6 +41,7 @@ export async function GET(req: Request) {
       if (!(reclamo.data ?? []).length) { hecho[t] = "ya"; continue; }
       const seeds = await planDe(admin, t, hoy);
       hecho[t] = await inserta(admin, seeds);
+      if (t === "reinicio_supabase") hecho.correo = await correoAlDueno(admin);
     }
     return NextResponse.json({ ok: true, hora, hecho });
   } catch {
@@ -49,7 +52,22 @@ export async function GET(req: Request) {
 
 type Admin = ReturnType<typeof createAdminClient>;
 
+/** El correo del recordatorio semanal al dueño (el de su cuenta). Nunca lanza: la campana ya quedó. */
+async function correoAlDueno(admin: Admin): Promise<string> {
+  try {
+    const { data } = await admin.auth.admin.getUserById(duenoDeLosAvisos());
+    const to = data?.user?.email;
+    if (!to) return "sin-correo";
+    const { asunto, texto } = correoDelReinicio();
+    const r = await proveedorDelEntorno().correo(to, asunto, texto);
+    return r.ok ? "enviado" : "dryRun" in r && r.dryRun ? "sin-proveedor" : "fallo";
+  } catch {
+    return "fallo";
+  }
+}
+
 async function planDe(admin: Admin, t: TrabajoDiario, hoy: string): Promise<NotifSeed[]> {
+  if (t === "reinicio_supabase") return planReinicioDeSupabase(duenoDeLosAvisos());
   if (t === "merma") {
     // «Hoy» en Texas: desde la medianoche de Texas (el inicio del día en UTC puede ser otro).
     const desde = new Date(Date.now() - 26 * 3600_000).toISOString();
