@@ -384,25 +384,14 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       if (timerRecarga) clearTimeout(timerRecarga);
       timerRecarga = setTimeout(() => { timerRecarga = null; void reloadAll(); }, 250);
     };
-    // Realtime: any change on core tables triggers a lightweight reload.
-    // Every table here lives in the `recruiting` schema EXCEPT profiles,
-    // which is deliveries' shared identity table in `public` (see D-050) —
-    // postgres_changes always needs the real schema regardless of the
-    // client's default, unlike .from().
+    // Realtime: solo `public.profiles`. Las tablas del esquema `recruiting` NO están en la publicación
+    // `supabase_realtime` (comprobado en producción el 2026-12-10, D-NEXT carga de Supabase): sus once suscripciones nunca recibían
+    // nada y solo ocupaban al servidor de realtime. Los cambios de candidatos se ven al recargar o al volver a la
+    // pantalla, como hasta hoy. Si algún día se quieren en vivo: añadir la tabla a la publicación Y su `.on()` aquí.
+    // postgres_changes always needs the real schema regardless of the client's default, unlike .from().
     const channel = supabase
       .channel("recruiting-realtime")
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "candidates" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "contacts" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "questions" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "templates" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "custom_fields" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "settings" }, alCambiar)
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "jobs" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "stages" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "attachments" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "stage_history" }, alCambiar)
-      .on("postgres_changes", { event: "*", schema: "recruiting", table: "question_sets" }, alCambiar)
       .subscribe();
     return () => {
       if (timerRecarga) clearTimeout(timerRecarga);

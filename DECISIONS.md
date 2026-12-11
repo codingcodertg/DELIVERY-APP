@@ -54458,3 +54458,23 @@ Pending Material (misma rama, migración 392 sin aplicar).
      obligatorio al crearla. El `docRef` de Intertienda en producción no se comprobó: vale para «po» y para «any».
 - **Demo:** factura #1098 (factura 12345, PEND MAT, fecha tentativa) con su SO1 #1099 en PEND APPR sin PO ni fecha.
 - **Revisar con el dueño:** si quiere que la base también impida aprobar una SO sin PO/fecha, y si el vendedor debe dejar de ver el campo PO.
+
+
+## D-NEXT — Carga sobre Supabase (Micro, sin subir de plan): limpieza de GPS, realtime, reintentos con espera
+
+**Fecha:** 2026-12-10. **Quién:** el dueño, sobre la auditoría de caídas: «haz el 2, 3, 4, 5 6 la 1 no porque no vamos a gastar mas».
+Rehecho limpio sobre main (sustituye a la PR #1133, que se quedó en conflicto con este archivo).
+
+- **2 · driver_locations a 63 días (394, APLICADA en producción).** pg_cron `limpia-gps-de-choferes` a las 9:50 UTC borra lo de más de
+  63 días (cubre Reportes de choferes, hasta 31 días, y Puntualidad, hasta 62). Sustituye en la práctica a la poda de 90 días de D-200.
+- **3 · Realtime (395, APLICADA en producción).** Solo sale `security_login_blocks` de la publicación: es la única sin `postgres_changes`
+  en src. Las demás (Seguridad, Time Tracker, `driver_locations`) se quedan: tienen quien las escuche.
+- **4 · Canal de driver_locations: ya estaba hecho.** Solo arranca en `pedir()` (Track, Rutas y Almacén). Sin cambio.
+- **5 · Reintentos con espera (`src/lib/reintento-con-espera.ts`).** `reloadAll` pasa de intentos fijos + latido de 15 s a: 1 s, 2 s, 4 s…
+  tope 60 s, con jitter, ocho por racha; vuelve a cero al primer acierto; un 4xx (salvo 401/408/429) no se reintenta; 5xx, 57014, 08xxx y red
+  sí. Foco/red/pestaña: una racha nueva como mucho cada 5 s y nada con la pestaña oculta. Una carga entera a la vez (`crearColaDeCarga`):
+  con una en vuelo, las demás comparten UNA en cola que empieza después. Time Tracker y Recruiting siguen con su reintento de 15 s.
+- **6 · log_temp_files: DESCARTADO (396 no existe).** La 396 hacía `ALTER ROLE authenticator/postgres SET log_temp_files`; al aplicarla
+  tumbó la conexión de la app en producción y se revirtió. No se vuelve a intentar: nunca tocar roles de conexión en una migración.
+- **Extras.** Recruiting: fuera las 11 suscripciones a tablas `recruiting.*` (no están en la publicación; nunca recibían nada); queda
+  `profiles`.
