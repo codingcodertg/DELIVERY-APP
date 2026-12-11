@@ -23,17 +23,17 @@ describe("tipos de orden", () => {
 });
 
 describe("obligatorios por tipo", () => {
-  it("Customer Invoice: todo lo rojo, con Dropoff name; la fecha NO es obligatoria (vacía = fecha pendiente)", () => {
-    expect(faltanEnLaFactura(facturaVacia(), "customer_invoice")).toEqual(["invoice_num", "account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address", "delivery_name"]);
+  it("Customer Invoice: todo lo rojo (el Dropoff name ya no: opcional desde 2026-12-10); la fecha NO es obligatoria (vacía = fecha pendiente)", () => {
+    expect(faltanEnLaFactura(facturaVacia(), "customer_invoice")).toEqual(["invoice_num", "account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address"]);
     expect(faltanEnLaFactura(facturaLlena(), "customer_invoice")).toEqual([]);
   });
   it("Sales Order: el Invoice # es opcional al empezar (junta 2026-12-04)", () => {
     expect(faltanEnLaFactura({ ...facturaLlena(), invoice_num: "" }, "customer_sales_order")).toEqual([]);
     expect(faltanEnLaFactura({ ...facturaLlena(), invoice_num: "" }, "customer_invoice")).toEqual(["invoice_num"]);
   });
-  it("Sales Order: el bloque factura no pide Dropoff name (en negro en el Excel)", () => {
+  it("ni la Sales Order ni la Customer Invoice piden Dropoff name (Roberto, 2026-12-10)", () => {
     expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_sales_order")).toEqual([]);
-    expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_invoice")).toEqual(["delivery_name"]);
+    expect(faltanEnLaFactura({ ...facturaLlena(), delivery_name: "" }, "customer_invoice")).toEqual([]);
   });
   it("teléfono de 7+ dígitos, tarifa 0 vale, pallets más de 0", () => {
     expect(faltanEnLaFactura({ ...facturaLlena(), delivery_phone: "12-34", delivery_fee: "", est_pallets: "0" }, "customer_invoice")).toEqual(["delivery_phone", "delivery_fee", "est_pallets"]);
