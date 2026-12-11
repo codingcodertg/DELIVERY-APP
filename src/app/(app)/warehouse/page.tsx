@@ -31,7 +31,7 @@ const MapView = dynamic(() => import("@/components/MapView").then((m) => m.MapVi
   ssr: false,
   loading: () => <div style={{ minHeight: 320 }} aria-hidden />,
 });
-import { fmtWindows, orderLabel, seesAllHistory, todayISO, withinRetention } from "@/lib/utils";
+import { fmtWindows, nombreDeLaOrden, orderLabel, seesAllHistory, todayISO, withinRetention } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
 
 const TABS = [
@@ -390,7 +390,8 @@ export default function WarehousePage() {
                   onFila={(d) => setOpen(d)}
                   columnas={[
                     { key: "parada", en: "#", es: "#", ancho: 50, numerico: true, valor: (d) => g.paradas.indexOf(d) + 1 },
-                    { key: "orden", en: "Order", es: "Orden", ancho: 120, fija: true, valor: (d) => orderLabel(d), celda: (d) => <b>#{orderLabel(d)}</b> },
+                    // Factura, si no PO, y el ID solo como último recurso (`nombreDeLaOrden`): almacén busca por factura.
+                    { key: "orden", en: "Invoice / PO", es: "Factura / PO", ancho: 130, fija: true, valor: (d) => nombreDeLaOrden(d), celda: (d) => <b>{nombreDeLaOrden(d)}</b> },
                     { key: "cuenta", en: "Account", es: "Cuenta", ancho: 180, valor: (d) => d.account || d.delivery_name || null },
                     { key: "direccion", en: "Address", es: "Dirección", ancho: 240, valor: (d) => d.delivery_address || null },
                     { key: "ventana", en: "Window", es: "Ventana", ancho: 130, valor: (d) => fmtWindows(d.delivery_windows) || null },
