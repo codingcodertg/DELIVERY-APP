@@ -59,6 +59,7 @@ export { valorDeCapacitacion as valorDeEnsenanza };
 export const RPC_QUE_SOLO_LEEN = [
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
+  "salud_bot_resumen", // 397: el resumen del bot de salud (tamaño, conexiones, fallas de cron); solo service_role, solo lee.
   "monitor_salud", // 300 (D-1012): la salud del sistema en Central Hub Monitoring; solo el admin, solo lee.
   "count_list_detail", // 330: el detalle de una lista de conteo; stable, solo lee.
   "count_lists_list", // 330: el listado de listas de conteo; stable, solo lee.
@@ -205,6 +206,7 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
   "/api/notify", "/api/call", "/api/push", "/api/recruiting/rc-contact", "/api/avisos-cliente",
   "/api/invite", "/api/reset-password", "/api/delete-user", "/api/user-identity", "/api/profile/password",
   "/api/route-plan/publish", "/api/customers/aviso-solicitud",
+  "/api/salud-sistema/alerta", // bot de salud: manda el correo de alerta al dueño (solo con el secreto del bot).
   "/api/tarjetas/foto", // 331: sube la foto de la tarjeta de presentación y la guarda en la base.
 ] as const;
 
