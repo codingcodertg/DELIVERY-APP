@@ -4,31 +4,29 @@ import { generaContrasenaTemporal } from "./contrasena-temporal";
 
 const es = (en: string, esp: string) => esp;
 
-describe("falloDeRegla (10 caracteres, letras y números)", () => {
-  it("el mínimo es 10", () => {
-    expect(MIN_CONTRASENA).toBe(10);
+describe("falloDeRegla (solo mínimo 8 caracteres)", () => {
+  it("el mínimo es 8", () => {
+    expect(MIN_CONTRASENA).toBe(8);
   });
 
-  it("cumple la regla con letras y números, a partir de 10 caracteres", () => {
-    expect(falloDeRegla("abcdefghi1")).toBeNull(); // 10
+  it("vale cualquier contraseña de 8 o más: sin pedir letras, números ni símbolos", () => {
+    expect(falloDeRegla("abcdefgh")).toBeNull(); // 8, solo letras
+    expect(falloDeRegla("12345678")).toBeNull(); // 8, solo cifras
     expect(falloDeRegla("Tuerca2024!")).toBeNull();
-    expect(falloDeRegla("contraseña7x")).toBeNull(); // letra acentuada cuenta como letra
+    expect(falloDeRegla("ernesto1")).toBeNull();
   });
 
-  it("dice qué falta: longitud, letra o número", () => {
+  it("solo falla por corta", () => {
     expect(falloDeRegla("abc1")).toBe("corta");
-    expect(falloDeRegla("abcdefghi")).toBe("corta"); // 9 caracteres, aunque no tenga cifra
-    expect(falloDeRegla("abcdefghij")).toBe("sin_digito"); // 10 sin cifra
-    expect(falloDeRegla("1234567890")).toBe("sin_letra"); // 10 sin letra
+    expect(falloDeRegla("abcdefg")).toBe("corta"); // 7
     expect(falloDeRegla("")).toBe("corta");
   });
 
   it("el texto de la regla y de cada fallo salen en los dos idiomas", () => {
-    expect(reglaTexto((en) => en)).toMatch(/10 characters/);
-    expect(reglaTexto(es)).toMatch(/10 caracteres/);
-    expect(mensajeDeRegla("corta", (en) => en)).toMatch(/10/);
-    expect(mensajeDeRegla("sin_letra", es)).toMatch(/letra/);
-    expect(mensajeDeRegla("sin_digito", es)).toMatch(/número/);
+    expect(reglaTexto((en) => en)).toBe("At least 8 characters.");
+    expect(reglaTexto(es)).toBe("Al menos 8 caracteres.");
+    expect(mensajeDeRegla("corta", (en) => en)).toMatch(/8/);
+    expect(mensajeDeRegla("corta", es)).toMatch(/8 caracteres/);
   });
 });
 

@@ -33,7 +33,7 @@ export const PONER_MARCA = { [MARCA_CAMBIO]: true } as const;
 export const QUITAR_MARCA = { [MARCA_CAMBIO]: false } as const;
 
 /**
- * La misma regla que todo el hub (10 caracteres, letras y números; `contrasena-regla.ts`). Ya no hay una contraseña
+ * La misma regla que todo el hub (mínimo 8 caracteres; `contrasena-regla.ts`). Ya no hay una contraseña
  * genérica literal que prohibir: la temporal la pone el servidor con `generaContrasenaTemporal` y es distinta cada vez.
  * Que la nueva no sea la actual lo dice Supabase (`same_password`, ver `profile-password.ts`).
  */
@@ -80,8 +80,6 @@ export function destinoTrasCambio(next: string | null | undefined): string {
 
 export type CodigoCambioObligatorio =
   | "corta"
-  | "sin_letra"
-  | "sin_digito"
   | "no_coinciden"
   // Los del servidor:
   | "no_hace_falta"
@@ -101,8 +99,6 @@ export function validaNuevaObligatoria(a: { nueva: string; confirmacion?: string
 export function mensajeCambioObligatorio(codigo: CodigoCambioObligatorio, t: (en: string, es: string) => string): string {
   switch (codigo) {
     case "corta":
-    case "sin_letra":
-    case "sin_digito":
       return mensajeDeRegla(codigo, t);
     case "no_coinciden":
       return t("The two passwords don't match.", "Las dos contraseñas no coinciden.");

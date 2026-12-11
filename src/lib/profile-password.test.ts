@@ -178,26 +178,26 @@ describe("POST /api/profile/password: la actual protege de verdad", () => {
 });
 
 describe("lo que se decide sin red", () => {
-  it("valida en orden: falta la actual, nueva corta o sin letra/cifra, no coinciden", () => {
+  it("valida en orden: falta la actual, nueva corta (menos de 8), no coinciden", () => {
     const ok = "clave-segura-42";
     expect(validaCambioDeContrasena({ actual: "", nueva: ok, confirmacion: ok })).toBe("falta_actual");
     expect(validaCambioDeContrasena({ actual: "a", nueva: "abc123", confirmacion: "abc123" })).toBe("corta");
-    expect(validaCambioDeContrasena({ actual: "a", nueva: "solo-letras-largas", confirmacion: "solo-letras-largas" })).toBe("sin_digito");
-    expect(validaCambioDeContrasena({ actual: "a", nueva: "1234567890", confirmacion: "1234567890" })).toBe("sin_letra");
+    expect(validaCambioDeContrasena({ actual: "a", nueva: "solo-letras-largas", confirmacion: "solo-letras-largas" })).toBeNull();
+    expect(validaCambioDeContrasena({ actual: "a", nueva: "12345678", confirmacion: "12345678" })).toBeNull();
     expect(validaCambioDeContrasena({ actual: "a", nueva: ok, confirmacion: "clave-segura-43" })).toBe("no_coinciden");
     expect(validaCambioDeContrasena({ actual: "a", nueva: ok, confirmacion: ok })).toBeNull();
     // El servidor no recibe la confirmación, y no puede fallar por ella.
     expect(validaCambioDeContrasena({ actual: "a", nueva: ok })).toBeNull();
   });
 
-  it("el mínimo es 10, con letras y cifras (la regla de todo el hub)", () => {
-    expect(MIN_CONTRASENA).toBe(10);
+  it("el mínimo es 8, sin más requisitos (la regla de todo el hub)", () => {
+    expect(MIN_CONTRASENA).toBe(8);
   });
 
   it("cada código tiene texto en los dos idiomas, y distinto", () => {
     const en = (a: string) => a;
     const es = (_a: string, b: string) => b;
-    for (const c of ["falta_actual", "corta", "sin_letra", "sin_digito", "no_coinciden", "actual_incorrecta", "sin_correo", "no_guardada"] as const) {
+    for (const c of ["falta_actual", "corta", "no_coinciden", "actual_incorrecta", "sin_correo", "no_guardada"] as const) {
       expect(mensajeDeContrasena(c, en), c).not.toBe(mensajeDeContrasena(c, es));
     }
   });

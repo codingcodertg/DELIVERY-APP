@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const { data: target } = await admin.auth.admin.getUserById(id);
   if (!target?.user) return NextResponse.json({ error: "No such user." }, { status: 404 });
 
-  // Criptográfica (`randomInt`), con la regla del hub: letras y cifras, más de 10 caracteres.
+  // Criptográfica (`randomInt`), con la regla del hub: mínimo 8 caracteres (la temporal lleva letras y cifras y pasa de 20).
   const password = generaContrasenaTemporal();
   // Y con la marca de «cámbiala al entrar» (D-486), en la misma llamada: esta contraseña la ha
   // visto el admin, así que no se queda. `user_metadata` se fusiona, no se reemplaza.
