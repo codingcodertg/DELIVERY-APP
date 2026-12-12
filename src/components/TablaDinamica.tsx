@@ -3,12 +3,12 @@
 // Tablas dinámicas del Panel (D-1127): filas × columnas × valor, con celdas sombreadas (más oscuro = más, un solo color)
 // y totales. Arriba, las que un gerente mira siempre, ya armadas; abajo, una para armar la propia. Cada una es la tabla
 // estándar: se ordena por cualquier columna. La lógica, en `@/lib/pivote`.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { stageLabel, STAGES } from "@/lib/constants";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import { dineroCorto } from "@/lib/panel-resumen";
-import { DIMENSIONES, MEDIDAS, pivotea, SIN_DATO, VISTAS_RAPIDAS, type Dimension, type Medida } from "@/lib/pivote";
+import { DIMENSIONES, MEDIDAS, nombreDeClave, pivotea, SIN_DATO, VISTAS_RAPIDAS, type Dimension, type Medida } from "@/lib/pivote";
 import type { Delivery, Profile, Stage } from "@/lib/types";
 
 const MESES_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -26,7 +26,7 @@ function VistaPivote({ ordenes, usuarios, filas, columnas, medida, id, tope }: {
   const { lang, t } = usePrefs();
   const nombres = useMemo(() => new Map(usuarios.map((u) => [u.id, u.full_name])), [usuarios]);
   const p = useMemo(
-    () => pivotea(ordenes, filas, columnas, medida, (uid) => (uid ? nombres.get(uid) ?? null : null), STAGES.map((s) => s.key)),
+    () => pivotea(ordenes, filas, columnas, medida, () => null, STAGES.map((s) => s.key)),
     [ordenes, filas, columnas, medida, nombres],
   );
   const meses = lang === "es" ? MESES_ES : MESES_EN;
@@ -36,8 +36,14 @@ function VistaPivote({ ordenes, usuarios, filas, columnas, medida, id, tope }: {
     if (dim === "month") { const [y, m] = k.split("-"); return `${meses[Number(m) - 1]} ${y}`; }
     if (dim === "week") { const [, m, d] = k.split("-"); return t(`Wk of ${meses[Number(m) - 1]} ${Number(d)}`, `Sem. ${Number(d)} ${meses[Number(m) - 1]}`); }
     if (dim === "day") { const [, m, d] = k.split("-"); return `${Number(d)} ${meses[Number(m) - 1]}`; }
-    if (dim === "store") return k.replace(/^RDZ /, "");
-    return k;
+    if (dim === "rep") return nombreDeClave(dim, k, nombreDe) ?? t("Unknown user", "Usuario desconocido");
+    return nombreDeClave(dim, k, nombreDe) ?? k;
+  };
+  const nombreDe = (id: string | null) => (id ? nombres.get(id) ?? null : null);
+  // El código (id del vendedor, nombre completo de la tienda) queda al pasar el mouse.
+  const conCodigo = (dim: Dimension, k: string, contenido: ReactNode) => {
+    const e = etiqueta(dim, k);
+    return k !== SIN_DATO && e !== k ? <span title={k}>{contenido}</span> : contenido;
   };
   const fmt = (n: number) => (medida === "fees" ? dineroCorto(n, lang) : n.toLocaleString(lang === "es" ? "es-MX" : "en-US", { maximumFractionDigits: medida === "pallets" || medida === "miles" ? 1 : 0 }));
   const sombra = (n: number) => (n && p.max ? `color-mix(in srgb, var(--viz-1) ${Math.round(8 + (n / p.max) * 52)}%, var(--card))` : undefined);
@@ -49,7 +55,7 @@ function VistaPivote({ ordenes, usuarios, filas, columnas, medida, id, tope }: {
   // guardan aparte (el `id` de la tabla también cambia con el cruce).
   const cols: ColumnaEstandar<string>[] = [
     { key: "fila", en: rotulo(filas)?.en ?? "", es: rotulo(filas)?.es ?? "", ancho: filas === "account" ? 230 : 160, fija: true,
-      valor: (f) => etiqueta(filas, f), celda: (f) => <strong>{etiqueta(filas, f)}</strong> },
+      valor: (f) => etiqueta(filas, f), celda: (f) => conCodigo(filas, f, <strong>{etiqueta(filas, f)}</strong>) },
     ...(sinColumnas ? [] : p.columnas.map((c): ColumnaEstandar<string> => ({
       key: "c:" + c, en: etiqueta(columnas, c), es: etiqueta(columnas, c), ancho: 112, numerico: true,
       valor: (f) => p.celda(f, c),
