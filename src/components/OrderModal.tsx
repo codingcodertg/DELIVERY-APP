@@ -243,7 +243,7 @@ export function OrderModal({
   const isNew = !existing;
   // Borrador del formulario nuevo de Roberto (junta 2026-12-03): solo el admin real, apagado por defecto (o `?nuevo=1`).
   const borradorNuevo = veElBorrador(realRole, typeof window !== "undefined" ? window.location.search : "");
-  const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendidoPorEnlace);
+  const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendido);
   // D-1269: el tipo de Roberto elegido en la primera pantalla «Nueva orden» (que se queda, con su desplegable).
   const [tipoNuevo, setTipoNuevo] = useState<TipoNuevo | "">("");
   // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El

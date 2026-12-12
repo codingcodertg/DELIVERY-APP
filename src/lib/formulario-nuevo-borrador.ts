@@ -273,13 +273,13 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
 
 /**
  * «Nuevo formulario (borrador)»: el admin y, desde el 2026-12-12, los vendedores (rol `sales`), por su rol REAL (el admin
- * que mira como otro rol no lo pierde, y nadie lo gana mirando como vendedor). Apagado por defecto (casilla o `?nuevo=1`).
+ * que mira como otro rol no lo pierde, y nadie lo gana mirando como vendedor). ENCENDIDO por defecto desde el 2026-12-12 (pedido del dueño): la casilla «New form (draft)» nace marcada y quien quiera la ficha de siempre la desmarca; `?nuevo=0` la abre desmarcada. No hay preferencia guardada por usuario.
  * La base ya trata al vendedor como dueño de su factura y sus SO (392, SO_LINK), así que no hace falta migración.
  */
 const VEN_EL_BORRADOR = new Set(["admin", "sales"]);
-export function veElBorrador(rolReal: string | null | undefined, search: string): { puede: boolean; encendidoPorEnlace: boolean } {
+export function veElBorrador(rolReal: string | null | undefined, search: string): { puede: boolean; encendido: boolean } {
   const puede = VEN_EL_BORRADOR.has(String(rolReal ?? ""));
-  return { puede, encendidoPorEnlace: puede && new URLSearchParams(search).get("nuevo") === "1" };
+  return { puede, encendido: puede && new URLSearchParams(search).get("nuevo") !== "0" };
 }
 
 // ---- El tercer paso: «al llegar» (junta 2026-12-04) ---------------------------------------------------------------------

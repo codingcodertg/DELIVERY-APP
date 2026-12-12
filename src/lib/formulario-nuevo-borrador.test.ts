@@ -99,14 +99,19 @@ describe("lo que se escribe", () => {
 });
 
 describe("el interruptor", () => {
-  it("admin y vendedor (rol real), apagado por defecto, ?nuevo=1 lo enciende", () => {
-    expect(veElBorrador("admin", "")).toEqual({ puede: true, encendidoPorEnlace: false });
-    expect(veElBorrador("admin", "?nuevo=1")).toEqual({ puede: true, encendidoPorEnlace: true });
-    expect(veElBorrador("sales", "")).toEqual({ puede: true, encendidoPorEnlace: false });
-    expect(veElBorrador("sales", "?nuevo=1")).toEqual({ puede: true, encendidoPorEnlace: true });
-    expect(veElBorrador("driver", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
-    expect(veElBorrador("manager", "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
-    expect(veElBorrador(null, "?nuevo=1")).toEqual({ puede: false, encendidoPorEnlace: false });
+  it("admin y vendedor (rol real), ENCENDIDO por defecto; ?nuevo=0 lo abre apagado; los demás nunca", () => {
+    expect(veElBorrador("admin", "")).toEqual({ puede: true, encendido: true });
+    expect(veElBorrador("admin", "?nuevo=1")).toEqual({ puede: true, encendido: true });
+    expect(veElBorrador("admin", "?nuevo=0")).toEqual({ puede: true, encendido: false });
+    expect(veElBorrador("sales", "")).toEqual({ puede: true, encendido: true });
+    expect(veElBorrador("sales", "?nuevo=0")).toEqual({ puede: true, encendido: false });
+    expect(veElBorrador("driver", "")).toEqual({ puede: false, encendido: false });
+    expect(veElBorrador("manager", "?nuevo=1")).toEqual({ puede: false, encendido: false });
+    expect(veElBorrador(null, "")).toEqual({ puede: false, encendido: false });
+  });
+  it("la ficha arranca con la casilla marcada (el valor de veElBorrador, no false)", () => {
+    const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
+    expect(om).toContain("useState(borradorNuevo.encendido)");
   });
   it("la ficha lo usa con el rol REAL (no el de «ver como»)", () => {
     const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
