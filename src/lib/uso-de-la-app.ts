@@ -23,13 +23,17 @@
  *   Si el GPS SÍ hay y dice que no paró en esa dirección («no paró ahí»), NO se usa el «Llegué»: no es tiempo real.
  *   Sin GPS y sin «Llegué»: «sin verificar», y no suma (no se puede probar).
  *
+ * SEGURIDAD (el bono depende de esto): solo cuenta el evento que abrió cada racha de etapa (`iniciosDeRachas`); la
+ * hora del toque del teléfono no se cree si es posterior al evento; y la migración 398 pone hora y autor del servidor y
+ * no deja insertar picked_up/delivered sin que la orden esté en esa etapa.
+ *
  * Puro: sin base, sin React, sin reloj.
  */
 import type { Delivery } from "./types";
 import { inDateRange } from "./analytics";
 import { MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "./marca-contra-gps";
 import { KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER } from "./acciones-parada";
-import { eventosPorOrden, idDelChofer, normNombre, type EventoDeMarca, type PersonaDeMarca } from "./marcado-por";
+import { eventosPorOrden, idDelChofer, iniciosDeRachas, normNombre, type EventoDeMarca, type PersonaDeMarca } from "./marcado-por";
 
 /** El umbral de «tiempo real», en minutos. UNO solo para toda la app: el mismo de «Marcas tardías (GPS)». */
 export const MINUTOS_EN_TIEMPO_REAL = MINUTOS_DE_MARCA_TARDIA;
@@ -98,7 +102,9 @@ function llegadaAntesDe(evs: readonly EventoDeMarca[], tipo: "P" | "D", choferId
 /** El juicio de UNA orden asignada. `evs` de más viejo a más nuevo. */
 export function juicioDeLaOrden(d: Delivery, evs: readonly EventoDeMarca[], personas: readonly PersonaDeMarca[], gps?: GpsDeParadas | null): JuicioDeLaOrden {
   const choferId = idDelChofer(d.assigned_driver, personas);
-  const marcas = evs.filter((e) => KINDS_DE_MARCA.has(e.kind) || e.kind === "received");
+  // Solo el evento que de verdad cambió la etapa (el primero de cada racha), uno por cambio: una nota o un evento
+  // repetido con el mismo `kind` no cuenta como marca (revisión de seguridad, 2026-12-12).
+  const marcas = [...iniciosDeRachas(evs).filter((e) => KINDS_DE_MARCA.has(e.kind)), ...evs.filter((e) => e.kind === "received")];
   if (!choferId) return { tipo: "sin_dato" };
   const propias = marcas.filter((e) => e.created_by === choferId && KINDS_DE_MARCA.has(e.kind));
   if (!propias.length) return marcas.some((e) => !!e.created_by) ? { tipo: "por_otro" } : { tipo: "sin_dato" };
@@ -107,7 +113,11 @@ export function juicioDeLaOrden(d: Delivery, evs: readonly EventoDeMarca[], pers
   const entrega = propias.find((e) => e.kind === "delivered");
   const ev = entrega ?? propias.find((e) => e.kind === "picked_up")!;
   const tipo: "P" | "D" = entrega ? "D" : "P";
-  const toque = ms(tipo === "D" ? d.pod_delivered_at : d.pickup_gps_at) ?? ms(ev.created_at);
+  // La hora del toque viene del teléfono; el evento, desde la 398, con hora del servidor. Se cree la del toque solo si
+  // no es posterior al evento (la cola sin señal escribe el evento DESPUÉS del toque, nunca antes).
+  const sello = ms(tipo === "D" ? d.pod_delivered_at : d.pickup_gps_at);
+  const delEvento = ms(ev.created_at);
+  const toque = sello != null && (delEvento == null || sello <= delEvento) ? sello : delEvento;
   if (toque == null) return { tipo: "por_el", enTiempoReal: false, como: null, motivo: "sin_verificar", minutos: null };
 
   // 1. GPS.

@@ -56,6 +56,14 @@ describe("uso de la app", () => {
     const evs = [ev("arrived_delivery", "u-drv", "2026-12-01T15:50:00Z"), ev("delivered", "u-drv", "2026-12-01T18:00:00Z")];
     expect(juicioDeLaOrden(orden({}), evs, personas)).toMatchObject({ enTiempoReal: true, minutos: 10 });
   });
+  it("un evento repetido o una nota con el mismo kind no es una marca: solo el que cambió la etapa", () => {
+    const evs = [ev("delivered", "u-log", "2026-12-01T16:00:00Z"), ev("delivered", "u-drv", "2026-12-01T16:05:00Z")];
+    expect(juicioDeLaOrden(orden({}), evs, personas).tipo).toBe("por_otro");
+  });
+  it("una hora de toque posterior al evento no se cree", () => {
+    const evs = [ev("arrived_delivery", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-drv", "2026-12-01T15:10:00Z")];
+    expect(juicioDeLaOrden(orden({ pod_delivered_at: "2026-12-01T18:00:00Z" }), evs, personas)).toMatchObject({ enTiempoReal: true, minutos: 10 });
+  });
   it("las cuentas por chofer, con el periodo y las que no cuentan", () => {
     const ordenes = [
       orden({ id: "a" }), orden({ id: "b" }), orden({ id: "c" }),

@@ -85,6 +85,18 @@ export function inicioDeLaRacha(eventosDeLaOrden: readonly EventoDeMarca[]): Eve
   return inicio;
 }
 
+/** El evento que abrió CADA racha de etapa (uno por cambio de etapa real). Las notas con `kind` = la etapa en curso
+ *  («Agregar material») o un evento repetido no abren racha: el KPI solo cuenta estos. */
+export function iniciosDeRachas(eventosDeLaOrden: readonly EventoDeMarca[]): EventoDeMarca[] {
+  const out: EventoDeMarca[] = [];
+  let etapa: string | null = null;
+  for (const e of eventosDeLaOrden) {
+    if (!CLAVES_DE_ETAPA.has(e.kind)) continue;
+    if (e.kind !== etapa) { etapa = e.kind; out.push(e); }
+  }
+  return out;
+}
+
 /**
  * Quién marcó la etapa actual de UNA orden. `null` si la orden no está en Recogido/Entregado (no hay nada que juzgar).
  * `eventosDeLaOrden` ya ordenados de más viejo a más nuevo (`eventosPorOrden`).
