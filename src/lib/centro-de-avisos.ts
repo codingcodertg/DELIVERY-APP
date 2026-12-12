@@ -70,6 +70,7 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["fee_below_discount", { en: "Delivery fee below discount", es: "Envío bajo el descuento" }],
   ["delivery_scheduled", { en: "New delivery scheduled", es: "Nueva entrega programada" }],
   ["no_delivery_date_7d", { en: "No delivery date after a week", es: "Sin fecha de entrega en una semana" }],
+  ["weekly_goals", { en: "Your week (goals)", es: "Tu semana (metas)" }],
   ["pallets_corrected", { en: "Pallets corrected", es: "Pallets corregidos" }],
   ["pending_deadline_manager", { en: "Pending past the cutoff", es: "Pendiente pasada la hora de corte" }],
   ["pending_deadline_sales", { en: "Pending past the cutoff (old)", es: "Pendiente pasada la hora de corte (viejo)" }],

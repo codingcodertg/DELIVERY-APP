@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { createClient } from "@/lib/supabase/client";
-import { STAGES } from "@/lib/constants";
 import { todasLasFilas } from "@/lib/puntualidad";
 import { shiftDateISO, todayISO } from "@/lib/utils";
-import { KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER, KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER } from "@/lib/acciones-parada";
 import { eventosPorOrden, marcaDeLaEtapa, type EventoDeMarca, type MarcaDeEtapa } from "@/lib/marcado-por";
 import type { Delivery } from "@/lib/types";
+import { KINDS_DE_MARCA } from "@/lib/kinds-de-marca";
 
 /**
  * Los eventos que dicen QUIÉN movió cada orden de etapa (`lib/marcado-por.ts`) y, para los KPI de uso de la app, las
@@ -27,10 +26,7 @@ const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 /** Cuántos días hacia atrás se leen para pintar las etapas de las tablas. Más viejo: «desconocido», sin rojo. */
 export const DIAS_DE_MARCAS_EN_TABLAS = 35;
 
-export const KINDS_DE_MARCA: readonly string[] = [
-  ...STAGES.map((s) => s.key), "received",
-  KIND_LLEGO_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_DESHIZO_LLEGADA_A_ENTREGAR,
-];
+export { KINDS_DE_MARCA };
 
 const cache = new Map<string, Promise<EventoDeMarca[]>>();
 

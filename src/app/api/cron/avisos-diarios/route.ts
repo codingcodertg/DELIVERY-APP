@@ -8,13 +8,16 @@ import { KIND_SIN_FECHA_UNA_SEMANA } from "@/lib/avisos-matriz";
 import { filtroActivos } from "@/lib/baja";
 import { BUSINESS_TZ, todayISO } from "@/lib/utils";
 import type { NotifSeed } from "@/lib/notifications";
+import { planDelAvisoSemanal } from "@/lib/aviso-semanal-metas-servidor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// 300 s: el aviso semanal de metas lee 13 semanas de órdenes y el GPS de una semana (los demás tardan segundos).
+export const maxDuration = 300;
 
 /**
- * Los avisos diarios de la matriz del dueño (2026-12-07): resumen de merma, orden sin fecha a la semana.
+ * Los avisos diarios de la matriz del dueño (2026-12-07): resumen de merma, orden sin fecha a la semana; y el aviso
+ * semanal de metas del lunes 8 AM (2026-12-12, `lib/aviso-semanal-metas.ts`).
  * pg_cron la llama cada hora (migración 386, `llama_cron` con boleto de un solo uso); qué toca lo decide la
  * hora de Texas (`lib/avisos-diarios.ts`). `?trabajo=merma` (con CRON_SECRET) fuerza uno, para probar.
  */
@@ -39,8 +42,19 @@ export async function GET(req: Request) {
       const reclamo = await admin.from("avisos_de_corte").upsert({ clave: `diario:${t}`, dia: hoy }, { onConflict: "clave,dia", ignoreDuplicates: true }).select("clave");
       if (reclamo.error) { hecho[t] = faltaEnLaBase(reclamo.error, "avisos_de_corte") ? "sin-381" : "error"; continue; }
       if (!(reclamo.data ?? []).length) { hecho[t] = "ya"; continue; }
-      const seeds = await planDe(admin, t, hoy);
+      let seeds: NotifSeed[];
+      try {
+        seeds = await planDe(admin, t, hoy);
+      } catch (e) {
+        // Se suelta el reclamo: la corrida de la hora siguiente lo vuelve a intentar (el semanal, lunes 9 y 10).
+        await admin.from("avisos_de_corte").delete().eq("clave", `diario:${t}`).eq("dia", hoy);
+        console.error(`[cron avisos-diarios] ${t} falló:`, e instanceof Error ? e.message : "error");
+        hecho[t] = "error";
+        continue;
+      }
       hecho[t] = await inserta(admin, seeds);
+      // Si la escritura falló, nadie recibió nada: se suelta el reclamo para que la hora siguiente reintente.
+      if (hecho[t] === -1) await admin.from("avisos_de_corte").delete().eq("clave", `diario:${t}`).eq("dia", hoy);
       if (t === "reinicio_supabase") hecho.correo = await correoAlDueno(admin);
     }
     return NextResponse.json({ ok: true, hora, hecho });
@@ -68,6 +82,7 @@ async function correoAlDueno(admin: Admin): Promise<string> {
 
 async function planDe(admin: Admin, t: TrabajoDiario, hoy: string): Promise<NotifSeed[]> {
   if (t === "reinicio_supabase") return planReinicioDeSupabase(duenoDeLosAvisos());
+  if (t === "metas_semana") return planDelAvisoSemanal(admin, hoy);
   if (t === "merma") {
     // «Hoy» en Texas: desde la medianoche de Texas (el inicio del día en UTC puede ser otro).
     const desde = new Date(Date.now() - 26 * 3600_000).toISOString();
