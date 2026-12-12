@@ -171,7 +171,7 @@ describe("2 · arrastrar para armar rutas a mano", () => {
       // Puesto al día por D-481: en «Ruta de hoy» (solo lectura) no se arrastra nada.
       expect(pagina).toContain('data-fila-arrastrable={sinChofer && !soloLectura ? "orden" : undefined} {...(sinChofer && !soloLectura ? filaArrastrable({ tipo: "orden", id: d.id }) : {})}>');
       expect(pagina).toContain('const seArrastra = !soloLectura && movible && (f.tipo === "D" || hayRecogidaGuardada);');
-      expect(pagina).toContain('const arrastre = seArrastra ? filaArrastrable({ tipo: "parada", ruta: u.key, indice: f.indice! }) : {};');
+      expect(pagina).toContain('const arrastre = seArrastra ? arrastreConPuntero({ tipo: "parada", ruta: u.key, indice: f.indice! }) : {};');
       expect(pagina.split('data-fila-arrastrable={seArrastra ? "parada" : undefined} {...arrastre} {...soltar}').length - 1).toBe(2);
     });
     it("se suelta en la fila del chofer en el panel, en su tarjeta o en una fila de su lista", () => {
@@ -181,7 +181,7 @@ describe("2 · arrastrar para armar rutas a mano", () => {
       expect(pagina).toContain('atributosDe={soloLectura ? undefined : (clave) => ({ "data-suelta-en-ruta": clave, ...sueltaAqui(clave, null),');
       expect(plano(leer("src/components/PanelDeChoferes.tsx"))).toContain("onClick={() => props.onEnfoca(u.clave)} {...atributos}");
       expect(pagina).toContain("data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)}");
-      expect(pagina).toContain("const soltar = movible ? sueltaAqui(u.key, f.indice!) : {};");
+      expect(pagina).toContain('const soltar = movible ? { "data-suelta-ruta": u.key, "data-suelta-indice": f.indice!, ...sueltaAqui(u.key, f.indice!) } : {};');
       expect(arrastre).toContain("onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); void sueltaEnLaRuta(ruta, indice); },");
     });
     it("una fila de «Sin asignar» soltada en un chofer se ASIGNA (y si es una de varias marcadas, todas)", () => {
