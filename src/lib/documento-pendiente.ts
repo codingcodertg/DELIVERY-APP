@@ -54,7 +54,7 @@ export function presetAlElegirPastilla<P extends string>(clave: string, presetAc
 /** Etapas en las que todavía no se espera el documento, o ya da igual. */
 const ETAPAS_SIN_DOCUMENTO: readonly Stage[] = ["draft", "rejected", "canceled", "pending_material"];
 
-type OrdenConDocumento = Pick<Delivery, "stage" | "order_type" | CampoDeDocumento>;
+type OrdenConDocumento = Pick<Delivery, "stage" | "order_type" | CampoDeDocumento> & Partial<Pick<Delivery, "sales_order_of">>;
 
 /**
  * El documento pendiente de la orden, o `null` si no le falta ninguno.
@@ -94,6 +94,11 @@ const SIN_FACTURA: readonly string[] = [...SIN_PAPEL, "estimate"];
 export function facturaPendiente(d: OrdenConDocumento, reglas: OrderTypeRules): boolean {
   if (ETAPAS_SIN_DOCUMENTO.includes(d.stage)) return false;
   if (String(d.invoice_num ?? "").trim()) return false;
+  // Una SO (SO1, SO2…) de una Customer Sales Order mueve material de una factura que es de OTRA fila: la del cliente
+  // (`sales_order_of`). Esa es la que lleva el Invoice #; la SO no tiene factura propia que perseguir —«no hay factura,
+  // hay orden de venta»—. Sin esto cada SO salía con «Factura pendiente» además de su PO. Las Intertiendas sueltas
+  // siguen como D-465: la tienda que surte pone su factura.
+  if (d.sales_order_of) return false;
   return !SIN_FACTURA.includes(orderTypeRule(d.order_type, reglas).docRef ?? "invoice");
 }
 
