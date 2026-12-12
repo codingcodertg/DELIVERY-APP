@@ -1,4 +1,5 @@
 import type { NotifSeed } from "@/lib/notifications";
+import { DIA_DEL_AVISO_SEMANAL, HORAS_DEL_AVISO_SEMANAL } from "@/lib/aviso-semanal-metas";
 import {
   KIND_MERMA_RESUMEN_DEL_DIA, KIND_SIN_FECHA_UNA_SEMANA,
 } from "@/lib/avisos-matriz";
@@ -9,6 +10,7 @@ import {
 //
 //   · Fila 2  (18:00 Texas): resumen del día si hoy se subió merma → gerentes de esa tienda + AP (todo `accounting`).
 //   · Fila 16 (9:00 Texas): orden sin fecha de entrega a la semana de crearse → su vendedor, una sola vez por orden.
+//   · Lunes 8:00 Texas (2026-12-12): el aviso semanal de metas a choferes y almacén (`aviso-semanal-metas.ts`).
 //   · Domingo 21:00 Texas (2026-12-10): recordatorio al dueño de reiniciar el proyecto de Supabase (se colgaba cada
 //     ~15 días). Campana + correo; ver `planReinicioDeSupabase`.
 //
@@ -21,7 +23,7 @@ export const HORA_AVISOS_DE_LA_MANANA = 9;
 
 export const HORA_REINICIO_DE_SUPABASE = 21;
 
-export type TrabajoDiario = "merma" | "sin_fecha" | "reinicio_supabase";
+export type TrabajoDiario = "merma" | "sin_fecha" | "reinicio_supabase" | "metas_semana";
 
 /** Qué trabajos tocan a esta hora de Texas (0–23). */
 export function trabajosDeLaHora(hora: number, diaDeLaSemana?: string): TrabajoDiario[] {
@@ -29,6 +31,9 @@ export function trabajosDeLaHora(hora: number, diaDeLaSemana?: string): TrabajoD
   if (hora === HORA_RESUMEN_DE_MERMA) t.push("merma");
   if (hora === HORA_AVISOS_DE_LA_MANANA) t.push("sin_fecha");
   if (hora === HORA_REINICIO_DE_SUPABASE && diaDeLaSemana === "Sun") t.push("reinicio_supabase");
+  // Lunes 8 AM de Texas (2026-12-12): el aviso semanal de metas (`aviso-semanal-metas.ts`). 9 y 10 solo reintentan:
+  // el reclamo del día deja pasar una sola corrida que termine bien.
+  if (diaDeLaSemana === DIA_DEL_AVISO_SEMANAL && HORAS_DEL_AVISO_SEMANAL.includes(hora)) t.push("metas_semana");
   return t;
 }
 

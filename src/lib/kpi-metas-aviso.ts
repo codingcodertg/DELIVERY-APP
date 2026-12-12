@@ -1,7 +1,7 @@
 /**
  * El aviso semanal de metas (opcional, rama kpi-metas): a cada persona, SOLO su propio resultado, en su idioma
  * (`profiles.language`, D-266). Tono positivo: lo logrado primero, nunca «fallaste»; sin comparar con nadie.
- * Aquí solo el texto (puro). Mandarlo cada lunes lo programa quien fusione (cron desde la base, como los demás).
+ * Aquí solo el texto (puro). Lo manda cada lunes a las 8 de Texas `/api/cron/avisos-diarios` (`aviso-semanal-metas.ts`).
  */
 import type { Resumen } from "./kpi-metas";
 import { conteoDeLogros } from "./kpi-metas";
