@@ -150,6 +150,7 @@ import { palletsDeLaOrden, sumaPallets } from "@/lib/pallets";
 import { sumaDinero } from "@/lib/totales";
 import { altoMaximoDeCaja } from "@/lib/barra-superior";
 import { BarraSuperior, useCajasPorClave } from "@/components/BarraSuperior";
+import { destinoBajoElPuntero, superaElUmbral, type DestinoDelPuntero, type MotivoDeBloqueo } from "@/lib/arrastre-con-puntero";
 import { CerrarAviso } from "@/components/CerrarAviso";
 import { avisoDelHueco, escrituraDelHueco, mejorLugar, separaPorRequisitos, type ParadaDeRuta } from "@/lib/mejor-lugar";
 import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
@@ -1409,17 +1410,21 @@ export default function RoutesPage() {
       onDrop: (e: React.DragEvent) => {
         e.preventDefault(); e.stopPropagation();
         const a = arrastrado; setArrastrado(null); setSobre(null);
-        if (!a || a.tipo === "orden" || a.ruta !== ruta) return;
-        if (a.tipo === "hecha") { void reacomodaEntregas(ruta, a.orden, orden); return; }
-        const stops = byDriver.get(ruta) ?? [];
-        const pd = lecturaDe(ruta, stops).paradas[a.indice];
-        if (pd?.tipo === "D") void reacomodaEntregas(ruta, pd.orden, orden);
-        else notify(t("A pickup can't be dropped on a delivered stop; move the delivery.", "Una recogida no se suelta sobre una entregada; mueve la entrega."));
+        if (a) sueltaSobreHechaYa(a, ruta, orden);
       },
     };
   };
-  const sueltaEnLaRuta = async (destino: string, indice: number | null) => {
-    const a = arrastrado;
+  /** Lo que hace soltar `a` sobre la entregada `orden` (con el arrastre del navegador o con el del puntero). */
+  const sueltaSobreHechaYa = (a: Arrastrado, ruta: string, orden: string) => {
+    if (a.tipo === "orden" || a.ruta !== ruta) return;
+    if (a.tipo === "hecha") { void reacomodaEntregas(ruta, a.orden, orden); return; }
+    const stops = byDriver.get(ruta) ?? [];
+    const pd = lecturaDe(ruta, stops).paradas[a.indice];
+    if (pd?.tipo === "D") void reacomodaEntregas(ruta, pd.orden, orden);
+    else notify(t("A pickup can't be dropped on a delivered stop; move the delivery.", "Una recogida no se suelta sobre una entregada; mueve la entrega."));
+  };
+  const sueltaEnLaRuta = async (destino: string, indice: number | null, dado?: Arrastrado) => {
+    const a = dado ?? arrastrado;
     setArrastrado(null);
     setSobre(null);
     if (!a) return;
@@ -1619,11 +1624,22 @@ export default function RoutesPage() {
   useEffect(() => {
     if (!arrastrando) return;
     let x = -1, y = -1, cuadro = 0;
-    const mira = (e: DragEvent) => { x = e.clientX; y = e.clientY; };
+    const mira = (e: DragEvent | PointerEvent) => { x = e.clientX; y = e.clientY; };
     const paso = () => {
       cuadro = requestAnimationFrame(paso);
       if (y < 0) return;
       const alto = window.innerHeight;
+      // A los lados (2026-12-12): la tabla de paradas es más ancha que su caja; cerca del borde izquierdo o derecho, la caja
+      // se desplaza sola, para soltar en una fila que se ve a medias.
+      for (let el = document.elementFromPoint(x, y) as HTMLElement | null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+        if (el.scrollWidth <= el.clientWidth + 1) continue;
+        const lado = getComputedStyle(el).overflowX;
+        if (lado !== "auto" && lado !== "scroll") continue;
+        const caja = el.getBoundingClientRect();
+        const v = velocidadDeAutoScroll(x, Math.max(caja.left, 0), Math.min(caja.right, window.innerWidth), 40);
+        if ((v < 0 && el.scrollLeft > 0) || (v > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1)) el.scrollLeft += v;
+        break;
+      }
       for (let el = document.elementFromPoint(x, y) as HTMLElement | null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
         if (el.scrollHeight <= el.clientHeight + 1) continue;
         const desborde = getComputedStyle(el).overflowY;
@@ -1637,9 +1653,136 @@ export default function RoutesPage() {
       if (pagina && v) pagina.scrollTop += v;
     };
     document.addEventListener("dragover", mira, true);
+    document.addEventListener("pointermove", mira, true);
     cuadro = requestAnimationFrame(paso);
-    return () => { document.removeEventListener("dragover", mira, true); cancelAnimationFrame(cuadro); };
+    return () => { document.removeEventListener("dragover", mira, true); document.removeEventListener("pointermove", mira, true); cancelAnimationFrame(cuadro); };
   }, [arrastrando]);
+
+  // ---- ARRASTRAR UNA PARADA CON EL PUNTERO (2026-12-12; reglas en lib/arrastre-con-puntero) ---------------------------
+  // El dueño, con un video: agarra una parada, la mueve y «no se mueve». El arrastre del navegador (HTML5) de la fila no
+  // daba señal de nada: ni fantasma, ni raya, ni aviso. Ahora las paradas pendientes se arrastran con el puntero: una tarjeta
+  // con la parada sigue al ratón, la raya dice dónde cae (roja si ahí no puede ir, y la tarjeta dice por qué), la caja se
+  // desplaza sola arriba, abajo y a los lados, y Escape cancela. Soltar hace lo MISMO que antes (`sueltaEnLaRuta`: en fila,
+  // con guardado, re-medida y Ctrl+Z). Nada de esto mira la medida de la ruta: con las llegadas «calculando…» se arrastra igual.
+  const CONTROLES_DE_LA_FILA = "button, select, input, textarea, a, label, [data-abre-la-orden], .col-resizer";
+  const [bloqueoDeSoltar, setBloqueoDeSoltar] = useState<string | null>(null);
+  /** Por qué la parada `a` no puede ir al destino `d` (lo mismo que diría al soltar); `null` si puede o lo decide el guardado. */
+  const motivoDeBloqueoDe = (a: Arrastrado, d: DestinoDelPuntero): MotivoDeBloqueo => {
+    if (a.tipo !== "parada" || d.tipo !== "fila" || d.ruta !== a.ruta || d.indice === a.indice) return null;
+    const stops = byDriver.get(a.ruta) ?? [];
+    const lectura = lecturaDe(a.ruta, stops);
+    const p = lectura.paradas[a.indice];
+    if (!p || ordenesDelBloque(lectura.paradas, marcadas, a.indice)) return null;
+    if (p.tipo === "P" && !hayRecogidaGuardada) return { en: "moving a pickup needs the database update (migration 154).", es: "mover una recogida necesita la actualización de la base (migración 154)." };
+    const r = llevaEnLaLista(lectura.paradas, a.indice, d.indice);
+    if (r.ok || r.motivo !== "precedencia") return null;
+    const o = stops.find((x) => x.id === r.orden);
+    const n = o ? facturaYId(o).principal : "";
+    return { en: `${n}: a delivery can't go before its pickup. Move its pickup up first.`, es: `${n}: una entrega no va antes de su recogida. Sube primero su recogida.` };
+  };
+  const motivoDeBloqueoRef = useRef(motivoDeBloqueoDe);
+  motivoDeBloqueoRef.current = motivoDeBloqueoDe;
+  const soltarConPunteroRef = useRef<(a: Arrastrado, d: DestinoDelPuntero) => void>(() => undefined);
+  soltarConPunteroRef.current = (a, d) => {
+    if (d.tipo === "hecha") { sueltaSobreHechaYa(a, d.ruta, d.orden); return; }
+    void sueltaEnLaRuta(d.ruta, d.tipo === "fila" ? d.indice : null, a);
+  };
+  const tRef = useRef(t);
+  tRef.current = t;
+  const enEspanolRef = useRef(lang === "es");
+  enEspanolRef.current = lang === "es";
+  const empiezaArrastreConPuntero = (ev: PointerEvent, fila: HTMLElement, a: Arrastrado, enEnlace: boolean) => {
+    const x0 = ev.clientX, y0 = ev.clientY, id = ev.pointerId;
+    let activo = false;
+    let fantasma: HTMLDivElement | null = null;
+    let texto: HTMLDivElement | null = null;
+    let motivo: MotivoDeBloqueo = null;
+    const rotulo = (() => {
+      const celdas = Array.from((fila as HTMLTableRowElement).cells ?? []).slice(0, 2).map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim());
+      return celdas.filter(Boolean).join(" · ").slice(0, 60);
+    })();
+    const destinoEn = (x: number, y: number) => destinoBajoElPuntero(document.elementFromPoint(x, y));
+    const claveDe = (d: DestinoDelPuntero | null) => (!d ? null : d.tipo === "hecha" ? `hecha:${d.ruta}:${d.orden}` : claveDeSoltar(d.ruta, d.tipo === "fila" ? d.indice : null));
+    const termina = () => {
+      window.removeEventListener("pointermove", mueve, true);
+      window.removeEventListener("pointerup", suelta, true);
+      window.removeEventListener("pointercancel", cancela, true);
+      window.removeEventListener("keydown", tecla, true);
+      fantasma?.remove();
+      document.body.classList.remove("arrastrando-parada");
+      if (activo) { setArrastrado(null); setSobre(null); setBloqueoDeSoltar(null); }
+    };
+    const mira = (x: number, y: number) => {
+      const d = destinoEn(x, y);
+      motivo = d ? motivoDeBloqueoRef.current(a, d) : null;
+      const clave = claveDe(d);
+      setSobre(clave);
+      setBloqueoDeSoltar(motivo ? clave : null);
+      if (fantasma && texto) {
+        fantasma.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
+        fantasma.classList.toggle("bloqueado", !!motivo);
+        texto.textContent = motivo ? `✕ ${enEspanolRef.current ? motivo.es : motivo.en}` : d ? "" : tRef.current("Drop it on a row or on a driver", "Suéltala sobre una fila o sobre un chofer");
+      }
+    };
+    const mueve = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      if (!activo) {
+        if (!superaElUmbral(e.clientX - x0, e.clientY - y0)) return;
+        if (enEnlace) {
+          termina();
+          notify(tRef.current("To drag a stop, grab the row outside the order number (the number opens the order).", "Para arrastrar una parada, agarra la fila fuera del número de la orden (el número abre la orden)."), { ms: 6000 });
+          return;
+        }
+        activo = true;
+        window.getSelection()?.removeAllRanges();
+        document.body.classList.add("arrastrando-parada");
+        fantasma = document.createElement("div");
+        fantasma.className = "fantasma-de-parada";
+        fantasma.setAttribute("data-fantasma-de-parada", "");
+        const titulo = document.createElement("div");
+        const bloque = a.tipo === "parada" ? ordenesDelBloque(lecturaDe(a.ruta, byDriver.get(a.ruta) ?? []).paradas, marcadas, a.indice) : null;
+        titulo.textContent = `✋ ${bloque ? tRef.current(`${bloque.length} orders`, `${bloque.length} órdenes`) : rotulo}`;
+        texto = document.createElement("div");
+        texto.className = "fantasma-motivo";
+        fantasma.append(titulo, texto);
+        document.body.appendChild(fantasma);
+        setArrastrado(a);
+      }
+      e.preventDefault();
+      mira(e.clientX, e.clientY);
+    };
+    const suelta = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const era = activo;
+      // El destino se lee AHORA (la caja pudo desplazarse sola con el puntero quieto).
+      const d = era ? destinoEn(e.clientX, e.clientY) : null;
+      termina();
+      if (!era) return;
+      // El clic que sigue a soltar no es un clic (no resalta la fila ni cierra la tarjeta).
+      const sinClic = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+      window.addEventListener("click", sinClic, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener("click", sinClic, true), 0);
+      if (!d) { notify(tRef.current("Not moved: drop the stop on a row of a route, or on a driver.", "No se movió: suelta la parada sobre una fila de una ruta, o sobre un chofer."), { ms: 6000 }); return; }
+      soltarConPunteroRef.current(a, d);
+    };
+    const cancela = () => termina();
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && activo) { e.preventDefault(); termina(); } };
+    window.addEventListener("pointermove", mueve, true);
+    window.addEventListener("pointerup", suelta, true);
+    window.addEventListener("pointercancel", cancela, true);
+    window.addEventListener("keydown", tecla, true);
+  };
+  /** Las props de una fila de parada pendiente que se arrastra con el puntero (ratón o lápiz; con el dedo, la página se desplaza). */
+  const arrastreConPuntero = (a: Arrastrado) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || e.pointerType === "touch") return;
+      const objetivo = e.target as HTMLElement;
+      const enEnlace = !!objetivo.closest("a, [data-abre-la-orden]");
+      if (!enEnlace && objetivo.closest(CONTROLES_DE_LA_FILA)) return;
+      empiezaArrastreConPuntero(e.nativeEvent, e.currentTarget, a, enEnlace);
+    },
+  });
+  // ---- fin del arrastre con puntero ----------------------------------------------------------------------------------
 
   // ---- «🧭 Optimizar» una ruta (D-456, rehecho en D-461) ---------------------------------------------------------
   // El dueño, 2026-10-01: «have the optimize option for every route when selecting a driver and optimize it». D-437 lo había
@@ -4728,7 +4871,7 @@ export default function RoutesPage() {
           const hora = hecho ? horaReal(d, fp.tipo) : null;
           const que = fp.tipo === "P" ? { en: "Picked up", es: "Recogida" } : hecho ? { en: "Delivered", es: "Entregada" } : { en: "On the truck, on its way", es: "En el camión, en camino" };
           return (
-            <tr key={`hecha-${fp.tipo}-${d.id}`} {...(me.role === "admin" && !soloLectura && fp.tipo === "D" && hecho ? { ...filaArrastrable({ tipo: "hecha", ruta: u.key, orden: d.id }), ...sueltaSobreHecha(u.key, d.id) } : {})} data-hecha={fp.estado} data-hecha-tipo={fp.tipo} data-arrastrada={fp.tipo === "P" ? arrastreDeLaFila([d])?.fechas : undefined} data-reprogramada={fp.tipo === "P" ? reprogramadaDeLaFila([d]) : undefined} data-etiqueta-del-dia={dia.etiqueta[k]} className={`fila-hecha${fp.tipo === "P" ? ` ${claseDeLaFilaDelPlan("P")}` : ""}`}
+            <tr key={`hecha-${fp.tipo}-${d.id}`} {...(me.role === "admin" && !soloLectura && fp.tipo === "D" && hecho ? { ...filaArrastrable({ tipo: "hecha", ruta: u.key, orden: d.id }), ...sueltaSobreHecha(u.key, d.id), "data-suelta-hecha-ruta": u.key, "data-suelta-hecha-orden": d.id } : {})} data-hecha={fp.estado} data-hecha-tipo={fp.tipo} data-arrastrada={fp.tipo === "P" ? arrastreDeLaFila([d])?.fechas : undefined} data-reprogramada={fp.tipo === "P" ? reprogramadaDeLaFila([d]) : undefined} data-etiqueta-del-dia={dia.etiqueta[k]} className={`fila-hecha${fp.tipo === "P" ? ` ${claseDeLaFilaDelPlan("P")}` : ""}`}
               title={t(`${que.en}${hora ? ` at ${hora}` : ""} — it stays on the list; it can't be moved`, `${que.es}${hora ? ` a las ${hora}` : ""} — sigue en la lista; no se mueve`)}>
               {/* Su número de parada del día y su etiqueta (D-529; hasta aquí, solo «✓P» / «🚚D»): el dueño, «when a order is
                   delviered dont take the number of the stop away». El ✓ o el 🚚 siguen diciendo que está hecha o en camino. */}
@@ -5242,10 +5385,10 @@ export default function RoutesPage() {
                       // su puesto; la raya marca dónde cae (arriba, o abajo si viene de más arriba en la misma lista).
                       const enCamion = f.tipo === "D" && estaEnElCamion(porId.get(f.orden)?.stage);
                       const seArrastra = !soloLectura && movible && (f.tipo === "D" || hayRecogidaGuardada);
-                      const arrastre = seArrastra ? filaArrastrable({ tipo: "parada", ruta: u.key, indice: f.indice! }) : {};
-                      const soltar = movible ? sueltaAqui(u.key, f.indice!) : {};
+                      const arrastre = seArrastra ? arrastreConPuntero({ tipo: "parada", ruta: u.key, indice: f.indice! }) : {};
+                      const soltar = movible ? { "data-suelta-ruta": u.key, "data-suelta-indice": f.indice!, ...sueltaAqui(u.key, f.indice!) } : {};
                       const vieneDeArriba = arrastrado?.tipo === "parada" && arrastrado.ruta === u.key && arrastrado.indice < (f.indice ?? 0);
-                      const claseDeSoltar = movible && sobre === claveDeSoltar(u.key, f.indice!) ? (vieneDeArriba ? " suelta-abajo" : " suelta-arriba") : "";
+                      const claseDeSoltar = movible && sobre === claveDeSoltar(u.key, f.indice!) ? `${vieneDeArriba ? " suelta-abajo" : " suelta-arriba"}${bloqueoDeSoltar === sobre ? " suelta-bloqueada" : ""}` : "";
                       const esLaArrastrada = arrastrado?.tipo === "parada" && arrastrado.ruta === u.key && arrastrado.indice === f.indice;
                       // Las flechas de una fila: cualquier parada, P o D (D-443). Apagadas en el borde de la lista, y en una
                       // recogida si la base no guarda su posición (sin la 154). La precedencia la mira `mueveEnLaLista` al pulsar.
@@ -5396,7 +5539,7 @@ export default function RoutesPage() {
                           // Aislar una parada sigue pintándola con su fondo.
                           className={`clickable${claseDeGrupo(f)}${claseDeSoltar}`}
                           data-fila-arrastrable={seArrastra ? "parada" : undefined} {...arrastre} {...soltar}
-                          style={{ ...(resaltadaOrden ? { background: "var(--accent-soft)" } : resaltada ? { background: "var(--amber-soft)", outline: "2px solid var(--amber)", outlineOffset: -2 } : {}), ...(marcadas.has(d.id) ? { boxShadow: "inset 4px 0 0 var(--accent)" } : {}), ...(esLaArrastrada ? { opacity: 0.5 } : {}) }}
+                          style={{ ...(resaltadaOrden ? { background: "var(--accent-soft)" } : resaltada ? { background: "var(--amber-soft)", outline: "2px solid var(--amber)", outlineOffset: -2 } : {}), ...(marcadas.has(d.id) ? { boxShadow: "inset 4px 0 0 var(--accent)" } : {}), ...(esLaArrastrada ? { opacity: 0.5 } : {}), ...(seArrastra ? { cursor: "grab" } : {}) }}
                           data-recien-movida={resaltada ? "" : undefined}
                           data-entrega={etiquetaDeLaFila}
                           // Stop here: without this the click also reaches the card's "tap outside" handler, which would clear the
