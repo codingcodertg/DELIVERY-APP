@@ -271,9 +271,14 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
   return { factura, ventas };
 }
 
-/** «Nuevo formulario (borrador)»: solo el admin de verdad (no el que mira como otro rol lo pierde) y apagado por defecto. */
+/**
+ * «Nuevo formulario (borrador)»: el admin y, desde el 2026-12-12, los vendedores (rol `sales`), por su rol REAL (el admin
+ * que mira como otro rol no lo pierde, y nadie lo gana mirando como vendedor). Apagado por defecto (casilla o `?nuevo=1`).
+ * La base ya trata al vendedor como dueño de su factura y sus SO (392, SO_LINK), así que no hace falta migración.
+ */
+const VEN_EL_BORRADOR = new Set(["admin", "sales"]);
 export function veElBorrador(rolReal: string | null | undefined, search: string): { puede: boolean; encendidoPorEnlace: boolean } {
-  const puede = rolReal === "admin";
+  const puede = VEN_EL_BORRADOR.has(String(rolReal ?? ""));
   return { puede, encendidoPorEnlace: puede && new URLSearchParams(search).get("nuevo") === "1" };
 }
 
