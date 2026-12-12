@@ -46,12 +46,22 @@ export function claveDe(d: Delivery, dim: Dimension, nombreDe: (id: string | nul
     case "account": return d.account || d.delivery_name || SIN_DATO;
     case "type": return d.order_type || SIN_DATO;
     case "stage": return d.stage;
-    case "rep": return d.assigned_sales_rep || nombreDe(d.created_by) || SIN_DATO;
+    // La clave es el id (no se juntan dos vendedores con el mismo nombre); el nombre lo pone la pantalla con
+    // `nombreDe` y el id queda al pasar el mouse. Antes la fila mostraba el uuid de `assigned_sales_rep`.
+    case "rep": return d.assigned_sales_rep || d.created_by || SIN_DATO;
     case "day": return d.delivery_date || SIN_DATO;
     case "week": return d.delivery_date ? lunesDe(d.delivery_date) : SIN_DATO;
     case "month": return d.delivery_date ? d.delivery_date.slice(0, 7) : SIN_DATO;
     case "none": return "";
   }
+}
+
+/** Lo que se lee en la fila/columna; `null` si no hay nada mejor que la clave. */
+export function nombreDeClave(dim: Dimension, k: string, nombreDe: (id: string | null) => string | null): string | null {
+  if (k === SIN_DATO) return null;
+  if (dim === "rep") return nombreDe(k);
+  if (dim === "store") return k.replace(/^RDZ /, "");
+  return null;
 }
 
 export function valorDe(d: Delivery, m: Medida): number {
