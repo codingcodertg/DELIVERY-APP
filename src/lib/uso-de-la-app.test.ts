@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { juicioDeLaOrden, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type GpsDeParadas } from "@/lib/uso-de-la-app";
+import { MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
+import { demoDeliveries, demoEvents, demoSettings, DEMO_USERS } from "@/lib/demo-data";
+import type { Delivery } from "@/lib/types";
+import type { EventoDeMarca } from "@/lib/marcado-por";
+
+const personas = [{ id: "u-drv", full_name: "Diego Driver" }, { id: "u-log", full_name: "Laura Logistics" }];
+const orden = (over: Partial<Delivery>): Delivery => ({
+  id: "o1", stage: "delivered", assigned_driver: "Diego Driver", delivery_date: "2026-12-01", is_training: false,
+  pod_delivered_at: "2026-12-01T16:00:00Z", pickup_gps_at: "2026-12-01T15:00:00Z", created_at: "2026-11-30T10:00:00Z", ...over,
+} as Delivery);
+let n = 0;
+const ev = (kind: string, por: string | null, at: string, delivery_id = "o1"): EventoDeMarca => ({ id: `e${++n}`, delivery_id, kind, created_by: por, created_at: at });
+const gps = (m: Partial<MarcaContraGps>, noParo: string[] = []): GpsDeParadas => ({
+  marcas: new Map([["o1", [{ clave: "k", ordenId: "o1", tipo: "D", lugar: "x", llegada: 0, salida: 0, toque: 0, fuente: "camion", retrasoMin: 0, tardia: false, salidaSinVer: false, ...m } as MarcaContraGps]]]),
+  noParo: new Set(noParo),
+});
+
+describe("uso de la app", () => {
+  it("un solo umbral: el de las marcas tardías", () => {
+    expect(MINUTOS_EN_TIEMPO_REAL).toBe(MINUTOS_DE_MARCA_TARDIA);
+    expect(MINUTOS_EN_TIEMPO_REAL).toBe(15);
+  });
+  it("por él / por otro / sin dato", () => {
+    expect(juicioDeLaOrden(orden({}), [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")], personas).tipo).toBe("por_el");
+    expect(juicioDeLaOrden(orden({}), [ev("delivered", "u-log", "2026-12-01T16:00:00Z")], personas).tipo).toBe("por_otro");
+    expect(juicioDeLaOrden(orden({}), [ev("delivered", null, "2026-12-01T16:00:00Z")], personas).tipo).toBe("sin_dato");
+    expect(juicioDeLaOrden(orden({}), [], personas).tipo).toBe("sin_dato");
+    // Recogió él y entregó otro: SÍ usó la app (recogido o entregado).
+    expect(juicioDeLaOrden(orden({}), [ev("picked_up", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-log", "2026-12-01T16:00:00Z")], personas).tipo).toBe("por_el");
+  });
+  it("tiempo real por GPS: 15 min sí, 16 no", () => {
+    const evs = [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), evs, personas, gps({ retrasoMin: 15 }))).toMatchObject({ enTiempoReal: true, como: "gps" });
+    expect(juicioDeLaOrden(orden({}), evs, personas, gps({ retrasoMin: 16, tardia: true }))).toMatchObject({ enTiempoReal: false, como: "gps", motivo: "tarde" });
+  });
+  it("GPS que dice que no paró ahí: no vale el «Llegué»", () => {
+    const evs = [ev("arrived_delivery", "u-drv", "2026-12-01T15:58:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    const g: GpsDeParadas = { marcas: new Map(), noParo: new Set(["o1|D"]) };
+    expect(juicioDeLaOrden(orden({}), evs, personas, g)).toMatchObject({ enTiempoReal: false, motivo: "gps_no_paro" });
+  });
+  it("sin GPS: el «Llegué» del chofer, último antes del toque y sin deshacer", () => {
+    const ok = [ev("arrived_delivery", "u-drv", "2026-12-01T15:46:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), ok, personas)).toMatchObject({ enTiempoReal: true, como: "llegue", minutos: 14 });
+    const tarde = [ev("arrived_delivery", "u-drv", "2026-12-01T15:40:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), tarde, personas)).toMatchObject({ enTiempoReal: false, motivo: "tarde", minutos: 20 });
+    const deshecho = [ev("arrived_delivery", "u-drv", "2026-12-01T15:55:00Z"), ev("arrived_delivery_undone", "u-drv", "2026-12-01T15:56:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), deshecho, personas)).toMatchObject({ enTiempoReal: false, motivo: "sin_verificar" });
+    // El «Llegué» de otra persona no cuenta.
+    const ajeno = [ev("arrived_delivery", "u-log", "2026-12-01T15:55:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), ajeno, personas)).toMatchObject({ motivo: "sin_verificar" });
+  });
+  it("la hora del toque es la de la orden (sin señal, el evento se escribe después)", () => {
+    // Evento escrito 2 h tarde por la cola sin señal; pod_delivered_at = la hora real del toque.
+    const evs = [ev("arrived_delivery", "u-drv", "2026-12-01T15:50:00Z"), ev("delivered", "u-drv", "2026-12-01T18:00:00Z")];
+    expect(juicioDeLaOrden(orden({}), evs, personas)).toMatchObject({ enTiempoReal: true, minutos: 10 });
+  });
+  it("las cuentas por chofer, con el periodo y las que no cuentan", () => {
+    const ordenes = [
+      orden({ id: "a" }), orden({ id: "b" }), orden({ id: "c" }),
+      orden({ id: "fuera", delivery_date: "2026-11-01" }), orden({ id: "anulada", stage: "canceled" }),
+      orden({ id: "practica", is_training: true }), orden({ id: "pendiente", stage: "approved" }),
+    ];
+    const eventos = [
+      ev("arrived_delivery", "u-drv", "2026-12-01T15:55:00Z", "a"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z", "a"),
+      ev("delivered", "u-drv", "2026-12-01T16:00:00Z", "b"),
+      ev("delivered", "u-log", "2026-12-01T16:00:00Z", "c"),
+    ];
+    const f = usoDeLaApp({ ordenes, eventos, personas, desde: "2026-12-01", hasta: "2026-12-07" }).get("Diego Driver")!;
+    expect(f).toMatchObject({ asignadas: 3, porEl: 2, porOtro: 1, sinDato: 0, enTiempoReal: 1, porLlegue: 1, sinVerificar: 1, usoPct: 67, precisionPct: 33 });
+  });
+  it("el demo trae los casos (rojo, tarde, tiempo real, sin verificar)", () => {
+    const ordenes = demoDeliveries(demoSettings());
+    const eventos = demoEvents(ordenes);
+    const u = usoDeLaApp({ ordenes, eventos, personas: DEMO_USERS, desde: "2000-01-01", hasta: "2100-01-01" });
+    expect(u.get("Diego Driver")).toMatchObject({ porEl: 1, enTiempoReal: 1 });
+    expect(u.get("Miguel A.")).toMatchObject({ porOtro: 1, porEl: 1, sinVerificar: 1 });
+    expect(u.get("Fleet Truck 3")).toMatchObject({ porEl: 1, tarde: 1 });
+  });
+});

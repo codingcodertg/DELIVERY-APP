@@ -4,6 +4,7 @@ import { stageInfo, stageShort, tieneRol } from "@/lib/constants";
 import { iconoDeFotos, tituloDeFotos } from "@/lib/fotos-en-la-etapa";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
 import { esParaRecibir, tiendasDeAlmacen, type ReglaDeTipo } from "@/lib/almacen";
+import { COLOR_MARCADO_POR_OTRO, textoMarcadoPor, type MarcaDeEtapa } from "@/lib/marcado-por";
 
 /**
  * **«Recibir»: almacén cierra la Intertienda que llega a su tienda** (D-409).
@@ -89,7 +90,9 @@ export function esRecibida(d: Pick<Delivery, "id" | "stage">, recibidas: Readonl
 
 /** Lo que pinta una pastilla de etapa: texto y color y, para quien puede ver las fotos de una entregada con fotos, el
  *  icono «📷» con su `title` (D-577, `iconoDeFotos`). Sin icono, las dos últimas no van. */
-export type Pastilla = { texto: string; color: string; icono?: "📷"; titulo?: string };
+export type Pastilla = { texto: string; color: string; icono?: "📷"; titulo?: string;
+  /** D-NEXT: «Marcado por X, no por el chofer» — la etapa Recogido/Entregado la marcó otra persona (`lib/marcado-por.ts`). */
+  marcadoPorOtro?: string };
 
 /** Texto y color de la pastilla de etapa. Es la única diferencia entre «Received» y «Delivered». Con `me` —quien mira—
  *  añade la cámara de D-577 si la orden está entregada, tiene fotos y esa persona puede verlas; sin `me`, nunca. */
@@ -98,10 +101,17 @@ export function pastillaDeEtapa(
   recibidas: ReadonlySet<string> | undefined,
   lang: Lang,
   me?: Pick<Profile, "role"> | null,
+  marca?: MarcaDeEtapa | null,
 ): Pastilla {
-  const base = esRecibida(d, recibidas)
+  const recibida = esRecibida(d, recibidas);
+  // D-NEXT: Recogido / Entregado que marcó alguien que no es el chofer asignado: en rojo, y quién en el aviso. «Recibido»
+  // (almacén) no: ya dice él mismo que no fue el chofer.
+  const deOtro = !recibida && marca?.estado === "otro" && marca.etapa === d.stage;
+  const base: Pastilla = recibida
     ? { texto: lang === "es" ? "Recibido" : "Received", color: RECIBIDO_COLOR }
-    : { texto: stageShort(d.stage, lang), color: stageInfo(d.stage).color };
+    : deOtro
+      ? { texto: stageShort(d.stage, lang), color: COLOR_MARCADO_POR_OTRO, marcadoPorOtro: textoMarcadoPor(marca!, lang) }
+      : { texto: stageShort(d.stage, lang), color: stageInfo(d.stage).color };
   const icono = me === undefined ? null : iconoDeFotos(me, d);
   if (!icono) return base;
   return { ...base, icono, titulo: tituloDeFotos(conteoDeFotos(d), lang) };

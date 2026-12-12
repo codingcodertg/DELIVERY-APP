@@ -15,7 +15,8 @@ import { PalletsAlRecoger } from "@/components/PalletsAlRecoger";
 import { RecogerSinListo } from "@/components/RecogerSinListo";
 import { abreElCuadroSinListo } from "@/lib/recoger-sin-listo-pantalla";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa } from "@/lib/recibir";
-import { IconoDeFotos } from "@/components/IconoDeFotos";
+import { useMarcadoPor } from "@/lib/useMarcadoPor";
+import { TextoDeEtapa, tituloDeEtapa } from "@/components/TextoDeEtapa";
 import { estiloDeParada, FONDO_DE_PARADA } from "@/lib/colores-de-mi-ruta";
 import { escrituraRecogida } from "@/lib/one-tap-stop";
 import { captureLocationSplit, type GeoStamp } from "@/lib/geo";
@@ -329,9 +330,10 @@ export default function MyRoutePage() {
   /** La etapa de la orden en su fila (D-547, «Need driver to see the stage here»): la MISMA pastilla de Órdenes y de la
    *  ficha (`pastillaDeEtapa`: «Ready», «Programmed»…, y «Received» si la recibió el almacén, D-409). */
   const recibidas = useMemo(() => idsRecibidasPorAlmacen(events), [events]);
+  const marcadoPor = useMarcadoPor();
   const pastillaDe = (d: Delivery) => {
-    const p = pastillaDeEtapa(d, recibidas, lang, me);
-    return <span className="sema" data-etapa-en-la-fila={d.stage} style={{ background: p.color, color: "#fff", marginLeft: 6, verticalAlign: "middle" }}>{p.texto}<IconoDeFotos p={p} /></span>;
+    const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor(d));
+    return <span className="sema" data-etapa-en-la-fila={d.stage} title={tituloDeEtapa(p)} style={{ background: p.color, color: "#fff", marginLeft: 6, verticalAlign: "middle" }}><TextoDeEtapa p={p} /></span>;
   };
 
 

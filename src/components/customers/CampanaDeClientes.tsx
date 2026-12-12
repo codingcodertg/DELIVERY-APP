@@ -24,7 +24,7 @@ export function CampanaDeClientes() {
 function avisosDelDemo(yo: string | undefined): AppNotification[] {
   if (typeof window === "undefined" || !yo) return [];
   try {
-    const s = JSON.parse(window.localStorage.getItem("rtg_deliveries_local_v13") ?? "null") as { notifications?: AppNotification[] } | null;
+    const s = JSON.parse(window.localStorage.getItem("rtg_deliveries_local_v14") ?? "null") as { notifications?: AppNotification[] } | null;
     return (s?.notifications ?? []).filter((n) => n.user_id === yo);
   } catch { return []; }
 }

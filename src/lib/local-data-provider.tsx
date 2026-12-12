@@ -19,7 +19,7 @@ import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
-import { DEMO_USERS, demoDeliveries, demoNotifications, demoSettings, uid } from "@/lib/demo-data";
+import { DEMO_USERS, demoDeliveries, demoEvents, demoNotifications, demoSettings, uid } from "@/lib/demo-data";
 import { alJuntar, alRepartir, cambiosDelReparto, validaReparto, avisoDePartirSola, cargasAlGuardar, copiaParaLaCarga, hermanasDe, madreAlPartir, parteEnCadena, restosParaPartir, siguienteLetra } from "@/lib/cargas-partidas";
 import { alActivar, alDeshacer, entraEnElCamion, notaDelRelevoYaRecogido, pasosDelRelevo as pasosDeLaFamilia, pasosParaVer, porQueNoSeActiva, porQueNoSeRecoge, primerDiaDelPasoB, puedeGestionarRelevo, relevoParaElAviso, TEXTO_NO_SE_ACTIVA } from "@/lib/relevo";
 import { capacidadDelChofer } from "@/lib/agregar-material-avisos";
@@ -40,7 +40,7 @@ import { ETAPAS_PARA_TOMAR, facturaParaBuscar, notaAlTomar, numerosDeFactura, se
 
 // Bump this suffix whenever the seed shape changes so existing browsers
 // auto-reseed with the richer sample data on next load.
-const LS_KEY = "rtg_deliveries_local_v13";
+const LS_KEY = "rtg_deliveries_local_v14";
 
 interface Store {
   settings: Settings;
@@ -56,7 +56,7 @@ interface Store {
 function seed(): Store {
   const settings = demoSettings();
   const deliveries = demoDeliveries(settings);
-  return { settings, users: DEMO_USERS, deliveries, events: [], notifications: demoNotifications(deliveries), availability: [], shifts: [], incidents: [] };
+  return { settings, users: DEMO_USERS, deliveries, events: demoEvents(deliveries), notifications: demoNotifications(deliveries), availability: [], shifts: [], incidents: [] };
 }
 
 function load(): Store {

@@ -15,7 +15,7 @@ import { ConfirmarTarifaAlComenzar } from "@/components/ConfirmarTarifaAlComenza
 import { ConfirmarPallets } from "@/components/ConfirmarPallets";
 import { ConfirmarAnulacion } from "@/components/ConfirmarAnulacion";
 import { MotivoDelSalto } from "@/components/MotivoDelSalto";
-import { IconoDeFotos } from "@/components/IconoDeFotos";
+import { TextoDeEtapa, tituloDeEtapa } from "@/components/TextoDeEtapa";
 import type { Pastilla } from "@/lib/recibir";
 import type { Delivery } from "@/lib/types";
 
@@ -75,8 +75,8 @@ export function useEtapaEnLaFila(): { celda: (d: Delivery, pastilla: Pastilla, b
     if (saltos.length === 0) return burbuja;
     const ocupado = guardando === d.id;
     return (
-      <span className="sema sema-switch" title={pastilla.texto} style={{ background: pastilla.color }} onClick={(e) => e.stopPropagation()}>
-        {ocupado ? t("Saving…", "Guardando…") : <>{pastilla.texto}<IconoDeFotos p={pastilla} /></>} <span aria-hidden="true" style={{ opacity: .8 }}>▾</span>
+      <span className="sema sema-switch" title={tituloDeEtapa(pastilla, pastilla.texto)} style={{ background: pastilla.color }} onClick={(e) => e.stopPropagation()}>
+        {ocupado ? t("Saving…", "Guardando…") : <TextoDeEtapa p={pastilla} />} <span aria-hidden="true" style={{ opacity: .8 }}>▾</span>
         <select value={d.stage} disabled={ocupado}
           aria-label={t(`Stage of #${orderLabel(d)}`, `Etapa de #${orderLabel(d)}`)}
           onChange={(e) => {

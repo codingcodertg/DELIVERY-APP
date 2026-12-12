@@ -117,6 +117,7 @@ import {
 import { borraPlantilla, claveDePlantillasEnElNavegador, guardaPlantilla, persistePlantillas, plantillasDelNavegador, textoDelRechazo } from "@/lib/plantillas-de-columnas";
 import { ORDER_COLUMNS } from "@/components/OrdersTable";
 import { idsRecibidasPorAlmacen } from "@/lib/recibir";
+import { useMarcadoPor } from "@/lib/useMarcadoPor";
 import { marcasDeParadas } from "@/lib/acciones-parada";
 import { motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { CLAVE_DE_COLUMNAS_DEL_GESTOR, guardaColumnas, leeColumnas, valorDeColumnas, type ClienteDePrefs, type ColumnasPorRol, type PlantillaDeColumnas } from "@/lib/user-prefs";
@@ -2539,7 +2540,9 @@ export default function RoutesPage() {
   // `nombreDe` (D-652): la columna «Vendedor» que el plan hereda de Órdenes pinta el nombre, no el id.
   // Ayuda de Roberto (1 dic): sin `me` la pastilla «Delivered» del Gestor nunca llevaba la cámara 📷 (D-577 la enseña solo a
   // quien puede ver las fotos, y sin saber quién mira no la enseñaba a nadie).
-  const ctxDeOrdenes = useMemo(() => ({ lang, t, motivos: motivosDeAnulacion(settings), recibidas, marcas: marcasDeParada, nombreDe: nombresPorId(users), me }), [lang, t, settings, recibidas, marcasDeParada, users, me]);
+  // D-NEXT: Recogido/Entregado marcado por otra persona que no es el chofer, en rojo (`lib/marcado-por.ts`).
+  const marcadoPor = useMarcadoPor();
+  const ctxDeOrdenes = useMemo(() => ({ lang, t, motivos: motivosDeAnulacion(settings), recibidas, marcas: marcasDeParada, nombreDe: nombresPorId(users), me, marcadoPor }), [lang, t, settings, recibidas, marcasDeParada, users, me, marcadoPor]);
   const deOrdenes = useMemo(() => ({ catalogo: ORDER_COLUMNS, ctx: ctxDeOrdenes }), [ctxDeOrdenes]);
   // Las ciudades conocidas para leer una dirección escrita sin comas (D-423, `ciudadDeEntrega`): las que salen limpias de
   // las órdenes cargadas y de las tiendas, y las zonas de los choferes. La misma lista para la celda, el orden y el filtro.

@@ -1,4 +1,4 @@
-import type { Delivery, Profile, Settings } from "@/lib/types";
+import type { Delivery, OrderEvent, Profile, Settings } from "@/lib/types";
 import type { AppNotification } from "@/lib/notifications";
 import { palletDuration, todayISO } from "@/lib/utils";
 
@@ -570,4 +570,40 @@ export function demoNotifications(deliveries: Delivery[]): AppNotification[] {
   if (p3) out.push({ id: uid(), user_id: "u-sales", delivery_id: p3.id, order_no: 1016, kind: "delivered",
     message: "Order #1016 was delivered", read: true, created_at: stamp(180) });
   return out;
+}
+
+/**
+ * D-NEXT: quién marcó Recogido / Entregado (`lib/marcado-por.ts`) y los «Llegué» de los KPI de uso de la app. Sin esto
+ * el demo no tendría historial y nada se vería en rojo ni en «Uso de la app». Casos:
+ *  · 1014 Carlos recoge él mismo, con «Llegué» 5 min antes (tiempo real).
+ *  · 1015 la recogida de Miguel la marca el admin → en ROJO.
+ *  · 1016 Fleet Truck 3 entrega él, pero 40 min después de su «Llegué» (tarde).
+ *  · 1017 Diego entrega él, 6 min después de su «Llegué» (tiempo real).
+ *  · 1018 Carlos recoge él, pero la entrega la marca Laura (logística) → en ROJO.
+ *  · 1019 Miguel entrega él, sin «Llegué» ni GPS (sin verificar).
+ */
+export function demoEvents(deliveries: Delivery[]): OrderEvent[] {
+  const out: OrderEvent[] = [];
+  const by = (n: number) => deliveries.find((d) => d.order_no === n);
+  const mas = (iso: string | null | undefined, min: number) => new Date((iso ? Date.parse(iso) : Date.now()) + min * 60_000).toISOString();
+  let i = 0;
+  const ev = (d: Delivery | undefined, kind: string, por: string, at: string) => {
+    if (d) out.push({ id: `demo-ev-${++i}`, delivery_id: d.id, kind, note: null, created_by: por, created_at: at });
+  };
+  const caso = (n: number, recoge: string | null, entrega: string | null, llegueMinAntes: number | null) => {
+    const d = by(n);
+    if (!d) return;
+    const fin = d.pod_delivered_at ?? d.pickup_gps_at ?? new Date().toISOString();
+    const recogida = d.pickup_gps_at ?? mas(fin, -60);
+    if (recoge) ev(d, "picked_up", recoge, recogida);
+    if (llegueMinAntes != null) ev(d, d.stage === "delivered" ? "arrived_delivery" : "arrived_pickup", recoge ?? entrega ?? "", mas(d.stage === "delivered" ? fin : recogida, -llegueMinAntes));
+    if (entrega) ev(d, "delivered", entrega, fin);
+  };
+  caso(1014, "u-drv2", null, 5);
+  caso(1015, "u-admin", null, null);
+  caso(1016, "u-drv4", "u-drv4", 40);
+  caso(1017, "u-drv", "u-drv", 6);
+  caso(1018, "u-drv2", "u-log", null);
+  caso(1019, "u-drv3", "u-drv3", null);
+  return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }

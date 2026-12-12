@@ -114,8 +114,9 @@ import { createClient } from "@/lib/supabase/client";
 import { telHref, type PersonaDirectorio } from "@/lib/phone-book";
 import { almacenDeLaTienda, codigoDeTienda } from "@/lib/almacen-de-tienda";
 import { idsRecibidasPorAlmacen, KIND_RECIBIDA, pastillaDeEtapa, puedeRecibir, recibirOrden, type Pastilla } from "@/lib/recibir";
+import { useMarcadoPor } from "@/lib/useMarcadoPor";
+import { TextoDeEtapa, tituloDeEtapa } from "@/components/TextoDeEtapa";
 import { puedeVerFotos } from "@/lib/fotos-en-la-etapa";
-import { IconoDeFotos } from "@/components/IconoDeFotos";
 import { etiquetaDeEventoDeParada, llegadasDeParadas, marcasDeParadas, NO_ESTA_LISTA } from "@/lib/acciones-parada";
 import { PastillaDeMarca } from "@/components/PastillaDeMarca";
 import {
@@ -428,6 +429,7 @@ export function OrderModal({
   const [arrivedAt, setArrivedAt] = useState<string | null>(existing?.arrived_at ?? null);
 
   const events = existing ? eventsFor(existing.id) : [];
+  const marcadoPor = useMarcadoPor();
   // D-670: por qué está pendiente (la cuenta, la Intertienda sin PO, la tienda, o lo apuntado al crearla / enviarla).
   const motivosDePendiente = existing ? porQueEsperaAprobacion(existing, { tiendas: settings.stores, cuentas: settings.accounts, eventos: events }) : [];
   const userName = (id: string | null | undefined) =>
@@ -1963,7 +1965,9 @@ export function OrderModal({
 
   // La pastilla de la cabecera: «Received» si la recibió almacén (D-409), con los eventos de ESTA orden.
   // Y «📷» si el chofer subió fotos y esta persona puede verlas (D-577), contadas como las cuenta la ficha (`fotosQueCuentan`).
-  const info: Pastilla = existing ? pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me) : { texto: stageLabel(stage, lang), color: stageInfo(stage).color };
+  // D-NEXT: Recogido/Entregado que marcó otra persona, no el chofer: en rojo, y la frase a la vista (en un teléfono no hay `title`).
+  const marcaDeEtapa = existing ? marcadoPor({ id: existing.id, stage, assigned_driver: existing.assigned_driver }) : null;
+  const info: Pastilla = existing ? pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me, marcaDeEtapa) : { texto: stageLabel(stage, lang), color: stageInfo(stage).color };
 
   // ---- Unsaved-changes lock ----
   // The form must never vanish mid-typing. Any edit makes it "dirty", and the
@@ -2162,7 +2166,8 @@ export function OrderModal({
             <div className="sub" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               {isNew ? t("Fill in the order details, then save as draft or submit for approval.", "Complete los datos de la orden, luego guárdela como borrador o envíela a aprobación.") : (
                 <>
-                  <span className="sema" style={{ background: info.color, color: "#fff" }}>{info.texto}<IconoDeFotos p={info} /></span>
+                  <span className="sema" title={tituloDeEtapa(info)} style={{ background: info.color, color: "#fff" }}><TextoDeEtapa p={info} /></span>
+                  {info.marcadoPorOtro && <span data-marcado-por-otro-texto style={{ color: "var(--red, #dc2626)", fontWeight: 700, fontSize: 13 }}>{info.marcadoPorOtro}</span>}
                   {/* Saltada hoy o rechazada por el cliente (D-487), con la razón: lo primero que logística tiene que ver. */}
                   {existing && <PastillaDeMarca m={marcasDeParadas(events, todayISO()).get(existing.id)} lang={lang} />}
                   {/* The two things a driver reads off the paperwork, right at

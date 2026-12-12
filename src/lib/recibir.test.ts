@@ -205,11 +205,11 @@ describe("las pantallas", () => {
     // Nota D-573 (2026-10-16): y `celdaDeEtapa` (Almacén pinta la burbuja como selector, con la MISMA pastilla de
     // `pastillaDeEtapa`, que recibe).
     // Nota D-577 (2026-10-18): y `me`, quien mira, para la cámara de «Delivered 📷» (`fotos-en-la-etapa.test.ts`).
-    expect(tabla).toContain("const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe };");
-    // la columna Etapa
-    expect(tabla).toContain("cell: (d, { lang, motivos, recibidas, marcas, celdaDeEtapa, me }) => { const p = pastillaDeEtapa(d, recibidas, lang, me);");
+    expect(tabla).toContain("const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };");
+    // la columna Etapa (Nota D-NEXT, 2026-12-12: con quién marcó la etapa, `marcadoPor`)
+    expect(tabla).toContain("cell: (d, { lang, motivos, recibidas, marcas, celdaDeEtapa, me, marcadoPor }) => { const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
     // la cabecera de la fila (la tarjeta del teléfono)
-    expect(tabla).toContain("cell: (d, { lang, byInvoice, recibidas, marcas, accion, me }) => { const s = pastillaDeEtapa(d, recibidas, lang, me);");
+    expect(tabla).toContain("cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor }) => { const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
     expect(tabla).not.toContain("stageInfo(d.stage)");
   });
 
@@ -255,8 +255,8 @@ describe("las pantallas", () => {
 
   it("la ficha: la pastilla de la cabecera y el historial («Recibida por almacén»)", () => {
     // Nota D-577 (2026-10-18): con el conteo de fotos y quien mira, para la cámara.
-    expect(ficha).toContain("const info: Pastilla = existing ? pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me)");
-    expect(ficha).toContain('<span className="sema" style={{ background: info.color, color: "#fff" }}>{info.texto}<IconoDeFotos p={info} /></span>');
+    expect(ficha).toContain("const info: Pastilla = existing ? pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me, marcaDeEtapa)");
+    expect(ficha).toContain('<span className="sema" title={tituloDeEtapa(info)} style={{ background: info.color, color: "#fff" }}><TextoDeEtapa p={info} /></span>');
     expect(ficha).toContain('if (kind === KIND_RECIBIDA) return lang === "es" ? "📥 Recibida por almacén" : "📥 Received by warehouse";');
   });
 

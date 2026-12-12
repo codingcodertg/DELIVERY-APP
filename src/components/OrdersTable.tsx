@@ -8,6 +8,9 @@ import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
 import { estadoDeLaCabecera } from "@/lib/marcar-todas";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa, type Pastilla } from "@/lib/recibir";
+import { TextoDeEtapa, tituloDeEtapa } from "@/components/TextoDeEtapa";
+import { useMarcadoPor } from "@/lib/useMarcadoPor";
+import type { MarcaDeEtapa } from "@/lib/marcado-por";
 import { marcasDeParadas, type MarcaDeParada } from "@/lib/acciones-parada";
 import { PastillaDeMarca } from "@/components/PastillaDeMarca";
 import { motivoDeAnulacion, motivosDeAnulacion } from "@/lib/cancel-reasons";
@@ -46,7 +49,6 @@ import { EtiquetaDelPasoAnterior, PastillaDeRelevo } from "@/components/RelevoDe
 import { EtiquetaDeSO } from "@/components/FormularioNuevoBorrador";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import type { CancelReason, Delivery, Profile, UserRole } from "@/lib/types";
-import { IconoDeFotos } from "@/components/IconoDeFotos";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
 /** Un renglón del cuerpo de la tabla: la cabecera de una tienda o una orden (la virtualización va sobre esta lista). */
@@ -73,6 +75,8 @@ type Ctx = {
   /** La página pinta ella la burbuja de etapa (Almacén, D-573: la burbuja es también el selector de etapa). Recibe la
    *  pastilla que la tabla iba a pintar —texto y color— y la burbuja ya montada, para que sea la misma. */
   celdaDeEtapa?: (d: Delivery, pastilla: Pastilla, burbuja: React.ReactNode) => React.ReactNode;
+  /** D-NEXT: quién marcó Recogido/Entregado (`useMarcadoPor`). Si no fue el chofer, la etapa va en rojo. */
+  marcadoPor?: (d: Delivery) => MarcaDeEtapa | null;
 };
 
 type CellValue = ValorDeCelda;
@@ -104,15 +108,15 @@ export const columnaVisiblePara = (c: Pick<OrderColumn, "soloAdmin">, rol: strin
 export const ORDER_COLUMNS: OrderColumn[] = [
   // El VALOR (orden y filtro de columna) sigue siendo la etapa: «Received» va dentro de «Delivered» también
   // en el filtro de la columna, porque es lo mismo (D-409). Solo la pastilla cambia.
-  { key: "stage", en: "Stage", es: "Etapa", pastillas: true, value: (d, { lang }) => stageLabel(d.stage, lang), cell: (d, { lang, motivos, recibidas, marcas, celdaDeEtapa, me }) => {
-      const p = pastillaDeEtapa(d, recibidas, lang, me);
+  { key: "stage", en: "Stage", es: "Etapa", pastillas: true, value: (d, { lang }) => stageLabel(d.stage, lang), cell: (d, { lang, motivos, recibidas, marcas, celdaDeEtapa, me, marcadoPor }) => {
+      const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));
       // Una anulada lleva su motivo al lado, no escondido en la ficha: en la lista es donde se ve que
       // media tarde de órdenes se cayó por duplicadas (122).
       // D-1018: una rechazada también lleva su motivo al lado (almacén la rechaza desde D-995 y ventas tiene que ver por qué
       // sin abrir la ficha). En una línea, recortado por CSS; entero en el `title`.
       const rechazo = d.stage === "rejected" ? (d.rejected_reason ?? "").trim() : "";
       const porQue = d.stage === "canceled" ? motivoDeAnulacion(d, motivos ?? [], lang) : rechazo;
-      const burbuja = <span className="sema" title={p.texto === stageShort(d.stage, lang) ? stageLabel(d.stage, lang) : p.texto} style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>;
+      const burbuja = <span className="sema" title={tituloDeEtapa(p, p.texto === stageShort(d.stage, lang) ? stageLabel(d.stage, lang) : p.texto)} style={{ background: p.color, color: "#fff" }}><TextoDeEtapa p={p} /></span>;
       return (
         <>
           {celdaDeEtapa ? celdaDeEtapa(d, p, burbuja) : burbuja}
@@ -239,8 +243,8 @@ const ID_COLUMN: OrderColumn = {
   en: "ID",
   es: "ID",
   value: (d, { byInvoice }) => (byInvoice ? (numeroDeLaOrden(d).tipo !== "id" ? nombreDeLaOrden(d) : orderLabel(d)) : orderLabel(d)),
-  cell: (d, { lang, byInvoice, recibidas, marcas, accion, me }) => {
-    const s = pastillaDeEtapa(d, recibidas, lang, me);
+  cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor }) => {
+    const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));
     // En línea con la factura (D-572): el toque no abre la orden. Antes iba debajo del ID y la fila crecía una línea.
     const accionFila = accion?.(d) ?? null;
     const accionEnLinea = accionFila ? <span className="accion-de-fila" onClick={(e) => e.stopPropagation()}>{accionFila}</span> : null;
@@ -273,7 +277,7 @@ const ID_COLUMN: OrderColumn = {
           // branch / which order.
           <span className="drv-head">
             <span className="drv-l">
-              <span className="sema" style={{ background: s.color, color: "#fff" }}>{s.texto}<IconoDeFotos p={s} /></span>
+              <span className="sema" title={tituloDeEtapa(s)} style={{ background: s.color, color: "#fff" }}><TextoDeEtapa p={s} /></span>
               <PastillaDeMarca m={marcas?.get(d.id)} lang={lang} />
             </span>
             {/* An order can carry several invoices ("177966, 177987"). A driver
@@ -332,7 +336,7 @@ const ID_COLUMN: OrderColumn = {
                 columns. */}
             <span className="row-badges">
               <span className="row-badge-line">
-                <span className="sema" style={{ background: s.color, color: "#fff" }}>{s.texto}<IconoDeFotos p={s} /></span>
+                <span className="sema" title={tituloDeEtapa(s)} style={{ background: s.color, color: "#fff" }}><TextoDeEtapa p={s} /></span>
               </span>
               <span className="row-badge-line">
                 {d.delivery_date && (
@@ -593,7 +597,8 @@ export function OrdersTable({
   // Qué entregadas recibió almacén (D-409): un índice sobre los eventos que el proveedor ya tiene cargados.
   const recibidas = useMemo(() => idsRecibidasPorAlmacen(events), [events]);
   const marcas = useMemo(() => marcasDeParadas(events, todayISO()), [events]);
-  const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe };
+  const marcadoPor = useMarcadoPor();
+  const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };
   const [vistaPropia, setVistaPropia] = useState<VistaDeTabla>({ filtros: {}, orden: null });
   // Llevada por la página si la pasa (D-440); si no, la de dentro.
   const vistaQueManda = vista && onVista ? vista : vistaPropia;
