@@ -26,7 +26,9 @@
 // del navegador. Quien tenga que cronometrar con capturas sigue usando su cliente.
 // ============================================================
 
-const { app, BrowserWindow, shell, Menu, dialog, net, powerMonitor } = require("electron");
+const { app, BrowserWindow, shell, Menu, dialog, net, powerMonitor, screen } = require("electron");
+const { tamanoDeHija } = require("./ventana-hija.js");
+const intentos = require("./intentos-actualizacion.js");
 // Solo http/https/mailto/tel/sms/rcapp llegan al navegador del sistema (ver url-externa.js).
 const { esUrlExterna } = require("./url-externa.js");
 const { tituloDeLaVentana } = require("./titulo.js");
@@ -55,6 +57,11 @@ const ORIGEN = new URL(SITIO).origin;
 const ESTADO = () => path.join(app.getPath("userData"), "ventana.json");
 // Y dónde vive la sal de la identidad de esta instalación (D-811). Nace la primera vez y no se toca.
 const SAL = () => path.join(app.getPath("userData"), "dispositivo.json");
+// 1.6.8: el tamaño de las ventanas que se abren desde el hub (la grabadora, etc.) y los intentos de actualización.
+const ESTADO_HIJA = () => path.join(app.getPath("userData"), "ventana-hija.json");
+const INTENTOS = () => path.join(app.getPath("userData"), "actualizacion-intentos.json");
+const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const escribeJson = (f, v) => { try { fs.writeFileSync(f, JSON.stringify(v)); } catch { /* nunca rompe la app */ } };
 
 /**
  * El id de ESTA instalación en ESTA máquina (D-811): sha256 del MachineGuid de Windows más una sal propia. Va en la
@@ -268,6 +275,16 @@ function crearVentana() {
   win.webContents.on("did-create-window", (hija) => {
     hijas.add(hija);
     hija.on("closed", () => hijas.delete(hija));
+    // 1.6.8: se recuerda el tamaño que la persona le dé, para la próxima ventana así.
+    const guardaHija = () => {
+      try {
+        if (hija.isDestroyed() || hija.isMinimized() || hija.isMaximized() || hija.isFullScreen()) return;
+        escribeJson(ESTADO_HIJA(), hija.getBounds());
+      } catch { /* que no se recuerde no rompe nada */ }
+    };
+    hija.on("resized", guardaHija);
+    hija.on("moved", guardaHija);
+    hija.on("close", guardaHija);
     const protegeHija = (url) => aplica(hija, url);
     protegeHija(hija.webContents.getURL());
     hija.webContents.on("did-navigate", () => reevalua());
@@ -329,7 +346,26 @@ function crearVentana() {
   // Un enlace que no es nuestro sale al navegador SOLO si su esquema es http/https/mailto/tel. Cualquier otro (file:,
   // ms-…:, un programa) se descarta: que la página pueda abrir eso en la máquina sería ejecutar algo a su antojo.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (esNuestro(url)) return { action: "allow" };
+    // 1.6.8: una ventana nuestra (la grabadora, una cotización aparte) nacía en 800×600, el tamaño por defecto de
+    // Electron. Ahora nace con el último tamaño que se le dio, o con toda el área de trabajo de la pantalla del hub.
+    if (esNuestro(url)) {
+      let tam = null;
+      try {
+        const area = screen.getDisplayMatching(win.getBounds()).workArea;
+        tam = tamanoDeHija({ recordado: leeJson(ESTADO_HIJA()), area });
+      } catch { /* sin pantalla que medir: el tamaño por defecto */ }
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          ...(tam || {}),
+          minWidth: 600,
+          minHeight: 400,
+          autoHideMenuBar: true,
+          backgroundColor: PAPEL[temaRecordado()],
+          icon: path.join(__dirname, "build", "icon.ico"),
+        },
+      };
+    }
     if (esUrlExterna(url)) shell.openExternal(url);
     return { action: "deny" };
   });
@@ -396,11 +432,25 @@ function crearVentana() {
     } catch { /* el registro nunca rompe la app */ }
   };
   anota("arranca");
+  // 1.6.8: el bucle «se cierra para instalar → vuelve a abrir igual → vuelve a pedir instalar» (ver
+  // intentos-actualizacion.js). Si el intento anterior no subió la versión, cuenta como fallo; con dos fallos esa
+  // versión queda en pausa 24 h: ni se pregunta ni se instala al cerrar.
+  const revisado = intentos.alArrancar(leeJson(INTENTOS()), app.getVersion(), Date.now());
+  escribeJson(INTENTOS(), revisado.estado);
+  if (revisado.fallo) anota(`la instalación de ${revisado.estado.version} no se completó (fallo ${revisado.estado.fallos})${revisado.pausada ? "; en pausa 24 h" : ""}`);
+  const enPausa = (version) => !intentos.puedeInstalar(leeJson(INTENTOS()), version, Date.now());
+  let bajada = null;   // versión ya descargada y lista
+  const apuntaIntento = (version) => escribeJson(INTENTOS(), intentos.registraIntento(leeJson(INTENTOS()), version));
+  // Instalar al cerrar («Luego») también es un intento: se apunta para que, si falla, cuente.
+  app.on("before-quit", () => {
+    if (bajada && !instalando && autoUpdater.autoInstallOnAppQuit) apuntaIntento(bajada);
+  });
   let instalando = false;
   let preguntado = null;   // versión por la que ya se preguntó en esta sesión: «Luego» no vuelve a preguntar cada 4 h
   const instalaYa = (version) => {
     if (instalando) return;
     instalando = true;
+    apuntaIntento(version);
     anota(`instalando ${version}`);
     guardaEstado(win);
     app.removeAllListeners("window-all-closed");
@@ -418,6 +468,14 @@ function crearVentana() {
   autoUpdater.on("update-available", (info) => anota(`hay ${info.version}; bajando`));
   autoUpdater.on("update-downloaded", (info) => {
     anota(`bajada ${info.version}`);
+    bajada = info.version;
+    if (enPausa(info.version)) {
+      autoUpdater.autoInstallOnAppQuit = false;
+      if (preguntado !== info.version) anota(`${info.version} en pausa tras fallar; no se pregunta ni se instala al cerrar`);
+      preguntado = info.version;
+      return;
+    }
+    autoUpdater.autoInstallOnAppQuit = true;
     if (instalando || preguntado === info.version || win.isDestroyed()) return;
     preguntado = info.version;
     dialog.showMessageBox(win, {

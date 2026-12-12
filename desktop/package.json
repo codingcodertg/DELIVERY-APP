@@ -31,6 +31,8 @@
       "dispositivo.js",
       "url-externa.js",
       "titulo.js",
+      "ventana-hija.js",
+      "intentos-actualizacion.js",
       "build/icon.ico",
       "certificado.js",
       "build/rtg-hub-codesign.cer"
