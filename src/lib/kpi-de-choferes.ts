@@ -52,6 +52,8 @@ export interface DiaDeChofer {
 
 export interface KpiDeChofer {
   chofer: string;
+  /** El perfil del chofer, si `idDe` se dio y el nombre es de UN solo perfil; si no, `null`. */
+  choferId: string | null;
   dias: number;
   entregas: number;
   traslados: number;
@@ -82,6 +84,8 @@ export interface EntradaKpiChoferes {
   reglas?: OrderTypeRules;
   /** Día local (`YYYY-MM-DD`) de un instante; por defecto, el del navegador. */
   diaLocal?: (ms: number) => string;
+  /** Nombre → id de perfil, o `null` si no es de exactamente un perfil (p. ej. `idDelChofer`). */
+  idDe?: (nombre: string) => string | null;
 }
 
 const diaDelNavegador = (ms: number) => {
@@ -195,6 +199,7 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
     const baseATiempo = tot((x) => x.baseATiempo);
     return {
       chofer,
+      choferId: e.idDe?.(chofer) ?? null,
       dias,
       entregas: tot((x) => x.entregas),
       traslados: tot((x) => x.traslados),
