@@ -14,7 +14,7 @@ import { KINDS_DE_MARCA } from "@/lib/kinds-de-marca";
 import { usoDeLaApp, gpsDeLosInformes, type UsoDeChofer } from "@/lib/uso-de-la-app";
 import { marcasPorOrden } from "@/lib/marca-contra-gps";
 import { cargaDias, esErrorDeCarga } from "@/lib/reportes-choferes/carga";
-import { normNombre, type EventoDeMarca } from "@/lib/marcado-por";
+import { idDelChofer, type EventoDeMarca, type PersonaDeMarca } from "@/lib/marcado-por";
 import { planAvisoSemanal, semanaDelAviso, type PersonaDelAviso } from "@/lib/aviso-semanal-metas";
 import { shiftDateISO } from "@/lib/utils";
 
@@ -36,11 +36,18 @@ export async function planDelAvisoSemanal(admin: Admin, hoy: string): Promise<No
   const semana = semanaDelAviso(hoy);
   const finSemana = sabadoDe(semana);
 
-  const [ajustes, gente, overrides] = await Promise.all([
+  const [ajustes, gente, overrides, todos] = await Promise.all([
     admin.from("settings").select("order_type_rules").eq("id", 1).maybeSingle(),
     admin.from("profiles").select("id, full_name, role").in("role", ["driver", "warehouse"]).or(filtroActivos()),
     admin.from("kpi_goal_overrides").select("person_id, metric, goal"),
+    admin.from("profiles").select("id, full_name"),
   ]);
+  if (todos.error) falla("profiles", todos.error.message);
+  // Todos los perfiles (también inactivos y de otros roles): las órdenes guardan el NOMBRE del chofer, y un nombre solo
+  // se liga a una persona si es de UN solo perfil. Si dos se llaman igual, a ninguno se le manda nada (revisión de
+  // seguridad: nunca las cifras de otro).
+  const perfiles = ((todos.data ?? []) as { id: string; full_name: string | null }[]).map((p) => ({ id: p.id, full_name: p.full_name ?? "" })) as PersonaDeMarca[];
+  const idDe = (nombre: string) => idDelChofer(nombre, perfiles);
   if (ajustes.error) falla("settings", ajustes.error.message);
   if (gente.error) falla("profiles", gente.error.message);
   const reglas = (ajustes.data?.order_type_rules ?? undefined) as OrderTypeRules | undefined;
@@ -68,8 +75,9 @@ export async function planDelAvisoSemanal(admin: Admin, hoy: string): Promise<No
     ordenes = ords.filas;
     const nombres = new Map(personas.map((p) => [p.id, p.full_name]));
     for (const s of semanas) {
-      for (const k of kpisDeChoferes({ ordenes, turnos: turnos.filas, incidentes: incidentes.filas, nombrePorId: (id) => nombres.get(id), desde: s, hasta: sabadoDe(s), reglas, diaLocal: (ms) => diaEnTexas(new Date(ms)) })) {
-        const clave = normNombre(k.chofer);
+      for (const k of kpisDeChoferes({ ordenes, turnos: turnos.filas, incidentes: incidentes.filas, nombrePorId: (id) => nombres.get(id), desde: s, hasta: sabadoDe(s), reglas, diaLocal: (ms) => diaEnTexas(new Date(ms)), idDe })) {
+        const clave = k.choferId;
+        if (!clave) continue;
         const ser = seriesCh.get(clave) ?? new Map<IdMetrica, Serie>();
         for (const [id, v] of Object.entries(cifrasDeChofer(k)) as [IdMetrica, number | null][]) { const m = ser.get(id) ?? new Map(); m.set(s, v); ser.set(id, m); }
         seriesCh.set(clave, ser);
@@ -92,11 +100,9 @@ export async function planDelAvisoSemanal(admin: Admin, hoy: string): Promise<No
       const informes = dias.dias.map((d) => d.informe);
       gps = gpsDeLosInformes(informes, marcasPorOrden(informes));
     } else console.warn("[aviso semanal] sin GPS para la precisión");
-    const todos = await admin.from("profiles").select("id, full_name");
-    if (todos.error) falla("profiles", todos.error.message);
-    uso = usoDeLaApp({ ordenes, eventos: evs.filas, personas: (todos.data ?? []) as { id: string; full_name: string }[], desde: semana, hasta: finSemana, gps });
+    uso = usoDeLaApp({ ordenes, eventos: evs.filas, personas: perfiles, desde: semana, hasta: finSemana, gps });
   }
-  const usoPorNombre = new Map([...uso.values()].map((u) => [normNombre(u.chofer), u]));
+  const usoPorId = new Map([...uso.values()].filter((u) => !!u.choferId).map((u) => [u.choferId!, u]));
 
   // ---- Almacén: lo mismo que /api/kpi-metas/almacen, sin acotar a una persona.
   const almacenistas = personas.filter((p) => p.area === "warehouse");
@@ -127,7 +133,7 @@ export async function planDelAvisoSemanal(admin: Admin, hoy: string): Promise<No
 
   return planAvisoSemanal({
     personas, aMano, hoy,
-    seriesDe: (p) => (p.area === "warehouse" ? seriesAl.get(p.id) : seriesCh.get(normNombre(p.full_name))) ?? new Map(),
-    usoDe: (p) => usoPorNombre.get(normNombre(p.full_name)),
+    seriesDe: (p) => (p.area === "warehouse" ? seriesAl.get(p.id) : seriesCh.get(p.id)) ?? new Map(),
+    usoDe: (p) => usoPorId.get(p.id),
   });
 }

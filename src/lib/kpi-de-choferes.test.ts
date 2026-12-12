@@ -98,3 +98,16 @@ describe("cambio", () => {
     expect(cambio(2.25, 2)).toBe(0.3);
   });
 });
+
+describe("kpisDeChoferes: a qué perfil va cada fila (revisión de seguridad)", () => {
+  const perfiles = [{ id: "p-ana", full_name: "Ana" }, { id: "p-jose1", full_name: "José Pérez" }, { id: "p-jose2", full_name: "  josé   pérez " }];
+  const idDe = (nombre: string) => { const k = nombre.trim().toLowerCase().replace(/\s+/g, " "); const ids = perfiles.filter((p) => p.full_name.trim().toLowerCase().replace(/\s+/g, " ") === k).map((p) => p.id); return ids.length === 1 ? ids[0] : null; };
+  it("un nombre de UN solo perfil lleva su id; dos perfiles con el mismo nombre normalizado no llevan ninguno", () => {
+    const r = kpisDeChoferes({ ...base, ordenes: [orden({ assigned_driver: "Ana" }), orden({ assigned_driver: "José Pérez" })], idDe });
+    expect(r.find((k) => k.chofer === "Ana")?.choferId).toBe("p-ana");
+    expect(r.find((k) => k.chofer === "José Pérez")?.choferId).toBeNull();
+  });
+  it("sin idDe, choferId es null", () => {
+    expect(kpisDeChoferes({ ...base, ordenes: [orden({})] })[0].choferId).toBeNull();
+  });
+});

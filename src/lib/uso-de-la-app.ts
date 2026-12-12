@@ -46,6 +46,8 @@ export type JuicioDeLaOrden =
 
 export interface UsoDeChofer {
   chofer: string;
+  /** El perfil del chofer (`idDelChofer` sobre `personas`): `null` si el nombre no es de exactamente un perfil. */
+  choferId: string | null;
   asignadas: number;
   porEl: number;
   porOtro: number;
@@ -145,7 +147,7 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
   for (const d of asignadasDelPeriodo(e.ordenes, e.desde, e.hasta)) {
     const nombre = d.assigned_driver!.trim();
     const clave = [...out.keys()].find((k) => normNombre(k) === normNombre(nombre)) ?? nombre;
-    const f = out.get(clave) ?? { chofer: clave, asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, usoPct: null, precisionPct: null };
+    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, usoPct: null, precisionPct: null };
     f.asignadas++;
     const j = juicioDeLaOrden(d, porOrden.get(d.id) ?? [], e.personas, e.gps);
     if (j.tipo === "por_otro") f.porOtro++;

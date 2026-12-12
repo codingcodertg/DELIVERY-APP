@@ -103,3 +103,15 @@ describe("uso de la app", () => {
     expect(u.get("Fleet Truck 3")).toMatchObject({ porEl: 1, tarde: 1 });
   });
 });
+
+describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", () => {
+  it("lleva el id del único perfil con ese nombre", () => {
+    const r = usoDeLaApp({ ordenes: [orden({})], eventos: [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")], personas, desde: "2026-12-01", hasta: "2026-12-07" });
+    expect([...r.values()][0].choferId).toBe("u-drv");
+  });
+  it("si dos perfiles se llaman igual (normalizado), la fila no se liga a nadie", () => {
+    const dobles = [...personas, { id: "u-drv2", full_name: "  diego   DRIVER " }];
+    const r = usoDeLaApp({ ordenes: [orden({})], eventos: [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")], personas: dobles, desde: "2026-12-01", hasta: "2026-12-07" });
+    expect([...r.values()][0].choferId).toBeNull();
+  });
+});
