@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import {
-  ajustesDelDia, baseTrasElCambio, basesDeFilas, basesPorNombreDelDia, extremosDeLaRuta, extremosDelChofer, faltaLaTablaDeBases, guardaBaseDelDia,
+  ajustesDelDia, baseTrasElCambio, salidaElegida, basesDeFilas, basesPorNombreDelDia, extremosDeLaRuta, extremosDelChofer, faltaLaTablaDeBases, guardaBaseDelDia,
   leeBasesDelDia, opcionesDeFin, opcionesDeSalida, TABLA_DE_BASES_DEL_DIA, zonasDelDia, type BaseDelDia, type ClienteDeBasesDelDia, type FilaDeBaseDelDia,
 } from "./base-del-dia";
 import { basesPorNombre, entradaDeOptimizar, puntosDeLaEntrada, tiendaBaseDelChofer } from "./optimizar-desde-el-gestor";
@@ -354,11 +354,17 @@ describe("6 · la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     expect(pagina).toContain("finDe: (clave) => { const tienda = tiendaFinDe(clave), fin = finDeLaRuta(clave); return tienda && fin ? { coords: [fin.lat, fin.lng], direccion: tienda.name } : null; },");
     expect(plano(leer("src/lib/arrastre-de-paradas.ts"))).toContain("mejorLugar({ viajes: sin, nueva: laMovida, base: dest.base, fin: dest.fin,");
   });
-  it("el panel ya NO lleva «Sale de · Termina en» (D-1142): la salida se programa en Ajustes → Rutas; lo guardado para un día se sigue leyendo", () => {
+  it("el panel sigue SIN «Sale de · Termina en» (D-1142); la salida de UN día vuelve, pequeña, en la fila «Base: salida» (D-NEXT, opción C)", () => {
     expect(pagina).not.toContain("BaseDelDiaDelChofer");
     expect(pagina).not.toContain("extremosDe={(clave)");
     expect(pagina).not.toContain("puedeElegirBase");
-    expect(pagina).not.toContain("basesDelDia.guarda(");
+    // Solo desde la fila de la salida, solo admin/logística, solo viendo UN día; guarda con `salidaElegida` (el fin, donde sale).
+    const control = trozo("const guardaTiendaDe = async (laneKey: string, nombre: string | null) => {", "const filaDeLaBase = ");
+    expect(control).toContain("const nueva = salidaElegida(nombre, ex.base?.tienda ?? null);");
+    expect(control).toContain("const r = await basesDelDia.guarda(id, nueva);");
+    expect(control).toContain("clearRouteFor(laneKey);");
+    expect(control).toContain('const puede = !soloLectura && modo === "dia" && !!me && ["admin", "logistics"].includes(me.role)');
+    expect(pagina).toContain('const direccion = cual === "salida" ? controlDeTienda(laneKey, texto) : texto;');
     expect(existsSync(join(process.cwd(), "src/components/BaseDelDiaDelChofer.tsx"))).toBe(false);
     const panel = plano(leer("src/components/PanelDeChoferes.tsx"));
     expect(panel).not.toContain("extremosDe");
@@ -372,7 +378,7 @@ describe("6 · la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     expect(fila).toContain("const fin = tiendaFinDe(laneKey);");
     expect(fila).toContain('if (!fin) return { otra: true, texto: t("(doesn’t return to base: the route ends at its last stop)", "(no vuelve a base: la ruta acaba en su última parada)") };');
     expect(fila).toContain('finDeLaFila(laneKey)?.otra ? t("Ends at", "Termina en") : t("Base: returns", "Base: regreso")');
-    expect(fila).toContain('const direccion = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ??');
+    expect(fila).toContain('const texto = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ??');
   });
   it("la lectura en el navegador es `leeBasesDelDia`, y el demo lo guarda en la pestaña (`sessionStorage`)", () => {
     const hook = plano(leer("src/lib/usa-base-del-dia.ts"));
@@ -438,5 +444,41 @@ describe("8 · la base de datos: `driver_day_bases` (166), y sin ella todo como 
     const [cuerpo, registro] = sql.split("-- @ledger-below");
     // La fila del registro, con el checksum de su cuerpo (el de `migrate-status --sum`).
     expect(registro).toContain(`('166_base_del_dia.sql', '${createHash("sha256").update(cuerpo, "utf8").digest("hex")}')`);
+  });
+});
+
+describe("salidaElegida: la tienda de salida de UN día desde el Gestor (D-NEXT, opción C)", () => {
+  const pharr: NamedLocation = { name: "RDZ Pharr", address: "1 Pharr", lat: 26.19, lng: -98.18 };
+  it("otra tienda: se guarda la salida y el fin queda en «donde sale» (vuelve a la misma)", () => {
+    expect(salidaElegida("RDZ McAllen", pharr)).toEqual({ salida: "RDZ McAllen", fin: null });
+  });
+  it("su base, vacío o null: lo de siempre (se borra la fila)", () => {
+    expect(salidaElegida("RDZ Pharr", pharr)).toBeNull();
+    expect(salidaElegida(" rdz pharr ", pharr)).toBeNull();
+    expect(salidaElegida("", pharr)).toBeNull();
+    expect(salidaElegida(null, pharr)).toBeNull();
+  });
+  it("sin base de siempre: cualquier tienda elegida cuenta", () => {
+    expect(salidaElegida("RDZ Weslaco", null)).toEqual({ salida: "RDZ Weslaco", fin: null });
+  });
+  it("con lo elegido, la ruta sale de esa tienda y vuelve a ella; sin nada, sale y vuelve a su base", () => {
+    const mca: NamedLocation = { name: "RDZ McAllen", address: "2 McAllen", lat: 26.2, lng: -98.23 };
+    const tiendas = [pharr, mca];
+    const ex = extremosDelChofer({ delDia: salidaElegida("RDZ McAllen", pharr), deAjustes: "RDZ Pharr", tiendas });
+    expect(ex.salida?.tienda.name).toBe("RDZ McAllen");
+    expect(ex.fin?.tienda.name).toBe("RDZ McAllen");
+    expect(ex.base?.tienda.name).toBe("RDZ Pharr");
+    const deSiempre = extremosDelChofer({ delDia: salidaElegida(null, pharr), deAjustes: "RDZ Pharr", tiendas });
+    expect(deSiempre.salida).toEqual({ tienda: pharr, origen: "ajustes" });
+    expect(deSiempre.fin?.tienda.name).toBe("RDZ Pharr");
+  });
+  it("el motor («Armar rutas») sale de la tienda elegida ese día", () => {
+    const mca: NamedLocation = { name: "RDZ McAllen", address: "2 McAllen", lat: 26.2, lng: -98.23 };
+    const fila = { profile_id: "j", base_store: "RDZ Pharr", capacity_pallets: null, shift_start: "", shift_end: "", returns_to_base: true, routable: true } as DriverSettings;
+    const nueva = salidaElegida("RDZ McAllen", pharr)!;
+    const r = ajustesDelDia([fila], [{ id: "j" }], { j: nueva }, [pharr, mca]);
+    expect(r.filas[0].base_store).toBe("RDZ McAllen");
+    expect(r.fin.size).toBe(0);
+    expect(ajustesDelDia([fila], [{ id: "j" }], {}, [pharr, mca]).filas[0].base_store).toBe("RDZ Pharr");
   });
 });

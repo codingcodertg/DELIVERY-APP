@@ -228,6 +228,16 @@ export function baseTrasElCambio(
   return salida || fin ? { salida, fin } : null;
 }
 
+/**
+ * «Sale de» desde la fila «Base: salida» del Gestor (D-NEXT, opción C del dueño, 2026-12-11): solo se elige la TIENDA DE
+ * SALIDA de ese día; el fin vuelve a ser «donde sale» (el camión regresa a la misma tienda de la que salió). Por eso el fin
+ * que hubiera guardado de antes (166) se limpia: con un control que solo enseña la salida, un fin viejo sería un estado que
+ * nadie ve. Elegir su base (o «») es «lo de siempre»: `null`, se borra la fila.
+ */
+export function salidaElegida(elegida: string | null, base: NamedLocation | null): BaseDelDia | null {
+  return baseTrasElCambio(null, { salida: (elegida ?? "").trim() || null, fin: null }, base);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // La base de datos: `public.driver_day_bases` (166). Sin la tabla, todo como siempre.
 

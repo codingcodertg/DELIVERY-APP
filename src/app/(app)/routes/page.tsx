@@ -78,7 +78,7 @@ import { arranqueDeLoPendiente, optimizaSinEmpeorar, reglasDeLaEntrada } from "@
 import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
 import { diaFijoPorLaEntrega, diaQueSeGuarda, LARGO_MAX_QUIEN, notaDeEntregadaPorOtro, parcheDeEntregadaPorOtro, sugerenciasDeQuien, validaEntregadaPorOtro, type MotivoDeEntregadaPorOtro } from "@/lib/entregada-por-otro";
 import { avisoDeOptimizar, entradaDeOptimizar, puntosDeLaEntrada, tiemposDeLaRuta, type TiemposPedidos } from "@/lib/optimizar-desde-el-gestor";
-import { basesPorNombreDelDia, extremosDeLaRuta, type BaseDelDia } from "@/lib/base-del-dia";
+import { basesPorNombreDelDia, extremosDeLaRuta, opcionesDeSalida, salidaElegida, type BaseDelDia } from "@/lib/base-del-dia";
 import { useBasesDelDia } from "@/lib/usa-base-del-dia";
 import { useSalidasDelDia } from "@/lib/usa-salida-del-dia";
 import { minutosDeTexto, salidaTrasElCambio, salidasPorNombreDelDia, textoDeMinutos } from "@/lib/salida-del-dia";
@@ -1071,6 +1071,57 @@ export default function RoutesPage() {
       </span>
     );
   };
+  /** D-NEXT (opción C): la TIENDA de la que sale esa ruta ESE día, en la fila «Base: salida». Por defecto su base de Ajustes →
+   *  Rutas; clic → selector; ↺ vuelve a su base. Solo la salida: la ruta vuelve a la misma tienda (`salidaElegida`). */
+  const guardaTiendaDe = async (laneKey: string, nombre: string | null) => {
+    setEditandoTienda(null);
+    const chofer = driverOf(laneKey), id = choferIdDe(chofer);
+    if (!id) return;
+    const ex = extremosDe(laneKey);
+    const nueva = salidaElegida(nombre, ex.base?.tienda ?? null);
+    const actual = basesDelDiaPorNombre.get(chofer.trim()) ?? null;
+    if ((actual?.salida ?? null) === (nueva?.salida ?? null) && !actual?.fin) return;
+    const r = await basesDelDia.guarda(id, nueva);
+    if (!r.ok) { notify(r.faltaLaTabla
+      ? t("Can't save the start store yet: the database is missing migration 166.", "Aún no se puede guardar la tienda de salida: a la base le falta la migración 166.")
+      : t(`Start store not saved: ${r.detalle}`, `No se guardó la tienda de salida: ${r.detalle}`), { ms: 8000 }); return; }
+    clearRouteFor(laneKey);
+  };
+  const controlDeTienda = (laneKey: string, direccion: string) => {
+    const ex = extremosDe(laneKey);
+    const elegida = ex.salida?.origen === "dia";
+    const puede = !soloLectura && modo === "dia" && !!me && ["admin", "logistics"].includes(me.role) && !!choferIdDe(driverOf(laneKey));
+    if (!puede || !ex.salida) return <>{direccion}</>;
+    const sinTabla = basesDelDia.fuente === "sin_tabla" || basesDelDia.fuente === "error" || basesDelDia.fuente === "cargando";
+    const suBase = ex.base?.tienda.name ?? t("no base", "sin base");
+    if (editandoTienda === laneKey) {
+      return (
+        <select data-tienda-de-salida="editando" autoFocus aria-label={t("Start store for this day", "Tienda de salida de este día")}
+          defaultValue={elegida ? ex.salida.tienda.name : ""} style={{ fontSize: 12, padding: "1px 2px", maxWidth: 200 }}
+          onChange={(ev) => void guardaTiendaDe(laneKey, ev.target.value || null)}
+          onBlur={() => setEditandoTienda(null)} onKeyDown={(ev) => { if (ev.key === "Escape") setEditandoTienda(null); }}>
+          {opcionesDeSalida(settings.stores ?? [], ex.base?.tienda ?? null).map((o) => <option key={o.valor || "·"} value={o.valor} disabled={o.apagada}>{t(o.en, o.es)}</option>)}
+        </select>
+      );
+    }
+    return (
+      <span style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" data-tienda-de-salida={elegida ? "cambiada" : "de-siempre"} disabled={sinTabla}
+          title={elegida
+            ? t(`Changed for this day only. Their base: ${suBase}`, `Cambiada solo para este día. Su base: ${suBase}`)
+            : t("Change the store this driver starts from, for this day only", "Cambiar la tienda de la que sale este chofer, solo este día")}
+          onClick={() => setEditandoTienda(laneKey)}
+          style={{ font: "inherit", padding: 0, border: 0, background: "none", textAlign: "left", cursor: sinTabla ? "not-allowed" : "pointer", color: elegida ? "var(--blue, #2563eb)" : "inherit", fontWeight: elegida ? 700 : undefined }}>
+          {elegida ? `${ex.salida.tienda.name} — ` : ""}{direccion}{elegida ? "" : " ✎"}
+        </button>
+        {elegida && (
+          <button type="button" data-tienda-de-salida-reset title={t(`Back to their base (${suBase})`, `Volver a su base (${suBase})`)}
+            aria-label={t("Reset start store", "Restablecer tienda de salida")} onClick={() => void guardaTiendaDe(laneKey, null)}
+            style={{ font: "inherit", fontSize: 12, padding: "0 2px", border: 0, background: "none", cursor: "pointer", color: "var(--ink-soft)" }}>↺</button>
+        )}
+      </span>
+    );
+  };
   const filaDeLaBase = (laneKey: string, cual: "salida" | "regreso", f: FilaDeCuenta, noCuadra: boolean) => (
     <tr key={`base-${cual}`} data-base={cual}>
       <td style={{ fontWeight: 700 }} title={t("Base", "Base")} aria-label={t("Base", "Base")}>🏠</td>
@@ -1081,7 +1132,8 @@ export default function RoutesPage() {
         {noCuadra && <div data-no-cuadra>⚠ {t("doesn’t come back empty: the count doesn’t add up", "no vuelve vacío: la cuenta no cuadra")}</div>}
       </td>
       {(() => {
-        const direccion = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ?? t("(no base: the driver has no store)", "(sin base: el chofer no tiene tienda)");
+        const texto = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ?? t("(no base: the driver has no store)", "(sin base: el chofer no tiene tienda)");
+        const direccion = cual === "salida" ? controlDeTienda(laneKey, texto) : texto;
         // La hora de la base en la columna «Llegada» (D-647; el dueño: «its missing the eta to the base as well»): la salida y,
         // si el chofer vuelve (tiene base y fin), la llegada a la base, las dos de la misma medida que pone las de cada parada
         // (`stat.start` / `stat.end`, con el tramo vacío de vuelta). Sin columna «Llegada» o sin medida, la fila como antes.
@@ -2171,6 +2223,7 @@ export default function RoutesPage() {
   // en todo lo de esa ruta: llegadas, tarde/⚠, regreso, Optimizar, «📍 Mejor lugar», el horario y el tráfico de Google.
   const salidasDelDia = useSalidasDelDia(date, modo === "dia");
   const [editandoSalida, setEditandoSalida] = useState<string | null>(null);
+  const [editandoTienda, setEditandoTienda] = useState<string | null>(null);
   const salidasDelDiaPorNombre = useMemo(() => (modo === "dia" ? salidasPorNombreDelDia(salidasDelDia.salidas, users) : new Map<string, number>()), [salidasDelDia.salidas, users, modo]);
   const salidaElegidaDe = (laneKey: string): number | undefined => salidasDelDiaPorNombre.get(driverOf(laneKey).trim());
   /** La hora a la que sale esa ruta para las cuentas en línea recta (Optimizar, Mejor lugar, horario): la del día, o las 08:00. */
