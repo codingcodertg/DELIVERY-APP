@@ -60,6 +60,22 @@ describe("uso de la app", () => {
     const evs = [ev("delivered", "u-log", "2026-12-01T16:00:00Z"), ev("delivered", "u-drv", "2026-12-01T16:05:00Z")];
     expect(juicioDeLaOrden(orden({}), evs, personas).tipo).toBe("por_otro");
   });
+  it("FORJA: «ready» falso + «delivered» del chofer no suma a su uso de la app", () => {
+    const evs = [ev("delivered", "u-log", "2026-12-01T16:00:00Z"), ev("ready", "u-drv", "2026-12-01T18:00:00Z"), ev("delivered", "u-drv", "2026-12-01T18:01:00Z")];
+    expect(juicioDeLaOrden(orden({}), evs, personas).tipo).toBe("por_otro");
+  });
+  it("la 398: toda etapa, etapa real y sin repetir; las funciones DEFINER pasan; Agregar material escribe una nota", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const sql = fs.readFileSync("supabase/migrations/398_order_events_sello_del_servidor.sql", "utf8");
+    expect(sql).toContain("if current_user <> 'authenticated' then");
+    expect(sql).toContain("NEW.created_at := now();");
+    expect(sql).toContain("if etapa is distinct from NEW.kind then");
+    expect(sql).toContain("if previo = NEW.kind then");
+    for (const k of ["draft", "pending_material", "pending", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"]) expect(sql).toContain(`'${k}'`);
+    expect(sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n")).not.toMatch(/alter (role|database)/i);
+    const dp = fs.readFileSync("src/lib/data-provider.tsx", "utf8");
+    expect(dp).not.toContain('logEvent(id, antes?.stage ?? "edited", nota)');
+  });
   it("una hora de toque posterior al evento no se cree", () => {
     const evs = [ev("arrived_delivery", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-drv", "2026-12-01T15:10:00Z")];
     expect(juicioDeLaOrden(orden({ pod_delivered_at: "2026-12-01T18:00:00Z" }), evs, personas)).toMatchObject({ enTiempoReal: true, minutos: 10 });

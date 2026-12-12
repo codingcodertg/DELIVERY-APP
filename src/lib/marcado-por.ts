@@ -74,27 +74,35 @@ export function eventosPorOrden(eventos: readonly EventoDeMarca[]): Map<string, 
   return out;
 }
 
-/** El evento que abrió la racha actual de etapas (`null` si no hay ningún evento de etapa). */
-export function inicioDeLaRacha(eventosDeLaOrden: readonly EventoDeMarca[]): EventoDeMarca | null {
-  let etapa: string | null = null;
-  let inicio: EventoDeMarca | null = null;
-  for (const e of eventosDeLaOrden) {
-    if (!CLAVES_DE_ETAPA.has(e.kind)) continue;
-    if (e.kind !== etapa) { etapa = e.kind; inicio = e; }
-  }
-  return inicio;
-}
-
-/** El evento que abrió CADA racha de etapa (uno por cambio de etapa real). Las notas con `kind` = la etapa en curso
- *  («Agregar material») o un evento repetido no abren racha: el KPI solo cuenta estos. */
+/**
+ * El evento que abrió CADA racha de etapa (uno por cambio de etapa real), de más viejo a más nuevo.
+ *  - Un evento con el mismo `kind` que la racha en curso (la nota de «Agregar material», un repetido) no abre racha:
+ *    cuenta el PRIMERO tras entrar en la etapa, de quien sea.
+ *  - REAPROPIARSE (revisión de seguridad, 2026-12-12): X por A → K por B → X por B, con A ≠ B, se lee como X por A.
+ *    Un evento falso de otra etapa seguido de volver a marcar X no le quita la marca a quien la puso primero. Es
+ *    conservador: si la oficina marca Recogido por error y el chofer lo deshace y vuelve a recoger, sigue en rojo.
+ *    (Desde la 398 la base ni siquiera acepta un evento de etapa que no sea la etapa real de la orden.)
+ */
 export function iniciosDeRachas(eventosDeLaOrden: readonly EventoDeMarca[]): EventoDeMarca[] {
   const out: EventoDeMarca[] = [];
-  let etapa: string | null = null;
   for (const e of eventosDeLaOrden) {
     if (!CLAVES_DE_ETAPA.has(e.kind)) continue;
-    if (e.kind !== etapa) { etapa = e.kind; out.push(e); }
+    if (out.length && out[out.length - 1].kind === e.kind) continue;
+    const n = out.length;
+    if (n >= 2 && out[n - 2].kind === e.kind && out[n - 1].created_by != null && out[n - 1].created_by === e.created_by
+        && out[n - 2].created_by !== e.created_by) {
+      out.pop();          // el falso K: fuera, y la racha X de A sigue
+      continue;
+    }
+    out.push(e);
   }
   return out;
+}
+
+/** El evento que abrió la racha actual de etapas (`null` si no hay ningún evento de etapa). */
+export function inicioDeLaRacha(eventosDeLaOrden: readonly EventoDeMarca[]): EventoDeMarca | null {
+  const r = iniciosDeRachas(eventosDeLaOrden);
+  return r[r.length - 1] ?? null;
 }
 
 /**

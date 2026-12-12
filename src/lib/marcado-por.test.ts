@@ -44,6 +44,19 @@ describe("marcado-por: quién marcó Recogido / Entregado", () => {
     expect(marcaDeLaEtapa(orden("delivered", "Fulano"), de([ev("delivered", "u-log", "2026-12-01T16:00:00Z")]), personas)?.estado).toBe("desconocido");
     expect(idDelChofer("Diego Driver", [...personas, { id: "x", full_name: "diego  driver" }])).toBeNull();
   });
+  it("FORJA 1: un «ready» falso y luego «delivered» del chofer no le quita la marca a quien entregó", () => {
+    const evs = de([ev("picked_up", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-log", "2026-12-01T16:00:00Z"),
+      ev("ready", "u-drv", "2026-12-01T18:00:00Z"), ev("delivered", "u-drv", "2026-12-01T18:01:00Z")])!;
+    expect(marcaDeLaEtapa(orden("delivered"), evs, personas)).toMatchObject({ estado: "otro", porNombre: "Laura Logistics" });
+  });
+  it("FORJA 2: un «delivered» repetido del chofer después del de otra persona no cuenta", () => {
+    const evs = de([ev("delivered", "u-log", "2026-12-01T16:00:00Z"), ev("delivered", "u-drv", "2026-12-01T16:01:00Z")])!;
+    expect(marcaDeLaEtapa(orden("delivered"), evs, personas)?.estado).toBe("otro");
+  });
+  it("un deshacer legítimo de la misma persona sí abre racha nueva", () => {
+    const evs = de([ev("picked_up", "u-drv", "2026-12-01T15:00:00Z"), ev("ready", "u-drv", "2026-12-01T15:05:00Z"), ev("picked_up", "u-drv", "2026-12-01T15:30:00Z")])!;
+    expect(marcaDeLaEtapa(orden("picked_up"), evs, personas)?.estado).toBe("chofer");
+  });
   it("solo Recogido y Entregado se juzgan", () => {
     expect(marcaDeLaEtapa(orden("ready"), de([ev("ready", "u-log", "2026-12-01T16:00:00Z")]), personas)).toBeNull();
   });
