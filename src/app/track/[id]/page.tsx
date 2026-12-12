@@ -15,7 +15,7 @@ import { guardaEncuestaLocal, leeEncuestasLocales, MAX_COMENTARIO, sePuedeCalifi
 // (via the service-role client, server-side).
 // ============================================================
 
-const LS_KEY = "rtg_deliveries_local_v13";
+const LS_KEY = "rtg_deliveries_local_v14";
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
 // Only the fields the public page shows.

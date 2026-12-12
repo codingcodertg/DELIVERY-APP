@@ -14,13 +14,18 @@ import type { Delivery } from "@/lib/types";
 import { useMarcasContraGps } from "@/lib/useMarcasContraGps";
 import { marcasPorOrden, resumenPorChofer, MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
 import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
+import { useEventosDeMarca } from "@/lib/useMarcadoPor";
+import { gpsDeLosInformes, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
 
 /**
  * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
  * defecto los últimos 30 días) con la flecha contra el periodo anterior; pulsar un chofer abre su día a día en una
  * tarjeta, y pulsar una parada abre la orden ahí mismo. Las reglas de cada cifra: `lib/kpi-de-choferes.ts`.
  */
-type Atajo = "30" | "7" | "mes" | "mesPasado" | "otro";
+type Atajo = "30" | "7" | "semana" | "semanaPasada" | "mes" | "mesPasado" | "otro";
+
+/** El domingo de la semana de `dia` (las semanas del negocio van de domingo a sábado, como los KPI de almacén). */
+const domingoDe = (dia: string) => shiftDateISO(dia, -new Date(dia + "T12:00:00").getDay());
 
 const horaCorta = (iso: string | null, es: boolean) =>
   iso ? new Date(iso).toLocaleTimeString(es ? "es-MX" : "en-US", { hour: "numeric", minute: "2-digit" }) : "—";
@@ -63,6 +68,14 @@ export default function KpisDeChoferesPage() {
   const resumenDeMarcas = useMemo(() => resumenPorChofer(marcas.informes), [marcas.informes]);
   const marcasDeOrden = useMemo(() => marcasPorOrden(marcas.informes), [marcas.informes]);
 
+  // D-NEXT: «Uso de la app» y «Precisión de la app» (bono de choferes). Reglas: `lib/uso-de-la-app.ts`. Los eventos se
+  // leen una semana antes del rango: una orden se recoge a veces el día antes de su fecha de entrega.
+  const eventosDeMarca = useEventosDeMarca(shiftDateISO(desde, -7), { extra: !!me && canOpenTab("driver-kpis", me) });
+  const uso = useMemo(() => usoDeLaApp({
+    ordenes: deliveries, eventos: eventosDeMarca.eventos, personas: users, desde, hasta,
+    gps: marcas.estado === "listo" ? gpsDeLosInformes(marcas.informes, marcasDeOrden) : null,
+  }), [deliveries, eventosDeMarca.eventos, users, desde, hasta, marcas.estado, marcas.informes, marcasDeOrden]);
+
   if (!me) return null;
   if (!canOpenTab("driver-kpis", me)) {
     return (
@@ -75,6 +88,8 @@ export default function KpisDeChoferesPage() {
     setAtajo(a);
     if (a === "30") { setDesde(shiftDateISO(hoy, -29)); setHasta(hoy); }
     if (a === "7") { setDesde(shiftDateISO(hoy, -6)); setHasta(hoy); }
+    if (a === "semana") { setDesde(domingoDe(hoy)); setHasta(hoy); }
+    if (a === "semanaPasada") { const dom = shiftDateISO(domingoDe(hoy), -7); setDesde(dom); setHasta(shiftDateISO(dom, 6)); }
     if (a === "mes") { setDesde(startOfMonthISO()); setHasta(hoy); }
     if (a === "mesPasado") {
       const ancla = new Date(shiftMonthISO(startOfMonthISO(), -1) + "T12:00:00");
@@ -89,6 +104,10 @@ export default function KpisDeChoferesPage() {
 
   const columnas: ColumnaEstandar<KpiDeChofer>[] = [
     { key: "chofer", en: "Driver", es: "Chofer", fija: true, ancho: 170, valor: (k) => k.chofer, celda: (k) => <b>{k.chofer}</b> },
+    { key: "usoApp", en: "App use", es: "Uso de la app", numerico: true, ancho: 130, valor: (k) => uso.get(k.chofer)?.usoPct ?? null,
+      celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="uso" t={t} cargando={eventosDeMarca.estado === "cargando"} /> },
+    { key: "precisionApp", en: "App accuracy", es: "Precisión de la app", numerico: true, ancho: 150, valor: (k) => uso.get(k.chofer)?.precisionPct ?? null,
+      celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="precision" t={t} cargando={eventosDeMarca.estado === "cargando" || marcas.estado === "cargando"} /> },
     { key: "dias", en: "Days", es: "Días", numerico: true, ancho: 80, valor: (k) => k.dias, celda: (k) => conFlecha(k, "dias", k.dias) },
     { key: "entregas", en: "Delivered", es: "Entregadas", numerico: true, ancho: 110, valor: (k) => k.entregas, celda: (k) => conFlecha(k, "entregas", k.entregas) },
     { key: "traslados", en: "Transfers", es: "Traslados", numerico: true, ancho: 100, valor: (k) => k.traslados },
@@ -138,6 +157,8 @@ export default function KpisDeChoferesPage() {
         <select value={atajo} aria-label={t("Period", "Periodo")} onChange={(e) => eligeAtajo(e.target.value as Atajo)}>
           <option value="30">{t("Last 30 days", "Últimos 30 días")}</option>
           <option value="7">{t("Last 7 days", "Últimos 7 días")}</option>
+          <option value="semana">{t("This week", "Esta semana")}</option>
+          <option value="semanaPasada">{t("Last week", "Semana pasada")}</option>
           <option value="mes">{t("This month", "Este mes")}</option>
           <option value="mesPasado">{t("Last month", "Mes pasado")}</option>
           <option value="otro">{t("Custom", "Otro")}</option>
@@ -151,6 +172,10 @@ export default function KpisDeChoferesPage() {
       <TablaEstandar id="kpi-choferes" columnas={columnas} filas={filas} claveDe={(k) => k.chofer} onFila={(k) => setAbierto(k.chofer)}
         ordenInicial={{ clave: "entregas", direccion: "desc" }}
         vacio={<div className="empty">{t("No driver activity in this range.", "Sin actividad de choferes en este rango.")}</div>} />
+      <p className="hint" data-definicion-uso-app>
+        {t(`App use = assigned orders (picked up or delivered) the driver marked himself ÷ assigned. Accuracy = those he marked in real time (≤ ${MINUTOS_EN_TIEMPO_REAL} min after the GPS shows him leaving the stop; without GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min after his «Arrived») ÷ assigned.`,
+           `Uso de la app = órdenes asignadas (recogidas o entregadas) que marcó el propio chofer ÷ asignadas. Precisión = las que marcó en tiempo real (≤ ${MINUTOS_EN_TIEMPO_REAL} min después de que el GPS lo ve salir de la parada; sin GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de su «Llegué») ÷ asignadas.`)}
+      </p>
       <p className="hint">
         {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
            `Paradas = órdenes entregadas (clientes + traslados). Millas = millas de ruta × 2. A tiempo solo cuenta entregas con hora de POD. Tiempo muerto = huecos de más de ${HUECO_MUERTO_MIN} min entre marcas de recogida/POD (estimado). Las flechas comparan con el periodo anterior de la misma duración. Marcas tardías = el toque del propio chofer llegó más de ${MINUTOS_DE_MARCA_TARDIA} min después de que el GPS del camión o del teléfono lo ve salir de la parada (de Reportes de choferes${marcas.recortado ? ", últimos 31 días del rango" : ""}).`)}
@@ -161,6 +186,24 @@ export default function KpisDeChoferesPage() {
       )}
       {orden && <OrderModal me={me} existing={orden} startEditing={false} onClose={() => setOrden(null)} />}
     </div>
+  );
+}
+
+/** Una celda de «Uso de la app» o «Precisión»: el % con n/N, y el desglose en el `title`. */
+function CeldaDeUso({ u, cual, t, cargando }: { u: UsoDeChofer | undefined; cual: "uso" | "precision"; t: (en: string, es: string) => string; cargando: boolean }) {
+  if (cargando && !u) return <span className="hint" style={{ margin: 0 }}>…</span>;
+  if (!u || !u.asignadas) return <span title={t("No assigned orders picked up or delivered", "Sin órdenes asignadas recogidas o entregadas")}>—</span>;
+  const n = cual === "uso" ? u.porEl : u.enTiempoReal;
+  const p = cual === "uso" ? u.usoPct : u.precisionPct;
+  const titulo = cual === "uso"
+    ? t(`${u.porEl} of ${u.asignadas} marked by the driver · ${u.porOtro} by someone else · ${u.sinDato} unknown`,
+        `${u.porEl} de ${u.asignadas} marcadas por el chofer · ${u.porOtro} por otra persona · ${u.sinDato} sin dato`)
+    : t(`${u.enTiempoReal} of ${u.asignadas} in real time (GPS ${u.porGps}, Arrived ${u.porLlegue}) · late ${u.tarde} · can't verify ${u.sinVerificar}`,
+        `${u.enTiempoReal} de ${u.asignadas} en tiempo real (GPS ${u.porGps}, Llegué ${u.porLlegue}) · tarde ${u.tarde} · sin verificar ${u.sinVerificar}`);
+  return (
+    <span title={titulo} data-uso-app={cual} style={{ fontWeight: 600 }}>
+      {p ?? "—"}% <span className="hint" style={{ margin: 0, fontWeight: 400 }}>{n}/{u.asignadas}</span>
+    </span>
   );
 }
 

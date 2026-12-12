@@ -89,27 +89,29 @@ describe("la pastilla de etapa lleva la cámara dentro", () => {
     const icono = leer("src/components/IconoDeFotos.tsx");
     expect(icono).toContain("if (!p.icono) return null;");
     expect(icono).toContain('title={p.titulo} aria-label={p.titulo}>{p.icono}</span>');
+    // Nota D-NEXT (2026-12-12): el texto de la pastilla y su cámara van juntos en `TextoDeEtapa` (más el «⚠» de marcado por otro).
+    expect(plano(leer("src/components/TextoDeEtapa.tsx"))).toContain("{p.texto} <IconoDeFotos p={p} />");
 
     const tabla = plano(leer("src/components/OrdersTable.tsx"));
-    expect(tabla).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me);");
-    expect(tabla).toContain('style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>');   // Órdenes
-    expect(tabla).toContain("const s = pastillaDeEtapa(d, recibidas, lang, me);");
-    expect((tabla.match(/\{s\.texto\}<IconoDeFotos p=\{s\} \/><\/span>/g) ?? []).length).toBe(2);                    // tarjeta del chofer y pila del teléfono
-    expect(tabla).toContain("accion: accionDeFila, celdaDeEtapa, me, nombreDe };");
+    expect(tabla).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
+    expect(tabla).toContain('style={{ background: p.color, color: "#fff" }}><TextoDeEtapa p={p} /></span>');   // Órdenes
+    expect(tabla).toContain("const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
+    expect((tabla.match(/<TextoDeEtapa p=\{s\} \/><\/span>/g) ?? []).length).toBe(2);                    // tarjeta del chofer y pila del teléfono
+    expect(tabla).toContain("accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };");
 
     const burbuja = plano(leer("src/components/EtapaEnLaFila.tsx"));                                                     // Almacén (D-573)
-    expect(burbuja).toContain('<>{pastilla.texto}<IconoDeFotos p={pastilla} /></>');
+    expect(burbuja).toContain('<TextoDeEtapa p={pastilla} />');
 
     const almacen = plano(leer("src/app/(app)/warehouse/page.tsx"));                                                     // la ruta del día
-    expect(almacen).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me);");
-    expect(almacen).toContain('{p.texto}<IconoDeFotos p={p} /></span>');
+    expect(almacen).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor(d));");
+    expect(almacen).toContain('<TextoDeEtapa p={p} /></span>');
 
     const miRuta = plano(leer("src/app/(app)/my-route/page.tsx"));                                                       // la ruta del chofer
-    expect(miRuta).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me);");
-    expect(miRuta).toContain('{p.texto}<IconoDeFotos p={p} /></span>');
+    expect(miRuta).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor(d));");
+    expect(miRuta).toContain('<TextoDeEtapa p={p} /></span>');
 
     const ficha = plano(leer("src/components/OrderModal.tsx"));
-    expect(ficha).toContain("pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me)");
-    expect(ficha).toContain('{info.texto}<IconoDeFotos p={info} /></span>');
+    expect(ficha).toContain("pastillaDeEtapa({ id: existing.id, stage, photo_count: fotosQueCuentan.length }, idsRecibidasPorAlmacen(events), lang, me, marcaDeEtapa)");
+    expect(ficha).toContain('<TextoDeEtapa p={info} /></span>');
   });
 });

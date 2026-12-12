@@ -45,8 +45,8 @@ describe("ayudas del 1 dic", () => {
   it("006ebbbc: el Gestor le pasa quién mira a la celda de etapa (si no, la cámara 📷 nunca sale)", () => {
     const rutas = src("src/app/(app)/routes/page.tsx");
     const ctx = rutas.slice(rutas.indexOf("const ctxDeOrdenes"), rutas.indexOf("\n", rutas.indexOf("const ctxDeOrdenes")));
-    expect(ctx).toMatch(/nombreDe: nombresPorId\(users\), me \}\)/);
-    expect(ctx).toMatch(/users, me\]\)/);
+    expect(ctx).toMatch(/nombreDe: nombresPorId\(users\), me(, marcadoPor)? \}\)/);
+    expect(ctx).toMatch(/users, me(, marcadoPor)?\]\)/);
   });
 
   it("1ba2456b: con el mapa del pin abierto, una dirección nueva se busca y el mapa salta a ella", () => {

@@ -339,8 +339,9 @@ describe("la ruta del día en Almacén, de solo lectura (quejas 5 y 7)", () => {
     expect(vista).toContain("Etapa");                            // la columna nueva
     // D-409: la pastilla sale de `pastillaDeEtapa` —la de Órdenes—, que dice «Received» si la recibió almacén.
     // Nota D-577 (2026-10-18): con quien mira, y la cámara dentro de la misma pastilla.
-    expect(vista).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me);");
-    expect(vista).toContain("style={{ background: p.color, color: \"#fff\" }}>{p.texto}<IconoDeFotos p={p} /></span>");
+    // Nota D-NEXT (2026-12-12): con quién marcó la etapa (en rojo si no fue el chofer); texto y cámara en `TextoDeEtapa`.
+    expect(vista).toContain("const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor(d));");
+    expect(vista).toContain("style={{ background: p.color, color: \"#fff\" }}><TextoDeEtapa p={p} /></span>");
   });
 
   it("y el vacío ya no habla de cargar: la ruta es el día entero", () => {

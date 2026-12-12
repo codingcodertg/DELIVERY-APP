@@ -1601,7 +1601,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const antes = deliveries.find((c) => c.id === id);
       if (teaching) {
         const ok = await updateDelivery(id, parche);
-        if (ok && nota) await logEvent(id, antes?.stage ?? "edited", nota);
+        if (ok && nota) await logEvent(id, "note", nota);
         return ok;
       }
       const { data, error } = await supabase.from("deliveries").update(parche).eq("id", id).select("id");
@@ -1609,7 +1609,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       informarErrorDeEscritura("deliveries", error);
       if (fallo) { notify("Error: " + fallo); return false; }
       setDeliveries((prev) => prev.map((c) => (c.id === id ? { ...c, ...parche } : c)));
-      if (nota) await logEvent(id, antes?.stage ?? "edited", nota);
+      // D-NEXT (398): una nota, no un evento con `kind` = la etapa en curso; la base ya no acepta un evento de etapa repetido.
+      if (nota) await logEvent(id, "note", nota);
       // Almacén ya la agarró: se le dice, o se entera cuando abra la orden y ya haya cargado.
       if (antes?.stage === "fulfilling") {
         await pushNotifs(soloActivos(users).filter((u) => u.role === "warehouse" && u.id !== me?.id).map((u) => ({

@@ -10,7 +10,8 @@ import { orderTypeRule } from "@/lib/required";
 import { usePrefs } from "@/lib/prefs";
 import { canFulfill, ROLE_DEFAULT_COLUMNS } from "@/lib/constants";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa, puedeRecibir, recibirOrden } from "@/lib/recibir";
-import { IconoDeFotos } from "@/components/IconoDeFotos";
+import { useMarcadoPor } from "@/lib/useMarcadoPor";
+import { TextoDeEtapa, tituloDeEtapa } from "@/components/TextoDeEtapa";
 import { useConfirm } from "@/lib/confirm";
 import { OrdersTable } from "@/components/OrdersTable";
 import { TablaEstandar } from "@/components/TablaEstandar";
@@ -51,6 +52,7 @@ export default function WarehousePage() {
   const confirmAction = useConfirm();
   // Las entregadas que recibió almacén (D-409), para la pastilla de la Ruta del día.
   const recibidas = useMemo(() => idsRecibidasPorAlmacen(events), [events]);
+  const marcadoPor = useMarcadoPor();
   const [recibiendo, setRecibiendo] = useState<string | null>(null);
   /** «Recibir» desde la fila de Recepción: la misma escritura que la ficha (`recibirOrden`), con pregunta antes. */
   const recibir = async (d: Delivery) => {
@@ -401,7 +403,7 @@ export default function WarehousePage() {
                       // La pastilla, con el color de la etapa y las clases de Órdenes (D-380). «Received» si la recibió
                       // almacén (D-409); si no, su etapa. Sin ella, una parada terminada se leería igual que una en espera.
                       valor: (d) => pastillaDeEtapa(d, recibidas, lang, me).texto,
-                      celda: (d) => { const p = pastillaDeEtapa(d, recibidas, lang, me); return <span className="sema" style={{ background: p.color, color: "#fff" }}>{p.texto}<IconoDeFotos p={p} /></span>; },
+                      celda: (d) => { const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor(d)); return <span className="sema" title={tituloDeEtapa(p)} style={{ background: p.color, color: "#fff" }}><TextoDeEtapa p={p} /></span>; },
                     },
                   ]}
                   acciones={(d) => reprogramar(d)} anchoDeAcciones={130} />
