@@ -234,8 +234,31 @@ describe("D-1138: corte solo para presenciales; el navegador corta en el salto d
     // 372 (2026-12-02): el cronómetro web cuenta del Start al Stop; el corte por hueco es solo del escritorio.
     const sueno = p.slice(p.indexOf("function suenoDesdeUltimoTick("), p.indexOf("async function cortarPorSueno("));
     // 2026-12-13: al remoto (autoparo) el umbral sube a 15 min; a los demás, el de siempre.
-    expect(sueno).toContain("if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: autoparoActivoRef.current ? 15 * 60_000 : undefined });");
+    expect(sueno).toContain("if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: autoparoActivoRef.current ? umbralSuenoAutoparoMs(limitesInactividad().autoparoSeg) : undefined });");
     expect(sueno).not.toContain("umbralMs: SALTO_QUE_CORTA_LA_BASE_MS");
     expect(sueno).toContain("return null;");
+  });
+});
+
+describe("399: sueño de 15 a 30 min con autoparo", () => {
+  it("el umbral del autoparo es 30 min y queda bajo lo que la base tolera", async () => {
+    const { umbralSuenoAutoparoMs, SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS } = await import("./pausa-de-energia");
+    expect(umbralSuenoAutoparoMs(1800)).toBe(30 * 60_000);
+    expect(umbralSuenoAutoparoMs(0)).toBe(30 * 60_000);
+    expect(umbralSuenoAutoparoMs(999_999)).toBe(SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS - 6 * 60_000);
+    const t0 = 1_000_000;
+    const umbralMs = umbralSuenoAutoparoMs(1800);
+    // 20 min dormido: no hay corte, se paga en la misma fila.
+    expect(suenoEntreTicks({ prevMs: t0, ahoraMs: t0 + 20 * 60_000, umbralMs })).toBeNull();
+    // 31 min: corte en el último latido (el tick lo convierte en autoparo).
+    expect(suenoEntreTicks({ prevMs: t0, ahoraMs: t0 + 31 * 60_000, umbralMs })).toEqual({ ultimoLatidoMs: t0, fueraMs: 31 * 60_000 });
+  });
+  it("la migración 399 tolera 36 min solo para la lista de autoparo", async () => {
+    const { AUTOPARO_EMPLOYEE_UIDS } = await import("./inactividad");
+    const { SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS } = await import("./pausa-de-energia");
+    const sql = readFileSync("supabase/migrations/399_tt_sueno_autoparo_30min.sql", "utf8");
+    expect(sql).toContain(String(SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS));
+    for (const uid of AUTOPARO_EMPLOYEE_UIDS) expect(sql).toContain(uid);
+    expect(sql).toContain("else 960000");
   });
 });
