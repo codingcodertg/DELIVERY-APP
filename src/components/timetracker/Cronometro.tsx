@@ -104,11 +104,11 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   const [isDesktopClient, setIsDesktopClient] = useState(false);
   useEffect(() => { setIsDesktopClient(isDesktop()); }, []);
   const trackMode = effTrackMode(me);
-  // Autoparo por 30 min de inactividad total: SOLO remotos (worker_type, decisión del dueño 2026-12-13).
+  // Autoparo por 30 min de inactividad total: remotos en AUTOPARO_EMPLOYEE_UIDS (inactividad.ts; hoy solo Andrés).
   // Para los demás todo queda como antes de este cambio.
   // Por ref: el tick y el aviso de energía corren con el cierre del primer render.
   const autoparoActivoRef = useRef(false);
-  autoparoActivoRef.current = autoparoParaPersona(effWorkerType(me));
+  autoparoActivoRef.current = autoparoParaPersona(effWorkerType(me), me.id);
   const breaksOn = effBreaks(me);
   const isInOut = trackMode === "inout";
   const LS_A = "tt_lastAssign_" + me.id;

@@ -158,7 +158,17 @@ export function inactividadEnNavegador(trackMode: string): boolean {
   return trackMode !== "inout";
 }
 
-/** El autoparo solo es para remotos (worker_type remote, decisión del dueño 2026-12-13). */
-export function autoparoParaPersona(workerType: string): boolean {
-  return workerType === "remote";
+/**
+ * Quién tiene el autoparo de 30 min (decisión del dueño 2026-12-13): por ahora SOLO Andrés (el dueño),
+ * para probarlo. Los demás (Nick Huerta y el resto de remotos) siguen como antes de este cambio.
+ * Para activarlo a otra persona: añadir su employee_uid (= profiles.id, = timetracker.employee_settings.id)
+ * a esta lista. Sin migración. Además tiene que ser remoto (worker_type "remote").
+ */
+export const AUTOPARO_EMPLOYEE_UIDS: readonly string[] = [
+  "acf43ad5-a937-419b-980c-ef57d45b67c6", // ANDRES UGARTE (dueño)
+];
+
+/** El autoparo: remoto Y en la lista `AUTOPARO_EMPLOYEE_UIDS`. */
+export function autoparoParaPersona(workerType: string, employeeUid: string | null | undefined): boolean {
+  return workerType === "remote" && !!employeeUid && AUTOPARO_EMPLOYEE_UIDS.includes(employeeUid);
 }
