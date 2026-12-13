@@ -27,6 +27,8 @@ export interface AppSettings {
   defaultTrackMode: "activity" | "inout";
   defaultBreaksEnabled: boolean;
   idleLimitMin: number;
+  /** Minutos inactivo con el reloj corriendo antes de pararlo solo (inactividad.ts). Sin campo en Ajustes: 30. */
+  autoStopMin?: number;
   locations: Location[];
   smartIdle: boolean;
   workApps: string[];
@@ -56,6 +58,7 @@ export let APP_SETTINGS: AppSettings = {
   defaultTrackMode: "activity",
   defaultBreaksEnabled: true,
   idleLimitMin: 5,
+  autoStopMin: 30,
   locations: [{ name: "Remote", weekStartDay: 5 }],
   smartIdle: true,
   workApps: ["Meet", "Zoom", "Teams", "Webex", "Skype", "RingCentral", "Slack", "Claude", "ChatGPT",

@@ -110,9 +110,12 @@ describe("la pantalla lo usa, y ya no para a la primera", () => {
     expect(p).toContain("accionDeEnergia(");
     expect(p).not.toContain('if (reason !== "suspend" && reason !== "lock-screen") return;');
     const i = p.indexOf("accionDeEnergia(");
-    const tramo = p.slice(i, i + 1400);
+    const tramo = p.slice(i, i + 2600);
     expect(tramo).toContain('if (accion.tipo === "sigue") {');
+    // 2026-12-13 (inactividad.ts): el bloqueo abre un tramo inactivo y la vuelta ya no suma aparte (contaría dos veces).
+    // 2026-12-13: para los no remotos sigue igual; los remotos van por el autoparo de 30 min (inactividad.ts).
     expect(tramo).toContain("idleRef.current += accion.fueraSegundos;");
+    expect(tramo).toContain("if (autoparoActivoRef.current) {");
     // Lo que se arregló el 2026-11-05: el camino largo continúa, no para.
     expect(tramo).toContain("continuarTrasDormirRef.current(accion.fueraSegundos, paradoEnMs ?? undefined)");
     expect(tramo).not.toContain("stopRef.current()");
@@ -122,7 +125,7 @@ describe("la pantalla lo usa, y ya no para a la primera", () => {
     const p = leer("src/components/timetracker/Cronometro.tsx");
     const i = p.indexOf("const sueno = suenoDesdeUltimoTick(ahora);");
     expect(i).toBeGreaterThan(0);
-    const tramo = p.slice(i, i + 500);
+    const tramo = p.slice(i, i + 900);
     expect(tramo).toContain("void cortarPorSueno(sueno.ultimoLatidoMs, sueno.fueraMs);");
     expect(tramo).toContain("lastTickRef.current = ahora;");
     // El INSERT pendiente guarda el corte en el propio pendiente: un reintento no vuelve a mirar el reloj.
@@ -230,7 +233,8 @@ describe("D-1138: corte solo para presenciales; el navegador corta en el salto d
     expect(p).toContain("}, [notify, t, exentoDelCorte, corteNoAplica]);");
     // 372 (2026-12-02): el cronómetro web cuenta del Start al Stop; el corte por hueco es solo del escritorio.
     const sueno = p.slice(p.indexOf("function suenoDesdeUltimoTick("), p.indexOf("async function cortarPorSueno("));
-    expect(sueno).toContain("if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora });");
+    // 2026-12-13: al remoto (autoparo) el umbral sube a 15 min; a los demás, el de siempre.
+    expect(sueno).toContain("if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: autoparoActivoRef.current ? 15 * 60_000 : undefined });");
     expect(sueno).not.toContain("umbralMs: SALTO_QUE_CORTA_LA_BASE_MS");
     expect(sueno).toContain("return null;");
   });
