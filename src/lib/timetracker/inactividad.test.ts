@@ -148,6 +148,22 @@ describe("escritorio nuevo y filas", () => {
     expect(m.segundos(T0 + 16 * M)).toBe(420 + 6 * 60);
   });
 
+  it("adoptar una fila del navegador desde su último latido: la pestaña cerrada es inactividad, y a los 30 min autoparo ahí", () => {
+    const m = nuevo();
+    m.reiniciar(T0 + 60 * M, 0, T0 + 10 * M); // último latido +10, se reabre a +60
+    expect(m.revisar(T0 + 60 * M, true)?.desdeMs).toBe(T0 + 10 * M);
+  });
+
+  it("fila nueva en plena comida: la comida sigue, sin tramo ni autoparo", () => {
+    const m = nuevo();
+    m.descanso(true, T0);
+    m.reiniciar(T0 + 10 * M, 0, T0 + 10 * M);
+    m.descanso(true, T0 + 10 * M); // lo que hace la pantalla al continuar en otra fila
+    m.bloqueo(T0 + 11 * M);
+    expect(m.revisar(T0 + 60 * M, true)).toBeNull();
+    expect(m.segundos(T0 + 60 * M)).toBe(0);
+  });
+
   it("un reloj que va hacia atrás no da segundos negativos", () => {
     const m = nuevo();
     m.bloqueo(T0 + 10 * M);

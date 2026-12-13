@@ -67,8 +67,10 @@ export class MonitorInactividad {
     this.abiertoDesdeMs = null;
     this.autoparoAvisado = false;
     this.enDescanso = false;
+    // `desdeMs` (≤ ahora): última vez que se sabe que había alguien. Al adoptar una fila del navegador
+    // es su último latido: el rato con la pestaña cerrada no tuvo entrada.
     this.sueloMs = Math.min(desdeMs, ahoraMs);
-    this.ultimaActividadMs = ahoraMs;
+    this.ultimaActividadMs = this.sueloMs;
   }
 
   private abrir(ms: number) {

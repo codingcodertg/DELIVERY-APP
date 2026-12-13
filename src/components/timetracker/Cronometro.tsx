@@ -253,11 +253,12 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   const idleRef = useRef(0);
   // Inactividad medida (inactividad.ts, 2026-12-13): tramos sin entrada de 5 min o más, y bloqueos.
   // Lo que se resta es `idleRef` (lo heredado de la fila: recarga, bloqueo viejo) + lo del monitor.
-  const limitesInactividad = limitesDeInactividad({ idleLimitMin: APP_SETTINGS.idleLimitMin, autoStopMin: APP_SETTINGS.autoStopMin });
+  // Leídos al usarse (no al pintar): los Ajustes pueden llegar después de montar.
+  const limitesInactividad = () => limitesDeInactividad({ idleLimitMin: APP_SETTINGS.idleLimitMin, autoStopMin: APP_SETTINGS.autoStopMin });
   const inactRef = useRef<MonitorInactividad | null>(null);
   function inact(): MonitorInactividad {
-    if (!inactRef.current) inactRef.current = new MonitorInactividad(Date.now(), limitesInactividad);
-    else inactRef.current.configurar(limitesInactividad);
+    if (!inactRef.current) inactRef.current = new MonitorInactividad(Date.now(), limitesInactividad());
+    else inactRef.current.configurar(limitesInactividad());
     return inactRef.current;
   }
   /** Segundos inactivos de la fila hasta `ms`: van a `idle_seconds` y se restan de `duration_seconds`. */
@@ -763,6 +764,12 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         clicksRef.current = mine.clicks || 0;
         activeSecondsRef.current = mine.activeSeconds || 0;
         onBreakRef.current = null;
+        // La inactividad ya guardada en la fila no se vuelve a pagar. En el navegador (cronómetro), el rato
+        // desde su último latido —pestaña cerrada— cuenta como sin entrada (inactividad.ts); en el escritorio
+        // ese hueco ya lo corta el sueño.
+        idleRef.current = mine.idleSeconds || 0;
+        inact().reiniciar(Date.now(), 0,
+          !isDesktop() && inactividadEnNavegador(trackMode) && mine.endMs ? Number(mine.endMs) : Date.now());
 
         if (mine.assignmentId) setAssignmentId(mine.assignmentId);
     if (mine.storeId) setTiendaId(mine.storeId);
@@ -1480,7 +1487,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     sessionIdRef.current = null;
     try { localStorage.removeItem(LS_RESUME); } catch { /* ignore */ }
     startMsRef.current = desde;
-    lunchRef.current = 0; brkRef.current = 0; idleRef.current = 0; inact().reiniciar(ahora, 0, desde); activeSecondsRef.current = 0;
+    lunchRef.current = 0; brkRef.current = 0; idleRef.current = 0; inact().reiniciar(ahora, 0, desde);
+    // Si sigue en comida/descanso, la fila nueva también (no se resta dos veces ni se autopara en la comida).
+    if (onBreakRef.current) inact().descanso(true, desde); activeSecondsRef.current = 0;
     breakEventsRef.current = onBreakRef.current ? [{ kind: onBreakRef.current, start: desde, end: null }] : [];
     pendienteRef.current = nuevoPendiente(desde, ahora);
     // Tras un solape la fila vieja sigue viva, y con ella viva la base rechazaría la nueva (092:
@@ -2119,9 +2128,10 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
    */
   function pararPorInactividad(desdeMs: number) {
     if (!runningRef.current || stoppedRef.current || remoteOwnerRef.current || !conduceRef.current) return;
+    if (onBreakRef.current) return;
     const fin = Math.max(startMsRef.current, Math.min(Date.now(), desdeMs));
     finInactivoRef.current = fin;
-    const texto = t("track.idleAutoStopped", { mins: String(limitesInactividad.autoStopMin), hora: horaCorta(fin) });
+    const texto = t("track.idleAutoStopped", { mins: String(limitesInactividad().autoStopMin), hora: horaCorta(fin) });
     notify(texto);
     avisoDeSistema(t("track.idleAutoStoppedTitle"), texto);
     void stopRef.current();
@@ -2131,7 +2141,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
 
   /** Arranca (o re-arma) el escritorio con los límites de inactividad de Ajustes. Los cascarones viejos ignoran los extras. */
   function arrancarEscritorio(sessionId: string) {
-    desktopStart({ sessionId, intervalMin: shotMin, idleLimitMin: limitesInactividad.idleLimitMin, autoStopMin: limitesInactividad.autoStopMin });
+    const lim = limitesInactividad();
+    desktopStart({ sessionId, intervalMin: shotMin, idleLimitMin: lim.idleLimitMin, autoStopMin: lim.autoStopMin });
   }
 
   function toggleBreak(kind: "lunch" | "break") {
