@@ -183,7 +183,7 @@ describe("todos los sitios que escriben delivery_date usan la regla", () => {
   it("«📅 Reprogramar»: el cuadro no se enciende con domingo", () => {
     const cuadro = leer("src/components/ReprogramarOrden.tsx");
     expect(cuadro).toContain("&& !problemaAlAgendar(fecha, pedido.delivery_date, { rol, hoy });");
-    expect(cuadro).toContain("await reprogramarOrden(pedido.id, fecha, nota, lang);");
+    expect(cuadro).toContain("await reprogramarOrden(pedido.id, fecha, notaAEnviar(nota, rol, lang), lang);");
     expect(cuadro).toContain("<AvisoDeFecha fecha={fecha} actual={pedido.delivery_date} rol={rol} t={t} />");
   });
   it("los dos proveedores (y con ellos «Reprogramar a …» de Recomendaciones) paran el domingo (sin caso especial)", () => {
