@@ -111,7 +111,7 @@ export default function CallsPage() {
   );
   const total = agendadas.length + fallidas.length + porContactar.length + callback.length;
   const azul = (
-    <span className="tag" style={{ background: "#dbeafe", color: "#1d4ed8", fontWeight: 700, marginLeft: 6 }}>📞 {t("Call anytime", "Llamar cuando sea")}</span>
+    <span className="tag" style={{ background: "var(--accent-soft)", color: "var(--accent)", fontWeight: 700, marginLeft: 6 }}>📞 {t("Call anytime", "Llamar cuando sea")}</span>
   );
   const comoFallida = (c: Candidate): Extract<ItemDeSeguimiento, { tipo: "fallida" }> =>
     itemCallback(c) ?? { tipo: "fallida", c, motivo: "volver-a-llamar", ultima: c.created_at, intentos: 0, siguiendoDesde: null };
@@ -120,7 +120,7 @@ export default function CallsPage() {
     <div>
       <div className="stat-pills">
         <div className="stat-pill" data-pill="por-contactar">
-          <b style={{ color: porContactar.length ? "#1d4ed8" : undefined }}>{porContactar.length}</b>
+          <b style={{ color: porContactar.length ? "var(--accent)" : undefined }}>{porContactar.length}</b>
           <span>{t("Pending to be contacted", "Pendiente de contactar")}</span>
         </div>
         <div className="stat-pill" data-pill="callback">

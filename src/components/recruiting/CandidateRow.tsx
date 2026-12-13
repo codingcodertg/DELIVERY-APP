@@ -185,7 +185,7 @@ export function CandidateRow({
               <span>📅 {fmtDate(c.reg_date)}</span>
               {c.interview && <span title={t("Phone interview done", "Entrevista telefónica hecha")} style={{ color: "var(--accent)", fontWeight: 600 }}>🎤 {fmtDate(c.interview.date)}</span>}
               {llamarCuandoSea(c, contactsFor(c.id), new Set(term)) && (
-                <span className="tag" data-llamar-cuando-sea style={{ background: "#dbeafe", color: "#1d4ed8", fontWeight: 700 }} title={t("Came in without a set call time (anytime)", "Entró sin hora fija para la llamada (anytime)")}>
+                <span className="tag" data-llamar-cuando-sea style={{ background: "var(--accent-soft)", color: "var(--accent)", fontWeight: 700 }} title={t("Came in without a set call time (anytime)", "Entró sin hora fija para la llamada (anytime)")}>
                   📞 {t("Call anytime", "Llamar cuando sea")}
                 </span>
               )}
