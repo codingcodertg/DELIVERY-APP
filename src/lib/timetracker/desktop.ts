@@ -25,14 +25,26 @@ export type DesktopUpdateState = {
   message?: string;
 };
 
+export type DesktopStartOpts = { sessionId: string; intervalMin?: number; idleLimitMin?: number; autoStopMin?: number };
+
+/** Contadores de la fila. `idle*` solo en 0.0.50+ (idle-monitor.js); su ausencia = escritorio viejo. */
+export type DesktopActivity = {
+  keystrokes: number; clicks: number; moves: number;
+  idleSeconds?: number; idle?: boolean; idleSinceMs?: number | null;
+};
+
+/** `detail` de 'idle-start' | 'idle-end' | 'idle-autostop' (0.0.50+). */
+export type DesktopPowerDetail = { idleSeconds?: number; idleSince?: number; reason?: string };
+
 type DesktopBridge = {
   isDesktop: boolean;
-  start: (opts: { sessionId: string; intervalMin?: number }) => Promise<{ ok: boolean }>;
+  /** idleLimitMin / autoStopMin: límites de inactividad (0.0.50+; los viejos los ignoran). */
+  start: (opts: DesktopStartOpts) => Promise<{ ok: boolean }>;
   stop: () => Promise<{ ok: boolean }>;
   onShot: (cb: (data: DesktopShotData) => void) => () => void;
-  getActivity: () => Promise<{ keystrokes: number; clicks: number; moves: number }>;
+  getActivity: () => Promise<DesktopActivity>;
   getContext?: () => Promise<{ app: string; title: string; movement: number } | null>;
-  onPower?: (cb: (reason: string, at?: number) => void) => () => void;
+  onPower?: (cb: (reason: string, at?: number, detail?: DesktopPowerDetail | null) => void) => () => void;
   getVersion?: () => Promise<string>;
   /** info.id: the saved row, so the toast's Delete button can name it (desktop 0.0.47+). */
   notifyShotStatus?: (status: string, info?: { id?: string }) => Promise<boolean>;
@@ -61,7 +73,7 @@ export function isDesktop(): boolean {
 // only the display label the original showed, kept for parity.
 export const DESKTOP_SHOT_MIN = 10;
 
-export function desktopStart(opts: { sessionId: string; intervalMin?: number }) {
+export function desktopStart(opts: DesktopStartOpts) {
   if (!isDesktop()) return;
   try { window.ttDesktop!.start(opts); } catch { /* ignore */ }
 }
@@ -97,7 +109,7 @@ export function desktopOnShotDelete(cb: (id: string) => void): () => void {
   try { return window.ttDesktop!.onShotDelete(cb); } catch { return () => {}; }
 }
 
-export async function desktopGetActivity() {
+export async function desktopGetActivity(): Promise<DesktopActivity | null> {
   if (!isDesktop()) return null;
   try { return await window.ttDesktop!.getActivity(); } catch { return null; }
 }
@@ -111,7 +123,7 @@ export async function desktopGetContext() {
 
 // Subscribe to OS lock/sleep events. Returns an unsubscribe function; no-ops
 // on web.
-export function desktopOnPower(cb: (reason: string, at?: number) => void): () => void {
+export function desktopOnPower(cb: (reason: string, at?: number, detail?: DesktopPowerDetail | null) => void): () => void {
   if (!isDesktop() || !window.ttDesktop!.onPower) return () => {};
   try { return window.ttDesktop!.onPower!(cb); } catch { return () => {}; }
 }

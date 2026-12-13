@@ -110,9 +110,11 @@ describe("la pantalla lo usa, y ya no para a la primera", () => {
     expect(p).toContain("accionDeEnergia(");
     expect(p).not.toContain('if (reason !== "suspend" && reason !== "lock-screen") return;');
     const i = p.indexOf("accionDeEnergia(");
-    const tramo = p.slice(i, i + 1400);
+    const tramo = p.slice(i, i + 2000);
     expect(tramo).toContain('if (accion.tipo === "sigue") {');
-    expect(tramo).toContain("idleRef.current += accion.fueraSegundos;");
+    // 2026-12-13 (inactividad.ts): el bloqueo abre un tramo inactivo y la vuelta ya no suma aparte (contaría dos veces).
+    expect(p).toContain("inact().bloqueo(accion.desdeMs)");
+    expect(tramo).not.toContain("idleRef.current += accion.fueraSegundos;");
     // Lo que se arregló el 2026-11-05: el camino largo continúa, no para.
     expect(tramo).toContain("continuarTrasDormirRef.current(accion.fueraSegundos, paradoEnMs ?? undefined)");
     expect(tramo).not.toContain("stopRef.current()");

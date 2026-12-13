@@ -12,6 +12,7 @@ import {
   DESKTOP_SHOT_MIN, desktopGetActivity, desktopGetContext, desktopNotifyShotStatus,
   desktopHeartbeat, desktopOnPower, desktopOnShot, desktopOnShotDelete, desktopStart, desktopStop, isDesktop,
 } from "@/lib/timetracker/desktop";
+import { IDLE_STOP_NOTE, inactividadEnNavegador, limitesDeInactividad, MonitorInactividad } from "@/lib/timetracker/inactividad";
 import { ackDiscarded, queueSession, queueShot, subscribeOfflineStatus } from "@/lib/timetracker/offlineQueue";
 import { horaDelNegocio, pasoElCorte, tocaAvisar } from "@/lib/session-cutoff";
 import { consultarExencion, useCutoffExempt } from "@/lib/use-cutoff-exempt";
@@ -250,6 +251,21 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   // Segundos que no se pagan sin ser comida ni descanso. Sigue sin haber límite de inactividad
   // que pare solo; lo único que lo mueve es una pausa de energía (D-510), y `netSeconds` lo resta.
   const idleRef = useRef(0);
+  // Inactividad medida (inactividad.ts, 2026-12-13): tramos sin entrada de 5 min o más, y bloqueos.
+  // Lo que se resta es `idleRef` (lo heredado de la fila: recarga, bloqueo viejo) + lo del monitor.
+  const limitesInactividad = limitesDeInactividad({ idleLimitMin: APP_SETTINGS.idleLimitMin, autoStopMin: APP_SETTINGS.autoStopMin });
+  const inactRef = useRef<MonitorInactividad | null>(null);
+  function inact(): MonitorInactividad {
+    if (!inactRef.current) inactRef.current = new MonitorInactividad(Date.now(), limitesInactividad);
+    else inactRef.current.configurar(limitesInactividad);
+    return inactRef.current;
+  }
+  /** Segundos inactivos de la fila hasta `ms`: van a `idle_seconds` y se restan de `duration_seconds`. */
+  function idleAhora(ms = Date.now()): number { return idleRef.current + inact().segundos(ms); }
+  // Última entrada vista por la página (navegador): ratón, teclas, toque, volver a la pestaña.
+  const ultimaEntradaWebRef = useRef(Date.now());
+  // Autoparo por inactividad: `stop()` cierra la fila aquí (inicio del tramo) y no en «ahora».
+  const finInactivoRef = useRef<number | null>(null);
   const activeWindowRef = useRef(0);
   const [isIdle, setIsIdle] = useState(false);
   const [ctxApp, setCtxApp] = useState(""); // app recognized via on-screen motion (desktop smart-idle)
@@ -362,7 +378,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       endMs: Date.now(),
       durationSeconds: netSeconds(el),
       activeSeconds: activeSecondsRef.current,
-      idleSeconds: idleRef.current,
+      idleSeconds: idleAhora(),
       liveNote: onBreakRef.current ? "break" : "active",
       keystrokes: keystrokesRef.current,
       clicks: clicksRef.current,
@@ -398,11 +414,24 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   // focused (browser limitation, same as the original's web build).
   useEffect(() => {
     if (!running) return;
-    const onKey = () => { if (document.hasFocus()) { keystrokesRef.current++; secHadEventRef.current = true; } };
-    const onClick = () => { if (document.hasFocus()) { clicksRef.current++; secHadEventRef.current = true; } };
+    const onKey = () => { marca(); if (document.hasFocus()) { keystrokesRef.current++; secHadEventRef.current = true; } };
+    const onClick = () => { marca(); if (document.hasFocus()) { clicksRef.current++; secHadEventRef.current = true; } };
+    // Presencia para la inactividad del navegador (inactividad.ts): cualquier entrada en la página,
+    // con o sin foco, y volver a la pestaña. Solo una marca de tiempo; el tick la lee.
+    const marca = () => { ultimaEntradaWebRef.current = Date.now(); };
+    const onVis = () => { if (document.visibilityState === "visible") marca(); };
+    const pasivos = ["mousemove", "wheel", "touchstart", "scroll", "pointerdown"] as const;
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onClick);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("mousedown", onClick); };
+    for (const ev of pasivos) window.addEventListener(ev, marca, { passive: true });
+    window.addEventListener("focus", marca);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("keydown", onKey); window.removeEventListener("mousedown", onClick);
+      for (const ev of pasivos) window.removeEventListener(ev, marca);
+      window.removeEventListener("focus", marca);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [running]);
 
   // Al desmontarse (salir del módulo con una navegación de cliente) también se deja grabado
@@ -465,7 +494,24 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   remoteOwnerRef.current = remoteOwner;
   const pausaDeEnergiaRef = useRef<number | null>(null);
   useEffect(() => {
-    return desktopOnPower((reason, at) => {
+    return desktopOnPower((reason, at, detail) => {
+      // Inactividad que mide el escritorio nuevo (idle-monitor.js, 0.0.50+). Los viejos no los mandan.
+      if (reason === "idle-start" || reason === "idle-end" || reason === "idle-autostop") {
+        if (!runningRef.current || stoppedRef.current || remoteOwnerRef.current) return;
+        const cuando = Number.isFinite(at) ? (at as number) : Date.now();
+        if (reason === "idle-start") inact().bloqueo(cuando);
+        else if (reason === "idle-end") inact().actividad(cuando);
+        else {
+          const desde = Number(detail?.idleSince);
+          // El escritorio ya contó los 30 min con los mismos límites: se le cree. Nunca en comida o descanso
+          // (ese rato no es inactividad, y el escritorio no sabe de descansos).
+          const m = inact();
+          if (m.enDescanso || onBreakRef.current) return;
+          m.bloqueo(Number.isFinite(desde) && desde > 0 ? desde : cuando);
+          pararPorInactividadRef.current(m.abiertoDesdeMs ?? cuando);
+        }
+        return;
+      }
       const accion = accionDeEnergia({
         evento: reason,
         // El instante que manda el escritorio (cuándo se durmió de verdad), no cuándo llegó el aviso:
@@ -475,13 +521,15 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         corriendo: runningRef.current,
       });
       if (accion.tipo === "nada") return;
-      if (accion.tipo === "pausa") { pausaDeEnergiaRef.current = accion.desdeMs; return; }
+      // El bloqueo abre un tramo inactivo en ese instante: desde ahí no se paga, aunque el tick siga latiendo.
+      if (accion.tipo === "pausa") { pausaDeEnergiaRef.current = accion.desdeMs; inact().bloqueo(accion.desdeMs); return; }
 
       const paradoEnMs = pausaDeEnergiaRef.current;
       pausaDeEnergiaRef.current = null;
       if (accion.tipo === "sigue") {
-        // Misma fila: los segundos de fuera van a inactividad, que `netSeconds` resta.
-        idleRef.current += accion.fueraSegundos;
+        // Misma fila: los segundos de fuera ya están en el tramo inactivo que abrió el bloqueo (se cierra
+        // con la siguiente entrada) y `netSeconds` los resta. Antes: `idleRef.current += accion.fueraSegundos`,
+        // que con el tramo contaría dos veces.
         notify(`Welcome back — ${accion.fueraSegundos}s away wasn't counted. Still on the clock.`);
         return;
       }
@@ -489,6 +537,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       // al dueño 8 y 35 minutos el mismo día, con la pantalla en apariencia «corriendo». La fila
       // vieja se queda como quedó en su último latido antes de dormir y el reloj sigue en una
       // fila nueva que empieza AHORA: el sueño no cae en ninguna fila (D-098).
+      // Con fila viva se cierra en el instante del bloqueo (no en su último latido, que corrió con la
+      // pantalla bloqueada) y el reloj sigue en otra; sin fila, como antes.
+      if (sessionIdRef.current && paradoEnMs != null) { void cortarPorSuenoRef.current(paradoEnMs, accion.fueraSegundos * 1000); return; }
       continuarTrasDormirRef.current(accion.fueraSegundos, paradoEnMs ?? undefined);
       reiniciarContinuidad();
     });
@@ -500,7 +551,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
    */
   type EscrituraLatido = boolean | "queued" | "overlap" | "auth" | "cerrada";
 
-  function netSeconds(el: number): number { return Math.max(0, el - lunchRef.current - brkRef.current - idleRef.current); }
+  function netSeconds(el: number, ms = Date.now()): number { return Math.max(0, el - lunchRef.current - brkRef.current - idleAhora(ms)); }
   function breakEventsPayload() { return breakEventsRef.current.map((e) => ({ kind: e.kind, start: e.start, end: e.end || null })); }
 
   // Persist a session update. Retries a few times on transient failures; if
@@ -733,7 +784,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
 
         // The desktop shell lost its screenshot timer with the old renderer; re-arm it against
         // the same session so shots keep landing on the row that is actually open.
-        desktopStart({ sessionId: mine.id, intervalMin: shotMin });
+        arrancarEscritorio(mine.id);
         reiniciarContinuidad();
         // Confirmada con la fila delante: desde aquí esta página la conduce, y el suelo del
         // vigía es ahora (el primer latido llega en diez segundos).
@@ -849,7 +900,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     try { localStorage.removeItem(LS_RESUME); } catch { /* ignore */ }
     lunchRef.current = e.lunchSeconds;
     brkRef.current = e.breakSeconds;
-    idleRef.current = e.idleSeconds;
+    idleRef.current = e.idleSeconds; inact().reiniciar(Date.now());
     breakEventsRef.current = e.breakEvents.map((b) => ({ ...b }));
     keystrokesRef.current = e.keystrokes;
     clicksRef.current = e.clicks;
@@ -864,7 +915,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     setWorked(alcance.durationSeconds);
     setOnBreak(null);
     setRunning(true);
-    desktopStart({ sessionId: mine.id, intervalMin: shotMin });
+    arrancarEscritorio(mine.id);
     reiniciarContinuidad();
     conduceRef.current = true;
     ultimoGuardadoRef.current = ahora;
@@ -936,7 +987,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     setWorked(Math.floor((Date.now() - startMsRef.current) / 1000));
     setOnBreak(null);
     setRunning(true);
-    desktopStart({ sessionId: mine.id, intervalMin: shotMin });
+    arrancarEscritorio(mine.id);
     reiniciarContinuidad();
     conduceRef.current = true;
     ultimoGuardadoRef.current = Date.now();
@@ -975,7 +1026,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
           endMs: Date.now(),
           durationSeconds: netSeconds(el),
           activeSeconds: activeSecondsRef.current,
-          idleSeconds: idleRef.current,
+          idleSeconds: idleAhora(),
           liveNote: onBreakRef.current ? "break" : "active",
           keystrokes: keystrokesRef.current,
           clicks: clicksRef.current,
@@ -1033,7 +1084,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     setWorked(Math.floor((Date.now() - startMs) / 1000));
     setRunning(true);
     notify(t("track.resumed"));
-    desktopStart({ sessionId: id, intervalMin: shotMin });
+    arrancarEscritorio(id);
     reiniciarContinuidad();
     conduceRef.current = true;
     ultimoGuardadoRef.current = Date.now();
@@ -1125,9 +1176,15 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         // desktop, read system-wide counters from the bridge; on web, use the
         // focus-gated flag (a browser tab can't see input elsewhere).
         let hadEvent: boolean;
+        // Escritorio 0.0.50+: él mide la inactividad del sistema (idle-monitor.js) y aquí solo se copia.
+        let escritorioMideInactividad = false;
         if (enEscritorio) {
           const act = await desktopGetActivity();
           let moves = 0;
+          if (act && typeof act.idle === "boolean") {
+            escritorioMideInactividad = true;
+            inact().escritorio(ahora, { idle: act.idle, idleSinceMs: act.idleSinceMs });
+          }
           if (act) {
             keystrokesRef.current = act.keystrokes;
             clicksRef.current = act.clicks;
@@ -1162,6 +1219,18 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
           }
         }
   
+        // Inactividad (inactividad.ts). Escritorio viejo: entrada del sistema o pantalla en movimiento.
+        // Navegador: entradas en la página, solo a quien cronometra (quien ficha entrada/salida, 372, no).
+        // Escritorio nuevo: ya copiado arriba, sin autodetección.
+        const mon = inact();
+        const medirNavegador = !enEscritorio && inactividadEnNavegador(trackMode);
+        if (!escritorioMideInactividad) {
+          if (enEscritorio) { if (hadEvent || productiveNow) mon.actividad(ahora); }
+          else if (medirNavegador) mon.actividad(ultimaEntradaWebRef.current);
+        }
+        const autoparo = mon.revisar(ahora, !escritorioMideInactividad && (enEscritorio || medirNavegador));
+        if (autoparo) { pararPorInactividadRef.current(autoparo.desdeMs); return; }
+
         const activeThisSec = (windowedActive || productiveNow) && !onBreakRef.current;
         if (activeThisSec) activeSecondsRef.current += 1;
         const idleNow = !activeThisSec && !onBreakRef.current;
@@ -1170,7 +1239,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         setIsIdle(idleNow);
         setCtxApp(appLabel);
   
-        const net = netSeconds(el);
+        const net = netSeconds(el, ahora);
         setWorked(net);
         setBreaks({ lunch: lunchRef.current, brk: brkRef.current });
         setActivePct(net > 0 ? Math.round((activeSecondsRef.current / net) * 100) : 0);
@@ -1199,7 +1268,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
             endMs: finLatido,
             durationSeconds: net,
             activeSeconds: activeSecondsRef.current,
-            idleSeconds: idleRef.current,
+            idleSeconds: idleAhora(),
             liveNote,
             keystrokes: keystrokesRef.current,
             clicks: clicksRef.current,
@@ -1295,7 +1364,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       sessionId: id,
       startMs: startMsRef.current,
       activeSeconds: activeSecondsRef.current,
-      idleSeconds: idleRef.current,
+      idleSeconds: idleAhora(),
       keystrokes: keystrokesRef.current,
       clicks: clicksRef.current,
       lunchSeconds: lunchRef.current,
@@ -1333,7 +1402,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       const el = Math.floor((Date.now() - startMsRef.current) / 1000);
       const r = await writeSession(id, {                                              // (c)
         ...parcheDeAlcance({
-          startMs: startMsRef.current, activeSeconds: activeSecondsRef.current, idleSeconds: idleRef.current,
+          startMs: startMsRef.current, activeSeconds: activeSecondsRef.current, idleSeconds: idleAhora(),
           keystrokes: keystrokesRef.current, clicks: clicksRef.current, lunchSeconds: lunchRef.current,
           breakSeconds: brkRef.current, breakEvents: breakEventsRef.current,
         }, Date.now(), onBreakRef.current ? "break" : "active"),
@@ -1411,7 +1480,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     sessionIdRef.current = null;
     try { localStorage.removeItem(LS_RESUME); } catch { /* ignore */ }
     startMsRef.current = desde;
-    lunchRef.current = 0; brkRef.current = 0; idleRef.current = 0; activeSecondsRef.current = 0;
+    lunchRef.current = 0; brkRef.current = 0; idleRef.current = 0; inact().reiniciar(ahora, 0, desde); activeSecondsRef.current = 0;
     breakEventsRef.current = onBreakRef.current ? [{ kind: onBreakRef.current, start: desde, end: null }] : [];
     pendienteRef.current = nuevoPendiente(desde, ahora);
     // Tras un solape la fila vieja sigue viva, y con ella viva la base rechazaría la nueva (092:
@@ -1449,12 +1518,12 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   async function cortarPorSueno(ultimoMs: number, fueraMs: number) {
     const id = sessionIdRef.current;
     if (!id) return;
-    const net = netSeconds(Math.floor((ultimoMs - startMsRef.current) / 1000));
+    const net = netSeconds(Math.floor((ultimoMs - startMsRef.current) / 1000), ultimoMs);
     await writeSession(id, {
       endMs: ultimoMs,
       durationSeconds: net,
       activeSeconds: activeSecondsRef.current,
-      idleSeconds: idleRef.current,
+      idleSeconds: idleAhora(ultimoMs),
       keystrokes: keystrokesRef.current,
       clicks: clicksRef.current,
       lunchSeconds: lunchRef.current,
@@ -1487,6 +1556,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     }
     if (sessionIdRef.current) continuarEnFilaNueva(true);
   }
+  const cortarPorSuenoRef = useRef(cortarPorSueno);
+  cortarPorSuenoRef.current = cortarPorSueno;
   const continuarTrasDormirRef = useRef(continuarTrasDormir);
   continuarTrasDormirRef.current = continuarTrasDormir;
 
@@ -1554,9 +1625,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         date: dateISO(desde),
         startMs: desde,
         endMs: fin,
-        durationSeconds: netSeconds(el),
+        durationSeconds: netSeconds(el, fin),
         activeSeconds: activeSecondsRef.current,
-        idleSeconds: idleRef.current,
+        idleSeconds: idleAhora(fin),
         keystrokes: keystrokesRef.current,
         clicks: clicksRef.current,
         lunchSeconds: lunchRef.current,
@@ -1578,9 +1649,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       try { localStorage.setItem(LS_LIVE, JSON.stringify({ id: row.id, startMs: desde, source: base.source })); } catch { /* ignore */ }
       ultimoGuardadoRef.current = Date.now();
       guardadoHastaRef.current = fin;
-      guardadoNetoRef.current = netSeconds(el);
+      guardadoNetoRef.current = netSeconds(el, fin);
       limpiarSinGuardar();
-      desktopStart({ sessionId: row.id, intervalMin: shotMin });
+      arrancarEscritorio(row.id);
       notify(t("track.savingAgain"));
       if (sueno) {
         pausaDeEnergiaRef.current = null;
@@ -1840,7 +1911,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     } catch { /* if the live-check fails (offline, etc.) fall through and start normally */ }
     lunchRef.current = 0; brkRef.current = 0; onBreakRef.current = null; breakEventsRef.current = [];
     keystrokesRef.current = 0; clicksRef.current = 0; activeSecondsRef.current = 0;
-    secHadEventRef.current = false; lastActTotalRef.current = 0; idleRef.current = 0; activeWindowRef.current = 0;
+    secHadEventRef.current = false; lastActTotalRef.current = 0; idleRef.current = 0; inact().reiniciar(Date.now()); ultimaEntradaWebRef.current = Date.now(); finInactivoRef.current = null; activeWindowRef.current = 0;
     // Una pausa de energía que quedó abierta al parar la sesión anterior no se hereda: si se
     // heredara, el primer desbloqueo de ESTA jornada mediría el tiempo fuera desde la de ayer.
     pausaDeEnergiaRef.current = null;
@@ -1895,7 +1966,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       notify(t("notify.startTitle") + ": " + (selected?.project?.name
         ? t("notify.startBody", { project: selected.project.name })
         : t("notify.startBodyNoProject")));
-      desktopStart({ sessionId: row.id, intervalMin: shotMin });
+      arrancarEscritorio(row.id);
     } catch (e) {
       if (isOverlapError(e)) { notify(t("track.overlap")); return; }
       // La sesión caducó (típicamente al despertar el ordenador). El proveedor ya está
@@ -1920,7 +1991,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
           try { localStorage.setItem(LS_LIVE, JSON.stringify({ id: viva.id, startMs: startMsRef.current, source: payload.source })); } catch { /* ignore */ }
           setRunning(true);
           setRemoteOwner(null);
-          desktopStart({ sessionId: viva.id, intervalMin: shotMin });
+          arrancarEscritorio(viva.id);
           reiniciarContinuidad();
           conduceRef.current = true;
           ultimoGuardadoRef.current = Date.now();
@@ -1953,8 +2024,11 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       for (let i = arr.length - 1; i >= 0; i--) { if (!arr[i].end) { arr[i].end = now; break; } }
       onBreakRef.current = null; setOnBreak(null);
     }
-    // 372: el tope web para en arranque + 10 h, no en ahora.
-    const finMs = opts.tope ? Math.min(Date.now(), startMsRef.current + TOPE_WEB_MS) : Date.now();
+    // 372: el tope web para en arranque + 10 h, no en ahora. Y el autoparo por inactividad, en el
+    // inicio del tramo inactivo (inactividad.ts): lo de después no se paga.
+    const finInactivo = finInactivoRef.current; finInactivoRef.current = null;
+    const finMs = finInactivo != null ? Math.max(startMsRef.current, Math.min(Date.now(), finInactivo))
+      : opts.tope ? Math.min(Date.now(), startMsRef.current + TOPE_WEB_MS) : Date.now();
     const el = Math.floor((finMs - startMsRef.current) / 1000);
     const id = sessionIdRef.current;
     // Read every accumulator before the reset below touches the UI.
@@ -1968,9 +2042,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     pendienteRef.current = null;
     const patch = parcheDeStop(conduceRef.current, {
       endMs: finMs,
-      durationSeconds: netSeconds(el),
+      durationSeconds: netSeconds(el, finMs),
       activeSeconds: activeSecondsRef.current,
-      idleSeconds: idleRef.current,
+      idleSeconds: idleAhora(finMs),
       keystrokes: keystrokesRef.current,
       clicks: clicksRef.current,
       lunchSeconds: lunchRef.current,
@@ -1978,6 +2052,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       breakEvents: breakEventsPayload(),
     }) as Partial<Session>;
     if (opts.tope && conduceRef.current) patch.liveNote = CAP_CLOSE_NOTE;
+    if (finInactivo != null && conduceRef.current) patch.liveNote = IDLE_STOP_NOTE;
     conduceRef.current = false;
     ultimoGuardadoRef.current = null;
     if (sinGuardarDesdeRef.current !== null) { sinGuardarDesdeRef.current = null; setSinGuardarDesde(null); }
@@ -2003,8 +2078,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       if (pendiente && filaBaseRef.current) {
         const fila: FilaPendiente = {
           startMs: startMsRef.current,
-          endMs: Date.now(),
-          durationSeconds: netSeconds(el),
+          endMs: finMs,
+          durationSeconds: netSeconds(el, finMs),
           payload: {
             ...filaBaseRef.current,
             ...patch,
@@ -2037,15 +2112,40 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   }
   stopRef.current = stop;
 
+  /**
+   * Autoparo por inactividad (inactividad.ts): 30 min sin entrada (o bloqueado) con el reloj corriendo.
+   * La fila se cierra en el instante en que empezó la inactividad; se dice en pantalla y con aviso
+   * del sistema. Idempotente: con el reloj ya parado o conducido por el otro cliente no hace nada.
+   */
+  function pararPorInactividad(desdeMs: number) {
+    if (!runningRef.current || stoppedRef.current || remoteOwnerRef.current || !conduceRef.current) return;
+    const fin = Math.max(startMsRef.current, Math.min(Date.now(), desdeMs));
+    finInactivoRef.current = fin;
+    const texto = t("track.idleAutoStopped", { mins: String(limitesInactividad.autoStopMin), hora: horaCorta(fin) });
+    notify(texto);
+    avisoDeSistema(t("track.idleAutoStoppedTitle"), texto);
+    void stopRef.current();
+  }
+  const pararPorInactividadRef = useRef(pararPorInactividad);
+  pararPorInactividadRef.current = pararPorInactividad;
+
+  /** Arranca (o re-arma) el escritorio con los límites de inactividad de Ajustes. Los cascarones viejos ignoran los extras. */
+  function arrancarEscritorio(sessionId: string) {
+    desktopStart({ sessionId, intervalMin: shotMin, idleLimitMin: limitesInactividad.idleLimitMin, autoStopMin: limitesInactividad.autoStopMin });
+  }
+
   function toggleBreak(kind: "lunch" | "break") {
     const now = Date.now();
     if (onBreakRef.current === kind) {
       const arr = breakEventsRef.current;
       for (let i = arr.length - 1; i >= 0; i--) { if (arr[i].kind === kind && !arr[i].end) { arr[i].end = now; break; } }
       onBreakRef.current = null; setOnBreak(null);
+      inact().descanso(false, now); ultimaEntradaWebRef.current = now;
     } else if (!onBreakRef.current) {
       breakEventsRef.current.push({ kind, start: now, end: null });
       onBreakRef.current = kind; setOnBreak(kind);
+      // La comida ya se resta como comida: la inactividad no corre en ella (no se cuenta dos veces).
+      inact().descanso(true, now);
     }
     setBreakList(breakEventsRef.current.map((e) => ({ ...e })));
     if (sessionIdRef.current) updateSession(sessionIdRef.current, { breakEvents: breakEventsPayload() }).catch(() => {});
