@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { maxFechaDeEntrega } from "@/lib/dia-de-entrega";
-import { fechaPropuesta } from "@/lib/reprogramar-orden";
-import { enOrdenDeRelevo, motivoDeRechazo, notaValidaParaVarias, resumenDeReprogramarVarias, separaParaReprogramar } from "@/lib/reprogramar-varias";
+import { abreCalendario, fechaPropuesta, motivoObligatorio, notaAEnviar, notaValidaPara } from "@/lib/reprogramar-orden";
+import { enOrdenDeRelevo, motivoDeRechazo, resumenDeReprogramarVarias, separaParaReprogramar } from "@/lib/reprogramar-varias";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { orderOwner, todayISO } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
@@ -36,25 +36,26 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
   const [guardando, setGuardando] = useState(false);
   const destino = pendiente ? null : fecha;
   const { pueden, saltadas } = separaParaReprogramar(marcadas, destino, rol, (d) => !!meId && orderOwner(d) === meId);
-  const valida = (pendiente || /^\d{4}-\d{2}-\d{2}$/.test(fecha)) && notaValidaParaVarias(nota) && pueden.length > 0;
+  const valida = (pendiente || /^\d{4}-\d{2}-\d{2}$/.test(fecha)) && notaValidaPara(nota, rol) && pueden.length > 0;
 
   const guardar = async () => {
     if (!valida || guardando) return;
     setGuardando(true);
+    const motivo_ = notaAEnviar(nota, rol, lang);
     let movidas = 0, fallidas = 0;
     const fallos: { orden: string; en: string; es: string }[] = [];
     // D-1018: los pasos de un relevo se guardan en el orden que deja cada escritura válida (el b nunca antes que el a).
     for (const d of enOrdenDeRelevo(pueden, destino)) {
       let ok: unknown;
       let motivo = "";
-      if (destino) ok = await reprogramarOrden(d.id, destino, nota.trim(), lang, (m) => { motivo = m; });
+      if (destino) ok = await reprogramarOrden(d.id, destino, motivo_, lang, (m) => { motivo = m; });
       else {
         // Sin día: los pasos siguientes del relevo que tengan día se quedan sin día con él.
         for (const x of planDeFechaDelRelevo(d, null, todas ?? marcadas).arrastra) {
           if ((await updateDelivery(x.id, { delivery_date: null })) !== false) addNote(x.id, notaDeArrastre(null, lang));
         }
         ok = await updateDelivery(d.id, { delivery_date: null });
-        if (ok !== false) addNote(d.id, `Delivery date set to pending (bulk reschedule from Routes Manager): ${nota.trim()}`);
+        if (ok !== false) addNote(d.id, `Delivery date set to pending (bulk reschedule from Routes Manager): ${motivo_}`);
       }
       if (ok === false) {
         fallidas++;
@@ -83,21 +84,21 @@ export function ReprogramarVarias({ marcadas, todas, rol, meId, lang, t, reprogr
     );
   }
   return (
-    <div data-reprogramar-varias style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", width: "100%", marginTop: 6 }}>
+    <div data-reprogramar-varias style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "flex-start", width: "100%", marginTop: 6 }}>
       <b>📅 {t(`Reschedule ${marcadas.length}`, `Reprogramar ${marcadas.length}`)}</b>
       <input id="reprogramar-varias-fecha" type="date" value={pendiente ? "" : fecha} disabled={pendiente || guardando} min={hoy} max={maxFechaDeEntrega()}
-        onChange={(e) => setFecha(e.target.value)} aria-label={t("New delivery date", "Nueva fecha de entrega")} />
-      <label style={{ display: "inline-flex", gap: 6, alignItems: "center", margin: 0, textTransform: "none", letterSpacing: "normal" }}>
-        <input id="reprogramar-varias-pendiente" type="checkbox" checked={pendiente} disabled={guardando} onChange={(e) => setPendiente(e.target.checked)} />
+        onChange={(e) => setFecha(e.target.value)} onClick={abreCalendario} style={{ width: "auto", flex: "0 0 auto", cursor: "pointer" }} aria-label={t("New delivery date", "Nueva fecha de entrega")} />
+      <label style={{ display: "inline-flex", gap: 6, alignItems: "center", margin: 0, textTransform: "none", letterSpacing: "normal", whiteSpace: "nowrap", width: "auto", flex: "0 0 auto" }}>
+        <input id="reprogramar-varias-pendiente" type="checkbox" checked={pendiente} disabled={guardando} onChange={(e) => setPendiente(e.target.checked)} style={{ width: "auto", margin: 0 }} />
         {t("Pending Delivery Date (no date)", "Fecha pendiente (sin día)")}
       </label>
-      <input id="reprogramar-varias-nota" type="text" value={nota} disabled={guardando} onChange={(e) => setNota(e.target.value)} style={{ flex: "1 1 200px", minWidth: 0 }}
-        placeholder={t("Why? (saved in each order's history)", "¿Por qué? (se guarda en el historial de cada orden)")} />
+      <input id="reprogramar-varias-nota" type="text" value={nota} disabled={guardando} onChange={(e) => setNota(e.target.value)} style={{ flex: "0 1 280px", width: 280, minWidth: 160 }}
+        placeholder={motivoObligatorio(rol) ? t("Why? (saved in each order's history)", "¿Por qué? (se guarda en el historial de cada orden)") : t("Why? (optional)", "¿Por qué? (opcional)")} />
       <button className="btn btn-primary btn-sm" data-reprograma-varias disabled={!valida || guardando} onClick={() => void guardar()}>
         {guardando ? t("Saving…", "Guardando…") : t(`Reschedule ${pueden.length}`, `Reprogramar ${pueden.length}`)}
       </button>
       <button className="btn btn-ghost btn-sm" disabled={guardando} onClick={() => setAbierto(false)}>{t("Cancel", "Cancelar")}</button>
-      {nota.trim().length > 0 && !notaValidaParaVarias(nota) && (
+      {nota.trim().length > 0 && !notaValidaPara(nota, rol) && (
         <span className="hint" data-nota-corta style={{ margin: 0, width: "100%", color: "var(--danger, #b91c1c)" }}>
           {t("Write a reason of 3 letters or more.", "Escriba un motivo de 3 letras o más.")}
         </span>

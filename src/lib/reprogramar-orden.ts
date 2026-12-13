@@ -89,3 +89,23 @@ export function notaDeReprogramacion(desde: string | null | undefined, hasta: st
   const de = desde ? desde.slice(0, 10) : lang === "es" ? "sin fecha" : "no date";
   return lang === "es" ? `Reprogramada de ${de} a ${hasta}: ${limpia}` : `Rescheduled from ${de} to ${hasta}: ${limpia}`;
 }
+
+/** Help request del dueño (2026-12-13): el admin reprograma sin escribir el motivo. Los demás roles, motivo obligatorio. */
+export const motivoObligatorio = (rol: string | null | undefined): boolean => rol !== "admin";
+
+/** La nota que se manda a la base (173 exige 3 letras o más): la escrita o, si el admin la dejó vacía, «sin motivo». */
+export function notaAEnviar(nota: string, rol: string | null | undefined, lang: "en" | "es"): string {
+  const limpia = nota.trim().replace(/\s+/g, " ");
+  if (limpia.length >= MINIMO_NOTA_REPROGRAMAR || motivoObligatorio(rol)) return limpia;
+  return lang === "es" ? "sin motivo (admin)" : "no reason given (admin)";
+}
+
+/** ¿Vale la nota para este rol? Para el admin vale cualquiera (vacía también). */
+export const notaValidaPara = (nota: string, rol: string | null | undefined): boolean =>
+  !motivoObligatorio(rol) || nota.trim().replace(/\s+/g, " ").length >= MINIMO_NOTA_REPROGRAMAR;
+
+/** Abrir el calendario al tocar cualquier parte del cuadro de fecha (no solo el icono). Sin `showPicker`, no hace nada. */
+export function abreCalendario(e: { currentTarget: HTMLInputElement }): void {
+  const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+  try { el.showPicker?.(); } catch { /* navegador viejo o sin gesto del usuario: queda el icono de siempre */ }
+}
