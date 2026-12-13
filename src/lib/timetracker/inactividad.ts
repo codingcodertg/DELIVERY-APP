@@ -4,6 +4,10 @@
  * Antes la página calculaba "inactivo ahora" cada segundo y no lo sumaba nunca: lo único que
  * movía `idle_seconds` era un bloqueo corto (D-510). Una sesión olvidada abierta cobraba la noche.
  *
+ * 2026-12-13, decisión del dueño: NO hay descuento a los 5 min. Solo remotos. La única regla: 30 min sin
+ * teclado, ratón ni pantalla (o bloqueado/dormido) => el reloj se para y la fila se cierra donde empezó la
+ * inactividad. Por debajo de 30 min todo se paga. (Lo de abajo describe los tramos; ya no restan.)
+ *
  * Aquí vive la cuenta, sin React y sin Electron (como `pausa-de-energia.ts`):
  *  - Sin actividad durante `limiteSeg` (5 min por defecto) se abre un tramo inactivo FECHADO
  *    en la última actividad: el tramo entero es inactivo, no solo lo que pasa del límite.
@@ -31,9 +35,11 @@ export const AUTOPARO_DEFECTO_MIN = 30;
 export function limitesDeInactividad(s: { idleLimitMin?: unknown; autoStopMin?: unknown } = {}) {
   const lim = Number(s.idleLimitMin);
   const stop = Number(s.autoStopMin);
-  const idleLimitMin = Number.isFinite(lim) && lim > 0 ? lim : INACTIVO_DEFECTO_MIN;
-  let autoStopMin = Number.isFinite(stop) && stop > 0 ? stop : AUTOPARO_DEFECTO_MIN;
-  if (autoStopMin < idleLimitMin) autoStopMin = idleLimitMin;
+  // Decisión del dueño (2026-12-13): sin descuento a los 5 min. La única regla es el autoparo: el tramo se
+  // detecta al llegar al autoparo (fechado en la última entrada) y se para ahí mismo. `idleLimitMin` ya no cuenta.
+  void lim;
+  const autoStopMin = Number.isFinite(stop) && stop > 0 ? stop : AUTOPARO_DEFECTO_MIN;
+  const idleLimitMin = autoStopMin;
   return { idleLimitMin, autoStopMin, limiteSeg: Math.round(idleLimitMin * 60), autoparoSeg: Math.round(autoStopMin * 60) };
 }
 
@@ -81,7 +87,8 @@ export class MonitorInactividad {
 
   private cerrar(ms: number) {
     if (this.abiertoDesdeMs === null) return;
-    this.cerradosSeg += Math.max(0, Math.round((ms - this.abiertoDesdeMs) / 1000));
+    // Decisión del dueño (2026-12-13): la inactividad por debajo del autoparo SE PAGA. Cerrar un tramo no resta nada.
+    void ms;
     this.abiertoDesdeMs = null;
     this.autoparoAvisado = false;
   }
@@ -134,8 +141,10 @@ export class MonitorInactividad {
 
   /** Segundos inactivos hasta `ms` (cerrados + lo abierto hasta ahí). Lo que va a `idle_seconds` y se resta. */
   segundos(ms: number): number {
-    const abierto = this.abiertoDesdeMs !== null ? Math.max(0, Math.round((ms - this.abiertoDesdeMs) / 1000)) : 0;
-    return this.cerradosSeg + abierto;
+    // Solo lo heredado de la fila: un tramo abierto o cerrado no se descuenta (se paga hasta el autoparo,
+    // y el autoparo cierra la fila en el inicio del tramo, así que lo de después no cae en ninguna fila).
+    void ms;
+    return this.cerradosSeg;
   }
 }
 
@@ -147,4 +156,9 @@ export function segundosPagados(a: { transcurridoSeg: number; comidaSeg: number;
 /** ¿Se mide la inactividad del navegador? Solo para quien cronometra (no para quien ficha entrada/salida, 372). */
 export function inactividadEnNavegador(trackMode: string): boolean {
   return trackMode !== "inout";
+}
+
+/** El autoparo solo es para remotos (worker_type remote, decisión del dueño 2026-12-13). */
+export function autoparoParaPersona(workerType: string): boolean {
+  return workerType === "remote";
 }
