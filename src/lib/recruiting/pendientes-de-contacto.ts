@@ -8,11 +8,13 @@ import { RESULTADO_SEGUIMIENTO } from "./texto-de-seguimiento";
  * mandar un text […] se pone en pending callback […] si en la entrevista los descarto, ahí sí se descarta».
  *
  * Todo se DERIVA de lo que ya existe (sin migración), como «Llamadas pendientes» (D-629):
- *   · Llamar cuando sea: candidato activo, sin entrevista y SIN `phone_date` (el bot deja `phone_date` vacío cuando el
- *     mensaje dice «anytime» o no trae hora; solo pone `follow_up`).
+ *   · Llamar cuando sea: candidato activo, sin entrevista, SIN `phone_date`, y el bot de Indeed dejó su nota
+ *     («Mensaje de Indeed…») diciendo «Cualquier hora», «Sin hora en el mensaje» u «Hora no entendida». Los registrados a
+ *     mano sin hora NO la llevan (Andrés, 2026-12-13).
  *   · Pendiente de callback: desde el último cierre hay un intento de llamada (📞 Llamar), un resultado Buzón / Sin
  *     respuesta / Volver a llamar (los botones de «Iniciar entrevista»), o el texto de seguimiento («no me has contestado»).
- *   · Pendiente de contactar: activo, sin entrevista, sin presencial, sin cita de llamada y sin nada de lo anterior. Un
+ *   · Pendiente de contactar: activo, sin entrevista, sin presencial y sin nada de lo anterior; los agendados que nunca se
+ *     contactaron TAMBIÉN salen (con la hora, solo informativa; Andrés, 2026-12-13). Un
  *     texto «¿te puedo llamar?» solo NO cuenta como contactado: sigue aquí (se marca «texto enviado»).
  *   · Sale de las dos: entrevista guardada, etapa final (contratado/descartado), archivado, presencial, un resultado de
  *     llamada que cierra (Contestó, «Ya le llamé»…) o «Descartar» de la lista. */
@@ -39,9 +41,18 @@ function eventos(c: Candidate, contactos: readonly Contact[]): Ev[] {
 const activo = (c: Candidate, terminales: ReadonlySet<string>) =>
   !c.archived && !terminales.has(c.status) && !c.interview && !c.inperson_date;
 
-/** ¿Etiqueta azul «Llamar cuando sea»? Entró sin hora fija y aún no tiene cita ni entrevista. */
-export function llamarCuandoSea(c: Candidate, terminales: ReadonlySet<string>): boolean {
-  return activo(c, terminales) && !c.phone_date;
+/** La nota del bot de Indeed (mensaje-a-candidato.ts) cuando el mensaje no trae hora fija. */
+const NOTA_DEL_BOT = /^Mensaje de Indeed/;
+const SIN_HORA_FIJA = /Cualquier hora|Sin hora en el mensaje|Hora no entendida/;
+
+/** ¿El bot de Indeed lo marcó como «anytime» / sin fecha específica? */
+export function botSinHoraFija(c: Pick<Candidate, "id">, contactos: readonly Contact[]): boolean {
+  return contactos.some((k) => k.candidate_id === c.id && k.type === "Note" && NOTA_DEL_BOT.test(k.note ?? "") && SIN_HORA_FIJA.test(k.note ?? ""));
+}
+
+/** ¿Etiqueta azul «Llamar cuando sea»? El bot lo marcó sin hora fija y aún no tiene cita ni entrevista. */
+export function llamarCuandoSea(c: Candidate, contactos: readonly Contact[], terminales: ReadonlySet<string>): boolean {
+  return activo(c, terminales) && !c.phone_date && botSinHoraFija(c, contactos);
 }
 
 /** En qué lista va el candidato, o null si en ninguna. `contactos`: los suyos (o todos; se filtran). */
@@ -55,7 +66,6 @@ export function estadoDeContacto(
   const ultimo = evs[evs.length - 1];
   if (ultimo?.clase === "cierre") return null;
   if (evs.some((e) => e.clase === "intento")) return "callback";
-  if (c.phone_date) return null; // agendado: lo cubren el calendario y «Llamadas agendadas»
   return "por-contactar";
 }
 

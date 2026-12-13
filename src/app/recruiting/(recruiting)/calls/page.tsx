@@ -14,7 +14,7 @@ import {
   type ItemDeSeguimiento,
   type MotivoFallido,
 } from "@/lib/recruiting/seguimiento-de-llamadas";
-import { listasDeContacto } from "@/lib/recruiting/pendientes-de-contacto";
+import { botSinHoraFija, listasDeContacto } from "@/lib/recruiting/pendientes-de-contacto";
 import { RESULTADO_PUEDO_LLAMAR } from "@/lib/recruiting/texto-puedo-llamar";
 import { terminalKeys } from "@/lib/recruiting/utils";
 import type { Candidate } from "@/lib/recruiting/types";
@@ -99,11 +99,16 @@ export default function CallsPage() {
         {it.tipo === "fallida" && (
           <button className="btn btn-ghost btn-sm" disabled={off} onClick={() => hacer(it, "seguir")}>🔁 {t("Keep following up", "Seguir llamando")}</button>
         )}
-        <button className="btn btn-ghost btn-sm" disabled={off} onClick={() => hacer(it, "descartar")} title={t("Only removes it from this list", "Solo lo quita de esta lista")}>✖ {t("Dismiss", "Descartar")}</button>
+        {descartar(it.c)}
       </div>
     );
   };
 
+  // Andrés, 2026-12-13: «Descartar» descarta al candidato de verdad: el mismo modal de descarte (motivo + confirmar).
+  const etapaPerdida = stages.find((s) => s.type === "lost")?.key ?? "discarded";
+  const descartar = (c: Candidate) => (
+    <button className="btn btn-ghost btn-sm" disabled={ocupado === c.id} onClick={() => ui.openDiscard(c.id, etapaPerdida)} title={t("Discard the candidate (asks for a reason)", "Descartar al candidato (pide motivo)")}>✖ {t("Discard", "Descartar")}</button>
+  );
   const total = agendadas.length + fallidas.length + porContactar.length + callback.length;
   const azul = (
     <span className="tag" style={{ background: "#dbeafe", color: "#1d4ed8", fontWeight: 700, marginLeft: 6 }}>📞 {t("Call anytime", "Llamar cuando sea")}</span>
@@ -144,15 +149,17 @@ export default function CallsPage() {
               <div key={c.id} className="mini-row">
                 <div>
                   {nameBtn(it)} <span style={{ color: "var(--gray)", fontSize: 12.5 }}>· {c.role} · {stageOf(stages, c.status).label}</span>
-                  {!c.phone_date && azul}
+                  {!c.phone_date && botSinHoraFija(c, contacts) && azul}
                   <div style={{ fontSize: 12.5, marginTop: 2 }}>
                     <span style={{ color: "var(--gray)" }}>{t("Came in", "Entró")} {fmtDateTime(c.created_at)}</span>
+                    {c.phone_date && <span style={{ color: "var(--accent)", fontWeight: 600 }}> · ☎ {t("Call scheduled", "Llamada agendada")} {fmtDateTime(c.phone_date)}</span>}
                     {textoEnviado(c.id) && <span style={{ color: "var(--gray)" }}> · 💬 {t("“can I call?” text sent", "texto «¿te puedo llamar?» enviado")}</span>}
                     {contacto(it)}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button className="btn btn-primary btn-sm" disabled={ocupado === c.id} onClick={() => ui.openInterview(c.id)}>🎤 {t("Start interview", "Iniciar entrevista")}</button>
+                  {descartar(c)}
                 </div>
               </div>
             );
@@ -174,7 +181,7 @@ export default function CallsPage() {
               <div key={c.id} className="mini-row">
                 <div>
                   {nameBtn(it)} <span style={{ color: "var(--gray)", fontSize: 12.5 }}>· {c.role} · {stageOf(stages, c.status).label}</span>
-                  {!c.phone_date && azul}
+                  {!c.phone_date && botSinHoraFija(c, contacts) && azul}
                   <div style={{ fontSize: 12.5, marginTop: 2 }}>
                     <span style={{ color: "var(--amber)", fontWeight: 700 }}>
                       {f ? motivo(f.motivo) : u?.type === "SMS" ? "💬 " + t("Follow-up text sent", "Texto de seguimiento enviado") : "📞 " + t("Called, no outcome logged", "Llamado, sin resultado")}
