@@ -121,6 +121,22 @@ export const HUECO_DORMIDO_MS = GRACIA_DE_ENERGIA_MS;
 export const SALTO_QUE_CORTA_LA_BASE_MS = 16 * 60_000;
 
 /**
+ * Salto de latido que la base tolera para la lista de autoparo (migración 399: 2160000 ms = 36 min). Debe quedar
+ * por encima del umbral de sueño del autoparo más el hueco entre escrituras, o la base cerraría la fila antes.
+ */
+export const SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS = 36 * 60_000;
+
+/**
+ * Umbral de sueño entre ticks para quien tiene el autoparo: el propio autoparo (30 min). Por debajo, el sueño se
+ * paga en la misma fila (como un bloqueo corto); a partir de ahí, el tick para en el último latido. Nunca por
+ * encima de lo que la base tolera (menos 6 min de margen para el hueco entre escrituras y reintentos).
+ */
+export function umbralSuenoAutoparoMs(autoparoSeg: number): number {
+  const ms = Number.isFinite(autoparoSeg) && autoparoSeg > 0 ? autoparoSeg * 1000 : 30 * 60_000;
+  return Math.min(ms, SALTO_QUE_CORTA_LA_BASE_AUTOPARO_MS - 6 * 60_000);
+}
+
+/**
  * ¿Se durmió el equipo entre el tick anterior y este?
  *
  * `null` si no: el primer tick, un hueco normal (un minuto de pestaña estrangulada, una caída de

@@ -36,7 +36,7 @@ import {
   estadoVigia, parcheDeStop, pararPorCorteSiToca, tocaReintentar, tocaSonar, VIGIA_CADA_MS,
 } from "@/lib/timetracker/vigia";
 import { avisoDeSistema, sonarAlarma } from "@/lib/timetracker/alarma";
-import { accionDeEnergia, suenoEntreTicks } from "@/lib/timetracker/pausa-de-energia";
+import { accionDeEnergia, suenoEntreTicks, umbralSuenoAutoparoMs } from "@/lib/timetracker/pausa-de-energia";
 import {
   filasPendientesKey, inicioDeContinuacion, inicioSinSolape, leerFilasPendientes, nuevoPendiente, planTrasLatido,
   pendienteConSueno, tocaReintentarPendiente, trasFallo, type FilaPendiente, type Pendiente,
@@ -1528,9 +1528,9 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
    * y el INSERT pendiente lo miran: lo primero que llegue al despertar lo corta.
    */
   function suenoDesdeUltimoTick(ahora: number) {
-    // Remotos (2026-12-13): un sueño corto se paga. El umbral sube a 15 min, lo máximo que la base acepta sin
-    // latido (305 corta saltos de más de 16 min); entre 15 y 30 min se sigue cortando y continuando en otra fila.
-    if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: autoparoActivoRef.current ? 15 * 60_000 : undefined });
+    // Autoparo (2026-12-13): un sueño de menos de 30 min se paga en la MISMA fila; de 30 o más, el tick para en el
+    // último latido. La base (399) tolera para esta lista saltos de latido de hasta 36 min (305 cortaba a los 16).
+    if (isDesktop()) return suenoEntreTicks({ prevMs: lastTickRef.current, ahoraMs: ahora, umbralMs: autoparoActivoRef.current ? umbralSuenoAutoparoMs(limitesInactividad().autoparoSeg) : undefined });
     // 372 (2026-12-02): en el navegador ya no hay corte por hueco. Safari en iPhone congela la página con la pantalla
     // bloqueada y el reloj se paraba solo; ahora cuenta del Start al Stop (tope de 10 h aparte) y la base ya no corta
     // filas web por salto de latido. (Antes, D-1138: corte a los 16 min de `SALTO_QUE_CORTA_LA_BASE_MS`.)
