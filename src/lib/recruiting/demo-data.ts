@@ -161,6 +161,7 @@ export function semillaRrhh(now: Date): SemillaRrhh {
     contacto("k-5", "c-6", 2, "In person", "Phone Interview → In Person Interview", "Scheduled at the Brownsville store.", 12),
     contacto("k-6", "c-8", 12, "Offer", "Extended", "Salary: $14/h", 10),
     contacto("k-7", "c-8", 10, "Offer", "Accepted", "", 15),
+    contacto("k-8", "c-1", 1, "Note", null, "Mensaje de Indeed (Dispatcher) · demo:\nYou can call me anytime\n— Cualquier hora: tarea de llamada para el día siguiente.", 9),
   ];
 
   const paso = (id: string, candidate_id: string, stage_key: string, dias: number): StageHistory =>

@@ -10,6 +10,7 @@ import { telefonoEnLaFila } from "@/lib/recruiting/texto-puedo-llamar";
 import { usePrefs } from "@/lib/prefs";
 import { stageOf, CALL_AGAIN_TAG, recommendationOf, RECRUITER_MAX_SCORE } from "@/lib/recruiting/constants";
 import type { Candidate } from "@/lib/recruiting/types";
+import { llamarCuandoSea } from "@/lib/recruiting/pendientes-de-contacto";
 import {
   avatarColor,
   fmtDate,
@@ -183,6 +184,11 @@ export function CandidateRow({
               {c.home_location && <span>🏠 {c.home_location}</span>}
               <span>📅 {fmtDate(c.reg_date)}</span>
               {c.interview && <span title={t("Phone interview done", "Entrevista telefónica hecha")} style={{ color: "var(--accent)", fontWeight: 600 }}>🎤 {fmtDate(c.interview.date)}</span>}
+              {llamarCuandoSea(c, contactsFor(c.id), new Set(term)) && (
+                <span className="tag" data-llamar-cuando-sea style={{ background: "var(--accent-soft)", color: "var(--accent)", fontWeight: 700 }} title={t("Came in without a set call time (anytime)", "Entró sin hora fija para la llamada (anytime)")}>
+                  📞 {t("Call anytime", "Llamar cuando sea")}
+                </span>
+              )}
               {c.tags.map((tg) => (
                 <span key={tg} className="tag" style={tg === CALL_AGAIN_TAG ? { background: "#fee2e2", color: "#b91c1c", fontWeight: 700 } : undefined}>
                   {tg === CALL_AGAIN_TAG ? "🔁 " : ""}{tg}

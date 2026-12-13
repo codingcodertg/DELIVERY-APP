@@ -64,14 +64,14 @@ describe("la semilla del demo de RR. HH.", () => {
     expect(s.candidates.some((c) => c.inperson_date && new Date(c.inperson_date).getTime() > AHORA.getTime())).toBe(true);
   });
 
-  it("contactos e historial apuntan a candidatos y etapas que existen; hay 3 candidatos con historial", () => {
+  it("contactos e historial apuntan a candidatos y etapas que existen; hay 3 candidatos con historial y 4 con contactos (k-8: nota del bot «anytime»)", () => {
     for (const k of s.contacts) expect(idsCandidatos.has(k.candidate_id), k.id).toBe(true);
     for (const h of s.stageHistory) {
       expect(idsCandidatos.has(h.candidate_id), h.id).toBe(true);
       expect(claves.has(h.stage_key), h.id).toBe(true);
     }
     expect(new Set(s.stageHistory.map((h) => h.candidate_id)).size).toBe(3);
-    expect(new Set(s.contacts.map((h) => h.candidate_id)).size).toBe(3);
+    expect(new Set(s.contacts.map((h) => h.candidate_id)).size).toBe(4);
   });
 
   it("las preguntas cuelgan del grupo, la vacante del grupo que existe, y hay una entrevista con sus 6 respuestas", () => {
