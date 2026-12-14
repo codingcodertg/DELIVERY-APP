@@ -2517,9 +2517,14 @@ export default function RoutesPage() {
     let vivo = true;
     const ids = idsDelDia.split(",");
     void (async () => {
+      // Sin sesión (expirada o aún sin restaurar) la consulta iba con el rol anon y Postgres respondía «permission denied
+      // for table order_events» (2026-12-14, 14:27 y 15:33 UTC). Sin sesión no se lee: se reintenta cuando cambien las órdenes.
+      const sb = createClient();
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session || !vivo) return;
       const leidos: { id: string; delivery_id: string; kind: string; note: string | null }[] = [];
       for (let i = 0; i < ids.length; i += 150) {
-        const { data } = await createClient().from("order_events").select("id, delivery_id, kind, note")
+        const { data } = await sb.from("order_events").select("id, delivery_id, kind, note")
           .eq("kind", "edited").like("note", "%Delivery Date:%").in("delivery_id", ids.slice(i, i + 150)).range(0, 4999);
         if (data) leidos.push(...(data as typeof leidos));
       }
