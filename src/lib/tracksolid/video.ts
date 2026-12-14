@@ -1,5 +1,7 @@
 import { ErrorDeTracksolid, llamaTracksolid, type ConfigDeTracksolid, type FetchFn } from "./api";
 import { tokenDeTracksolid, type AlmacenDeToken } from "./token";
+import { puedeVerCamiones } from "./camiones";
+import type { UserRole } from "@/lib/types";
 
 // ============================================================
 // Las cámaras en vivo de las dashcams JC261 (camino y cabina). Solo servidor.
@@ -19,6 +21,12 @@ import { tokenDeTracksolid, type AlmacenDeToken } from "./token";
 /** Quién ve las cámaras. */
 export function puedeVerCamaras(rol: string | null | undefined): boolean {
   return rol === "admin" || rol === "manager";
+}
+
+/** La ruta exige las dos cosas: ver camiones (Entregas + `route_plan`, como sus hermanas) Y ser admin o manager. */
+export function puedePedirCamaras(yo: { role: string | null; permissions: string[] | null; module_access: string[] | null } | null | undefined): boolean {
+  if (!yo || !puedeVerCamaras(yo.role)) return false;
+  return puedeVerCamiones({ role: yo.role as UserRole, permissions: yo.permissions, module_access: yo.module_access });
 }
 
 /** Cuánto se reutiliza una URL de reproducción antes de pedir otra. */

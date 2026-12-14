@@ -3,10 +3,10 @@ import { requireUser } from "@/lib/api-auth";
 import { configDeTracksolid } from "@/lib/tracksolid/api";
 import { almacenEnSupabase, AlmacenNoDisponible, clienteDeServicioDeTracksolid } from "@/lib/tracksolid/almacen";
 import { camionesDelDia } from "@/lib/tracksolid/camion-del-dia";
-import { leeCamionesDelDia } from "@/lib/tracksolid/camion-del-dia-servicio";
+import { leeCamionesDelDia, leeChoferes } from "@/lib/tracksolid/camion-del-dia-servicio";
 import { MINUTOS_SIN_SENAL, minutosDesde } from "@/lib/tracksolid/camiones";
 import { posicionesDeCamiones } from "@/lib/tracksolid/posiciones";
-import { puedeVerCamaras, urlDeVideoEnVivo } from "@/lib/tracksolid/video";
+import { puedePedirCamaras, urlDeVideoEnVivo } from "@/lib/tracksolid/video";
 import { todayISO } from "@/lib/utils";
 
 // ============================================================
@@ -26,9 +26,9 @@ const responde = (cuerpo: Record<string, unknown>, status = 200) => NextResponse
 export async function GET(req: Request) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
-  const { data: yo, error } = await auth.supabase.from("profiles").select("role").eq("id", auth.user.id).maybeSingle();
+  const { data: yo, error } = await auth.supabase.from("profiles").select("role, permissions, module_access").eq("id", auth.user.id).maybeSingle();
   if (error) return responde({ error: "Could not check your access." }, 503);
-  if (!puedeVerCamaras(yo?.role as string | undefined)) return responde({ error: "Only admins and managers can see the truck cameras." }, 403);
+  if (!puedePedirCamaras(yo as { role: string | null; permissions: string[] | null; module_access: string[] | null } | null)) return responde({ error: "Only admins and managers can see the truck cameras." }, 403);
 
   const driver = new URL(req.url).searchParams.get("driver") ?? "";
   if (!UUID.test(driver)) return responde({ error: "Invalid driver." }, 400);
@@ -39,6 +39,8 @@ export async function GET(req: Request) {
   try {
     const db = clienteDeServicioDeTracksolid();
     const almacen = almacenEnSupabase(db);
+    // Solo perfiles de chofer reales: el id pedido no puede ser cualquier persona.
+    if (!(await leeChoferes(db)).has(driver)) return responde({ error: "Unknown driver." }, 404);
     const lectura = await leeCamionesDelDia(db, todayISO());
     const imei = camionesDelDia(lectura.habituales, lectura.delDia).get(driver)?.imei ?? null;
     if (!imei) return responde({ state: "no_truck" });

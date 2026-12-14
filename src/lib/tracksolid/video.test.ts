@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TokenGuardado } from "./token";
-import { ESPERA_ENTRE_PETICIONES_MS, puedeVerCamaras, urlDeReproduccionValida, urlDeVideoEnVivo, VIGENCIA_DE_URL_MS, type MemoriaDeVideo } from "./video";
+import { ESPERA_ENTRE_PETICIONES_MS, puedePedirCamaras, puedeVerCamaras, urlDeReproduccionValida, urlDeVideoEnVivo, VIGENCIA_DE_URL_MS, type MemoriaDeVideo } from "./video";
 
 const config = { appKey: "k", appSecret: "s", cuenta: "c", claveMd5: "m" };
 const URL_OK = "https://us.tracksolidpro.com/tools/device/video/abc";
@@ -20,6 +20,18 @@ describe("cámaras en vivo", () => {
     expect(puedeVerCamaras("manager")).toBe(true);
     expect(puedeVerCamaras("dispatcher")).toBe(false);
     expect(puedeVerCamaras(undefined)).toBe(false);
+  });
+
+  it("la ruta exige admin/manager Y acceso al Gestor (Entregas + route_plan)", () => {
+    const con = ["deliveries"];
+    expect(puedePedirCamaras({ role: "admin", permissions: null, module_access: null })).toBe(true);
+    expect(puedePedirCamaras({ role: "manager", permissions: ["route_plan"], module_access: con })).toBe(true);
+    // Manager sin route_plan, o sin el módulo de Entregas: no.
+    expect(puedePedirCamaras({ role: "manager", permissions: [], module_access: con })).toBe(false);
+    expect(puedePedirCamaras({ role: "manager", permissions: ["route_plan"], module_access: [] })).toBe(false);
+    // Logística sí ve camiones, pero no las cámaras.
+    expect(puedePedirCamaras({ role: "logistics", permissions: null, module_access: con })).toBe(false);
+    expect(puedePedirCamaras(null)).toBe(false);
   });
 
   it("solo URLs https de tracksolidpro", () => {
