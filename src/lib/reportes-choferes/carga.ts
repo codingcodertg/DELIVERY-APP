@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { filtroActivos } from "@/lib/baja";
 import { BUSINESS_TZ } from "@/lib/utils";
 import { alcanceDelPanel, ordenesDelPanel, type AlcanceDelPanel } from "@/lib/panel-por-tienda";
 import { todasLasFilas } from "@/lib/puntualidad";
@@ -121,7 +122,8 @@ export async function cargaDias(p: PeticionDeDias): Promise<DiasCargados | Error
   const { supabase, desde, hasta } = p;
   const [ajustes, gente] = await Promise.all([
     supabase.from("settings").select("stores, order_type_rules").eq("id", 1).maybeSingle(),
-    supabase.from("perfiles_publicos").select("id, full_name").eq("role", "driver"),
+    // 2026-12-14: el de baja ya no sale en Reportes de choferes / apego / KPI (Maximo Garza).
+    supabase.from("perfiles_publicos").select("id, full_name").eq("role", "driver").or(filtroActivos()),
   ]);
   if (ajustes.error || gente.error) return { error: "Could not read settings.", detail: (ajustes.error ?? gente.error)?.message, status: 500 };
   const choferes = (gente.data ?? []) as Chofer[];

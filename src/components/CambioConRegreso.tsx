@@ -7,6 +7,7 @@ import { numeroDePallets } from "@/lib/lista-unica";
 import { createClient } from "@/lib/supabase/client";
 import { argsDelTrasladoDeRegreso, palletsDelRegreso, patchDelRegreso, patchTiendaRealDelRegreso, regresoEnOtraTienda, tiendaDelRegreso, tiendaRealDelRegreso, tieneRegreso, trasladoDelRegreso, trasladoYaCreado } from "@/lib/cambio-con-regreso";
 import { todayISO } from "@/lib/utils";
+import { soloActivos } from "@/lib/baja";
 import type { Delivery } from "@/lib/types";
 
 /**
@@ -56,7 +57,7 @@ export function RegresoEnOtraTienda({ pedido }: { pedido: Delivery }) {
   const hay = hayTiendaRealDelRegreso(pedido);
   const yaCreado = trasladoYaCreado(pedido, deliveries);
   const otra = regresoEnOtraTienda(pedido);
-  const choferes = users.filter((u) => u.role === "driver" && u.full_name).map((u) => ({ id: u.id, name: u.full_name as string })).sort((x, y) => x.name.localeCompare(y.name));
+  const choferes = soloActivos(users).filter((u) => u.role === "driver" && u.full_name).map((u) => ({ id: u.id, name: u.full_name as string })).sort((x, y) => x.name.localeCompare(y.name));
   const propuesta = trasladoDelRegreso(pedido, tiendas, { fecha, chofer: choferes.find((x) => x.id === chofer)?.name ?? null });
   const cambiada = (tienda || planeada) !== (tiendaRealDelRegreso(pedido) ?? "");
   const guardaTienda = async () => {

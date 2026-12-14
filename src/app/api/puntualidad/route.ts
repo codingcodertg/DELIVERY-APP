@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api-auth";
 import { errorAlCliente } from "@/lib/api-error";
 import { BUSINESS_TZ } from "@/lib/utils";
+import { filtroActivos } from "@/lib/baja";
 import { alcanceDelPanel, ordenesDelPanel } from "@/lib/panel-por-tienda";
 import type { OrderTypeRules } from "@/lib/required";
 import type { NamedLocation, Profile } from "@/lib/types";
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
 
   const [ajustes, choferes] = await Promise.all([
     supabase.from("settings").select("stores, order_type_rules").eq("id", 1).maybeSingle(),
-    supabase.from("perfiles_publicos").select("id, full_name").eq("role", "driver"),
+    supabase.from("perfiles_publicos").select("id, full_name").eq("role", "driver").or(filtroActivos()), // 2026-12-14: el de baja ya no sale
   ]);
   if (ajustes.error || choferes.error) return errorAlCliente("puntualidad", ajustes.error ?? choferes.error, 500, "Could not read settings.");
 

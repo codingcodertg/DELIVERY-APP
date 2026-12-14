@@ -1,4 +1,5 @@
 import { paradasDelChofer } from "./ordenes-del-dia";
+import { estaDadoDeBaja } from "@/lib/baja";
 import type { Delivery, Profile, UserRole } from "./types";
 
 /**
@@ -52,12 +53,12 @@ export interface OpcionDeChofer {
  * D-488, que los lista a todos), por nombre. Sin nombre no hay ruta —las órdenes se asignan por nombre— y no sale.
  */
 export function choferesParaVer(
-  users: readonly Pick<Profile, "id" | "full_name" | "role">[],
+  users: readonly (Pick<Profile, "id" | "full_name" | "role"> & { left_at?: string | null })[],
   deliveries: readonly Delivery[],
   hoy: string,
 ): OpcionDeChofer[] {
   return users
-    .filter((u) => u.role === "driver" && (u.full_name ?? "").trim() !== "")
+    .filter((u) => u.role === "driver" && (u.full_name ?? "").trim() !== "" && !estaDadoDeBaja(u.left_at)) // el de baja no se ofrece
     .map((u) => ({ id: u.id, nombre: u.full_name, paradasHoy: paradasDelChofer(deliveries, u.full_name, hoy, "dia").length }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { sinLosDeBaja } from "@/lib/baja";
 import { AttentionPanel } from "@/components/AttentionPanel";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
@@ -142,13 +143,13 @@ export default function DashboardPage() {
   };
 
   const drivers = useMemo(
-    () => driverKpis(
+    () => sinLosDeBaja(driverKpis(
       scoped,
       (n) => settings.driver_capacity?.[n] ?? DEFAULT_CAPACITY,
       { fuelPrice: settings.fuel_price, mpg: settings.fleet_mpg, base: settings.cost_per_delivery },
       settings.order_type_rules,
-    ),
-    [scoped, settings.driver_capacity, settings.fuel_price, settings.fleet_mpg, settings.cost_per_delivery, settings.order_type_rules],
+    ), (d) => d.driver, users), // 2026-12-14: el de baja ya no sale
+    [scoped, settings.driver_capacity, settings.fuel_price, settings.fleet_mpg, settings.cost_per_delivery, settings.order_type_rules, users],
   );
   // Idle-time KPIs: shifts started within the range, active time from the
   // scoped deliveries. driver_id → name so shifts line up with assigned_driver.
@@ -162,11 +163,11 @@ export default function DashboardPage() {
     const activas = misChoferes
       ? inDateRange(deliveries, from, to).filter((d) => !!d.assigned_driver && misChoferes.nombres.has(d.assigned_driver))
       : scoped;
-    return driverShiftKpis(shiftScoped, activas, (id) => nameById.get(id), Date.now(), (d) => !esTraslado(d.order_type, settings.order_type_rules));
+    return sinLosDeBaja(driverShiftKpis(shiftScoped, activas, (id) => nameById.get(id), Date.now(), (d) => !esTraslado(d.order_type, settings.order_type_rules)), (d) => d.driver, users);
   }, [shifts, users, scoped, deliveries, misChoferes, from, to, settings.order_type_rules]);
 
   // Timing + quality KPIs (Tier 1) over the scoped deliveries.
-  const quality = useMemo(() => driverQualityKpis(clientesDelRango), [clientesDelRango]);
+  const quality = useMemo(() => sinLosDeBaja(driverQualityKpis(clientesDelRango), (d) => d.driver, users), [clientesDelRango, users]);
 
 
   // Peer ranking: position each driver by on-time %, then rating, then orders

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { estaDadoDeBaja, filtroActivos, soloActivos } from "./baja";
+import { sinLosDeBaja, estaDadoDeBaja, filtroActivos, soloActivos } from "./baja";
 
 const HOY = "2026-10-26";
 
@@ -71,5 +71,14 @@ describe("los selectores de gente actual siguen filtrando", () => {
   it("los proveedores traen left_at", () => {
     expect(lee("lib/data-provider.tsx")).toMatch(/title_color, left_at"\)\.order\("full_name"\)/);
     expect(lee("lib/timetracker-data-provider.tsx")).toMatch(/\.select\("id, full_name, timetracker_role, store, left_at"\)/);
+  });
+});
+
+describe("sinLosDeBaja (2026-12-14, Maximo Garza)", () => {
+  const users = [{ full_name: "Maximo Garza", left_at: "2026-12-12" }, { full_name: "Julio Jijon", left_at: null }, { full_name: "Ana", left_at: "2026-12-12" }, { full_name: "Ana", left_at: null }];
+  it("quita las filas de quien está de baja; no al activo con el mismo nombre; no las futuras", () => {
+    const filas = [{ n: "Maximo Garza" }, { n: " julio jijon " }, { n: "Ana" }, { n: "Sin perfil" }];
+    expect(sinLosDeBaja(filas, (f) => f.n, users, "2026-12-14").map((f) => f.n)).toEqual([" julio jijon ", "Ana", "Sin perfil"]);
+    expect(sinLosDeBaja(filas, (f) => f.n, users, "2026-12-11")).toHaveLength(4);
   });
 });

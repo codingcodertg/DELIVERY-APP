@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { juicioDeLaOrden, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type GpsDeParadas } from "@/lib/uso-de-la-app";
+import { juicioDeLaOrden, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type GpsDeParadas } from "@/lib/uso-de-la-app";
 import { MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
 import { demoDeliveries, demoEvents, demoSettings, DEMO_USERS } from "@/lib/demo-data";
 import type { Delivery } from "@/lib/types";
@@ -113,5 +113,24 @@ describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", (
     const dobles = [...personas, { id: "u-drv2", full_name: "  diego   DRIVER " }];
     const r = usoDeLaApp({ ordenes: [orden({})], eventos: [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")], personas: dobles, desde: "2026-12-01", hasta: "2026-12-07" });
     expect([...r.values()][0].choferId).toBeNull();
+  });
+  it("2026-12-14: un toque a más de 500 m de la parada no es tiempo real, diga lo que diga la hora", () => {
+    expect(METROS_EN_TIEMPO_REAL).toBe(500);
+    const evs = [ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    const con = (metros: number | null): GpsDeParadas => ({ ...gps({ retrasoMin: 0 }), toques: new Map([["o1|D", { enLaParada: metros == null ? null : metros <= 300, metros }]]) });
+    expect(juicioDeLaOrden(orden({}), evs, personas, con(480))).toMatchObject({ enTiempoReal: true, lejos: false });
+    expect(juicioDeLaOrden(orden({}), evs, personas, con(17032))).toMatchObject({ enTiempoReal: false, motivo: "lejos", lejos: true });
+    expect(juicioDeLaOrden(orden({}), evs, personas, con(null))).toMatchObject({ enTiempoReal: true });
+    // Tampoco el «Llegué»: un toque a 27 km no se salva con él.
+    const conLlegue = [ev("arrived_delivery", "u-drv", "2026-12-01T15:58:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    const g: GpsDeParadas = { marcas: new Map(), noParo: new Set(), toques: new Map([["o1|D", { enLaParada: false, metros: 26903 }]]) };
+    expect(juicioDeLaOrden(orden({}), conLlegue, personas, g)).toMatchObject({ enTiempoReal: false, motivo: "lejos" });
+  });
+  it("2026-12-14: se juzgan recogida Y entrega; una recogida marcada lejos tumba la orden y no suma a Uso", () => {
+    const evs = [ev("picked_up", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
+    const g: GpsDeParadas = { ...gps({ retrasoMin: 0 }), toques: new Map([["o1|P", { enLaParada: false, metros: 9965 }], ["o1|D", { enLaParada: true, metros: 20 }]]) };
+    expect(juicioDeLaOrden(orden({}), evs, personas, g)).toMatchObject({ enTiempoReal: false, motivo: "lejos", lejos: true });
+    const u = usoDeLaApp({ ordenes: [orden({})], eventos: evs, personas, desde: "2026-12-01", hasta: "2026-12-01", gps: g }).get("Diego Driver")!;
+    expect(u).toMatchObject({ asignadas: 1, porEl: 1, lejos: 1, usoPct: 0, precisionPct: 0, tarde: 0 });
   });
 });
