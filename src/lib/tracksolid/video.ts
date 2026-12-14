@@ -1,6 +1,6 @@
 import { ErrorDeTracksolid, llamaTracksolid, type ConfigDeTracksolid, type FetchFn } from "./api";
 import { tokenDeTracksolid, type AlmacenDeToken } from "./token";
-import { puedeVerCamiones } from "./camiones";
+import { puedeVerCamaras, puedeVerCamiones } from "./camiones";
 import type { UserRole } from "@/lib/types";
 
 // ============================================================
@@ -18,10 +18,7 @@ import type { UserRole } from "@/lib/types";
 // La cámara de cabina graba al chofer: solo admin y manager (`puedeVerCamaras`). Se pide sin audio.
 // ============================================================
 
-/** Quién ve las cámaras. */
-export function puedeVerCamaras(rol: string | null | undefined): boolean {
-  return rol === "admin" || rol === "manager";
-}
+export { puedeVerCamaras };
 
 /** La ruta exige las dos cosas: ver camiones (Entregas + `route_plan`, como sus hermanas) Y ser admin o manager. */
 export function puedePedirCamaras(yo: { role: string | null; permissions: string[] | null; module_access: string[] | null } | null | undefined): boolean {

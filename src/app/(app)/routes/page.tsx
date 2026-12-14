@@ -64,7 +64,7 @@ import { carrilesDelDia, cargaDelPanel, encuadreDeLasRutas, lineasDeLasRutas, pu
 import { listaDelDia, ordenesDeLaRutaDelDia, pendientesDelDia } from "@/lib/recogida-y-ruta-del-dia";
 import { PanelDeChoferes } from "@/components/PanelDeChoferes";
 import { CamarasEnVivo } from "@/components/CamarasEnVivo";
-import { puedeVerCamaras } from "@/lib/tracksolid/video";
+import { puedeVerCamaras } from "@/lib/tracksolid/camiones";
 import { ingresoDe, ingresoPorMilla, textoPorMilla, veIngresoPorMilla } from "@/lib/ingreso-por-milla";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";

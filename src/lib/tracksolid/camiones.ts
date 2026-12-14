@@ -162,6 +162,11 @@ export function puedeVerCamiones(u: (CapUser & { module_access?: string[] | null
   return !!u && tieneAccesoAEntregas(u) && hasCap(u, "route_plan");
 }
 
+/** Las cámaras en vivo (dashcams): la de cabina graba al chofer, así que solo admin y manager. */
+export function puedeVerCamaras(rol: string | null | undefined): boolean {
+  return rol === "admin" || rol === "manager";
+}
+
 /** Enlazar rastreadores a choferes y tiendas es de Ajustes, y Ajustes es del admin. */
 export function puedeEnlazarCamiones(u: { role: string } | null | undefined): boolean {
   return u?.role === "admin";
