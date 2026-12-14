@@ -80,7 +80,7 @@ export function CamarasEnVivo(props: {
         {estado.cargando ? aviso("⏳", t("Connecting to the truck's cameras…", "Conectando con las cámaras de la troca…"), undefined, false)
           : estado.state === "live" ? (
             <div>
-              <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 10", background: "#000", borderRadius: 10, overflow: "hidden" }}>
+              <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 10", background: "var(--ink)", borderRadius: 10, overflow: "hidden" }}>
                 <iframe data-camaras-video src={estado.url} title={t("Live video", "Video en vivo")} allow="autoplay; fullscreen" allowFullScreen
                   referrerPolicy="no-referrer" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
               </div>
