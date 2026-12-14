@@ -18,11 +18,12 @@
  *  - **Fallidas**: sus órdenes rechazadas + las que tuvieron que volver a entregarse (otra orden con `redelivery_of`
  *    apuntando a una suya). **Incidentes**: `driver_incidents` por nombre y fecha, con su costo.
  *  - **Días trabajados**: días con al menos una parada o un turno fichado.
- *  - **Efficiency** (Robert, «Driver KPIs – Phase 1», READY): por día, Score = 1 ÷ (minutos esperados ÷ minutos reales).
- *    Esperados = Σ por parada: manejo planeado (`route_duration`, recogida → entrega) + pallets × 7 (cliente) o × 6
- *    (intertienda) + 5. Reales = de la primera marca (recogida GPS o POD) a la última POD del día (no el GPS del camión).
- *    Un día con alguna parada sin `route_duration` no tiene puntaje. El total = Σ reales ÷ Σ esperados de los días con
- *    puntaje. Así escrita, más alto = más lento (1.00 = lo esperado). Constantes: `metas-de-choferes.ts`.
+ *  - **Efficiency** (Robert, «Driver KPIs – Phase 1»; volteada por el dueño 2026-12-14): por día, minutos esperados ÷
+ *    minutos reales. MÁS ALTO = MEJOR (100 % = lo esperado). Esperados = Σ por parada: manejo planeado (`route_duration`,
+ *    recogida → entrega; si falta, estimado: línea recta × 1.41 ÷ 39.5 mph) + pallets × 7 (cliente) o × 6 (intertienda)
+ *    + 5. Reales = GPS (camión del día o teléfono, `eficiencia-gps.ts`): de que sale de la primera recogida a que acaba
+ *    la última entrega (o el fin del turno). Sin GPS ese día, sin puntaje: las marcas no cuentan. El total = Σ esperados
+ *    ÷ Σ reales de los días con puntaje. Constantes: `metas-de-choferes.ts`.
  */
 import type { Delivery, DriverIncident, DriverShift } from "./types";
 import type { OrderTypeRules } from "./required";
@@ -31,7 +32,8 @@ import { esTraslado } from "./traslados-de-chofer";
 import { conteoDeFotos } from "./columnas-de-la-lista";
 import { sumaMillas } from "./totales";
 import { palletsDeLaOrden, sumaPallets } from "./pallets";
-import { MAX_MIN_REALES_DEL_DIA, minutosDeManejo, minutosEsperados, puntajeDeEficiencia } from "./metas-de-choferes";
+import { manejoEstimadoMin, MAX_MIN_REALES_DEL_DIA, minutosDeManejo, minutosEsperados, puntajeDeEficiencia } from "./metas-de-choferes";
+import type { TiempoGpsDelDia } from "./eficiencia-gps";
 
 /** Un hueco entre dos marcas del día más largo que esto cuenta como tiempo muerto (propuesto; lo confirma el dueño). */
 export const HUECO_MUERTO_MIN = 45;
@@ -54,10 +56,15 @@ export interface DiaDeChofer {
   fallidas: number;
   incidentes: number;
   turno: boolean;
-  /** Efficiency: minutos esperados y reales del día, y el puntaje (null si falta alguno). */
+  /** Efficiency: minutos esperados y reales (GPS) del día, y el puntaje (null si falta alguno). */
   esperadosMin: number | null;
   realesMin: number | null;
   eficiencia: number | null;
+  /** De dónde salen los reales: el rastro del camión o del teléfono; «turno» si el fin es el del turno fichado. */
+  fuenteReal: "camion" | "telefono" | null;
+  finPorTurno: boolean;
+  /** Paradas cuyo manejo planeado se estimó (sin `route_duration`). */
+  manejoEstimado: number;
 }
 
 export interface KpiDeChofer {
@@ -82,6 +89,8 @@ export interface KpiDeChofer {
   /** Efficiency del periodo: Σ reales ÷ Σ esperados de los días con puntaje. */
   eficiencia: number | null;
   diasConEficiencia: number;
+  /** Días con paradas (los que podrían tener puntaje). */
+  diasConParadas: number;
   detalle: DiaDeChofer[];
 }
 
@@ -99,6 +108,22 @@ export interface EntradaKpiChoferes {
   diaLocal?: (ms: number) => string;
   /** Nombre → id de perfil, o `null` si no es de exactamente un perfil (p. ej. `idDelChofer`). */
   idDe?: (nombre: string) => string | null;
+  /** Efficiency: los tiempos del GPS por `chofer|fecha` (`tiemposGpsPorDia`). Sin esto, ningún día tiene puntaje. */
+  gps?: ReadonlyMap<string, TiempoGpsDelDia>;
+  /** Tiendas con coordenadas: el sitio de recogida de una orden sin `pickup_lat` (por `pickup_name` o `store`). */
+  tiendas?: readonly { name: string; lat?: number | null; lng?: number | null }[];
+}
+
+/** Manejo planeado de UNA orden: `route_duration`; si falta, el estimado por línea recta. Sin coordenadas, null. */
+export function manejoDeLaOrden(d: Delivery, tiendas: EntradaKpiChoferes["tiendas"] = []): { min: number | null; estimado: boolean } {
+  const plan = minutosDeManejo(d.route_duration);
+  if (plan != null) return { min: plan, estimado: false };
+  const num = (x: unknown) => (x == null || x === "" ? NaN : Number(x));
+  const tienda = (tiendas ?? []).find((s) => s.name === d.pickup_name) ?? (tiendas ?? []).find((s) => s.name === d.store);
+  const a = Number.isFinite(num(d.pickup_lat)) && Number.isFinite(num(d.pickup_lng)) ? { lat: num(d.pickup_lat), lng: num(d.pickup_lng) }
+    : tienda && Number.isFinite(num(tienda.lat)) && Number.isFinite(num(tienda.lng)) ? { lat: num(tienda.lat), lng: num(tienda.lng) } : null;
+  const b = Number.isFinite(num(d.delivery_lat)) && Number.isFinite(num(d.delivery_lng)) ? { lat: num(d.delivery_lat), lng: num(d.delivery_lng) } : null;
+  return a && b ? { min: manejoEstimadoMin(a, b), estimado: true } : { min: null, estimado: false };
 }
 
 const diaDelNavegador = (ms: number) => {
@@ -127,11 +152,11 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
   const delRango = inDateRange([...e.ordenes], e.desde, e.hasta).filter((d) => !!d.assigned_driver && !d.is_training);
   const porId = new Map(e.ordenes.map((d) => [d.id, d]));
 
-  type Acc = { porDia: Map<string, Delivery[]>; rechazadas: Map<string, number>; reentregas: Map<string, number>; turnos: Set<string>; incidentes: Map<string, number>; costo: number };
+  type Acc = { porDia: Map<string, Delivery[]>; rechazadas: Map<string, number>; reentregas: Map<string, number>; turnos: Set<string>; finDeTurno: Map<string, number>; incidentes: Map<string, number>; costo: number };
   const accs = new Map<string, Acc>();
   const acc = (n: string) => {
     let a = accs.get(n);
-    if (!a) { a = { porDia: new Map(), rechazadas: new Map(), reentregas: new Map(), turnos: new Set(), incidentes: new Map(), costo: 0 }; accs.set(n, a); }
+    if (!a) { a = { porDia: new Map(), rechazadas: new Map(), reentregas: new Map(), turnos: new Set(), finDeTurno: new Map(), incidentes: new Map(), costo: 0 }; accs.set(n, a); }
     return a;
   };
   const suma = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
@@ -162,6 +187,8 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
     const dia = diaLocal(m);
     if (dia < e.desde || dia > e.hasta) continue;
     acc(n).turnos.add(dia);
+    const fin = ms(t.ended_at);
+    if (Number.isFinite(fin)) acc(n).finDeTurno.set(dia, Math.max(fin, acc(n).finDeTurno.get(dia) ?? 0));
   }
   for (const i of e.incidentes) {
     if (!i.driver_name || i.incident_date < e.desde || i.incident_date > e.hasta) continue;
@@ -184,9 +211,13 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
       }
       const marcas = paradas.flatMap((d) => [ms(d.pickup_gps_at), ms(d.pod_delivered_at)]);
       const t = tiemposDelDia(marcas, paradas.length);
-      const porParada = paradas.map((d) => minutosEsperados({ manejoMin: minutosDeManejo(d.route_duration), pallets: palletsDeLaOrden(d), intertienda: esTraslado(d.order_type, e.reglas) }));
+      const manejos = paradas.map((d) => manejoDeLaOrden(d, e.tiendas));
+      const porParada = paradas.map((d, i) => minutosEsperados({ manejoMin: manejos[i].min, pallets: palletsDeLaOrden(d), intertienda: esTraslado(d.order_type, e.reglas) }));
       const esperadosMin = paradas.length && porParada.every((x) => x != null) ? Math.round(porParada.reduce((s: number, x) => s + x!, 0)) : null;
-      const realesMin = t.primera != null && t.ultima != null && t.ultima > t.primera && t.ultima - t.primera <= MAX_MIN_REALES_DEL_DIA * 60_000 ? Math.round((t.ultima - t.primera) / 60_000) : null;
+      const g = paradas.length ? e.gps?.get(`${chofer}|${fecha}`) : undefined;
+      const finTurno = a.finDeTurno.get(fecha);
+      const finReal = g ? (g.fin ?? (finTurno != null && finTurno > g.inicio ? finTurno : null)) : null;
+      const realesMin = g && finReal != null && finReal - g.inicio <= MAX_MIN_REALES_DEL_DIA * 60_000 ? Math.round((finReal - g.inicio) / 60_000) : null;
       return {
         fecha,
         paradas: paradas.length,
@@ -207,6 +238,9 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
         esperadosMin,
         realesMin,
         eficiencia: puntajeDeEficiencia(esperadosMin, realesMin),
+        fuenteReal: realesMin != null && g ? g.fuente : null,
+        finPorTurno: realesMin != null && !!g && g.fin == null,
+        manejoEstimado: manejos.filter((m) => m.estimado).length,
       };
     });
     const tot = (f: (x: DiaDeChofer) => number) => detalle.reduce((s, x) => s + f(x), 0);
@@ -238,6 +272,7 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
       muertoMin: conTiempo.length ? conTiempo.reduce((s, x) => s + (x.muertoMin ?? 0), 0) : null,
       eficiencia: puntajeDeEficiencia(conEf.reduce((s, x) => s + x.esperadosMin!, 0) || null, conEf.reduce((s, x) => s + x.realesMin!, 0) || null),
       diasConEficiencia: conEf.length,
+      diasConParadas,
       detalle,
     };
   }).sort((x, y) => y.paradas - x.paradas || x.chofer.localeCompare(y.chofer));
