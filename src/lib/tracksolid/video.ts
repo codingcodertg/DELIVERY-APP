@@ -27,7 +27,8 @@ export function puedePedirCamaras(yo: { role: string | null; permissions: string
 }
 
 /** Cuánto se reutiliza una URL de reproducción antes de pedir otra. */
-export const VIGENCIA_DE_URL_MS = 10 * 60_000;
+// 2026-12-14: una URL de 20 min ya abría una página en blanco; una de ~10 min a veces ya no arrancaba. Se reparte 3 min.
+export const VIGENCIA_DE_URL_MS = 3 * 60_000;
 /** Entre dos peticiones a TrackSolid por el mismo camión (y por el mismo usuario y camión). */
 export const ESPERA_ENTRE_PETICIONES_MS = 60_000;
 
@@ -48,7 +49,7 @@ export type ResultadoDeVideo =
   | { estado: "espera"; segundos: number }
   | { estado: "error"; codigo: number; mensaje: string };
 
-/** Solo se aceptan páginas de TrackSolid por https: lo que se pinta en el iframe no puede ser cualquier cosa. */
+/** Solo se aceptan páginas de TrackSolid por https: lo que la tarjeta abre no puede ser cualquier cosa. */
 export function urlDeReproduccionValida(url: unknown): url is string {
   if (typeof url !== "string") return false;
   try {

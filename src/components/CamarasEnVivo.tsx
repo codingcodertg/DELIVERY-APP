@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 // ============================================================
 // La tarjeta «Cámaras en vivo» del Gestor de rutas: se abre al tocar «EN VIVO» junto al chofer (solo admin y
 // manager) y enseña, en el mismo lugar, la página de video en vivo de TrackSolid de la troca que lleva hoy.
-// La página de TrackSolid trae su propio cambio de cámara (camino / cabina). Habla con /api/tracksolid/live.
+// La página de TrackSolid trae su propio cambio de cámara (CH1 camino / CH2 cabina) y NO arranca sola: hay que tocar
+// «Select All». Se abre en pestaña nueva, no en iframe (ver el comentario del estado «live»). Habla con /api/tracksolid/live.
 // ============================================================
 
 type Respuesta =
@@ -79,18 +80,25 @@ export function CamarasEnVivo(props: {
 
         {estado.cargando ? aviso("⏳", t("Connecting to the truck's cameras…", "Conectando con las cámaras de la troca…"), undefined, false)
           : estado.state === "live" ? (
-            <div>
-              <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 10", background: "var(--ink)", borderRadius: 10, overflow: "hidden" }}>
-                <iframe data-camaras-video src={estado.url} title={t("Live video", "Video en vivo")} allow="autoplay; fullscreen" allowFullScreen
-                  referrerPolicy="no-referrer" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
+            // Sin iframe: la página de TrackSolid guarda su sesión en una cookie JSESSIONID SameSite=Lax, que el
+            // navegador NO guarda dentro de un iframe de otro sitio. Embebida, la página pinta los cuadros pero al tocar
+            // «Select All» no pide el video (probado 2026-12-14 sin cookies previas: cero peticiones de stream). En su
+            // propia pestaña sí arranca (CH1 en 5–15 s). Por eso la tarjeta abre el reproductor en pestaña nueva.
+            <div data-camaras-listo style={{ textAlign: "center", padding: "24px 12px", background: "var(--paper)", borderRadius: 10 }}>
+              <a href={estado.url} target="_blank" rel="noopener noreferrer" data-camaras-abrir className="btn"
+                style={{ display: "inline-block", fontSize: 16, fontWeight: 700, padding: "12px 22px" }}>
+                ▶ {t("Open live video", "Abrir video en vivo")}
+              </a>
+              <ol data-camaras-instruccion style={{ textAlign: "left", maxWidth: 460, margin: "16px auto 0", paddingLeft: 20, fontSize: 13, lineHeight: 1.5 }}>
+                <li>{t("It opens TrackSolid's player in a new tab.", "Se abre el reproductor de TrackSolid en una pestaña nueva.")}</li>
+                <li>{t("Tap «Select All» at the top (or choose CH1 in «Select camera»). The video doesn't start on its own.", "Toca «Select All» arriba (o elige CH1 en «Select camera»). El video no arranca solo.")}</li>
+                <li>{t("CH1 = road camera. Takes 5–15 s to start.", "CH1 = cámara del camino. Tarda 5–15 s en arrancar.")}</li>
+              </ol>
+              <div className="hint" style={{ marginTop: 10, fontSize: 11 }}>
+                {t("The link is valid for a few minutes; if the player shows up empty, come back and tap Try again.", "El enlace vale unos minutos; si el reproductor sale vacío, vuelve aquí y toca Reintentar.")}
+                {" · "}{t("Video uses the truck's mobile data — close it when you're done.", "El video gasta datos del celular de la troca: ciérralo al terminar.")}
               </div>
-              <div className="hint" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
-                <span>{t("Switch between road and cabin camera inside the player.", "Cambia entre cámara de camino y de cabina dentro del reproductor.")}</span>
-                <a href={estado.url} target="_blank" rel="noopener noreferrer" data-camaras-pestana style={{ marginLeft: "auto", fontWeight: 600 }}>
-                  ↗ {t("Open in new tab", "Abrir en pestaña nueva")}
-                </a>
-              </div>
-              <div className="hint" style={{ marginTop: 4, fontSize: 11 }}>{t("Video uses the truck's mobile data — close it when you're done.", "El video gasta datos del celular de la troca: ciérralo al terminar.")}</div>
+              <button className="btn btn-sm btn-ghost" style={{ marginTop: 8 }} onClick={() => void carga()}>↻ {t("Try again", "Reintentar")}</button>
             </div>
           ) : estado.state === "no_truck" ? aviso("🚫", t("No truck assigned today", "Sin camión asignado hoy"), t("Assign this driver a truck for today to see its cameras.", "Asígnale a este chofer un camión de hoy para ver sus cámaras."), false)
           : estado.state === "offline" ? aviso("📴", t("Camera offline", "Equipo desconectado"), `${t("Last connection", "Última conexión")}: ${horaYFecha(estado.lastSeen, props.lang)}`)
