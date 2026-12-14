@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estadoDeLista, puedeDecidir, esDescontinuado, propuesto, similares, cambia, type Prod } from "./lista-de-articulos";
+import { estadoDeLista, puedeDecidir, marcaDescontinuado, propuesto, similares, cambia, type Prod } from "./lista-de-articulos";
 
 describe("Item Creation List — estados sobre product_requests", () => {
   it("borrador / pendiente / aprobada / rechazada", () => {
@@ -21,10 +21,11 @@ describe("Item Creation List — estados sobre product_requests", () => {
 const p = (id: number, x: Partial<Prod>): Prod => ({ id, sku: "S" + id, name: "N" + id, status: "active", record_status: "published", ...x });
 
 describe("comparar y descontinuar", () => {
-  it("descontinuado por estado o por la solicitud", () => {
-    expect(esDescontinuado({ type: "discontinue" }, null)).toBe(true);
-    expect(esDescontinuado({ type: "edit" }, p(1, { status: "discontinued" }))).toBe(true);
-    expect(esDescontinuado({ type: "edit" }, p(1, {}))).toBe(false);
+  it("descontinuado solo por el estado del artículo; la solicitud pendiente es «pedido»; la rechazada nada", () => {
+    expect(marcaDescontinuado({ type: "edit", status: "pending" }, p(1, { status: "discontinued" }))).toBe("discontinued");
+    expect(marcaDescontinuado({ type: "discontinue", status: "pending" }, p(1, {}))).toBe("requested");
+    expect(marcaDescontinuado({ type: "discontinue", status: "rejected" }, p(1, {}))).toBeNull();
+    expect(marcaDescontinuado({ type: "edit", status: "pending" }, p(1, {}))).toBeNull();
   });
   it("propuesto: edit pone el payload encima; discontinue cambia el estado", () => {
     const a = p(1, { price: 3 });

@@ -51,8 +51,15 @@ export default async function ItemCreationListPage() {
     : [];
   const nombre = new Map((profs as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
 
+  // El costo propuesto solo viaja al navegador de quien puede verlo (la tarjeta tampoco lo pinta).
+  const sinCosto = (pl: Record<string, unknown> | null) => {
+    if (managerPlus || !pl) return pl;
+    const { cost: _cost, ...resto } = pl;
+    return resto;
+  };
   const filas: FilaDeLista[] = reqs.map((r) => ({
     ...r,
+    payload: sinCosto(r.payload),
     product: r.product_id ? prodMap.get(r.product_id) ?? null : null,
     requester_name: r.requester ? nombre.get(r.requester) ?? null : null,
     decided_by_name: r.decided_by ? nombre.get(r.decided_by) ?? null : null,

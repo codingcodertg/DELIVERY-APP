@@ -33,9 +33,14 @@ export function puedeDecidir(r: { status: string; requester_status?: string | nu
 
 export type Prod = { id: number; sku: string; name: string; status: string; [k: string]: unknown };
 
-/** ¿El artículo queda (o quedaría) descontinuado? Por su estado actual o porque la solicitud lo pide. */
-export function esDescontinuado(r: { type: string }, p: Prod | null | undefined): boolean {
-  return r.type === "discontinue" || p?.status === "discontinued";
+/**
+ * La marca de descontinuado: «discontinued» solo si el artículo YA lo está (estado comercial); «requested» si hay
+ * una solicitud de descontinuar todavía pendiente. Una solicitud rechazada no marca nada.
+ */
+export function marcaDescontinuado(r: { type: string; status: string }, p: Prod | null | undefined): "discontinued" | "requested" | null {
+  if (p?.status === "discontinued") return "discontinued";
+  if (r.type === "discontinue" && r.status === "pending") return "requested";
+  return null;
 }
 
 /** Los campos que se comparan lado a lado, en el orden de la hoja del dueño. */

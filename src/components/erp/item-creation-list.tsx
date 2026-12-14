@@ -15,7 +15,7 @@ import { failText } from "@/lib/erp/messages";
 import { TIPOS_DEL_EJECUTOR, etiquetaDeCampo, type TipoDeSolicitud } from "@/lib/erp/solicitud-campos";
 import type { RequestPickers } from "@/lib/erp/request-pickers";
 import {
-  CAMPOS_DE_COMPARACION, ESTADOS_DE_LISTA, ROTULO_DE_ESTADO, cambia, esDescontinuado, estadoDeLista, propuesto, puedeDecidir, similares,
+  CAMPOS_DE_COMPARACION, ESTADOS_DE_LISTA, ROTULO_DE_ESTADO, cambia, marcaDescontinuado, estadoDeLista, propuesto, puedeDecidir, similares,
   type EstadoDeLista, type Prod,
 } from "@/lib/erp/lista-de-articulos";
 
@@ -79,7 +79,7 @@ export function ItemCreationList({
     return c;
   }, [filas]);
   const visibles = useMemo(
-    () => filas.filter((f) => (estado === "all" || estadoDeLista(f) === estado) && (!soloDesc || esDescontinuado(f, f.product))),
+    () => filas.filter((f) => (estado === "all" || estadoDeLista(f) === estado) && (!soloDesc || marcaDescontinuado(f, f.product) !== null)),
     [filas, estado, soloDesc],
   );
 
@@ -95,9 +95,9 @@ export function ItemCreationList({
       celda: (f) => { const e = estadoDeLista(f); return <Badge className={PILL_DE_ESTADO[e]}>{t(ROTULO_DE_ESTADO[e].en, ROTULO_DE_ESTADO[e].es)}</Badge>; },
     },
     {
-      key: "desc", en: "Discontinued", es: "Descontinuado", ancho: 120,
-      valor: (f) => (esDescontinuado(f, f.product) ? t("Yes", "Sí") : t("No", "No")),
-      celda: (f) => (esDescontinuado(f, f.product) ? <Badge className={PILL.slate}>{t("Discontinued", "Descontinuado")}</Badge> : <span className="text-slate-300">—</span>),
+      key: "desc", en: "Discontinued", es: "Descontinuado", ancho: 180,
+      valor: (f) => { const m = marcaDescontinuado(f, f.product); return m === "discontinued" ? t("Yes", "Sí") : m === "requested" ? t("Requested", "Solicitado") : t("No", "No"); },
+      celda: (f) => <MarcaDesc m={marcaDescontinuado(f, f.product)} />,
     },
     { key: "solicitante", en: "Requested by", es: "Pidió", ancho: 140, valor: (f) => f.requester_name },
     { key: "tienda", en: "Store", es: "Tienda", ancho: 80, valor: (f) => f.requester_store },
@@ -148,6 +148,13 @@ export function ItemCreationList({
   );
 }
 
+function MarcaDesc({ m }: { m: "discontinued" | "requested" | null }) {
+  const { t } = usePrefs();
+  if (m === "discontinued") return <Badge className={PILL.slate}>{t("Discontinued", "Descontinuado")}</Badge>;
+  if (m === "requested") return <Badge className={PILL.amber}>{t("Discontinue requested", "Descontinuar solicitado")}</Badge>;
+  return <span className="text-slate-300">—</span>;
+}
+
 function TarjetaDeSolicitud({ fila: r, parecidos, managerPlus, onClose }: { fila: FilaDeLista; parecidos: Prod[]; managerPlus: boolean; onClose: () => void }) {
   const { t } = usePrefs();
   const router = useRouter();
@@ -184,7 +191,7 @@ function TarjetaDeSolicitud({ fila: r, parecidos, managerPlus, onClose }: { fila
           <span className="font-mono text-xs text-slate-400">#{r.id}</span>
           <Badge className={PILL.gray}>{t(statusLabel(r.type).en, statusLabel(r.type).es)}</Badge>
           <Badge className={PILL_DE_ESTADO[e]}>{t(ROTULO_DE_ESTADO[e].en, ROTULO_DE_ESTADO[e].es)}</Badge>
-          {esDescontinuado(r, r.product) && <Badge className={PILL.slate}>{t("Discontinued", "Descontinuado")}</Badge>}
+          <MarcaDesc m={marcaDescontinuado(r, r.product)} />
           <span className="min-w-0 flex-1 truncate font-medium">{r.product?.name ?? "—"}</span>
           <button type="button" onClick={onClose} className="rounded px-2 text-lg text-slate-400 hover:text-slate-700" aria-label={t("Close", "Cerrar")}>×</button>
         </div>
