@@ -24,8 +24,8 @@ describe("aviso semanal de metas (lunes 8 AM de Texas)", () => {
   });
 
   it("línea de uso: los dos % y el total; nada sin órdenes asignadas", () => {
-    expect(lineaDeUso(uso({}), "es")).toBe("Uso de la app: 85% · Precisión de la app: 70% (20 órdenes).");
-    expect(lineaDeUso(uso({}), "en")).toBe("App use: 85% · App accuracy: 70% (20 orders).");
+    expect(lineaDeUso(uso({}), "es")).toBe("Uso de la app: 85% (20 asignadas) · Precisión de la app: 70% (de 17 que marcaste). Meta: 90%.");
+    expect(lineaDeUso(uso({}), "en")).toBe("App use: 85% (20 assigned) · App accuracy: 70% (of 17 you marked). Goal: 90%.");
     expect(lineaDeUso(uso({ asignadas: 0 }), "es")).toBe("");
     expect(lineaDeUso(undefined, "es")).toBe("");
   });

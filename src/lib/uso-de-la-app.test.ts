@@ -92,7 +92,7 @@ describe("uso de la app", () => {
       ev("delivered", "u-log", "2026-12-01T16:00:00Z", "c"),
     ];
     const f = usoDeLaApp({ ordenes, eventos, personas, desde: "2026-12-01", hasta: "2026-12-07" }).get("Diego Driver")!;
-    expect(f).toMatchObject({ asignadas: 3, porEl: 2, porOtro: 1, sinDato: 0, enTiempoReal: 1, porLlegue: 1, sinVerificar: 1, usoPct: 67, precisionPct: 33 });
+    expect(f).toMatchObject({ asignadas: 3, porEl: 2, porOtro: 1, sinDato: 0, enTiempoReal: 1, porLlegue: 1, sinVerificar: 1, usoPct: 67, precisionPct: 50 });
   });
   it("el demo trae los casos (rojo, tarde, tiempo real, sin verificar)", () => {
     const ordenes = demoDeliveries(demoSettings());
