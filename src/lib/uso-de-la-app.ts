@@ -199,8 +199,8 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
     const clave = [...out.keys()].find((k) => normNombre(k) === normNombre(nombre)) ?? nombre;
     const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, direccionMala: 0, usoPct: null, precisionPct: null };
     const evs = porOrden.get(d.id) ?? [];
-    // «Dirección incorrecta» reportada por ÉL (o, si su nombre no es de un solo perfil, por quien sea): no cuenta contra él.
-    if (evs.some((x) => x.kind === KIND_DIRECCION_MALA && (!f.choferId || x.created_by === f.choferId))) { f.direccionMala++; out.set(clave, f); continue; }
+    // «Dirección incorrecta» reportada por ÉL: no cuenta contra él. Falla cerrado: sin perfil del chofer, cuenta normal.
+    if (f.choferId && evs.some((x) => x.kind === KIND_DIRECCION_MALA && x.created_by === f.choferId)) { f.direccionMala++; out.set(clave, f); continue; }
     f.asignadas++;
     const j = juicioDeLaOrden(d, evs, e.personas, e.gps);
     if (j.tipo === "por_otro") f.porOtro++;

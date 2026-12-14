@@ -141,5 +141,8 @@ describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", (
     // Reportada por otra persona: no lo saca.
     const otro = usoDeLaApp({ ordenes: [o1, o2], eventos: [eventos[0], ev("wrong_address", "u-log", "2026-12-01T15:30:00Z", "o2")], personas, desde: "2026-12-01", hasta: "2026-12-01" }).get("Diego Driver")!;
     expect(otro).toMatchObject({ asignadas: 2, direccionMala: 0 });
+    // Chofer sin perfil único: falla cerrado, la orden cuenta normal.
+    const sinPerfil = usoDeLaApp({ ordenes: [o1, o2], eventos, personas: [], desde: "2026-12-01", hasta: "2026-12-01" }).get("Diego Driver")!;
+    expect(sinPerfil).toMatchObject({ asignadas: 2, direccionMala: 0 });
   });
 });
