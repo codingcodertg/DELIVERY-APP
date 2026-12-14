@@ -63,6 +63,8 @@ import { MARGEN_DEL_RELEVO_MIN, conRecogidaDesde, etaDeEntregaEn, etaDeRecogidaE
 import { carrilesDelDia, cargaDelPanel, encuadreDeLasRutas, lineasDeLasRutas, puntosDeLasRutas, rutaDeLaLinea, rutasPorChofer, type CarrilDeRuta } from "@/lib/mapa-de-rutas";
 import { listaDelDia, ordenesDeLaRutaDelDia, pendientesDelDia } from "@/lib/recogida-y-ruta-del-dia";
 import { PanelDeChoferes } from "@/components/PanelDeChoferes";
+import { CamarasEnVivo } from "@/components/CamarasEnVivo";
+import { puedeVerCamaras } from "@/lib/tracksolid/video";
 import { ingresoDe, ingresoPorMilla, textoPorMilla, veIngresoPorMilla } from "@/lib/ingreso-por-milla";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";
@@ -835,6 +837,8 @@ export default function RoutesPage() {
   // now. Cleared as soon as anything else takes over the map, so it's a
   // one-shot "show me" rather than a mode to get stuck in.
   const [locateDriver, setLocateDriver] = useState<string | null>(null);
+  // «EN VIVO» para admin y manager: abre las cámaras de la troca de ese chofer (el nombre del chofer).
+  const [camarasDe, setCamarasDe] = useState<string | null>(null);
   useEffect(() => { setLocateDriver(null); }, [selected, selectedOrders]);
   // The order opened from a stop's ID — the dispatcher wants the order itself,
   // not just its pin.
@@ -4494,7 +4498,8 @@ export default function RoutesPage() {
           onAlternaTodas={() => setSelected((s) => alternaTodas(s, clavesDelPanel))}
           onEnfoca={enfocaEnElPanel}
           onAlterna={alternaEnElPanel}
-          onUbica={veCamiones ? (clave) => setLocateDriver(driverOf(clave)) : undefined}
+          tituloDeEnVivo={puedeVerCamaras(me?.role) ? t("Open this driver's truck cameras", "Ver las cámaras de la troca de este chofer") : undefined}
+          onUbica={veCamiones ? (clave) => (puedeVerCamaras(me?.role) ? setCamarasDe(driverOf(clave)) : setLocateDriver(driverOf(clave))) : undefined}
           acciones={soloLectura ? undefined : <>
             {marcadasAProposito(selected).size >= 2 && (
               <button className="btn btn-primary btn-sm" onClick={mergeSelectedLanes}
@@ -4730,6 +4735,13 @@ export default function RoutesPage() {
             </form>
           </div>
         );
+      })()}
+
+      {camarasDe && (() => {
+        const chofer = users.find((u) => u.full_name === camarasDe);
+        if (!chofer) return null;
+        return <CamarasEnVivo driverId={chofer.id} chofer={camarasDe} lang={lang} t={t} onCierra={() => setCamarasDe(null)}
+          onVerEnMapa={() => { setCamarasDe(null); setLocateDriver(camarasDe); }} />;
       })()}
 
       {incidenciasAbiertas && (

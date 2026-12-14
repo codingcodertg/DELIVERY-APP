@@ -49,6 +49,8 @@ export function PanelDeChoferes(props: {
   onAlternaTodas: () => void;
   /** «EN VIVO»: dónde está ese chofer ahora. Sin esto, la etiqueta no se pinta. */
   onUbica?: (clave: string) => void;
+  /** El texto de ayuda de «EN VIVO» cuando abre otra cosa (las cámaras, para admin y manager). */
+  tituloDeEnVivo?: string;
   /** Botones de la cabecera, delante de «Mostrar todos» (solo el Gestor). */
   acciones?: ReactNode;
   /** Lo que acompaña al nombre de una ruta (solo el Gestor). */
@@ -101,7 +103,7 @@ export function PanelDeChoferes(props: {
                         // Tapping the NAME shows their route; tapping this
                         // answers the other question — where are they now.
                         onClick={(e) => { e.stopPropagation(); props.onUbica!(u.clave); }}
-                        title={t("Show where this driver is right now", "Ver dónde está este chofer ahora")}
+                        title={props.tituloDeEnVivo ?? t("Show where this driver is right now", "Ver dónde está este chofer ahora")}
                       >
                         {t("LIVE", "EN VIVO")}
                       </button>
