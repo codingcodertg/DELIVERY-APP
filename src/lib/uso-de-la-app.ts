@@ -46,7 +46,8 @@
 import type { Delivery } from "./types";
 import { inDateRange } from "./analytics";
 import { MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "./marca-contra-gps";
-import { KIND_DIRECCION_MALA, KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER } from "./acciones-parada";
+import { esDireccionMalaValida } from "./direccion-incorrecta-ventas";
+import { KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER } from "./acciones-parada";
 import { eventosPorOrden, idDelChofer, iniciosDeRachas, normNombre, type EventoDeMarca, type PersonaDeMarca } from "./marcado-por";
 
 /** El umbral de «tiempo real», en minutos. UNO solo para toda la app: el mismo de «Marcas tardías (GPS)». */
@@ -200,7 +201,7 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
     const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, direccionMala: 0, usoPct: null, precisionPct: null };
     const evs = porOrden.get(d.id) ?? [];
     // «Dirección incorrecta» reportada por ÉL: no cuenta contra él. Falla cerrado: sin perfil del chofer, cuenta normal.
-    if (f.choferId && evs.some((x) => x.kind === KIND_DIRECCION_MALA && x.created_by === f.choferId)) { f.direccionMala++; out.set(clave, f); continue; }
+    if (evs.some((x) => esDireccionMalaValida(x, f.choferId))) { f.direccionMala++; out.set(clave, f); continue; }
     f.asignadas++;
     const j = juicioDeLaOrden(d, evs, e.personas, e.gps);
     if (j.tipo === "por_otro") f.porOtro++;

@@ -195,6 +195,8 @@ export interface FilaDeKpi {
   diferencia: number;
   /** Cambio en %; `null` cuando antes eran 0 (no es un porcentaje). */
   cambioPct: number | null;
+  /** Órdenes con «Dirección incorrecta» reportada por el chofer en el rango (`direccion-incorrecta-ventas.ts`). Aparte: no suma a `total`. */
+  direccionIncorrecta: number;
 }
 
 const ceros = (): Record<TipoDeFalta, number> =>
@@ -210,6 +212,8 @@ export function calculaKpis(args: {
   desde: string; hasta: string;
   tienda?: string | null;
   nombres?: ReadonlyMap<string, string>;
+  /** Por vendedor, ya filtradas por rango y tienda. */
+  direccionIncorrecta?: ReadonlyMap<string, number>;
 }): FilaDeKpi[] {
   const rango = { desde: args.desde, hasta: args.hasta };
   const antes = periodoAnterior(args.desde, args.hasta);
@@ -219,7 +223,7 @@ export function calculaKpis(args: {
   const fila = (id: string, nombre?: string | null) => {
     let f = filas.get(id);
     if (!f) {
-      f = { personaId: id, nombre: args.nombres?.get(id) ?? nombre ?? "—", porTipo: ceros(), total: 0, ordenes: 0, por100: null, totalAnterior: 0, diferencia: 0, cambioPct: null };
+      f = { personaId: id, nombre: args.nombres?.get(id) ?? nombre ?? "—", porTipo: ceros(), total: 0, ordenes: 0, por100: null, totalAnterior: 0, diferencia: 0, cambioPct: null, direccionIncorrecta: 0 };
       filas.set(id, f);
     } else if (f.nombre === "—" && nombre) f.nombre = nombre;
     return f;
@@ -241,7 +245,8 @@ export function calculaKpis(args: {
     if (!id || !enRango(diaDe(o.created_at), rango)) continue;
     fila(id).ordenes += 1;
   }
-  const out = [...filas.values()].filter((f) => f.total > 0 || f.totalAnterior > 0 || f.ordenes > 0);
+  for (const [id, n] of args.direccionIncorrecta ?? []) if (n > 0) fila(id).direccionIncorrecta += n;
+  const out = [...filas.values()].filter((f) => f.total > 0 || f.totalAnterior > 0 || f.ordenes > 0 || f.direccionIncorrecta > 0);
   for (const f of out) {
     f.por100 = f.ordenes > 0 ? Math.round((f.total / f.ordenes) * 1000) / 10 : null;
     f.diferencia = f.total - f.totalAnterior;
