@@ -10,6 +10,7 @@ import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar"
 import { salesKpis, type KpisDeVentas } from "@/app/(app)/faltas-de-ventas-actions";
 import { BorrarFalta } from "@/components/BorrarFalta";
 import { OrdenEnTarjeta } from "@/components/OrdenEnTarjeta";
+import { cuentaPorVendedor, direccionesDemo, direccionesIncorrectas, type DireccionIncorrecta } from "@/lib/direccion-incorrecta-ventas";
 import {
   FAULT_TYPES, NOMBRES_DEMO, calculaKpis, detalleDeFalta, diaDe, enRango, etiquetaDeFalta, puedeBorrarFalta, faltasDemo, ordenesDemo, rangoPorDefecto, rangoValido,
   textoDeTendencia, type Falta, type FilaDeKpi,
@@ -29,6 +30,8 @@ export default function SalesKpisPage() {
   const [datos, setDatos] = useState<KpisDeVentas | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abiertaId, setAbiertaId] = useState<string | null>(null);
+  // Clic en «Dirección incorrecta (chofer)»: sus órdenes, en tarjeta, aquí mismo.
+  const [direccionesDe, setDireccionesDe] = useState<FilaDeKpi | null>(null);
   // Borrar una falta puesta por error (368) y abrir su orden en tarjeta, encima de la tarjeta de la persona.
   const [borrando, setBorrando] = useState<Falta | null>(null);
   const [orden, setOrden] = useState<{ id: string; etiqueta: string | null } | null>(null);
@@ -41,8 +44,10 @@ export default function SalesKpisPage() {
     if (MODO_DEMO) {
       const faltas = faltasDemo().filter((f) => !borradasDemo.has(f.id)), ordenes = ordenesDemo();
       const tiendas = [...new Set(ordenes.map((o) => o.store).filter((s): s is string => !!s))].sort();
+      const direcciones = direccionesIncorrectas({ ...direccionesDemo(), desde: rango.desde, hasta: rango.hasta, tienda });
       setDatos({
-        filas: calculaKpis({ faltas, ordenes, desde: rango.desde, hasta: rango.hasta, tienda, nombres: NOMBRES_DEMO }),
+        direcciones,
+        filas: calculaKpis({ faltas, ordenes, desde: rango.desde, hasta: rango.hasta, tienda, nombres: NOMBRES_DEMO, direccionIncorrecta: cuentaPorVendedor(direcciones) }),
         faltas: faltas.filter((f) => enRango(diaDe(f.at), rango) && (!tienda || f.store === tienda)), tiendas,
       });
       return;
@@ -64,6 +69,13 @@ export default function SalesKpisPage() {
       celda: (f) => (f.por100 === null ? "—" : f.por100.toFixed(1)) },
     { key: "tendencia", en: "vs previous", es: "vs anterior", ancho: 120, numerico: true, valor: (f) => f.diferencia,
       celda: (f) => <span style={{ color: f.diferencia > 0 ? "var(--red)" : f.diferencia < 0 ? "var(--green)" : undefined }} title={t(`Previous period: ${f.totalAnterior}`, `Periodo anterior: ${f.totalAnterior}`)}>{textoDeTendencia(f, lang)}</span> },
+    // 2026-12-14: lo reporta el CHOFER en la parada (no el expediente de RR. HH.): aparte, no suma a «Faltas» ni a la tendencia.
+    { key: "dir_chofer", en: "Wrong address (driver)", es: "Dirección incorrecta (chofer)", ancho: 150, numerico: true, clase: "num", valor: (f) => f.direccionIncorrecta,
+      celda: (f) => (f.direccionIncorrecta
+        ? <button type="button" data-abrir-direcciones onClick={(e) => { e.stopPropagation(); setDireccionesDe(f); }}
+            title={t("See the orders", "Ver las órdenes")}
+            style={{ background: "none", border: 0, padding: 0, color: "var(--amber)", fontWeight: 700, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>⚠ {f.direccionIncorrecta}</button>
+        : <span className="hint">0</span>) },
     ...FAULT_TYPES.map((ft): ColumnaEstandar<FilaDeKpi> => ({
       key: "t_" + ft.id, en: ft.en, es: ft.es, ancho: 110, numerico: true, clase: "num", valor: (f) => f.porTipo[ft.id],
       celda: (f) => (f.porTipo[ft.id] ? <b>{f.porTipo[ft.id]}</b> : <span className="hint">0</span>),
@@ -120,6 +132,10 @@ export default function SalesKpisPage() {
             if (MODO_DEMO) setBorradasDemo((s) => new Set([...s, id])); else carga();
           }} />
       )}
+      {direccionesDe && datos && (
+        <DireccionesDeLaPersona fila={direccionesDe} direcciones={datos.direcciones.filter((d) => d.salespersonId === direccionesDe.personaId)}
+          onClose={() => setDireccionesDe(null)} onOrden={(d) => setOrden({ id: d.deliveryId, etiqueta: d.orderLabel })} />
+      )}
       {orden && <OrdenEnTarjeta deliveryId={orden.id} etiqueta={orden.etiqueta} onCerrar={() => setOrden(null)} />}
     </div>
   );
@@ -160,8 +176,47 @@ function FaltasDeLaPersona({ fila, faltas, onClose, puedeBorrar, onBorrar, onOrd
           {t(`${fila.total} faults · ${fila.ordenes} orders · ${fila.por100 === null ? "—" : fila.por100.toFixed(1)} per 100 · ${textoDeTendencia(fila, "en")} vs previous`,
             `${fila.total} faltas · ${fila.ordenes} órdenes · ${fila.por100 === null ? "—" : fila.por100.toFixed(1)} por 100 · ${textoDeTendencia(fila, "es")} vs anterior`)}
         </p>
+        {fila.direccionIncorrecta > 0 && (
+          <p className="hint" style={{ marginTop: 0, color: "var(--amber)" }}>
+            ⚠ {t(`${fila.direccionIncorrecta} orders with wrong address reported by the driver (counted apart, not in Faults).`,
+              `${fila.direccionIncorrecta} órdenes con dirección incorrecta reportada por el chofer (se cuentan aparte, no en Faltas).`)}
+          </p>
+        )}
         <TablaEstandar id="rrhh-sales-kpis-persona" filas={faltas} claveDe={(f) => f.id} columnas={columnas} sinCaja
           ordenInicial={{ clave: "cuando", direccion: "desc" }} vacio={t("No faults in this range.", "Sin faltas en este rango.")} />
+      </div>
+    </div>
+  );
+}
+
+/** Las órdenes con «⚠ Dirección incorrecta» reportada por el chofer asignado, de un vendedor, en el rango. */
+function DireccionesDeLaPersona({ fila, direcciones, onClose, onOrden }: {
+  fila: FilaDeKpi; direcciones: DireccionIncorrecta[]; onClose: () => void; onOrden: (d: DireccionIncorrecta) => void;
+}) {
+  const { t } = usePrefs();
+  const columnas: ColumnaEstandar<DireccionIncorrecta>[] = [
+    { key: "cuando", en: "Reported", es: "Reportada", ancho: 150, valor: (d) => d.at, celda: (d) => <span style={{ whiteSpace: "nowrap" }}>{fmtDateTime(d.at)}</span> },
+    { key: "orden", en: "Order", es: "Orden", ancho: 90, valor: (d) => d.orderLabel,
+      celda: (d) => <button type="button" data-abrir-orden onClick={(e) => { e.stopPropagation(); onOrden(d); }}
+        style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>#{d.orderLabel ?? "—"}</button> },
+    { key: "fecha", en: "Order date", es: "Fecha de la orden", ancho: 110, valor: (d) => d.orderDate },
+    { key: "cliente", en: "Customer", es: "Cliente", ancho: 160, valor: (d) => d.customer },
+    { key: "tienda", en: "Store", es: "Tienda", ancho: 120, valor: (d) => d.store },
+    { key: "chofer", en: "Driver", es: "Chofer", ancho: 140, valor: (d) => d.driverName },
+  ];
+  return (
+    <div className="overlay" data-direcciones-de-la-persona onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="direcciones-persona-titulo" style={{ maxWidth: 860, width: "min(860px, 96vw)" }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <h3 id="direcciones-persona-titulo" style={{ margin: 0, flex: 1 }}>⚠ {fila.nombre}</h3>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t("Close", "Cerrar")}>✕</button>
+        </div>
+        <p className="hint" style={{ marginTop: 4 }}>
+          {t(`${direcciones.length} orders where the assigned driver reported a wrong address. Click an order to open it.`,
+            `${direcciones.length} órdenes en las que el chofer asignado reportó dirección incorrecta. Clic en una orden para abrirla.`)}
+        </p>
+        <TablaEstandar id="rrhh-sales-kpis-direcciones" filas={direcciones} claveDe={(d) => d.deliveryId} columnas={columnas} sinCaja
+          onFila={onOrden} ordenInicial={{ clave: "cuando", direccion: "desc" }} vacio={t("No orders in this range.", "Sin órdenes en este rango.")} />
       </div>
     </div>
   );

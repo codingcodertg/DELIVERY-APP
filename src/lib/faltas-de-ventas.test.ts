@@ -181,7 +181,10 @@ describe("faltas de ventas: permisos", () => {
     expect(kpis.indexOf("puedeVerFaltas(yo)")).toBeGreaterThan(-1);
     expect(kpis.indexOf("puedeVerFaltas(yo)")).toBeLessThan(kpis.indexOf("createAdminClient()"));
     // Nada que el vendedor pueda ver: ni notificación, ni evento en la orden.
-    expect(src).not.toMatch(/notification|order_events|pushNotif|sendPush|notify/i);
+    expect(src).not.toMatch(/notification|pushNotif|sendPush|notify/i);
+    // order_events solo se LEE (la «Dirección incorrecta» del chofer, 2026-12-14): nunca se escribe desde aquí.
+    const usos = src.match(/from\("order_events"\)\s*\.\w+/g) ?? [];
+    expect(usos.every((u) => u.endsWith(".select"))).toBe(true);
   });
 
   it("la 365: el tipo en el check, solo el admin lee (restrictiva) y nadie más inserta faltas", () => {

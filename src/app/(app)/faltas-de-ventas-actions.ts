@@ -9,6 +9,9 @@ import {
   motivoResponsableInvalido, motivoDeBorrado, periodoAnterior, puedeBorrarFalta, faltasVivas, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
   type DatosDeFalta, type Falta, type FilaDeKpi, type OrdenParaKpi, type TipoDeFalta,
 } from "@/lib/faltas-de-ventas";
+import { KIND_DIRECCION_MALA } from "@/lib/acciones-parada";
+import type { EventoDeMarca, PersonaDeMarca } from "@/lib/marcado-por";
+import { cuentaPorVendedor, direccionesDemo, direccionesIncorrectas, type DireccionIncorrecta, type OrdenParaDireccion } from "@/lib/direccion-incorrecta-ventas";
 
 /**
  * Faltas de ventas (rama kpi-ventas, migración 365). Dos puertas, las dos en el servidor:
@@ -93,14 +96,15 @@ function aFalta(f: Record<string, unknown>): Falta {
   };
 }
 
-export interface KpisDeVentas { filas: FilaDeKpi[]; faltas: Falta[]; tiendas: string[] }
+export interface KpisDeVentas { filas: FilaDeKpi[]; faltas: Falta[]; tiendas: string[]; /** «Dirección incorrecta» del chofer, del rango (y tienda). */ direcciones: DireccionIncorrecta[] }
 
 /** Los KPIs del rango (y las faltas del rango, para la tarjeta de cada persona). Solo el admin. */
 export async function salesKpis(args: { desde: string; hasta: string; tienda?: string | null }): Promise<({ ok: true } & KpisDeVentas) | { ok: false; message: string }> {
   if (!rangoValido(args.desde, args.hasta)) return { ok: false, message: "Invalid date range (max 366 days)." };
   let faltas: Falta[]; let ordenes: OrdenParaKpi[]; let nombres: Map<string, string>;
+  let dir: { ordenes: OrdenParaDireccion[]; eventos: EventoDeMarca[]; personas: PersonaDeMarca[] };
   if (LOCAL_MODE) {
-    faltas = faltasDemo(); ordenes = ordenesDemo(); nombres = new Map(NOMBRES_DEMO);
+    faltas = faltasDemo(); ordenes = ordenesDemo(); nombres = new Map(NOMBRES_DEMO); dir = direccionesDemo();
   } else {
     const yo = await quienSoy();
     if (!yo) return { ok: false, message: "Not signed in." };
@@ -124,8 +128,32 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
       ordenes.push(...((data ?? []) as OrdenParaKpi[]));
       if (!data || data.length < 1000) break;
     }
+    // «Dirección incorrecta» del chofer (2026-12-14): los eventos del rango, sus órdenes (pueden ser de antes del rango)
+    // y TODOS los perfiles (el chofer se reconoce por nombre único, igual que en Uso de la app).
+    const hastaR = new Date(Date.parse(args.hasta + "T00:00:00Z") + 2 * 86_400_000).toISOString();
+    const { data: evs, error: ee } = await admin.from("order_events").select("id, delivery_id, kind, created_by, created_at")
+      .eq("kind", KIND_DIRECCION_MALA).gte("created_at", desdeO).lt("created_at", hastaR).limit(5000);
+    if (ee) return { ok: false, message: ee.message };
+    dir = { ordenes: [], eventos: (evs ?? []) as EventoDeMarca[], personas: [] };
+    const idsO = [...new Set(dir.eventos.map((e) => e.delivery_id))];
+    for (let i = 0; i < idsO.length; i += 200) {
+      const { data, error } = await admin.from("deliveries")
+        .select("id, assigned_driver, assigned_sales_rep, created_by, store, is_training, order_code, order_no, delivery_date, account, delivery_name")
+        .in("id", idsO.slice(i, i + 200));
+      if (error) return { ok: false, message: error.message };
+      dir.ordenes.push(...((data ?? []) as OrdenParaDireccion[]));
+    }
+    if (idsO.length) {
+      for (let i = 0; i < 20; i++) {
+        const { data, error } = await admin.from("profiles").select("id, full_name").order("id").range(i * 1000, i * 1000 + 999);
+        if (error) return { ok: false, message: error.message };
+        dir.personas.push(...(data ?? []).map((p) => ({ id: String(p.id), full_name: String(p.full_name ?? "") })));
+        if (!data || data.length < 1000) break;
+      }
+    }
     const ids = new Set<string>();
     for (const f of faltas) if (f.salesperson_id) ids.add(f.salesperson_id);
+    for (const o of dir.ordenes) { const r = responsableDeLaOrden(o); if (r) ids.add(r); }
     for (const o of ordenes) { const r = responsableDeLaOrden(o); if (r) ids.add(r); }
     nombres = new Map();
     const lista = [...ids];
@@ -137,12 +165,13 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
   // Las borradas por error (368) no cuentan: ni en el rango ni en el periodo anterior, ni en la tarjeta.
   faltas = faltasVivas(faltas);
   const tiendas = [...new Set([...faltas.map((f) => f.store), ...ordenes.map((o) => o.store)].filter((s): s is string => !!s))].sort();
-  const filas = calculaKpis({ faltas, ordenes, desde: args.desde, hasta: args.hasta, tienda: args.tienda, nombres });
+  const direcciones = direccionesIncorrectas({ ...dir, desde: args.desde, hasta: args.hasta, tienda: args.tienda });
+  const filas = calculaKpis({ faltas, ordenes, desde: args.desde, hasta: args.hasta, tienda: args.tienda, nombres, direccionIncorrecta: cuentaPorVendedor(direcciones) });
   const enElRango = faltas.filter((f) => {
     const dia = diaDe(f.at);
     return dia >= args.desde && dia <= args.hasta && (!args.tienda || f.store === args.tienda);
   });
-  return { ok: true, filas, faltas: enElRango, tiendas };
+  return { ok: true, filas, faltas: enElRango, tiendas, direcciones };
 }
 
 /**
