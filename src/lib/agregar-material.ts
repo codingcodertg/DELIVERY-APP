@@ -1,5 +1,6 @@
 import { facturaComparable } from "@/lib/misma-factura";
-import { palletDuration, orderOwner } from "@/lib/utils";
+import { orderOwner } from "@/lib/utils";
+import { duracionesDeLaOrden } from "@/lib/tiempos-de-servicio";
 import type { Delivery, Profile, Stage } from "@/lib/types";
 
 /**
@@ -122,22 +123,20 @@ export type EscrituraDeMaterial = Partial<Pick<Delivery, "invoices_extra" | "est
  * El parche de «agregar material»: la factura nueva, los pallets nuevos y **las duraciones**.
  *
  * Las duraciones van aquí y no se olvidan a propósito: `pickup_duration` y `delivery_duration` son
- * `pallets × minutos-por-pallet`, y hasta ahora solo se recalculaban al guardar el formulario. Una
+ * calculadas con `lib/tiempos-de-servicio` (fijo + por pallet, medido por GPS), y hasta ahora solo se recalculaban al guardar el formulario. Una
  * escritura que suba los pallets sin recalcularlas deja al plan de ruta con los tiempos de antes.
  *
  * Todo en **una** actualización: en dos, un fallo entre medias dejaría la factura puesta y los
  * pallets sin subir, y nadie sabría que quedó a medias.
  */
 export function escrituraDeAgregarMaterial(args: {
-  pedido: OrdenConFacturas & Pick<Delivery, "est_pallets">;
+  pedido: OrdenConFacturas & Pick<Delivery, "est_pallets"> & Partial<Pick<Delivery, "pickup_name" | "store">>;
   /** La factura nueva, o vacío si solo se suben pallets. */
   factura: string;
   /** Los pallets nuevos, o `null` si solo se añade factura. */
   pallets: number | null;
-  minutosRecogida: number;
-  minutosEntrega: number;
 }): EscrituraDeMaterial | null {
-  const { pedido, factura, pallets, minutosRecogida, minutosEntrega } = args;
+  const { pedido, factura, pallets } = args;
   const texto = (factura ?? "").trim();
   const sube = pallets != null && Number.isFinite(pallets) && pallets > Number(pedido.est_pallets ?? 0);
   if (!texto && !sube) return null;
@@ -146,8 +145,7 @@ export function escrituraDeAgregarMaterial(args: {
   if (texto) parche.invoices_extra = [...(pedido.invoices_extra ?? []), texto];
   if (sube) {
     parche.est_pallets = pallets;
-    parche.pickup_duration = palletDuration(pallets, minutosRecogida);
-    parche.delivery_duration = palletDuration(pallets, minutosEntrega);
+    Object.assign(parche, duracionesDeLaOrden(pallets, pedido.pickup_name || pedido.store));
   }
   return parche;
 }

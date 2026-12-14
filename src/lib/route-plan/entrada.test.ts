@@ -64,7 +64,7 @@ describe("las órdenes que entran al motor", () => {
     const e = entradaDelDia(datos([orden("a", { account: "constructora uno", delivery_windows: "0830-1200", actual_pallets: 3.25 })]));
     expect(e.entrada.ordenes).toEqual([{
       id: "a", codigo: "A", entrada: "2026-03-03 0915", origen: puntoDeTienda("Tienda Norte"), destino: puntoDeOrden("a"), pallets: 3.25,
-      ventana: [510, 720], estrecha: true, builder: true, servicioRecogidaMin: 10, servicioEntregaMin: 13, choferFijado: null,
+      ventana: [510, 720], estrecha: true, builder: true, servicioRecogidaMin: 3, servicioEntregaMin: 15, cargaFijaMin: 18, choferFijado: null,
     }]);
     expect(e.puntos[puntoDeOrden("a")]).toEqual({ lat: 26.35, lng: -98.25 });
     expect(e.fotos).toEqual([{ id: "a", updated_at: "2026-03-03T15:00:00.123456+00:00", factura: null }]);
@@ -162,10 +162,10 @@ describe("del plan a las filas que se guardan", () => {
     const filas = filasDeParadas(plan, entrada, e.puntos, tiendas);
     expect(filas).toEqual([
       { driver_id: "c-norte", driver_name: "Chofer Norte", seq: 0, kind: "P", delivery_id: "a", order_ref: "a", label: "P1", visit: 1, place: "Tienda Norte",
-        lat: 26.3, lng: -98.2, window_start: null, window_end: null, is_hard: false, eta: 480, etd: 500, wait_min: 0, service_min: 20, late_min: 0,
+        lat: 26.3, lng: -98.2, window_start: null, window_end: null, is_hard: false, eta: 480, etd: 501, wait_min: 0, service_min: 21, late_min: 0,
         load_after: 2.5, leg_minutes: 0, leg_miles: 0, pinned: false },
       { driver_id: "c-norte", driver_name: "Chofer Norte", seq: 1, kind: "D", delivery_id: "a", order_ref: "a", label: "D1", visit: 2, place: null,
-        lat: 26.35, lng: -98.25, window_start: 510, window_end: 600, is_hard: true, eta: 512, etd: 525, wait_min: 0, service_min: 13, late_min: 0,
+        lat: 26.35, lng: -98.25, window_start: 510, window_end: 600, is_hard: true, eta: 513, etd: 528, wait_min: 0, service_min: 15, late_min: 0,
         load_after: 0, leg_minutes: 12, leg_miles: 7.5, pinned: false },
     ]);
     // D-443: el puesto de la entrega y dónde va la recogida (justo antes: −0,5); el viaje ya no se escribe.

@@ -1,6 +1,7 @@
 import type { Delivery, OrderEvent, Profile, Settings } from "@/lib/types";
 import type { AppNotification } from "@/lib/notifications";
-import { palletDuration, todayISO } from "@/lib/utils";
+import { todayISO } from "@/lib/utils";
+import { duracionesDeLaOrden } from "@/lib/tiempos-de-servicio";
 
 // ============================================================
 // Demo dataset for LOCAL DEMO MODE.
@@ -224,8 +225,7 @@ export function demoDeliveries(settings: Settings): Delivery[] {
   const mk = (n: number, pallets: number, miles: number | null, over: Partial<Delivery>): Delivery =>
     base(n, {
       est_pallets: pallets,
-      pickup_duration: palletDuration(pallets, settings.pickup_min_per_pallet),
-      delivery_duration: palletDuration(pallets, settings.delivery_min_per_pallet),
+      ...duracionesDeLaOrden(pallets, over.store as string | undefined),
       ...(miles != null
         ? { route_miles: miles, route_duration: `${Math.round(miles * 2.4)} min`, route_provider: "OpenStreetMap", route_traffic: false }
         : {}),

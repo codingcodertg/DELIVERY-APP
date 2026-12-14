@@ -49,8 +49,11 @@ export interface OrdenEntrada {
   /** Ventana estrecha: no se llega tarde nunca. Qué ventanas lo son lo dice Ajustes, no el motor. */
   estrecha?: boolean;
   builder?: boolean;
+  /** Lo que esta orden suma a su visita de carga (con el modelo GPS, solo la parte por pallet). */
   servicioRecogidaMin: number;
   servicioEntregaMin: number;
+  /** Minutos fijos de la visita de carga en su tienda (`cargaFijaDeTienda`): se cobran una vez por visita. Sin él, 0. */
+  cargaFijaMin?: number;
   /** D-994: no se puede EMPEZAR a recoger antes de este minuto (si el camión llega antes, espera). Lo usa el paso b de un
    *  relevo: la carga no está en la tienda de relevo hasta que el paso a llega (más el margen, `MARGEN_DEL_RELEVO_MIN`).
    *  Sin él, nada cambia. */

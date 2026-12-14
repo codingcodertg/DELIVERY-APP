@@ -236,7 +236,7 @@ describe("la pantalla del Gestor usa «Mejor lugar»", () => {
     // **Puesto al día por la base del día (166, 2026-10-11)**: también le pasa dónde termina la ruta ese día (`finParaEstimar`).
     expect(cuerpo).toContain("mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: inicioDe(laneKey), admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })");
     expect(cuerpo).toContain("const capacidad = capacityFor(driverOf(laneKey));");
-    expect(cuerpo).toContain("ventana: parseWindow(x.delivery_windows), servicioMin: serviceMin(x.delivery_duration)");
+    expect(cuerpo).toContain("ventana: parseWindow(x.delivery_windows), servicioMin: descargaDeLaOrdenMin(x, serviceMin)");
   });
   it("escribe la lista con la nueva dentro: la nueva con su chofer, su puesto y su recogida, y la lista entera con `reorderStops`", () => {
     expect(cuerpo).toContain("const nueva = listaConEntregasEn(lista, ids, [...paradas, d]);");

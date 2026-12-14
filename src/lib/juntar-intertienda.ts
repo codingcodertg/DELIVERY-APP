@@ -23,7 +23,8 @@ import { MOTIVO_OTRO } from "./cancel-reasons";
 import { facturaComparable } from "./misma-factura";
 import { orderTypeRule, type OrderTypeRules } from "./required";
 import type { Delivery, Stage, UserRole } from "./types";
-import { orderLabel, palletDuration } from "./utils";
+import { orderLabel } from "./utils";
+import { duracionesDeLaOrden } from "./tiempos-de-servicio";
 
 /**
  * ¿Es una Intertienda? Por la REGLA del tipo, no por su nombre: de tienda a tienda (`storeToStore`) y con la tienda propia
@@ -105,13 +106,12 @@ export function unirPOs(existente: string | null | undefined, nueva: string | nu
 
 /**
  * Lo que se escribe en la orden que ya existía al juntar: la PO de la nueva sumada a la suya, sus pallets sumados, y las dos
- * duraciones recalculadas con el total (son `pallets × minutos por pallet`, como en la ficha). Nada más: ni fecha, ni
+ * duraciones recalculadas con el total (con `lib/tiempos-de-servicio`, como en la ficha). Nada más: ni fecha, ni
  * tienda, ni etapa. Sin pallets en ninguna de las dos, los pallets no se tocan.
  */
 export function parcheAlJuntar(
-  existente: Pick<Delivery, "po2" | "est_pallets">,
+  existente: Pick<Delivery, "po2" | "est_pallets"> & Partial<Pick<Delivery, "pickup_name" | "store">>,
   nueva: Pick<Partial<Delivery>, "po2" | "est_pallets">,
-  minutosPorPallet: { recoger: number; entregar: number },
 ): Partial<Delivery> {
   const parche: Partial<Delivery> = {};
   const po = unirPOs(existente.po2, nueva.po2);
@@ -121,8 +121,7 @@ export function parcheAlJuntar(
   if (mas > 0) {
     const total = suyos + mas;
     parche.est_pallets = total;
-    parche.pickup_duration = palletDuration(total, minutosPorPallet.recoger);
-    parche.delivery_duration = palletDuration(total, minutosPorPallet.entregar);
+    Object.assign(parche, duracionesDeLaOrden(total, existente.pickup_name || existente.store));
   }
   return parche;
 }
@@ -282,10 +281,10 @@ export async function juntarExistentes(
   esc: EscriturasDeJuntar,
   args: {
     queda: Delivery; anula: Delivery; idPropia: string; propia: Partial<Delivery>; factura: string;
-    minutosPorPallet: { recoger: number; entregar: number }; lang: "en" | "es";
+    lang: "en" | "es";
   },
 ): Promise<ResultadoDeJuntar> {
-  const { queda, anula, idPropia, propia, factura, minutosPorPallet, lang } = args;
+  const { queda, anula, idPropia, propia, factura, lang } = args;
   const propiaQueda: Partial<Delivery> = queda.id === idPropia ? propia : {};
   const quedaDespues = { ...queda, ...propiaQueda };
   const anulaDespues = { ...anula, ...(anula.id === idPropia ? propia : {}) };
@@ -294,7 +293,7 @@ export async function juntarExistentes(
     for (const k of CAMPOS_PROPIOS_AL_ANULAR) if (k in propia) propiaAnula[k] = propia[k];
   }
 
-  const parche = parcheAlJuntar(quedaDespues, anulaDespues, minutosPorPallet);
+  const parche = parcheAlJuntar(quedaDespues, anulaDespues);
   const escritura = { ...propiaQueda, ...parche };
   if (Object.keys(escritura).length && !(await esc.updateDelivery(queda.id, escritura))) return "sin_escribir";
   await esc.addNote(queda.id, notaAlJuntar({ po2: anulaDespues.po2, est_pallets: anulaDespues.est_pallets, invoice_num: factura }, lang, orderLabel(anula)));

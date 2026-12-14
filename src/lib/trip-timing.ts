@@ -1,3 +1,4 @@
+import { CARGA_MINIMA_MIN } from "./tiempos-de-servicio";
 // ============================================================
 // What one truckload actually costs the day.
 //
@@ -10,8 +11,8 @@
 /** Minutes budgeted to unload one order. */
 export const DEFAULT_SERVICE_MIN = 15;
 
-/** Minutes to reload at the pickup between truckloads. */
-export const RELOAD_MIN = 20;
+/** Minimum minutes of a load at the store (GPS model, `lib/tiempos-de-servicio`). */
+export const RELOAD_MIN = CARGA_MINIMA_MIN;
 
 /**
  * The unload time programmed on an order.

@@ -79,6 +79,9 @@ export interface EntradaDeOptimizar {
   recogidaDesde?: readonly (number | null)[];
   /** Minutos de servicio de cada parada: descargar en una entrega, cargar esa orden en una recogida. Sin la lista, 0. */
   servicios?: readonly (number | null)[];
+  /** Para cada RECOGIDA, los minutos fijos de su visita de carga (modelo GPS, `cargaFijaDeTienda`): se cobran una vez por
+   *  visita, más la suma de `servicios`. Sin la lista, 0 (como antes). */
+  cargasFijas?: readonly (number | null)[];
   /** A qué hora sale de la base, en minutos desde la medianoche. Por defecto, las 08:00. */
   salidaMin?: number;
   /** Lo mínimo que dura una visita a una tienda para cargar. Por defecto, `RELOAD_MIN` (el mismo 20 del motor). */
@@ -183,6 +186,8 @@ interface Problema {
   visitas: number;
   cambio: Int32Array;
   servicio: Int32Array;
+  /** Por recogida: lo fijo de su visita de carga (se suma una vez por visita). */
+  fija: Int32Array;
   abre: Float64Array;
   cierra: Float64Array;
   /** D-994: para una recogida, desde qué minuto se puede cargar (−∞: cuando llegue). */
@@ -238,7 +243,7 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
   // Sin base no hay vuelta (recorrido abierto); con ella, a la base salvo que se diga otro fin.
   const fin = base < 0 ? -1 : e.fin === undefined ? base : lugarDe(e.fin);
   const sitio = new Int32Array(m), visita = new Int32Array(m).fill(-1), antes = new Int32Array(m).fill(-1);
-  const cambio = new Int32Array(m), servicio = new Int32Array(m);
+  const cambio = new Int32Array(m), servicio = new Int32Array(m), fija = new Int32Array(m);
   const abre = new Float64Array(m).fill(-Infinity), cierra = new Float64Array(m).fill(Infinity);
   const desde = new Float64Array(m).fill(-Infinity);
   const esP: boolean[] = [], estrecha: boolean[] = [];
@@ -251,6 +256,7 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
     cambio[i] = centesimas(e.cambios[i] ?? 0);
     servicio[i] = entero(e.servicios?.[i]);
     if (p.tipo === "P") {
+      fija[i] = entero(e.cargasFijas?.[i]);
       const d = e.recogidaDesde?.[i];
       if (d != null && Number.isFinite(d)) desde[i] = Math.round(d);
       for (const id of p.ordenes) recogidaDe.set(id, i);
@@ -298,7 +304,7 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
     }
   }
   return {
-    m, esP, antes, sitio, visita, visitas: visitaDe.size, cambio, servicio, abre, cierra, desde, estrecha, lugares: L, base, fin, min, cmi,
+    m, esP, antes, sitio, visita, visitas: visitaDe.size, cambio, servicio, fija, abre, cierra, desde, estrecha, lugares: L, base, fin, min, cmi,
     cap: e.capacidad != null && e.capacidad > 0 ? centesimas(e.capacidad) : null,
     salida: Math.round(e.salidaMin ?? SALIDA_POR_DEFECTO_MIN), recarga: Math.max(0, Math.round(e.recargaMinimaMin ?? RELOAD_MIN)),
     cargaInicial, tolerancia: e.tolerancia ?? TOLERANCIA_DE_PASO,
@@ -329,7 +335,7 @@ function mide(pr: Problema, orden: ArrayLike<number>, n: number, nota: Nota, tar
     }
     if (pr.esP[i]) {
       const v = pr.visita[i];
-      let suma = 0;
+      let suma = pr.fija[i];
       // D-994: si alguna carga de esta visita aún no está en la tienda (paso b de un relevo), el camión espera a que llegue.
       for (let q = k; q < n; q++) {
         const r = orden[q];
@@ -746,7 +752,7 @@ function exacta(pr: Problema, cota: Nota, tope: number, banda: Nota | null = nul
   const paseoTope = cota[5];
   capa.set((pr.base + 1) * V, [{ pen: 0, u: pr.salida, v: pr.salida, cmi: 0, paseo: 0, padre: null, k: -1 }]);
   let creadas = 1;
-  const servDeVisita = new Int32Array(pr.visitas), hayEnVisita = new Uint8Array(pr.visitas), enR = new Uint8Array(L), lugaresR = new Int32Array(L);
+  const servDeVisita = new Int32Array(pr.visitas), fijaDeVisita = new Int32Array(pr.visitas), hayEnVisita = new Uint8Array(pr.visitas), enR = new Uint8Array(L), lugaresR = new Int32Array(L);
   // Para el árbol: lo que cuesta unir dos lugares en el sentido más barato, y lo que le falta a cada uno para entrar en él.
   const union = new Int32Array(L * L), falta = new Float64Array(L), dentro = new Uint8Array(L);
   for (let a = 0; a < L; a++) for (let b = 0; b < L; b++) union[a * L + b] = Math.min(pr.min[a * L + b], pr.min[b * L + a]);
@@ -762,12 +768,12 @@ function exacta(pr: Problema, cota: Nota, tope: number, banda: Nota | null = nul
       const sitio = Math.floor(clase / V) - 1, visita = (clase % V) - 1;
       // Lo de este estado, una vez: la carga a bordo, y lo mínimo que queda por delante.
       let carga = pr.cargaInicial, servicioQueQueda = 0, nR = 0;
-      servDeVisita.fill(0); hayEnVisita.fill(0); enR.fill(0);
+      servDeVisita.fill(0); fijaDeVisita.fill(0); hayEnVisita.fill(0); enR.fill(0);
       for (let i = 0; i < m; i++) {
         if ((hechas >> i) & 1) { carga += pr.cambio[i]; continue; }
         if (!pr.esP[i]) servicioQueQueda += pr.servicio[i];
-        else if (pr.visita[i] < 0) servicioQueQueda += Math.max(recarga, pr.servicio[i]);
-        else { servDeVisita[pr.visita[i]] += pr.servicio[i]; hayEnVisita[pr.visita[i]] = 1; }
+        else if (pr.visita[i] < 0) servicioQueQueda += Math.max(recarga, pr.fija[i] + pr.servicio[i]);
+        else { servDeVisita[pr.visita[i]] += pr.servicio[i]; if (pr.fija[i] > fijaDeVisita[pr.visita[i]]) fijaDeVisita[pr.visita[i]] = pr.fija[i]; hayEnVisita[pr.visita[i]] = 1; }
         const s = pr.sitio[i];
         if (s >= 0 && !enR[s]) { enR[s] = 1; lugaresR[nR++] = s; }
       }
@@ -775,7 +781,7 @@ function exacta(pr: Problema, cota: Nota, tope: number, banda: Nota | null = nul
       let enEstaVisita = 0;
       for (let x = 0; x < pr.visitas; x++) {
         if (!hayEnVisita[x]) continue;
-        if (x === visita) enEstaVisita = servDeVisita[x]; else servicioQueQueda += Math.max(recarga, servDeVisita[x]);
+        if (x === visita) enEstaVisita = servDeVisita[x]; else servicioQueQueda += Math.max(recarga, fijaDeVisita[x] + servDeVisita[x]);
       }
       // El camino que queda, como mínimo, contado de dos maneras —las dos se quedan cortas, vale la mayor—: por las ENTRADAS
       // (a cada lugar pendiente hay que llegar una vez, por su tramo más corto, y al final volver a la base) y por las
@@ -886,7 +892,7 @@ function exacta(pr: Problema, cota: Nota, tope: number, banda: Nota | null = nul
           } else {
             let t = ahora;
             if (s >= 0 && sitio >= 0 && sitio !== s) { t += pr.min[sitio * L + s]; cmi += pr.cmi[sitio * L + s]; if (carga > 0) paseo += carga * pr.cmi[sitio * L + s]; }
-            if (pr.esP[k]) { if (t < pr.desde[k]) t = pr.desde[k]; u = t + recarga; v = t + pr.servicio[k]; nuevaVisita = pr.visita[k]; }
+            if (pr.esP[k]) { if (t < pr.desde[k]) t = pr.desde[k]; u = t + recarga; v = t + pr.fija[k] + pr.servicio[k]; nuevaVisita = pr.visita[k]; }
             else {
               const inicio = t < pr.abre[k] ? pr.abre[k] : t;
               const retraso = inicio - pr.cierra[k];
@@ -1001,13 +1007,14 @@ function medidaDe(pr: Problema, e: EntradaDeOptimizar, orden: readonly number[])
  * desde D-444 cada recogida es su fila, y contar la recarga mínima por FILA cargaba 100 minutos por recoger cinco cajas en la
  * misma tienda.
  */
-export function minutosEnCadaParada(paradas: readonly ParadaDeLaLista[], servicios: readonly (number | null)[], recargaMinimaMin: number = RELOAD_MIN): number[] {
+export function minutosEnCadaParada(paradas: readonly ParadaDeLaLista[], servicios: readonly (number | null)[], recargaMinimaMin: number = RELOAD_MIN, cargasFijas?: readonly (number | null)[]): number[] {
   const tienda = (p: ParadaDeLaLista) => (p.tipo === "P" ? (p.tienda ?? "").trim().toLowerCase() : "");
   const out = paradas.map(() => 0);
   for (let k = 0; k < paradas.length; ) {
     const p = paradas[k];
     if (p.tipo === "D") { out[k] = entero(servicios[k]); k++; continue; }
-    let suma = entero(servicios[k]), j = k + 1;
+    // Lo fijo de la visita (modelo GPS) va una vez, con la primera recogida.
+    let suma = entero(cargasFijas?.[k]) + entero(servicios[k]), j = k + 1;
     while (tienda(p) && j < paradas.length && paradas[j].tipo === "P" && tienda(paradas[j]) === tienda(p)) suma += entero(servicios[j++]);
     out[k] = Math.max(recargaMinimaMin, suma);
     k = j;

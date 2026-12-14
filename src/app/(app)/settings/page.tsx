@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CARGA_FIJA_MIN, CARGA_MINIMA_MIN, CARGA_POR_PALLET_MIN, DESCARGA_FIJA_MIN, DESCARGA_POR_PALLET_MIN, minutosDeCarga, minutosDeDescarga } from "@/lib/tiempos-de-servicio";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import Link from "next/link";
@@ -136,22 +137,11 @@ export default function SettingsPage() {
       <div className="card">
         <h2>⏱ {t("Duration rates", "Tarifas de duración")}</h2>
         <p className="hint" style={{ marginTop: 0, marginBottom: 12 }}>
-          {t("Pickup and delivery durations are calculated automatically as", "Las duraciones de recolección y entrega se calculan automáticamente como")}
-          <b> {t("pallets × minutes-per-pallet", "pallets × minutos-por-pallet")}</b>. {t("Set the rates here.", "Configura las tarifas aquí.")}
+          {t("Pickup and delivery durations are calculated automatically from GPS-measured visits (Nov 4 – Dec 13):", "Las duraciones de recolección y entrega se calculan solas con lo medido por GPS (4 nov – 13 dic):")}
+          <b> {t("pickup", "recolección")} = {CARGA_FIJA_MIN} + {CARGA_POR_PALLET_MIN}/pallet ({t("min", "mín.")} {CARGA_MINIMA_MIN}; +8 McAllen, Edinburg, Brownsville)</b>,
+          <b> {t("delivery", "entrega")} = {DESCARGA_FIJA_MIN} + {DESCARGA_POR_PALLET_MIN}/pallet</b>.
         </p>
-        <div className="grid g2" style={{ maxWidth: 460 }}>
-          <RateInput
-            label={t("Pickup — minutes per pallet", "Recolección — minutos por pallet")}
-            value={settings.pickup_min_per_pallet}
-            onSave={(v) => { saveSettings({ pickup_min_per_pallet: v }); notify(t("Saved", "Guardado")); }}
-          />
-          <RateInput
-            label={t("Delivery — minutes per pallet", "Entrega — minutos por pallet")}
-            value={settings.delivery_min_per_pallet}
-            onSave={(v) => { saveSettings({ delivery_min_per_pallet: v }); notify(t("Saved", "Guardado")); }}
-          />
-        </div>
-        <div className="hint">{t("Example", "Ejemplo")}: 6 {t("pallets", "pallets")} → {t("pickup", "recolección")} {6 * settings.pickup_min_per_pallet} min, {t("delivery", "entrega")} {6 * settings.delivery_min_per_pallet} min.</div>
+        <div className="hint">{t("Example", "Ejemplo")}: 6 {t("pallets", "pallets")} {t("from", "desde")} Pharr → {t("pickup", "recolección")} {minutosDeCarga(6, "Pharr")} min, {t("delivery", "entrega")} {minutosDeDescarga(6)} min.</div>
       </div>
 
       <div className="card">
