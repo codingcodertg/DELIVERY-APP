@@ -1,3 +1,4 @@
+import { cargaDeLaOrdenMin, cargaFijaDeTienda, descargaDeLaOrdenMin } from "./tiempos-de-servicio";
 import { parseWindow } from "./dispatch";
 import { cambiosDeLaLista, type ParadaDeLaLista } from "./lista-unica";
 import { MINUTOS_DE_LA_PARADA_R, palletsDelRegreso, regresoPendiente, tiendaDelRegreso, type OrdenConRegreso } from "./cambio-con-regreso";
@@ -76,7 +77,7 @@ export function entradaDeOptimizar(args: {
   salidaMin: number;
 }): EntradaDeOptimizar {
   const porId = new Map(args.ordenes.map((d) => [d.id, d]));
-  const puntos: (PuntoEnElMapa | null)[] = [], ventanas: (VentanaDeEntrega | null)[] = [], servicios: number[] = [];
+  const puntos: (PuntoEnElMapa | null)[] = [], ventanas: (VentanaDeEntrega | null)[] = [], servicios: number[] = [], cargasFijas: (number | null)[] = [];
   // 367: la R pegada a cada entrega con regreso pendiente: la tienda donde se deja y lo que pesa hasta allí.
   const regresos: (RegresoDeLaParada | null)[] = [];
   for (const p of args.lista) {
@@ -85,19 +86,22 @@ export function entradaDeOptimizar(args: {
     if (p.tipo === "P") {
       puntos.push(args.coordsDeTienda(p.tienda));
       ventanas.push(null);
-      servicios.push(p.ordenes.reduce((s, id) => s + serviceMin(porId.get(id)?.pickup_duration), 0));
+      // Modelo GPS (`lib/tiempos-de-servicio`): lo fijo de la tienda una vez por visita, y cada orden su parte por pallet.
+      servicios.push(p.ordenes.reduce((s, id) => s + cargaDeLaOrdenMin(porId.get(id)), 0));
+      cargasFijas.push(cargaFijaDeTienda(p.tienda));
       continue;
     }
     const d = porId.get(p.orden);
     puntos.push(d?.delivery_lat != null && d.delivery_lng != null ? { lat: d.delivery_lat, lng: d.delivery_lng } : null);
     const w = parseWindow(d?.delivery_windows);
     ventanas.push(w ? { abre: w[0], cierra: w[1], estrecha: args.esEstrecha(d?.delivery_windows) } : null);
-    servicios.push(serviceMin(d?.delivery_duration));
+    servicios.push(descargaDeLaOrdenMin(d, serviceMin));
+    cargasFijas.push(null);
   }
   return {
     paradas: args.lista, puntos, cambios: cambiosDeLaLista(args.lista, args.ordenes), base: args.base, capacidad: args.capacidad,
     ...(args.fin !== undefined ? { fin: args.fin } : {}),
-    ventanas, servicios, salidaMin: args.salidaMin,
+    ventanas, servicios, cargasFijas, salidaMin: args.salidaMin,
     ...(regresos.some(Boolean) ? { regresos } : {}),
   };
 }

@@ -6,6 +6,7 @@ import { ahoraDelNegocio, enOrdenDeEjecucion, fmtReloj, relojDeLaRuta, type Cami
 import { serviceMin, RELOAD_MIN } from "@/lib/trip-timing";
 import { MEDIDA_FALLIDA, cuerpoDeLaMedida, firmaDeLaMedida, siguienteMedida, type EstadoDeLaMedida } from "@/lib/medida-de-ruta";
 import { minutosEnCadaParada } from "@/lib/optimiza-la-ruta";
+import { cargaDeLaOrdenMin, cargaFijaDeTienda, descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import type { NamedLocation } from "@/lib/types";
 
@@ -118,6 +119,8 @@ export interface OrdenMedida extends OrdenDelReloj {
   delivery_date?: string | null;
   delivery_duration?: string | null;
   pickup_duration?: string | null;
+  actual_pallets?: number | null;
+  est_pallets?: number | null;
   /** 367: el regreso a tienda (la R pegada a su entrega). */
   has_return?: boolean | null;
   return_store?: string | null;
@@ -155,7 +158,9 @@ export async function mideLaLista<T extends OrdenMedida>(e: {
   const byId = new Map(e.ordenes.map((d) => [d.id, d]));
   // Lo que el camión pasa parado en cada parada, contado como el optimizador y el motor (D-461): las recogidas seguidas en
   // la misma tienda son UNA visita. Hasta aquí cada fila P sumaba la recarga entera.
-  const parado = minutosEnCadaParada(lista, lista.map((p) => (p.tipo === "D" ? serviceMin(byId.get(p.orden)?.delivery_duration) : p.ordenes.reduce((n, id) => n + serviceMin(byId.get(id)?.pickup_duration), 0))), RELOAD_MIN);
+  // Modelo GPS (`lib/tiempos-de-servicio`): la descarga por pallets; la carga, lo fijo de la tienda una vez por visita más cada orden.
+  const parado = minutosEnCadaParada(lista, lista.map((p) => (p.tipo === "D" ? descargaDeLaOrdenMin(byId.get(p.orden), serviceMin) : p.ordenes.reduce((n, id) => n + cargaDeLaOrdenMin(byId.get(id)), 0))), RELOAD_MIN,
+    lista.map((p) => (p.tipo === "P" ? cargaFijaDeTienda(p.tienda) : null)));
   // Los puntos en el orden de la lista. El id de una recogida es «P:» + sus órdenes (D-616, 2026-10-20): hasta aquí era «P:» +
   // su PUESTO en la lista medida, y la tabla lo buscaba con el puesto en la lista de PENDIENTES; con paradas ya hechas delante
   // (D-529 mide el día entero) los puestos no coinciden y la recogida salía «no base» (el dueño: «WHY DOES IT SAYS NO BASE»).

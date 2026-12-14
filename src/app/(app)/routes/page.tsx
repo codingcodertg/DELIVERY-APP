@@ -1,6 +1,7 @@
 "use client";
 
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
+import { descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
 import { contextoDelGestor } from "@/lib/ayuda-contextos";
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { soloActivos } from "@/lib/baja";
@@ -1946,7 +1947,7 @@ export default function RoutesPage() {
   /** La parada de una orden como la lee `mejorLugar` (lo mismo para «📍 Mejor lugar» y la colocación automática). */
   const paradaDeRuta = (x: Delivery): ParadaDeRuta => ({
     id: x.id, lat: x.delivery_lat, lng: x.delivery_lng, pallets: palletsDeLaOrden(x),
-    ventana: parseWindow(x.delivery_windows), servicioMin: serviceMin(x.delivery_duration),
+    ventana: parseWindow(x.delivery_windows), servicioMin: descargaDeLaOrdenMin(x, serviceMin),
   });
   /** La lista SIN la orden `id` (su recogida y su entrega), para colocarla de nuevo. */
   const sacaLaOrden = (lista: readonly ParadaDeLaLista[], id: string): ParadaDeLaLista[] =>
@@ -3007,7 +3008,7 @@ export default function RoutesPage() {
   const finParaEstimar = (laneKey: string): { lat: number; lng: number } | null | undefined => (tiendaFinDe(laneKey) ? finDeLaRuta(laneKey) ?? undefined : null);
   const aParadaDelGantt = (x: Delivery): ParadaDelGantt => ({
     id: x.id, lat: x.delivery_lat, lng: x.delivery_lng, pallets: palletsDeLaOrden(x),
-    ventana: parseWindow(x.delivery_windows), servicioMin: serviceMin(x.delivery_duration),
+    ventana: parseWindow(x.delivery_windows), servicioMin: descargaDeLaOrdenMin(x, serviceMin),
     assigned_driver: x.assigned_driver ?? null, route_seq: x.route_seq ?? null, load_no: x.load_no ?? null,
     ...(x.pickup_seq !== undefined ? { pickup_seq: x.pickup_seq == null ? null : Number(x.pickup_seq) } : {}),
   });
@@ -3224,7 +3225,7 @@ export default function RoutesPage() {
     const base = coords ? { lat: coords[0], lng: coords[1] } : null;
     const aParada = (x: Delivery): ParadaDeRuta => ({
       id: x.id, lat: x.delivery_lat, lng: x.delivery_lng, pallets: palletsDeLaOrden(x),
-      ventana: parseWindow(x.delivery_windows), servicioMin: serviceMin(x.delivery_duration),
+      ventana: parseWindow(x.delivery_windows), servicioMin: descargaDeLaOrdenMin(x, serviceMin),
     });
     // D-443: la ruta es UNA lista. El hueco es un puesto de entrega en ella; la orden nueva se recoge justo delante de su
     // entrega (`listaConEntregasEn`), y solo se miran los puestos donde, así, el camión no pasa de su capacidad (`admite`).

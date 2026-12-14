@@ -13,6 +13,7 @@
 // ============================================================
 
 import { listaDelChofer, tiendaDeRecogida, type OrdenDeLaLista } from "./lista-unica";
+import { descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
 import { costeDeLaRuta, type LatLng, type ParadaDeRuta } from "./mejor-lugar";
 import { serviceMin } from "./trip-timing";
 
@@ -50,7 +51,7 @@ export function paradasEstimadasDelChofer(
       const o = byId.get(s.orden);
       if (!o) continue;
       const pt = punto(o.delivery_lat, o.delivery_lng);
-      filas.push({ clave: `D:${o.id}`, id: o.id, tipo: "D", p: { id: `D:${o.id}`, lat: pt?.lat, lng: pt?.lng, pallets: 0, ventana: null, servicioMin: serviceMin(o.delivery_duration) } });
+      filas.push({ clave: `D:${o.id}`, id: o.id, tipo: "D", p: { id: `D:${o.id}`, lat: pt?.lat, lng: pt?.lng, pallets: 0, ventana: null, servicioMin: descargaDeLaOrdenMin(o, serviceMin) } });
     } else {
       for (const id of s.ordenes) {
         const o = byId.get(id);

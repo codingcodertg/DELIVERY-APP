@@ -126,36 +126,35 @@ describe("que el número esté en OTRA orden avisa, pero no impide", () => {
 });
 
 describe("lo que se escribe: una sola actualización", () => {
-  const minutos = { minutosRecogida: 10, minutosEntrega: 15 };
 
   it("la factura se AÑADE al final, sin tocar lo que ya estaba", () => {
-    const p = escrituraDeAgregarMaterial({ pedido: orden({ invoices_extra: ["F-2"] }), factura: "F-3", pallets: null, ...minutos });
+    const p = escrituraDeAgregarMaterial({ pedido: orden({ invoices_extra: ["F-2"] }), factura: "F-3", pallets: null });
     expect(p).toEqual({ invoices_extra: ["F-2", "F-3"] });
   });
 
   it("los pallets y las duraciones van juntos, y las duraciones salen de los pallets NUEVOS", () => {
     // Si no viajaran en la misma escritura, el plan de ruta se quedaría con los tiempos de antes.
-    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "", pallets: 6, ...minutos });
-    expect(p).toEqual({ est_pallets: 6, pickup_duration: "60 min", delivery_duration: "90 min" });
+    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "", pallets: 6 });
+    expect(p).toEqual({ est_pallets: 6, pickup_duration: "32 min", delivery_duration: "18 min" });
   });
 
   it("las dos cosas a la vez, en un solo parche", () => {
-    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 6, ...minutos });
+    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 6 });
     expect(Object.keys(p ?? {}).sort()).toEqual(["delivery_duration", "est_pallets", "invoices_extra", "pickup_duration"]);
   });
 
   it("bajar los pallets no escribe pallets, y no subirlos tampoco", () => {
-    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 2, ...minutos })).toEqual({ invoices_extra: ["F-9"] });
-    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 4, ...minutos })).toEqual({ invoices_extra: ["F-9"] });
+    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 2 })).toEqual({ invoices_extra: ["F-9"] });
+    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 4 })).toEqual({ invoices_extra: ["F-9"] });
   });
 
   it("sin nada que agregar no se escribe nada", () => {
-    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "  ", pallets: 4, ...minutos })).toBeNull();
-    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "", pallets: null, ...minutos })).toBeNull();
+    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "  ", pallets: 4 })).toBeNull();
+    expect(escrituraDeAgregarMaterial({ pedido: orden(), factura: "", pallets: null })).toBeNull();
   });
 
   it("y NUNCA toca `invoice_num`, ni la etapa, ni nada más", () => {
-    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 6, ...minutos })!;
+    const p = escrituraDeAgregarMaterial({ pedido: orden(), factura: "F-9", pallets: 6 })!;
     for (const prohibido of ["invoice_num", "stage", "delivery_fee", "delivery_address", "actual_pallets", "delivery_date"]) {
       expect(Object.keys(p), prohibido).not.toContain(prohibido);
     }

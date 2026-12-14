@@ -1,3 +1,4 @@
+import { CARGA_MINIMA_MIN } from "../tiempos-de-servicio";
 import {
   MINUTOS_POR_BLOQUE,
   type BalancePor, type ChoferEntrada, type Desglose, type Matriz, type OrdenEntrada, type ParadaEvaluada, type ParadaRef, type Parametros,
@@ -110,7 +111,7 @@ export function fueraDeSuZona(c: Pick<ChoferEntrada, "zonas">, o: Pick<OrdenEntr
 export const PARAMETROS_POR_DEFECTO: Parametros = {
   pesos: PESOS_POR_DEFECTO,
   topeTardeAnchaMin: 60,
-  recargaMinimaMin: 20,
+  recargaMinimaMin: CARGA_MINIMA_MIN,
   maxMovimientos: 2000,
   // Opciones de reparto (D-415): lo de siempre. Balance por minutos, y un chofer puede quedarse sin nada.
   balancePor: "tiempo",
@@ -242,13 +243,15 @@ export function evaluaRuta(chofer: ChoferEntrada, paradas: readonly ParadaRef[],
       // La carga de una visita a la tienda dura lo MAYOR entre el mínimo de recarga y la suma de lo que
       // se recoge ahí. Se apunta entera en la primera parada de la visita; las demás, cero.
       if (!mismaVisita) {
-        let suma = 0;
+        // Lo fijo de la visita (`cargaFijaMin`, modelo GPS) se cobra UNA vez; las órdenes suman su parte por pallet.
+        let suma = 0, fija = 0;
         for (let j = k; j < paradas.length; j++) {
           const oj = ordenes.get(paradas[j].orden);
           if (paradas[j].tipo !== "P" || !oj || oj.origen !== punto) break;
           suma += Math.max(0, Math.round(oj.servicioRecogidaMin));
+          fija = Math.max(fija, Math.round(oj.cargaFijaMin ?? 0));
         }
-        servicio = Math.max(parametros.recargaMinimaMin, suma);
+        servicio = Math.max(parametros.recargaMinimaMin, fija + suma);
       }
       // D-994: el paso b de un relevo no se recoge antes de que el paso a llegue a la tienda (más el margen): si el camión
       // llega antes, ESPERA ahí. La espera cuenta como jornada, así que el motor prefiere poner la recogida más tarde.

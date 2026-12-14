@@ -13,6 +13,7 @@ import { useConfirm } from "@/lib/confirm";
 import { ChoferYPallets } from "@/components/ChoferYPallets";
 import { canCreate, canDeliver, canEditFields, DELIVERY_WINDOW_PRESETS, driverNames, ROLE_INFO, roleLabel, stageInfo, stageLabel, ordersLikeOfficeManager, etapaAnterior, puedeDeshacer, puedeEntregarYa } from "@/lib/constants";
 import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
+import { duracionesDeLaOrden } from "@/lib/tiempos-de-servicio";
 import { colLabel, deliveryColumns, fmtDate, fmtDateShort, fmtDateTime, fmtMilitary, fmtMoney, fmtWindows, nowMilitary, orderLabel, palletDuration, palletVariance, telClean, todayISO } from "@/lib/utils";
 import { rcCall } from "@/lib/recruiting/utils";
 import { recogidaParaElChofer } from "@/lib/recogida-y-ruta-del-dia";
@@ -821,7 +822,7 @@ export function OrderModal({
   const juntarExistente = useJuntarExistente();
   /** Suma la PO y los pallets de la orden que se iba a crear a `con`, y deja la nota en su historial. No crea nada. */
   const juntarCon = async (con: Delivery, nueva: Draft): Promise<boolean> => {
-    const parche = parcheAlJuntar(con, nueva, { recoger: settings.pickup_min_per_pallet, entregar: settings.delivery_min_per_pallet });
+    const parche = parcheAlJuntar(con, nueva);
     setBusy(true);
     const ok = Object.keys(parche).length ? await updateDelivery(con.id, parche) : true;
     if (ok) await addNote(con.id, notaAlJuntar(nueva, lang));
@@ -836,9 +837,8 @@ export function OrderModal({
     deliveries,
   );
 
-  // Durations are auto-derived from pallet count × the admin-set per-pallet rates.
-  const pickupDur = palletDuration(d.est_pallets, settings.pickup_min_per_pallet);
-  const deliveryDur = palletDuration(d.est_pallets, settings.delivery_min_per_pallet);
+  // Durations come from the GPS-measured model (lib/tiempos-de-servicio): fixed + per pallet, plus the store's load adjustment.
+  const { pickup_duration: pickupDur, delivery_duration: deliveryDur } = duracionesDeLaOrden(d.est_pallets, d.pickup_name || d.store);
 
   /** Merge computed durations into a payload; stamp input date/time on creation. */
   const withDurations = (base: Draft): Draft => {
@@ -1333,7 +1333,6 @@ export function OrderModal({
     const pallets = matPallets.trim() === "" ? null : Number(matPallets);
     const parche = escrituraDeAgregarMaterial({
       pedido: existing, factura: matFactura, pallets,
-      minutosRecogida: settings.pickup_min_per_pallet, minutosEntrega: settings.delivery_min_per_pallet,
     });
     if (!parche) { notify(t("Nothing to add.", "No hay nada que agregar.")); return; }
     // La factura agregada puede ser la de otra Intertienda abierta (D-557): la misma pregunta que al guardar la ficha.

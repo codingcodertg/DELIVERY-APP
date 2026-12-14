@@ -169,8 +169,9 @@ describe("2 · lo que se le pasa al optimizador: puntos, pallets, VENTANAS y min
   it("la ventana de cada ENTREGA en minutos, y si es de las estrechas de Ajustes; las recogidas no tienen", () => {
     expect(e.ventanas).toEqual([null, null, { abre: 510, cierra: 600, estrecha: true }, { abre: 510, cierra: 1050, estrecha: false }, null, null]);
   });
-  it("los minutos: cargar (`pickup_duration`) en la recogida, descargar (`delivery_duration`) en la entrega; ilegible, 15", () => {
-    expect(e.servicios).toEqual([12, 15, 30, 15, 1, 5]);
+  it("los minutos (modelo GPS, lib/tiempos-de-servicio): la recogida suma 1/pallet y su visita cobra lo fijo de la tienda una vez; la entrega 12 + 1/pallet; sin pallets, su `delivery_duration` (ilegible, 15)", () => {
+    expect(e.servicios).toEqual([4, 3, 16, 15, 0, 5]);
+    expect(e.cargasFijas).toEqual([18, 18, null, null, 18, null]);
   });
   it("los puntos DISTINTOS de la ruta (la base y cada parada con punto), y su forma, que no depende del orden", () => {
     expect(puntosDeLaEntrada(e)).toEqual([{ lat: 30.1, lng: -101.1 }, { lat: 30.2, lng: -101.2 }, { lat: 30.3, lng: -101.3 }]);
@@ -517,7 +518,7 @@ describe("6 · la medida de la tarjeta cuenta las horas como el optimizador", ()
   it("las recogidas seguidas en la misma tienda son UNA visita también en la medida: ya no suma la recarga entera por fila", () => {
     // **Puesto al día por D-467**: la medida de una lista es `mideLaLista` (lib/usa-medida-de-rutas).
     const mide = trozo("export async function mideLaLista", "/** La forma de la ruta que se mide", plano(leer("src/lib/usa-medida-de-rutas.ts")));
-    expect(mide).toContain("const parado = minutosEnCadaParada(lista, lista.map((p) => (p.tipo === \"D\" ? serviceMin(byId.get(p.orden)?.delivery_duration) : p.ordenes.reduce((n, id) => n + serviceMin(byId.get(id)?.pickup_duration), 0))), RELOAD_MIN);");
+    expect(mide).toContain("const parado = minutosEnCadaParada(lista, lista.map((p) => (p.tipo === \"D\" ? descargaDeLaOrdenMin(byId.get(p.orden), serviceMin) : p.ordenes.reduce((n, id) => n + cargaDeLaOrdenMin(byId.get(id)), 0))), RELOAD_MIN, lista.map((p) => (p.tipo === \"P\" ? cargaFijaDeTienda(p.tienda) : null)));");
     expect(mide).toContain("puntos.push({ id: d.id, lat: d.delivery_lat, lng: d.delivery_lng, servicio: parado[i], tipo: \"D\", ordenes: [d.id] });");
     expect(mide).toContain("if (c) puntos.push({ id: claveDeRecogida(p.ordenes), lat: c.lat, lng: c.lng, servicio: parado[i], tipo: \"P\", ordenes: p.ordenes });");
     expect(mide).not.toContain("servicio: RELOAD_MIN");

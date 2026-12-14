@@ -1,4 +1,5 @@
 import { parseWindow } from "@/lib/dispatch";
+import { cargaDeLaOrdenMin, cargaFijaDeTienda, descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
 import { serviceMin } from "@/lib/trip-timing";
 import { isStoreToStore, type OrderTypeRules } from "@/lib/required";
 import { puntoDeRecogidaLibre, recogidaLibreDeLaOrden } from "@/lib/recogida-libre";
@@ -231,7 +232,10 @@ export function entradaDelDia(datos: DatosDelDia): EntradaDelDia {
       ...(recogidaLibre && (d.pickup_name ?? "").trim() ? { nombreDeRecogida: (d.pickup_name ?? "").trim() } : {}),
       ventana: parseWindow(d.delivery_windows), estrecha: esVentanaDura(d.delivery_windows, settings),
       builder: tipoDeClienteDeLaOrden(d, reglas) === "builder",
-      servicioRecogidaMin: serviceMin(d.pickup_duration), servicioEntregaMin: serviceMin(d.delivery_duration),
+      // Modelo GPS (`lib/tiempos-de-servicio`), por pallets y tienda —no el texto guardado, que en órdenes viejas era 4 y 5 min por
+      // pallet—: la carga suma su parte por pallet a la visita, que cobra lo fijo de la tienda una vez (`cargaFijaMin`).
+      servicioRecogidaMin: cargaDeLaOrdenMin(d), servicioEntregaMin: descargaDeLaOrdenMin(d, serviceMin),
+      ...(recogidaLibre ? {} : { cargaFijaMin: cargaFijaDeTienda(d.pickup_name || d.store) }),
       choferFijado,
       // El arranque numerado (D-722, 208): solo un número positivo cuenta.
       ...(Number(d.plan_rank) > 0 ? { puesto: Number(d.plan_rank) } : {}),

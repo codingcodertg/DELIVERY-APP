@@ -53,7 +53,6 @@ export function useJuntarExistente(): { intentar: (orden: Delivery, propia: Part
       queda: queda.id === orden.id ? orden : con,
       anula: anula.id === orden.id ? orden : con,
       idPropia: orden.id, propia, factura,
-      minutosPorPallet: { recoger: settings.pickup_min_per_pallet, entregar: settings.delivery_min_per_pallet },
       lang,
     });
     const aviso = avisoTrasJuntar(resultado, queda, anula, lang);

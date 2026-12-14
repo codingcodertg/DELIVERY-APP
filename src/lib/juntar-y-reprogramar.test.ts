@@ -110,13 +110,13 @@ describe("A · Juntar dos Intertiendas con la misma factura", () => {
   });
 
   it("el parche suma la PO y los pallets a la que existe y recalcula las duraciones; no toca nada más", () => {
-    const parche = parcheAlJuntar({ po2: "PO-1", est_pallets: 3 }, { po2: "PO-2", est_pallets: 2 }, { recoger: 4, entregar: 6 });
-    expect(parche).toEqual({ po2: "PO-1, PO-2", est_pallets: 5, pickup_duration: "20 min", delivery_duration: "30 min" });
+    const parche = parcheAlJuntar({ po2: "PO-1", est_pallets: 3 }, { po2: "PO-2", est_pallets: 2 });
+    expect(parche).toEqual({ po2: "PO-1, PO-2", est_pallets: 5, pickup_duration: "23 min", delivery_duration: "17 min" });
     // Sin pallets en la nueva, los pallets no se tocan; con la misma PO, la PO tampoco.
-    expect(parcheAlJuntar({ po2: "PO-1", est_pallets: 3 }, { po2: "po-1", est_pallets: null }, { recoger: 4, entregar: 6 })).toEqual({});
+    expect(parcheAlJuntar({ po2: "PO-1", est_pallets: 3 }, { po2: "po-1", est_pallets: null })).toEqual({});
     // Sin pallets en la que existe, cuenta como cero.
-    expect(parcheAlJuntar({ po2: null, est_pallets: null }, { po2: "PO-7", est_pallets: 4 }, { recoger: 5, entregar: 5 }))
-      .toEqual({ po2: "PO-7", est_pallets: 4, pickup_duration: "20 min", delivery_duration: "20 min" });
+    expect(parcheAlJuntar({ po2: null, est_pallets: null }, { po2: "PO-7", est_pallets: 4 }))
+      .toEqual({ po2: "PO-7", est_pallets: 4, pickup_duration: "22 min", delivery_duration: "16 min" });
   });
 
   it("la nota del historial dice qué PO, cuántos pallets y por qué", () => {
@@ -138,7 +138,7 @@ describe("A · Juntar dos Intertiendas con la misma factura", () => {
     expect(modal.split("ofreceJuntar(").length - 1).toBe(1);
     expect(modal).toContain("if (dupInv && !sharedInvoice && !opts.facturaYaDecidida && !(await confirmAction(t(");
     // Juntar escribe en la OTRA orden lo que dice el parche, y la nota en su historial.
-    expect(modal).toContain("const parche = parcheAlJuntar(con, nueva, { recoger: settings.pickup_min_per_pallet, entregar: settings.delivery_min_per_pallet });");
+    expect(modal).toContain("const parche = parcheAlJuntar(con, nueva);");
     expect(modal).toContain("const ok = Object.keys(parche).length ? await updateDelivery(con.id, parche) : true;");
     expect(modal).toContain("if (ok) await addNote(con.id, notaAlJuntar(nueva, lang));");
     // El botón «Juntar» solo se pinta si el rol puede.

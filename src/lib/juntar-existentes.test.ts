@@ -157,10 +157,10 @@ describe("D-557 · qué se escribe y en qué orden", () => {
     const otra = orden({ id: "otra", order_no: 5, invoice_num: "INV-100", po2: "PO-1", est_pallets: 3 });
     const yo = orden({ id: "yo", order_no: 9, po2: "PO-2", est_pallets: 2 });
     const { esc, llamadas } = falso();
-    const r = await juntarExistentes(esc, { queda: otra, anula: yo, idPropia: "yo", propia: { invoice_num: "INV-100", contact: "Ana" }, factura: "INV-100", minutosPorPallet: MINUTOS, lang: "es" });
+    const r = await juntarExistentes(esc, { queda: otra, anula: yo, idPropia: "yo", propia: { invoice_num: "INV-100", contact: "Ana" }, factura: "INV-100", lang: "es" });
     expect(r).toBe("juntada");
     expect(llamadas).toEqual([
-      ["update", "otra", { po2: "PO-1, PO-2", est_pallets: 5, pickup_duration: "20 min", delivery_duration: "30 min" }],
+      ["update", "otra", { po2: "PO-1, PO-2", est_pallets: 5, pickup_duration: "23 min", delivery_duration: "17 min" }],
       ["nota", "otra", "Se juntó #9 (PO PO-2, 2 pallets) — misma factura #INV-100"],
       ["etapa", "yo", "canceled", "Juntada en #5 — misma factura #INV-100",
         { invoice_num: "INV-100", canceled_reason: "other", canceled_reason_note: "Juntada en #5 — misma factura #INV-100" }],
@@ -171,16 +171,16 @@ describe("D-557 · qué se escribe y en qué orden", () => {
     const yo = orden({ id: "yo", order_no: 9, stage: "ready", po2: "PO-2", est_pallets: 2 });
     const otra = orden({ id: "otra", order_no: 5, stage: "approved", invoice_num: "INV-100", po2: "PO-1", est_pallets: 3 });
     const { esc, llamadas } = falso();
-    const r = await juntarExistentes(esc, { queda: yo, anula: otra, idPropia: "yo", propia: { invoice_num: "INV-100", est_pallets: 4 }, factura: "INV-100", minutosPorPallet: MINUTOS, lang: "es" });
+    const r = await juntarExistentes(esc, { queda: yo, anula: otra, idPropia: "yo", propia: { invoice_num: "INV-100", est_pallets: 4 }, factura: "INV-100", lang: "es" });
     expect(r).toBe("juntada");
-    expect(llamadas[0]).toEqual(["update", "yo", { invoice_num: "INV-100", po2: "PO-2, PO-1", est_pallets: 7, pickup_duration: "28 min", delivery_duration: "42 min" }]);
+    expect(llamadas[0]).toEqual(["update", "yo", { invoice_num: "INV-100", po2: "PO-2, PO-1", est_pallets: 7, pickup_duration: "25 min", delivery_duration: "19 min" }]);
     expect(llamadas[2]).toEqual(["etapa", "otra", "canceled", "Juntada en #9 — misma factura #INV-100",
       { canceled_reason: "other", canceled_reason_note: "Juntada en #9 — misma factura #INV-100" }]);
   });
 
   it("si la primera escritura falla, no se anula nada", async () => {
     const { esc, llamadas } = falso({ update: [false] });
-    const r = await juntarExistentes(esc, { queda: orden({ id: "q" }), anula: orden({ id: "a", po2: "PO-9" }), idPropia: "a", propia: { invoice_num: "F" }, factura: "F", minutosPorPallet: MINUTOS, lang: "es" });
+    const r = await juntarExistentes(esc, { queda: orden({ id: "q" }), anula: orden({ id: "a", po2: "PO-9" }), idPropia: "a", propia: { invoice_num: "F" }, factura: "F", lang: "es" });
     expect(r).toBe("sin_escribir");
     expect(llamadas.map((l) => l[0])).toEqual(["update"]);
   });
@@ -189,7 +189,7 @@ describe("D-557 · qué se escribe y en qué orden", () => {
     const q = orden({ id: "q", order_no: 5, po2: "PO-1", est_pallets: 3, pickup_duration: "12 min", delivery_duration: "18 min" });
     const a = orden({ id: "a", order_no: 9, po2: "PO-2", est_pallets: 2 });
     const { esc, llamadas } = falso({ stage: false });
-    const r = await juntarExistentes(esc, { queda: q, anula: a, idPropia: "a", propia: { invoice_num: "F" }, factura: "F", minutosPorPallet: MINUTOS, lang: "es" });
+    const r = await juntarExistentes(esc, { queda: q, anula: a, idPropia: "a", propia: { invoice_num: "F" }, factura: "F", lang: "es" });
     expect(r).toBe("deshecha");
     expect(llamadas.map((l) => l[0])).toEqual(["update", "nota", "etapa", "update", "nota"]);
     expect(llamadas[3]).toEqual(["update", "q", { po2: "PO-1", est_pallets: 3, pickup_duration: "12 min", delivery_duration: "18 min" }]);
@@ -200,7 +200,7 @@ describe("D-557 · qué se escribe y en qué orden", () => {
     const q = orden({ id: "q", order_no: 5 });
     const a = orden({ id: "a", order_no: 9, po2: "PO-2", est_pallets: 2 });
     const { esc } = falso({ update: [true, false], stage: false });
-    const r = await juntarExistentes(esc, { queda: q, anula: a, idPropia: "a", propia: { invoice_num: "F" }, factura: "F", minutosPorPallet: MINUTOS, lang: "es" });
+    const r = await juntarExistentes(esc, { queda: q, anula: a, idPropia: "a", propia: { invoice_num: "F" }, factura: "F", lang: "es" });
     expect(r).toBe("a_medias");
     const aviso = avisoTrasJuntar(r, q, a, "es")!;
     expect(aviso).toContain("#5 ya tiene la PO y los pallets de #9");
