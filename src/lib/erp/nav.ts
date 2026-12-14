@@ -45,6 +45,9 @@ export const grupos = (t: T): NavGroup[] => [
       { href: "/erp/inventory", label: t("Inventory", "Inventario"), managerPlus: true },
       { href: "/erp/review", label: t("Review", "Revisión"), managerPlus: true },
       { href: "/erp/requests", label: t("Approvals", "Aprobaciones"), managerPlus: true },
+      // Item Creation List (Robert, Notion): todas las solicitudes en todos sus estados. Abierta a quien ve el
+      // catálogo (cada quien ve lo que la política de lectura de product_requests le deja); aprobar, solo manager+.
+      { href: "/erp/items", label: t("Item Creation List", "Lista de artículos") },
     ],
   },
   {
