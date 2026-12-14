@@ -10,6 +10,7 @@ import {
   type DatosDeFalta, type Falta, type FilaDeKpi, type OrdenParaKpi, type TipoDeFalta,
 } from "@/lib/faltas-de-ventas";
 import { KIND_DIRECCION_MALA } from "@/lib/acciones-parada";
+import { todasLasFilas } from "@/lib/puntualidad";
 import type { EventoDeMarca, PersonaDeMarca } from "@/lib/marcado-por";
 import { cuentaPorVendedor, direccionesDemo, direccionesIncorrectas, type DireccionIncorrecta, type OrdenParaDireccion } from "@/lib/direccion-incorrecta-ventas";
 
@@ -131,10 +132,11 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
     // «Dirección incorrecta» del chofer (2026-12-14): los eventos del rango, sus órdenes (pueden ser de antes del rango)
     // y TODOS los perfiles (el chofer se reconoce por nombre único, igual que en Uso de la app).
     const hastaR = new Date(Date.parse(args.hasta + "T00:00:00Z") + 2 * 86_400_000).toISOString();
-    const { data: evs, error: ee } = await admin.from("order_events").select("id, delivery_id, kind, created_by, created_at")
-      .eq("kind", KIND_DIRECCION_MALA).gte("created_at", desdeO).lt("created_at", hastaR).limit(5000);
-    if (ee) return { ok: false, message: ee.message };
-    dir = { ordenes: [], eventos: (evs ?? []) as EventoDeMarca[], personas: [] };
+    const evs = await todasLasFilas<EventoDeMarca>((a, b) => admin.from("order_events").select("id, delivery_id, kind, created_by, created_at")
+      .eq("kind", KIND_DIRECCION_MALA).gte("created_at", desdeO).lt("created_at", hastaR)
+      .order("created_at", { ascending: true }).order("id", { ascending: true }).range(a, b) as never, 20_000);
+    if (evs.error) return { ok: false, message: evs.error };
+    dir = { ordenes: [], eventos: evs.filas, personas: [] };
     const idsO = [...new Set(dir.eventos.map((e) => e.delivery_id))];
     for (let i = 0; i < idsO.length; i += 200) {
       const { data, error } = await admin.from("deliveries")
