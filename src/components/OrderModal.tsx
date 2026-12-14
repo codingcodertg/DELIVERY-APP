@@ -1,6 +1,7 @@
 "use client";
 
 import { MarcaContraGpsDeLaOrden } from "@/components/MarcaContraGps";
+import { soloActivos } from "@/lib/baja";
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { contextoDeOrden } from "@/lib/ayuda-contextos";
 import { lugarDeLaDireccion, lugaresParaEntregarEn } from "@/lib/entregar-en-tienda";
@@ -3431,7 +3432,7 @@ export function OrderModal({
                   {t("Delivered by (optional)", "La entregó (opcional)")}
                   <select className="inp" value={choferDeEntrega} onChange={(e) => setChoferDeEntrega(e.target.value)}>
                     <option value="">{existing.assigned_driver ? `${existing.assigned_driver} (${t("current", "actual")})` : "—"}</option>
-                    {users.filter((u) => u.role === "driver" && u.full_name && u.full_name !== existing.assigned_driver)
+                    {soloActivos(users).filter((u) => u.role === "driver" && u.full_name && u.full_name !== existing.assigned_driver)
                       .sort((a, b) => a.full_name.localeCompare(b.full_name))
                       .map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
                   </select>

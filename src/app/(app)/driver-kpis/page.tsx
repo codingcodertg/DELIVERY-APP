@@ -15,7 +15,8 @@ import { useMarcasContraGps } from "@/lib/useMarcasContraGps";
 import { marcasPorOrden, resumenPorChofer, MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
 import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
 import { useEventosDeMarca } from "@/lib/useMarcadoPor";
-import { gpsDeLosInformes, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
+import { sinLosDeBaja } from "@/lib/baja";
+import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
 
 /**
  * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
@@ -56,9 +57,10 @@ export default function KpisDeChoferesPage() {
 
   const nombrePorId = useMemo(() => { const m = new Map(users.map((u) => [u.id, u.full_name])); return (id: string) => m.get(id); }, [users]);
   const entrada = { ordenes: deliveries, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules };
-  const filas = useMemo(() => kpisDeChoferes({ ...entrada, desde, hasta }),
+  // 2026-12-14: quien está de baja ya no sale (Maximo Garza); sus órdenes siguen con su nombre.
+  const filas = useMemo(() => sinLosDeBaja(kpisDeChoferes({ ...entrada, desde, hasta }), (k) => k.chofer, users),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, desde, hasta]);
+    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, desde, hasta, users]);
   const previas = useMemo(() => new Map(kpisDeChoferes({ ...entrada, desde: anterior.desde, hasta: anterior.hasta }).map((k) => [k.chofer, k])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, anterior]);
@@ -173,8 +175,8 @@ export default function KpisDeChoferesPage() {
         ordenInicial={{ clave: "entregas", direccion: "desc" }}
         vacio={<div className="empty">{t("No driver activity in this range.", "Sin actividad de choferes en este rango.")}</div>} />
       <p className="hint" data-definicion-uso-app>
-        {t(`App use = assigned orders (picked up or delivered) the driver marked himself ÷ assigned. Accuracy = those he marked in real time (≤ ${MINUTOS_EN_TIEMPO_REAL} min after the GPS shows him leaving the stop; without GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min after his «Arrived») ÷ assigned.`,
-           `Uso de la app = órdenes asignadas (recogidas o entregadas) que marcó el propio chofer ÷ asignadas. Precisión = las que marcó en tiempo real (≤ ${MINUTOS_EN_TIEMPO_REAL} min después de que el GPS lo ve salir de la parada; sin GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de su «Llegué») ÷ asignadas.`)}
+        {t(`App use = assigned orders (picked up or delivered) the driver marked himself ÷ assigned; a mark tapped more than ${METROS_EN_TIEMPO_REAL} m from the stop doesn't count. Accuracy = those whose delivery mark (or pickup, if no delivery) was in real time, with neither mark proven far or late: tapped within ${METROS_EN_TIEMPO_REAL} m of the stop and ≤ ${MINUTOS_EN_TIEMPO_REAL} min after the GPS shows him leaving it (without GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min after his «Arrived») ÷ assigned.`,
+           `Uso de la app = órdenes asignadas (recogidas o entregadas) que marcó el propio chofer ÷ asignadas; una marca hecha a más de ${METROS_EN_TIEMPO_REAL} m de la parada no cuenta. Precisión = las que tienen la marca de entrega (o la de recogida, si no hay entrega) en tiempo real y ninguna de las dos probada lejos o tarde: a ${METROS_EN_TIEMPO_REAL} m o menos de la parada y ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de que el GPS lo ve salir de ella (sin GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de su «Llegué») ÷ asignadas.`)}
       </p>
       <p className="hint">
         {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
@@ -193,13 +195,13 @@ export default function KpisDeChoferesPage() {
 function CeldaDeUso({ u, cual, t, cargando }: { u: UsoDeChofer | undefined; cual: "uso" | "precision"; t: (en: string, es: string) => string; cargando: boolean }) {
   if (cargando && !u) return <span className="hint" style={{ margin: 0 }}>…</span>;
   if (!u || !u.asignadas) return <span title={t("No assigned orders picked up or delivered", "Sin órdenes asignadas recogidas o entregadas")}>—</span>;
-  const n = cual === "uso" ? u.porEl : u.enTiempoReal;
+  const n = cual === "uso" ? u.porEl - u.lejos : u.enTiempoReal;
   const p = cual === "uso" ? u.usoPct : u.precisionPct;
   const titulo = cual === "uso"
-    ? t(`${u.porEl} of ${u.asignadas} marked by the driver · ${u.porOtro} by someone else · ${u.sinDato} unknown`,
-        `${u.porEl} de ${u.asignadas} marcadas por el chofer · ${u.porOtro} por otra persona · ${u.sinDato} sin dato`)
-    : t(`${u.enTiempoReal} of ${u.asignadas} in real time (GPS ${u.porGps}, Arrived ${u.porLlegue}) · late ${u.tarde} · can't verify ${u.sinVerificar}`,
-        `${u.enTiempoReal} de ${u.asignadas} en tiempo real (GPS ${u.porGps}, Llegué ${u.porLlegue}) · tarde ${u.tarde} · sin verificar ${u.sinVerificar}`);
+    ? t(`${u.porEl - u.lejos} of ${u.asignadas} marked by the driver at the stop · ${u.lejos} marked far from the stop (>${METROS_EN_TIEMPO_REAL} m) · ${u.porOtro} by someone else · ${u.sinDato} unknown`,
+        `${u.porEl - u.lejos} de ${u.asignadas} marcadas por el chofer en la parada · ${u.lejos} marcadas lejos (>${METROS_EN_TIEMPO_REAL} m) · ${u.porOtro} por otra persona · ${u.sinDato} sin dato`)
+    : t(`${u.enTiempoReal} of ${u.asignadas} in real time (GPS ${u.porGps}, Arrived ${u.porLlegue}) · far ${u.lejos} · late ${u.tarde} · can't verify ${u.sinVerificar}`,
+        `${u.enTiempoReal} de ${u.asignadas} en tiempo real (GPS ${u.porGps}, Llegué ${u.porLlegue}) · lejos ${u.lejos} · tarde ${u.tarde} · sin verificar ${u.sinVerificar}`);
   return (
     <span title={titulo} data-uso-app={cual} style={{ fontWeight: 600 }}>
       {p ?? "—"}% <span className="hint" style={{ margin: 0, fontWeight: 400 }}>{n}/{u.asignadas}</span>

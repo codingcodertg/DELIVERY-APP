@@ -23,6 +23,16 @@
  *   Si el GPS SÍ hay y dice que no paró en esa dirección («no paró ahí»), NO se usa el «Llegué»: no es tiempo real.
  *   Sin GPS y sin «Llegué»: «sin verificar», y no suma (no se puede probar).
  *
+ * ENDURECIDO (2026-12-14, Ernesto: marcaba recogidas y entregas desde otro sitio, antes de llegar o horas después):
+ *   · Se juzgan sus dos marcas (recogida y entrega): la principal sigue siendo la de Entregado (si no, la de Recogido),
+ *     pero si la otra se PROBÓ mala (lejos, tarde, el GPS no lo ve ahí), la orden no es tiempo real.
+ *   · Antes de mirar la hora, la POSICIÓN del toque (la del teléfono al tocar; si no, el rastro a esa hora): a más de
+ *     `METROS_EN_TIEMPO_REAL` (500 m) de la parada, no es tiempo real (motivo «lejos»), ni por GPS ni por «Llegué».
+ *     Esto cierra el hueco de «tocó ANTES de llegar» (el retraso contra la salida salía 0) y el del «Llegué» desde lejos.
+ *   · USO tampoco cuenta una orden con alguna marca suya hecha lejos (`lejos`): marcar desde otro sitio no es usar la app
+ *     en la ruta. Uso = (porEl − lejos) ÷ asignadas.
+ *   Las ráfagas (varias marcas en el mismo minuto) NO se castigan por sí solas: recoger 4 órdenes en la tienda es normal.
+ *
  * SEGURIDAD (el bono depende de esto): solo cuenta el evento que abrió cada racha de etapa (`iniciosDeRachas`); la
  * hora del toque del teléfono no se cree si es posterior al evento; y la migración 398 pone hora y autor del servidor y
  * no deja insertar picked_up/delivered sin que la orden esté en esa etapa.
@@ -37,10 +47,20 @@ import { eventosPorOrden, idDelChofer, iniciosDeRachas, normNombre, type EventoD
 
 /** El umbral de «tiempo real», en minutos. UNO solo para toda la app: el mismo de «Marcas tardías (GPS)». */
 export const MINUTOS_EN_TIEMPO_REAL = MINUTOS_DE_MARCA_TARDIA;
+/**
+ * A más de esto de la parada, el toque NO es en tiempo real (2026-12-14). Con la semana del 6 al 12 de dic: los toques
+ * buenos de Ernesto y Julio quedan a ≤ 282 m (el GPS del teléfono dentro de una tienda baila); los de «marqué después»
+ * a 2.5–27 km. 500 m deja margen a una dirección que cae a una cuadra o un estacionamiento grande, y nada más.
+ */
+export const METROS_EN_TIEMPO_REAL = 500;
 
 export type ComoSeVerifico = "gps" | "llegue";
+/** Por qué una marca no es «en tiempo real». «lejos» = el toque se hizo a más de `METROS_EN_TIEMPO_REAL` de la parada. */
+export type MotivoNoTiempoReal = "tarde" | "gps_no_paro" | "sin_verificar" | "lejos";
 export type JuicioDeLaOrden =
-  | { tipo: "por_el"; enTiempoReal: boolean; como: ComoSeVerifico | null; motivo: "tarde" | "gps_no_paro" | "sin_verificar" | null; minutos: number | null }
+  | { tipo: "por_el"; enTiempoReal: boolean; como: ComoSeVerifico | null; motivo: MotivoNoTiempoReal | null; minutos: number | null;
+      /** Alguna marca suya (recogida o entrega) se hizo, según la posición del propio toque, lejos de la parada. */
+      lejos: boolean }
   | { tipo: "por_otro" }
   | { tipo: "sin_dato" };
 
@@ -57,6 +77,8 @@ export interface UsoDeChofer {
   porLlegue: number;
   tarde: number;
   sinVerificar: number;
+  /** Órdenes que él marcó, pero con alguna marca hecha lejos de la parada: no suman ni a Uso ni a Precisión. */
+  lejos: number;
   usoPct: number | null;
   precisionPct: number | null;
 }
@@ -66,6 +88,8 @@ export interface GpsDeParadas {
   marcas: ReadonlyMap<string, readonly MarcaContraGps[]>;
   /** `${ordenId}|${tipo}`: había rastro y el vehículo no paró en esa parada. */
   noParo: ReadonlySet<string>;
+  /** `${ordenId}|${tipo}`: dónde se hizo el toque del propio chofer (posición del teléfono al tocar o, si no, el rastro). */
+  toques?: ReadonlyMap<string, { enLaParada: boolean | null; metros: number | null }>;
 }
 
 export interface EntradaUso {
@@ -111,33 +135,53 @@ export function juicioDeLaOrden(d: Delivery, evs: readonly EventoDeMarca[], pers
   const propias = marcas.filter((e) => e.created_by === choferId && KINDS_DE_MARCA.has(e.kind));
   if (!propias.length) return marcas.some((e) => !!e.created_by) ? { tipo: "por_otro" } : { tipo: "sin_dato" };
 
-  // La marca que se juzga: Entregado si la marcó él; si no, Recogido. La primera de ese tipo (la que cambió la etapa).
-  const entrega = propias.find((e) => e.kind === "delivered");
-  const ev = entrega ?? propias.find((e) => e.kind === "picked_up")!;
-  const tipo: "P" | "D" = entrega ? "D" : "P";
+  // Se juzgan TODAS sus marcas (recogida y entrega, la primera de cada tipo, la que cambió la etapa): la orden es
+  // «en tiempo real» solo si todas lo son (2026-12-14: marcar la recogida horas después, ya en casa del cliente, no vale).
+  const juicios = (["P", "D"] as const).flatMap((tipo) => {
+    const ev = propias.find((e) => e.kind === (tipo === "D" ? "delivered" : "picked_up"));
+    return ev ? [juicioDeUnaMarca(d, tipo, ev, evs, choferId, gps)] : [];
+  });
+  const lejos = juicios.some((j) => j.motivo === "lejos");
+  // La principal es la de Entregado si la hay (si no, la de Recogido), como antes. La otra solo tumba la orden si se
+  // PROBÓ mala (lejos, tarde o el GPS no la ve ahí): una recogida sin nada con qué compararla no resta.
+  const principal = juicios[juicios.length - 1];
+  const malaProbada = juicios.find((j) => j !== principal && !j.enTiempoReal && j.motivo !== "sin_verificar");
+  const j = principal.enTiempoReal && malaProbada ? malaProbada : principal;
+  return { tipo: "por_el", ...j, lejos };
+}
+
+type JuicioDeMarca = { enTiempoReal: boolean; como: ComoSeVerifico | null; motivo: MotivoNoTiempoReal | null; minutos: number | null };
+
+function juicioDeUnaMarca(d: Delivery, tipo: "P" | "D", ev: EventoDeMarca, evs: readonly EventoDeMarca[], choferId: string, gps?: GpsDeParadas | null): JuicioDeMarca {
   // La hora del toque viene del teléfono; el evento, desde la 398, con hora del servidor. Se cree la del toque solo si
   // no es posterior al evento (la cola sin señal escribe el evento DESPUÉS del toque, nunca antes).
   const sello = ms(tipo === "D" ? d.pod_delivered_at : d.pickup_gps_at);
   const delEvento = ms(ev.created_at);
   const toque = sello != null && (delEvento == null || sello <= delEvento) ? sello : delEvento;
-  if (toque == null) return { tipo: "por_el", enTiempoReal: false, como: null, motivo: "sin_verificar", minutos: null };
+  if (toque == null) return { enTiempoReal: false, como: null, motivo: "sin_verificar", minutos: null };
+
+  // 0. ¿Dónde estaba al tocar? (2026-12-14, Ernesto.) Si la posición del toque dice que estaba a más de
+  // `METROS_EN_TIEMPO_REAL` de la parada, NO es tiempo real, diga lo que diga la hora: así se marcó antes de llegar
+  // (el GPS lo ve llegar después) o mucho después, desde otro sitio. Sin posición, se sigue con la hora.
+  const pos = gps?.toques?.get(`${d.id}|${tipo}`);
+  if (pos?.metros != null && pos.metros > METROS_EN_TIEMPO_REAL) return { enTiempoReal: false, como: "gps", motivo: "lejos", minutos: null };
 
   // 1. GPS.
   const m = gps?.marcas.get(d.id)?.find((x) => x.tipo === tipo);
   if (m && !(m.salidaSinVer && m.retrasoMin > MINUTOS_EN_TIEMPO_REAL)) {
     const ok = m.retrasoMin <= MINUTOS_EN_TIEMPO_REAL;
-    return { tipo: "por_el", enTiempoReal: ok, como: "gps", motivo: ok ? null : "tarde", minutos: m.retrasoMin };
+    return { enTiempoReal: ok, como: "gps", motivo: ok ? null : "tarde", minutos: m.retrasoMin };
   }
-  if (gps?.noParo.has(`${d.id}|${tipo}`)) return { tipo: "por_el", enTiempoReal: false, como: "gps", motivo: "gps_no_paro", minutos: null };
+  if (gps?.noParo.has(`${d.id}|${tipo}`)) return { enTiempoReal: false, como: "gps", motivo: "gps_no_paro", minutos: null };
 
   // 2. «Llegué».
   const llegada = llegadaAntesDe(evs, tipo, choferId, toque);
   if (llegada != null) {
     const minutos = Math.round((toque - llegada) / 60_000);
     const ok = minutos <= MINUTOS_EN_TIEMPO_REAL;
-    return { tipo: "por_el", enTiempoReal: ok, como: "llegue", motivo: ok ? null : "tarde", minutos };
+    return { enTiempoReal: ok, como: "llegue", motivo: ok ? null : "tarde", minutos };
   }
-  return { tipo: "por_el", enTiempoReal: false, como: null, motivo: "sin_verificar", minutos: null };
+  return { enTiempoReal: false, como: null, motivo: "sin_verificar", minutos: null };
 }
 
 /** Una fila por chofer (por nombre, como `assigned_driver` y los demás KPI). */
@@ -147,32 +191,35 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
   for (const d of asignadasDelPeriodo(e.ordenes, e.desde, e.hasta)) {
     const nombre = d.assigned_driver!.trim();
     const clave = [...out.keys()].find((k) => normNombre(k) === normNombre(nombre)) ?? nombre;
-    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, usoPct: null, precisionPct: null };
+    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, usoPct: null, precisionPct: null };
     f.asignadas++;
     const j = juicioDeLaOrden(d, porOrden.get(d.id) ?? [], e.personas, e.gps);
     if (j.tipo === "por_otro") f.porOtro++;
     else if (j.tipo === "sin_dato") f.sinDato++;
     else {
       f.porEl++;
+      if (j.lejos) f.lejos++;
       if (j.enTiempoReal) { f.enTiempoReal++; if (j.como === "gps") f.porGps++; else f.porLlegue++; }
       else if (j.motivo === "sin_verificar") f.sinVerificar++;
-      else f.tarde++;
+      else if (j.motivo !== "lejos") f.tarde++;
     }
     out.set(clave, f);
   }
-  for (const f of out.values()) { f.usoPct = pct(f.porEl, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.asignadas); }
+  for (const f of out.values()) { f.usoPct = pct(f.porEl - f.lejos, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.asignadas); }
   return out;
 }
 
 /** Del informe de «Reportes de choferes» a lo que necesita la precisión. */
 export function gpsDeLosInformes(
-  informes: readonly { rastro: { fuente: string | null }; paradas: readonly { ordenId: string; tipo: "P" | "D"; motivo: string | null }[] }[],
+  informes: readonly { rastro: { fuente: string | null }; paradas: readonly { ordenId: string; tipo: "P" | "D"; motivo: string | null; toque?: { enLaParada: boolean | null; metros: number | null } | null; toqueDeOtraPersona?: boolean }[] }[],
   marcas: ReadonlyMap<string, readonly MarcaContraGps[]>,
 ): GpsDeParadas {
   const noParo = new Set<string>();
+  const toques = new Map<string, { enLaParada: boolean | null; metros: number | null }>();
   for (const inf of informes) {
+    for (const p of inf.paradas) if (p.toque && !p.toqueDeOtraPersona) toques.set(`${p.ordenId}|${p.tipo}`, { enLaParada: p.toque.enLaParada, metros: p.toque.metros });
     if (!inf.rastro.fuente) continue;
     for (const p of inf.paradas) if (p.motivo === "no_paro_ahi") noParo.add(`${p.ordenId}|${p.tipo}`);
   }
-  return { marcas, noParo };
+  return { marcas, noParo, toques };
 }

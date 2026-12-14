@@ -6,6 +6,7 @@ import { avisoDeDiaSinCupo, masDias, siguienteDiaDisponible, textoDelDia, type E
 import { CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, useCupoDeDias, type ChoferDelCalendario, type FiltroDeCondado } from "@/lib/usa-cupo-de-dias";
 import { condadoDeOrden, type Condado } from "@/lib/condado";
 import { todayISO } from "@/lib/utils";
+import { estaDadoDeBaja } from "@/lib/baja";
 
 /** El admin pasa días llenos Y cerrados (362 + 364; el dueño: «admin sí puede hacer lo que él quiera»). */
 export const PASA_DIA_LLENO = (rol: string | null | undefined) => rol === "admin";
@@ -14,7 +15,7 @@ export const PASA_DIA_LLENO = (rol: string | null | undefined) => rol === "admin
 export function useChoferes(): ChoferDelCalendario[] {
   const { users } = useData();
   return useMemo(() => (users ?? [])
-    .filter((u) => u.role === "driver" && !u.left_at)
+    .filter((u) => u.role === "driver" && !estaDadoDeBaja(u.left_at))
     .map((u) => ({ id: u.id, nombre: u.full_name, tienda: u.store ?? null }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre)), [users]);
 }
