@@ -53,6 +53,12 @@ export const KIND_LLEGO_A_ENTREGAR = "arrived_delivery";
  *  llegada y su vuelta quedan las dos en el historial. */
 export const KIND_DESHIZO_LLEGADA_A_RECOGER = "arrived_pickup_undone";
 export const KIND_DESHIZO_LLEGADA_A_ENTREGAR = "arrived_delivery_undone";
+/**
+ * «Dirección incorrecta» (2026-12-14, aprobado por el dueño): el chofer avisa que la dirección de la orden estaba mal. Un
+ * evento propio (texto libre, como «Llegué»; la 398 solo revisa los de etapa): sin migración. La orden sale del
+ * denominador de Uso y Precisión del chofer (`uso-de-la-app.ts`) y cuenta como falla del vendedor (`responsableDeLaOrden`).
+ */
+export const KIND_DIRECCION_MALA = "wrong_address";
 
 /** La marca vigente de una parada. Desde D-520 solo existe el rechazo: el salto se fue con su botón. */
 export type MarcaDeParada = { marca: "rechazada"; at: string; motivo: string | null };

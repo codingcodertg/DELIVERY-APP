@@ -82,7 +82,8 @@ import { LeaveAtStore } from "@/components/LeaveAtStore";
 import { MenuDeAcciones } from "@/components/MenuDeAcciones";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
 import { ReportarFalta } from "@/components/ReportarFalta";
-import { puedeReportarFalta } from "@/lib/faltas-de-ventas";
+import { puedeReportarFalta, responsableDeLaOrden } from "@/lib/faltas-de-ventas";
+import { KIND_DIRECCION_MALA } from "@/lib/acciones-parada";
 import { LOCAL_LATLNG as LOCAL_ZONE_LATLNG } from "@/lib/zonas-de-entrega";
 import { esRespuestaVigente, millasImposibles, MAX_MILLAS_PLAUSIBLES } from "@/lib/distancia-plausible";
 import { buscarDireccionAlAbrir, fuenteAlAplicar, pinDraftParaGuardar, vistaDelSelector, type PinSource } from "@/lib/pin-draft";
@@ -2397,6 +2398,24 @@ export function OrderModal({
                 <b style={{ color: "var(--red)" }}>{t("Rejection reason:", "Motivo del rechazo:")}</b> {existing.rejected_reason}
               </div>
             )}
+            {/* 2026-12-14: el chofer reportó «Dirección incorrecta»: falla del vendedor (`responsableDeLaOrden`), no del chofer. */}
+            {(() => {
+              const ev = events.find((e) => e.kind === KIND_DIRECCION_MALA);
+              if (!ev) return null;
+              const resp = responsableDeLaOrden(existing);
+              const quien = resp ? users.find((u) => u.id === resp)?.full_name ?? null : null;
+              const chofer = ev.created_by ? users.find((u) => u.id === ev.created_by)?.full_name ?? null : null;
+              return (
+                <div className="card" data-direccion-mala style={{ marginTop: 14, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
+                  <b style={{ color: "var(--amber)" }}>⚠ {t("Wrong address reported by the driver", "El chofer reportó dirección incorrecta")}</b>
+                  {chofer ? ` — ${chofer}` : ""}
+                  <div className="hint" style={{ marginTop: 4 }}>
+                    {t(`Doesn't count against the driver's App use / accuracy. Counts as a salesperson miss${quien ? `: ${quien}` : ""}.`,
+                       `No cuenta contra el Uso / Precisión del chofer. Cuenta como falla del vendedor${quien ? `: ${quien}` : ""}.`)}
+                  </div>
+                </div>
+              );
+            })()}
             {existing.redelivery_of && (
               <div className="card" style={{ marginTop: 14, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
                 <b style={{ color: "var(--amber)" }}>{t("🔁 Re-delivery", "🔁 Reentrega")}</b>

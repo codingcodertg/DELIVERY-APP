@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { colorDePct, minutosDeManejo, minutosEsperados, nivelDeScoring, puntajeDeEficiencia } from "./metas-de-choferes";
+import { eficienciaConfiable, puntajeDeScoring, colorDePct, manejoEstimadoMin, minutosDeManejo, pctDeEficiencia, minutosEsperados, nivelDeScoring, puntajeDeEficiencia } from "./metas-de-choferes";
 
 describe("metas de choferes (Robert, Phase 1)", () => {
   it("colores de %: verde ≥ 90, amarillo 75–89, rojo < 75", () => {
@@ -23,11 +23,24 @@ describe("metas de choferes (Robert, Phase 1)", () => {
     expect(minutosDeManejo("1 hour 5 mins")).toBe(65);
     expect(minutosDeManejo(null)).toBeNull();
   });
-  it("Efficiency: esperados = manejo + pallets×7 (cliente) / ×6 (intertienda) + 5; score = 1 ÷ (esp ÷ reales)", () => {
+  it("Efficiency: esperados = manejo + pallets×7 (cliente) / ×6 (intertienda) + 5; efficiency = esp ÷ reales (más alto = mejor)", () => {
     expect(minutosEsperados({ manejoMin: 20, pallets: 2, intertienda: false })).toBe(39);
     expect(minutosEsperados({ manejoMin: 20, pallets: 2, intertienda: true })).toBe(37);
     expect(minutosEsperados({ manejoMin: null, pallets: 2, intertienda: false })).toBeNull();
-    expect(puntajeDeEficiencia(40, 50)).toBe(1.25);
+    expect(puntajeDeEficiencia(40, 50)).toBe(0.8);
+    expect(puntajeDeEficiencia(50, 40)).toBe(1.25);
+    expect(pctDeEficiencia(1.07)).toBe(107);
+    // McAllen → Pharr en línea recta ≈ 6.9 mi × 1.41 ÷ 39.5 mph ≈ 15 min.
+    expect(manejoEstimadoMin({ lat: 26.2034, lng: -98.23 }, { lat: 26.1948, lng: -98.1836 })).toBeGreaterThan(2);
     expect(puntajeDeEficiencia(null, 50)).toBeNull();
+  });
+  it("Puntaje = (Uso + Precisión) × Efficiency confiable", () => {
+    expect(puntajeDeScoring(90, 80, null, false)).toBe(170);
+    expect(puntajeDeScoring(90, 80, 1.1, true)).toBe(187);
+    expect(puntajeDeScoring(90, 80, 1.1, false)).toBe(170);
+    expect(puntajeDeScoring(null, 80, 1, true)).toBeNull();
+    expect(eficienciaConfiable(1, 1)).toBe(false);
+    expect(eficienciaConfiable(3, 5)).toBe(true);
+    expect(eficienciaConfiable(2, 5)).toBe(false);
   });
 });

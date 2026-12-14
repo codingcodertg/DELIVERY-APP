@@ -25,7 +25,7 @@ import type { Delivery } from "@/lib/types";
 
 // El componente se pinta de verdad: lo que decide `accionesDeParada` tiene que llegar a la pantalla.
 vi.mock("@/lib/data-provider", () => ({
-  useData: () => ({ me: { id: "u1", role: "driver", full_name: "Chofer Uno" }, users: [], settings: {}, marcarParada: async () => true, pushNotifs: async () => {}, notify: () => {} }),
+  useData: () => ({ me: { id: "u1", role: "driver", full_name: "Chofer Uno" }, users: [], settings: {}, marcarParada: async () => true, pushNotifs: async () => {}, notify: () => {}, eventsFor: () => [] }),
 }));
 vi.mock("@/lib/prefs", () => ({ usePrefs: () => ({ t: (en: string) => en, lang: "en" }) }));
 vi.mock("@/components/LeaveAtStore", () => ({ LeaveAtStore: () => createElement("span", { "data-dejar": "1" }) }));

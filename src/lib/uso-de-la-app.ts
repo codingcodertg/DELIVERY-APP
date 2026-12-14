@@ -46,7 +46,7 @@
 import type { Delivery } from "./types";
 import { inDateRange } from "./analytics";
 import { MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "./marca-contra-gps";
-import { KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER } from "./acciones-parada";
+import { KIND_DIRECCION_MALA, KIND_DESHIZO_LLEGADA_A_ENTREGAR, KIND_DESHIZO_LLEGADA_A_RECOGER, KIND_LLEGO_A_ENTREGAR, KIND_LLEGO_A_RECOGER } from "./acciones-parada";
 import { eventosPorOrden, idDelChofer, iniciosDeRachas, normNombre, type EventoDeMarca, type PersonaDeMarca } from "./marcado-por";
 
 /** El umbral de «tiempo real», en minutos. UNO solo para toda la app: el mismo de «Marcas tardías (GPS)». */
@@ -83,6 +83,8 @@ export interface UsoDeChofer {
   sinVerificar: number;
   /** Órdenes que él marcó, pero con alguna marca hecha lejos de la parada: no suman ni a Uso ni a Precisión. */
   lejos: number;
+  /** Órdenes en las que él reportó «Dirección incorrecta» (2026-12-14): fuera de `asignadas`; son falla del vendedor. */
+  direccionMala: number;
   usoPct: number | null;
   precisionPct: number | null;
 }
@@ -195,9 +197,12 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
   for (const d of asignadasDelPeriodo(e.ordenes, e.desde, e.hasta)) {
     const nombre = d.assigned_driver!.trim();
     const clave = [...out.keys()].find((k) => normNombre(k) === normNombre(nombre)) ?? nombre;
-    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, usoPct: null, precisionPct: null };
+    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, direccionMala: 0, usoPct: null, precisionPct: null };
+    const evs = porOrden.get(d.id) ?? [];
+    // «Dirección incorrecta» reportada por ÉL: no cuenta contra él. Falla cerrado: sin perfil del chofer, cuenta normal.
+    if (f.choferId && evs.some((x) => x.kind === KIND_DIRECCION_MALA && x.created_by === f.choferId)) { f.direccionMala++; out.set(clave, f); continue; }
     f.asignadas++;
-    const j = juicioDeLaOrden(d, porOrden.get(d.id) ?? [], e.personas, e.gps);
+    const j = juicioDeLaOrden(d, evs, e.personas, e.gps);
     if (j.tipo === "por_otro") f.porOtro++;
     else if (j.tipo === "sin_dato") f.sinDato++;
     else {

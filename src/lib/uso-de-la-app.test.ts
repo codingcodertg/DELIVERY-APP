@@ -133,4 +133,16 @@ describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", (
     const u = usoDeLaApp({ ordenes: [orden({})], eventos: evs, personas, desde: "2026-12-01", hasta: "2026-12-01", gps: g }).get("Diego Driver")!;
     expect(u).toMatchObject({ asignadas: 1, porEl: 1, lejos: 1, usoPct: 0, precisionPct: 0, tarde: 0 });
   });
+  it("«Dirección incorrecta» reportada por él: sale de asignadas y se cuenta aparte", () => {
+    const o1 = orden({ id: "o1" }), o2 = orden({ id: "o2" });
+    const eventos = [ev("delivered", "u-drv", "2026-12-01T16:00:00Z", "o1"), ev("wrong_address", "u-drv", "2026-12-01T15:30:00Z", "o2")];
+    const u = usoDeLaApp({ ordenes: [o1, o2], eventos, personas, desde: "2026-12-01", hasta: "2026-12-01" }).get("Diego Driver")!;
+    expect(u).toMatchObject({ asignadas: 1, porEl: 1, direccionMala: 1, usoPct: 100 });
+    // Reportada por otra persona: no lo saca.
+    const otro = usoDeLaApp({ ordenes: [o1, o2], eventos: [eventos[0], ev("wrong_address", "u-log", "2026-12-01T15:30:00Z", "o2")], personas, desde: "2026-12-01", hasta: "2026-12-01" }).get("Diego Driver")!;
+    expect(otro).toMatchObject({ asignadas: 2, direccionMala: 0 });
+    // Chofer sin perfil único: falla cerrado, la orden cuenta normal.
+    const sinPerfil = usoDeLaApp({ ordenes: [o1, o2], eventos, personas: [], desde: "2026-12-01", hasta: "2026-12-01" }).get("Diego Driver")!;
+    expect(sinPerfil).toMatchObject({ asignadas: 2, direccionMala: 0 });
+  });
 });

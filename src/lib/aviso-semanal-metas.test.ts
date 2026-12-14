@@ -4,7 +4,7 @@ import { trabajosDeLaHora } from "@/lib/avisos-diarios";
 import type { IdMetrica } from "@/lib/kpi-metas";
 import type { UsoDeChofer } from "@/lib/uso-de-la-app";
 
-const uso = (p: Partial<UsoDeChofer>): UsoDeChofer => ({ chofer: "Juan Perez", choferId: "u-juan", asignadas: 20, porEl: 17, porOtro: 2, sinDato: 1, enTiempoReal: 14, porGps: 10, porLlegue: 4, tarde: 2, sinVerificar: 1, lejos: 0, usoPct: 85, precisionPct: 70, ...p });
+const uso = (p: Partial<UsoDeChofer>): UsoDeChofer => ({ chofer: "Juan Perez", choferId: "u-juan", asignadas: 20, porEl: 17, porOtro: 2, sinDato: 1, enTiempoReal: 14, porGps: 10, porLlegue: 4, tarde: 2, sinVerificar: 1, lejos: 0, direccionMala: 0, usoPct: 85, precisionPct: 70, ...p });
 const serie = (pares: [string, number | null][]) => new Map(pares);
 
 describe("aviso semanal de metas (lunes 8 AM de Texas)", () => {
@@ -24,8 +24,8 @@ describe("aviso semanal de metas (lunes 8 AM de Texas)", () => {
   });
 
   it("línea de uso: los dos % y el total; nada sin órdenes asignadas", () => {
-    expect(lineaDeUso(uso({}), "es")).toBe("Uso de la app: 85% (20 asignadas) · Precisión de la app: 70% (de 17 que marcaste). Meta: 90%.");
-    expect(lineaDeUso(uso({}), "en")).toBe("App use: 85% (20 assigned) · App accuracy: 70% (of 17 you marked). Goal: 90%.");
+    expect(lineaDeUso(uso({}), "es")).toBe("Uso de la app: 85% (20 asignadas) · Precisión de la app: 70% (de 17 que marcaste). Meta: 90%. Puntaje: 155 🐎 Verde · 45 h/sem.");
+    expect(lineaDeUso(uso({}), "en")).toBe("App use: 85% (20 assigned) · App accuracy: 70% (of 17 you marked). Goal: 90%. Score: 155 🐎 Green · 45 h/wk.");
     expect(lineaDeUso(uso({ asignadas: 0 }), "es")).toBe("");
     expect(lineaDeUso(undefined, "es")).toBe("");
   });

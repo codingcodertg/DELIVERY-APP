@@ -17,7 +17,8 @@ import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
 import { useEventosDeMarca } from "@/lib/useMarcadoPor";
 import { sinLosDeBaja } from "@/lib/baja";
 import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
-import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING } from "@/lib/metas-de-choferes";
+import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, nivelDeScoring, puntajeDeScoring, eficienciaConfiable, pctDeEficiencia, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
+import { tiemposGpsPorDia } from "@/lib/eficiencia-gps";
 
 /**
  * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
@@ -57,17 +58,20 @@ export default function KpisDeChoferesPage() {
   useEffect(() => { void ensureDeliveriesSince(anterior.desde); }, [anterior.desde, ensureDeliveriesSince]);
 
   const nombrePorId = useMemo(() => { const m = new Map(users.map((u) => [u.id, u.full_name])); return (id: string) => m.get(id); }, [users]);
-  const entrada = { ordenes: deliveries, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules };
+  const entrada = { ordenes: deliveries, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules, tiendas: settings.stores ?? [] };
+
+  // Junta del 4 dic: la hora que el chofer TOCA contra la que dice el GPS (camión o teléfono), de «Reportes de choferes».
+  const marcas = useMarcasContraGps(desde, hasta, { activo: !!me && canOpenTab("driver-kpis", me) });
+  // Efficiency (2026-12-14): los minutos reales salen de ese mismo GPS, no de las marcas.
+  const gps = useMemo(() => (marcas.estado === "listo" ? tiemposGpsPorDia(marcas.informes) : undefined), [marcas.estado, marcas.informes]);
   // 2026-12-14: quien está de baja ya no sale (Maximo Garza); sus órdenes siguen con su nombre.
-  const filas = useMemo(() => sinLosDeBaja(kpisDeChoferes({ ...entrada, desde, hasta }), (k) => k.chofer, users),
+  const filas = useMemo(() => sinLosDeBaja(kpisDeChoferes({ ...entrada, desde, hasta, gps }), (k) => k.chofer, users),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, desde, hasta, users]);
+    [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, settings.stores, desde, hasta, users, gps]);
   const previas = useMemo(() => new Map(kpisDeChoferes({ ...entrada, desde: anterior.desde, hasta: anterior.hasta }).map((k) => [k.chofer, k])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [deliveries, shifts, incidents, nombrePorId, settings.order_type_rules, anterior]);
 
-  // Junta del 4 dic: la hora que el chofer TOCA contra la que dice el GPS (camión o teléfono), de «Reportes de choferes».
-  const marcas = useMarcasContraGps(desde, hasta, { activo: !!me && canOpenTab("driver-kpis", me) });
   const resumenDeMarcas = useMemo(() => resumenPorChofer(marcas.informes), [marcas.informes]);
   const marcasDeOrden = useMemo(() => marcasPorOrden(marcas.informes), [marcas.informes]);
 
@@ -112,9 +116,35 @@ export default function KpisDeChoferesPage() {
       celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="uso" t={t} cargando={eventosDeMarca.estado === "cargando"} /> },
     { key: "precisionApp", en: "App accuracy", es: "Precisión de la app", numerico: true, ancho: 150, valor: (k) => uso.get(k.chofer)?.precisionPct ?? null,
       celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="precision" t={t} cargando={eventosDeMarca.estado === "cargando" || marcas.estado === "cargando"} /> },
+    { key: "scoring", en: "Score", es: "Puntaje", numerico: true, ancho: 130,
+      valor: (k) => { const u = uso.get(k.chofer); return puntajeDeScoring(u?.usoPct, u?.precisionPct, k.eficiencia, eficienciaConfiable(k.diasConEficiencia, k.diasConParadas)); },
+      celda: (k) => {
+        const u = uso.get(k.chofer), conf = eficienciaConfiable(k.diasConEficiencia, k.diasConParadas);
+        const pts = puntajeDeScoring(u?.usoPct, u?.precisionPct, k.eficiencia, conf), nv = nivelDeScoring(pts);
+        if (pts == null || !nv) return <span title={t("Needs App use and App accuracy", "Hace falta Uso y Precisión")}>—</span>;
+        return (
+          <span data-scoring={pts} style={{ border: `2px solid ${nv.color}`, borderRadius: 6, padding: "0 6px", fontWeight: 700 }}
+            title={t(`(${u!.usoPct}% + ${u!.precisionPct}%) × ${conf ? `${pctDeEficiencia(k.eficiencia)}% efficiency` : "1 (efficiency without reliable data)"} · ${nv.en}`,
+                     `(${u!.usoPct}% + ${u!.precisionPct}%) × ${conf ? `Efficiency ${pctDeEficiencia(k.eficiencia)}%` : "1 (Efficiency sin dato confiable)"} · ${nv.es}`)}>
+            {nv.icono} {pts}
+          </span>
+        );
+      } },
     { key: "eficiencia", en: "Efficiency", es: "Efficiency", numerico: true, ancho: 110, valor: (k) => k.eficiencia,
-      celda: (k) => (k.eficiencia == null ? <span title={t("No day with planned drive time on every stop and two stamps", "Ningún día con manejo planeado en todas sus paradas y dos marcas")}>—</span>
-        : <span data-eficiencia={k.eficiencia} title={t(`${k.diasConEficiencia} day(s). 1.00 = as expected; higher = slower`, `${k.diasConEficiencia} día(s). 1.00 = lo esperado; más alto = más lento`)}>{conFlecha(k, "eficiencia", k.eficiencia.toFixed(2), false)}</span>) },
+      celda: (k) => {
+        if (k.eficiencia == null) {
+          if (marcas.estado === "cargando") return <span className="hint" style={{ margin: 0 }}>…</span>;
+          return <span title={marcas.estado === "demo" ? t("Demo: there is no GPS history here.", "Demo: aquí no hay historial de GPS.")
+            : t(`No day with GPS (truck or phone) — 0 of ${k.diasConParadas} day(s)`, `Ningún día con GPS (camión o teléfono): 0 de ${k.diasConParadas} día(s)`)}>—</span>;
+        }
+        const pct = pctDeEficiencia(k.eficiencia)!, ant = pctDeEficiencia(previas.get(k.chofer)?.eficiencia);
+        return (
+          <span data-eficiencia={k.eficiencia} style={{ color: pct >= 100 ? "var(--green)" : undefined }}
+            title={t(`${k.diasConEficiencia} of ${k.diasConParadas} day(s) with GPS. 100% = as expected; higher = faster`, `${k.diasConEficiencia} de ${k.diasConParadas} día(s) con GPS. 100 % = lo esperado; más alto = más rápido`)}>
+            {pct}% <span className="hint" style={{ margin: 0, fontSize: 11 }}>({k.diasConEficiencia}/{k.diasConParadas})</span><Flecha d={cambio(pct, ant)} suf="%" />
+          </span>
+        );
+      } },
     { key: "dias", en: "Days", es: "Días", numerico: true, ancho: 80, valor: (k) => k.dias, celda: (k) => conFlecha(k, "dias", k.dias) },
     { key: "entregas", en: "Delivered", es: "Entregadas", numerico: true, ancho: 110, valor: (k) => k.entregas, celda: (k) => conFlecha(k, "entregas", k.entregas) },
     { key: "traslados", en: "Transfers", es: "Traslados", numerico: true, ancho: 100, valor: (k) => k.traslados },
@@ -184,8 +214,8 @@ export default function KpisDeChoferesPage() {
            `Uso de la app = órdenes asignadas (recogidas o entregadas) que marcó el propio chofer ÷ asignadas; una marca hecha a más de ${METROS_EN_TIEMPO_REAL} m de la parada no cuenta. Precisión = órdenes que marcó en tiempo real ÷ órdenes que marcó él mismo. Tiempo real: la marca de entrega (o la de recogida, si no hay entrega) a ${METROS_EN_TIEMPO_REAL} m o menos de la parada y ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de que el GPS lo ve salir de ella (sin GPS, ≤ ${MINUTOS_EN_TIEMPO_REAL} min después de su «Llegué»), sin ninguna de las dos probada lejos o tarde. Colores: verde ≥ ${META_PCT_APP}%, amarillo ${AMARILLO_PCT_APP}–${META_PCT_APP - 1}%, rojo < ${AMARILLO_PCT_APP}%.`)}
       </p>
       <p className="hint" data-definicion-eficiencia>
-        {t(`Efficiency = 1 ÷ (expected minutes ÷ actual minutes), per day. Expected = planned drive (pickup → delivery, from the order) + pallets × ${MIN_POR_PALLET_CLIENTE} (customer) or × ${MIN_POR_PALLET_INTERTIENDA} (inter-store) + ${MIN_POR_PARADA} per stop. Actual = first stamp of the day (pickup GPS or POD) to the last POD, not the truck GPS. 1.00 = as expected; higher = took longer. A day with a stop without planned drive time has no score.`,
-           `Efficiency = 1 ÷ (minutos esperados ÷ minutos reales), por día. Esperados = manejo planeado (recogida → entrega, de la orden) + pallets × ${MIN_POR_PALLET_CLIENTE} (cliente) o × ${MIN_POR_PALLET_INTERTIENDA} (intertienda) + ${MIN_POR_PARADA} por parada. Reales = de la primera marca del día (recogida GPS o POD) a la última POD, no el GPS del camión. 1.00 = lo esperado; más alto = tardó más. Un día con alguna parada sin manejo planeado no tiene puntaje.`)}
+        {t(`Efficiency = expected minutes ÷ actual minutes, per day, shown as % — higher is better: 100% = exactly as expected, 120% = 20% faster, 80% = slower. Expected = planned drive (pickup → delivery, from the order; if the order has none, estimated as straight line × ${FACTOR_DE_CARRETERA} ÷ ${VELOCIDAD_MEDIA_MPH} mph) + pallets × ${MIN_POR_PALLET_CLIENTE} (customer) or × ${MIN_POR_PALLET_INTERTIENDA} (inter-store) + ${MIN_POR_PARADA} per stop. Actual = GPS of the truck he drove that day (or his phone if no truck): from leaving the first pickup to finishing the last delivery (or clock-out). Taps don't count; a day without GPS has no score. (n/m) = days with GPS / days with stops.`,
+           `Efficiency = minutos esperados ÷ minutos reales, por día, en % — más alto es mejor: 100 % = justo lo esperado, 120 % = 20 % más rápido, 80 % = más lento. Esperados = manejo planeado (recogida → entrega, de la orden; si la orden no lo tiene, estimado: línea recta × ${FACTOR_DE_CARRETERA} ÷ ${VELOCIDAD_MEDIA_MPH} mph) + pallets × ${MIN_POR_PALLET_CLIENTE} (cliente) o × ${MIN_POR_PALLET_INTERTIENDA} (intertienda) + ${MIN_POR_PARADA} por parada. Reales = GPS del camión que llevó ese día (o su teléfono si no llevó camión): de que sale de la primera recogida a que termina la última entrega (o el fin del turno). Las marcas no cuentan; un día sin GPS no tiene puntaje. (n/m) = días con GPS / días con paradas.`)}
       </p>
       <div className="hint" data-scoring-leyenda style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
         <b>{t("Scoring (0–180+):", "Scoring (0–180+):")}</b>
@@ -194,7 +224,7 @@ export default function KpisDeChoferesPage() {
             {nv.icono} {nv.desde}{NIVELES_DE_SCORING[i + 1] ? `–${NIVELES_DE_SCORING[i + 1].desde}` : "+"} {t(nv.en, nv.es)}
           </span>
         ))}
-        <span>{t("· score formula: pending (not defined yet). Attendance: phase 2 · Protocol compliance: phase 3.", "· fórmula del puntaje: pendiente (aún sin definir). Attendance: fase 2 · Protocol compliance: fase 3.")}</span>
+        <span>{t("· Score = App use % + App accuracy % (0–200), × Efficiency when it has reliable GPS data (≥ 2 days and at least half the days with stops; otherwise × 1). Attendance: phase 2 · Protocol compliance: phase 3.", "· Puntaje = Uso % + Precisión % (0–200), × Efficiency cuando tiene dato confiable de GPS (≥ 2 días y al menos la mitad de los días con paradas; si no, × 1). Attendance: fase 2 · Protocol compliance: fase 3.")}</span>
       </div>
       <p className="hint">
         {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
@@ -249,7 +279,8 @@ function TarjetaDelChofer({ k, es, t, ordenes, marcas, onOrden, onCerrar }: {
     { key: "horario", en: "First → last", es: "Primera → última", ancho: 150, valor: (d) => d.primera, celda: (d) => (d.primera ? `${horaCorta(d.primera, es)} → ${horaCorta(d.ultima, es)}` : "—") },
     { key: "minParada", en: "Min / stop", es: "Min / parada", numerico: true, ancho: 100, valor: (d) => d.minutosPorParada, celda: (d) => n(d.minutosPorParada) },
     { key: "eficiencia", en: "Efficiency", es: "Efficiency", numerico: true, ancho: 100, valor: (d) => d.eficiencia,
-      celda: (d) => (d.eficiencia == null ? "—" : <span title={`${d.realesMin} / ${d.esperadosMin} min`}>{d.eficiencia.toFixed(2)}</span>) },
+      celda: (d) => (d.eficiencia == null ? "—" : <span data-eficiencia-dia={d.eficiencia}
+        title={`${d.esperadosMin} min ${es ? "esperados" : "expected"}${d.manejoEstimado ? (es ? ` (${d.manejoEstimado} con manejo estimado)` : ` (${d.manejoEstimado} with estimated drive)`) : ""} / ${d.realesMin} min ${es ? "reales" : "actual"} · GPS ${d.fuenteReal === "camion" ? (es ? "camión" : "truck") : (es ? "teléfono" : "phone")}${d.finPorTurno ? (es ? ", fin = turno" : ", end = clock-out") : ""}`}>{pctDeEficiencia(d.eficiencia)}%{d.manejoEstimado ? "*" : ""}</span>) },
     { key: "muerto", en: "Idle", es: "Muerto", numerico: true, ancho: 80, valor: (d) => d.muertoMin, celda: (d) => (d.muertoMin ? `${d.muertoMin}m` : "—") },
     { key: "pod", en: "POD", es: "POD", numerico: true, ancho: 70, valor: (d) => d.podCompletas, celda: (d) => (d.paradas ? `${d.podCompletas}/${d.paradas}` : "—") },
     { key: "fallidas", en: "Failed", es: "Fallidas", numerico: true, ancho: 80, valor: (d) => d.fallidas, celda: (d) => d.fallidas || "—" },

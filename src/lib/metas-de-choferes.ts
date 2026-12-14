@@ -16,7 +16,7 @@ export function colorDePct(p: number | null | undefined): ColorDePct | null {
 export const CSS_DE_COLOR: Record<ColorDePct, string> = { verde: "var(--green)", amarillo: "#b45309", rojo: "var(--red)" };
 
 // ---- Scoring (Robert: READY). Escala 0–180+, NO 0–100. La FÓRMULA del puntaje no está definida (ni en su Notion ni
-// en el hub): aquí solo los niveles. Hasta que se defina, la pantalla enseña la leyenda y «puntaje: pendiente».
+// en el hub). 2026-12-14, aprobada por el dueño: ver `puntajeDeScoring`.
 export interface NivelDeScoring { desde: number; color: string; en: string; es: string; horas: number | null; icono: string; bono: boolean }
 export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 0, color: "#111827", en: "Black · suspended", es: "Negro · suspendido", horas: null, icono: "💀", bono: false },
@@ -25,18 +25,33 @@ export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 120, color: "#16a34a", en: "Green · 45 h/wk", es: "Verde · 45 h/sem", horas: 45, icono: "🐎", bono: false },
   { desde: 180, color: "#2563eb", en: "Blue · 52 h/wk + bonus", es: "Azul · 52 h/sem + bono", horas: 52, icono: "🏎️", bono: true },
 ];
+/**
+ * Puntaje (aprobado por el dueño 2026-12-14) = Uso % + Precisión % (0–200); cuando la Efficiency tiene dato confiable se
+ * multiplica por ella como factor (110 % → × 1.10). Sin dato confiable, × 1. Sin Uso o sin Precisión, sin puntaje.
+ * Confiable = al menos `EF_DIAS_MINIMOS` días con GPS y al menos la mitad de los días con paradas.
+ */
+export const EF_DIAS_MINIMOS = 2;
+export function eficienciaConfiable(diasConEficiencia: number, diasConParadas: number): boolean {
+  return diasConEficiencia >= EF_DIAS_MINIMOS && diasConEficiencia * 2 >= diasConParadas;
+}
+export function puntajeDeScoring(usoPct: number | null | undefined, precisionPct: number | null | undefined, eficiencia: number | null | undefined, confiable: boolean): number | null {
+  if (usoPct == null || precisionPct == null) return null;
+  const factor = confiable && eficiencia != null && eficiencia > 0 ? eficiencia : 1;
+  return Math.round((usoPct + precisionPct) * factor);
+}
+
 /** El nivel de un puntaje (cortes 30 / 60 / 120 / 180; el corte entra en el nivel de arriba). */
 export function nivelDeScoring(puntaje: number | null | undefined): NivelDeScoring | null {
   if (puntaje == null || !Number.isFinite(puntaje) || puntaje < 0) return null;
   return [...NIVELES_DE_SCORING].reverse().find((n) => puntaje >= n.desde) ?? null;
 }
 
-// ---- Efficiency (Robert: READY). Score = 1 ÷ (minutos esperados ÷ minutos reales) = reales ÷ esperados.
-// OJO: así escrita, MÁS ALTO = MÁS LENTO (1.0 = justo lo esperado; 1.3 = tardó 30 % más).
+// ---- Efficiency (Robert: READY; volteada por el dueño el 2026-12-14). Efficiency = minutos esperados ÷ minutos reales:
+// MÁS ALTO = MEJOR. 1.00 (100 %) = justo lo esperado; 1.25 (125 %) = más rápido de lo esperado; 0.80 (80 %) = más lento.
 export const MIN_POR_PALLET_CLIENTE = 7;
 export const MIN_POR_PALLET_INTERTIENDA = 6;
 export const MIN_POR_PARADA = 5;
-/** Un «día» de más de esto (primera → última marca) no es un día de trabajo (marcas de días distintos): sin puntaje. */
+/** Un «día» real (GPS) de más de esto no es un día de trabajo (rastro de días distintos): sin puntaje. */
 export const MAX_MIN_REALES_DEL_DIA = 16 * 60;
 
 /** «12 min», «1 h 5 min», «1 hour 12 mins» → minutos. Ilegible o vacío → null. */
@@ -55,8 +70,26 @@ export function minutosEsperados(p: { manejoMin: number | null; pallets: number;
   return p.manejoMin + p.pallets * (p.intertienda ? MIN_POR_PALLET_INTERTIENDA : MIN_POR_PALLET_CLIENTE) + MIN_POR_PARADA;
 }
 
-/** Score = 1 ÷ (esperados ÷ reales), a 2 decimales. Sin alguno de los dos (o ≤ 0), null. */
+/** Efficiency = esperados ÷ reales, a 2 decimales (más alto = mejor). Sin alguno de los dos (o ≤ 0), null. */
 export function puntajeDeEficiencia(esperados: number | null, reales: number | null): number | null {
   if (esperados == null || reales == null || esperados <= 0 || reales <= 0) return null;
-  return Math.round((1 / (esperados / reales)) * 100) / 100;
+  return Math.round((esperados / reales) * 100) / 100;
+}
+
+/** El puntaje como porcentaje entero (1.07 → 107). */
+export const pctDeEficiencia = (p: number | null | undefined): number | null => (p == null ? null : Math.round(p * 100));
+
+// ---- Manejo planeado cuando la orden no trae `route_duration` (sin llamar a Google).
+// Medido el 2026-12-14 sobre las órdenes de los últimos 60 días que sí traen ruta de Google:
+//   · velocidad media = mediana de route_miles ÷ route_duration en 961 órdenes = 39.5 mph;
+//   · factor de carretera = mediana de route_miles ÷ línea recta (recogida → entrega) en 602 órdenes = 1.41.
+export const VELOCIDAD_MEDIA_MPH = 39.5;
+export const FACTOR_DE_CARRETERA = 1.41;
+
+/** Minutos de manejo estimados entre dos puntos: línea recta × FACTOR_DE_CARRETERA ÷ VELOCIDAD_MEDIA_MPH. */
+export function manejoEstimadoMin(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = (g: number) => (g * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  const millas = (2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)))) / 1609.344;
+  return Math.round((millas * FACTOR_DE_CARRETERA / VELOCIDAD_MEDIA_MPH) * 60);
 }
