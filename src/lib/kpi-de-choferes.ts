@@ -18,6 +18,11 @@
  *  - **Fallidas**: sus órdenes rechazadas + las que tuvieron que volver a entregarse (otra orden con `redelivery_of`
  *    apuntando a una suya). **Incidentes**: `driver_incidents` por nombre y fecha, con su costo.
  *  - **Días trabajados**: días con al menos una parada o un turno fichado.
+ *  - **Efficiency** (Robert, «Driver KPIs – Phase 1», READY): por día, Score = 1 ÷ (minutos esperados ÷ minutos reales).
+ *    Esperados = Σ por parada: manejo planeado (`route_duration`, recogida → entrega) + pallets × 7 (cliente) o × 6
+ *    (intertienda) + 5. Reales = de la primera marca (recogida GPS o POD) a la última POD del día (no el GPS del camión).
+ *    Un día con alguna parada sin `route_duration` no tiene puntaje. El total = Σ reales ÷ Σ esperados de los días con
+ *    puntaje. Así escrita, más alto = más lento (1.00 = lo esperado). Constantes: `metas-de-choferes.ts`.
  */
 import type { Delivery, DriverIncident, DriverShift } from "./types";
 import type { OrderTypeRules } from "./required";
@@ -25,7 +30,8 @@ import { inDateRange, promisedDue } from "./analytics";
 import { esTraslado } from "./traslados-de-chofer";
 import { conteoDeFotos } from "./columnas-de-la-lista";
 import { sumaMillas } from "./totales";
-import { sumaPallets } from "./pallets";
+import { palletsDeLaOrden, sumaPallets } from "./pallets";
+import { MAX_MIN_REALES_DEL_DIA, minutosDeManejo, minutosEsperados, puntajeDeEficiencia } from "./metas-de-choferes";
 
 /** Un hueco entre dos marcas del día más largo que esto cuenta como tiempo muerto (propuesto; lo confirma el dueño). */
 export const HUECO_MUERTO_MIN = 45;
@@ -48,6 +54,10 @@ export interface DiaDeChofer {
   fallidas: number;
   incidentes: number;
   turno: boolean;
+  /** Efficiency: minutos esperados y reales del día, y el puntaje (null si falta alguno). */
+  esperadosMin: number | null;
+  realesMin: number | null;
+  eficiencia: number | null;
 }
 
 export interface KpiDeChofer {
@@ -69,6 +79,9 @@ export interface KpiDeChofer {
   incidentes: number;
   costoIncidentes: number;
   muertoMin: number | null;
+  /** Efficiency del periodo: Σ reales ÷ Σ esperados de los días con puntaje. */
+  eficiencia: number | null;
+  diasConEficiencia: number;
   detalle: DiaDeChofer[];
 }
 
@@ -171,6 +184,9 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
       }
       const marcas = paradas.flatMap((d) => [ms(d.pickup_gps_at), ms(d.pod_delivered_at)]);
       const t = tiemposDelDia(marcas, paradas.length);
+      const porParada = paradas.map((d) => minutosEsperados({ manejoMin: minutosDeManejo(d.route_duration), pallets: palletsDeLaOrden(d), intertienda: esTraslado(d.order_type, e.reglas) }));
+      const esperadosMin = paradas.length && porParada.every((x) => x != null) ? Math.round(porParada.reduce((s: number, x) => s + x!, 0)) : null;
+      const realesMin = t.primera != null && t.ultima != null && t.ultima > t.primera && t.ultima - t.primera <= MAX_MIN_REALES_DEL_DIA * 60_000 ? Math.round((t.ultima - t.primera) / 60_000) : null;
       return {
         fecha,
         paradas: paradas.length,
@@ -188,6 +204,9 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
         fallidas: (a.rechazadas.get(fecha) ?? 0) + (a.reentregas.get(fecha) ?? 0),
         incidentes: a.incidentes.get(fecha) ?? 0,
         turno: a.turnos.has(fecha),
+        esperadosMin,
+        realesMin,
+        eficiencia: puntajeDeEficiencia(esperadosMin, realesMin),
       };
     });
     const tot = (f: (x: DiaDeChofer) => number) => detalle.reduce((s, x) => s + f(x), 0);
@@ -197,6 +216,7 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
     const conTiempo = detalle.filter((x) => x.minutosPorParada != null);
     const paradasConTiempo = conTiempo.reduce((s, x) => s + x.paradas, 0);
     const baseATiempo = tot((x) => x.baseATiempo);
+    const conEf = detalle.filter((x) => x.eficiencia != null);
     return {
       chofer,
       choferId: e.idDe?.(chofer) ?? null,
@@ -216,6 +236,8 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
       incidentes: tot((x) => x.incidentes),
       costoIncidentes: Math.round(a.costo * 100) / 100,
       muertoMin: conTiempo.length ? conTiempo.reduce((s, x) => s + (x.muertoMin ?? 0), 0) : null,
+      eficiencia: puntajeDeEficiencia(conEf.reduce((s, x) => s + x.esperadosMin!, 0) || null, conEf.reduce((s, x) => s + x.realesMin!, 0) || null),
+      diasConEficiencia: conEf.length,
       detalle,
     };
   }).sort((x, y) => y.paradas - x.paradas || x.chofer.localeCompare(y.chofer));

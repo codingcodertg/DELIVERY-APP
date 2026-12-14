@@ -2,6 +2,7 @@ import type { NotifSeed } from "@/lib/notifications";
 import { textoDelAvisoSemanal } from "@/lib/kpi-metas-aviso";
 import { METRICAS, domingoDeLaSemana, resumenDeMetrica, type Area, type IdMetrica, type Resumen } from "@/lib/kpi-metas";
 import type { UsoDeChofer } from "@/lib/uso-de-la-app";
+import { META_PCT_APP } from "@/lib/metas-de-choferes";
 
 // ============================================================
 // El aviso SEMANAL de metas (2026-12-12): cada lunes a las 8 de Texas, a cada chofer y a cada persona de almacén,
@@ -36,8 +37,8 @@ export function lineaDeUso(u: UsoDeChofer | undefined, lang: "en" | "es"): strin
   if (!u || !u.asignadas) return "";
   const p = (v: number | null) => (v == null ? "—" : `${v}%`);
   return lang === "es"
-    ? `Uso de la app: ${p(u.usoPct)} · Precisión de la app: ${p(u.precisionPct)} (${u.asignadas} órdenes).`
-    : `App use: ${p(u.usoPct)} · App accuracy: ${p(u.precisionPct)} (${u.asignadas} orders).`;
+    ? `Uso de la app: ${p(u.usoPct)} (${u.asignadas} asignadas) · Precisión de la app: ${p(u.precisionPct)} (de ${u.porEl} que marcaste). Meta: ${META_PCT_APP}%.`
+    : `App use: ${p(u.usoPct)} (${u.asignadas} assigned) · App accuracy: ${p(u.precisionPct)} (of ${u.porEl} you marked). Goal: ${META_PCT_APP}%.`;
 }
 
 /** Los resúmenes que la persona ve de sí misma (sin las métricas que solo ve gerencia). */

@@ -12,7 +12,11 @@
  * firmar por otro). El resto se separa en «la marcó otra persona» (hay evento con autor, y no es él) y «sin dato» (no
  * hay evento con autor, o su nombre no es de un usuario): ninguno de los dos suma.
  *
- * PRECISIÓN = asignadas que el chofer marcó EN TIEMPO REAL ÷ asignadas. Se juzga UNA marca por orden: la de Entregado
+ * PRECISIÓN (2026-12-14, versión final de Robert, «Driver KPIs – Phase 1»: «App accuracy = times they updated orders in
+ * real time ÷ total assigned orders that they updated») = órdenes que el chofer marcó él mismo EN TIEMPO REAL ÷ órdenes
+ * que marcó él mismo (`porEl`, las «lejos» incluidas en el denominador). Sin condición de asistencia.
+ *
+ * Antes (hasta 2026-12-14): asignadas que el chofer marcó EN TIEMPO REAL ÷ asignadas. Se juzga UNA marca por orden: la de Entregado
  * si la marcó él; si no, la de Recogido. La hora de la marca es la del toque (`pod_delivered_at` / `pickup_gps_at`, que
  * se guarda al tocar aunque el teléfono esté sin señal); si falta, la del evento. «En tiempo real» =
  *   1. GPS (camión TrackSolid o teléfono, `driver_locations`), el mismo cálculo de «Marcas tardías» y «Reportes de
@@ -205,7 +209,7 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
     }
     out.set(clave, f);
   }
-  for (const f of out.values()) { f.usoPct = pct(f.porEl - f.lejos, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.asignadas); }
+  for (const f of out.values()) { f.usoPct = pct(f.porEl - f.lejos, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.porEl); }
   return out;
 }
 
