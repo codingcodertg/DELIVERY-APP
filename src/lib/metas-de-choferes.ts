@@ -16,7 +16,7 @@ export function colorDePct(p: number | null | undefined): ColorDePct | null {
 export const CSS_DE_COLOR: Record<ColorDePct, string> = { verde: "var(--green)", amarillo: "#b45309", rojo: "var(--red)" };
 
 // ---- Scoring (Robert: READY). Escala 0–180+, NO 0–100. La FÓRMULA del puntaje no está definida (ni en su Notion ni
-// en el hub): aquí solo los niveles. Hasta que se defina, la pantalla enseña la leyenda y «puntaje: pendiente».
+// en el hub). 2026-12-14, aprobada por el dueño: ver `puntajeDeScoring`.
 export interface NivelDeScoring { desde: number; color: string; en: string; es: string; horas: number | null; icono: string; bono: boolean }
 export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 0, color: "#111827", en: "Black · suspended", es: "Negro · suspendido", horas: null, icono: "💀", bono: false },
@@ -25,6 +25,21 @@ export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 120, color: "#16a34a", en: "Green · 45 h/wk", es: "Verde · 45 h/sem", horas: 45, icono: "🐎", bono: false },
   { desde: 180, color: "#2563eb", en: "Blue · 52 h/wk + bonus", es: "Azul · 52 h/sem + bono", horas: 52, icono: "🏎️", bono: true },
 ];
+/**
+ * Puntaje (aprobado por el dueño 2026-12-14) = Uso % + Precisión % (0–200); cuando la Efficiency tiene dato confiable se
+ * multiplica por ella como factor (110 % → × 1.10). Sin dato confiable, × 1. Sin Uso o sin Precisión, sin puntaje.
+ * Confiable = al menos `EF_DIAS_MINIMOS` días con GPS y al menos la mitad de los días con paradas.
+ */
+export const EF_DIAS_MINIMOS = 2;
+export function eficienciaConfiable(diasConEficiencia: number, diasConParadas: number): boolean {
+  return diasConEficiencia >= EF_DIAS_MINIMOS && diasConEficiencia * 2 >= diasConParadas;
+}
+export function puntajeDeScoring(usoPct: number | null | undefined, precisionPct: number | null | undefined, eficiencia: number | null | undefined, confiable: boolean): number | null {
+  if (usoPct == null || precisionPct == null) return null;
+  const factor = confiable && eficiencia != null && eficiencia > 0 ? eficiencia : 1;
+  return Math.round((usoPct + precisionPct) * factor);
+}
+
 /** El nivel de un puntaje (cortes 30 / 60 / 120 / 180; el corte entra en el nivel de arriba). */
 export function nivelDeScoring(puntaje: number | null | undefined): NivelDeScoring | null {
   if (puntaje == null || !Number.isFinite(puntaje) || puntaje < 0) return null;

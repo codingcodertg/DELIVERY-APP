@@ -5,7 +5,7 @@ import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
 import {
-  KIND_RECHAZADA, MOTIVOS_DE_RECHAZO, accionesDeParada, avisosDeRechazo, kindDeDeshacerLlegada, kindDeLlegada, notaDeRechazo,
+  KIND_DIRECCION_MALA, KIND_RECHAZADA, MOTIVOS_DE_RECHAZO, accionesDeParada, avisosDeRechazo, kindDeDeshacerLlegada, kindDeLlegada, notaDeRechazo,
   notaDelDestino, razonDeLaNota, razonDeRechazo, tiendaDelRechazo, type DestinoDelRechazo,
   type LlegadaDeParada, type MarcaDeParada,
 } from "@/lib/acciones-parada";
@@ -150,7 +150,7 @@ export function AccionesDeParada({
    */
   soloLectura?: boolean;
 }) {
-  const { me, users, settings, marcarParada, pushNotifs, notify, setStage } = useData();
+  const { me, users, settings, marcarParada, pushNotifs, notify, setStage, eventsFor } = useData();
   const { t, lang } = usePrefs();
   const confirmar = useConfirm();
   const [ocupado, setOcupado] = useState(false);
@@ -246,6 +246,23 @@ export function AccionesDeParada({
       )}
       {/* D-533: «✓ Llegaste 10:42 · ↩ Deshacer», en un renglón debajo de los botones. */}
       {conBotonDeLlegada && llegada?.estado === "hecha" && <BotonDeLlegada llegada={llegada} soloLectura={soloLectura} />}
+      {/* 2026-12-14: «Dirección incorrecta». No cuenta contra el chofer en Uso/Precisión; es falla del vendedor. */}
+      {tipo === "D" && !marca && pedido.stage !== "delivered" && ((eventsFor?.(pedido.id) ?? []).some((e) => e.kind === KIND_DIRECCION_MALA)
+        ? <span data-direccion-mala="hecha" className="hint" style={{ display: "block", marginTop: 4, fontSize: 13, color: "var(--amber)", fontWeight: 700 }}>
+            ⚠ {t("Wrong address reported", "Dirección incorrecta reportada")}
+          </span>
+        : <button type="button" data-direccion-mala="boton" disabled={apagado}
+            style={{ display: "block", marginTop: 4, background: "none", border: "none", padding: 0, font: "inherit", fontSize: 13, color: "var(--accent)", cursor: "pointer", textDecoration: "underline" }}
+            onClick={async () => {
+              const si = await confirmar(
+                t("Report that this order's address is wrong? It won't count against you, and it's logged for the salesperson.",
+                  "¿Reportar que la dirección de esta orden está mal? No cuenta en tu contra y queda como falla del vendedor."),
+                { confirmLabel: t("Wrong address", "Dirección incorrecta") },
+              );
+              if (si) void marcar(KIND_DIRECCION_MALA, t("Driver reported: wrong address", "El chofer reportó: dirección incorrecta"), t("Wrong address reported", "Dirección incorrecta reportada"));
+            }}>
+            ⚠ {t("Wrong address", "Dirección incorrecta")}
+          </button>)}
       {motivos.map((m) => (
         <span key={m} data-motivo-apagado className="hint" style={{ display: "block", marginTop: 4 }}>⏳ {m}</span>
       ))}

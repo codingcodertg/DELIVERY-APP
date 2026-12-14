@@ -17,7 +17,7 @@ import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
 import { useEventosDeMarca } from "@/lib/useMarcadoPor";
 import { sinLosDeBaja } from "@/lib/baja";
 import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
-import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, pctDeEficiencia, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
+import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, nivelDeScoring, puntajeDeScoring, eficienciaConfiable, pctDeEficiencia, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
 import { tiemposGpsPorDia } from "@/lib/eficiencia-gps";
 
 /**
@@ -116,6 +116,20 @@ export default function KpisDeChoferesPage() {
       celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="uso" t={t} cargando={eventosDeMarca.estado === "cargando"} /> },
     { key: "precisionApp", en: "App accuracy", es: "Precisión de la app", numerico: true, ancho: 150, valor: (k) => uso.get(k.chofer)?.precisionPct ?? null,
       celda: (k) => <CeldaDeUso u={uso.get(k.chofer)} cual="precision" t={t} cargando={eventosDeMarca.estado === "cargando" || marcas.estado === "cargando"} /> },
+    { key: "scoring", en: "Score", es: "Puntaje", numerico: true, ancho: 130,
+      valor: (k) => { const u = uso.get(k.chofer); return puntajeDeScoring(u?.usoPct, u?.precisionPct, k.eficiencia, eficienciaConfiable(k.diasConEficiencia, k.diasConParadas)); },
+      celda: (k) => {
+        const u = uso.get(k.chofer), conf = eficienciaConfiable(k.diasConEficiencia, k.diasConParadas);
+        const pts = puntajeDeScoring(u?.usoPct, u?.precisionPct, k.eficiencia, conf), nv = nivelDeScoring(pts);
+        if (pts == null || !nv) return <span title={t("Needs App use and App accuracy", "Hace falta Uso y Precisión")}>—</span>;
+        return (
+          <span data-scoring={pts} style={{ border: `2px solid ${nv.color}`, borderRadius: 6, padding: "0 6px", fontWeight: 700 }}
+            title={t(`(${u!.usoPct}% + ${u!.precisionPct}%) × ${conf ? `${pctDeEficiencia(k.eficiencia)}% efficiency` : "1 (efficiency without reliable data)"} · ${nv.en}`,
+                     `(${u!.usoPct}% + ${u!.precisionPct}%) × ${conf ? `Efficiency ${pctDeEficiencia(k.eficiencia)}%` : "1 (Efficiency sin dato confiable)"} · ${nv.es}`)}>
+            {nv.icono} {pts}
+          </span>
+        );
+      } },
     { key: "eficiencia", en: "Efficiency", es: "Efficiency", numerico: true, ancho: 110, valor: (k) => k.eficiencia,
       celda: (k) => {
         if (k.eficiencia == null) {
@@ -210,7 +224,7 @@ export default function KpisDeChoferesPage() {
             {nv.icono} {nv.desde}{NIVELES_DE_SCORING[i + 1] ? `–${NIVELES_DE_SCORING[i + 1].desde}` : "+"} {t(nv.en, nv.es)}
           </span>
         ))}
-        <span>{t("· score formula: pending (not defined yet). Attendance: phase 2 · Protocol compliance: phase 3.", "· fórmula del puntaje: pendiente (aún sin definir). Attendance: fase 2 · Protocol compliance: fase 3.")}</span>
+        <span>{t("· Score = App use % + App accuracy % (0–200), × Efficiency when it has reliable GPS data (≥ 2 days and at least half the days with stops; otherwise × 1). Attendance: phase 2 · Protocol compliance: phase 3.", "· Puntaje = Uso % + Precisión % (0–200), × Efficiency cuando tiene dato confiable de GPS (≥ 2 días y al menos la mitad de los días con paradas; si no, × 1). Attendance: fase 2 · Protocol compliance: fase 3.")}</span>
       </div>
       <p className="hint">
         {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
