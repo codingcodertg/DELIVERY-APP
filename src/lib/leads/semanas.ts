@@ -63,6 +63,21 @@ export function semanasDelPool(leads: readonly { id: string; source?: string; im
   return { semanas, semanaDeLead };
 }
 
+const MESES_ES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * La etiqueta corta de cuándo se subió un lead (su `imported_at`, en día de Chicago): «Subido 14 dic» o «Uploaded Dec 14».
+ * null si el lead no tiene fecha de carga (entonces no se enseña etiqueta).
+ */
+export function etiquetaDeSubida(iso: string | null | undefined, lang: "en" | "es" = "en"): string | null {
+  const dia = diaDeChicago(iso);
+  if (!dia) return null;
+  const mes = Number(dia.slice(5, 7)) - 1;
+  const d = Number(dia.slice(8, 10));
+  return lang === "es" ? `Subido ${d} ${MESES_ES[mes]}` : `Uploaded ${MESES_EN[mes]} ${d}`;
+}
+
 /** «Week 1 · 10/30» o, en español, «Semana 1 · 10/30». */
 export function etiquetaDeSemana(s: Pick<SemanaDelPool, "numero" | "fecha">, lang: "en" | "es" = "en"): string {
   return `${lang === "es" ? "Semana" : "Week"} ${s.numero} · ${s.fecha}`;

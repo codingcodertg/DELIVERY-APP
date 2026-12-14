@@ -26,7 +26,7 @@ import { parecidosDe, tituloDeOtros, type Parecido } from "@/lib/leads/parecidos
 import type { LlamadaDeLead } from "@/lib/leads/llamadas-rc";
 import { Estadisticas } from "./Estadisticas";
 import { LlamadasDelLead } from "./LlamadasDelLead";
-import { etiquetaDeSemana, semanaInicial, semanasDelPool } from "@/lib/leads/semanas";
+import { etiquetaDeSemana, etiquetaDeSubida, semanaInicial, semanasDelPool } from "@/lib/leads/semanas";
 import { textoDeUltimaCarga, ultimaCarga } from "@/lib/leads/ultima-carga";
 import { cotizacionesPorLead, enlaceACotizacion, enlaceACotizar, idDeParametro, puedeCotizarLead, type CotizacionDeLead } from "@/lib/leads/cotizar";
 import { enlaceDeLaBase, enlaceDemo, type AlmacenDelEnlace } from "@/lib/leads/enlace";
@@ -656,6 +656,7 @@ function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHis
   const veces = vecesVisto(l);
   // Ya trabajado: quien hizo el último contacto y cuándo (`last_by` y `last_at` van juntos desde la nota de avance).
   const trabajado = !!l.last_by && !!l.last_at;
+  const subido = etiquetaDeSubida(l.imported_at, lang);
   return (
     <article className="ld-tarjeta" data-lead={l.id} data-estado={l.status} data-etapa={etapa}>
       {/* Ya trabajado: una franja de color arriba (quién, cuándo y la etapa en texto). Sin trabajar, la cabecera de siempre. */}
@@ -684,6 +685,7 @@ function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHis
       </header>
       <p className="ld-meta">
         {semana != null && <><span className="badge ld-semana" data-semana-lead>{t("Week", "Semana")} {semana}</span>{" "}</>}
+        {subido && <><span className="badge ld-carga" data-subido-lead title={l.imported_at ?? ""}>📥 {subido}</span>{" "}</>}
         <span className="ld-dist">{l.distance_miles === null ? "—" : `${l.distance_miles.toFixed(1)} mi`}</span>{" · "}
         <span className="badge ld-cat">{delExcel(l.category, lang)}</span> {delExcel(l.project_type, lang)}
         {l.type_of_work ? ` · ${l.type_of_work}` : ""}
