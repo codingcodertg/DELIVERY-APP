@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { puestosDisponibles } from "./puestos-indeed";
+import { puestosDisponibles, puestoParaTitulo } from "./puestos-indeed";
 
 // Datos como los de producción (2026-12-07).
 const ROLES = ["Sales Representative", "Warehouse Associate", "Accounting Associate"];
@@ -32,4 +32,28 @@ describe("puestosDisponibles", () => {
     expect(p.find((x) => x.puesto === "Sales Representative")?.conjunto).toBe("Sales Representative");
     expect(p.find((x) => x.puesto === "Inventory Coordinator")?.conjunto).toBe("Inventory Coordinator");
   });
+});
+
+describe("puestoParaTitulo (regla del dueño)", () => {
+  const roles = ["Sales Representative", "Warehouse Associate", "Accounting Associate"];
+  it.each([
+    ["Inventory and Warehouse Coordinator", "Warehouse Associate"],
+    ["Warehouse Associate", "Warehouse Associate"],
+    ["Inventory Coordinator", "Warehouse Associate"],
+    ["Delivery Driver", "Warehouse Associate"],
+    ["Forklift Operator", "Warehouse Associate"],
+    ["Inside Sales Representative", "Sales Representative"],
+    ["Sales Associate", "Sales Representative"],
+    ["Staff Accountant", "Accounting Associate"],
+    ["Accounting Clerk", "Accounting Associate"],
+    ["Bookkeeper", "Accounting Associate"],
+    ["sales representative", "Sales Representative"],
+    ["Cashier", "Warehouse Associate"],
+    ["", "Warehouse Associate"],
+  ])("%s → %s", (titulo, puesto) => expect(puestoParaTitulo(titulo, roles)).toBe(puesto));
+  it("sin título → Warehouse Associate", () => {
+    expect(puestoParaTitulo(null, roles)).toBe("Warehouse Associate");
+    expect(puestoParaTitulo(undefined, roles)).toBe("Warehouse Associate");
+  });
+  it("null si el puesto de la regla ya no está en Ajustes", () => expect(puestoParaTitulo("Sales Rep", ["Warehouse Associate"])).toBeNull());
 });
