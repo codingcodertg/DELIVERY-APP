@@ -31,11 +31,11 @@ describe("falloDeRegla (solo mínimo 8 caracteres)", () => {
 });
 
 describe("generaContrasenaTemporal", () => {
-  it("siempre cumple la regla del hub, y tiene la forma Palabra-Palabra-1234-abcd-efgh", () => {
+  it("siempre cumple la regla del hub, y tiene la forma Palabra-Palabra-1234-abcde-fghjk", () => {
     for (let i = 0; i < 200; i++) {
       const pw = generaContrasenaTemporal();
       expect(falloDeRegla(pw)).toBeNull();
-      expect(pw).toMatch(/^[A-Za-z]+-[A-Za-z]+-\d{4}-[a-z]{4}-[a-z]{4}$/);
+      expect(pw).toMatch(/^[A-Za-z]+-[A-Za-z]+-\d{4}-[a-z]{5}-[a-z]{5}$/);
     }
   });
 

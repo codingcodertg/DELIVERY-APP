@@ -359,6 +359,8 @@ export async function saveEmployeeFile(
   // fecha la rechaza Postgres, y el formulario manda "" en cuanto alguien borra el campo.
   const limpio: Record<string, unknown> = { id: fileId, updated_at: new Date().toISOString(), updated_by: yo.userId };
   for (const [k, v] of Object.entries(patch)) limpio[k] = v === "" ? null : v;
+  // El patch no pisa la fila ni quién/cuándo (auditoría 2026-12-14, F-5ed9cbc60b): las comprobaciones de arriba son de fileId.
+  limpio.id = fileId; limpio.updated_at = new Date().toISOString(); limpio.updated_by = yo.userId;
   if (patch.ringcentral_ext !== undefined) limpio.ringcentral_ext = limpiaExtension(patch.ringcentral_ext);
   // Los teléfonos se guardan con la forma única del hub, «(956) 555-0123» (D-850; antes 956-xxx-xxxx, D-432).
   for (const k of ["phone", "personal_phone", "emergency_phone", "previous_phone"] as const) {

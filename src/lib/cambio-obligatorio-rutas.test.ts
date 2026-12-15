@@ -129,7 +129,7 @@ describe("POST /api/reset-password pone la marca", () => {
     const r = await restablecer(new Request("http://localhost/api/reset-password", { method: "POST", body: JSON.stringify({ id: "chofer-1" }) }));
     expect(r.status).toBe(200);
     const { password } = await r.json();
-    expect(password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}-[a-z]{4}-[a-z]{4}$/);
+    expect(password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}-[a-z]{5}-[a-z]{5}$/);
     expect(falso.updateUserById.mock.calls).toEqual([["chofer-1", { password, user_metadata: { must_change_password: true } }]]);
   });
 });

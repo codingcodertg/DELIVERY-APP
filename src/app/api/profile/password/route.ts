@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/api-auth";
+import { limita, respuesta429 } from "@/lib/rate-limit";
 import { validaCambioDeContrasena, codigoDeFalloAlGuardar, type CodigoContrasena } from "@/lib/profile-password";
 
 /**
@@ -40,6 +41,10 @@ export async function POST(request: Request) {
   // Sin correo no hay con qué comprobar la contraseña actual. Toda cuenta del hub tiene uno —real
   // o inventado a partir del usuario—, así que esto no debería pasar; si pasa, no se cambia nada.
   if (!user.email) return responde("sin_correo", 400);
+
+  // Tope de intentos de la contraseña actual (auditoría 2026-12-14, F-7395018ec6): 5 cada 15 min por cuenta.
+  const lim = await limita(request, { clave: "profile-password", usuario: user.id, max: 5, ventanaSeg: 900 });
+  if (!lim.ok) return respuesta429(lim.reset);
 
   const comprobacion = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
