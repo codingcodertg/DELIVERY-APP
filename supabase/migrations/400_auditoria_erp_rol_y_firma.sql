@@ -26,3 +26,6 @@ alter table public.deliveries
 alter table public.deliveries
   add constraint deliveries_pod_signature_forma
   check (pod_signature is null or pod_signature ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$');
+
+-- @ledger-below
+insert into public.schema_migrations (name, checksum) values ('400_auditoria_erp_rol_y_firma.sql', '29fd9f97f7c3979230c5ca97b8c1e1690f576aad04110d83a98749bc95717ef5') on conflict (name) do nothing;
