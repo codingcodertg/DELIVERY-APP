@@ -547,14 +547,15 @@ export default function OrdersPage() {
   const nombreDePastilla = (key: string) => key === PASTILLA_TODAS
     ? t("All", "Todas")
     : key === PESTANA_DOCUMENTO_PENDIENTE
-      ? t("Invoice pending", "Factura pendiente")
+      ? t("Invoice Pending", "Factura pendiente")
       : key === PESTANA_ATRASADAS
         ? t("Outdated", "Expiradas")
         : key === PESTANA_FECHA_PENDIENTE
           ? t("Pending Delivery Date", "Fecha pendiente")
           : key === PESTANA_LLEGO
             ? t("Arrived", "Llegó")
-            : stageShort(key, lang);
+            // Roberto (2026-12-15): en las pastillas, mayúscula solo en la primera letra de cada palabra («Pend Mat»).
+            : enTitulo(stageShort(key, lang));
   // Aplicar un filtro guardado: lo que se pueda, tal cual; lo que no, fuera y dicho. Pulsar el encendido lo apaga: quita los
   // filtros de columna y el orden, como pulsar la pastilla de etapa encendida vuelve a «Todas» (D-313).
   const aplicaGuardado = (g: FiltroGuardado, encendido: boolean) => {
@@ -727,6 +728,8 @@ export default function OrdersPage() {
   // ---- Solo de pantalla (vista previa de diseño): el punto de color de las pastillas y la tabla vacía ----
   // El color de cada etapa es el de su pastilla `.sema` (`STAGES`), pasado como variable CSS: la hoja lo usa para el punto
   // de la pastilla de filtro, así la pastilla de arriba y la de la fila dicen lo mismo con el mismo color.
+  /** «PEND MAT» → «Pend Mat»: solo para las pastillas de arriba; la píldora de la fila sigue igual. */
+  function enTitulo(s: string): string { return s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase()); }
   const esEtapa = (key: string) => STAGES.some((s) => s.key === key);
   const colorDeEtapa = (key: string): React.CSSProperties | undefined =>
     esEtapa(key) ? ({ ["--etapa" as string]: stageInfo(key).color } as React.CSSProperties) : undefined;
@@ -874,6 +877,7 @@ export default function OrdersPage() {
                 key={p.key}
                 className={"chip " + (p.clase ? p.clase + " " : "") + (p.activa ? "on" : "")}
                 data-etapa={p.key}
+                data-punto={esEtapa(p.key) ? "" : undefined}
                 style={colorDeEtapa(p.key)}
                 onClick={() => {
                   // Pulsar la encendida vuelve a «Todas» (D-313), y de ahí sale la clave que de

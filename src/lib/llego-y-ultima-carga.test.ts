@@ -45,6 +45,20 @@ describe("«Llegó»: órdenes de cliente cuyo material ya llegó de otra tienda
   });
 });
 
+describe("pastillas de Órdenes: el orden de Roberto (2026-12-15)", () => {
+  it("admin: Draft, PEND APPR, Rejected, PEND MAT, Arrived, y luego el resto", () => {
+    const etapas = ["draft", "pending_material", "pending", "rejected", "approved", "fulfilling", "ready", "picked_up", "delivered", "canceled"];
+    const p = pastillasDeOrdenes({ etapas, todasAprueban: false, cuentas: {}, filtro: "all", pendientesSinTienda: false }).map((x) => x.key);
+    expect(p.slice(0, 7)).toEqual(["all", "draft", "pending", "rejected", "pending_material", PESTANA_LLEGO, "approved"]);
+    expect(p.filter((k) => k === PESTANA_LLEGO)).toHaveLength(1);
+  });
+  it("un rol con su propio orden no cambia: Arrived al final", () => {
+    const p = pastillasDeOrdenes({ etapas: ["pending", "pending_material", "draft"], todasAprueban: false, cuentas: {}, filtro: "all", pendientesSinTienda: false }).map((x) => x.key);
+    expect(p.slice(0, 4)).toEqual(["all", "pending", "pending_material", "draft"]);
+    expect(p[p.length - 1]).toBe(PESTANA_LLEGO);
+  });
+});
+
 describe("Leads: última carga", () => {
   it("toma la fecha más nueva de last_seen_at o imported_at", () => {
     expect(ultimaCarga([{ imported_at: "2026-11-24T10:00:00Z" }, { last_seen_at: "2026-12-01T14:48:12Z", imported_at: "2026-11-17T10:00:00Z" }])).toBe("2026-12-01T14:48:12Z");

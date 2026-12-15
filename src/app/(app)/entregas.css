@@ -164,7 +164,11 @@
 .entregas-acciones { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .entregas-ordenes > .entregas-etapas { margin-bottom: 6px; gap: 4px; }
 /* El punto de la pastilla: el color de la etapa, el mismo de la pastilla `.sema` de la fila. */
-.entregas-etapas .chip[style]::before {
+/* Las que no son etapa (Outdated, Invoice Pending, Pending Delivery Date, Arrived) no llevan punto ni su hueco
+   (Roberto, 2026-12-15): el texto empieza en el borde, como el de «All». */
+.entregas-etapas .chip:not([data-punto])::before { content: none; display: none; }
+.entregas-etapas .chip:not([data-punto]) { text-align: left; }
+.entregas-etapas .chip[data-punto][style]::before {
   content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%;
   background: var(--etapa); vertical-align: 1px;
 }

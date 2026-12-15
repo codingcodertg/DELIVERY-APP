@@ -51,11 +51,19 @@ export function pastillasDeOrdenes(args: {
   // «Todas» va la PRIMERA, que es donde la buscó el dueño: antes de elegir nada, no después.
   const salida = [pastilla(PASTILLA_TODAS)];
 
-  for (const key of etapas) {
+  // Roberto (2026-12-15, admin): «PEND APPR → 3er lugar, PEND MAT → 5º lugar» y «Arrived → 6º lugar». Cuando el rol
+  // ve las etapas en su orden de siempre (admin y logística: Draft, PEND MAT, PEND APPR, Rejected…), van
+  // Draft, PEND APPR, Rejected, PEND MAT y, justo detrás, «Arrived». Los roles con su propio orden no cambian.
+  const CABEZA_DE_SIEMPRE = ["draft", "pending_material", "pending", "rejected"];
+  const reordena = CABEZA_DE_SIEMPRE.every((k, i) => etapas[i] === k);
+  const orden = reordena ? ["draft", "pending", "rejected", "pending_material", ...etapas.slice(4)] : [...etapas];
+
+  for (const key of orden) {
     // Sin aprobación no hay cola de aprobación: la pastilla se cae, y con ella su cuenta a cero, que
     // sería una pastilla que nunca enseña nada.
     if (todasAprueban && key === "pending") continue;
     salida.push(pastilla(key));
+    if (reordena && key === "pending_material") salida.push(pastilla(PESTANA_LLEGO, "chip-llego"));
   }
 
   // «Outdated» (D-384), en rojo. Desde D-404 funciona **como la de factura pendiente**, que es lo que
@@ -74,7 +82,7 @@ export function pastillasDeOrdenes(args: {
   // «Pending Delivery Date» (D-994, Roberto), la última, también siempre: las órdenes programadas sin día.
   salida.push(pastilla(PESTANA_FECHA_PENDIENTE, "chip-pend"));
   // «Arrived» / «Llegó» (D-NEXT, Roberto 2026-12-08): lo que llegó de otra tienda, para programar su entrega. Siempre.
-  salida.push(pastilla(PESTANA_LLEGO, "chip-llego"));
+  if (!reordena) salida.push(pastilla(PESTANA_LLEGO, "chip-llego"));
 
   return salida;
 }
