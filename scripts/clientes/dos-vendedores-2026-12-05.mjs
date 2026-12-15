@@ -14,6 +14,7 @@
 // si algo no cuadra, se para sin escribir nada. El historial lo escribe el disparador; la sesión se firma con el perfil
 // de QUIEN y lleva una nota.
 import pg from "pg";
+import { conexionVerificada } from "../db/conexion-verificada.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const QUIEN = "ANDRES UGARTE"; // el perfil admin que firma el cambio en el historial
@@ -25,7 +26,7 @@ const CAMBIOS = [
 ];
 const escribe = process.argv.includes("--escribe");
 
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL)) // TLS verificado (auditoría 2026-12-14);
 await c.connect();
 try {
   if (!escribe) await c.query("set default_transaction_read_only = on");

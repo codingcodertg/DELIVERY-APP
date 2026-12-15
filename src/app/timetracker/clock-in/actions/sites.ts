@@ -152,7 +152,10 @@ export async function getGeofences(): Promise<
  */
 export async function geocodeForMap(q: string): Promise<{ lat: number; lng: number; label: string } | null> {
   const query = q.trim();
-  if (query.length < 3) return null;
+  if (query.length < 3 || query.length > 300) return null;
+  // Auditoría 2026-12-14 (F-f1f782f6d6): la clave de servidor la paga la empresa; solo la gasta quien configura sitios.
+  const ctx = await clockinManagerCtx();
+  if (!ctx.ok) return null;
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return null;
   try {

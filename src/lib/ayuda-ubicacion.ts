@@ -239,8 +239,12 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
 /** Una ruta suelta en palabras: «team-requests» → «Team requests». Un id no se traduce: se dice que es un registro. */
 function enPalabras(segmento: string): string {
   if (esId(segmento)) return `#${idCorto(segmento)}`;
-  const s = decodeURIComponent(segmento).replace(/[-_]+/g, " ").trim();
+  const s = decodificaSinRomper(segmento).replace(/[-_]+/g, " ").trim();
   return s ? s[0].toUpperCase() + s.slice(1) : segmento;
+}
+/** Auditoría 2026-12-14 (F-16f9d82209): un `%` suelto en una `page` guardada tiraba la bandeja de ayuda entera. */
+function decodificaSinRomper(segmento: string): string {
+  try { return decodeURIComponent(segmento); } catch { return segmento; }
 }
 function esId(segmento: string): boolean {
   return /^\d+$/.test(segmento) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(segmento);

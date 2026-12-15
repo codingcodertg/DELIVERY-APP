@@ -1,11 +1,12 @@
 // Conexión directa a Postgres (SUPABASE_DB_URL de .env.local), igual que scripts/db/aplica-migracion.mjs.
 // `pg` es devDependency: herramienta de operación, no entra en el bundle del cliente.
 import pg from "pg";
+import { conexionVerificada } from "../db/conexion-verificada.mjs";
 
 export async function conecta() {
   const url = process.env.SUPABASE_DB_URL;
   if (!url) throw new Error("Falta SUPABASE_DB_URL (node --env-file=.env.local …)");
-  const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const c = new pg.Client(conexionVerificada(url)) // TLS verificado (auditoría 2026-12-14);
   await c.connect();
   return c;
 }

@@ -27,6 +27,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { conexionVerificada } from "./conexion-verificada.mjs";
 import {
   MIG_DIR, cargaEntorno, checksum, lineaDeRegistro,
   migracionesDelRepo, problemasParaAplicar, registradas,
@@ -86,11 +87,8 @@ async function main() {
   const { default: pg } = await import("pg");
   const url = process.env.SUPABASE_DB_URL;
   if (!url) throw new Error("Falta SUPABASE_DB_URL (Postgres directo) en .env.local o el entorno.");
-  const cliente = new pg.Client({
-    connectionString: url,
-    // Supabase exige TLS. Si la cadena no trae sslmode, se pide aqui.
-    ssl: /sslmode=/i.test(url) ? undefined : { rejectUnauthorized: false },
-  });
+  // TLS verificado contra la CA de Supabase (auditoría 2026-12-14): ver conexion-verificada.mjs.
+  const cliente = new pg.Client(conexionVerificada(url));
 
   await cliente.connect();
   let aplicada = false;

@@ -21,6 +21,7 @@ import { sesionesPorDia, type DiaDeSesiones } from "@/lib/timetracker/sesiones-p
 import { TablaReducida } from "./TablaReducida";
 import { TablaEstandar } from "@/components/TablaEstandar";
 import { telefonoEstandar } from "@/lib/recruiting/formato";
+import { celdaSegura } from "@/lib/celda-segura";
 
 // Ported (D-071) from timetracker-clean's manager/ManagerReports.jsx — the
 // biggest and highest-stakes screen in the app: it computes and records
@@ -287,7 +288,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
     sessionsSince(start, end).then(setSessions);
   }
 
-  const csvEscape = (v: unknown) => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csvEscape = (v: unknown) => { const s = String(typeof v === "string" ? celdaSegura(v) : v == null ? "" : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   function exportCSV() {
     const rows: unknown[][] = [["Employee", "Group", "Status", "Project", "Location", "Hours", "Regular h", "OT h", "Pay", "Adjustments", "Group total", "Method", "Week"]];
     empIds.forEach((uid) => {

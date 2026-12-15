@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { esEndpointDePush } from "./endpoint-push";
 
 let configured = false;
 function ensureConfigured() {
@@ -21,6 +22,8 @@ export type PushPayload = { title: string; body: string; url?: string; tag?: str
  */
 export async function sendPush(sub: PushSub, payload: PushPayload) {
   if (!ensureConfigured()) return { ok: false, gone: false };
+  // Un endpoint fuera de los servicios de push no se llama nunca, y se marca para borrar.
+  if (!esEndpointDePush(sub.endpoint)) return { ok: false, gone: true };
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },

@@ -1,6 +1,8 @@
 // Client-side export helpers. Exports whatever rows the caller passes — which for staff are
 // already cost/margin-masked (the view returned null), so #29 holds automatically.
 
+import { celdaSegura } from "@/lib/celda-segura";
+
 export function download(filename: string, content: BlobPart, type: string) {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
@@ -12,8 +14,9 @@ export function download(filename: string, content: BlobPart, type: string) {
 }
 
 function csvEscape(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // Auditoría 2026-12-14 (F-23e9b3876d): texto que empieza por = + - @ (o tab/CR) se lee como texto, no como fórmula.
+  const s = String(celdaSegura(v === null || v === undefined ? "" : typeof v === "number" ? v : String(v)));
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function exportCsv(filename: string, headers: string[], rows: unknown[][]) {

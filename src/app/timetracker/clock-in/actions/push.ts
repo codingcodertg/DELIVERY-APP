@@ -3,6 +3,7 @@
 import { corteDeCapacitacion } from "@/lib/timetracker/capacitacion-servidor";
 import { createClient, isSupabaseConfigured } from "@/lib/clockin/supabase/server";
 import { sendPush } from "@/lib/clockin/push";
+import { esEndpointDePush } from "@/lib/clockin/endpoint-push";
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
 
@@ -21,6 +22,7 @@ export async function saveSubscription(sub: Sub): Promise<{ ok: boolean; message
   if (corte) return corte;
   const ctx = await getUser();
   if (!ctx) return { ok: false, message: "Not signed in." };
+  if (!esEndpointDePush(sub?.endpoint)) return { ok: false, message: "Not a browser push subscription." };
   const { supabase, user } = ctx;
   const { data: me } = await supabase.from("profiles").select("company_id").eq("id", user.id).single();
   if (!me) return { ok: false, message: "No profile." };
