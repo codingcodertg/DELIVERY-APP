@@ -1,4 +1,4 @@
--- 404: auditoría de seguridad 2026-12-14, hallazgos MEDIOS 54 y 55.
+-- 404: auditoría de seguridad 2026-12-14, hallazgos MEDIOS 54 y 55 (y revisión automática del coordinador).
 -- ESCRITA, SIN APLICAR. Preparada el 2026-12-15 partiendo de la definición VIVA en producción (consulta de sólo lectura),
 -- no del repo. Ver C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 
@@ -6,7 +6,11 @@ set local lock_timeout = '5s';
 
 -- clockin.profiles_update() (INSTEAD OF UPDATE de la vista clockin.profiles, SECURITY DEFINER) escribía full_name y
 -- employee_settings de CUALQUIER fila sin mirar quién llama. Se copia la definición VIVA (2026-12-15) y sólo se añade la
--- comprobación del principio. CREATE OR REPLACE conserva dueño (postgres) y permisos.
+-- comprobación del principio:
+--   - gerente de fichaje: sólo personas de su empresa, y sin mover a nadie de empresa;
+--   - la propia persona (no gerente): sólo teléfono, idioma, consentimiento de ubicación y tutorial;
+--   - cualquier otro: error. (Las guardas vivas de employee_settings y de timetracker_role siguen igual: esto es una capa más.)
+-- La sentencia conserva dueño (postgres) y permisos.
 
 CREATE OR REPLACE FUNCTION clockin.profiles_update()
  RETURNS trigger
@@ -15,10 +19,29 @@ CREATE OR REPLACE FUNCTION clockin.profiles_update()
  SET search_path TO ''
 AS $function$
 begin
-  -- 404: sólo la propia persona o un gerente de fichaje (la misma regla que "employee_settings self update").
-  -- Sin JWT (servicio, migraciones) pasa como antes.
-  if auth.uid() is not null and old.id is distinct from auth.uid() and not clockin.auth_is_manager() then
-    raise exception 'Only this person or a manager can change this profile' using errcode = '42501';
+  -- 404: sólo la propia persona o un gerente de fichaje de la MISMA empresa. Sin JWT (servicio, migraciones) pasa como antes.
+  if auth.uid() is not null then
+    if clockin.auth_is_manager() then
+      if old.company_id is distinct from clockin.auth_company_id()
+         or new.company_id is distinct from old.company_id then
+        raise exception 'A manager can only edit people of their own company' using errcode = '42501';
+      end if;
+    elsif old.id is distinct from auth.uid() then
+      raise exception 'Only this person or a manager can change this profile' using errcode = '42501';
+    elsif new.full_name        is distinct from old.full_name
+       or new.role             is distinct from old.role
+       or new.company_id       is distinct from old.company_id
+       or new.store_id         is distinct from old.store_id
+       or new.extra_store_ids  is distinct from old.extra_store_ids
+       or new.active           is distinct from old.active
+       or new.is_runner        is distinct from old.is_runner
+       or new."position"       is distinct from old."position"
+       or new.vehicle_id       is distinct from old.vehicle_id
+       or new.default_schedule is distinct from old.default_schedule
+       or new.custom_schedule  is distinct from old.custom_schedule then
+      -- La propia persona sólo cambia lo de autoservicio: teléfono, idioma, consentimiento de ubicación y tutorial.
+      raise exception 'Only a manager can change these fields' using errcode = '42501';
+    end if;
   end if;
 
   update public.profiles
@@ -53,4 +76,4 @@ begin
 end $function$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('404_clockin_profiles_update_quien_llama.sql', 'c027e5a7cd4617fcee23bfddb1bf9c6d69219d573a5c67c63994e81dd9602d9c') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('404_clockin_profiles_update_quien_llama.sql', '14d76173cbab970448dd5520784f9d082f0bd704c5ccb9d004709c216f70a187') on conflict (name) do nothing;

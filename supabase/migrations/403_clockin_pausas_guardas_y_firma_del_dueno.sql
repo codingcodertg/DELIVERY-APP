@@ -13,6 +13,66 @@ set local lock_timeout = '5s';
 --    aplica la app (reports.ts: "Only the owner can sign off"). timesheet_approvals NO se toca: aprobar la hoja semanal
 --    sí es trabajo del gerente (reports.ts:45).
 -- Roles {public}, como estaban.
+-- OJO (comprobado 2026-12-15): las dos guardas vivas tienen search_path 'clockin, public' como UN solo nombre de esquema
+-- y llaman auth_is_manager() sin esquema: con ese path no se encuentra (to_regproc = null) y, enganchadas tal cual,
+-- TODA edición o borrado de una pausa por un usuario con sesión fallaría (también cerrar el almuerzo). Por eso se
+-- recrean desde la definición viva con sólo dos cambios: search_path 'clockin', 'public' y clockin.auth_is_manager().
+
+CREATE OR REPLACE FUNCTION clockin.enforce_exception_employee_write()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'clockin', 'public'
+AS $function$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  if clockin.auth_is_manager() then
+    return new;
+  end if;
+
+  if old.returned_at is not null then
+    raise exception 'This break is already recorded and cannot be changed.'
+      using errcode = 'check_violation';
+  end if;
+  if new.returned_at is null then
+    raise exception 'Employees can only end an open break.'
+      using errcode = 'check_violation';
+  end if;
+  if new.employee_id   is distinct from old.employee_id
+     or new.company_id   is distinct from old.company_id
+     or new.time_entry_id is distinct from old.time_entry_id
+     or new.type         is distinct from old.type
+     or new.reason       is distinct from old.reason
+     or new.left_at      is distinct from old.left_at
+     or new.latitude     is distinct from old.latitude
+     or new.longitude    is distinct from old.longitude
+     or new.photo_path   is distinct from old.photo_path
+     or new.resolved     is distinct from old.resolved
+  then
+    raise exception 'Employees cannot edit a recorded break. Ask your manager.'
+      using errcode = 'check_violation';
+  end if;
+
+  return new;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION clockin.block_employee_exception_delete()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'clockin', 'public'
+AS $function$
+begin
+  if auth.uid() is not null and not clockin.auth_is_manager() then
+    raise exception 'Employees cannot delete a recorded break. Ask your manager.'
+      using errcode = 'check_violation';
+  end if;
+  return old;
+end;
+$function$;
 
 drop trigger if exists exceptions_guard_employee on clockin.exceptions;
 create trigger exceptions_guard_employee
@@ -34,4 +94,4 @@ create policy pps_owner_write on clockin.pay_period_signoffs
   with check ((company_id = (select clockin.auth_company_id())) and (select clockin.auth_is_owner()));
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('403_clockin_pausas_guardas_y_firma_del_dueno.sql', '06dafe5ed3409382f3ff6ce4663ccbec66e84e3ff6b6fd8309f693f1e687abfe') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('403_clockin_pausas_guardas_y_firma_del_dueno.sql', 'eaa037811ab3d8c9dec60b99c68380f1ab055f4a722f86522164bb0961dc70b1') on conflict (name) do nothing;

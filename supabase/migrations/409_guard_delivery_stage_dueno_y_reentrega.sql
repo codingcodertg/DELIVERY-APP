@@ -8,8 +8,8 @@ set local lock_timeout = '5s';
 --  #61: misma etapa en draft/pending/rejected: ventas y chofer editaban CUALQUIER orden visible de otro (dirección,
 --       cargo, vendedor asignado...). Ahora sólo la suya. En 90 días, 0 ediciones de ventas sobre órdenes ajenas en
 --       esas etapas; los choferes sólo ven las suyas (lectura 131), así que para ellos no cambia nada real.
---  #34: un INSERT con redelivery_of nacía 'approved' sin mirar la orden madre. Ahora la madre tiene que existir y estar
---       entregada, y si quien la crea es chofer, ser suya. En 120 días: 7 reentregas (admin 5, gerente 1, almacén 1),
+--  #34: un INSERT con redelivery_of nacía 'approved' sin mirar la orden madre. Ahora la madre tiene que existir y, si quien
+--       la crea es chofer, ser suya (no se exige la etapa: la app no la limita). En 120 días: 7 reentregas (admin 5, gerente 1, almacén 1),
 --       las 7 de órdenes entregadas.
 -- CREATE OR REPLACE conserva dueño (postgres), permisos y el trigger deliveries_guard_stage.
 
@@ -239,12 +239,12 @@ begin
       raise exception 'Not allowed to create this split load';
     end if;
     if NEW.redelivery_of is not null then
-      -- 409 (auditoría #34): la reentrega cuelga de una orden que EXISTE y ya se ENTREGÓ (sin esto, cualquier insert
+      -- 409 (auditoría #34): la reentrega cuelga de una orden que EXISTE (sin esto, cualquier insert
       -- con redelivery_of nacía aprobada). El chofer, sólo de una suya (la creó o la llevaba asignada).
-      if not exists (select 1 from public.deliveries o where o.id = NEW.redelivery_of and o.stage = 'delivered'
+      if not exists (select 1 from public.deliveries o where o.id = NEW.redelivery_of
                        and (r <> 'driver' or o.created_by = auth.uid()
                             or o.assigned_driver = (select p.full_name from public.profiles p where p.id = auth.uid()))) then -- 409
-        raise exception 'A re-delivery must point to a delivered order you can act on'; -- 409
+        raise exception 'A re-delivery must point to an existing order you can act on'; -- 409
       end if; -- 409
       if r in ('warehouse','manager','accounting','driver') and new_stage in ('approved','pending') then return NEW; end if;
       raise exception 'Not allowed to log this re-delivery';
@@ -541,4 +541,4 @@ begin
 end $function$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('409_guard_delivery_stage_dueno_y_reentrega.sql', '24f5b679d1642a4ff9bccf5be3d84854e8c6be15cbada58c72cbb58c9accf2fc') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('409_guard_delivery_stage_dueno_y_reentrega.sql', '7408f0bf19e893f3a82712042eb311ad87cc76f4812895253cb0a985aceda50b') on conflict (name) do nothing;
