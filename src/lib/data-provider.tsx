@@ -2718,6 +2718,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const update: Record<string, unknown> = { module_access: nextModules };
       let nextRecruiting = fresh.recruiting_role ?? null;
       let nextTimetracker = fresh.timetracker_role ?? null;
+      // Quitar el ERP deja su escalafón en null (auditoría 2026-12-14, hallazgo 2): con erp_role puesto, las
+      // funciones del esquema erp seguían dando costos y permisos de gerente a quien ya no tenía el módulo.
+      const quitaErp = revoke.includes("erp") && !grant.includes("erp");
+      if (quitaErp) update.erp_role = null;
       if (grant.includes("recruiting") || revoke.includes("recruiting")) {
         nextRecruiting = grant.includes("recruiting") ? (fresh.recruiting_role ?? "recruiter") : null;
         update.recruiting_role = nextRecruiting;
@@ -2727,7 +2731,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         update.timetracker_role = nextTimetracker;
       }
 
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, module_access: nextModules, recruiting_role: nextRecruiting, timetracker_role: nextTimetracker } : u)));
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, module_access: nextModules, recruiting_role: nextRecruiting, timetracker_role: nextTimetracker, ...(quitaErp ? { erp_role: null } : {}) } : u)));
       const { error } = await supabase.from("profiles").update(update).eq("id", userId);
       if (error) {
         console.error(detalleAConsola(error));

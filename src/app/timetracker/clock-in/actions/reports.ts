@@ -167,6 +167,8 @@ export async function editEntry(input: {
     { exigeSalida: false },
   );
   if (!turno.ok) return { ok: false, message: turno.error };
+  // El periodo NUEVO tampoco puede estar cerrado: si no, se movía un turno a una quincena ya firmada (auditoría 2026-12-14, #8).
+  if (await isPeriodLocked(ctx.supabase, ctx.companyId, periodStartOf(turno.clockInAt))) return { ok: false, message: DENY_LOCKED };
   // Sin horas nuevas, la pausa que ya está tiene que seguir dentro del turno corregido.
   const fuera = pausas.some(
     (p) => Date.parse(p.left) < Date.parse(turno.clockInAt) || (turno.clockOutAt !== null && Date.parse(p.returned) > Date.parse(turno.clockOutAt)),

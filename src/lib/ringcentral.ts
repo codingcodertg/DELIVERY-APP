@@ -52,10 +52,15 @@ export async function ringcentralRingOut(from: string, to: string): Promise<{ id
   return { id: String(data?.id ?? ""), status: data?.status?.callStatus ?? "InProgress" };
 }
 
+/** Un id de RingOut válido: letras, dígitos, guion y guion bajo (nada de `../`, `?` ni `/`). Auditoría 2026-12-14, #5. */
+export function idDeLlamadaValido(id: string | null | undefined): id is string {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+}
+
 /** Cancel / hang up an in-progress RingOut call. */
 export async function ringcentralRingOutCancel(id: string): Promise<void> {
   const token = await ringcentralToken();
-  const res = await fetch(`${RC_SERVER}/restapi/v1.0/account/~/extension/~/ring-out/${id}`, {
+  const res = await fetch(`${RC_SERVER}/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -66,7 +71,7 @@ export async function ringcentralRingOutCancel(id: string): Promise<void> {
 /** Poll the live status of a RingOut call (InProgress / Success / Busy / NoAnswer …). */
 export async function ringcentralRingOutStatus(id: string): Promise<{ callStatus: string; callerStatus?: string; calleeStatus?: string }> {
   const token = await ringcentralToken();
-  const res = await fetch(`${RC_SERVER}/restapi/v1.0/account/~/extension/~/ring-out/${id}`, {
+  const res = await fetch(`${RC_SERVER}/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(id)}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`RingCentral status failed (${res.status}): ${await res.text().catch(() => "")}`);

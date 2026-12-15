@@ -10,8 +10,8 @@
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^1.2.22",
-    "@capacitor/android": "^6.2.0",
-    "@capacitor/core": "^6.2.0",
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@capacitor/push-notifications": "^6.0.5"
   },
   "devDependencies": {

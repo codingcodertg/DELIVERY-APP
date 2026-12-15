@@ -88,10 +88,47 @@ export function mensajeDelAviso(n: { message: string; message_es?: string | null
   return textoEnTuIdioma(n, lang);
 }
 
-/** Solo enlaces internos de la app: nada de `//otro-sitio` ni `javascript:`. */
+/**
+ * Solo enlaces internos de la app: nada de `//otro-sitio`, `/\\otro-sitio`, `javascript:` ni esquemas raros, y nada
+ * que empiece con `/_capacitor` (la ruta interna del proxy de Capacitor en la APK: auditoría 2026-12-14, hallazgo 1).
+ */
 export function enlaceSeguro(link: string | null | undefined): string | null {
   const l = (link ?? "").trim();
-  return l.startsWith("/") && !l.startsWith("//") ? l : null;
+  if (!l.startsWith("/") || l.startsWith("//")) return null;
+  // Sin caracteres de control ni barras invertidas crudas (el navegador las trata como «/»).
+  if (/[\x00-\x1f\x7f\\]/.test(l)) return null;
+  // La ruta decodificada varias veces (doble codificación): sin «\», control, «//», segmentos . / .. ni _capacitor.
+  let ruta = l.split(/[?#]/)[0];
+  for (let i = 0; i < 4; i++) {
+    let sig: string;
+    try {
+      sig = decodeURIComponent(ruta);
+    } catch {
+      return null;
+    }
+    const baja = sig.toLowerCase();
+    if (/[\x00-\x1f\x7f\\]/.test(sig) || baja.includes("//") || baja.includes("_capacitor")) return null;
+    if (sig.split("/").some((s) => s === "." || s === "..")) return null;
+    if (sig === ruta) break;
+    ruta = sig;
+  }
+  // Normalizada por el analizador de URL del navegador: mismo origen y, otra vez, nada de _capacitor.
+  const BASE = "https://x.invalid";
+  let u: URL;
+  try {
+    u = new URL(l, BASE);
+  } catch {
+    return null;
+  }
+  if (u.origin !== BASE) return null;
+  let p: string;
+  try {
+    p = decodeURIComponent(u.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (p.includes("_capacitor") || p.startsWith("//")) return null;
+  return u.pathname + u.search + u.hash;
 }
 
 /**
