@@ -29,6 +29,7 @@
 const { app, BrowserWindow, shell, Menu, dialog, net, powerMonitor, screen } = require("electron");
 const { tamanoDeHija } = require("./ventana-hija.js");
 const intentos = require("./intentos-actualizacion.js");
+const { estadoControlInteligente, puedeBloquear } = require("./control-inteligente.js");
 // Solo http/https/mailto/tel/sms/rcapp llegan al navegador del sistema (ver url-externa.js).
 const { esUrlExterna } = require("./url-externa.js");
 const { tituloDeLaVentana } = require("./titulo.js");
@@ -46,7 +47,7 @@ const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 const { autoUpdater } = require("electron-updater");
 const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js");
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 
 const SITIO = "https://rtg-hub.vercel.app";
 const INICIO = `${SITIO}/home`;
@@ -431,7 +432,10 @@ function crearVentana() {
 `);
     } catch { /* el registro nunca rompe la app */ }
   };
-  anota("arranca");
+  // 1.6.9: lo que electron-updater dice (incluido «no se pudo lanzar el instalador») también va al registro.
+  autoUpdater.logger = { info: (m) => anota(`updater: ${m}`), warn: (m) => anota(`updater aviso: ${m}`), error: (m) => anota(`updater error: ${m}`), debug: () => undefined };
+  const sac = estadoControlInteligente(execFileSync);
+  anota(`arranca (control inteligente: ${sac})`);
   // 1.6.8: el bucle «se cierra para instalar → vuelve a abrir igual → vuelve a pedir instalar» (ver
   // intentos-actualizacion.js). Si el intento anterior no subió la versión, cuenta como fallo; con dos fallos esa
   // versión queda en pausa 24 h: ni se pregunta ni se instala al cerrar.
@@ -455,6 +459,14 @@ function crearVentana() {
     guardaEstado(win);
     app.removeAllListeners("window-all-closed");
     for (const w of BrowserWindow.getAllWindows()) { try { w.destroy(); } catch { /* ya cerrada */ } }
+    // 1.6.9: red de seguridad. Si Windows bloquea el instalador (Control inteligente de aplicaciones), nadie volvía
+    // a abrir la app: se quedaba cerrada. cmd.exe (de Windows, siempre permitido) espera 90 s y abre iFloor. Si la
+    // instalación salió bien, la app nueva ya está abierta y este segundo arranque solo la enfoca (instancia única).
+    if (app.isPackaged) {
+      try {
+        spawn("cmd.exe", ["/d", "/c", `timeout /t 90 /nobreak >nul & start "" "${process.execPath}"`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).unref();
+      } catch (e) { anota(`sin red de seguridad: ${e && e.message ? e.message : e}`); }
+    }
     try {
       autoUpdater.quitAndInstall(true, true);   // en silencio, y vuelve a abrir la app al terminar
     } catch (e) {
@@ -478,12 +490,31 @@ function crearVentana() {
     autoUpdater.autoInstallOnAppQuit = true;
     if (instalando || preguntado === info.version || win.isDestroyed()) return;
     preguntado = info.version;
+    // 1.6.9: ya falló una vez y Windows tiene el Control inteligente encendido: explicarlo en vez de cerrar en vano.
+    const fallos = (leeJson(INTENTOS()) || {}).version === info.version ? (leeJson(INTENTOS()).fallos || 0) : 0;
+    if (fallos > 0 && puedeBloquear(sac)) {
+      anota(`${info.version}: aviso de control inteligente`);
+      dialog.showMessageBox(win, {
+        type: "warning",
+        title: "Windows bloquea la actualización",
+        message: `iFloor ${info.version} no se pudo instalar: Windows la bloquea.`,
+        detail: "El «Control inteligente de aplicaciones» de Windows no deja correr el instalador de iFloor. Para que la app se actualice sola, apáguelo una vez: Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado. Después elija «Reiniciar para actualizar».",
+        buttons: ["Abrir la configuración", "Reiniciar para actualizar", "Luego"],
+        defaultId: 0,
+        cancelId: 2,
+      }).then(({ response }) => {
+        if (response === 0) shell.openExternal("windowsdefender://smartapp/").catch(() => undefined);
+        else if (response === 1) instalaYa(info.version);
+        else anota(`luego ${info.version}`);
+      });
+      return;
+    }
     dialog.showMessageBox(win, {
       type: "info",
       title: "Actualización lista",
       message: `iFloor ${info.version} está lista.`,
       detail: "La app se cierra, se actualiza sola y vuelve a abrir en unos segundos. Si elige «Luego», se instala al cerrar la app.",
-      buttons: ["Actualizar ahora", "Luego"],
+      buttons: ["Reiniciar para actualizar", "Luego"],
       defaultId: 0,
       cancelId: 1,
     }).then(({ response }) => { if (response === 0) instalaYa(info.version); else anota(`luego ${info.version}`); });
