@@ -3,11 +3,12 @@
 // campos ni papeles) y el de la importación del 16-sep, con los datos pero sin cuenta. Se borra el vacío y el de los
 // datos queda enlazado a la cuenta. Solo pares con el MISMO nombre, el vacío de verdad vacío y sin papeles.
 // Sin --escribe solo enseña; con --escribe guarda un respaldo en D:\CLAUDE\respaldos-db y lo hace en una transacción.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 const pg = createRequire(import.meta.url)("pg");
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 const pares = (await c.query(`
   with f as (

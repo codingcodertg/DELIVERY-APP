@@ -19,6 +19,7 @@
 //     normalizado (empresa o persona, sin «LLC/Inc/Co», sin puntuación) que la cuenta, la cuenta unificada o el contacto.
 //     Se guarda customer_match_id / customer_match_note / customer_matched_at. Un lead ya importado se actualiza (datos del
 //     Excel y cruce), sin tocar estado, dueño ni historial, como `leads_import_rows`, y suma una carga a `times_seen` (328).
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -153,7 +154,7 @@ if (esPrincipal) {
     const n = (vistos.get(p) ?? 0) + 1; vistos.set(p, n);
     return leadDeFila(f, n > 1 ? n : 0);
   });
-  const c = new Client({ connectionString: process.env.SUPABASE_DB_URL });
+  const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
   await c.connect();
   await c.query("begin");
   await importaEnTransaccion(c, leads);

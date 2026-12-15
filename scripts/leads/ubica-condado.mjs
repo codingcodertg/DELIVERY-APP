@@ -19,6 +19,7 @@
 //   node --env-file=.env.local scripts/leads/importa-leads-privado.mjs C:/ruta/report.ubicado.json [--escribe]
 // Solo LEE de la base (las tiendas, de `settings.stores`). Lo que el buscador ya contestó se guarda junto al JSON
 // (`report.geocache.json`) para no pagarlo dos veces.
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -142,7 +143,7 @@ if (esPrincipal) {
 
   const require = createRequire(import.meta.url);
   const { Client } = require("pg");
-  const c = new Client({ connectionString: process.env.SUPABASE_DB_URL });
+  const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
   await c.connect();
   await c.query("set default_transaction_read_only = on");
   const { rows } = await c.query("select stores from public.settings where id = 1");

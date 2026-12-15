@@ -3,13 +3,14 @@
 //
 //   node --env-file=.env.local scripts/agrega-departamento.mjs "AI Developer"            → ensayo (ROLLBACK)
 //   node --env-file=.env.local scripts/agrega-departamento.mjs "AI Developer" --escribe  → escribe
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 const pg = createRequire(import.meta.url)("pg");
 const nombre = (process.argv[2] ?? "").trim();
 const escribe = process.argv.includes("--escribe");
 if (!nombre) { console.error('Uso: node --env-file=.env.local scripts/agrega-departamento.mjs "<nombre>" [--escribe]'); process.exit(1); }
 
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("begin");
 const { rows: [antes] } = await c.query(`select departments from recruiting.settings where id = 1`);

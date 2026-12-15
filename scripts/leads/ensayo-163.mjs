@@ -13,6 +13,7 @@
 //
 // Sale con codigo 0 solo si todos los casos son OK y el rollback dejo la base como estaba.
 // ============================================================================
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +38,7 @@ function urlDeLaBase() {
 const url = urlDeLaBase();
 if (!url) { console.error("Falta SUPABASE_DB_URL (en el entorno, en ./.env.local o con --env <ruta>)."); process.exit(1); }
 
-const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false }, statement_timeout: 30000, connectionTimeoutMillis: 15000 });
+const c = new pg.Client(conexionVerificada(url, { statement_timeout: 30000, connectionTimeoutMillis: 15000 }));
 let ok = 0, mal = 0;
 const caso = (id, texto, bien, detalle = "") => {
   if (bien) ok++; else mal++;

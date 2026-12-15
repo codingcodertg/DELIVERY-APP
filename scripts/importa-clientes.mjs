@@ -21,6 +21,7 @@
 //
 // Sin acentos en los mensajes, como el resto de scripts/.
 // ============================================================================
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { estandarizaCliente } from "../src/lib/customers/formato.ts";
@@ -242,7 +243,7 @@ async function main() {
   }
   if (!url) { console.error("Falta SUPABASE_DB_URL (en el entorno o en .env.local)."); process.exit(1); }
   const { default: pg } = await import("pg");
-  const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const c = new pg.Client(conexionVerificada(url));
   await c.connect();
   const source = `xlsx ${fichero.split(/[\\/]/).pop()} ${new Date().toISOString().slice(0, 10)}`;
   try {

@@ -13,6 +13,7 @@
 //    «conflicto» y se deja como estaba. Lo nuevo de la 207 está vacío en todos, así que se llena entero.
 //  - No crea expedientes: a quien no está en RR. HH. lo lista para que el dueño lo agregue (o lo corrija el nombre).
 //  - Escribe con `pg` directo, en una transacción; sin --escribe, ROLLBACK.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import fs from "node:fs";
 import { createRequire } from "node:module";
 const pg = createRequire(import.meta.url)("pg");
@@ -100,7 +101,7 @@ for (const p of personas.values()) {
 }
 
 // ---------- la base ----------
-const c = new Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("begin");
 const leeFicheros = async () => (await c.query(`select e.*, p.full_name as nombre_perfil, p.store as tienda_cuenta from recruiting.employee_files e left join public.profiles p on p.id = e.profile_id`)).rows;

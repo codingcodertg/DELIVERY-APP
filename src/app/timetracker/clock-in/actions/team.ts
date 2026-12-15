@@ -11,9 +11,11 @@ import { currentAndNextPeriodDates, type WeekPattern } from "@/lib/clockin/sched
 import { personaDeMiEquipo } from "@/lib/clockin/equipo";
 import { visibleStores } from "@/lib/clockin/scope";
 import { materializeForEmployee, clearFutureShifts } from "./schedule";
+import { generaContrasenaTemporal } from "@/lib/contrasena-temporal";
 
+/** Auditoría 2026-12-14 (F-b9f8ccddc4): la misma contraseña temporal criptográfica que /api/reset-password, no Math.random. */
 function genPassword() {
-  return `RTG${Math.floor(1000 + Math.random() * 9000)}!`;
+  return generaContrasenaTemporal();
 }
 
 const managerCtx = clockinManagerCtx;

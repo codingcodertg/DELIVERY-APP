@@ -26,6 +26,9 @@ import { faltaLaColumna } from "@/lib/help-requests";
 // replyTo is set to the requester's email so hitting reply reaches them.
 // ============================================================
 
+/** Largo máximo del mensaje de ayuda (auditoría 2026-12-14). */
+const MAX_MENSAJE_DE_AYUDA = 10_000;
+
 export const runtime = "nodejs";
 
 interface HelpBody {
@@ -102,6 +105,16 @@ export async function POST(req: Request) {
   if (!message) {
     return NextResponse.json({ error: "A message is required." }, { status: 400 });
   }
+  // Auditoría 2026-12-14 (F-548dd24c34): topes de largo antes de guardar y mandar por correo.
+  if (message.length > MAX_MENSAJE_DE_AYUDA) {
+    return NextResponse.json({ error: `The message is too long (max ${MAX_MENSAJE_DE_AYUDA} characters).` }, { status: 400 });
+  }
+  const corta = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);
+  body = {
+    ...body,
+    senderName: corta(body.senderName, 120), senderEmail: corta(body.senderEmail, 254), role: corta(body.role, 60),
+    page: corta(body.page, 300), appVersion: corta(body.appVersion, 40), lang: corta(body.lang, 16),
+  };
 
   // El destino lo decide el servidor, no el navegador (D-530): ver `destinoDeAyuda`.
   const to = destinoDeAyuda((await ajustesDeAyuda())?.help_email);
@@ -120,7 +133,7 @@ export async function POST(req: Request) {
     const almacen = createAdminClient().storage.from(CUBO_DE_ADJUNTOS);
     for (const a of mios) {
       const ruta = (a.path || "").trim();
-      const nombre = (a.nombre || "").trim() || ruta.split("/").pop() || "archivo";
+      const nombre = ((a.nombre || "").trim() || ruta.split("/").pop() || "archivo").slice(0, 200);
       try {
         const { data } = await almacen.createSignedUrl(ruta, VALIDEZ_DEL_ENLACE);
         adjuntos.push({ nombre, url: data?.signedUrl ?? null });
@@ -152,7 +165,7 @@ export async function POST(req: Request) {
     app_version: body.appVersion?.trim() || null,
     lang: body.lang?.trim() || null,
     message,
-    files: mios.map((a) => ({ path: (a.path || "").trim(), nombre: (a.nombre || "").trim() })),
+    files: mios.map((a) => ({ path: (a.path || "").trim(), nombre: (a.nombre || "").trim().slice(0, 200) })),
     email_to: to,
   };
   const guarda = (f: Record<string, unknown>) => auth.supabase.from("help_requests").insert(f).select("id").maybeSingle();

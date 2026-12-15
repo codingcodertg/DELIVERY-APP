@@ -18,6 +18,8 @@ function elegir<T>(a: readonly T[]): T {
  */
 export function generaContrasenaTemporal(): string {
   const cifras = String(randomInt(1000, 10000));
-  const sufijo = elegir([...LETRAS_SIN_CONFUSION]) + elegir([...LETRAS_SIN_CONFUSION]);
+  // Auditoría 2026-12-14 (F-f4f63e334e): 8 letras al final (dos grupos de 4) en vez de 2: de ~25 a ~56 bits.
+  const letras = (n: number) => Array.from({ length: n }, () => elegir([...LETRAS_SIN_CONFUSION])).join("");
+  const sufijo = `${letras(4)}-${letras(4)}`;
   return `${elegir(ADJETIVOS)}-${elegir(SUSTANTIVOS)}-${cifras}-${sufijo}`;
 }

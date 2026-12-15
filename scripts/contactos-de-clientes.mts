@@ -14,6 +14,7 @@
 //
 //   node --env-file=.env.local scripts/contactos-de-clientes.mts             (ver + informe)
 //   node --env-file=.env.local scripts/contactos-de-clientes.mts --escribe   (hacer)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { writeFileSync } from "node:fs";
 import { contactosDeLosCampos, espejoDeContactos, type Contacto } from "../src/lib/customers/formato.ts";
@@ -38,7 +39,7 @@ function planDe(filas: Fila[]) {
 }
 
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 const lee = async () => (await c.query<Fila>(
@@ -64,7 +65,8 @@ for (const { r, lista } of plan.filter((p) => p.lista.length > 1 || p.lista.some
 }
 
 // El informe de la auditoría: una línea por fila que cambia, con el antes y el después, para revisarlo en Excel.
-const csv = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+// Una celda que empieza con = + - @ (o tab/retorno) Excel la toma por fórmula: se le antepone ' (auditoría 2026-12-14).
+const csv = (v: unknown) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
 const persona = (x: Contacto) => [x.name, x.title && `(${x.title})`, x.phones.join(" / "), x.emails.join("; "), x.note && `nota: ${x.note}`].filter(Boolean).join(" · ");
 const lineas = [
   ["id", "tienda", "cuenta", "archivada", "contacto (antes)", "cargo (antes)", "teléfono (antes)", "correo (antes)", "contactos (después)", "cuántos", "revisar"].map(csv).join(","),

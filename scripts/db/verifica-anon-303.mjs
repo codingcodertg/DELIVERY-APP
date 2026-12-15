@@ -12,6 +12,7 @@
 // Las listas salen del propio .sql (lineas `revoke execute on routine …` y `-- KEEP: …`): una sola fuente.
 // Sin acentos, como el resto de scripts/db.
 
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIG_DIR, cargaEntorno } from "./ledger.mjs";
@@ -26,7 +27,7 @@ cargaEntorno();
 const { default: pg } = await import("pg");
 const url = process.env.SUPABASE_DB_URL;
 if (!url) { console.error("Falta SUPABASE_DB_URL en .env.local."); process.exit(2); }
-const c = new pg.Client({ connectionString: url });
+const c = new pg.Client(conexionVerificada(url));
 await c.connect();
 
 const fallos = [];

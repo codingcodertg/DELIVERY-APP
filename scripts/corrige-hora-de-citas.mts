@@ -23,6 +23,7 @@
 //
 //   node --env-file=.env.local scripts/corrige-hora-de-citas.mts             (ver)
 //   node --env-file=.env.local scripts/corrige-hora-de-citas.mts --escribe   (hacer)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { writeFileSync } from "node:fs";
 import { diaEnBrownsville, instanteDePared, paredDeInstante } from "../src/lib/recruiting/hora-de-brownsville.ts";
@@ -72,7 +73,7 @@ export function correccionDeAlta(a: Pick<Alta, "reg_date" | "created_at">): stri
 const principal = process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/corrige-hora-de-citas.mts");
 if (principal) {
   const escribe = process.argv.includes("--escribe");
-  const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+  const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
   await c.connect();
   if (!escribe) await c.query("set default_transaction_read_only = on");
 

@@ -7,6 +7,7 @@
 //
 // Solo toca fichas enviadas por la extensión (`outlook_processed.from_address = 'indeed-bot'`) cuyo puesto NO es uno de
 // Reclutamiento (Ajustes → roles, o el puesto de un conjunto de preguntas). Repetirlo no cambia nada ya reparado.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -17,7 +18,7 @@ const MAPA = {
 };
 
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 

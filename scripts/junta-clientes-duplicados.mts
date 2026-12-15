@@ -15,6 +15,7 @@
 //   node --env-file=.env.local scripts/junta-clientes-duplicados.mts --escribe   de verdad (necesita la 189 aplicada):
 //        primero guarda en D:/CLAUDE/respaldos-db un JSON con cada fila que va a tocar, luego escribe en UNA
 //        transacción, y vuelve a medir (lo obvio pendiente debe quedar en 0)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,7 +35,7 @@ if (!process.env.SUPABASE_DB_URL) { console.error("Falta SUPABASE_DB_URL (node -
 setTimeout(() => { console.error("TIEMPO AGOTADO: se sale sin commit."); process.exit(2); }, 300000).unref();
 
 type Fila = FilaDeCliente & Record<string, unknown>;
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false }, statement_timeout: 60000 });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL, { statement_timeout: 60000 }));
 await c.connect();
 if (!escribe && !ensayo) await c.query("set default_transaction_read_only = on");
 

@@ -12,6 +12,7 @@
 //
 // Sin acentos, como el resto de scripts/db.
 
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -30,7 +31,7 @@ if (resolve(salida).startsWith(resolve(ROOT))) {
 
 cargaEntorno();
 const { Client } = createRequire(import.meta.url)("pg");
-const c = new Client({ connectionString: process.env.SUPABASE_DB_URL });
+const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("set default_transaction_read_only = on");
 const filas = async (sql, args = []) => (await c.query(sql, args)).rows;
