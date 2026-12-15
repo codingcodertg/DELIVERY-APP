@@ -44,7 +44,7 @@ type T = (en: string, es: string) => string;
 
 const COLOR_PLAN = "#2563eb", COLOR_RECOGIDA = "#b45309", COLOR_ENTREGA = "#1d4ed8", COLOR_SIN_HORA = "#8a94a0";
 
-async function pide(url: string): Promise<RespuestaDeReportes> {
+export async function pide(url: string): Promise<RespuestaDeReportes> {
   const res = await fetch(url);
   const b = (await res.json().catch(() => ({}))) as RespuestaDeReportes;
   if (!res.ok || !b.ok) throw new Error(String(b.error ?? res.status));
@@ -353,7 +353,7 @@ export function ReportesDeChoferes({ desde, hasta, carga = pide }: { desde: stri
 }
 
 /** El día de un chofer, abierto en una tarjeta: el mapa (plan y rastro juntos) y sus paradas. */
-function DiaDelChofer({ fecha, choferId, zona, inicial, carga, onClose, t }: {
+export function DiaDelChofer({ fecha, choferId, zona, inicial, carga, onClose, t }: {
   fecha: string; choferId: string; zona: string; inicial: InformeDelDia | null; carga: (url: string) => Promise<RespuestaDeReportes>; onClose: () => void; t: T;
 }) {
   const tx = useMemo(() => textos(t), [t]);

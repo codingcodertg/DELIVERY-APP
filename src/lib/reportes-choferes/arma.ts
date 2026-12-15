@@ -21,6 +21,8 @@ export interface FilaDeEntrega {
   /** OJO: `pickup_lat/lng` y `pod_lat/lng` son DÓNDE TOCÓ el chofer («recogida», «entregada»), no dónde está la parada. */
   pickup_lat: number | null; pickup_lng: number | null; pod_lat: number | null; pod_lng: number | null;
   pickup_gps_at: string | null; pod_delivered_at: string | null;
+  /** Para «Eficiencia del día» (pallets recogidos / entregados). Opcionales: las pruebas viejas no los traen. */
+  actual_pallets?: number | null; est_pallets?: number | null;
 }
 export interface FilaDeEvento { delivery_id: string; kind: string; created_by: string | null; created_at: string }
 export interface FilaDeEta { delivery_id: string; plan_date: string; kind: "P" | "D"; eta: string; first_eta?: string | null; plan_at?: string | null; created_at?: string | null }
