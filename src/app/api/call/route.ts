@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ringcentralConfigured, ringcentralRingOut, ringcentralRingOutStatus, ringcentralRingOutCancel } from "@/lib/ringcentral";
+import { idDeLlamadaValido, ringcentralConfigured, ringcentralRingOut, ringcentralRingOutStatus, ringcentralRingOutCancel } from "@/lib/ringcentral";
 
 import { requireDeliveries } from "@/lib/api-auth";
 import { limita, respuesta429 } from "@/lib/rate-limit";
@@ -27,6 +27,7 @@ export async function GET(req: Request) {
   // ?id=<callId> polls a live call's status; otherwise reports config readiness.
   const id = new URL(req.url).searchParams.get("id");
   if (id) {
+    if (!idDeLlamadaValido(id)) return NextResponse.json({ error: "Invalid call id" }, { status: 400 });
     if (!ringcentralConfigured()) return NextResponse.json({ error: "RingCentral not configured" }, { status: 400 });
     try {
       return NextResponse.json({ ok: true, ...(await ringcentralRingOutStatus(id)) });
@@ -89,6 +90,7 @@ export async function DELETE(req: Request) {
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+  if (!idDeLlamadaValido(id)) return NextResponse.json({ error: "Invalid call id" }, { status: 400 });
   if (!ringcentralConfigured()) return NextResponse.json({ error: "RingCentral not configured" }, { status: 400 });
   try {
     await ringcentralRingOutCancel(id);

@@ -6,6 +6,20 @@ import { fmtDate, fmtDateTime, fmtMilitary, fmtMoney, fmtWindows, orderLabel } f
 import { rutaPorChofer, SIN_CHOFER } from "@/lib/ruta-del-dia";
 import { facturasDeLaOrden } from "@/lib/agregar-material";
 
+/** Escapa texto para HTML, también dentro de un atributo entre comillas (auditoría 2026-12-14, hallazgo 3). */
+export function escHtml(s: unknown): string {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+}
+
+/** La misma forma que exige el CHECK de la base sobre deliveries.pod_signature (migración 400). */
+export const FORMA_DE_FIRMA = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+/** La firma solo si es una imagen data: base64 en PNG, JPEG o WebP; cualquier otra cosa no se pinta. */
+export function firmaSegura(v: string | null | undefined): string | null {
+  const s = (v ?? "").trim();
+  return FORMA_DE_FIRMA.test(s) ? s : null;
+}
+
 // ============================================================
 // Documentos imprimibles: el comprobante de una orden (#20) y las hojas de carga del día.
 // HTML propio, sin dependencias, bilingüe. El HTML se construye aparte del acto de imprimir, así
@@ -55,7 +69,7 @@ export function printDeliverySlip(d: Delivery, settings: Settings, users: Profil
 
 export function htmlDelComprobante(d: Delivery, settings: Settings, users: Profile[], lang: Lang): string {
   const T = (en: string, es: string) => (lang === "es" ? es : en);
-  const esc = (s: unknown) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
+  const esc = escHtml;
   const nameOf = (id: string | null) => users.find((u) => u.id === id)?.full_name ?? "—";
   const storeAddr = settings.stores.find((s) => s.name === d.store)?.address || d.pickup_address || "";
 
@@ -148,8 +162,8 @@ export function htmlDelComprobante(d: Delivery, settings: Settings, users: Profi
       </div>
       <div class="pod-sig">
         <div class="pod-sig-label">${T("Signature", "Firma")}</div>
-        ${d.pod_signature
-          ? `<img src="${d.pod_signature}" alt="signature" />`
+        ${firmaSegura(d.pod_signature)
+          ? `<img src="${escHtml(firmaSegura(d.pod_signature))}" alt="signature" />`
           : `<div class="pod-sig-empty">${T("(no signature captured)", "(sin firma capturada)")}</div>`}
       </div>
     </div>` : `
@@ -198,7 +212,7 @@ export function printLoadSheets(orders: Delivery[], settings: Settings, lang: La
 
 export function htmlDeLasHojasDeCarga(orders: Delivery[], settings: Settings, lang: Lang, dateISO: string): string {
   const T = (en: string, es: string) => (lang === "es" ? es : en);
-  const esc = (s: unknown) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
+  const esc = escHtml;
 
   // Una hoja por chofer, con «Sin asignar» al final y las paradas en orden de ruta. El agrupado
   // y el orden los decide `rutaPorChofer`, que es el MISMO que usa la vista de ruta del almacén:

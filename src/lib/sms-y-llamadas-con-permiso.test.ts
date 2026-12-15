@@ -34,7 +34,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/mensajeria", () => ({ proveedorReal: { sms: falso.sms, correo: falso.correo } }));
 vi.mock("@/lib/email", () => ({ emailConfigured: () => false }));
-vi.mock("@/lib/ringcentral", () => ({
+vi.mock("@/lib/ringcentral", async (importOriginal) => ({
+  idDeLlamadaValido: (await importOriginal<typeof import("@/lib/ringcentral")>()).idDeLlamadaValido,
   ringcentralConfigured: () => true,
   ringcentralRingOut: falso.ringOut,
   ringcentralRingOutStatus: falso.ringOutStatus,

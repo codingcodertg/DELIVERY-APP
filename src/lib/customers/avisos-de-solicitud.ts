@@ -88,10 +88,23 @@ export function mensajeDelAviso(n: { message: string; message_es?: string | null
   return textoEnTuIdioma(n, lang);
 }
 
-/** Solo enlaces internos de la app: nada de `//otro-sitio` ni `javascript:`. */
+/**
+ * Solo enlaces internos de la app: nada de `//otro-sitio`, `/\\otro-sitio`, `javascript:` ni esquemas raros, y nada
+ * que empiece con `/_capacitor` (la ruta interna del proxy de Capacitor en la APK: auditoría 2026-12-14, hallazgo 1).
+ */
 export function enlaceSeguro(link: string | null | undefined): string | null {
   const l = (link ?? "").trim();
-  return l.startsWith("/") && !l.startsWith("//") ? l : null;
+  if (!l.startsWith("/") || l.startsWith("//")) return null;
+  // Sin caracteres de control ni barras invertidas (el navegador las trata como «/»).
+  if (/[\x00-\x1f\x7f\\]/.test(l)) return null;
+  let ruta: string;
+  try {
+    ruta = decodeURIComponent(l.split(/[?#]/)[0]);
+  } catch {
+    return null;
+  }
+  if (ruta.toLowerCase().startsWith("/_capacitor") || ruta.startsWith("//") || /[\x00-\x1f\x7f\\]/.test(ruta)) return null;
+  return l;
 }
 
 /**
