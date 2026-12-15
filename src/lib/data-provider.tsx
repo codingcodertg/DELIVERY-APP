@@ -55,6 +55,8 @@ import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { mensajeDelGuard } from "@/lib/recogida-del-chofer";
+import { EVENTO_DEJADO } from "@/lib/leave-at-store";
+import { avisoDeEventoFallido } from "@/lib/evento-fallido";
 import { llamarCargaParcial, type ResultadoCargaParcial } from "@/lib/carga-parcial";
 import { metaDeFotosAlGuardar, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { AVISO_CONFLICTO, AVISO_SIN_GUARDAR, escritorDeOrdenes, guardaOrdenConCandado } from "@/lib/guardado-con-candado";
@@ -1194,17 +1196,25 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // ---------------- Event log helper ----------------
   const logEvent = useCallback(
     async (deliveryId: string, kind: string, note?: string) => {
-      const { data } = await supabase.from("order_events").insert({
+      const { data, error } = await supabase.from("order_events").insert({
         delivery_id: deliveryId,
         kind,
         note: note ?? null,
         created_by: me?.id ?? null,
       }).select().single();
+      // Antes el error se tiraba y el historial perdía la entrada en silencio (412). Se reporta sin lanzar: quien
+      // llama ya guardó lo suyo y no espera a esto.
+      if (error) {
+        console.error(`order_events ${kind} (${deliveryId}):`, error.message);
+        const aviso = avisoDeEventoFallido(error, lang);
+        if (aviso) notify(aviso);
+        return;
+      }
       // En la lista en cuanto se escribe, sin esperar la recarga por tiempo real: la pastilla
       // «Received» (D-409) sale del evento, y sin esto la orden se pintaba «Delivered» unos segundos.
       if (data) setEvents((prev) => (prev.some((e) => e.id === (data as OrderEvent).id) ? prev : [data as OrderEvent, ...prev]));
     },
-    [supabase, me],
+    [supabase, me, notify, lang],
   );
   // Published for the outbox flusher, which is declared above these two and so
   // can't reference them directly.
@@ -2039,9 +2049,22 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // when there's signal; the row still reads as done in the meantime.
       const queueable = stage === "picked_up" || stage === "delivered";
       let error: { message: string } | null = null;
+      // «Dejar en tienda» del CHOFER (412): la escritura directa deja assigned_driver = null y el chofer deja de ver la
+      // orden, así que RLS la rechaza. La hace la función dejar_en_tienda (comprueba que es su orden, en su camión, y
+      // escribe el evento en la misma transacción). El resto de roles sigue con la escritura directa.
+      const viaFuncion = kind === EVENTO_DEJADO && realRole === "driver";
+      let eventoDeLaFuncion: OrderEvent | null = null;
       try {
-        const res = await supabase.from("deliveries").update(patch).eq("id", id);
-        error = res.error;
+        if (viaFuncion) {
+          const res = await supabase.rpc("dejar_en_tienda", {
+            p_delivery_id: id, p_tienda: (extra?.store as string | undefined) ?? "", p_nota: note ?? null,
+          });
+          error = res.error;
+          eventoDeLaFuncion = (res.data as OrderEvent | null) ?? null;
+        } else {
+          const res = await supabase.from("deliveries").update(patch).eq("id", id);
+          error = res.error;
+        }
       } catch (e) {
         // supabase-js normally returns errors, but a hard network failure can
         // still throw — treat it the same way.
@@ -2069,14 +2092,17 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const order = deliveries.find((c) => c.id === id);
       // `kind` por defecto es la etapa, como siempre. Un gesto con nombre propio —«Dejar en
       // tienda»— lo pasa, para que en el historial no se confunda con una reversión cualquiera.
-      void logEvent(id, kind ?? stage, note);
+      if (eventoDeLaFuncion) {
+        const ev = eventoDeLaFuncion;
+        setEvents((prev) => (prev.some((e) => e.id === ev.id) ? prev : [ev, ...prev]));
+      } else void logEvent(id, kind ?? stage, note);
       void emitStageNotifs({ stage, order_no: order?.order_no ?? null, order_code: order?.order_code ?? null, delivery_id: id, creatorId: order ? orderOwner(order) : null, reason: note, ...(order ? relevoParaElAviso(order, deliveries) : {}) });
       // (El aviso «en camino» al cliente, D-416, se quitó: matriz del dueño 2026-12-07, lista de quitados.)
       // Intertienda Customer (346): al aprobarse (o pasar a una etapa de ETAPAS_PARA_PARTIR) se parte sola.
       if (current && ETAPAS_PARA_PARTIR.includes(stage) && !ETAPAS_PARA_PARTIR.includes(current.stage)) void partirRef.current?.({ ...current, ...patch } as Delivery);
       return true;
     },
-    [supabase, me, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, realRole, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
   );
 
   /**

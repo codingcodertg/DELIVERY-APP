@@ -88,6 +88,7 @@ export const RPC_QUE_SOLO_LEEN = [
 export const RPC_QUE_ESCRIBEN = [
   "borrar_mi_captura_reciente", // 383: el empleado borra su captura recién tomada (aviso del escritorio); queda en audit.
   "crear_traslado_de_regreso", // 371: crea el Transfer de seguimiento de un regreso dejado en otra tienda.
+  "dejar_en_tienda", // 412: el chofer deja su orden recogida en una tienda (vuelve a ready sin chofer) y escribe su evento. En enseñanza setStage no llega.
   "juntar_ordenes", // 373: junta órdenes del mismo cliente, dirección y fecha en una; anula las otras.
   "registrar_falla", // 352 (2026-11-25): anota una falla de la app. En modo enseñanza no llega a la base: las pruebas no son fallas reales.
   "monitor_reiniciar_estadisticas", // 300 (D-1012): reinicia pg_stat_statements para medir el ritmo de escrituras de ahora.
