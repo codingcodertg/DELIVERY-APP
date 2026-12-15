@@ -9,8 +9,9 @@ const h = vi.hoisted(() => ({
   procesar: vi.fn(),
 }));
 
-vi.mock("./puestos-indeed", () => ({
-  leePuestos: async () => [{ puesto: "Inventory Coordinator", conjunto: "Inventory Coordinator" }, { puesto: "Sales Representative", conjunto: "Sales Representative" }],
+vi.mock("./puestos-indeed", async (orig) => ({
+  ...(await orig<typeof import("./puestos-indeed")>()),
+  leePuestos: async () => [{ puesto: "Warehouse Associate", conjunto: "Warehouse" }, { puesto: "Inventory Coordinator", conjunto: "Inventory Coordinator" }, { puesto: "Sales Representative", conjunto: "Sales Representative" }],
 }));
 vi.mock("./crear-candidato", () => ({ crearCandidatoDesdeCorreo: h.crear }));
 vi.mock("./mensaje-a-candidato", async (original) => ({ ...(await original<typeof import("./mensaje-a-candidato")>()), procesarMensaje: h.procesar }));
@@ -367,12 +368,36 @@ describe("puesto elegido en la extensión (role)", () => {
     expect(fichas.get("cand-2")?.role).toBe("Sales Representative");
   });
 
-  it("un puesto que no existe en Reclutamiento no se escribe", async () => {
+  it("un puesto que no existe en Reclutamiento no se escribe: el servidor traduce el título de Indeed", async () => {
     const { db, fichas } = registroFalso();
-    const v = validaIngesta({ items: [solicitud({ role: "Astronaut" })] });
+    const v = validaIngesta({ items: [solicitud({ role: "Astronaut", position: "Inventory and Warehouse Coordinator" })] });
     if (!v.ok) throw new Error(v.error);
     const r = await procesaElementoDeBot(db, v.items[0], new Date());
-    expect(fichas.get("cand-1")?.role).toBe("Inventory and Warehouse Coordinator");
-    expect(r.error).toMatch(/no está en Reclutamiento/);
+    expect(fichas.get("cand-1")?.role).toBe("Warehouse Associate");
+    expect(r.detail).toMatch(/Puesto: Warehouse Associate/);
+  });
+
+  it("sin puesto elegido: la ficha con el título crudo de Indeed pasa al puesto de la regla", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ position: "Inventory and Warehouse Coordinator" })] });
+    if (!v.ok) throw new Error(v.error);
+    await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-1")?.role).toBe("Warehouse Associate");
+  });
+
+  it("sin puesto elegido y título de ventas: Sales Representative", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [solicitud({ position: "Outside Sales Rep" })] });
+    if (!v.ok) throw new Error(v.error);
+    await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-1")?.role).toBe("Sales Representative");
+  });
+
+  it("sin puesto elegido: no pisa un puesto válido puesto a mano", async () => {
+    const { db, fichas } = registroFalso();
+    const v = validaIngesta({ items: [mensaje({ position: "Inventory and Warehouse Coordinator" })] });
+    if (!v.ok) throw new Error(v.error);
+    await procesaElementoDeBot(db, v.items[0], new Date());
+    expect(fichas.get("cand-2")?.role).toBe("Sales Representative");
   });
 });

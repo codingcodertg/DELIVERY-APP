@@ -21,7 +21,7 @@ import { enlaceSeguro } from "./html-lineal";
 import { telefonoDe, type CandidatoDeIndeed, type MensajeDeIndeed } from "./indeed";
 import { validaCv } from "./cv";
 import { agendarLlamadaElegida, ponPuestoElegido, procesarMensaje } from "./mensaje-a-candidato";
-import { leePuestos } from "./puestos-indeed";
+import { leePuestos, puestoParaTitulo } from "./puestos-indeed";
 import { cierraRegistro, reclamaRegistro, type CierreRegistro } from "./registro";
 
 /** Como mucho este número de elementos por envío. */
@@ -262,10 +262,13 @@ async function conLlamadaElegida(db: SupabaseClient, c: CierreRegistro, callAt: 
  * ficha si la creó este envío o si su puesto actual no es uno de la lista (el título de Indeed tal cual, o vacío): así
  * no se cambia el puesto de alguien que ya estaba bien puesto.
  */
-async function conPuestoElegido(db: SupabaseClient, c: CierreRegistro, role: string): Promise<CierreRegistro> {
+async function conPuestoElegido(db: SupabaseClient, c: CierreRegistro, elegido: string | null, titulo: string | null): Promise<CierreRegistro> {
   if (!c.candidateId) return c;
   const puestos = (await leePuestos(db)).map((p) => p.puesto);
-  if (!puestos.includes(role)) return { ...c, error: [c.error, `Puesto «${role}» no está en Reclutamiento; no se cambió.`].filter(Boolean).join(" ") };
+  // Lo que eligió el dueño en la extensión manda; si no eligió (o no es válido), el servidor traduce el título de Indeed
+  // con la regla del dueño (`puestoParaTitulo`), para que la entrevista siempre tenga preguntas.
+  const role = elegido && puestos.includes(elegido) ? elegido : puestoParaTitulo(titulo, puestos);
+  if (!role) return { ...c, error: [c.error, `Puesto «${elegido ?? titulo ?? ""}» no está en Reclutamiento; no se cambió.`].filter(Boolean).join(" ") };
   const cambio = await ponPuestoElegido(db, c.candidateId, role, puestos, c.result === "created");
   return cambio ? { ...c, detail: [c.detail, `Puesto: ${role}`].filter(Boolean).join(" · ") } : c;
 }
@@ -295,7 +298,7 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
         const { data } = await db.schema("recruiting").from("outlook_processed").select("candidate_id").eq("message_id", messageId).maybeSingle();
         const candidateId = (data as { candidate_id: string | null } | null)?.candidate_id ?? null;
         const base: CierreRegistro = { result: "noted", candidateId, error: null, scheduledAt: null, detail: null };
-        const conPuesto = candidateId && it.role ? await conPuestoElegido(db, base, it.role) : base;
+        const conPuesto = candidateId ? await conPuestoElegido(db, base, it.role, it.position) : base;
         const c = candidateId ? await conLlamadaElegida(db, conPuesto, it.callAt, ahora) : { ...base, result: "skipped" as const, error: "ya recibido antes, sin ficha a la que agendar" };
         return { externalId: it.externalId, ...c };
       } catch (e) {
@@ -315,7 +318,7 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
   let cierre: CierreRegistro;
   try {
     cierre = it.kind === "message" ? await aplicaMensaje(db, it, ahora) : await aplicaSolicitud(db, it);
-    if (it.role && cierre.result !== "failed") cierre = await conPuestoElegido(db, cierre, it.role);
+    if (cierre.result !== "failed") cierre = await conPuestoElegido(db, cierre, it.role, it.position);
     if (it.callAt && cierre.result !== "failed") cierre = await conLlamadaElegida(db, cierre, it.callAt, ahora);
   } catch (e) {
     cierre = { result: "failed", candidateId: null, error: mensajeSeguro(e), scheduledAt: null, detail: null };

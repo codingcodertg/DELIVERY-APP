@@ -35,7 +35,7 @@ describe("«Office»: la etiqueta de accounting", () => {
 
   // Barrido de textos visibles. Reclutamiento y ERP tienen su propio «Accounting» (un puesto, un
   // módulo), que no es este rol, y se quedan fuera.
-  const FUERA = [/\/recruiting\//, /\/erp\//, /recruiting-data-provider/, /\.test\.ts$/];
+  const FUERA = [/\/recruiting\//, /\/erp\//, /recruiting-data-provider/, /outlook\/puestos-indeed\.ts$/, /\.test\.ts$/];
   const literal = /(["'`])((?:(?!\1)[^\\\n]|\\.)*?\b(?:Accounting|Contabilidad)\b(?:(?!\1)[^\\\n]|\\.)*?)\1/g;
   const sinComentarios = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   function ficheros(dir: string): string[] {

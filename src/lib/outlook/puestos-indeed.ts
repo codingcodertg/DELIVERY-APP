@@ -51,3 +51,26 @@ export async function leePuestos(db: SupabaseClient): Promise<PuestoIndeed[]> {
   const roles = ((aj.data as { roles: string[] | null } | null)?.roles ?? []) as string[];
   return puestosDisponibles(roles, (cj.data ?? []) as Conjunto[], (pr.data ?? []) as Pregunta[]);
 }
+
+/** El puesto que siempre usan: va cuando el título de Indeed no dice nada reconocible (o no llega). */
+export const PUESTO_POR_DEFECTO = "Warehouse Associate";
+
+const REGLAS: Array<{ puesto: string; patron: RegExp }> = [
+  { puesto: "Accounting Associate", patron: /\b(account(ing|ant)?|bookkeep\w*|payroll|billing|accounts? (payable|receivable)|finance|financial|contab\w*)\b/i },
+  { puesto: "Sales Representative", patron: /\b(sales?|seller|selling|account executive|business development|ventas?|vendedor\w*|retail associate)\b/i },
+  { puesto: "Warehouse Associate", patron: /\b(warehouse|inventory|stock\w*|coordinator|driver|deliver\w*|forklift|picker|packer|loader|material handler|logistic\w*|shipping|receiving|almac\w*|chofer|bodega)\b/i },
+];
+
+/**
+ * Regla del dueño: título de Indeed → puesto de RTG Hub. Contabilidad → «Accounting Associate», ventas → «Sales
+ * Representative», almacén/inventario/coordinador/chofer → «Warehouse Associate»; sin título o sin nada reconocible →
+ * «Warehouse Associate». Si el título ya es un puesto de la lista, se queda. Devuelve null solo si el puesto resultante
+ * no está en `puestos` (Ajustes cambió). PURA.
+ */
+export function puestoParaTitulo(titulo: string | null | undefined, puestos: string[]): string | null {
+  const t = (titulo ?? "").trim();
+  const exacto = puestos.find((p) => p.toLowerCase() === t.toLowerCase());
+  if (t && exacto) return exacto;
+  const puesto = REGLAS.find((r) => r.patron.test(t))?.puesto ?? PUESTO_POR_DEFECTO;
+  return puestos.includes(puesto) ? puesto : null;
+}
