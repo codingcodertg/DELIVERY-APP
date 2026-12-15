@@ -131,7 +131,7 @@ import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
-import { CupoDeDias, revisaCupoAlGuardar, useChoferes } from "@/components/CupoDeDias";
+import { CupoDeDias, revisaCupoAlGuardar, revisaDiaLleno, useChoferes } from "@/components/CupoDeDias";
 import { condadoDeOrden } from "@/lib/condado";
 import { CorregirPallets } from "@/components/CorregirPallets";
 import { puedeCorregirPallets } from "@/lib/corregir-pallets";
@@ -188,11 +188,31 @@ export function OrderModal({
   const confirmAction = useConfirm();
   // Cupo del día (calendario de choferes, 362): un día lleno o cerrado no se agenda; se ofrece el siguiente con lugar.
   const choferesDelCupo = useChoferes();
+  /** La nota «⚠ Día lleno» a dejar en el historial tras guardar, si el vendedor siguió con un día lleno. */
+  const notaDiaLlenoPendiente = useRef<string | null>(null);
+  const dejaNotaDiaLleno = (id: string | null | undefined) => {
+    const nota = notaDiaLlenoPendiente.current;
+    notaDiaLlenoPendiente.current = null;
+    if (nota && id) void addNote(id, nota);
+  };
   const cupoNoDeja = async (fecha: string | null | undefined): Promise<boolean> => {
     const r = await revisaCupoAlGuardar({ fecha, actual: existing?.delivery_date, excluir: existing?.id, rol: me?.role, es: lang === "es", deliveries, choferes: choferesDelCupo,
       // 375: el cupo del condado de la tienda elegida en la ficha (recogida; si no, la que vendió).
       filtro: { condado: condadoDeOrden(d, settings.stores), tiendas: settings.stores } });
-    if (!r) return false;
+    if (!r) {
+      // Día lleno en HORAS de ruta (dia-lleno-en-horas.ts): avisa y sugiere, no bloquea. Si sigue, la orden queda marcada.
+      notaDiaLlenoPendiente.current = null;
+      // Solo al poner o cambiar la fecha: editar otra cosa de una orden ya agendada no vuelve a avisar.
+      if (!isNew && (fecha ?? "").slice(0, 10) === (existing?.delivery_date ?? "").slice(0, 10)) return false;
+      const lleno = await revisaDiaLleno({ fecha, excluir: existing?.id, rol: me?.role, es: lang === "es", orden: d, deliveries });
+      if (!lleno) return false;
+      if (lleno.sugerencia && await confirmAction(lleno.texto, { confirmLabel: t(`Switch to ${lleno.sugerencia}`, `Cambiar al ${lleno.sugerencia}`), cancelLabel: t("Save anyway", "Guardar igual") })) {
+        set("delivery_date", lleno.sugerencia);
+        return true;
+      }
+      notaDiaLlenoPendiente.current = lleno.nota;
+      return false;
+    }
     if (r.siguiente && await confirmAction(r.aviso, { confirmLabel: t(`Use ${r.siguiente}`, `Usar el ${r.siguiente}`), cancelLabel: t("Cancel", "Cancelar") })) set("delivery_date", r.siguiente);
     else if (!r.siguiente) notify(r.aviso);
     return true;
@@ -917,7 +937,7 @@ export function OrderModal({
       setBusy(true);
       const ok = await updateDelivery(existing!.id, parcheSoloFecha(d), { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
       setBusy(false);
-      if (ok) { notify(t("Delivery date saved", "Fecha de entrega guardada")); setEditing(false); }
+      if (ok) { dejaNotaDiaLleno(existing!.id); notify(t("Delivery date saved", "Fecha de entrega guardada")); setEditing(false); }
       return;
     }
     // La prioridad (D-412, 147), los avisos (D-416, 150) y los requisitos del camión (D-418, 151) solo viajan si la base
@@ -965,6 +985,7 @@ export function OrderModal({
       const row = await addDelivery(payload);
       setBusy(false);
       if (row) {
+        dejaNotaDiaLleno(row.id);
         void pushNotifs(avisosAlGuardarOrden({ antes: null, despues: row, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
         // Un borrador NO queda programado, y hay que decirlo (D-531). Medido el 2026-10-12: un vendedor guardó el sábado
         // una orden con «Guardar borrador», leyó «Orden creada», y el lunes preguntó por qué no estaba programada.
@@ -981,6 +1002,7 @@ export function OrderModal({
       const ok = await updateDelivery(existing!.id, payload, { versionEsperada: versionAbierta.current?.updated_at ?? null, alGuardar: alGuardarVersion });
       setBusy(false);
       if (ok) {
+        dejaNotaDiaLleno(existing!.id);
         notify(t("Saved", "Guardado")); setEditing(false);
         void pushNotifs(avisosAlGuardarOrden({ antes: existing!, despues: { ...existing!, ...payload } as Delivery, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
       }
