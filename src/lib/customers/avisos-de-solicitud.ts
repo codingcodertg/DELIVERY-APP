@@ -95,16 +95,40 @@ export function mensajeDelAviso(n: { message: string; message_es?: string | null
 export function enlaceSeguro(link: string | null | undefined): string | null {
   const l = (link ?? "").trim();
   if (!l.startsWith("/") || l.startsWith("//")) return null;
-  // Sin caracteres de control ni barras invertidas (el navegador las trata como «/»).
+  // Sin caracteres de control ni barras invertidas crudas (el navegador las trata como «/»).
   if (/[\x00-\x1f\x7f\\]/.test(l)) return null;
-  let ruta: string;
+  // La ruta decodificada varias veces (doble codificación): sin «\», control, «//», segmentos . / .. ni _capacitor.
+  let ruta = l.split(/[?#]/)[0];
+  for (let i = 0; i < 4; i++) {
+    let sig: string;
+    try {
+      sig = decodeURIComponent(ruta);
+    } catch {
+      return null;
+    }
+    const baja = sig.toLowerCase();
+    if (/[\x00-\x1f\x7f\\]/.test(sig) || baja.includes("//") || baja.includes("_capacitor")) return null;
+    if (sig.split("/").some((s) => s === "." || s === "..")) return null;
+    if (sig === ruta) break;
+    ruta = sig;
+  }
+  // Normalizada por el analizador de URL del navegador: mismo origen y, otra vez, nada de _capacitor.
+  const BASE = "https://x.invalid";
+  let u: URL;
   try {
-    ruta = decodeURIComponent(l.split(/[?#]/)[0]);
+    u = new URL(l, BASE);
   } catch {
     return null;
   }
-  if (ruta.toLowerCase().startsWith("/_capacitor") || ruta.startsWith("//") || /[\x00-\x1f\x7f\\]/.test(ruta)) return null;
-  return l;
+  if (u.origin !== BASE) return null;
+  let p: string;
+  try {
+    p = decodeURIComponent(u.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (p.includes("_capacitor") || p.startsWith("//")) return null;
+  return u.pathname + u.search + u.hash;
 }
 
 /**

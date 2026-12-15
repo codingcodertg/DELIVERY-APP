@@ -13,6 +13,8 @@ describe("#1 enlaceSeguro: solo rutas internas, nunca el proxy de Capacitor", ()
   it("deja pasar rutas internas normales", () => {
     expect(enlaceSeguro("/customers?solicitud=4")).toBe("/customers?solicitud=4");
     expect(enlaceSeguro("/?order=abc")).toBe("/?order=abc");
+    expect(enlaceSeguro("/help#hilo-3")).toBe("/help#hilo-3");
+    expect(enlaceSeguro("/clientes/Ñandú?q=a%20b")).toBe("/clientes/%C3%91and%C3%BA?q=a%20b");
   });
   it("rechaza /_capacitor en cualquier forma", () => {
     for (const l of [
@@ -21,6 +23,17 @@ describe("#1 enlaceSeguro: solo rutas internas, nunca el proxy de Capacitor", ()
       "/_CAPACITOR_http_interceptor_",
       "/%5Fcapacitor_http_interceptor_",
       "  /_capacitor_file_/data",
+      "/a/../_capacitor_http_interceptor_",
+      "/./_capacitor_http_interceptor_",
+      "/%2e%2e/_capacitor_http_interceptor_",
+      "/a/%2E%2E/x",
+      "/a%2f..%2f_capacitor_http_interceptor_",
+      "/%252e%252e/_capacitor_x",
+      "/%255Fcapacitor_http_interceptor_",
+      "/ok/_capacitor_http_interceptor_",
+      "/a/%5c_capacitor",
+      "/a/%255c..",
+      "/%2F%2Fmalo.example",
     ]) expect(enlaceSeguro(l), l).toBeNull();
     expect(destinoDelAviso({ kind: "x", delivery_id: null, link: "/_capacitor_http_interceptor_?u=x" })).toBeNull();
   });
