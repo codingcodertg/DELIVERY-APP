@@ -8,6 +8,7 @@
 // no, nombre clave igual. Del lead se miran owner_phone y tenant_phone, y owner_name, tenant_name y owner_contact. Solo toca
 // filas con customer_match_id nulo. El importador del GOV Pool (importa-leads.mjs) hace esto mismo al terminar de cargar;
 // este guion es para pasarlo a mano (p. ej. tras importar clientes nuevos).
+import { conexionVerificada } from "../db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 import { cruzaSinCruce } from "./importa-leads-privado.mjs";
 const require = createRequire(import.meta.url);
@@ -15,7 +16,7 @@ const { Client } = require("pg");
 const escribe = process.argv.includes("--escribe");
 
 if (!process.env.SUPABASE_DB_URL) { console.error("falta SUPABASE_DB_URL (node --env-file=.env.local …)"); process.exit(1); }
-const c = new Client({ connectionString: process.env.SUPABASE_DB_URL });
+const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("begin");
 const r = await cruzaSinCruce(c);

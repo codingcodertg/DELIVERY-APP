@@ -6,6 +6,7 @@
 // `precios.txt`: un tamaño por línea con su precio, como la hoja del dueño («10X64 $ 2.09»). Es lo mismo que hace el botón
 // «Precios por tamaño» de la tabla; existe para cargar con `!` sin abrir la app. Escribe SOLO `promo_decisions.price`:
 // el estado de lo ya decidido no se toca; una fila nueva nace «pending».
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { Client } = createRequire(import.meta.url)("pg");
@@ -30,7 +31,7 @@ const tamanoDe = (size, desc) => {
   return m ? `${m[1]}X${m[2]}`.toUpperCase() : null;
 };
 
-const c = new Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 try {
   if (!escribe) await c.query("set default_transaction_read_only = on");

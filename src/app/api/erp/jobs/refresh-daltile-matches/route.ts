@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 // Weekly Daltile match-refresh job (away-sprint, PR-only — CRON IS NOT ENABLED).
 // Pulls the matched-slice export from the standalone Daltile warehouse and writes
 // suggestions into product_external_refs via the service-role RPC (which writes
@@ -35,10 +36,16 @@ async function fetchExport(base: string, token: string): Promise<WareRow[]> {
   return out;
 }
 
+/** Comparación en tiempo constante (auditoría 2026-12-14, F-a04554af29): se comparan los SHA-256. */
+function mismoSecreto(a: string, b: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(h(a), h(b));
+}
+
 export async function GET(req: NextRequest) {
   const secret = process.env.JOBS_SECRET;
   // D-1070: falla cerrado. Sin JOBS_SECRET en el entorno nadie lo corre (antes, sin la variable, lo corría cualquiera).
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!secret || !mismoSecreto(req.headers.get('authorization') ?? '', `Bearer ${secret}`)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const base = process.env.WAREHOUSE_CATALOG_URL;

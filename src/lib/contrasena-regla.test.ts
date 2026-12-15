@@ -31,17 +31,17 @@ describe("falloDeRegla (solo mínimo 8 caracteres)", () => {
 });
 
 describe("generaContrasenaTemporal", () => {
-  it("siempre cumple la regla del hub, y tiene la forma Palabra-Palabra-1234-xy", () => {
+  it("siempre cumple la regla del hub, y tiene la forma Palabra-Palabra-1234-abcde-fghjk", () => {
     for (let i = 0; i < 200; i++) {
       const pw = generaContrasenaTemporal();
       expect(falloDeRegla(pw)).toBeNull();
-      expect(pw).toMatch(/^[A-Za-z]+-[A-Za-z]+-\d{4}-[a-z]{2}$/);
+      expect(pw).toMatch(/^[A-Za-z]+-[A-Za-z]+-\d{4}-[a-z]{5}-[a-z]{5}$/);
     }
   });
 
-  it("las dos letras finales no llevan ninguna de las ambiguas (i, l, o)", () => {
+  it("las letras finales no llevan ninguna de las ambiguas (i, l, o)", () => {
     for (let i = 0; i < 200; i++) {
-      const sufijo = generaContrasenaTemporal().split("-")[3];
+      const sufijo = generaContrasenaTemporal().split("-").slice(3).join("");
       expect(sufijo).not.toMatch(/[ilo]/);
     }
   });

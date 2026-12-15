@@ -31,6 +31,8 @@ const falso = vi.hoisted(() => ({
   signOutDeComprobacion: vi.fn(async (_a?: unknown) => ({ error: null })),
 }));
 
+// El tope de intentos (auditoría 2026-12-14) deja pasar en la prueba: aquí se prueba la ruta, no el limitador.
+vi.mock("@/lib/rate-limit", () => ({ limita: async () => ({ ok: true }), respuesta429: () => new Response(null, { status: 429 }) }));
 vi.mock("@/lib/api-auth", () => ({
   requireUser: async () =>
     falso.sesion.ok

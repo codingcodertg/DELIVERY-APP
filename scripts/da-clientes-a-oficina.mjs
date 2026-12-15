@@ -3,10 +3,11 @@
 // Lo que cada uno ve lo sigue decidiendo la base: la casilla abre el módulo (has_customers_access), el vendedor solo ve
 // los suyos y los sin asignar (customers_ve_la_fila, 198) y contabilidad solo lee (customers_can_write es admin, manager
 // y sales). Sin --escribe solo enseña a quién se la daría.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 const pg = createRequire(import.meta.url)("pg");
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 const donde = `role in ('sales', 'manager', 'accounting') and not ('customers' = any(coalesce(module_access, '{}')))`;
 const faltan = (await c.query(`select id, full_name, role from public.profiles where ${donde} order by role, full_name`)).rows;

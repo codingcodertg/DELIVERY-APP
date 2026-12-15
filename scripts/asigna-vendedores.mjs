@@ -5,6 +5,7 @@
 //   node --env-file=.env.local scripts/asigna-vendedores.mjs             (ver: cuántos por vendedor y qué iniciales quedan sin dueño)
 //   node --env-file=.env.local scripts/asigna-vendedores.mjs --escribe   (hacer; guarda antes rep_id y module_access en D:\CLAUDE\respaldos-db)
 // Solo toca filas SIN vendedor (rep_id null): repetirlo no pisa un reparto hecho a mano.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { writeFileSync } from "node:fs";
 
@@ -15,7 +16,7 @@ const INICIALES = {
 };
 
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 

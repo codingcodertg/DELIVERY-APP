@@ -9,6 +9,7 @@
 //
 //   node --env-file=.env.local scripts/estandariza-candidatos.mts             (ver)
 //   node --env-file=.env.local scripts/estandariza-candidatos.mts --escribe   (hacer)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { writeFileSync } from "node:fs";
 import { estandarizaCandidato } from "../src/lib/recruiting/formato.ts";
@@ -35,7 +36,7 @@ function cambios(r: Fila): Partial<Fila> {
 }
 
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 const lee = async () => (await c.query<Fila>(`select id, ${CAMPOS.join(", ")} from recruiting.candidates order by created_at`)).rows;

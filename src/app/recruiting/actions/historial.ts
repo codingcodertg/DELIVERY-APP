@@ -18,7 +18,7 @@ export async function listHistory(filtro: { employeeId?: string; assetId?: strin
   const { data: perfil } = await supabase.from("profiles").select("recruiting_role").eq("id", user.id).single();
   if (!PUEDE.includes((perfil?.recruiting_role as string) ?? "")) return { ok: false, message: "The HR history is for HR admins and managers.", sinTabla: false };
 
-  let q = supabase.schema("recruiting").from("hr_history").select("*").order("at", { ascending: false }).limit(filtro.limit ?? 500);
+  let q = supabase.schema("recruiting").from("hr_history").select("*").order("at", { ascending: false }).limit(Math.min(Math.max(1, Math.trunc(Number(filtro.limit) || 500)), 1000)); // tope (auditoría 2026-12-14)
   if (filtro.employeeId) q = q.eq("employee_id", filtro.employeeId);
   if (filtro.assetId) q = q.eq("asset_id", filtro.assetId);
   const { data, error } = await q;

@@ -13,6 +13,17 @@ export type ViolacionCsp = { directiva: string; bloqueado: string; pagina: strin
 /** Tamaño máximo del cuerpo que se acepta (un reporte real pesa ~1 KB). */
 export const MAX_CUERPO_CSP = 16_000;
 
+/** Cuántas violaciones de un mismo POST se registran (cada una es una llamada a la base; auditoría 2026-12-14). */
+export const MAX_VIOLACIONES_POR_REPORTE = 3;
+
+/** Las directivas que existen: cualquier otro texto queda como «desconocida». */
+const DIRECTIVAS_CSP = new Set([
+  "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src", "style-src-elem", "style-src-attr",
+  "img-src", "font-src", "connect-src", "media-src", "object-src", "frame-src", "child-src", "worker-src", "manifest-src",
+  "prefetch-src", "form-action", "frame-ancestors", "base-uri", "navigate-to", "require-trusted-types-for", "trusted-types",
+  "upgrade-insecure-requests", "block-all-mixed-content", "sandbox", "report-uri", "report-to", "fenced-frame-src",
+]);
+
 const texto = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** El host (o la palabra clave: inline, eval, data, blob) de lo bloqueado, sin rutas ni query (nada personal). */
@@ -21,10 +32,11 @@ export function soloHost(uri: string): string {
   if (!u) return "desconocido";
   if (/^(inline|eval|wasm-eval|trusted-types-policy|trusted-types-sink)$/i.test(u)) return u.toLowerCase();
   if (/^(data|blob|about|chrome-extension|moz-extension|safari-extension)\b/i.test(u)) return u.split(":")[0].toLowerCase() + ":";
+  // Lo que no es URL ni palabra clave no se copia (auditoría 2026-12-14, F-2adb0d3309): texto libre de un anónimo.
   try {
-    return new URL(u).host || u.slice(0, 60);
+    return new URL(u).host.slice(0, 100) || "invalido";
   } catch {
-    return u.slice(0, 60);
+    return "invalido";
   }
 }
 
@@ -50,11 +62,11 @@ export function violacionesDelCuerpo(cuerpo: unknown): ViolacionCsp[] {
     const r = (cuerpo as Record<string, unknown>)["csp-report"];
     if (r && typeof r === "object") crudos.push(r as Record<string, unknown>);
   }
-  return crudos.slice(0, 20).map((r) => {
+  return crudos.slice(0, MAX_VIOLACIONES_POR_REPORTE).map((r) => {
     const directiva = (texto(r["effective-directive"]) || texto(r.effectiveDirective) || texto(r["violated-directive"]) || texto(r.violatedDirective)).split(" ")[0] || "desconocida";
     const bloqueado = soloHost(texto(r["blocked-uri"]) || texto(r.blockedURL) || texto(r.blockedURI));
     const pagina = soloRuta(texto(r["document-uri"]) || texto(r.documentURL) || texto(r.documentURI));
-    return { directiva: directiva.slice(0, 60), bloqueado, pagina };
+    return { directiva: DIRECTIVAS_CSP.has(directiva.toLowerCase()) ? directiva.toLowerCase() : "desconocida", bloqueado, pagina };
   });
 }
 

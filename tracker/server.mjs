@@ -38,6 +38,13 @@ function cuerpoDe(req) {
 
 const servidor = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  // Auditoría 2026-12-14 (F-5e2750f341): solo este equipo por su nombre local (contra DNS rebinding) y, al escribir,
+  // solo desde la propia página (contra un POST cruzado de otra web abierta en el navegador).
+  const hosts = [`127.0.0.1:${PUERTO}`, `localhost:${PUERTO}`];
+  if (!hosts.includes(String(req.headers.host ?? "").toLowerCase())) return json(res, 403, { error: "host no permitido" });
+  if (req.method !== "GET" && req.headers.origin && !hosts.map((h) => "http://" + h).includes(String(req.headers.origin).toLowerCase())) {
+    return json(res, 403, { error: "origen no permitido" });
+  }
   try {
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       // **La misma página que el fichero suelto**, pintada por `informe.mjs`, con `editable` en

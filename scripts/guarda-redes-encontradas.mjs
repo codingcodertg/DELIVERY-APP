@@ -4,13 +4,14 @@
 // no tiene, y cada red que la fila no tenga ya (no pisa nada escrito a mano).
 //   node --env-file=.env.local scripts/guarda-redes-encontradas.mjs <fichero.json>             (ver)
 //   node --env-file=.env.local scripts/guarda-redes-encontradas.mjs <fichero.json> --escribe   (hacer; respaldo en D:\CLAUDE\respaldos-db)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { readFileSync, writeFileSync } from "node:fs";
 const fichero = process.argv[2];
 const escribe = process.argv.includes("--escribe");
 const REDES = ["facebook", "instagram", "youtube", "tiktok", "twitter", "alignable", "linkedin"];
 const hallazgos = JSON.parse(readFileSync(fichero, "utf8"));
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 const filas = (await c.query(`select id, account, website, socials, address from erp.customers where id = any($1::bigint[])`, [hallazgos.map((h) => h.id)])).rows;

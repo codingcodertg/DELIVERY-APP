@@ -10,6 +10,7 @@
 // que quedó con el día de inicio viejo en las sesiones de julio). La semana en curso no se paga. Una sesión que ya tiene
 // lote no se toca. El pago sale de la asignación de la sesión (`computePay`: tarifa, extras, tope semanal), que es lo que
 // la pantalla calcula. No escribe el talón (paystub): «🧾 Talón» lo construye con el lote al imprimirlo.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import { createRequire } from "node:module";
 const pg = createRequire(import.meta.url)("pg");
 pg.types.setTypeParser(1082, (v) => v);
@@ -17,7 +18,7 @@ const email = process.argv[2];
 const escribe = process.argv.includes("--escribe");
 if (!email || !email.includes("@")) { console.error("Uso: node --env-file=.env.local scripts/paga-semanas-de-time-tracker.mjs <correo> [--escribe]"); process.exit(1); }
 
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("begin");
 const { rows: [quien] } = await c.query(`select p.id, p.full_name from public.profiles p join auth.users u on u.id = p.id where u.email = $1`, [email]);

@@ -3,10 +3,11 @@
 // «Jose Perez (Owner)» (recruiting.employee_files), la única fila con «owner» en algún nombre de la base. Se deja «Jose Perez».
 //   node --env-file=.env.local scripts/quita-owner-del-nombre.mjs             (ver)
 //   node --env-file=.env.local scripts/quita-owner-del-nombre.mjs --escribe   (hacer; guarda antes el nombre viejo en D:\CLAUDE\respaldos-db)
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import pg from "pg";
 import { writeFileSync } from "node:fs";
 const escribe = process.argv.includes("--escribe");
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 if (!escribe) await c.query("set default_transaction_read_only = on");
 const filas = (await c.query(`select id, full_name from recruiting.employee_files where full_name ~* '\(\s*owner\s*\)'`)).rows

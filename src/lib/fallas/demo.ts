@@ -139,5 +139,8 @@ export function anadirFallaDemo(falla: FallaNormalizada, usuario: { id: string }
       usuarios: usuario ? [usuario.id] : [],
     },
     ...almacen,
-  ];
+  ].slice(0, MAX_FALLAS_DEMO); // tope (auditoría 2026-12-14, F-b91febe894)
 }
+
+/** Cuántas fallas guarda el demo en memoria como mucho. */
+const MAX_FALLAS_DEMO = 500;

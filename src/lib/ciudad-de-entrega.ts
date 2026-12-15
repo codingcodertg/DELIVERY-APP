@@ -68,7 +68,8 @@ function ciudadDetrasDeLaCalle(calle: string, conocidas: Iterable<string>): stri
 }
 
 export function ciudadDeEntrega(direccion: string | null | undefined, conocidas: Iterable<string> = []): string {
-  const trozos = String(direccion ?? "").replace(UNIDAD, " ").split(",").map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+  // Tope de largo (auditoría 2026-12-14, F-3ca78684f8): una dirección real cabe de sobra; evita regex de coste polinómico.
+  const trozos = String(direccion ?? "").slice(0, 300).replace(UNIDAD, " ").split(",").map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
   // El primer trozo es la calle: nunca se quita, aunque parezca un estado.
   while (trozos.length > 1) {
     const ultimo = trozos[trozos.length - 1];

@@ -49,7 +49,7 @@ export async function GET(req: Request) {
   const fin = new Date(Date.parse(`${hasta}T00:00:00Z`) + 2 * 86_400_000).toISOString();
   const recogidas = await todasLasFilas<EventoDeOrden>((a, b) =>
     supabase.from("order_events").select("delivery_id, kind, created_by, created_at").eq("kind", KIND_RECOGIDA).gte("created_at", inicio).lt("created_at", fin).order("created_at").range(a, b));
-  if (recogidas.error) return NextResponse.json({ error: "Could not read the order history.", detail: recogidas.error }, { status: 500 });
+  if (recogidas.error) return errorAlCliente("kpi-entregas", recogidas.error, 500, "Could not read the order history."); // auditoría 2026-12-14 (F-c86a8a02c8): sin el error crudo
   const ids = [...new Set(recogidas.filas.map((e) => e.delivery_id))];
 
   // 2. Las órdenes (acotadas a las tiendas de quien pide) y 3. sus `ready`.

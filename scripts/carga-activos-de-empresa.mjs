@@ -7,6 +7,7 @@
 // TERMINATED) se busca su expediente (por correo de trabajo, y si no por nombre sin acentos) y el activo nace «asignado»;
 // sin expediente se avisa y nace «disponible». TERMINATED: el correo «pendiente de respaldo», el número «disponible».
 // DELETE-BACKUP: «pendiente de respaldo». Lo que ya está en la tabla (mismo tipo y valor) NO se pisa: se avisa.
+import { conexionVerificada } from "./db/conexion-verificada.mjs"; // TLS verificado (auditoría 2026-12-14)
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { activosDeLaFila, estadoInicial } from "../src/lib/recruiting/activos.ts";
@@ -29,7 +30,7 @@ const registros = filas.slice(iCab + 1).filter((r) => r.some(Boolean)).map((r) =
 
 const sinAcentos = (s) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-const c = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+const c = new pg.Client(conexionVerificada(process.env.SUPABASE_DB_URL));
 await c.connect();
 await c.query("begin");
 const { rows: expedientes } = await c.query("select f.id, f.full_name, f.email, f.date_left, p.full_name as nombre_perfil from recruiting.employee_files f left join public.profiles p on p.id = f.profile_id");

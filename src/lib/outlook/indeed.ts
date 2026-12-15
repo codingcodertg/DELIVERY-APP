@@ -59,7 +59,9 @@ export function esDireccionIndeed(direccion: string | null | undefined): boolean
 
 /** Del campo From: «Indeed <noreply@indeed.com>» → «noreply@indeed.com». */
 export function direccionDe(from: string | null | undefined): string {
-  const m = /<([^>]+)>/.exec(from ?? "");
+  // El ÚLTIMO <…>: el nombre visible va antes y lo escribe quien manda (auditoría 2026-12-14, F-61d3861d54).
+  const todas = [...(from ?? "").matchAll(/<([^<>]+)>/g)];
+  const m = todas[todas.length - 1];
   return (m ? m[1] : (from ?? "")).trim().toLowerCase();
 }
 
