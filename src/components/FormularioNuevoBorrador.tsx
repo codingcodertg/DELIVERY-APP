@@ -24,6 +24,9 @@ import { createClient } from "@/lib/supabase/client";
 import { stageLabel } from "@/lib/constants";
 import { ventanaPorDefecto } from "@/lib/delivery-windows";
 import { etapaDeLaFacturaAlGuardar, PEND_MAT } from "@/lib/pendiente-de-material";
+import { motivosDeAprobacion, reglasDeAprobacion } from "@/lib/aprobacion-por-hora-y-cupo";
+import { consultaDelCupo } from "@/lib/franjas-del-dia";
+import { etapaDelFormularioNuevo } from "@/lib/etapa-del-formulario-nuevo";
 import {
   estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
@@ -143,6 +146,19 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const reqSO = new Set<string>(OBLIGATORIOS_DE_LA_SO);
   const marca = (falta: boolean) => intento && falta;
 
+  /** La etapa de una Customer Invoice al guardarse: el cupo se cuenta justo al pulsar, como en la ficha de siempre. */
+  const etapaAlGuardar = async (orden: Partial<Delivery>) => {
+    const reglas = reglasDeAprobacion(settings.approval_rules);
+    const ventana = orden.delivery_windows ?? "";
+    const url = ventana in reglas.cupo ? consultaDelCupo(orden.delivery_date, null, true) : null;
+    let ocupadas: Record<string, number> | null = null;
+    if (url) {
+      try { const r = await fetch(url, { cache: "no-store" }); ocupadas = r.ok ? ((await r.json()) as { ocupadas?: Record<string, number> }).ocupadas ?? null : null; } catch { ocupadas = null; }
+    }
+    const motivos = motivosDeAprobacion(orden, new Date(), ocupadas, reglas);
+    return etapaDelFormularioNuevo({ yo: me, tienda: orden.store, cuenta: orden.account, tiendas, cuentas: settings.accounts, motivos });
+  };
+
   const guardar = async () => {
     setIntento(true);
     const falta = todoLoQueFalta(tipo, f, pestanas);
@@ -178,10 +194,14 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
         notify(t("Order #" + n + " saved: Pending Material until its " + hechas.length + " sales order(s) arrive. The sales orders went for approval.",
           "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + hechas.length + " orden(es) de venta. Las órdenes de venta se enviaron a aprobación."));
       } else if (etapaDeLaFacturaAlCrear(f) === "pending") {
-        const ok = await setStage(madre.id, "pending");
-        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be sent for approval.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar a aprobación.")); onClose(); return; }
-        notify(t("Order #" + n + " sent for approval" + (hechas.length ? " with " + hechas.length + " sales order(s)" : "") + ".",
-          "Orden #" + n + " enviada a aprobación" + (hechas.length ? " con " + hechas.length + " orden(es) de venta" : "") + "."));
+        // Customer Invoice: la MISMA regla que «Crear» en la ficha de siempre (tienda que aprueba sola, cuenta marcada,
+        // hora de corte y cupo). Antes iba siempre a Pending Approval (bug 12–15 dic).
+        const etapa = await etapaAlGuardar(sinTentativa);
+        const ok = await setStage(madre.id, etapa);
+        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be sent.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar.")); onClose(); return; }
+        notify(etapa === "approved"
+          ? t("Order #" + n + " created and approved.", "Orden #" + n + " creada y aprobada.")
+          : t("Order #" + n + " sent for approval.", "Orden #" + n + " enviada a aprobación."));
       } else {
         notify(t("Order #" + n + " saved as a draft.", "Orden #" + n + " guardada como borrador."));
       }
