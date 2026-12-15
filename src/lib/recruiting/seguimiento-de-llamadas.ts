@@ -175,7 +175,8 @@ export function contactoDeLaAccion(
     case "ya-llamado":
       return { type: TIPO_LLAMADA, result: RESULTADO_YA_LLAMADO, note: nota };
     case "buzon":
-      return { type: TIPO_LLAMADA, result: lang === "es" ? "Buzón de voz" : "Voicemail", note: "" };
+      // 2026-12-15: también atado a la cita, para que un buzón antes de la hora la resuelva y pase a «Ya contactados».
+      return { type: TIPO_LLAMADA, result: lang === "es" ? "Buzón de voz" : "Voicemail", note: nota };
     case "seguir":
       return { type: TIPO_SEGUIMIENTO, result: RESULTADO_SEGUIR, note: "" };
     case "descartar":

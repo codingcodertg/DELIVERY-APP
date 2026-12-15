@@ -196,11 +196,11 @@ describe("Llamadas pendientes: lo que escribe cada botón, y que hace lo que dic
     expect(pulsar(cand({}), vm, "seguir", "2026-10-21T15:00:00Z")).toMatchObject({ tipo: "fallida", siguiendoDesde: "2026-10-21T15:00:00.000Z" });
   });
 
-  it("en una cita futura, pulsados ANTES de la hora: «Ya le llamé» y «Descartar» la sacan; «Buzón» la deja agendada", () => {
+  it("en una cita futura, pulsados ANTES de la hora: «Ya le llamé» y «Descartar» la sacan; «Buzón» también (pasa a fallida / Ya contactados)", () => {
     const c = cand({ phone_date: "2026-10-22T20:00:00.000Z" });
     expect(pulsar(c, [], "ya-llamado", "2026-10-21T15:00:00Z")).toBeNull();
     expect(pulsar(c, [], "descartar", "2026-10-21T15:00:00Z")).toBeNull();
-    expect(pulsar(c, [], "buzon", "2026-10-21T15:00:00Z")).toMatchObject({ tipo: "agendada", intentos: 1 });
+    expect(pulsar(c, [], "buzon", "2026-10-21T15:00:00Z")).toMatchObject({ tipo: "fallida", intentos: 1 }); // 2026-12-15: el buzón ya cuenta como contacto → «Ya contactados»
   });
 
   it("en una cita atrasada, el buzón la convierte en «buzón» (sigue en la lista)", () => {
@@ -232,7 +232,7 @@ describe("Llamadas pendientes: la pestaña pasa por la librería", () => {
     const leer = (p: string) => readFileSync(new URL(p, raiz), "utf8");
     expect(leer("src/lib/recruiting/constants.ts")).toContain('href: "/recruiting/calls"');
     const pagina = leer("src/app/recruiting/(recruiting)/calls/page.tsx");
-    expect(pagina).toContain("listaDeSeguimiento(candidates, contacts, stages, now)");
+    expect(pagina).toContain("pestanasDeLlamadas(candidates, contacts, stages, now)");
     expect(pagina).toContain("addContact(it.c.id, contactoDeLaAccion(accion, it, lang))");
     expect(pagina).toContain("etiquetasTrasLaAccion(accion, it.c.tags ?? [], CALL_AGAIN_TAG)");
   });
