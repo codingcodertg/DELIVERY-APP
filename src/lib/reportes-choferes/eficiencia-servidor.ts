@@ -76,11 +76,11 @@ export async function guardaHistorico(admin: SupabaseClient, filas: readonly Fil
 // Recogidas no marcadas (decisión 3)
 // ---------------------------------------------------------------------------------------------------------------
 
-type FilaPorRecoger = Pick<FilaDeEntrega, "id" | "order_code" | "store" | "pickup_name" | "pickup_point_lat" | "pickup_point_lng" | "assigned_driver"> & { order_no: number | null; invoice_num: string | null };
+type FilaPorRecoger = Pick<FilaDeEntrega, "id" | "order_code" | "store" | "pickup_name" | "pickup_point_lat" | "pickup_point_lng" | "assigned_driver"> & { order_no: number | null; invoice_num: string | null; relay_step: number | null };
 const HORA = /^([0-2]\d):([0-5]\d)/;
 
-export interface DecisionDeRecogida extends RecogidaSinMarcar { chofer: string; choferId: string; etiqueta: string }
-export interface ResultadoDeRecogidas { hoy: string; listas: number; choferes: number; decisiones: DecisionDeRecogida[]; marcadas: number; avisos: number; seco: boolean }
+export interface DecisionDeRecogida extends RecogidaSinMarcar { chofer: string; choferId: string; etiqueta: string; asignadoTal: string }
+export interface ResultadoDeRecogidas { hoy: string; listas: number; choferes: number; decisiones: DecisionDeRecogida[]; marcadas: number; avisos: number; sinEvento: number; seco: boolean }
 
 /**
  * Busca las órdenes «ready» de hoy cuyo chofer el GPS vio en la tienda de recogida y que salió sin marcarlas, y (si no
@@ -97,14 +97,20 @@ export interface ResultadoDeRecogidas { hoy: string; listas: number; choferes: n
 export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?: number; seco?: boolean } = {}): Promise<ResultadoDeRecogidas> {
   const ahora = opciones.ahora ?? Date.now(), seco = opciones.seco ?? false;
   const hoy = fechaEnZona(new Date(ahora).toISOString(), BUSINESS_TZ);
-  const res: ResultadoDeRecogidas = { hoy, listas: 0, choferes: 0, decisiones: [], marcadas: 0, avisos: 0, seco };
+  const res: ResultadoDeRecogidas = { hoy, listas: 0, choferes: 0, decisiones: [], marcadas: 0, avisos: 0, sinEvento: 0, seco };
 
   const { data: listas, error } = await admin.from("deliveries")
-    .select("id, order_code, order_no, invoice_num, store, pickup_name, pickup_point_lat, pickup_point_lng, assigned_driver")
-    .eq("delivery_date", hoy).eq("stage", "ready").not("assigned_driver", "is", null).eq("is_training", false).limit(500);
+    .select("id, order_code, order_no, invoice_num, store, pickup_name, pickup_point_lat, pickup_point_lng, assigned_driver, relay_step")
+    // Los pasos de un relevo no: su recogida espera a que el paso anterior se entregue (guard_relevo, 256).
+    .eq("delivery_date", hoy).eq("stage", "ready").not("assigned_driver", "is", null).not("is_training", "is", true).is("relay_step", null).limit(500);
   if (error) throw new Error("deliveries");
-  const filas = (listas ?? []) as FilaPorRecoger[];
+  let filas = (listas ?? []) as FilaPorRecoger[];
   res.listas = filas.length;
+  if (!filas.length) return res;
+  // Una que el GPS ya marcó y alguien devolvió a «ready» (deshacer) no se vuelve a marcar: la persona decidió.
+  const { data: yaAuto } = await admin.from("order_events").select("delivery_id").eq("kind", "picked_up").like("note", `${NOTA_AUTO_GPS}%`).in("delivery_id", filas.map((f) => f.id)).limit(2000);
+  const marcadasAntes = new Set(((yaAuto ?? []) as { delivery_id: string }[]).map((e) => e.delivery_id));
+  filas = filas.filter((f) => !marcadasAntes.has(f.id));
   if (!filas.length) return res;
 
   const [ajustes, gente] = await Promise.all([
@@ -137,8 +143,9 @@ export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?:
     if (iso) etaDe.set(e.delivery_id, Date.parse(iso));
   }
 
-  // El rastro: el camión (la misma copia compartida que el mapa en vivo, refrescada como mucho cada 3 min) y, sin él, el teléfono.
-  const servicio = await conLlaveDeServicio(choferIds.map((choferId) => ({ choferId, fecha: hoy })), [], hoy, hoy, { refrescoDeHoyMs: 3 * 60_000, aceptaViejo: true });
+  // El rastro: el camión (la misma copia compartida que el mapa en vivo; aquí basta que tenga 10 min, el mismo umbral de
+  // la marca, para no reescribir la fila de hoy de cada camión en cada corrida) y, sin él, el teléfono.
+  const servicio = await conLlaveDeServicio(choferIds.map((choferId) => ({ choferId, fecha: hoy })), [], hoy, hoy, { refrescoDeHoyMs: 10 * 60_000, aceptaViejo: true });
   const conCamion = new Set(servicio.camiones.filter((c) => c.puntos.length >= 20).map((c) => c.choferId));
   const sinCamion = choferIds.filter((id) => !conCamion.has(id));
   const telefono = new Map<string, PuntoDeRastro[]>();
@@ -162,7 +169,7 @@ export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?:
     for (const x of encontradas) {
       const f = g.filas.find((y) => y.id === x.ordenId)!;
       const etiqueta = f.invoice_num?.trim() || f.order_code || (f.order_no != null ? String(f.order_no) : f.id.slice(0, 6));
-      res.decisiones.push({ ...x, chofer: g.nombre, choferId, etiqueta });
+      res.decisiones.push({ ...x, chofer: g.nombre, choferId, etiqueta, asignadoTal: f.assigned_driver! });
     }
   }
   if (seco || !res.decisiones.length) return res;
@@ -174,14 +181,16 @@ export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?:
     // El reclamo: solo una corrida cambia la fila; las demás no reciben nada y no avisan.
     const { data: cambio, error: alMarcar } = await admin.from("deliveries")
       .update({ stage: "picked_up", pickup_gps_at: salida, pickup_lat: d.posicion.lat, pickup_lng: d.posicion.lng })
-      .eq("id", d.ordenId).eq("stage", "ready").eq("assigned_driver", d.chofer).select("id");
+      .eq("id", d.ordenId).eq("stage", "ready").eq("assigned_driver", d.asignadoTal).select("id");
     if (alMarcar || !cambio?.length) continue;
     res.marcadas++;
     const h = hora.format(d.salida);
-    await admin.from("order_events").insert({
+    const { error: alApuntar } = await admin.from("order_events").insert({
       delivery_id: d.ordenId, kind: "picked_up", created_by: null,
       note: `${NOTA_AUTO_GPS} Marked picked up automatically: the GPS saw ${d.chofer} at ${d.tienda} and leaving at ${h} without marking it. / Recogida marcada automáticamente: el GPS vio a ${d.chofer} en ${d.tienda} y salir a las ${h} sin marcarla.`,
     });
+    // La etapa ya cambió: si el evento no entró, se dice (la nota [GPS auto] es lo que evita volver a marcarla).
+    if (alApuntar) { res.sinEvento++; console.warn("[recogidas-por-gps] sin evento para una orden marcada"); }
     const destinatarios = [...new Set([d.choferId, ...((logistica ?? []) as { id: string }[]).map((p) => p.id)])];
     const avisos = destinatarios.map((user_id) => ({
       id: crypto.randomUUID(), user_id, kind: KIND_RECOGIDA_AUTO_GPS, delivery_id: d.ordenId,

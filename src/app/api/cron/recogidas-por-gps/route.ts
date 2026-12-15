@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   try {
     const r = await revisaRecogidas(createAdminClient(), { seco: q.get("dry") === "1" });
     return NextResponse.json({
-      ok: true, hoy: r.hoy, seco: r.seco, listas: r.listas, choferes: r.choferes, marcadas: r.marcadas, avisos: r.avisos,
+      ok: true, hoy: r.hoy, seco: r.seco, listas: r.listas, choferes: r.choferes, marcadas: r.marcadas, avisos: r.avisos, sinEvento: r.sinEvento,
       decisiones: r.decisiones.map((d) => ({ orden: d.ordenId, chofer: d.chofer, tienda: d.tienda, salida: new Date(d.salida).toISOString() })),
     });
   } catch {

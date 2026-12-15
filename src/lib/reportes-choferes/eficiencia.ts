@@ -13,8 +13,8 @@ import type { InformeDelDia } from "./dia";
  *      cercanas cuyas visitas se pisan cuentan una vez (se unen los ratos).
  *   4. **Millas**: las del GPS (dentro del tiempo en ruta; sin tiempo en ruta, las del día) y las del plan, en columnas
  *      separadas. Con un rastro ESCASO (`informe.rastro.escaso`) no se dan millas GPS.
- *   5. **Tiempo en ruta** = de la PRIMERA salida de una tienda a la última vez que vuelve a una tienda después; si no
- *      vuelve, hasta el final del rastro.
+ *   5. **Tiempo en ruta** = de la PRIMERA salida de una tienda a la vuelta final a una tienda (la última visita, si el
+ *      rastro acaba ahí); si no vuelve —o recargó y salió otra vez—, hasta el final del rastro.
  *   6. Sin camión, el teléfono (lo elige `eligeRastro`); sin ninguno, «sin GPS».
  *
  * Puro: sin base, sin red, sin reloj.
@@ -121,9 +121,12 @@ export function eficienciaDelDia(e: EntradaDeEficiencia): FilaDeEficiencia {
   const primera = tiendaUnida[0];
   if (primera && primera.hasta < fin) {
     const salida = primera.hasta;
-    const vueltas = tiendaUnida.filter((x) => x.desde > salida);
-    const regreso = vueltas.length ? vueltas[vueltas.length - 1].desde : fin;
-    base.salida = salida; base.regreso = regreso; base.volvio = vueltas.length > 0;
+    // La vuelta es la última visita a una tienda SI ahí se quedó (acaba con el rastro). Si de ella volvió a salir —recargó
+    // a medio día y sigue en su segundo viaje—, aún no ha vuelto: cuenta hasta el final del rastro.
+    const ultima = tiendaUnida[tiendaUnida.length - 1];
+    const volvio = ultima !== primera && ultima.hasta >= fin;
+    const regreso = volvio ? ultima.desde : fin;
+    base.salida = salida; base.regreso = regreso; base.volvio = volvio;
     base.minRuta = Math.max(0, Math.round((regreso - salida) / 60_000));
   }
 

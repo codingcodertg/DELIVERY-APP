@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { limpiaRastro, type PuntoDeRastro, type Rastro } from "./rastro";
 import type { InformeDelDia, ParadaDelInforme } from "./dia";
+import { armaDias, type DatosCrudos, type FilaDeEntrega } from "./arma";
 import { eficienciaDelDia, recogidasSinMarcar, uneIntervalos, MINUTOS_PARA_AUTOMARCAR } from "./eficiencia";
 
 const T0 = Date.parse("2026-12-15T14:00:00Z");
@@ -67,6 +68,15 @@ describe("eficiencia del día", () => {
     expect(f.regreso).toBe(min(70));
   });
 
+  it("recargó a medio día y sigue en su segundo viaje: aún no ha vuelto, cuenta hasta el final del rastro", () => {
+    const recarga = camion(parado(TIENDA, 0, 30), viaje(TIENDA, CLIENTE, 30, 50), parado(CLIENTE, 50, 60), viaje(CLIENTE, TIENDA, 60, 80),
+      parado(TIENDA, 80, 100), viaje(TIENDA, LEJOS, 100, 140));
+    const f = eficienciaDelDia({ informe: informe(ordenes), rastro: recarga, tiendas: [TIENDA], pallets });
+    expect(f.volvio).toBe(false);
+    expect(f.regreso).toBe(min(140));
+    expect(f.visitasTienda).toBe(2);
+  });
+
   it("minutos en entregas y pallets recogidos / entregados", () => {
     const f = eficienciaDelDia({ informe: informe(ordenes), rastro: r, tiendas: [TIENDA, TIENDA2], pallets, pickupsAuto: 1 });
     expect(f.minEntregas).toBeGreaterThanOrEqual(20);
@@ -90,6 +100,32 @@ describe("eficiencia del día", () => {
 
   it("une ratos que se pisan", () => {
     expect(uneIntervalos([{ desde: 5, hasta: 10 }, { desde: 0, hasta: 6 }, { desde: 20, hasta: 30 }])).toEqual([{ desde: 0, hasta: 10 }, { desde: 20, hasta: 30 }]);
+  });
+});
+
+describe("por el camino real: filas de la base → armaDias → eficienciaDelDia", () => {
+  it("da la fila del chofer con camión, pallets de la orden y millas del plan", () => {
+    const fila: FilaDeEntrega = {
+      id: "o1", order_code: "FW1", order_type: "Customer", store: "McAllen", account: "Casa Uno", pickup_name: "McAllen", delivery_name: "Casa Uno", assigned_driver: "Juan",
+      delivery_date: "2026-12-15", stage: "delivered", route_seq: 1, delivery_windows: null, pickup_duration: "10 min", delivery_duration: "15 min",
+      delivery_lat: CLIENTE.lat, delivery_lng: CLIENTE.lng, pickup_point_lat: null, pickup_point_lng: null, pickup_lat: TIENDA.lat, pickup_lng: TIENDA.lng,
+      pod_lat: CLIENTE.lat, pod_lng: CLIENTE.lng, pickup_gps_at: new Date(min(25)).toISOString(), pod_delivered_at: new Date(min(65)).toISOString(), actual_pallets: 4, est_pallets: 6,
+    };
+    const r = camion(parado(TIENDA, 0, 30), viaje(TIENDA, CLIENTE, 30, 50), parado(CLIENTE, 50, 70), viaje(CLIENTE, TIENDA, 70, 90), parado(TIENDA, 90, 110));
+    const crudos: DatosCrudos = {
+      zona: "America/Chicago", entregas: [fila], choferes: [{ id: "c1", full_name: "Juan" }], tiendas: [TIENDA],
+      eventos: [{ delivery_id: "o1", kind: "picked_up", created_by: "c1", created_at: new Date(min(25)).toISOString() }, { delivery_id: "o1", kind: "delivered", created_by: "c1", created_at: new Date(min(65)).toISOString() }],
+      etas: [{ delivery_id: "o1", plan_date: "2026-12-15", kind: "P", eta: "08:15" }, { delivery_id: "o1", plan_date: "2026-12-15", kind: "D", eta: "09:00" }],
+      telefono: [], camiones: [{ choferId: "c1", fecha: "2026-12-15", imei: "1", nombre: "Truck 7", puntos: r.puntos }], pausas: [], tramos: new Map(),
+    };
+    const [d] = armaDias(crudos);
+    const f = eficienciaDelDia({ informe: d.informe, rastro: d.rastro, tiendas: crudos.tiendas, pallets: new Map([["o1", 4]]) });
+    expect(f).toMatchObject({ chofer: "Juan", choferId: "c1", fuente: "camion", camion: "Truck 7", volvio: true, palletsRecogidos: 4, palletsEntregados: 4, entregas: 1, entregasConVisita: 1 });
+    expect(f.minTienda).toBeGreaterThanOrEqual(50);
+    expect(f.minRuta).toBeGreaterThanOrEqual(58);
+    expect(f.minEntregas).toBeGreaterThanOrEqual(20);
+    expect(f.millasPlan).toBeGreaterThan(0);
+    expect(f.millasGps).toBeGreaterThan(5);
   });
 });
 
