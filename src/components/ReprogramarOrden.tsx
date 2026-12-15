@@ -9,7 +9,7 @@ import { pideConfirmarMismoDia, preguntaMismoDia } from "@/lib/same-day";
 import { todayISO, nombreDeLaOrden } from "@/lib/utils";
 import type { Delivery } from "@/lib/types";
 import type { OpcionesDelAviso } from "@/lib/data-provider";
-import { CupoDeDias, revisaCupoAlGuardar, useChoferes, useFiltroDeCondado } from "@/components/CupoDeDias";
+import { CupoDeDias, revisaCupoAlGuardar, revisaDiaLleno, useChoferes, useFiltroDeCondado } from "@/components/CupoDeDias";
 import { useData } from "@/lib/data-provider";
 import { fotoAntesDeReprogramar, MS_AVISO_CON_DESHACER, notaDeDeshacer, type FotoDeReprogramacion } from "@/lib/deshacer-reprogramar";
 
@@ -35,7 +35,7 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
   const confirmAction = useConfirm();
-  const { deliveries } = useData();
+  const { deliveries, addNote } = useData();
   const choferes = useChoferes();
   // 375: el cupo del condado de la orden (su tienda de recogida; si no, la que vendió).
   const filtro = useFiltroDeCondado(pedido);
@@ -54,11 +54,19 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
       else if (!cupo.siguiente) notify(cupo.aviso);
       return;
     }
+    // Día lleno en HORAS de ruta: avisa y sugiere; si sigue, se guarda y queda la nota para logística.
+    let notaLleno: string | null = null;
+    const lleno = await revisaDiaLleno({ fecha, excluir: pedido.id, rol, es: lang === "es", orden: pedido, deliveries });
+    if (lleno) {
+      if (lleno.sugerencia && await confirmAction(lleno.texto, { confirmLabel: t(`Switch to ${lleno.sugerencia}`, `Cambiar al ${lleno.sugerencia}`), cancelLabel: t("Save anyway", "Guardar igual") })) { setFecha(lleno.sugerencia); return; }
+      notaLleno = lleno.nota;
+    }
     setGuardando(true);
     // D-861: la foto de ANTES, para el «Deshacer» del aviso (fecha y, si la 172 la saca de la ruta, chofer y posición).
     const foto = fotoAntesDeReprogramar(pedido);
     const ok = await reprogramarOrden(pedido.id, fecha, notaAEnviar(nota, rol, lang), lang);
     if (ok) {
+      if (notaLleno) void addNote(pedido.id, notaLleno);
       // Deshacer: la misma función de vuelta a la fecha de antes (permisos, RLS e historial), sin la pregunta del mediodía
       // (D-848): vuelve a un estado que ya estuvo. Una sola vez: el aviso quita el botón al tocarlo.
       const deshacer = async () => {
