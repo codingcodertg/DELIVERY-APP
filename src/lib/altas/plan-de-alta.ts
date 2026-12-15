@@ -13,6 +13,20 @@
 import type { ClaveDePerfil, PerfilDePuesto } from "./perfiles-por-rol";
 import { perfilPorClave } from "./perfiles-por-rol";
 
+/** El único dominio de correo de la empresa (medido 2026-12-14: todos los correos de trabajo son de aquí). */
+export const DOMINIO_DE_LA_EMPRESA = "rdztilegroup.net";
+
+/**
+ * ¿Es un buzón de la empresa? Dominio EXACTO tras la última @: ni subdominios (`users.` y `baja.users.` son
+ * direcciones sintéticas sin buzón) ni parecidos (`rdztilegroup.net.evil.com`, `rdztilegroup-net.com`).
+ */
+export function esCorreoDeLaEmpresa(correo: string | null | undefined): boolean {
+  const s = (correo ?? "").trim().toLowerCase();
+  const at = s.lastIndexOf("@");
+  if (at < 1) return false;
+  return s.slice(at + 1) === DOMINIO_DE_LA_EMPRESA && /^[a-z0-9._%+-]+$/.test(s.slice(0, at));
+}
+
 export interface PerfilActual {
   id: string; role: string | null; store: string | null; visible_stores: string[] | null; module_access: string[] | null;
   permissions: string[] | null; recruiting_role: string | null; timetracker_role: string | null; erp_role: string | null;
@@ -192,7 +206,13 @@ export function planDeAlta(estado: EstadoActual, op: OpcionesDeAlta): PlanDeAlta
       antes: r?.nombre ?? "—", despues: estado.expediente.full_name ?? "—", tipo: "cambia" });
   }
   let correoDeEntrada: string | null = null;
-  if (op.correoComoEntrada && r?.correo && (estado.correoDeEntrada ?? "").toLowerCase() !== r.correo.toLowerCase()) {
+  // Auditoría 2026-12-14 (X-903c63a203): el correo del relevo sale de `employee_files.email`, que un gerente de RR. HH.
+  // puede editar. Solo se promueve a correo de ENTRADA si es de la empresa; uno externo se queda como contacto y se avisa.
+  if (op.correoComoEntrada && r?.correo && !esCorreoDeLaEmpresa(r.correo)) {
+    paso({ clave: "login_email_externo", area: "manual",
+      en: `Sign-in email NOT changed: ${r.correo} is not a @${DOMINIO_DE_LA_EMPRESA} address`,
+      es: `Correo de entrada SIN cambiar: ${r.correo} no es de @${DOMINIO_DE_LA_EMPRESA}`, antes: "", despues: "", tipo: "manual" });
+  } else if (op.correoComoEntrada && r?.correo && (estado.correoDeEntrada ?? "").toLowerCase() !== r.correo.toLowerCase()) {
     correoDeEntrada = r.correo.toLowerCase();
     paso({ clave: "login_email", area: "cuenta", en: "Sign-in email (their username stops working)", es: "Correo de entrada (su usuario deja de servir)",
       antes: txt(estado.correoDeEntrada), despues: correoDeEntrada, tipo: "cambia" });

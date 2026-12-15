@@ -11,6 +11,7 @@
 // Escribe en producción: lo corre el dueño con `!`. Lo mismo que hace el botón de la app Security.
 import { createRequire } from "node:module";
 const { Client } = createRequire(import.meta.url)("pg");
+import { conexionVerificada } from "./conexion-verificada.mjs";
 
 const url = process.env.SUPABASE_DB_URL;
 if (!url) { console.error("Falta SUPABASE_DB_URL (usa --env-file=.env.local)."); process.exit(2); }
@@ -19,7 +20,7 @@ const quiereWeb = process.argv.includes("--web-on") ? true : process.argv.includ
 const iAdd = process.argv.indexOf("--exempt-add"); const iRem = process.argv.indexOf("--exempt-remove");
 const exentoAdd = iAdd >= 0 ? process.argv[iAdd + 1] : null; const exentoRem = iRem >= 0 ? process.argv[iRem + 1] : null;
 
-const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+const c = new Client(conexionVerificada(url)) // TLS verificado (auditoría 2026-12-14);
 await c.connect();
 try {
   const antes = await c.query("select enforced, web_blocked, web_exempt, changed_at from public.security_policy where id = 1");

@@ -11,7 +11,7 @@ import { expedienteQueSobra } from "@/lib/recruiting/usuarios-rrhh";
 import { tiendaDeRH } from "@/lib/clockin/fichas-de-rh";
 import { estaDadoDeBaja } from "@/lib/baja";
 import { perfilSugerido, tiendaCanonica, type ClaveDePerfil } from "@/lib/altas/perfiles-por-rol";
-import { planDeAlta, type EstadoActual, type PlanDeAlta, type Relevo } from "@/lib/altas/plan-de-alta";
+import { esCorreoDeLaEmpresa, planDeAlta, type EstadoActual, type PlanDeAlta, type Relevo } from "@/lib/altas/plan-de-alta";
 import { provisiona, type BaseDeAlta, type ResultadoDeAlta } from "@/lib/altas/provisiona";
 import { filaDeAppsPorUsuario, type FilaAppsPorUsuario } from "@/lib/altas/apps-por-usuario";
 
@@ -171,6 +171,8 @@ function baseConServicio(admin: Admin, actorId: string, supabase: Awaited<Return
       await anotaEnHistorial(supabase, actorId, { kind: "asset_reassigned", employeeId: fileId, assetId, assetText: String(data[0].value), detail: "one-click profile" });
     },
     async correoDeEntrada(id, email) {
+      // Segunda llave (el plan ya lo filtra): nunca se confirma como entrada un correo fuera de la empresa.
+      if (!esCorreoDeLaEmpresa(email)) throw new Error("The sign-in email must be a company address.");
       const { error } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
       falla(error);
       await admin.from("profiles").update({ username: null }).eq("id", id);

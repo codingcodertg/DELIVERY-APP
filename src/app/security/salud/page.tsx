@@ -53,6 +53,18 @@ export default async function SaludPage() {
     );
   }
   const supabase = await createClient();
+  // Auditoría 2026-12-14 (F-47150fb497): la página lee con la llave de servicio; no confía solo en el layout.
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: yo } = user ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle() : { data: null };
+  if (yo?.role !== "admin") {
+    // Sin redirect: si la lectura falló, se dice aquí en vez de rebotar (ver profile-read.test.ts).
+    return (
+      <div className="container sec salud">
+        <p className="hint" data-solo-admin>Solo el admin del hub ve Salud del sistema.</p>
+        <Link className="btn" href="/security">← Central Hub Monitoring</Link>
+      </div>
+    );
+  }
   const sb = clienteDeServicio();
   const [s, bot, hist]: [Salud, Awaited<ReturnType<typeof correChequeos>>, Awaited<ReturnType<typeof leeHistorial>>] = await Promise.all([
     leerSalud(supabase), correChequeos(), sb ? leeHistorial(sb) : Promise.resolve({ filas: [], motivo: "faltan las variables de Supabase" }),

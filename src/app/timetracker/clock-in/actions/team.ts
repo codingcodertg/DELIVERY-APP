@@ -9,6 +9,7 @@ import {
 import { POSITIONS, roleForPosition, type Position } from "@/lib/clockin/positions";
 import { currentAndNextPeriodDates, type WeekPattern } from "@/lib/clockin/schedule";
 import { personaDeMiEquipo } from "@/lib/clockin/equipo";
+import { visibleStores } from "@/lib/clockin/scope";
 import { materializeForEmployee, clearFutureShifts } from "./schedule";
 
 function genPassword() {
@@ -27,6 +28,17 @@ const managerCtx = clockinManagerCtx;
 // clock-in row the moment their Time Tracker role is set.
 
 type CtxOk = Extract<ClockinCtx, { ok: true }>;
+
+/**
+ * Auditoría 2026-12-14 (F-73efb8de3b): toda escritura sobre una persona exige que sea de MI equipo, como ya hacían
+ * `getClockinEmployeeSettings` y `resetEmployeePassword`. El dueño (o admin del hub) no está acotado: no se le pasa por
+ * `personaDeMiEquipo`, que ante un fallo devuelve lista vacía y lo dejaría fuera.
+ */
+async function deMiEquipo(ctx: CtxOk, id: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (ctx.role === "owner") return { ok: true };
+  if (!(await personaDeMiEquipo(ctx.supabase, id))) return { ok: false, message: "That person is not in your team." };
+  return { ok: true };
+}
 
 /** El rol de Time Tracker de QUIEN LLAMA: es lo que mira la política de la base (ver puedeEscribirTipo). */
 async function miRolDeTimeTracker(ctx: CtxOk): Promise<string | null> {
@@ -172,6 +184,8 @@ export async function setEmployeeSchedule(id: string, schedule: string | null) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  const equipo = await deMiEquipo(ctx, id);
+  if (!equipo.ok) return { ok: false as const, message: equipo.message };
   const value = schedule && ["A", "B", "C", "custom"].includes(schedule) ? schedule : null;
   const { error } = await ctx.supabase.from("profiles").update({ default_schedule: value }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
@@ -273,6 +287,8 @@ export async function setEmployeeActive(id: string, active: boolean) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  const equipo = await deMiEquipo(ctx, id);
+  if (!equipo.ok) return { ok: false as const, message: equipo.message };
   const { error } = await ctx.supabase.from("profiles").update({ active }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
   return { ok: true as const };
@@ -302,6 +318,8 @@ export async function setEmployeePosition(id: string, position: Position) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  const equipo = await deMiEquipo(ctx, id);
+  if (!equipo.ok) return { ok: false as const, message: equipo.message };
   if (!POSITIONS.includes(position)) return { ok: false as const, message: "Invalid position." };
   const { error } = await ctx.supabase.from("profiles").update({ position }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
@@ -314,6 +332,14 @@ export async function setEmployeeStore(id: string, storeId: string | null) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  if (ctx.role !== "owner") {
+    // Cambiarse de tienda a uno mismo es ampliarse el alcance: solo el dueño (como las tiendas extra).
+    if (id === ctx.user.id) return { ok: false as const, message: "Only an admin can change your own store." };
+    const equipo = await deMiEquipo(ctx, id);
+    if (!equipo.ok) return { ok: false as const, message: equipo.message };
+    const mias = visibleStores(ctx.me.role, ctx.me.store_id, ctx.me.extra_store_ids);
+    if (storeId && mias && !mias.includes(storeId)) return { ok: false as const, message: "You can only assign one of your stores." };
+  }
   const { error } = await ctx.supabase.from("profiles").update({ store_id: storeId }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
   return { ok: true as const };
@@ -347,6 +373,8 @@ export async function setEmployeeRunner(id: string, isRunner: boolean) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  const equipo = await deMiEquipo(ctx, id);
+  if (!equipo.ok) return { ok: false as const, message: equipo.message };
   const { error } = await ctx.supabase.from("profiles").update({ is_runner: isRunner }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
   return { ok: true as const };
@@ -358,6 +386,8 @@ export async function setEmployeeVehicle(id: string, vehicleId: string | null) {
   if (corte) return corte;
   const ctx = await managerCtx();
   if (!ctx.ok) return ctx;
+  const equipo = await deMiEquipo(ctx, id);
+  if (!equipo.ok) return { ok: false as const, message: equipo.message };
   const { error } = await ctx.supabase.from("profiles").update({ vehicle_id: vehicleId }).eq("id", id);
   if (error) return { ok: false as const, message: error.message };
   return { ok: true as const };

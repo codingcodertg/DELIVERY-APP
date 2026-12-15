@@ -107,7 +107,8 @@ async function main() {
   }
   if (!url) { console.error("Falta SUPABASE_DB_URL (en el entorno o en .env.local)."); process.exit(1); }
   const { default: pg } = await import("pg");
-  const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const { conexionVerificada } = await import("../db/conexion-verificada.mjs");
+  const c = new pg.Client(conexionVerificada(url)); // TLS verificado (auditoría 2026-12-14)
   await c.connect();
   try {
     await c.query("set lock_timeout = '5s'; set statement_timeout = '120s'");

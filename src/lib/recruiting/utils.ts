@@ -211,8 +211,10 @@ export function daysInStage(stageChangedAt: string | null): number {
 /** Build a CSV string from rows of records (values are stringified + quoted). */
 export function toCSV(headers: string[], rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => {
-    const s = v == null ? "" : String(v);
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    // Auditoría 2026-12-14 (F-edf548a2f7): mismo criterio que toCSV de lib/utils.ts contra fórmulas en Excel.
+    let s = v == null ? "" : String(v);
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   return [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
 }

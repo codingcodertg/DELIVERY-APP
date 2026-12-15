@@ -469,6 +469,24 @@ async function comoAdminDeHr(): Promise<
   return { ok: true, supabase, userId: yo.userId };
 }
 
+/**
+ * Auditoría 2026-12-14 (F-98870c8663): el admin de RR. HH. no es admin del hub. Banear, reactivar o liberar el correo
+ * de una cuenta ADMIN del hub (un dueño) solo lo hace otro admin del hub, como ya pedía `darDeBajaPorPerfil`.
+ * Se lee con la llave de servicio y SIN fail-open: si no se puede leer el rol, no se toca la cuenta.
+ */
+async function puedeTocarCuenta(callerId: string, profileId: string | null | undefined): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!profileId) return { ok: true };
+  let admin;
+  try { admin = createAdminClient(); } catch { return { ok: false, message: "SUPABASE_SERVICE_ROLE_KEY is missing." }; }
+  const { data, error } = await admin.from("profiles").select("id, role").in("id", [...new Set([profileId, callerId])]);
+  if (error) return { ok: false, message: error.message };
+  const rol = (id: string) => (data ?? []).find((p) => p.id === id)?.role ?? null;
+  if (rol(profileId) === "admin" && rol(callerId) !== "admin") {
+    return { ok: false, message: "Only a hub admin can change the access of an admin account." };
+  }
+  return { ok: true };
+}
+
 /** Apaga o enciende la cuenta en Auth. Es el ÚNICO sitio que toca el ban (D-251): no hay otro camino. */
 async function ponAcceso(profileId: string, encendida: boolean): Promise<{ ok: boolean; message?: string }> {
   let admin;
@@ -531,6 +549,8 @@ export async function deactivateEmployee(
   if (leer) return { ok: false, message: leer.message };
   if (!file) return { ok: false, message: "No such employee file." };
   if (file.profile_id === userId) return { ok: false, message: "You can't deactivate your own account." };
+  const permitido = await puedeTocarCuenta(userId, file.profile_id as string | null);
+  if (!permitido.ok) return permitido;
   // D-734: la baja (o su corrección) queda en el historial, con la fecha, el motivo y la nota.
   const anotaBaja = (accesoQuitado: boolean) => anotaEnHistorial(supabase, userId, {
     kind: file.date_left ? "employee_leaving_edited" : "employee_deactivated", employeeId: fileId,
@@ -709,6 +729,8 @@ export async function reactivateEmployee(fileId: string): Promise<{ ok: boolean;
     .schema("recruiting").from("employee_files").select("id, profile_id").eq("id", fileId).maybeSingle();
   if (leer) return { ok: false, message: leer.message };
   if (!file) return { ok: false, message: "No such employee file." };
+  const permitido = await puedeTocarCuenta(userId, file.profile_id as string | null);
+  if (!permitido.ok) return permitido;
 
   const sello = { updated_at: new Date().toISOString(), updated_by: userId };
   const tabla = () => supabase.schema("recruiting").from("employee_files");
@@ -741,6 +763,8 @@ export async function setHubAccess(fileId: string, encendida: boolean, motivo?: 
   if (!file) return { ok: false, message: "No such employee file." };
   if (!file.profile_id) return { ok: false, message: "This person has no hub account." };
   if (!encendida && file.profile_id === userId) return { ok: false, message: "You can't remove your own access." };
+  const permitido = await puedeTocarCuenta(userId, file.profile_id as string);
+  if (!permitido.ok) return permitido;
   const r = await ponAcceso(file.profile_id as string, encendida);
   if (r.ok) await anotaEnHistorial(supabase, userId, { kind: encendida ? "hub_access_restored" : "hub_access_removed", employeeId: fileId, reason: motivo ?? null });
   return r;

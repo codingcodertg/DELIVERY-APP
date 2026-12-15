@@ -244,5 +244,6 @@ export function colorDelPct(pct: number | null): "verde" | "ambar" | "rojo" | "g
 export function tiendasDelKpi(q: { role: string; warehouse_ops_role?: string | null; store?: string | null; visible_stores?: string[] | null }): string[] | null {
   if (q.role === "admin" || q.warehouse_ops_role === "admin") return null;
   const mias = [q.store ?? "", ...(q.visible_stores ?? [])].map((s) => s.trim()).filter(Boolean);
-  return mias.length ? [...new Set(mias)] : null;
+  // Auditoría 2026-12-14 (F-c21b4fa1f2): sin tienda asignada no ve NINGUNA (antes null = todas). La falta de un dato acota.
+  return [...new Set(mias)];
 }

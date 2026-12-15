@@ -18,6 +18,7 @@ import {
 } from "@/lib/kpi-metas";
 import { seriesDeDemo } from "@/lib/kpi-metas-demo";
 import { estaDadoDeBaja } from "@/lib/baja";
+import { celdaSegura } from "@/lib/celda-segura";
 
 /**
  * 🎯 Mis metas (rama kpi-metas). El dueño: que cada quien compita contra sí mismo. Cada persona ve SOLO su tarjeta (esta
@@ -171,7 +172,7 @@ export default function MetasPage() {
   const csv = () => {
     const cab = ["Person", "Store", "Goals hit", "Best streak", ...metricasDelArea.flatMap((m) => [m.en, `${m.en} goal`])];
     const lineas = filas.map((f) => [f.nombre, f.tienda ?? "", f.conMeta ? `${f.logradas}/${f.conMeta}` : "", f.racha, ...metricasDelArea.flatMap((m) => { const r = f.rs.find((x) => x.metrica.id === m.id); return [r?.actual ?? "", r?.meta ?? ""]; })]);
-    const texto = [cab, ...lineas].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const texto = [cab, ...lineas].map((l) => l.map((c) => `"${String(celdaSegura(c)).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([texto], { type: "text/csv" }));
     a.download = `kpi-${areaEquipo}-${semana}.csv`;

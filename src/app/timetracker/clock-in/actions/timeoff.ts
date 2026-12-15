@@ -67,12 +67,13 @@ export async function reviewTimeOff(input: {
   if (corte) return corte;
   // Modo demo: no hay base; se contesta bien y no se escribe nada.
   if (LOCAL_MODE) return { ok: true };
-  const ctx = await authed();
+  if (input.decision !== "approved" && input.decision !== "denied") return { ok: false, message: "Invalid decision." };
+  // Auditoría 2026-12-14 (F-95cc04f187): la misma puerta y el mismo alcance que la bandeja (`getPendingForInbox`):
+  // solo solicitudes PENDIENTES, de gente de mis tiendas, y nunca la mía.
+  const ctx = await clockinManagerCtx();
   if (!ctx.ok) return ctx;
-  if (ctx.profile.role !== "manager" && ctx.profile.role !== "owner") {
-    return { ok: false, message: "Managers only." };
-  }
-  const { data: updated, error } = await ctx.supabase
+  const { ids } = await storeScope(ctx.supabase, ctx.companyId, ctx.role, ctx.storeId, ctx.me.extra_store_ids);
+  let q = ctx.supabase
     .from("time_off_requests")
     .update({
       status: input.decision,
@@ -81,9 +82,14 @@ export async function reviewTimeOff(input: {
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", input.id)
-    .select("employee_id, company_id")
-    .single();
+    .eq("status", "pending")
+    .neq("employee_id", ctx.user.id);
+  if (ids) q = q.in("employee_id", ids.length ? ids : NO_MATCH);
+  const { data: updated, error } = await q.select("employee_id, company_id").maybeSingle();
   if (error) return { ok: false, message: error.message };
+  if (!updated) {
+    return { ok: false, message: "This request can't be decided here: it was already decided, it is your own, or it is outside your stores." };
+  }
   // Notify the employee of the decision.
   if (updated) {
     await pushToUser(

@@ -83,7 +83,8 @@ function podaBase() {
 // carpeta con la API: con miles de archivos eran cientos de llamadas cada día solo para ver que no había nada nuevo.
 async function listaDeObjetos() {
   const { default: pg } = await import("pg");
-  const c = new pg.Client({ connectionString: DB_URL, ssl: /sslmode=/i.test(DB_URL) ? undefined : { rejectUnauthorized: false } }); // igual que aplica-migracion.mjs
+  const { conexionVerificada } = await import("../db/conexion-verificada.mjs");
+  const c = new pg.Client(conexionVerificada(DB_URL)); // TLS verificado, igual que aplica-migracion.mjs (auditoría 2026-12-14)
   await c.connect();
   try {
     const { rows } = await c.query("select bucket_id, name, coalesce((metadata->>'size')::bigint, -1) as tam from storage.objects");

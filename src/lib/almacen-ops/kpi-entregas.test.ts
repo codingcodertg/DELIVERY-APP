@@ -124,6 +124,6 @@ describe("ayudas", () => {
     expect(tiendasDelKpi({ role: "admin" })).toBeNull();
     expect(tiendasDelKpi({ role: "manager", warehouse_ops_role: "admin", store: "Pharr" })).toBeNull();
     expect(tiendasDelKpi({ role: "manager", store: "Pharr", visible_stores: ["McAllen", "Pharr"] })).toEqual(["Pharr", "McAllen"]);
-    expect(tiendasDelKpi({ role: "manager" })).toBeNull();
+    expect(tiendasDelKpi({ role: "manager" })).toEqual([]); // sin tienda: ninguna (auditoría 2026-12-14), no todas
   });
 });

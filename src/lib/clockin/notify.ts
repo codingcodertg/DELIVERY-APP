@@ -4,6 +4,7 @@ import webpush from "web-push";
 import { clockinRestHeaders } from "./rest";
 import { fcmConfigured, sendPush as sendFcm } from "@/lib/fcm";
 import { canalDelPush } from "@/lib/push-de-avisos";
+import { esEndpointDePush } from "./endpoint-push";
 
 type Lang = "en" | "es";
 type P = Record<string, string | number>;
@@ -118,6 +119,8 @@ export async function sendToSub(sub: Sub, payload: { title: string; body: string
   // El aviso EN LA APP se guarda igual (lo escribe record(), aparte): lo que se salta es el
   // empujón al teléfono, que sin claves no iba a llegar de ninguna manera.
   if (!ensureVapid()) return { ok: false, gone: false };
+  // Auditoría 2026-12-14: nunca un POST a un endpoint que no sea de un servicio de push (se borra como muerta).
+  if (!esEndpointDePush(sub.endpoint)) return { ok: false, gone: true };
   try {
     // Y aun con claves, un endpoint muerto no puede parar el reloj de los demás.
     await Promise.race([
