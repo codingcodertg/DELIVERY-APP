@@ -19,6 +19,7 @@ import { sinLosDeBaja } from "@/lib/baja";
 import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
 import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, nivelDeScoring, puntajeDeScoring, eficienciaConfiable, pctDeEficiencia, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
 import { tiemposGpsPorDia } from "@/lib/eficiencia-gps";
+import { EficienciaDelDia } from "@/components/EficienciaDelDia";
 
 /**
  * KPIs de choferes (admin y logística). El dueño: «finish the drivers KPIs». Una fila por chofer en el rango (por
@@ -53,6 +54,9 @@ export default function KpisDeChoferesPage() {
   const [atajo, setAtajo] = useState<Atajo>("30");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [orden, setOrden] = useState<Delivery | null>(null);
+  // 2026-12-15: «Eficiencia del día» — un día, una fila por chofer, con el mapa del recorrido al pulsar.
+  const [vista, setVista] = useState<"resumen" | "dia">("resumen");
+  const [diaEf, setDiaEf] = useState(hoy);
 
   const anterior = useMemo(() => periodoAnterior(desde, hasta), [desde, hasta]);
   useEffect(() => { void ensureDeliveriesSince(anterior.desde); }, [anterior.desde, ensureDeliveriesSince]);
@@ -191,6 +195,14 @@ export default function KpisDeChoferesPage() {
       `}</style>
       <div className="kpi-ch-barra" data-kpi-choferes-barra>
         <h2>🚚 <span className="largo">{t("Driver KPIs", "KPIs de choferes")}</span></h2>
+        <select value={vista} aria-label={t("Report", "Reporte")} data-vista-kpi onChange={(e) => setVista(e.target.value as "resumen" | "dia")}>
+          <option value="resumen">{t("Summary", "Resumen")}</option>
+          <option value="dia">{t("Day efficiency", "Eficiencia del día")}</option>
+        </select>
+        {vista === "dia" ? (<>
+          <input type="date" value={diaEf} max={hoy} aria-label={t("Day", "Día")} data-dia-eficiencia onChange={(e) => { if (e.target.value) setDiaEf(e.target.value); }} />
+          <span className="esp" />
+        </>) : (<>
         <select value={atajo} aria-label={t("Period", "Periodo")} onChange={(e) => eligeAtajo(e.target.value as Atajo)}>
           <option value="30">{t("Last 30 days", "Últimos 30 días")}</option>
           <option value="7">{t("Last 7 days", "Últimos 7 días")}</option>
@@ -204,7 +216,10 @@ export default function KpisDeChoferesPage() {
         <input type="date" value={hasta} min={desde} max={hoy} aria-label={t("To", "Hasta")} onChange={(e) => { if (e.target.value) { setHasta(e.target.value); setAtajo("otro"); } }} />
         <span className="esp" />
         <span className="hint">{t("vs", "vs")} {fechaCorta(anterior.desde, es)} – {fechaCorta(anterior.hasta, es)}</span>
+        </>)}
       </div>
+
+      {vista === "dia" ? <EficienciaDelDia fecha={diaEf} t={t} /> : (<>
 
       <TablaEstandar id="kpi-choferes" columnas={columnas} filas={filas} claveDe={(k) => k.chofer} onFila={(k) => setAbierto(k.chofer)}
         ordenInicial={{ clave: "entregas", direccion: "desc" }}
@@ -230,6 +245,7 @@ export default function KpisDeChoferesPage() {
         {t(`Stops = delivered orders (customer + transfers). Miles = route miles × 2. On-time only counts deliveries with a POD time. Idle = gaps over ${HUECO_MUERTO_MIN} min between pickup/POD stamps (estimate). Arrows compare with the previous period of the same length. Late marks = the driver's own tap came more than ${MINUTOS_DE_MARCA_TARDIA} min after the truck/phone GPS shows them leaving the stop (from Driver reports${marcas.recortado ? ", last 31 days of the range" : ""}).`,
            `Paradas = órdenes entregadas (clientes + traslados). Millas = millas de ruta × 2. A tiempo solo cuenta entregas con hora de POD. Tiempo muerto = huecos de más de ${HUECO_MUERTO_MIN} min entre marcas de recogida/POD (estimado). Las flechas comparan con el periodo anterior de la misma duración. Marcas tardías = el toque del propio chofer llegó más de ${MINUTOS_DE_MARCA_TARDIA} min después de que el GPS del camión o del teléfono lo ve salir de la parada (de Reportes de choferes${marcas.recortado ? ", últimos 31 días del rango" : ""}).`)}
       </p>
+      </>)}
 
       {elChofer && (
         <TarjetaDelChofer k={elChofer} es={es} t={t} ordenes={deliveries} marcas={marcasDeOrden} onOrden={setOrden} onCerrar={() => setAbierto(null)} />
