@@ -31,6 +31,9 @@ const tabla: Fila[] = [
   ["/auth/signout",                                 sirve,                                       sirve],
   ["/reset-password",                               sirve,                                       sirve],
   ["/no-access",                                    sirve,                                       sirve],
+  ["/privacidad",                                   sirve,                                       sirve],
+  ["/privacy",                                      sirve,                                       sirve],
+  ["/privacidad-x",                                 rebota("/privacidad-x"),                     sirve],
   // rutas de datos: nunca rebotan (se autentican solas; una llamada sin sesión debe dar 401)
   ["/api/notion-summary",                           sirve,                                       sirve],
   ["/api/version",                                  sirve,                                       sirve],
