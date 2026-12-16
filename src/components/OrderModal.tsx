@@ -265,7 +265,8 @@ export function OrderModal({
     [existing, teaching],
   );
   const isNew = !existing;
-  // Borrador del formulario nuevo de Roberto (junta 2026-12-03): solo el admin real, apagado por defecto (o `?nuevo=1`).
+  // Formulario nuevo de Roberto: el alta de órdenes de cliente para TODOS (dueño, 2026-12-16). Solo el admin real conserva la
+  // casilla para abrir la ficha vieja (`veElBorrador`).
   const borradorNuevo = veElBorrador(realRole, typeof window !== "undefined" ? window.location.search : "");
   const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendido);
   // D-1269: el tipo de Roberto elegido en la primera pantalla «Nueva orden» (que se queda, con su desplegable).
@@ -1126,6 +1127,21 @@ export function OrderModal({
     setEligioITCliente(false);
     setD((p) => withTypeDefaults(p, v));
     if (v && isStoreToStore(v, settings.order_type_rules)) setShowFullForm(true);
+  };
+  // Alta con el formulario nuevo (dueño, 2026-12-16): en la ficha de siempre de una orden NUEVA (Transfer, Intertienda Stock,
+  // Supplier, Other) el tipo de cliente ya no se queda aquí: vuelve a la primera pantalla nueva, que lo manda al formulario
+  // nuevo. «Intertienda · Customer» (cliente por la ficha vieja) no se ofrece: su lugar es Customer Sales Order.
+  const altaConFormularioNuevo = isNew && nuevoFormulario;
+  const opcionesTipoDeLaFicha = opcionesTipo.map((o) => o.value)
+    .filter((v) => !(altaConFormularioNuevo && tipoIntertienda && v === tipoIntertienda + SUFIJO_IT_CLIENTE));
+  const eligeTipoEnLaFicha = (v: string) => {
+    if (altaConFormularioNuevo && tipoCliente && v === tipoCliente) {
+      eligeTipo(v);
+      setTipoNuevo("");
+      setShowFullForm(false);
+      return;
+    }
+    eligeTipo(v);
   };
   // Which store the current delivery address belongs to (for the dropdown value).
   const deliveryStore = tiendaDestinoMostrada(d, settings.stores);
@@ -2137,7 +2153,7 @@ export function OrderModal({
   ) : null;
 
   const fichaNueva = TIPOS_NUEVOS.find((x) => x.valor === tipoNuevo)?.fichaPropia === true;
-  if (isNew && borradorNuevo.puede && nuevoFormulario && fichaNueva && showFullForm && tipoNuevo) {
+  if (isNew && nuevoFormulario && fichaNueva && showFullForm && tipoNuevo) {
     return (
       <div className="overlay">
         <div className="modal">
@@ -2145,10 +2161,10 @@ export function OrderModal({
             <h3>{t("New delivery order", "Nueva orden de entrega")}</h3>
             <button className="btn btn-sm" onClick={onClose} style={{ flex: "0 0 auto" }}>✕</button>
           </div>
-          <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+          {borradorNuevo.casilla && <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
               <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={true} onChange={(e) => { setNuevoFormulario(e.target.checked); setShowFullForm(false); }} />
               <span onClick={() => { setNuevoFormulario(false); setShowFullForm(false); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
-            </div>
+            </div>}
           <FormularioNuevoBorrador campos={CAMPOS_DE_LA_FICHA} me={me} tipo={tipoNuevo} semilla={d} onClose={onClose} onAtras={() => setShowFullForm(false)} />
         </div>
       </div>
@@ -2589,7 +2605,7 @@ export function OrderModal({
         )}
 
         {existing && <OrdenesDeVentaDeLaFactura campos={CAMPOS_DE_LA_FICHA} factura={existing} todas={deliveries} me={me} />}
-        {isNew && borradorNuevo.puede && (
+        {isNew && borradorNuevo.casilla && (
           <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
               <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={nuevoFormulario} onChange={(e) => { setNuevoFormulario(e.target.checked); setTipoNuevo(""); }} />
               <span onClick={() => { setNuevoFormulario((v) => !v); setTipoNuevo(""); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
@@ -2607,9 +2623,11 @@ export function OrderModal({
           <>
             <div className="section-label" style={{ marginTop: 0 }}>{t("New order", "Nueva orden")}</div>
             <div className="grid g2">
-              {nuevoFormulario && borradorNuevo.puede ? (
+              {nuevoFormulario ? (
                 // D-1269: la misma primera pantalla, con los seis tipos de Roberto. Los dos de cliente siguen al formulario nuevo;
-                // los demás vuelven a la ficha de siempre CON el tipo elegido.
+                // los demás van a la ficha de siempre CON el tipo elegido (aún no tienen ficha propia). El desplegable sigue siendo
+                // el nuevo aunque el tipo no tenga ficha propia (Supplier/Other no saltan de paso): así nadie vuelve aquí a
+                // la lista vieja y de ahí a la ficha vieja de cliente.
                 <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={TIPOS_NUEVOS.map((x) => x.valor)} disabled={!salesFields}
                   labels={Object.fromEntries(TIPOS_NUEVOS.map((x) => [x.valor, t(x.texto.en, x.texto.es)]))}
                   on={(v) => {
@@ -2617,7 +2635,7 @@ export function OrderModal({
                     if (!def) { setTipoNuevo(""); return; }
                     if (def.fichaPropia) { setTipoNuevo(def.valor); if (tipoCliente && d.order_type !== tipoCliente) eligeTipo(tipoCliente); return; }
                     const deSiempre = tipoDeLaFichaDeSiempre(def.valor, settings.order_types ?? [], tipoIntertienda);
-                    setTipoNuevo(""); setNuevoFormulario(false);
+                    setTipoNuevo(def.valor);
                     if (deSiempre) eligeTipo(deSiempre);
                   }}
                   placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={!tipoNuevo} />
@@ -2735,7 +2753,7 @@ export function OrderModal({
             )}
 
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
-              <button className="btn btn-primary" onClick={() => setShowFullForm(true)} disabled={!salesFields || (nuevoFormulario && borradorNuevo.puede && !tipoNuevo)}>{t("Next →", "Siguiente →")}</button>
+              <button className="btn btn-primary" onClick={() => setShowFullForm(true)} disabled={!salesFields || (nuevoFormulario && !tipoNuevo)}>{t("Next →", "Siguiente →")}</button>
             </div>
           </>
         )}
@@ -2800,7 +2818,11 @@ export function OrderModal({
                       className="btn btn-ghost btn-sm"
                       // El tipo, por el mismo camino que el selector de «Tipo de Orden»; y se queda en el
                       // formulario completo para que el «Vendedor» salga aquí mismo, sin volver al paso 1.
-                      onClick={() => { setD((p) => withTypeDefaults(p, tipoCliente)); setShowFullForm(true); }}
+                      onClick={() => {
+                        // Alta con el formulario nuevo: el cliente vuelve a la primera pantalla nueva (dueño, 2026-12-16).
+                        if (altaConFormularioNuevo) { eligeTipoEnLaFicha(tipoCliente); return; }
+                        setD((p) => withTypeDefaults(p, tipoCliente)); setShowFullForm(true);
+                      }}
                     >
                       {t(`It's for a customer → ${tipoCliente}`, `Es para un cliente → ${tipoCliente}`)}
                     </button>
@@ -3022,7 +3044,7 @@ export function OrderModal({
 
             {/* ---- Order type · fee · pallets ---- */}
             <div className="grid g3">
-              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipo.map((o) => o.value)} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
+              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipoDeLaFicha} labels={etiquetasTipo} on={eligeTipoEnLaFicha} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
               <Txt label={t("Delivery Fee charged ($)", "Costo de Entrega cobrado ($)")} type="number" val={d.delivery_fee ?? ""} on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable} placeholder="0.00" invalid={missingSet.has("delivery_fee")} />
               <Txt label={t("Est. Pallets (sales)", "Pallets Est. (ventas)")} type="number" val={d.est_pallets ?? ""} on={(v) => set("est_pallets", v === "" ? null : Number(v))} disabled={!salesFields} invalid={missingSet.has("est_pallets")} />
             </div>
