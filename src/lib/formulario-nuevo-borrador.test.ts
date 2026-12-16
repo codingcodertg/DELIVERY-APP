@@ -99,15 +99,26 @@ describe("lo que se escribe", () => {
 });
 
 describe("el interruptor", () => {
-  it("admin y vendedor (rol real), ENCENDIDO por defecto; ?nuevo=0 lo abre apagado; los demás nunca", () => {
-    expect(veElBorrador("admin", "")).toEqual({ puede: true, encendido: true });
-    expect(veElBorrador("admin", "?nuevo=1")).toEqual({ puede: true, encendido: true });
-    expect(veElBorrador("admin", "?nuevo=0")).toEqual({ puede: true, encendido: false });
-    expect(veElBorrador("sales", "")).toEqual({ puede: true, encendido: true });
-    expect(veElBorrador("sales", "?nuevo=0")).toEqual({ puede: true, encendido: false });
-    expect(veElBorrador("driver", "")).toEqual({ puede: false, encendido: false });
-    expect(veElBorrador("manager", "?nuevo=1")).toEqual({ puede: false, encendido: false });
-    expect(veElBorrador(null, "")).toEqual({ puede: false, encendido: false });
+  it("todos menos el admin: siempre el formulario nuevo, sin casilla ni ?nuevo=0", () => {
+    for (const rol of ["sales", "manager", "accounting", "logistics", "driver", null]) {
+      expect(veElBorrador(rol, "")).toEqual({ casilla: false, encendido: true });
+      expect(veElBorrador(rol, "?nuevo=0")).toEqual({ casilla: false, encendido: true });
+    }
+  });
+  it("el admin (rol real) conserva la casilla, marcada por defecto; ?nuevo=0 la abre desmarcada", () => {
+    expect(veElBorrador("admin", "")).toEqual({ casilla: true, encendido: true });
+    expect(veElBorrador("admin", "?nuevo=1")).toEqual({ casilla: true, encendido: true });
+    expect(veElBorrador("admin", "?nuevo=0")).toEqual({ casilla: true, encendido: false });
+  });
+  it("la casilla solo se pinta si casilla; la ficha vieja de cliente no es alcanzable en un alta con el formulario nuevo", () => {
+    const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
+    expect(om).not.toContain("borradorNuevo.puede");
+    expect(om.match(/borradorNuevo\.casilla &&/g)?.length).toBe(2);
+    // Elegir un tipo sin ficha propia ya no apaga el formulario nuevo (no vuelve la lista vieja en la primera pantalla).
+    expect(om).not.toContain('setTipoNuevo(""); setNuevoFormulario(false);');
+    // En la ficha de siempre de un alta, el tipo de cliente regresa a la primera pantalla y no se ofrece «Intertienda · Customer».
+    expect(om).toContain("on={eligeTipoEnLaFicha}");
+    expect(om).toContain("altaConFormularioNuevo && tipoCliente && v === tipoCliente");
   });
   it("la ficha arranca con la casilla marcada (el valor de veElBorrador, no false)", () => {
     const om = readFileSync(join(__dirname, "../components/OrderModal.tsx"), "utf8");
