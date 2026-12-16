@@ -145,6 +145,23 @@ describe("reglas sueltas", () => {
     expect(pkg.version).toBe("1.7.0");
   });
 
+  it("el origen de confianza se aprende de INICIO, no de la URL guardada de la principal", () => {
+    const main = readFileSync("desktop/main.js", "utf8");
+    expect(main).toContain("if (p.principal && p.url !== INICIO) {");
+    expect(main).toContain("wc.loadURL(INICIO, { userAgent: ua });");
+    // y lo guardado ajeno ni siquiera llega: desdeGuardado lo descarta
+    const r = P.desdeGuardado({ urls: ["https://evil.example/home", INICIO + "x"], activa: 0 }, esNuestro, INICIO);
+    expect(r.pestanas[0].url).toBe(INICIO);
+    expect(r.pestanas.every((p: { url: string }) => esNuestro(p.url))).toBe(true);
+  });
+
+  it("cerrar la activa puede dejar activa una dormida: main.js la despierta", () => {
+    let e = P.desdeGuardado({ urls: [INICIO, INICIO + "a", INICIO + "b"], activa: 2 }, esNuestro, INICIO);
+    e = P.cerrar(e, e.pestanas[2].id);
+    expect(e.pestanas.find((p: { id: number }) => p.id === e.activa).dormida).toBe(true);
+    expect(readFileSync("desktop/main.js", "utf8")).toContain("if (!vistas.has(estado.activa)) {");
+  });
+
   it("el hub sigue sin preload: solo la ventana en modo pestañas (la barra) lo lleva", () => {
     const main = readFileSync("desktop/main.js", "utf8");
     expect(main).toContain('...(conPestanas ? { preload: path.join(__dirname, "pestanas-preload.js") } : {})');

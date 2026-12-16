@@ -447,7 +447,7 @@ function crearVentana() {
     const k = (input.key || "").toLowerCase();
     const enBarra = conPestanas && wc === win.webContents;
     const destino = enBarra ? wcActivo() : wc;
-    if (k === "f5" || (input.control && !input.shift && k === "r")) { destino.reload(); e.preventDefault(); return; }
+    if (k === "f5" || (input.control && k === "r")) { destino.reload(); e.preventDefault(); return; }
     if (input.control && input.shift && k === "i") { destino.toggleDevTools(); e.preventDefault(); return; }
     if (!conPestanas) {
       if (input.control && input.shift && k === "t" && esAdmin) { e.preventDefault(); ofreceEncender(); }
@@ -537,7 +537,15 @@ function crearVentana() {
     const alNavegar = (url) => { estado = actualiza(estado, p.id, { url }); guardaPronto(); };
     wc.on("did-navigate", (_e, url) => alNavegar(url));
     wc.on("did-navigate-in-page", (_e, url, esMarco) => { if (esMarco !== false) alNavegar(url); });
-    wc.loadURL(p.url, { userAgent: ua });
+    // La principal SIEMPRE arranca en INICIO: el origen de confianza se aprende solo de una navegación que inicia la app
+    // (D-225), nunca de una URL leída de pestanas.json. Ya aprendido, se va a la URL guardada si sigue siendo nuestra.
+    if (p.principal && p.url !== INICIO) {
+      const guardada = p.url;
+      wc.once("did-navigate", () => { if (esNuestro(guardada) && !wc.isDestroyed()) wc.loadURL(guardada, { userAgent: ua }); });
+      wc.loadURL(INICIO, { userAgent: ua });
+    } else {
+      wc.loadURL(p.url, { userAgent: ua });
+    }
     return v;
   };
   const quitaVista = (id) => {
@@ -598,6 +606,12 @@ function crearVentana() {
         return;
       default: return;
     }
+    // La que queda activa (p. ej. tras cerrar) puede estar dormida: se despierta.
+    if (!vistas.has(estado.activa)) {
+      const p = estado.pestanas.find((x) => x.id === estado.activa);
+      estado = activar(estado, estado.activa, Date.now());
+      if (p) creaVista({ ...p, dormida: false });
+    }
     coloca(); pinta(); guardaPronto(); aplicaTodas();
     const v = vistas.get(estado.activa);
     if (v && !v.webContents.isDestroyed()) v.webContents.focus();
@@ -609,6 +623,8 @@ function crearVentana() {
   function alSaberSiEsAdmin(si) {
     const c = leePestanas();
     if (c.admin !== si) escribePestanas({ ...c, admin: si });
+    // El sitio contesta «no» también sin sesión (al salir): si luego vuelve a decir «sí», se despliega otra vez.
+    if (conPestanas && si && plegado) { plegado = false; coloca(); pinta(); return; }
     if (!conPestanas || si || plegado || DEV_ADMIN) return;
     plegado = true;
     for (const p of estado.pestanas) if (!p.principal) quitaVista(p.id);
@@ -643,8 +659,18 @@ function crearVentana() {
       if (plegado) return;
       const ids = aDormir(estado, Date.now());
       if (!ids.length) return;
-      for (const id of ids) { quitaVista(id); estado = actualiza(estado, id, { dormida: true }); }
-      pinta();
+      // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir.
+      Promise.all(ids.map((id) => {
+        const v = vistas.get(id);
+        if (!v || v.webContents.isDestroyed()) return Promise.resolve([id, false]);
+        return v.webContents.executeJavaScript("!!window.__rtgSanarEscucha", true).then((c) => [id, !!c]).catch(() => [id, false]);
+      })).then((r) => {
+        for (const [id, cronometro] of r) {
+          if (cronometro || id === estado.activa || !vistas.has(id)) { estado = actualiza(estado, id, { ultimaVez: Date.now() }); continue; }
+          quitaVista(id); estado = actualiza(estado, id, { dormida: true });
+        }
+        pinta();
+      });
     }, 60_000);
     win.on("close", () => { clearTimeout(guardado); guardaPestanas(); });
     // Solo con `npm start`: para revisar el estado desde las herramientas de desarrollo. La app instalada no lo tiene.
