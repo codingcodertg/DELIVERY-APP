@@ -132,3 +132,21 @@ node --env-file=.env.local scripts/publica-desktop.mjs
 Sube `latest.yml` y el instalador al almacén privado de Blob (los mismos de `/api/download/hub`),
 con nombre estable. Siempre los dos juntos: el sha512 del yml tiene que ser el del exe que se
 sirve, o la app descarta la descarga.
+
+## Microsoft Store (paquete .appx)
+
+`npm run dist:store` → `dist/iFloor-Store-<versión>.appx`. No cambia el instalador de siempre (`npm run dist`, nsis).
+
+- La configuración está en `electron-builder.store.js` (parte de `package.json` y solo cambia el target a appx).
+- **No se firma con nuestro .pfx**: Partner Center firma el paquete al publicarlo. No hace falta `CSC_LINK`.
+- La identidad sale de Partner Center → la app → **Product management → Product identity**. Copiar a
+  `store-identidad.json` (o a las variables `RTG_STORE_IDENTITY_NAME`, `RTG_STORE_PUBLISHER`,
+  `RTG_STORE_PUBLISHER_DISPLAY_NAME`, que mandan sobre el archivo):
+  - `Package/Identity/Name` → `identityName`
+  - `Package/Identity/Publisher` (empieza por `CN=`) → `publisher`
+  - `Package/Properties/PublisherDisplayName` → `publisherDisplayName`
+  Con los placeholders el paquete compila para probar, pero la Store lo rechaza.
+- Dentro de la Store (`process.windowsStore === true`, ver `tienda.js`) la app no usa electron-updater (actualiza la
+  Store), no instala el certificado propio (.cer) y no se pone sola en el arranque de Windows.
+- Íconos de la Store: `build/appx/` (StoreLogo 50, Square44x44, Square150x150, Wide310x150), sacados de `build/icon.ico`.
+- La versión del paquete es la de `package.json`; la Store exige que cada envío suba de versión.

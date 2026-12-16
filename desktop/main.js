@@ -56,6 +56,9 @@ const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 // se reinstala una vez.
 const { autoUpdater } = require("electron-updater");
 const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js");
+// Microsoft Store: la Store firma y actualiza; nada de electron-updater, .cer propio ni arranque por registro (tienda.js).
+const { esTienda } = require("./tienda.js");
+const TIENDA = esTienda();
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
 
@@ -152,7 +155,7 @@ function guardaEstado(win) {
  */
 const ARRANQUE = () => path.join(app.getPath("userData"), "arranque.json");
 function abrirAlIniciarLaPrimeraVez() {
-  if (!app.isPackaged || process.platform !== "win32") return;
+  if (!app.isPackaged || process.platform !== "win32" || TIENDA) return;
   try { if (JSON.parse(fs.readFileSync(ARRANQUE(), "utf8")).decidido) return; } catch { /* primera vez */ }
   try {
     app.setLoginItemSettings({ openAtLogin: true });
@@ -176,7 +179,7 @@ if (!unica) {
     abrirAlIniciarLaPrimeraVez();
     crearVentana();
     // 1.6.6: confiar en el certificado de firma de RTG; nunca frena la app (ver certificado.js).
-    setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
+    if (!TIENDA) setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
   });
   app.on("window-all-closed", () => app.quit());
   app.on("activate", () => {
@@ -691,6 +694,8 @@ function crearVentana() {
   // instalador sin sesión). D-1085: al aceptar, las ventanas se destruyen (sin preguntar a la página), el instalador
   // corre en silencio y vuelve a abrir la app, y si a los 5 s el proceso sigue vivo se corta. Todo queda en
   // `actualizacion.log` (carpeta de datos).
+  // Microsoft Store: la Store actualiza la app; aquí no se busca nada.
+  if (!TIENDA) {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.requestHeaders = { [CABECERA]: idInstalacion };
@@ -792,6 +797,7 @@ function crearVentana() {
   const buscaActualizacion = () => autoUpdater.checkForUpdates().catch(() => undefined);
   setTimeout(buscaActualizacion, 15_000);
   setInterval(buscaActualizacion, 4 * 60 * 60 * 1000);
+  }
 
   // ---------------------------------------------------------------------------
   // Volver de un corte de red sin perder el reloj de Time Tracker (D-916)

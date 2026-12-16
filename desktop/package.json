@@ -6,7 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "dist": "electron-builder --win --publish never",
+    "dist:store": "electron-builder --win appx --publish never --config electron-builder.store.js"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -38,6 +39,7 @@
       "pestanas-preload.js",
       "pestanas-barra.html",
       "build/icon.ico",
+      "tienda.js",
       "certificado.js",
       "build/rtg-hub-codesign.cer"
     ],
