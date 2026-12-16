@@ -196,7 +196,8 @@ describe("el cableado de la ventana", () => {
   it("se aprende en `did-navigate` y con `once`: una sola vez, por partida doble", () => {
     // `once` en la ventana y la bandera dentro del módulo. Si alguien quitara el `once`, el
     // módulo seguiría negándose a aprender dos veces.
-    expect(main).toContain('win.webContents.once("did-navigate"');
+    // 1.7.0: el cableado es por webContents (la ventana de siempre, o la pestaña principal): `wc.once`.
+    expect(main).toContain('wc.once("did-navigate"');
     expect(main).toContain("confianza.aprendeDeLaPrimeraCarga(url)");
   });
   it("las dos puertas de salida siguen usando la misma regla", () => {
