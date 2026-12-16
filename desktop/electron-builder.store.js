@@ -1,0 +1,30 @@
+// Configuración del paquete para la Microsoft Store: `npm run dist:store` → dist/iFloor-Store-<versión>.appx.
+// Parte de la misma configuración de package.json (la del instalador nsis, que no cambia) y solo le añade el target
+// appx. El paquete NO se firma con nuestro .pfx: Partner Center lo firma al publicarlo (por eso no hace falta CSC_LINK).
+const { identidadDeTienda } = require("./tienda.js");
+const base = require("./package.json").build;
+
+const id = identidadDeTienda(process.env);
+if (id.faltan.length) {
+  console.warn(`[store] Faltan datos de Partner Center (${id.faltan.join(", ")}). El paquete sale para probar, pero la Store lo rechazará. Ver desktop/README.md → Microsoft Store.`);
+}
+// Con placeholders se usan valores válidos de forma para que el build no falle.
+const ok = (v, def) => (v && !/PEGAR_/.test(v) ? v : def);
+
+module.exports = {
+  ...base,
+  publish: null,
+  files: base.files.filter((f) => f !== "build/rtg-hub-codesign.cer").concat(["tienda.js"]),
+  win: { ...base.win, target: ["appx"], signtoolOptions: undefined },
+  artifactName: "iFloor-Store-${version}.${ext}",
+  appx: {
+    applicationId: "iFloor",
+    identityName: ok(id.identityName, "RTG.iFloor.Placeholder"),
+    publisher: ok(id.publisher, "CN=00000000-0000-0000-0000-000000000000"),
+    publisherDisplayName: ok(id.publisherDisplayName, "RTG Placeholder"),
+    displayName: "iFloor",
+    backgroundColor: "#111827",
+    languages: ["es-MX", "en-US"],
+    // Sin «addAutoLaunchExtension»: en la Store el arranque con Windows lo elige la persona.
+  },
+};

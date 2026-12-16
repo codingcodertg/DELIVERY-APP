@@ -1,0 +1,6 @@
+{
+  "_comentario": "Copiar de Partner Center: la app > Product management > Product identity. No son secretos. Las variables RTG_STORE_IDENTITY_NAME, RTG_STORE_PUBLISHER y RTG_STORE_PUBLISHER_DISPLAY_NAME mandan sobre este archivo.",
+  "identityName": "PEGAR_Package-Identity-Name",
+  "publisher": "CN=PEGAR_Package-Identity-Publisher",
+  "publisherDisplayName": "PEGAR_PublisherDisplayName"
+}

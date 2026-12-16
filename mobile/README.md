@@ -186,3 +186,16 @@ Cuando sí toque publicar uno:
 Los tres números deben coincidir. Con eso, cada chofer con una versión vieja
 ve un aviso azul arriba — "Hay una nueva versión de la app · Actualizar" —
 que descarga e instala encima, conservando su sesión.
+
+## Google Play (.aab)
+
+Play no acepta .apk, solo Android App Bundle (.aab). Con `android/keystore.properties` y `android/local.properties`
+en su sitio (los mismos que para la APK; la llave es la de subida, la misma de la APK):
+
+```
+cd mobile && npm run bundle:play
+```
+
+Sale en `android/app/build/outputs/bundle/release/app-release.aab`. Subir `versionCode` en
+`android/app/build.gradle` en cada envío. Ojo: Play exige `targetSdkVersion` 36 desde el 31 ago 2026
+(`android/variables.gradle` hoy tiene 34).

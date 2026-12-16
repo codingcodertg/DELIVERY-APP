@@ -6,7 +6,8 @@
   "scripts": {
     "sync": "cap sync android",
     "open": "cap open android",
-    "apk": "cd android && ./gradlew assembleDebug"
+    "apk": "cd android && ./gradlew assembleDebug",
+    "bundle:play": "npx cap sync android && cd android && gradlew.bat bundleRelease"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^1.2.22",
