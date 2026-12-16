@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>RTG Hub by iFloor</title>
+<style>
+  :root { --ink: #152238; --amber: #f59e0b; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: #fff; font: 12px/1 "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  #barra { display: flex; align-items: flex-end; height: 34px; padding: 0 6px; gap: 2px; white-space: nowrap; }
+  .p { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; min-width: 60px; max-width: 220px; flex: 1 1 220px;
+       border-radius: 8px 8px 0 0; background: rgba(255,255,255,.06); color: #cbd5e1; cursor: default; position: relative; }
+  .p:hover { background: rgba(255,255,255,.12); }
+  .p.activa { background: #f4f6f9; color: var(--ink); }
+  .p.dormida .t { opacity: .6; font-style: italic; }
+  .p img, .p .ic { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 3px; }
+  .p .ic { background: var(--amber); }
+  .p .t { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  .p .x { flex: 0 0 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 14px; line-height: 18px; padding: 0; cursor: pointer; }
+  .p .x:hover { background: rgba(0,0,0,.15); }
+  .p.arrastrando { opacity: .4; }
+  .p.sobre { box-shadow: inset 2px 0 0 var(--amber); }
+  .boton { flex: 0 0 28px; height: 28px; margin-bottom: 0; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
+  .boton:hover { background: rgba(255,255,255,.12); }
+  .boton:disabled { opacity: .35; cursor: default; }
+  #hueco { flex: 1 1 auto; }
+  #exp { flex: 0 0 auto; align-self: center; font-size: 10px; color: var(--amber); padding: 0 6px; letter-spacing: .04em; }
+  #aviso { position: fixed; right: 44px; top: 6px; background: var(--amber); color: var(--ink); padding: 5px 8px; border-radius: 6px; font-weight: 600; display: none; }
+</style></head>
+<body>
+<div id="barra"></div>
+<div id="aviso"></div>
+<script>
+  const barra = document.getElementById("barra");
+  const aviso = document.getElementById("aviso");
+  const manda = (a) => window.pestanas.accion(a);
+  let arrastrada = null;
+  let ultimoAviso = 0;
+  function pinta(e) {
+    barra.textContent = "";
+    e.pestanas.forEach((p, i) => {
+      const d = document.createElement("div");
+      d.className = "p" + (p.id === e.activa ? " activa" : "") + (p.dormida ? " dormida" : "");
+      d.title = (p.titulo || p.url) + (p.dormida ? " (en pausa: se recarga al abrirla)" : "") + (i < 9 ? "  ·  Ctrl+" + (i + 1) : "");
+      if (p.icono) { const img = document.createElement("img"); img.src = p.icono; img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), { className: "ic" })); d.appendChild(img); }
+      else { const s = document.createElement("span"); s.className = "ic"; d.appendChild(s); }
+      const t = document.createElement("span"); t.className = "t"; t.textContent = p.titulo || "Cargando…"; d.appendChild(t);
+      if (!p.principal) {
+        const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Cerrar (Ctrl+W)";
+        x.addEventListener("click", (ev) => { ev.stopPropagation(); manda({ tipo: "cerrar", id: p.id }); });
+        d.appendChild(x);
+        d.draggable = true;
+        d.addEventListener("dragstart", (ev) => { arrastrada = p.id; d.classList.add("arrastrando"); ev.dataTransfer.effectAllowed = "move"; });
+        d.addEventListener("dragend", () => { arrastrada = null; d.classList.remove("arrastrando"); });
+      }
+      d.addEventListener("mousedown", (ev) => { if (ev.button === 0) manda({ tipo: "activar", id: p.id }); });
+      d.addEventListener("auxclick", (ev) => { if (ev.button === 1 && !p.principal) manda({ tipo: "cerrar", id: p.id }); });
+      d.addEventListener("dragover", (ev) => { if (arrastrada != null) { ev.preventDefault(); d.classList.add("sobre"); } });
+      d.addEventListener("dragleave", () => d.classList.remove("sobre"));
+      d.addEventListener("drop", (ev) => { ev.preventDefault(); d.classList.remove("sobre"); if (arrastrada != null) manda({ tipo: "mover", id: arrastrada, destino: i }); });
+      barra.appendChild(d);
+    });
+    const mas = document.createElement("button"); mas.className = "boton"; mas.textContent = "+";
+    mas.disabled = e.pestanas.length >= e.limite;
+    mas.title = mas.disabled ? "Máximo " + e.limite + " pestañas" : "Nueva pestaña (Ctrl+T)";
+    mas.addEventListener("click", () => manda({ tipo: "nueva" }));
+    barra.appendChild(mas);
+    barra.appendChild(Object.assign(document.createElement("div"), { id: "hueco" }));
+    barra.appendChild(Object.assign(document.createElement("span"), { id: "exp", textContent: "PESTAÑAS · BETA" }));
+    const apagar = document.createElement("button"); apagar.className = "boton"; apagar.textContent = "⏻"; apagar.title = "Apagar las pestañas (vuelve a una sola ventana)";
+    apagar.addEventListener("click", () => manda({ tipo: "apagar" }));
+    barra.appendChild(apagar);
+    if (e.aviso && e.aviso.cuando !== ultimoAviso) {
+      ultimoAviso = e.aviso.cuando;
+      aviso.textContent = e.aviso.texto; aviso.style.display = "block";
+      setTimeout(() => { aviso.style.display = "none"; }, 3000);
+    }
+  }
+  window.pestanas.alCambiar(pinta);
+  manda({ tipo: "lista" });
+</script>
+</body></html>
