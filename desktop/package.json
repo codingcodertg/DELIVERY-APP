@@ -1,6 +1,6 @@
 {
   "name": "rtg-hub-desktop",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "private": true,
   "description": "Ventana de escritorio para Windows que abre el hub de RTG. Carga el sitio en vivo; no lo empaqueta.",
   "main": "main.js",
@@ -33,6 +33,7 @@
       "titulo.js",
       "ventana-hija.js",
       "intentos-actualizacion.js",
+      "control-inteligente.js",
       "build/icon.ico",
       "certificado.js",
       "build/rtg-hub-codesign.cer"
