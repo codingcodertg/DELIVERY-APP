@@ -13,7 +13,7 @@ import {
 } from "@/app/timetracker/clock-in/actions/hub";
 import {
   ANCHO_MINIMO_DEL_HUB, accionDeTeclaEnBloqueo, demoDelHub, fechaDeTexas, formatoCronometro, formatoTranscurrido,
-  horaCorta, horaDeTexas, reconciliaLectura, saludoDe, seVeElBoton, tiendaPorDefecto,
+  horaCorta, horaDeTexas, reconciliaLectura, saludoDe, seVeElBoton, tiendaPorDefecto, tocaAvisoDeDescanso, claveAvisoDeDescanso,
   type DatosDelHub, type EstadoDelHub,
 } from "@/lib/timetracker/fichaje-del-hub";
 import { claveTiendaDelDia, tiendaDelDiaDesde, valorTiendaDelDia } from "@/lib/timetracker/multitienda";
@@ -71,6 +71,8 @@ function FichajeDelHubDeEscritorio({ escritorio, ancho }: { escritorio: boolean;
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null);
   const [ahora, setAhora] = useState(() => Date.now());
+  // Aviso de descanso (2026-12-16): a las 5,5 h sin descanso, y cada 30 min. Solo pide; no registra nada solo.
+  const [avisoDescanso, setAvisoDescanso] = useState(false);
 
   // «Viendo como»: lo dice la burbuja (`sup`) o el servidor en la propia lectura (`datos.suplantado`). Con esto la
   // pantalla es la vista previa: todo se ve, nada se pulsa.
@@ -179,6 +181,25 @@ function FichajeDelHubDeEscritorio({ escritorio, ancho }: { escritorio: boolean;
     return () => clearInterval(iv);
   }, [estadoActual]);
 
+  // El aviso de descanso: en turno, sin descanso registrado en esta entrada, nunca en la vista previa. La hora del último
+  // aviso se guarda por entrada, así una recarga u otra ventana no lo repiten antes de los 30 min.
+  useEffect(() => {
+    if (!activo || estadoActual !== "en_turno" || !datos?.desde || datos.descansoHecho) { setAvisoDescanso(false); return; }
+    const clave = claveAvisoDeDescanso(datos.uid, datos.desde);
+    let ultimo: number | null = null;
+    try { const v = localStorage.getItem(clave); ultimo = v ? Number(v) : null; } catch { /* sin almacenamiento */ }
+    const trabajadoMs = ahora - Date.parse(datos.desde);
+    if (!tocaAvisoDeDescanso({ trabajadoMs, descansoHecho: false, ahoraMs: ahora, ultimoAvisoMs: ultimo })) return;
+    try { localStorage.setItem(clave, String(ahora)); } catch { /* sin almacenamiento */ }
+    setAvisoDescanso(true);
+    // Si la ventana está detrás de otra, también un aviso del sistema (Electron lo permite sin preguntar).
+    try {
+      if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        new Notification(t("Time for your break", "Hora de tu descanso"), { body: t("You have worked over 5.5 h without a break.", "Llevas más de 5,5 h trabajando sin descanso.") });
+      }
+    } catch { /* sin avisos del sistema */ }
+  }, [activo, estadoActual, datos, ahora, t]);
+
   // Fuera de la app de escritorio, nada de esto sale. Dentro: el bloqueo deja la página inerte (no se puede
   // pulsar ni enfocar nada detrás) y guarda el foco para devolverlo al salir.
   useEffect(() => {
@@ -280,8 +301,9 @@ function FichajeDelHubDeEscritorio({ escritorio, ancho }: { escritorio: boolean;
       }
     },
   );
-  const empezarBreak = () => { setMenu(false); void accion(() => empezarBreakDesdeElHub(), null); };
-  const volver = () => accion(() => volverDelBreakDesdeElHub(), t("Welcome back", "Bienvenido de vuelta"));
+  const empezarBreak = () => { setMenu(false); setAvisoDescanso(false); void accion(() => empezarBreakDesdeElHub(), null); };
+  const volver = () => accion(() => volverDelBreakDesdeElHub(), t("Welcome back", "Bienvenido de vuelta"),
+    () => setDatos((prev) => (prev ? { ...prev, descansoHecho: true } : prev)));
   const terminar = () => { setConfirmar(false); setMenu(false); void accion(() => terminarTurnoDesdeElHub(), t("Shift ended. See you tomorrow", "Turno terminado. Hasta mañana")); };
 
   const alPulsarBoton = () => {
@@ -383,6 +405,21 @@ function FichajeDelHubDeEscritorio({ escritorio, ancho }: { escritorio: boolean;
                 </button>
               </>
             )}
+          </div>
+        )}
+        {avisoDescanso && !verMenu && !verPrompt && (
+          <div className="fichaje-del-hub-tarjeta" role="alertdialog" aria-label={t("Time for your break", "Hora de tu descanso")} data-aviso-descanso>
+            <p className="fichaje-del-hub-saludo">☕ {t("Time for your break", "Hora de tu descanso")}</p>
+            <p className="fichaje-del-hub-sub">
+              {t(`You have worked ${formatoTranscurrido(transcurrido)} without a break. Please take your break now.`,
+                `Llevas ${formatoTranscurrido(transcurrido)} trabajando sin descanso. Por favor toma tu descanso ahora.`)}
+            </p>
+            <button type="button" className="btn btn-green fichaje-del-hub-grande" onClick={() => void empezarBreak()} disabled={bloqueoDeAccion}>
+              {t("Take my break now", "Tomar mi descanso ahora")}
+            </button>
+            <button type="button" className="btn btn-ghost fichaje-del-hub-grande" onClick={() => setAvisoDescanso(false)} disabled={ocupado}>
+              {t("Remind me in 30 min", "Recordarme en 30 min")}
+            </button>
           </div>
         )}
         {/* La vista previa del almuerzo: la misma tarjeta que el bloqueo, pero SIN overlay, sin inert y con × para cerrar. */}

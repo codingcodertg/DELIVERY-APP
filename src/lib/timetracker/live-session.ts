@@ -284,3 +284,13 @@ export function backoffMs(attempt: number, baseMs = 2_000, capMs = 30_000): numb
   const a = Math.max(0, Math.floor(attempt));
   return Math.min(capMs, baseMs * 2 ** a);
 }
+
+/**
+ * Sesiones de menos de 1 minuto (decisión del dueño, 2026-12-16): no se guardan. El cliente no las manda cuando aún no
+ * tienen fila, y la base (421, `timetracker.descarta_sesion_corta`) borra la que se cierra con menos de 60 s.
+ * Las manuales no cuentan: esas las escribe alguien a propósito.
+ */
+export const SESION_MINIMA_S = 60;
+export function esSesionCorta(durationSeconds: number | null | undefined): boolean {
+  return Number(durationSeconds ?? 0) < SESION_MINIMA_S;
+}
