@@ -29,7 +29,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, dialog, net, powerMonitor, screen } = require("electron");
 const { tamanoDeHija } = require("./ventana-hija.js");
 const intentos = require("./intentos-actualizacion.js");
-const { estadoControlInteligente, puedeBloquear } = require("./control-inteligente.js");
+const { estadoControlInteligente } = require("./control-inteligente.js");
 // Solo http/https/mailto/tel/sms/rcapp llegan al navegador del sistema (ver url-externa.js).
 const { esUrlExterna } = require("./url-externa.js");
 const { tituloDeLaVentana } = require("./titulo.js");
@@ -57,7 +57,7 @@ const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 const { autoUpdater } = require("electron-updater");
 const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js");
 // Microsoft Store: la Store firma y actualiza; nada de electron-updater, .cer propio ni arranque por registro (tienda.js).
-const { esTienda } = require("./tienda.js");
+const { esTienda, enlaceTienda, INSTALADOR_MANUAL } = require("./tienda.js");
 const TIENDA = esTienda();
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
@@ -743,12 +743,26 @@ function crearVentana() {
   const sac = estadoControlInteligente(execFileSync);
   anota(`arranca (control inteligente: ${sac})`);
   // 1.6.8: el bucle «se cierra para instalar → vuelve a abrir igual → vuelve a pedir instalar» (ver
-  // intentos-actualizacion.js). Si el intento anterior no subió la versión, cuenta como fallo; con dos fallos esa
-  // versión queda en pausa 24 h: ni se pregunta ni se instala al cerrar.
-  const revisado = intentos.alArrancar(leeJson(INTENTOS()), app.getVersion(), Date.now());
+  // intentos-actualizacion.js). Si el intento anterior no subió la versión (marcador propio o, si falta, el registro),
+  // cuenta como fallo. 1.7.2: con UN fallo esa versión queda bloqueada (Smart App Control la bloquea siempre): ni se
+  // pregunta ni se instala al cerrar, y se avisa de instalar desde la Microsoft Store.
+  let logTexto = "";
+  try { logTexto = fs.readFileSync(registro, "utf8"); } catch { /* sin registro */ }
+  const revisado = intentos.alArrancar(leeJson(INTENTOS()), app.getVersion(), logTexto);
   escribeJson(INTENTOS(), revisado.estado);
-  if (revisado.fallo) anota(`la instalación de ${revisado.estado.version} no se completó (fallo ${revisado.estado.fallos})${revisado.pausada ? "; en pausa 24 h" : ""}`);
-  const enPausa = (version) => !intentos.puedeInstalar(leeJson(INTENTOS()), version, Date.now());
+  if (revisado.fallo) anota(`la instalación de ${revisado.estado.version} no se completó (fallo ${revisado.estado.fallos})${revisado.bloqueada ? "; bloqueada: se avisa de la Microsoft Store" : ""}`);
+  const enPausa = (version) => !intentos.puedeInstalar(leeJson(INTENTOS()), version);
+  let avisado = null;   // versión bloqueada de la que ya se avisó en esta sesión
+  const avisaBloqueo = (version) => {
+    if (avisado === version || win.isDestroyed()) return;
+    avisado = version;
+    anota(`${version}: aviso de bloqueo de Windows (Microsoft Store / instalador manual)`);
+    const t = intentos.avisoBloqueo(version, app.getLocale());
+    dialog.showMessageBox(win, { type: "warning", ...t, defaultId: 0, cancelId: 2 }).then(({ response }) => {
+      if (response === 0) shell.openExternal(enlaceTienda()).catch(() => undefined);
+      else if (response === 1) shell.openExternal(INSTALADOR_MANUAL).catch(() => undefined);
+    });
+  };
   let bajada = null;   // versión ya descargada y lista
   const apuntaIntento = (version) => escribeJson(INTENTOS(), intentos.registraIntento(leeJson(INTENTOS()), version));
   // Instalar al cerrar («Luego») también es un intento: se apunta para que, si falla, cuente.
@@ -787,32 +801,14 @@ function crearVentana() {
     bajada = info.version;
     if (enPausa(info.version)) {
       autoUpdater.autoInstallOnAppQuit = false;
-      if (preguntado !== info.version) anota(`${info.version} en pausa tras fallar; no se pregunta ni se instala al cerrar`);
+      if (preguntado !== info.version) anota(`${info.version} bloqueada tras fallar; no se pregunta ni se instala al cerrar`);
       preguntado = info.version;
+      avisaBloqueo(info.version);
       return;
     }
     autoUpdater.autoInstallOnAppQuit = true;
     if (instalando || preguntado === info.version || win.isDestroyed()) return;
     preguntado = info.version;
-    // 1.6.9: ya falló una vez y Windows tiene el Control inteligente encendido: explicarlo en vez de cerrar en vano.
-    const fallos = (leeJson(INTENTOS()) || {}).version === info.version ? (leeJson(INTENTOS()).fallos || 0) : 0;
-    if (fallos > 0 && puedeBloquear(sac)) {
-      anota(`${info.version}: aviso de control inteligente`);
-      dialog.showMessageBox(win, {
-        type: "warning",
-        title: "Windows bloquea la actualización",
-        message: `iFloor ${info.version} no se pudo instalar: Windows la bloquea.`,
-        detail: "El «Control inteligente de aplicaciones» de Windows no deja correr el instalador de iFloor. Para que la app se actualice sola, apáguelo una vez: Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado. Después elija «Reiniciar para actualizar».",
-        buttons: ["Abrir la configuración", "Reiniciar para actualizar", "Luego"],
-        defaultId: 0,
-        cancelId: 2,
-      }).then(({ response }) => {
-        if (response === 0) shell.openExternal("windowsdefender://smartapp/").catch(() => undefined);
-        else if (response === 1) instalaYa(info.version);
-        else anota(`luego ${info.version}`);
-      });
-      return;
-    }
     dialog.showMessageBox(win, {
       type: "info",
       title: "Actualización lista",
