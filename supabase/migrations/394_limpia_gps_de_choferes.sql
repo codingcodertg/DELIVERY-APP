@@ -48,4 +48,4 @@ begin
   end if;
 end $$;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('394_limpia_gps_de_choferes.sql', '11f871633254c873374a1a9aa6ce505a5cf235c171b93291da27ee2c907c0dab') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('394_limpia_gps_de_choferes.sql', '8d429e50fd3b8471fb608c987cdc0b70ef576e230bfb83e0eb4a03cb69687b52') on conflict (name) do nothing;
