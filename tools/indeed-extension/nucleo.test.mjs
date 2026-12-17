@@ -140,3 +140,77 @@ test("puesto de RTG Hub: regla fija de dos puestos", () => {
   assert.equal(N.mejorPuesto("CDL Driver", ["Driver", "Accounting Associate"], {}).puesto, "Driver");
   assert.equal(N.mejorPuesto("Sales Representative", [], {}).puesto, null);
 });
+
+test("CV: tipo por bytes mágicos y tamaño", () => {
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+  const docx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const doc = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]);
+  const html = new TextEncoder().encode("<!doctype html><html>");
+  assert.equal(N.tipoPorFirma(pdf), "pdf");
+  assert.equal(N.tipoPorFirma(docx), "docx");
+  assert.equal(N.tipoPorFirma(doc), "doc");
+  assert.equal(N.tipoPorFirma(html), null);
+  assert.deepEqual(N.validaCvBytes(pdf), { ok: true, ext: "pdf" });
+  assert.equal(N.validaCvBytes(html).ok, false);
+  assert.equal(N.validaCvBytes(new Uint8Array()).ok, false);
+  const grande = new Uint8Array(N.MAX_CV_EXTENSION + 1);
+  grande.set(pdf);
+  assert.match(N.validaCvBytes(grande).motivo, /pasa de 4 MB/);
+  assert.deepEqual([...N.deBase64(N.aBase64(doc))], [...doc]);
+});
+
+// Descriptores como los que saca extractor.js (zona: cabecera/detalle/pagina; enMensaje: dentro de una burbuja).
+const RESUME_API = "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1";
+test("CV: solo controles del detalle con ruta de descarga conocida de Indeed", () => {
+  const cab = [
+    { zona: "cabecera", tag: "a", texto: "Messages", href: "https://employers.indeed.com/c/messages" },
+    { zona: "cabecera", tag: "button", texto: "", aria: "More actions" },
+    { zona: "cabecera", tag: "a", texto: "", aria: "Download resume for Ana Peña", href: RESUME_API },
+  ];
+  assert.equal(N.eligeEnlaceCv(cab), RESUME_API);
+  // Rutas aceptadas.
+  for (const p of ["/resume/download?id=1", "/candidates/Q1w2e3/resume", "/resumes/Q1w2e3/pdf", "/api/catws/x/resume"]) {
+    assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "https://employers.indeed.com" + p }]), "https://employers.indeed.com" + p);
+  }
+  // Texto de CV pero ruta desconocida: no se baja.
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "Ver currículum", href: "https://employers.indeed.com/x/Q1" }]), null);
+  // Fuera de indeed.com o http: nunca.
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "https://evil.example/api/resume" }]), null);
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "http://employers.indeed.com/api/resume" }]), null);
+  // Botón sin href: se detecta pero no hay URL.
+  const boton = [{ zona: "cabecera", tag: "button", texto: "View resume", aria: "" }];
+  assert.equal(N.eligeEnlaceCv(boton), null);
+  assert.equal(N.hayBotonCv(boton), true);
+  assert.equal(N.hayBotonCv(cab.slice(0, 2)), false);
+});
+
+test("CV: un enlace que pega el candidato en su mensaje o fuera del detalle nunca se baja", () => {
+  const trampa = { zona: "detalle", enMensaje: true, tag: "a", texto: "my resume", href: "https://employers.indeed.com/api/ctws/resume/OTRA1234" };
+  assert.equal(N.eligeEnlaceCv([trampa]), null);
+  assert.equal(N.motivoDescarte(trampa), "dentro de un mensaje");
+  const pagina = { zona: "pagina", tag: "a", texto: "View resume", href: RESUME_API };
+  assert.equal(N.eligeEnlaceCv([pagina]), null);
+  assert.equal(N.motivoDescarte(pagina), "fuera del detalle");
+  // Con un enlace bueno en la cabecera, gana ese aunque la trampa vaya antes.
+  assert.equal(N.eligeEnlaceCv([trampa, pagina, { zona: "cabecera", tag: "a", texto: "", href: RESUME_API }]), RESUME_API);
+  // El diagnóstico marca los descartados sin texto personal.
+  const p = N.pistaDiagnostico(trampa);
+  assert.match(p, /descartado: dentro de un mensaje/);
+  assert.doesNotMatch(p, /OTRA1234/);
+  assert.match(N.pistaDiagnostico({ zona: "cabecera", tag: "a", texto: "", aria: "Download resume", href: RESUME_API }), /elegible/);
+});
+
+test("CV: el diagnóstico solo muestra palabras clave y largos, nunca el nombre", () => {
+  const p = N.pistaDiagnostico({ tag: "a", testid: "resume-link", aria: "Download resume for Ana Peña", texto: "", href: "https://employers.indeed.com/api/resume/AbC123xyZ" });
+  assert.match(p, /aria\[download,resume; largo 28\]/);
+  assert.match(p, /href=employers\.indeed\.com\/api\/resume\/:id/);
+  assert.doesNotMatch(p, /Ana|Peña|AbC123/);
+  assert.equal(N.pistaDiagnostico({ tag: "button", texto: "Send message", aria: "" }), null);
+});
+
+test("CV: textos del panel", () => {
+  assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
+  assert.match(N.textoDeCv({ result: "exists" }), /ya tenía CV/);
+  assert.equal(N.textoDeCv({ result: "not-found", error: null }), "CV no encontrado");
+  assert.match(N.textoDeCv({ result: "failed", error: "Indeed respondió 403" }), /CV no guardado: Indeed respondió 403/);
+});

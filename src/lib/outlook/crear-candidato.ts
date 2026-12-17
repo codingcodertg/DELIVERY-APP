@@ -22,6 +22,7 @@ import { buscaDuplicado, digitosTel, patronNombre, patronTel } from "@/lib/recru
 import { estandarizaCandidato } from "@/lib/recruiting/formato";
 import { nombreDelCv, nombreSeguro } from "@/lib/recruiting/nombre-del-cv";
 import type { CandidatoDeIndeed } from "./indeed";
+import { randomUUID } from "node:crypto";
 import { validaCv } from "./cv";
 
 /** Etiqueta que lleva toda ficha creada desde Indeed (para filtrarlas en RR. HH.). Cambiarla aquí la cambia en todo. */
@@ -198,18 +199,42 @@ async function completaExistente(
   return guardaCv(db, id, alta.name ?? "", cv);
 }
 
-/** Sube el CV y lo deja en la ficha. Devuelve el aviso (no fatal) si no se pudo guardar. */
-async function guardaCv(db: SupabaseClient, candidateId: string, nombreCandidato: string, cv: { nombreFichero: string; bytes: Buffer }): Promise<string | null> {
+/** Aviso de `guardaCv` con `soloSiVacio` cuando la ficha ya tenía CV (no se sobrescribe). */
+export const AVISO_YA_TENIA_CV = "La ficha ya tenía CV; no se sobrescribió";
+
+/**
+ * Sube el CV y lo deja en la ficha. Devuelve el aviso (no fatal) si no se pudo guardar. Con `soloSiVacio`, la ficha solo
+ * se toca si `resume_path` sigue vacío (update condicional): si ya tenía CV, se borra lo subido y vuelve
+ * `AVISO_YA_TENIA_CV`. Lo usa la extensión de Indeed (`/api/indeed-bot/cv`).
+ */
+export async function guardaCv(
+  db: SupabaseClient,
+  candidateId: string,
+  nombreCandidato: string,
+  cv: { nombreFichero: string; bytes: Buffer },
+  opts: { soloSiVacio?: boolean } = {},
+): Promise<string | null> {
   const validacion = validaCv(cv.nombreFichero, cv.bytes);
   if (!validacion.ok) return `CV no guardado: ${validacion.motivo}`;
 
   // Mismo nombre y ruta que el CV que sube RR. HH. a mano (D-590): «<Nombre> resume.<ext>» en «<id>/<marca>_<nombre>».
   const nombre = nombreDelCv(nombreCandidato, cv.nombreFichero);
-  const ruta = `${candidateId}/${Date.now()}_${nombreSeguro(nombre)}`;
-  const subida = await db.storage.from("resumes").upload(ruta, cv.bytes, { upsert: true, contentType: tipoDe(validacion.extension) });
+  // Ruta única por petición (marca + UUID) y upsert:false: un envío concurrente nunca pisa ni borra el CV de otro; la
+  // limpieza de abajo solo borra ESTA ruta propia.
+  const ruta = `${candidateId}/${Date.now()}-${randomUUID().slice(0, 8)}_${nombreSeguro(nombre)}`;
+  const subida = await db.storage.from("resumes").upload(ruta, cv.bytes, { upsert: false, contentType: tipoDe(validacion.extension) });
   if (subida.error) return `CV no guardado: ${subida.error.message}`;
 
-  const act = await db.schema("recruiting").from("candidates").update({ resume_path: ruta, resume_name: nombre, resume_passed: true }).eq("id", candidateId);
+  const base = db.schema("recruiting").from("candidates").update({ resume_path: ruta, resume_name: nombre, resume_passed: true }).eq("id", candidateId);
+  if (opts.soloSiVacio) {
+    const act = await base.is("resume_path", null).select("id");
+    if (act.error || !act.data || act.data.length === 0) {
+      await db.storage.from("resumes").remove([ruta]);
+      return act.error ? `CV no guardado: ${act.error.message}` : AVISO_YA_TENIA_CV;
+    }
+    return null;
+  }
+  const act = await base;
   if (act.error) {
     await db.storage.from("resumes").remove([ruta]);
     return `CV no guardado: ${act.error.message}`;

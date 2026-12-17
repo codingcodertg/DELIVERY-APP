@@ -74,9 +74,35 @@ async function puestos() {
   }
 }
 
+/**
+ * CV que bajó la pestaña de Indeed: se manda en crudo a /api/indeed-bot/cv con el mismo token. El hub pega el CV a la
+ * ficha del envío `externalId` (no a otra) y nunca sobrescribe uno que ya estaba.
+ */
+async function enviarCv(externalId, base64) {
+  const token = await leeToken();
+  if (!token) return { result: "failed", error: "falta el token" };
+  if (typeof externalId !== "string" || typeof base64 !== "string") return { result: "failed", error: "datos no válidos" };
+  const bytes = N.deBase64(base64);
+  const v = N.validaCvBytes(bytes);
+  if (!v.ok) return { result: "failed", error: v.motivo };
+  try {
+    const res = await fetch(`${HUB}/api/indeed-bot/cv?externalId=${encodeURIComponent(externalId)}`, {
+      method: "POST",
+      credentials: "omit",
+      headers: { "content-type": "application/octet-stream", authorization: `Bearer ${token}` },
+      body: bytes,
+    });
+    if (!res.ok) return { result: "failed", error: N.mensajePorEstado(res.status) };
+    const j = await res.json().catch(() => ({}));
+    return { result: j.result || "failed", error: j.error || null };
+  } catch {
+    return { result: "failed", error: "sin conexión con RTG Hub" };
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
   const trabajo =
-    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : null;
+    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(msg.externalId, msg.base64) : null;
   if (!trabajo) return false;
   trabajo.then(responder, () => responder({ ok: false, error: "Error interno de la extensión." }));
   return true;
