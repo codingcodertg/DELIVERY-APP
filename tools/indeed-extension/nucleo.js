@@ -314,6 +314,27 @@
     return nuevo;
   }
 
+  /** Base del hub: la misma a la que manda background.js (host_permissions del manifest). */
+  const HUB = "https://rtg-hub.vercel.app";
+
+  /**
+   * Enlace «Abrir perfil en RTG Hub» para la ficha que devolvió el hub, o null. Solo un id con forma de id y solo hacia
+   * la base del hub por https; el id no da acceso por sí mismo (la página pide login y permiso de Reclutamiento).
+   */
+  function enlacePerfil(resultado, base = HUB) {
+    const id = resultado && typeof resultado.candidateId === "string" ? resultado.candidateId.trim() : "";
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
+    try {
+      const b = new URL(base);
+      if (b.protocol !== "https:" || b.origin !== new URL(HUB).origin) return null;
+      const u = new URL("/recruiting", b.origin);
+      u.searchParams.set("candidato", id);
+      return u.toString();
+    } catch {
+      return null;
+    }
+  }
+
   const FECHA = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Chicago" };
 
   /** Lo que ve el dueño en la notita: resultado en una frase, sin teléfonos ni texto de mensajes. */
@@ -489,7 +510,7 @@
   const API = {
     rutaDeCvIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
-    pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
+    HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   globalThis.RTGNucleo = API;

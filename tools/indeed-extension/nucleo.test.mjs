@@ -214,3 +214,14 @@ test("CV: textos del panel", () => {
   assert.equal(N.textoDeCv({ result: "not-found", error: null }), "CV no encontrado");
   assert.match(N.textoDeCv({ result: "failed", error: "Indeed respondió 403" }), /CV no guardado: Indeed respondió 403/);
 });
+
+test("enlace «Abrir perfil en RTG Hub»", () => {
+  const id = "3f2a1b4c-0000-4000-8000-123456789abc";
+  assert.equal(N.enlacePerfil({ result: "created", candidateId: id }), `https://rtg-hub.vercel.app/recruiting?candidato=${id}`);
+  assert.equal(N.enlacePerfil({ result: "duplicate", candidateId: id }), `https://rtg-hub.vercel.app/recruiting?candidato=${id}`);
+  assert.equal(N.enlacePerfil({ result: "skipped", candidateId: null }), null);
+  assert.equal(N.enlacePerfil(null), null);
+  assert.equal(N.enlacePerfil({ candidateId: "x/../../evil" }), null);
+  assert.equal(N.enlacePerfil({ candidateId: id }, "https://evil.example"), null);
+  assert.equal(N.enlacePerfil({ candidateId: id }, "http://rtg-hub.vercel.app"), null);
+});

@@ -22,6 +22,10 @@ cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza so
 
 - **Enviar a RTG Hub**: manda lo que ves en esa página. El resultado sale en el panel: «Perfil creado · llamada agendada
   lun 16 nov 12:00», «Ya estaba en RTG Hub», «Mensaje anotado» o el motivo si se omitió.
+- **Abrir perfil en RTG Hub** (desde 0.5.1): cuando el hub devuelve la ficha (perfil creado, «Ya estaba en RTG Hub»,
+  «Ya estaba enviado», mensaje anotado), el panel muestra este enlace. Abre en pestaña nueva
+  `https://rtg-hub.vercel.app/recruiting?candidato=<id>`, que abre la ficha del candidato en Reclutamiento. Pide tu
+  sesión del hub y permiso de Reclutamiento; el id solo no da acceso.
 - **Puesto en RTG Hub**: regla fija: si el título de Indeed habla de almacén/inventario va a **Warehouse Associate**;
   todo lo demás, a **Sales Representative**. Se puede cambiar a mano en el selector antes de enviar.
 - **Programar llamada**: con la conversación abierta, el panel lee la hora que pide el candidato («llámame mañana a las

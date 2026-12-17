@@ -280,7 +280,8 @@ describe("idempotencia", () => {
     const primera = await procesaElementoDeBot(db, it.items[0], new Date());
     const segunda = await procesaElementoDeBot(db, it.items[0], new Date());
     expect(primera.result).toBe("created");
-    expect(segunda).toMatchObject({ externalId: "dup-1", result: "skipped", candidateId: null });
+    // Sin rehacer nada, devuelve la ficha de aquel primer envío (enlace «Abrir perfil» de la extensión).
+    expect(segunda).toMatchObject({ externalId: "dup-1", result: "skipped", candidateId: primera.candidateId });
     expect(segunda.error).toContain("ya recibido antes");
     expect(h.crear).toHaveBeenCalledTimes(1);
     expect(filas.has("bot:dup-1")).toBe(true);

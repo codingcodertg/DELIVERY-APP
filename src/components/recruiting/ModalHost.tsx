@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/recruiting-data-provider";
 import { usePrefs } from "@/lib/prefs";
+import { idDeFichaEnUrl, sinParamFicha } from "@/lib/recruiting/ficha-por-url";
 import { preguntasDeEntrevista } from "@/lib/recruiting/preguntas-del-puesto";
 import { InterviewViewModal } from "./InterviewView";
 import { BotonTextoPuedoLlamar } from "./BotonTextoPuedoLlamar";
@@ -84,6 +85,20 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
   const [timelineId, setTimelineId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCmp, setShowCmp] = useState(false);
+
+  // Enlace directo `/recruiting?candidato=<id>` (extensión de Indeed): abre la ficha en cuanto el candidato está en la
+  // lista que este usuario ya puede leer. El id no da acceso: si no está en su lista, solo se avisa.
+  const { candidates: listaFicha, notify: avisaFicha } = useData();
+  const fichaPedida = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (fichaPedida.current === undefined) fichaPedida.current = idDeFichaEnUrl(window.location.search);
+    const id = fichaPedida.current;
+    if (!id || !listaFicha.length) return;
+    fichaPedida.current = null;
+    window.history.replaceState(window.history.state, "", window.location.pathname + sinParamFicha(window.location.search) + window.location.hash);
+    if (listaFicha.some((c) => c.id === id)) setProfileId(id);
+    else avisaFicha(t("Candidate not found or you don't have access.", "No encontré ese candidato o no tienes acceso."));
+  }, [listaFicha, avisaFicha, t]);
 
   const ui: UI = {
     openProfile: setProfileId,
