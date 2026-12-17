@@ -61,6 +61,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
   "salud_bot_resumen", // 397: el resumen del bot de salud (tamaño, conexiones, fallas de cron); solo service_role, solo lee.
   "monitor_salud", // 300 (D-1012): la salud del sistema en Central Hub Monitoring; solo el admin, solo lee.
+  "uso_base_fotos", // 424: fotos diarias del uso de la base en Salud del sistema; solo el admin, solo lee.
   "count_list_detail", // 330: el detalle de una lista de conteo; stable, solo lee.
   "count_lists_list", // 330: el listado de listas de conteo; stable, solo lee.
   "warehouse_ops_search_products", // 247 (D-883): busca productos para la merma; stable, solo lee.
