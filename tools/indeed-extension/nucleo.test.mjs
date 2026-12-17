@@ -397,3 +397,58 @@ test("puesto desde el mensaje automático de la empresa", () => {
   assert.equal(N.puestoDeMensajeDeEmpresa("thanks for applying for the Sales Representative position!"), "Sales Representative");
   assert.equal(N.puestoDeMensajeDeEmpresa("hola, mi numero es 555"), null);
 });
+
+
+test("descargaDeIndeed: https de Indeed con referrer del perfil da el resumeKey y oculta la query", () => {
+  const d = N.descargaDeIndeed({
+    id: 7,
+    url: "https://resumes.indeed.com/rpc/resume/abc123XYZ/pdf?token=SECRETO",
+    referrer: "https://resumes.indeed.com/resume/abc123XYZ?from=x&token=SECRETO",
+    mime: "application/pdf",
+    filename: "C:\\Users\\x\\Downloads\\Oscar-Barrientos-profile.pdf",
+  });
+  assert.equal(d.esquema, "https");
+  assert.equal(d.clave, "abc123XYZ");
+  assert.equal(d.perfilIndeed, true);
+  assert.equal(d.extension, "pdf");
+  assert.ok(!d.ruta.includes("SECRETO") && !d.refRuta.includes("SECRETO"));
+  assert.ok(!JSON.stringify({ ...d, url: undefined }).includes("Oscar"));
+});
+
+test("descargaDeIndeed: blob de Indeed sí, de otro origen o http no", () => {
+  const ref = "https://resumes.indeed.com/resume/abc123XYZ";
+  assert.equal(N.descargaDeIndeed({ url: "blob:https://resumes.indeed.com/1111-2222", referrer: ref }).esquema, "blob");
+  assert.equal(N.descargaDeIndeed({ url: "blob:https://evil.com/1111", referrer: ref }), null);
+  assert.equal(N.descargaDeIndeed({ url: "http://resumes.indeed.com/x.pdf", referrer: ref }), null);
+  assert.equal(N.descargaDeIndeed({ url: "https://indeed.com.evil.com/x.pdf", referrer: ref }), null);
+  assert.equal(N.descargaDeIndeed({ url: "https://u:p@resumes.indeed.com/x.pdf", referrer: ref }), null);
+  assert.equal(N.descargaDeIndeed({ url: "data:application/pdf;base64,JVBERg==", referrer: "https://evil.com/" }), null);
+  const dd = N.descargaDeIndeed({ url: "data:application/pdf;base64,JVBERg==", referrer: ref });
+  assert.equal(dd.esquema, "data");
+  assert.equal(dd.ruta, "data:");
+  // blob sin referrer: no hay clave (no se usa para ningún envío)
+  assert.equal(N.descargaDeIndeed({ url: "blob:https://resumes.indeed.com/1111" }).clave, null);
+});
+
+test("descargaParaClave: misma clave, dentro de la ventana, la más reciente", () => {
+  const lista = [
+    { id: 1, clave: "AAAAAA", en: 1000 },
+    { id: 2, clave: "AAAAAA", en: 5000 },
+    { id: 3, clave: "BBBBBB", en: 6000 },
+    { id: 4, clave: null, en: 6000 },
+  ];
+  assert.equal(N.descargaParaClave(lista, "AAAAAA", 6000, 10000).id, 2);
+  assert.equal(N.descargaParaClave(lista, "AAAAAA", 20000, 10000), null);
+  assert.equal(N.descargaParaClave(lista, null, 6000, 10000), null);
+  assert.equal(N.descargaParaClave(lista, "CCCCCC", 6000, 10000), null);
+});
+
+test("bytesDeDataUrl y lineaDescarga", () => {
+  const b = N.bytesDeDataUrl("data:application/pdf;base64,JVBERi0xLjQ=");
+  assert.equal(N.validaCvBytes(b).ext, "pdf");
+  assert.equal(N.bytesDeDataUrl("https://x"), null);
+  assert.match(N.lineaDescarga(null), /ninguna/);
+  const l = N.lineaDescarga({ esquema: "https", ruta: "resumes.indeed.com/rpc/resume/:id/pdf", refRuta: "resumes.indeed.com/resume/:id", mime: "application/pdf", extension: "pdf", perfilIndeed: true, mismoPerfil: true, resultado: "created", en: Date.now() });
+  assert.match(l, /Indeed profile/);
+  assert.match(l, /mismo perfil: sí/);
+});

@@ -44,6 +44,12 @@
     const url = crearUrl(obj);
     try {
       if (obj instanceof Blob && obj.size && obj.size <= MAX && RE_TIPO.test(obj.type || "")) avisa(crearUrl(obj));
+      // 0.7.0: blob sin tipo (o tipo raro) que por sus primeros bytes es PDF («%PDF»): también cuenta.
+      else if (obj instanceof Blob && obj.size && obj.size <= MAX && !/^(image|video|audio|text)\//i.test(obj.type || ""))
+        obj.slice(0, 4).arrayBuffer().then((ab) => {
+          const b = new Uint8Array(ab);
+          if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) avisa(crearUrl(obj));
+        }).catch(() => {});
     } catch { /* nada */ }
     return url;
   };

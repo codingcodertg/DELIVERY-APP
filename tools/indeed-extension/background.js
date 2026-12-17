@@ -144,6 +144,165 @@ async function perfilAuto(msg) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// CV por chrome.downloads (0.7.0). El «Indeed profile» PDF de Smart Sourcing (…-profile.pdf) lo baja Chrome directo
+// (URL con Content-Disposition o blob que la página no hace pasar por createObjectURL), así que captura-pagina.js no lo
+// ve. Aquí se mira cada descarga que empieza: solo https *.indeed.com, blob: de un origen https *.indeed.com o data: con
+// referrer de Indeed, y solo cuenta si su resumeKey (del referrer = la página del perfil) es el del envío.
+//   - https: se vuelve a bajar con la sesión (fetch del worker; si falla, desde la pestaña del perfil).
+//   - blob:/data:: lo lee la pestaña del perfil (mismo origen) / se decodifica aquí.
+//   - Se valida por bytes (N.validaCvBytes) y sube por enviarCv al MISMO externalId src-<resumeKey>.
+//   - Solo la descarga que disparó la pestaña auxiliar (la extensión) se cancela/borra; la del usuario nunca.
+// Diagnóstico: la última descarga vista (host+ruta, sin query ni nombre) en chrome.storage.session.
+// ---------------------------------------------------------------------------
+const VENTANA_DESCARGA_MS = 10 * 60 * 1000; // una descarga hecha antes de pulsar Enviar vale 10 min
+const ESPERA_DESCARGA_MS = 25000;
+const descargas = []; // { id, en, ...N.descargaDeIndeed }
+const esperas = new Set(); // { clave, externalId, tabId, listo(d) }
+const enProceso = new Set();
+
+async function anotaDiag(d, cambios) {
+  Object.assign(d, cambios);
+  const { url, ...sinUrl } = d; // la URL completa (con token) nunca se guarda
+  await chrome.storage.session.set({ ultimaDescarga: sinUrl }).catch(() => {});
+}
+
+async function leeConTope(res) {
+  const largo = Number(res.headers.get("content-length") || "0");
+  if (largo > N.MAX_CV_EXTENSION) throw new Error("el CV pasa de 4 MB");
+  const lector = res.body.getReader();
+  const trozos = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > N.MAX_CV_EXTENSION) {
+      lector.cancel().catch(() => {});
+      throw new Error("el CV pasa de 4 MB");
+    }
+    trozos.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let o = 0;
+  for (const t of trozos) { bytes.set(t, o); o += t.byteLength; }
+  return bytes;
+}
+
+/** Pide a la pestaña del perfil que baje la URL (blob: de su origen o https de Indeed). Devuelve bytes o lanza. */
+async function bajaDesdePestana(tabId, url) {
+  if (typeof tabId !== "number") throw new Error("sin pestaña para leer el archivo");
+  const r = await chrome.tabs.sendMessage(tabId, { tipo: "bajaUrl", url }).catch(() => null);
+  if (!r || typeof r.base64 !== "string") throw new Error((r && r.error) || "la pestaña no pudo leer el archivo");
+  return N.deBase64(r.base64);
+}
+
+async function bytesDeDescarga(d, tabId) {
+  if (d.esquema === "data") {
+    const b = N.bytesDeDataUrl(d.url);
+    if (!b) throw new Error("data: no válido");
+    return b;
+  }
+  if (d.esquema === "blob") return bajaDesdePestana(tabId, d.url);
+  // https *.indeed.com: con la sesión de Indeed (host_permissions). Si no se deja, desde la pestaña.
+  try {
+    const res = await fetch(d.url, { credentials: "include" });
+    if (!N.enlaceIndeed(res.url || d.url)) throw new Error("la descarga salió de indeed.com");
+    if (!res.ok) throw new Error(`Indeed respondió ${res.status}`);
+    const b = await leeConTope(res);
+    if (N.validaCvBytes(b).ok) return b;
+    throw new Error("no es PDF/DOC desde el worker");
+  } catch (e) {
+    try {
+      return await bajaDesdePestana(tabId, d.url);
+    } catch (e2) {
+      throw new Error(`worker: ${String((e && e.message) || e).slice(0, 60)}; pestaña: ${String((e2 && e2.message) || e2).slice(0, 60)}`);
+    }
+  }
+}
+
+/** Baja, valida y sube la descarga d al externalId dado. Nunca lanza. */
+async function procesaDescarga(d, tabId, externalId) {
+  if (enProceso.has(d.id)) return { result: "failed", error: "esa descarga ya se está procesando" };
+  enProceso.add(d.id);
+  try {
+    const bytes = await bytesDeDescarga(d, tabId);
+    const v = N.validaCvBytes(bytes);
+    if (!v.ok) {
+      await anotaDiag(d, { resultado: `no válido: ${v.motivo}` });
+      return { result: "failed", error: v.motivo };
+    }
+    const r = await enviarCv(externalId, N.aBase64(bytes));
+    await anotaDiag(d, { resultado: `${r.result}${r.error ? ` (${r.error})` : ""} · ${v.ext} ${bytes.length} B` });
+    return r;
+  } catch (e) {
+    const error = String((e && e.message) || e).slice(0, 150);
+    await anotaDiag(d, { resultado: `error: ${error}` });
+    return { result: "failed", error };
+  } finally {
+    enProceso.delete(d.id);
+  }
+}
+
+/** Solo para descargas que disparó la extensión (pestaña auxiliar): quita el archivo duplicado del disco y de la lista. */
+async function quitaDescargaAuto(id) {
+  try {
+    const [it] = await chrome.downloads.search({ id });
+    if (it && it.state === "complete") await chrome.downloads.removeFile(id).catch(() => {});
+    else await chrome.downloads.cancel(id).catch(() => {});
+    await chrome.downloads.erase({ id }).catch(() => {});
+  } catch { /* nada */ }
+}
+
+if (chrome.downloads && chrome.downloads.onCreated) {
+  chrome.downloads.onCreated.addListener((item) => {
+    const base = N.descargaDeIndeed(item);
+    if (!base) return;
+    const d = { id: item.id, en: Date.now(), ...base, mismoPerfil: false, resultado: "sin envío pendiente (se guarda 10 min)" };
+    descargas.push(d);
+    while (descargas.length > 10) descargas.shift();
+    // 1) La pestaña auxiliar (Messages → perfil): la descarga la disparó la extensión.
+    if (aux && aux.perfil && aux.perfil.tipo === "sourcing" && d.clave === aux.perfil.clave) {
+      const a = aux;
+      anotaDiag(d, { mismoPerfil: true, resultado: "procesando (pestaña auxiliar)" });
+      procesaDescarga(d, a.tabId, a.externalId).then((r) => {
+        if (r.result !== "failed") quitaDescargaAuto(d.id);
+        if (aux === a) a.fin({ result: r.result, error: r.error || null });
+      });
+      return;
+    }
+    // 2) Un «Enviar» del perfil esperando su descarga.
+    for (const w of esperas) {
+      if (w.clave === d.clave) {
+        esperas.delete(w);
+        anotaDiag(d, { mismoPerfil: true, resultado: "procesando" });
+        w.listo(d);
+        return;
+      }
+    }
+    anotaDiag(d, {});
+  });
+}
+
+/** «Enviar» en un perfil de Sourcing sin CV capturado: usa la descarga de ese perfil (reciente o en los próximos 25 s). */
+async function cvDescarga(msg, sender) {
+  const tabId = sender && sender.tab ? sender.tab.id : undefined;
+  const clave = N.resumeKeyDeUrl((sender && (sender.url || (sender.tab && sender.tab.url))) || "");
+  if (!clave || !msg || msg.externalId !== `src-${clave}`) return { result: "failed", error: "el envío no es de este perfil" };
+  if (!chrome.downloads) return { result: "failed", error: "falta el permiso de descargas" };
+  let d = N.descargaParaClave(descargas.filter((x) => !enProceso.has(x.id)), clave, Date.now(), VENTANA_DESCARGA_MS);
+  if (d) await anotaDiag(d, { mismoPerfil: true, resultado: "procesando" });
+  if (!d) {
+    d = await new Promise((resolver) => {
+      const w = { clave, externalId: msg.externalId, tabId, listo: (x) => { clearTimeout(t); resolver(x); } };
+      const t = setTimeout(() => { esperas.delete(w); resolver(null); }, ESPERA_DESCARGA_MS);
+      esperas.add(w);
+    });
+  }
+  if (!d) return { result: "not-found", error: null, pista: true };
+  return procesaDescarga(d, tabId, msg.externalId);
+}
+
 const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
 
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
@@ -158,6 +317,17 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     }
     responder({ ok: true });
     return false;
+  }
+  if (msg && msg.tipo === "diagDescargas") {
+    chrome.storage.session.get("ultimaDescarga").then(
+      ({ ultimaDescarga }) => responder({ linea: N.lineaDescarga(ultimaDescarga || null) }),
+      () => responder({ linea: N.lineaDescarga(null) }),
+    );
+    return true;
+  }
+  if (msg && msg.tipo === "cvDescarga") {
+    cvDescarga(msg, sender).then(responder, () => responder({ result: "failed", error: "Error interno de la extensión." }));
+    return true;
   }
   // El CV de la pestaña auxiliar va SIEMPRE al externalId que guardó el worker, no al que diga la pestaña.
   const idCv = msg && msg.tipo === "cv" && esAux(sender) ? aux.externalId : msg && msg.externalId;

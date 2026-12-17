@@ -707,11 +707,94 @@
     return out;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Descargas de Indeed (0.7.0): el «Indeed profile» PDF de Smart Sourcing no pasa por la página (no hay blob que
+  // capturar), así que el worker mira chrome.downloads. Puras para poder probarlas.
+  // ---------------------------------------------------------------------------
+  const esHostIndeed = (h) => { h = String(h || "").toLowerCase(); return h === "indeed.com" || h.endsWith(".indeed.com"); };
+
+  /**
+   * De un DownloadItem ({ url, finalUrl, referrer, mime, filename }) lo que importa, o null si no viene de Indeed:
+   *   - https *.indeed.com (se re-baja con la sesión), blob: de un origen https *.indeed.com (lo baja la pestaña), o
+   *     data: con referrer https *.indeed.com.
+   *   - clave: resumeKey del referrer (la página del perfil) o, si no, de la propia URL. Nunca otros parámetros.
+   *   - ruta / refRuta: host + ruta sin query para el diagnóstico.
+   */
+  function descargaDeIndeed(item) {
+    if (!item || typeof item !== "object") return null;
+    const url = String(item.finalUrl || item.url || "");
+    const ref = String(item.referrer || "");
+    let esquema = null;
+    try {
+      if (url.startsWith("blob:")) {
+        const o = new URL(url.slice(5));
+        if (o.protocol === "https:" && esHostIndeed(o.hostname)) esquema = "blob";
+      } else if (url.startsWith("data:")) {
+        const r = new URL(ref);
+        if (r.protocol === "https:" && esHostIndeed(r.hostname)) esquema = "data";
+      } else {
+        const u = new URL(url);
+        if (u.protocol === "https:" && esHostIndeed(u.hostname) && !u.username && !u.password) esquema = "https";
+      }
+    } catch {
+      return null;
+    }
+    if (!esquema) return null;
+    const clave = resumeKeyDeUrl(ref) || (esquema === "https" ? resumeKeyDeUrl(url) : null);
+    const nombre = String(item.filename || "").split(/[\\/]/).pop();
+    return {
+      url,
+      esquema,
+      clave,
+      ruta: esquema === "data" ? "data:" : rutaSegura(url),
+      refRuta: ref ? rutaSegura(ref) : "-",
+      mime: String(item.mime || "").replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 80) || "-",
+      // Solo si el nombre parece PDF/DOC: «…-profile.pdf» (no el nombre completo: lleva el del candidato).
+      extension: (/\.(pdf|docx?)$/i.exec(nombre) || [])[1]?.toLowerCase() || "-",
+      perfilIndeed: /-profile\.pdf$/i.test(nombre),
+    };
+  }
+
+  /** La descarga más reciente para ese resumeKey dentro de la ventana (ms), o null. Sin clave no cuenta nunca. */
+  function descargaParaClave(lista, clave, ahora, ventana) {
+    if (!clave) return null;
+    let mejor = null;
+    for (const d of lista || []) {
+      if (!d || d.clave !== clave || !(ahora - d.en <= ventana) || d.en > ahora + 1000) continue;
+      if (!mejor || d.en > mejor.en) mejor = d;
+    }
+    return mejor;
+  }
+
+  /** Bytes de un data: URL (base64 o texto). null si no es data:. */
+  function bytesDeDataUrl(u) {
+    const m = /^data:([^,]*?),(.*)$/s.exec(String(u || ""));
+    if (!m) return null;
+    try {
+      if (/;base64$/i.test(m[1])) return deBase64(m[2]);
+      const s = decodeURIComponent(m[2]);
+      const b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xff;
+      return b;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Línea del diagnóstico con lo último que vio chrome.downloads (solo host+ruta, sin query ni nombre). */
+  function lineaDescarga(r) {
+    if (!r) return "Descargas de Indeed vistas: ninguna (desde que se cargó la extensión)";
+    const hace = Math.max(0, Math.round((Date.now() - (r.en || 0)) / 1000));
+    return `Descargas de Indeed vistas: ${r.esquema} ${r.ruta} · referrer ${r.refRuta} · mime ${r.mime} · .${r.extension}${r.perfilIndeed ? " (Indeed profile)" : ""} · mismo perfil: ${r.mismoPerfil ? "sí" : "no"} · resultado: ${String(r.resultado || "pendiente").slice(0, 120)} · hace ${hace} s`;
+  }
+
   const API = {
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
+    descargaDeIndeed, descargaParaClave, bytesDeDataUrl, lineaDescarga,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
