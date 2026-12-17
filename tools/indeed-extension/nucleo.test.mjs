@@ -140,3 +140,65 @@ test("puesto de RTG Hub: regla fija de dos puestos", () => {
   assert.equal(N.mejorPuesto("CDL Driver", ["Driver", "Accounting Associate"], {}).puesto, "Driver");
   assert.equal(N.mejorPuesto("Sales Representative", [], {}).puesto, null);
 });
+
+test("CV: tipo por bytes mágicos y tamaño", () => {
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+  const docx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const doc = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]);
+  const html = new TextEncoder().encode("<!doctype html><html>");
+  assert.equal(N.tipoPorFirma(pdf), "pdf");
+  assert.equal(N.tipoPorFirma(docx), "docx");
+  assert.equal(N.tipoPorFirma(doc), "doc");
+  assert.equal(N.tipoPorFirma(html), null);
+  assert.deepEqual(N.validaCvBytes(pdf), { ok: true, ext: "pdf" });
+  assert.equal(N.validaCvBytes(html).ok, false);
+  assert.equal(N.validaCvBytes(new Uint8Array()).ok, false);
+  const grande = new Uint8Array(N.MAX_CV_EXTENSION + 1);
+  grande.set(pdf);
+  assert.match(N.validaCvBytes(grande).motivo, /pasa de 4 MB/);
+  assert.deepEqual([...N.deBase64(N.aBase64(doc))], [...doc]);
+});
+
+// Descriptores como los que saca extractor.js de un HTML de ejemplo:
+//   <div data-testid="indeed-messaging--Conversation__header">
+//     <a href="https://employers.indeed.com/c/messages">Messages</a>
+//     <button aria-label="More actions">…</button>
+//     <a href="https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1" aria-label="Download resume for Ana Peña"></a>
+//   </div>
+test("CV: detección del enlace por texto/aria y por ruta; solo indeed.com; botón sin enlace", () => {
+  const html = [
+    { tag: "a", texto: "Messages", href: "https://employers.indeed.com/c/messages" },
+    { tag: "button", texto: "", aria: "More actions" },
+    { tag: "a", texto: "", aria: "Download resume for Ana Peña", href: "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1" },
+  ];
+  assert.equal(N.eligeEnlaceCv(html), "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1");
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "Ver currículum", href: "https://employers.indeed.com/x/Q1" }]), "https://employers.indeed.com/x/Q1");
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "CV", href: "https://employers.indeed.com/x/Q2" }]), "https://employers.indeed.com/x/Q2");
+  // Por ruta, sin texto.
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "", href: "https://employers.indeed.com/candidates/resume?id=9" }]), "https://employers.indeed.com/candidates/resume?id=9");
+  // Fuera de indeed.com o http: nunca.
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "View resume", href: "https://evil.example/resume.pdf" }]), null);
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "View resume", href: "http://employers.indeed.com/r" }]), null);
+  // «cv» dentro de otra palabra no cuenta.
+  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "Recvd", href: "https://employers.indeed.com/a" }]), null);
+  // Botón sin href: se detecta pero no hay URL.
+  const boton = [{ tag: "button", texto: "View resume", aria: "" }];
+  assert.equal(N.eligeEnlaceCv(boton), null);
+  assert.equal(N.hayBotonCv(boton), true);
+  assert.equal(N.hayBotonCv(html.slice(0, 2)), false);
+});
+
+test("CV: el diagnóstico solo muestra palabras clave y largos, nunca el nombre", () => {
+  const p = N.pistaDiagnostico({ tag: "a", testid: "resume-link", aria: "Download resume for Ana Peña", texto: "", href: "https://employers.indeed.com/api/resume/AbC123xyZ" });
+  assert.match(p, /aria\[download,resume; largo 28\]/);
+  assert.match(p, /href=employers\.indeed\.com\/api\/resume\/:id/);
+  assert.doesNotMatch(p, /Ana|Peña|AbC123/);
+  assert.equal(N.pistaDiagnostico({ tag: "button", texto: "Send message", aria: "" }), null);
+});
+
+test("CV: textos del panel", () => {
+  assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
+  assert.match(N.textoDeCv({ result: "exists" }), /ya tenía CV/);
+  assert.equal(N.textoDeCv({ result: "not-found", error: null }), "CV no encontrado");
+  assert.match(N.textoDeCv({ result: "failed", error: "Indeed respondió 403" }), /CV no guardado: Indeed respondió 403/);
+});

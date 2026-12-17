@@ -361,7 +361,107 @@
     return pistas[status] || `El hub respondió ${status}.`;
   }
 
+  // ---------------------------------------------------------------------------
+  // CV: detección del enlace, validación por bytes y textos del panel. Puro (sin DOM) para poder probarlo.
+  // ---------------------------------------------------------------------------
+  /** Tope del CV que manda la extensión: Vercel corta el cuerpo en ~4,5 MB (el hub acepta 4 MB). */
+  const MAX_CV_EXTENSION = 4 * 1024 * 1024;
+  const RE_CV = /\b(resume|cv|curr[ií]culum( vitae)?)\b/i;
+  const RE_PALABRAS_DIAG = /\b(resume|cv|curr[ií]culum|download|descargar)\b/gi;
+
+  /** Tipo del archivo por sus primeros bytes: PDF «%PDF», DOCX zip «PK», DOC OLE D0 CF 11 E0. */
+  function tipoPorFirma(bytes) {
+    const b = bytes || [];
+    if (b.length >= 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "pdf";
+    if (b.length >= 2 && b[0] === 0x50 && b[1] === 0x4b) return "docx";
+    if (b.length >= 4 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return "doc";
+    return null;
+  }
+
+  /** ¿Se puede mandar este CV? { ok, ext } o { ok: false, motivo }. */
+  function validaCvBytes(bytes, max = MAX_CV_EXTENSION) {
+    if (!bytes || !bytes.length) return { ok: false, motivo: "el archivo está vacío" };
+    if (bytes.length > max) return { ok: false, motivo: `el CV pasa de ${Math.round(max / 1048576)} MB` };
+    const ext = tipoPorFirma(bytes);
+    if (!ext) return { ok: false, motivo: "Indeed no devolvió un PDF, DOC ni DOCX (quizá es un visor)" };
+    return { ok: true, ext };
+  }
+
+  /**
+   * De los controles de la página (descriptores { tag, texto, aria, href }), el enlace del CV o null. Orden:
+   *   1) texto o aria-label que habla de CV/resume, con href https de indeed.com;
+   *   2) href de indeed.com cuya ruta contiene «resume».
+   * Un botón sin href no sirve (la extensión no pulsa nada en Indeed).
+   */
+  function eligeEnlaceCv(descs) {
+    const lista = (descs || []).map((d) => ({ ...d, url: d.href ? enlaceIndeed(d.href) : null }));
+    const porTexto = lista.find((d) => d.url && (RE_CV.test(d.texto || "") || RE_CV.test(d.aria || "")));
+    if (porTexto) return porTexto.url;
+    const porRuta = lista.find((d) => {
+      if (!d.url) return false;
+      try {
+        const u = new URL(d.url);
+        return /resume/i.test(u.pathname + u.search);
+      } catch {
+        return false;
+      }
+    });
+    return porRuta ? porRuta.url : null;
+  }
+
+  /** ¿Hay un control de CV aunque no tenga enlace? (para decir «es un botón» en vez de «no encontrado»). */
+  function hayBotonCv(descs) {
+    return (descs || []).some((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || ""));
+  }
+
+  /**
+   * Línea de diagnóstico de un control: SOLO las palabras clave (resume/cv/download…) y largos, nunca el resto del
+   * texto (un aria-label puede llevar el nombre del candidato). null si no tiene ninguna palabra clave.
+   */
+  function pistaDiagnostico(d) {
+    const claves = (t) => [...new Set(((t || "").match(RE_PALABRAS_DIAG) || []).map((x) => x.toLowerCase()))];
+    const enTexto = claves(d.texto);
+    const enAria = claves(d.aria);
+    let ruta = "";
+    if (d.href) {
+      try {
+        const u = new URL(d.href, "https://x.invalid");
+        ruta = ` href=${u.host}${u.pathname.replace(/\/(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{6,}/g, "/:id")}`;
+      } catch {
+        ruta = " href=?";
+      }
+    }
+    const enRuta = /resume/i.test(ruta) ? ["resume"] : [];
+    if (!enTexto.length && !enAria.length && !enRuta.length) return null;
+    const parte = (nombre, t, c) => (t ? ` ${nombre}[${c.join(",") || "-"}; largo ${t.length}]` : "");
+    return `<${d.tag || "?"}${d.testid ? ` data-testid=${d.testid}` : ""}${d.role ? ` role=${d.role}` : ""}>${parte("texto", d.texto, enTexto)}${parte("aria", d.aria, enAria)}${ruta}`;
+  }
+
+  /** Texto del panel para el resultado del CV (de la extensión o del hub). */
+  function textoDeCv(r) {
+    if (!r) return "CV: sin respuesta";
+    if (r.result === "saved") return "CV guardado en RTG Hub";
+    if (r.result === "exists") return "CV: la ficha ya tenía CV (no se sobrescribió)";
+    if (r.result === "not-found") return "CV no encontrado" + (r.error ? ` (${r.error})` : "");
+    return `CV no guardado: ${r.error || "motivo desconocido"}`;
+  }
+
+  /** Uint8Array → base64 (para pasar bytes por chrome.runtime.sendMessage, que solo lleva JSON). */
+  function aBase64(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  function deBase64(b64) {
+    const s = atob(b64);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
   const API = {
+    MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };

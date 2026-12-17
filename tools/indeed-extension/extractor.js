@@ -278,12 +278,48 @@
       for (const hijo of el.children) recorre(hijo, d + 1);
     };
     recorre(doc.body, 0);
+    // Controles con palabras resume/cv/download en todo el documento (solo esas palabras y largos: nada personal).
+    const pistas = descriptoresCv(doc).map(N.pistaDiagnostico).filter(Boolean).slice(0, 60);
     return [
       `Diagnóstico RTG Indeed · ${new Date().toISOString()}`,
       `URL: ${new URL(doc.location.href).host}${new URL(doc.location.href).pathname.replace(/\/[A-Za-z0-9_-]{6,}/g, "/:id")}`,
       `Sin texto personal: solo etiquetas, clases, roles y largos de texto.`,
       ...lineas,
+      "",
+      `Controles de CV/descarga (${pistas.length}):`,
+      ...(pistas.length ? pistas : ["(ninguno)"]),
     ].join("\n");
+  }
+
+  /**
+   * Controles que pueden ser el CV: enlaces, botones y cualquier cosa con aria-label, primero en el detalle abierto
+   * (cabecera y eventos de la conversación, o el contenedor del detalle) y después en todo el documento.
+   */
+  function descriptoresCv(doc) {
+    const zonas = [doc.querySelector(SELECTORES.cabeceraHilo), doc.querySelector(SELECTORES.eventosHilo), contenedorDe(doc), doc.body].filter(Boolean);
+    const vistos = new Set();
+    const out = [];
+    for (const z of zonas) {
+      for (const el of z.querySelectorAll("a[href], button, [role='button'], [role='link'], [aria-label]")) {
+        if (vistos.has(el) || el.closest("#rtg-indeed-host")) continue;
+        vistos.add(el);
+        out.push({
+          tag: el.tagName.toLowerCase(),
+          texto: (el.innerText || el.textContent || "").trim().slice(0, 200),
+          aria: el.getAttribute("aria-label") || el.getAttribute("title") || "",
+          href: el.tagName.toLowerCase() === "a" ? el.href || el.getAttribute("href") || "" : el.getAttribute("data-href") || "",
+          testid: el.getAttribute("data-testid") || "",
+          role: el.getAttribute("role") || "",
+        });
+      }
+    }
+    return out;
+  }
+
+  /** { url } del CV del detalle abierto, o { url: null, boton } si solo hay un botón sin enlace (no se pulsa). */
+  function enlaceCv(doc) {
+    const descs = descriptoresCv(doc);
+    return { url: N.eligeEnlaceCv(descs), boton: N.hayBotonCv(descs) };
   }
 
   /** Texto de la conversación abierta para buscar la hora que pide el candidato (sus mensajes si se distinguen). */
@@ -292,5 +328,5 @@
     return mensajesDelCandidato(c) || (c.innerText || c.textContent || "").slice(-4000);
   }
 
-  globalThis.RTGExtractor = { SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
+  globalThis.RTGExtractor = { descriptoresCv, enlaceCv, SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
 })();

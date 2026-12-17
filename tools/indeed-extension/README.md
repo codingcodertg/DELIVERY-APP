@@ -29,14 +29,24 @@ cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza so
   cambiar o marcar **Sin llamada**. Al pulsar **Enviar**, el hub pone esa llamada en la ficha (`phone_date`, la misma
   agenda de Reclutamiento). Si el candidato ya estaba enviado, volver a pulsar Enviar con otra hora la agenda igual.
 - **Nunca envía solo**: un candidato va a RTG Hub únicamente cuando pulsas **Enviar a RTG Hub**.
-- **Copiar diagnóstico**: copia un esquema de la página **sin texto personal** (etiquetas, clases y roles). Pégalo en el
-  chat cuando algo no se lea bien.
+- **Copiar diagnóstico**: copia un esquema de la página **sin texto personal** (etiquetas, clases y roles). Al final
+  lista los botones y enlaces cuyo texto o aria-label tiene «resume», «cv», «currículum» o «download» (solo esas palabras
+  y el largo del texto, nunca el resto). Pégalo en el chat cuando algo no se lea bien, o si el CV sale «no encontrado».
 
 ## Qué se envía
 
 Del detalle abierto: tipo (mensaje o solicitud), nombre, puesto, ubicación, teléfono si aparece, calificaciones, enlaces
-de Indeed (solo `indeed.com`) y el texto del candidato (sus últimos mensajes, en los mensajes). Los CV no se descargan
-desde la extensión.
+de Indeed (solo `indeed.com`) y el texto del candidato (sus últimos mensajes, en los mensajes).
+
+**CV**: al pulsar **Enviar a RTG Hub**, y solo entonces, después de mandar al candidato la extensión busca en el detalle
+abierto un enlace de CV (texto o aria-label «resume», «CV», «currículum», «download/view resume», o un enlace de
+`indeed.com` cuya ruta contiene «resume»). Si lo hay, **esta misma pestaña** baja el archivo con tu sesión de Indeed,
+comprueba que de verdad es PDF, DOC o DOCX (por sus primeros bytes, no por el nombre) y que no pasa de **4 MB** (tope del
+servidor de RTG Hub), y lo manda a `/api/indeed-bot/cv` con el mismo token. El hub lo guarda en la ficha que salió de ese
+envío, igual que los CV de Gmail/Outlook. El panel añade una línea: «CV guardado en RTG Hub», «CV: la ficha ya tenía CV
+(no se sobrescribió)», «CV no encontrado» o «CV no guardado: <motivo>». Si el CV falla, el candidato queda enviado igual.
+La extensión no pulsa botones: si Indeed muestra el CV solo como botón sin enlace, dirá «CV no encontrado (… botón sin
+enlace)». El servidor nunca descarga nada de Indeed.
 
 ## Si algo no se lee bien
 
@@ -52,4 +62,4 @@ Indeed»; después recarga la pestaña de Indeed.
 ## Pruebas
 
 Desde la raíz del repositorio: `node --test tools/indeed-extension/nucleo.test.mjs` (funciones puras: identificadores, deduplicado,
-textos de resultado).
+textos de resultado, detección del enlace del CV y validación por bytes).

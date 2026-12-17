@@ -302,6 +302,50 @@
     });
   }
 
+  /**
+   * Baja el CV del detalle abierto desde ESTA pestaña (con la sesión de Indeed del usuario) y lo manda al hub. Solo se
+   * llama desde «Enviar». Nunca lanza: devuelve { result, error } para el panel. No pulsa nada en Indeed.
+   */
+  async function enviaCv(externalId) {
+    try {
+      const { url, boton } = X.enlaceCv(document);
+      if (!url) return { result: "not-found", error: boton ? "Indeed lo muestra como botón sin enlace" : null };
+      let res;
+      try {
+        res = await fetch(url, { credentials: "include" });
+      } catch {
+        return { result: "failed", error: "Indeed no dejó bajar el archivo" };
+      }
+      if (!N.enlaceIndeed(res.url || url)) return { result: "failed", error: "el enlace salió de indeed.com" };
+      if (!res.ok) return { result: "failed", error: `Indeed respondió ${res.status}` };
+      const largo = Number(res.headers.get("content-length") || "0");
+      if (largo > N.MAX_CV_EXTENSION) return { result: "failed", error: "el CV pasa de 4 MB" };
+      // Lectura con tope: no se junta más de lo permitido.
+      const lector = res.body.getReader();
+      const trozos = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > N.MAX_CV_EXTENSION) {
+          lector.cancel().catch(() => {});
+          return { result: "failed", error: "el CV pasa de 4 MB" };
+        }
+        trozos.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let o = 0;
+      for (const t of trozos) { bytes.set(t, o); o += t.byteLength; }
+      const v = N.validaCvBytes(bytes);
+      if (!v.ok) return { result: "failed", error: v.motivo };
+      const r = await pideAlServicio({ tipo: "cv", externalId, base64: N.aBase64(bytes) });
+      return r || { result: "failed", error: "sin respuesta de la extensión" };
+    } catch {
+      return { result: "failed", error: "error al leer el CV" };
+    }
+  }
+
   /** Lee el detalle abierto y lo manda. Solo desde el botón «Enviar a RTG Hub». */
   async function envia() {
     if (enCurso) return;
@@ -341,7 +385,12 @@
       const res = await mandaAlServicio(item);
       // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
       if (res.ok) await escribeStorage({ enviados: N.anotaEnviado(enviados, item.externalId, res.resultado && res.resultado.result) });
-      muestraToast(N.textoDeResultado(res, item.candidateName));
+      const texto = N.textoDeResultado(res, item.candidateName);
+      // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
+      if (res.ok && res.resultado && res.resultado.result !== "failed") {
+        muestraToast(`${texto}\nBuscando CV…`);
+        muestraToast(`${texto}\n${N.textoDeCv(await enviaCv(item.externalId))}`);
+      } else muestraToast(texto);
     } catch (e) {
       muestraToast(e.message || "No se pudo leer la página.");
     } finally {
