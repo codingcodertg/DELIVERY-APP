@@ -8,6 +8,7 @@ import { camposCapturablesEnFila, documentosPendientes, etiquetaDePendiente, otr
 import type { DocumentoDeLaOrden } from "@/lib/order-document";
 import { usePrefs } from "@/lib/prefs";
 import { orderLabel } from "@/lib/utils";
+import { problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import type { Delivery } from "@/lib/types";
 
 /**
@@ -34,7 +35,7 @@ export function DocumentoPendiente({ d, vacio = null }: { d: Delivery; /** Lo qu
 
 /** Una pastilla, con su captura si `capturable`. El campo que se escribe es SIEMPRE el de la pastilla pulsada. */
 function UnDocumentoPendiente({ d, doc, capturable }: { d: Delivery; doc: DocumentoDeLaOrden; capturable: boolean }) {
-  const { deliveries, ponerDocumento } = useData();
+  const { deliveries, ponerDocumento, notify } = useData();
   const { lang, t } = usePrefs();
   const confirmAction = useConfirm();
   const [abierto, setAbierto] = useState(false);
@@ -61,6 +62,9 @@ function UnDocumentoPendiente({ d, doc, capturable }: { d: Delivery; doc: Docume
   const guardar = async () => {
     const valor = valorDeDocumento(escrito);
     if (!valor || guardando) return;
+    // Junta 2026-12-16 (Robert): la tienda que surte escribe aquí la factura; una SO se rechaza con su aviso.
+    const mal = campo === "invoice_num" ? problemaDeNumeroDeFactura(valor, { soDeLaOrden: d.so_num }) : null;
+    if (mal) { notify(t(mal.en, mal.es)); return; }
     // Nota D-557: una Intertienda que recibe la factura de otra Intertienda abierta pregunta «Juntar en #X» / «Dejarla
     // aparte» / Cancelar. «Dejarla aparte» ya es la respuesta al aviso de abajo: no se repite.
     setGuardando(true);

@@ -1558,6 +1558,17 @@ export function puedeAnular(r: UserRole, stage: Stage, suya = false): boolean {
 }
 
 /**
+ * Junta 2026-12-16 (Robert): una orden marcada «Entregada» que en realidad el cliente recogerá en tienda se anula DIRECTO
+ * («Cancelada — customer will pick up at store»), sin «Deshacer etapa» primero. Solo el admin: es quien hoy puede hacer los
+ * dos pasos (deshacer a «Recogida» y anular desde ahí). La base no cambia (la 122 sigue sin dejar `delivered → canceled`):
+ * la ficha encadena los mismos dos pasos (`OrderModal`), cada uno con su guard y su evento en el historial.
+ * NO entra en `puedeAnular`: el anular en bloque y el «juntar» siguen sin tocar entregadas.
+ */
+export function puedeAnularEntregada(r: UserRole, stage: Stage): boolean {
+  return r === "admin" && stage === "delivered";
+}
+
+/**
  * Roles whose orders the app handles like the Office Manager's (D-279): editable in any stage, the sales
  * fields open, a sales rep to credit on a customer order, created already approved, and a re-delivery can
  * be logged. `accounting` («Office») joined `manager` here when 118 gave it the same branches in the

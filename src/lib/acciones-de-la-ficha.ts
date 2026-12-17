@@ -1,5 +1,5 @@
 import {
-  canApprove, canCreate, canDeliver, etapaAnterior, ordersLikeOfficeManager, preparaEnLaFicha, puedeAnular, puedeEntregarYa,
+  canApprove, canCreate, canDeliver, etapaAnterior, ordersLikeOfficeManager, preparaEnLaFicha, puedeAnular, puedeAnularEntregada, puedeEntregarYa,
   recogeEnLaFicha, stageLabel,
 } from "@/lib/constants";
 import { puedeAgregarMaterial } from "@/lib/agregar-material";
@@ -218,7 +218,8 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
   // Anular: quién y desde qué etapa, la regla compartida con el guard (`puedeAnular`, 122). Ventas anula además SU orden
   // hasta «Listo» (D-656, 191; D-663, 192): por eso va la dueñez, con la misma regla que el guard (`esMia`).
   // D-676 (196): el chofer, SU orden ya recogida (`esSuyaParaAnular`). Al chofer, con la firma (POD) abierta, ningún botón más (como los de la parada).
-  if (puedeAnular(yo.role, stage, esSuyaParaAnular(pedido, yo)) && !(yo.role === "driver" && stage === "picked_up" && abierto.pod)) {
+  // Junta 2026-12-16: el admin anula también una «Entregada» (cliente recoge en tienda) sin deshacer antes (`puedeAnularEntregada`).
+  if ((puedeAnular(yo.role, stage, esSuyaParaAnular(pedido, yo)) && !(yo.role === "driver" && stage === "picked_up" && abierto.pod)) || puedeAnularEntregada(yo.role, stage)) {
     if (abierto.anular) pasos.push("anular");
     else hay.push({ id: "anular", texto: { en: "Cancel order", es: "Cancelar orden" }, estilo: "btn-danger" });
   }

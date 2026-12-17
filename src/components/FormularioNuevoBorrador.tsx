@@ -28,6 +28,7 @@ import { motivosDeAprobacion, reglasDeAprobacion } from "@/lib/aprobacion-por-ho
 import { consultaDelCupo } from "@/lib/franjas-del-dia";
 import { etapaDelFormularioNuevo } from "@/lib/etapa-del-formulario-nuevo";
 import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
+import { pareceSalesOrder, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import {
   estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
@@ -146,6 +147,11 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const faltaSO = new Set(faltanEnLaSO(so));
   const reqSO = new Set<string>(OBLIGATORIOS_DE_LA_SO);
   const marca = (falta: boolean) => intento && falta;
+  // Junta 2026-12-16 (Robert): una Sales Order no va en un campo de factura (la de la factura y la de cada SO).
+  const soQueCoincide = (inv: string) => pestanas.find((p) => pareceSalesOrder(inv, p.so_num))?.so_num ?? null;
+  const malF = problemaDeNumeroDeFactura(f.invoice_num, { soDeLaOrden: soQueCoincide(f.invoice_num) });
+  const malSO = problemaDeNumeroDeFactura(so.invoice_num, { soDeLaOrden: so.so_num });
+  const malasAlGuardar = [malF, ...pestanas.map((p, i) => { const m = problemaDeNumeroDeFactura(p.invoice_num, { soDeLaOrden: p.so_num }); return m && { en: `SO${i + 1}: ${m.en}`, es: `SO${i + 1}: ${m.es}` }; })].filter((x): x is { en: string; es: string } => !!x);
 
   /** La etapa de una Customer Invoice al guardarse: el cupo se cuenta justo al pulsar, como en la ficha de siempre. */
   const etapaAlGuardar = async (orden: Partial<Delivery>) => {
@@ -164,6 +170,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     setIntento(true);
     const falta = todoLoQueFalta(tipo, f, pestanas);
     if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    if (malasAlGuardar.length) { notify(t(malasAlGuardar.map((x) => x.en).join(" "), malasAlGuardar.map((x) => x.es).join(" "))); return; }
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
     setGuardando(true);
@@ -220,9 +227,10 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   };
 
   const fac = (k: "invoice_num" | "contact" | "delivery_phone" | "delivery_fee" | "est_pallets" | "pickup_address" | "delivery_name" | "delivery_date", label: string, type = "text") => (
-    <Campo label={label} req={reqF.has(k)} invalido={marca(faltaF.has(k))}>
-      <input className={marca(faltaF.has(k)) ? "invalid" : ""} type={type} value={f[k]} min={type === "date" ? minFechaDeEntrega() : undefined} max={type === "date" ? maxFechaDeEntrega() : undefined}
+    <Campo label={label} req={reqF.has(k)} invalido={marca(faltaF.has(k)) || (k === "invoice_num" && !!malF)}>
+      <input className={marca(faltaF.has(k)) || (k === "invoice_num" && !!malF) ? "invalid" : ""} type={type} value={f[k]} min={type === "date" ? minFechaDeEntrega() : undefined} max={type === "date" ? maxFechaDeEntrega() : undefined}
         inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setFac(k, e.target.value)} />
+      {k === "invoice_num" && malF && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malF.en, malF.es)}</div>}
     </Campo>
   );
   const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean) => (
@@ -234,9 +242,10 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     </Campo>
   );
   const soCampo = (k: keyof PestanaSO, label: string, type = "text") => (
-    <Campo label={label} req={reqSO.has(k)} invalido={marca(faltaSO.has(k))}>
-      <input className={marca(faltaSO.has(k)) ? "invalid" : ""} type={type} value={so[k]} min={type === "date" ? minFechaDeEntrega() : undefined}
+    <Campo label={label} req={reqSO.has(k)} invalido={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO)}>
+      <input className={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO) ? "invalid" : ""} type={type} value={so[k]} min={type === "date" ? minFechaDeEntrega() : undefined}
         inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setSO(k, e.target.value)} />
+      {k === "invoice_num" && malSO && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malSO.en, malSO.es)}</div>}
     </Campo>
   );
   const textoTipo = TIPOS_NUEVOS.find((x) => x.valor === tipo)?.texto;
@@ -429,10 +438,13 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
   if (!ventas.length) return null;
   const espera = porQueNoSeAgenda(factura, todas);
   const falta = faltaParaAgendarAlLlegar(v);
+  // Junta 2026-12-16: el Invoice # del tercer paso tampoco puede ser una SO (ni el SO # de alguna de sus órdenes de venta).
+  const malV = problemaDeNumeroDeFactura(v.invoice_num, { antes: factura.invoice_num ?? "", soDeLaOrden: ventas.find((s) => pareceSalesOrder(v.invoice_num, s.so_num))?.so_num ?? factura.so_num });
   const puedeEditar = me.role !== "driver" && me.role !== "warehouse" && factura.stage !== "delivered" && factura.stage !== "canceled";
   const guardar = async () => {
     setIntento(true);
     if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    if (malV) { notify(t(malV.en, malV.es)); return; }
     setGuardando(true);
     const ok = await updateDelivery(factura.id, { invoice_num: v.invoice_num.trim(), delivery_windows: v.delivery_windows, delivery_date: v.delivery_date });
     // La factura que esperaba en borrador (las de antes de la 392) se envía a aprobación ahora que tiene número. Una en
@@ -489,8 +501,9 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
           )}
           <fieldset disabled={!llegada.llegaron || !puedeEditar || guardando} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="fn-g fn-g2">
-              <Campo label={t("Invoice #", "Factura #")} req invalido={rojo("invoice")}>
-                <input className={rojo("invoice") ? "invalid" : ""} value={v.invoice_num} onChange={(e) => setV((p) => ({ ...p, invoice_num: e.target.value }))} />
+              <Campo label={t("Invoice #", "Factura #")} req invalido={rojo("invoice") || !!malV}>
+                <input className={rojo("invoice") || malV ? "invalid" : ""} value={v.invoice_num} onChange={(e) => setV((p) => ({ ...p, invoice_num: e.target.value }))} />
+                {malV && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malV.en, malV.es)}</div>}
               </Campo>
               <div />
               <Txt label={t("Delivery date", "Fecha de entrega") + " *"} type="date" val={v.delivery_date} on={(x) => setV((p) => ({ ...p, delivery_date: x }))} invalid={rojo("delivery date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />

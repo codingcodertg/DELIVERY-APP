@@ -5,7 +5,7 @@ import {
   accionesDeLaFicha, accionPrincipal, MOTIVO_OCUPADO, ORDEN_DE_PRINCIPAL, type EntradaDeAcciones, type IdDeAccion,
 } from "./acciones-de-la-ficha";
 import {
-  canApprove, canCreate, canDeliver, ordersLikeOfficeManager, preparaEnLaFicha, puedeAnular, puedeDeshacer, puedeEntregarYa,
+  canApprove, canCreate, canDeliver, ordersLikeOfficeManager, preparaEnLaFicha, puedeAnular, puedeAnularEntregada, puedeDeshacer, puedeEntregarYa,
   recogeEnLaFicha, STAGES,
 } from "./constants";
 import { puedeAgregarMaterial } from "./agregar-material";
@@ -251,6 +251,7 @@ describe("guardando: todo apagado y diciendo por qué", () => {
     const fa = accionesDeLaFicha(entrada("admin", "delivered", { ocupado: true, edicion: "todo", deshaceAqui: true }));
     expect(fa.menu.map((a) => [a.id, a.deshabilitada])).toEqual([
       ["editar", MOTIVO_OCUPADO], ["deshacer", MOTIVO_OCUPADO], ["reentrega", null], ["imprimir", MOTIVO_OCUPADO], ["politica", MOTIVO_OCUPADO], ["duplicar", MOTIVO_OCUPADO],
+      ["anular", MOTIVO_OCUPADO], // junta 2026-12-16: el admin anula una entregada
     ]);
     expect(accionesDeLaFicha(entrada("driver", "picked_up", { ocupado: true })).principal?.deshabilitada).toEqual(MOTIVO_OCUPADO);
     expect(accionesDeLaFicha(entrada("driver", "picked_up")).principal?.deshabilitada).toBeNull();
@@ -273,7 +274,8 @@ function botonesDeAntes(e: EntradaDeAcciones): Set<string> {
   if (canCreate(me)) { if (stage === "draft") b.add("enviar"); if (stage === "rejected") b.add("reenviar"); }
   // D-656 (191) le dio a ventas su orden pendiente o programada: la referencia lleva la misma dueñez que la ficha. D-676
   // (196): y al chofer SU recogida (`esSuyaParaAnular`), salvo con la firma abierta, como los botones de su parada.
-  if (puedeAnular(me.role, stage, esSuyaParaAnular(e.pedido, me)) && !(me.role === "driver" && stage === "picked_up" && ab.pod)) b.add(ab.anular ? "paso:anular" : "anular");
+  // Junta 2026-12-16: y el admin, desde «Entregada» (`puedeAnularEntregada`).
+  if ((puedeAnular(me.role, stage, esSuyaParaAnular(e.pedido, me)) && !(me.role === "driver" && stage === "picked_up" && ab.pod)) || puedeAnularEntregada(me.role, stage)) b.add(ab.anular ? "paso:anular" : "anular");
   if (canApprove(me) && stage === "pending") { if (!ab.rechazar) { b.add("rechazar"); b.add("aprobar"); } else b.add("paso:rechazar"); }
   if (canApprove(me) && stage === "approved") b.add("desbloquear");
   if (puedeAgregarMaterial(me, e.pedido)) b.add("agregar_material");
