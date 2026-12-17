@@ -2,7 +2,7 @@
 
 import { mensajeDeError } from "@/lib/mensaje-de-error";
 import { TablaEstandar } from "@/components/TablaEstandar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/erp/ui/input";
 import { cn } from "@/lib/erp/utils";
 import type { AlmacenDeClientes } from "@/lib/customers/almacen";
@@ -168,6 +168,8 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
   const cambios = useMemo(() => (edicion ? cambiosContraLaFila(s, actual) : []), [edicion, s, actual]);
   const corregidas = useMemo(() => correccionesDelAdmin(s), [s]);
   const [nota, setNota] = useState("");
+  const [pideNota, setPideNota] = useState(false);
+  const notaRef = useRef<HTMLTextAreaElement>(null);
   const [ocupada, setOcupada] = useState(false);
 
   // Corregir: el formulario de la ficha sobre lo pedido.
@@ -226,7 +228,13 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
     if (!r.ok) { onFallo(t("Not approved: ", "No se aprobó: ") + mensajeDeError(r.error)); return; }
     onHecho(t(`Approved ✓ ${r.valor.length} customer row(s) created.`, `Aprobada ✓ ${r.valor.length} fila(s) de cliente creadas.`), true);
   };
-  const rechazar = () => corre(() => almacen.rechazarSolicitud(s.id, nota.trim()), ["Not denied: ", "No se rechazó: "], t("Denied. The requester sees your note.", "Rechazada. Quien la pidió ve tu nota."));
+  // Junta 2026-12-16, Robert: «I'm admin I should be able to deny». La base ya se lo dejaba (es_admin_de_clientes); el botón
+  // salía gris hasta escribir la nota y el porqué solo era un title (invisible en el teléfono). Ahora se pulsa siempre: sin
+  // nota, se marca la caja y se pide ahí mismo. También mientras se corrige.
+  const rechazar = () => {
+    if (!notaValida(nota)) { setPideNota(true); notaRef.current?.focus(); return; }
+    return corre(() => almacen.rechazarSolicitud(s.id, nota.trim()), ["Not denied: ", "No se rechazó: "], t("Denied. The requester sees your note.", "Rechazada. Quien la pidió ve tu nota."));
+  };
   const revisar = () => corre(() => almacen.revisarSolicitud(s.id, nota.trim()), ["Not moved: ", "No se movió: "], t("Moved to Needs check.", "Pasada a Revisar."));
   const guardarSolo = async () => {
     if (await guardaCorreccion()) { setCorrigiendo(false); onHecho(t("Corrections saved on the request ✓", "Corrección guardada en la solicitud ✓"), false); }
@@ -331,24 +339,24 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
       {/* Las acciones del admin. */}
       {hayAcciones && (
         <div className="space-y-2 border-t border-slate-200 pt-3" data-acciones-de-solicitud>
-          {!corrigiendo && (
-            <label className="block space-y-1">
-              <span className="text-xs text-slate-600">{t("Note for the requester (required to deny or send to Needs check)", "Nota para quien lo pidió (obligatoria para rechazar o pasar a Revisar)")}</span>
-              <textarea rows={2} value={nota} onChange={(e) => setNota(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm" data-nota-de-decision />
-            </label>
-          )}
+          <label className="block space-y-1">
+            <span className="text-xs text-slate-600">{t("Note for the requester (required to deny or send to Needs check)", "Nota para quien lo pidió (obligatoria para rechazar o pasar a Revisar)")}</span>
+            <textarea ref={notaRef} rows={2} value={nota} onChange={(e) => { setNota(e.target.value); if (notaValida(e.target.value)) setPideNota(false); }} className={cn("w-full rounded-md border bg-white px-2 py-1.5 text-sm", pideNota ? "border-red-500" : "border-slate-300")} aria-invalid={pideNota} data-nota-de-decision />
+            {pideNota && <span className="block text-xs font-semibold text-red-700" data-falta-nota>{t("Write why it is denied — the requester will see it — then press Deny again.", "Escribe por qué se rechaza —quien la pidió lo verá— y pulsa Rechazar otra vez.")}</span>}
+          </label>
           <div className="flex flex-wrap items-center gap-2">
             {corrigiendo ? (
               <>
                 <button type="button" className="btn btn-green" disabled={ocupada || errores.length > 0} onClick={() => void aprobar()} data-guardar-y-aprobar>✓ {t("Save & approve", "Guardar y aprobar")}</button>
                 <button type="button" className="btn btn-primary" disabled={ocupada || errores.length > 0 || !correccion?.cambiado} onClick={() => void guardarSolo()} data-guardar-correccion>💾 {t("Save corrections", "Guardar corrección")}</button>
                 <button type="button" className="btn btn-ghost" disabled={ocupada} onClick={() => setCorrigiendo(false)} data-cancelar-correccion>{t("Cancel", "Cancelar")}</button>
+                {acciones.rechazar && <button type="button" className="btn btn-danger" disabled={ocupada} onClick={() => void rechazar()} data-confirmar-rechazo={s.id}>✕ {t("Deny", "Rechazar")}</button>}
               </>
             ) : (
               <>
                 {acciones.aprobar && <button type="button" className="btn btn-green" disabled={ocupada} onClick={() => void aprobar()} data-aprobar={s.id}>{ocupada ? "…" : `✓ ${t("Approve", "Aprobar")}`}</button>}
                 {acciones.revisar && <button type="button" className="btn btn-amber" disabled={ocupada || !conNota} onClick={() => void revisar()} data-pedir-revisar={s.id} title={conNota ? undefined : t("Write what must be checked", "Escribe qué hay que comprobar")}>⚠️ {t("Needs check", "Revisar")}</button>}
-                {acciones.rechazar && <button type="button" className="btn btn-danger" disabled={ocupada || !conNota} onClick={() => void rechazar()} data-confirmar-rechazo={s.id} title={conNota ? undefined : t("Write a note for the requester", "Escribe una nota para quien lo pidió")}>✕ {t("Deny", "Rechazar")}</button>}
+                {acciones.rechazar && <button type="button" className="btn btn-danger" disabled={ocupada} onClick={() => void rechazar()} data-confirmar-rechazo={s.id}>✕ {t("Deny", "Rechazar")}</button>}
                 {acciones.corregir && <button type="button" className="btn btn-ghost ml-auto" disabled={ocupada} onClick={empiezaACorregir} data-corregir={s.id}>✏️ {t("Correct before approving", "Corregir antes de aprobar")}</button>}
               </>
             )}

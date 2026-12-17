@@ -1,4 +1,5 @@
 import { facturaComparable } from "@/lib/misma-factura";
+import { pareceSalesOrder } from "@/lib/factura-no-es-so";
 import { orderOwner } from "@/lib/utils";
 import { duracionesDeLaOrden } from "@/lib/tiempos-de-servicio";
 import type { Delivery, Profile, Stage } from "@/lib/types";
@@ -79,7 +80,7 @@ export function puedeAgregarMaterial(
 }
 
 /** Por qué no se puede añadir esta factura. `null` = se puede. */
-export type ProblemaDeFactura = "vacia" | "larga" | "tope" | "repetida";
+export type ProblemaDeFactura = "vacia" | "larga" | "tope" | "repetida" | "es_so";
 
 /**
  * Lo que impide añadir ESTE número a ESTA orden.
@@ -94,6 +95,8 @@ export function problemaDeFactura(tecleada: string, orden: OrdenConFacturas): Pr
   if (!texto) return "vacia";
   if (texto.length > MAX_LARGO_FACTURA) return "larga";
   if ((orden.invoices_extra ?? []).length >= MAX_FACTURAS_EXTRA) return "tope";
+  // Junta 2026-12-16 (Robert): un número de Sales Order («SO 164875») no es una factura.
+  if (pareceSalesOrder(texto)) return "es_so";
   const clave = facturaComparable(texto);
   if (facturasDeLaOrden(orden).some((f) => facturaComparable(f) === clave)) return "repetida";
   return null;

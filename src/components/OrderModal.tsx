@@ -38,6 +38,7 @@ import { esRolQuePide, puedeDecidirSolicitudes } from "@/lib/solicitud-de-asigna
 import { facturaNuevaAlEditar, notaAlJuntar, ofreceJuntar, parcheAlJuntar, puedeJuntarEn } from "@/lib/juntar-intertienda";
 import { useJuntarExistente } from "@/components/PreguntaJuntarExistente";
 import { agendaEnDiaPasado, AVISO_FECHA_PASADA, minFechaDeEntrega } from "@/lib/fecha-de-entrega";
+import { AVISO_ES_SO, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import { pideConfirmarMismoDia, preguntaMismoDia, fechaPorDefectoManana } from "@/lib/same-day";
 import { maxFechaDeEntrega, problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { AvisoDeFecha } from "@/components/AvisoDeFecha";
@@ -601,6 +602,8 @@ export function OrderModal({
   };
   const missing = computeMissing(d);
   const missingSet = new Set(missingKeys(d, settings.order_type_rules));
+  // Junta 2026-12-16: una SO en el campo de factura se rechaza (solo si el valor cambió: las viejas siguen editándose).
+  const facturaMal = problemaDeNumeroDeFactura(d.invoice_num, { soDeLaOrden: d.so_num, antes: existing?.invoice_num ?? "" });
   if (!d.delivery_date) { missingSet.delete("delivery_date"); missingSet.delete("delivery_windows"); }
   if (sinElPODeOficina([{ key: "po2", en: "", es: "" }], d, settings.order_type_rules, me.role).length === 0) { missingSet.delete("po2"); missingSet.delete("doc_ref"); }
   if (needsSalesRep && !d.assigned_sales_rep) missingSet.add("assigned_sales_rep");
@@ -957,6 +960,9 @@ export function OrderModal({
       notify(t("Pickup and delivery address can't be the same.", "La dirección de recolección y de entrega no pueden ser iguales."));
       return;
     }
+    // Junta 2026-12-16 (Robert): el número de una Sales Order no va en «Invoice #». Tope duro, también en borrador.
+    const malFactura = problemaDeNumeroDeFactura(payload.invoice_num, { soDeLaOrden: payload.so_num, antes: existing?.invoice_num ?? "" });
+    if (malFactura) { notify(t(malFactura.en, malFactura.es)); return; }
     // Un borrador no pasa por `passesChecks`, pero su fecha tampoco puede ser domingo (sin el caso especial) ni de un año
     // imposible (D-658): enviarlo después no vuelve a escribir la fecha.
     if ((payload.stage ?? "draft") === "draft" && agendaEnDiaPasado(payload.delivery_date, existing?.delivery_date)) { notify(t(AVISO_FECHA_PASADA.en, AVISO_FECHA_PASADA.es)); return; }
@@ -1285,7 +1291,17 @@ export function OrderModal({
       extra = { ...extra, ...anulacion.extra };
       note = anulacion.nota;
     }
-    const ok = await setStage(existing.id, to, note, extra);
+    // Junta 2026-12-16 (Robert): anular una «Entregada» (el cliente recoge en tienda) sin «Deshacer etapa» antes. La base no
+    // deja `delivered → canceled` (122), así que se encadenan los mismos dos pasos que se hacían a mano, cada uno con su
+    // guard y su evento: vuelve a «Recogida» y se anula. Solo el admin (`puedeAnularEntregada`).
+    const desdeEntregada = to === "canceled" && existing.stage === "delivered";
+    if (desdeEntregada && !(await confirmAction(t(
+      `Order #${orderLabel(existing)} is marked Delivered. Cancel it anyway? It goes back to Picked up and is canceled right after (both steps stay in the history).`,
+      `La orden #${orderLabel(existing)} está marcada Entregada. ¿Cancelarla de todos modos? Vuelve a Recogida y se cancela enseguida (los dos pasos quedan en el historial).`,
+    ), { danger: true, confirmLabel: t("Cancel order", "Cancelar orden") }))) { setBusy(false); return; }
+    const vuelta = desdeEntregada ? await setStage(existing.id, "picked_up", t("↩ Undone to cancel: ", "↩ Deshecha para cancelar: ") + (note ?? "")) : true;
+    const ok = vuelta && await setStage(existing.id, to, note, extra);
+    if (desdeEntregada && vuelta && !ok) notify(t("It went back to Picked up but was not canceled — cancel it from there.", "Volvió a Recogida pero no se canceló — cancélala desde ahí."));
     if (ok && latePickupFix) void attachLateFix(existing.id, latePickupFix, "pickup");
     // Matriz 2026-12-07 (filas 6 y 8): enviar un borrador cuenta como «programar» y como guardar el envío.
     if (ok && esEnvioDeBorrador(existing.stage, to)) {
@@ -3102,10 +3118,11 @@ export function OrderModal({
             ) : (
               <>
                 <div className="grid g3">
-                  <Txt label={t("Invoice #", "Factura #")} val={d.invoice_num} on={(v) => { set("invoice_num", v); setSharedInvoice(false); }} disabled={!salesFields} invalid={missingSet.has("invoice_num") || (!!invoiceDup && !sharedInvoice)} />
+                  <Txt label={t("Invoice #", "Factura #")} val={d.invoice_num} on={(v) => { set("invoice_num", v); setSharedInvoice(false); }} disabled={!salesFields} invalid={missingSet.has("invoice_num") || (!!invoiceDup && !sharedInvoice) || !!facturaMal} />
                   <Txt label="PO #" val={d.po2} on={(v) => set("po2", v)} disabled={!salesFields} invalid={missingSet.has("po2")} />
                   <Txt label="SO #" val={d.so_num} on={(v) => set("so_num", v)} disabled={!salesFields} invalid={missingSet.has("so_num")} />
                 </div>
+                {facturaMal && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600, marginBottom: 8 }}>⚠ {t(facturaMal.en, facturaMal.es)}</div>}
               </>
             )}
 
@@ -3865,6 +3882,11 @@ export function OrderModal({
             {problema === "larga" && (
               <div className="hint" style={{ color: "var(--red)", fontWeight: 600 }}>
                 ⚠ {t(`Too long (max ${MAX_LARGO_FACTURA} characters).`, `Demasiado larga (máximo ${MAX_LARGO_FACTURA} caracteres).`)}
+              </div>
+            )}
+            {problema === "es_so" && (
+              <div className="hint" data-factura-es-so style={{ color: "var(--red)", fontWeight: 600 }}>
+                ⚠ {t(AVISO_ES_SO.en, AVISO_ES_SO.es)}
               </div>
             )}
             {problema === "tope" && (
