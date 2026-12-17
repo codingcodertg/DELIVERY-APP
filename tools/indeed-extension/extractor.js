@@ -296,14 +296,22 @@
    * (cabecera y eventos de la conversación, o el contenedor del detalle) y después en todo el documento.
    */
   function descriptoresCv(doc) {
-    const zonas = [doc.querySelector(SELECTORES.cabeceraHilo), doc.querySelector(SELECTORES.eventosHilo), contenedorDe(doc), doc.body].filter(Boolean);
+    // Solo controles de Indeed: cabecera de la conversación y panel del detalle (nunca `doc.body` entero). Lo que esté en
+    // una burbuja de mensaje o en los eventos de la conversación (texto del candidato) se marca `enMensaje` y nunca se
+    // baja. El resto de la página se recorre solo para el diagnóstico (zona «pagina», siempre descartado).
+    const cab = doc.querySelector(SELECTORES.cabeceraHilo);
+    const cont = contenedorDe(doc);
+    const zonas = [[cab, "cabecera"], [cont !== doc.body ? cont : null, "detalle"], [doc.body, "pagina"]].filter((z) => z[0]);
     const vistos = new Set();
     const out = [];
-    for (const z of zonas) {
+    for (const [z, zona] of zonas) {
       for (const el of z.querySelectorAll("a[href], button, [role='button'], [role='link'], [aria-label]")) {
         if (vistos.has(el) || el.closest("#rtg-indeed-host")) continue;
         vistos.add(el);
+        const enMensaje = !!(el.closest(SELECTORES.burbujas) || (el.tagName.toLowerCase() === "a" && el.closest(SELECTORES.eventosHilo)));
         out.push({
+          zona,
+          enMensaje,
           tag: el.tagName.toLowerCase(),
           texto: (el.innerText || el.textContent || "").trim().slice(0, 200),
           aria: el.getAttribute("aria-label") || el.getAttribute("title") || "",

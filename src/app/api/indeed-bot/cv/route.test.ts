@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   registro: new Map<string, { candidate_id: string | null; error: string | null }>(),
   fichas: new Map<string, { name: string; resume_path: string | null }>(),
   subidos: [] as string[],
+  upserts: [] as unknown[],
   borrados: [] as string[],
 }));
 
@@ -39,7 +40,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       schema: () => ({ from: consulta }),
       storage: {
         from: () => ({
-          upload: async (ruta: string) => (h.subidos.push(ruta), { error: null }),
+          upload: async (ruta: string, _b: unknown, o: { upsert?: boolean }) => (h.subidos.push(ruta), h.upserts.push(o?.upsert), { error: null }),
           remove: async (r: string[]) => (h.borrados.push(...r), { error: null }),
         }),
       },
@@ -64,6 +65,7 @@ beforeEach(() => {
   h.registro = new Map([["bot:msg-1", { candidate_id: "c1", error: null }], ["bot:solo-nombre", { candidate_id: "c2", error: "Coincide solo por nombre; no se completó" }]]);
   h.fichas = new Map([["c1", { name: "Ana Peña", resume_path: null }], ["c2", { name: "Otro", resume_path: null }], ["c3", { name: "X", resume_path: "c3/viejo.pdf" }]]);
   h.subidos = [];
+  h.upserts = [];
   h.borrados = [];
 });
 
@@ -116,6 +118,16 @@ describe("POST /api/indeed-bot/cv", () => {
     const j = await (await POST(pide(PDF))).json();
     expect(j.result).toBe("exists");
     expect(h.borrados).toEqual(h.subidos);
+  });
+  it("cada subida va a una ruta propia sin upsert: dos envíos seguidos no comparten ruta", async () => {
+    h.fichas.set("c4", { name: "Ana Peña", resume_path: null });
+    h.registro.set("bot:msg-4", { candidate_id: "c4", error: null });
+    h.fichas.get("c1")!.resume_path = null;
+    await POST(pide(PDF));
+    await POST(pide(PDF, { id: "msg-4" }));
+    expect(h.upserts).toEqual([false, false]);
+    expect(new Set(h.subidos).size).toBe(2);
+    expect(h.subidos[0]).toMatch(/^c1\/\d+-[0-9a-f]{8}_/);
   });
   it("sin envío previo o solo por nombre: no toca ninguna ficha", async () => {
     expect((await (await POST(pide(PDF, { id: "nada" }))).json()).result).toBe("no-candidate");

@@ -393,20 +393,44 @@
    *   2) href de indeed.com cuya ruta contiene «resume».
    * Un botón sin href no sirve (la extensión no pulsa nada en Indeed).
    */
+  /**
+   * Rutas de descarga de CV de Indeed que se aceptan (solo en https://*.indeed.com). Sin una de estas, no se baja nada
+   * con la sesión del usuario aunque el texto diga «resume»:
+   *   - /api/…/resume…           (p. ej. /api/ctws/resume/<id>, /api/catws/…/resume/download)
+   *   - /…/resume/download…      (p. ej. /c/resume/download?id=…)
+   *   - /candidates/…/resume…    (p. ej. /candidates/<id>/resume)
+   *   - /resumes/<id>…           (p. ej. /resumes/<id>/pdf)
+   */
+  const RUTAS_CV = [/^\/api\/.*resume/i, /\/resume\/download\b/i, /^\/candidates\/.+\/resume\b/i, /^\/resumes\/[A-Za-z0-9_-]+/i];
+
+  /** URL https de indeed.com con una ruta de descarga de CV conocida, o null. */
+  function rutaDeCvIndeed(href) {
+    const url = href ? enlaceIndeed(href) : null;
+    if (!url) return null;
+    const p = new URL(url).pathname;
+    return RUTAS_CV.some((re) => re.test(p)) ? url : null;
+  }
+
+  /** Por qué un control no vale como CV (para el diagnóstico), o null si vale. */
+  function motivoDescarte(d) {
+    if (d.enMensaje) return "dentro de un mensaje";
+    if (!d.href) return "sin enlace";
+    if (!enlaceIndeed(d.href)) return "fuera de indeed.com";
+    if (!rutaDeCvIndeed(d.href)) return "ruta no conocida";
+    if (d.zona === "pagina") return "fuera del detalle";
+    return null;
+  }
+
+  /**
+   * De los controles del detalle (descriptores { tag, texto, aria, href, zona, enMensaje }), la URL del CV o null.
+   * Solo vale un control que NO está en un mensaje del candidato, dentro del detalle, con ruta de CV conocida de
+   * Indeed. Prefiere el que además dice resume/CV en su texto o aria-label.
+   */
   function eligeEnlaceCv(descs) {
-    const lista = (descs || []).map((d) => ({ ...d, url: d.href ? enlaceIndeed(d.href) : null }));
-    const porTexto = lista.find((d) => d.url && (RE_CV.test(d.texto || "") || RE_CV.test(d.aria || "")));
-    if (porTexto) return porTexto.url;
-    const porRuta = lista.find((d) => {
-      if (!d.url) return false;
-      try {
-        const u = new URL(d.url);
-        return /resume/i.test(u.pathname + u.search);
-      } catch {
-        return false;
-      }
-    });
-    return porRuta ? porRuta.url : null;
+    const validos = (descs || []).filter((d) => !motivoDescarte(d));
+    const porTexto = validos.find((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || ""));
+    const d = porTexto || validos[0];
+    return d ? rutaDeCvIndeed(d.href) : null;
   }
 
   /** ¿Hay un control de CV aunque no tenga enlace? (para decir «es un botón» en vez de «no encontrado»). */
@@ -433,6 +457,8 @@
     }
     const enRuta = /resume/i.test(ruta) ? ["resume"] : [];
     if (!enTexto.length && !enAria.length && !enRuta.length) return null;
+    const motivo = motivoDescarte(d);
+    ruta += motivo ? ` · descartado: ${motivo}` : " · elegible";
     const parte = (nombre, t, c) => (t ? ` ${nombre}[${c.join(",") || "-"}; largo ${t.length}]` : "");
     return `<${d.tag || "?"}${d.testid ? ` data-testid=${d.testid}` : ""}${d.role ? ` role=${d.role}` : ""}>${parte("texto", d.texto, enTexto)}${parte("aria", d.aria, enAria)}${ruta}`;
   }
@@ -461,7 +487,7 @@
   }
 
   const API = {
-    MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
+    rutaDeCvIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };

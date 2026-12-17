@@ -159,33 +159,45 @@ test("CV: tipo por bytes mágicos y tamaño", () => {
   assert.deepEqual([...N.deBase64(N.aBase64(doc))], [...doc]);
 });
 
-// Descriptores como los que saca extractor.js de un HTML de ejemplo:
-//   <div data-testid="indeed-messaging--Conversation__header">
-//     <a href="https://employers.indeed.com/c/messages">Messages</a>
-//     <button aria-label="More actions">…</button>
-//     <a href="https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1" aria-label="Download resume for Ana Peña"></a>
-//   </div>
-test("CV: detección del enlace por texto/aria y por ruta; solo indeed.com; botón sin enlace", () => {
-  const html = [
-    { tag: "a", texto: "Messages", href: "https://employers.indeed.com/c/messages" },
-    { tag: "button", texto: "", aria: "More actions" },
-    { tag: "a", texto: "", aria: "Download resume for Ana Peña", href: "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1" },
+// Descriptores como los que saca extractor.js (zona: cabecera/detalle/pagina; enMensaje: dentro de una burbuja).
+const RESUME_API = "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1";
+test("CV: solo controles del detalle con ruta de descarga conocida de Indeed", () => {
+  const cab = [
+    { zona: "cabecera", tag: "a", texto: "Messages", href: "https://employers.indeed.com/c/messages" },
+    { zona: "cabecera", tag: "button", texto: "", aria: "More actions" },
+    { zona: "cabecera", tag: "a", texto: "", aria: "Download resume for Ana Peña", href: RESUME_API },
   ];
-  assert.equal(N.eligeEnlaceCv(html), "https://employers.indeed.com/api/ctws/resume/AbC123xyZ?download=1");
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "Ver currículum", href: "https://employers.indeed.com/x/Q1" }]), "https://employers.indeed.com/x/Q1");
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "CV", href: "https://employers.indeed.com/x/Q2" }]), "https://employers.indeed.com/x/Q2");
-  // Por ruta, sin texto.
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "", href: "https://employers.indeed.com/candidates/resume?id=9" }]), "https://employers.indeed.com/candidates/resume?id=9");
+  assert.equal(N.eligeEnlaceCv(cab), RESUME_API);
+  // Rutas aceptadas.
+  for (const p of ["/resume/download?id=1", "/candidates/Q1w2e3/resume", "/resumes/Q1w2e3/pdf", "/api/catws/x/resume"]) {
+    assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "https://employers.indeed.com" + p }]), "https://employers.indeed.com" + p);
+  }
+  // Texto de CV pero ruta desconocida: no se baja.
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "Ver currículum", href: "https://employers.indeed.com/x/Q1" }]), null);
   // Fuera de indeed.com o http: nunca.
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "View resume", href: "https://evil.example/resume.pdf" }]), null);
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "View resume", href: "http://employers.indeed.com/r" }]), null);
-  // «cv» dentro de otra palabra no cuenta.
-  assert.equal(N.eligeEnlaceCv([{ tag: "a", texto: "Recvd", href: "https://employers.indeed.com/a" }]), null);
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "https://evil.example/api/resume" }]), null);
+  assert.equal(N.eligeEnlaceCv([{ zona: "detalle", tag: "a", texto: "View resume", href: "http://employers.indeed.com/api/resume" }]), null);
   // Botón sin href: se detecta pero no hay URL.
-  const boton = [{ tag: "button", texto: "View resume", aria: "" }];
+  const boton = [{ zona: "cabecera", tag: "button", texto: "View resume", aria: "" }];
   assert.equal(N.eligeEnlaceCv(boton), null);
   assert.equal(N.hayBotonCv(boton), true);
-  assert.equal(N.hayBotonCv(html.slice(0, 2)), false);
+  assert.equal(N.hayBotonCv(cab.slice(0, 2)), false);
+});
+
+test("CV: un enlace que pega el candidato en su mensaje o fuera del detalle nunca se baja", () => {
+  const trampa = { zona: "detalle", enMensaje: true, tag: "a", texto: "my resume", href: "https://employers.indeed.com/api/ctws/resume/OTRA1234" };
+  assert.equal(N.eligeEnlaceCv([trampa]), null);
+  assert.equal(N.motivoDescarte(trampa), "dentro de un mensaje");
+  const pagina = { zona: "pagina", tag: "a", texto: "View resume", href: RESUME_API };
+  assert.equal(N.eligeEnlaceCv([pagina]), null);
+  assert.equal(N.motivoDescarte(pagina), "fuera del detalle");
+  // Con un enlace bueno en la cabecera, gana ese aunque la trampa vaya antes.
+  assert.equal(N.eligeEnlaceCv([trampa, pagina, { zona: "cabecera", tag: "a", texto: "", href: RESUME_API }]), RESUME_API);
+  // El diagnóstico marca los descartados sin texto personal.
+  const p = N.pistaDiagnostico(trampa);
+  assert.match(p, /descartado: dentro de un mensaje/);
+  assert.doesNotMatch(p, /OTRA1234/);
+  assert.match(N.pistaDiagnostico({ zona: "cabecera", tag: "a", texto: "", aria: "Download resume", href: RESUME_API }), /elegible/);
 });
 
 test("CV: el diagnóstico solo muestra palabras clave y largos, nunca el nombre", () => {
