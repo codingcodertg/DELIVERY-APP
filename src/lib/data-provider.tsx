@@ -72,6 +72,7 @@ import { SessionExpired } from "@/components/SessionExpired";
 import { eventosVisibles } from "@/lib/eventos-visibles";
 import { crearColaDeCarga, crearReintentador, fallosDeLaCarga } from "@/lib/reintento-con-espera";
 import { mensajeDeJuntar } from "@/lib/juntar-ordenes";
+import { fechaAlRecoger } from "@/lib/fecha-al-recoger";
 
 const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -2028,7 +2029,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         const espera = porQueNoSeRecoge(current, effectiveDeliveries);
         if (espera) { notify(espera[lang]); return false; }
       }
-      const patch: Partial<Delivery> = { stage, ...extra };
+      const fechaAuto = fechaAlRecoger(current, stage, extra);
+      const patch: Partial<Delivery> = { stage, ...extra, ...fechaAuto };
       if (stage === "approved") {
         patch.approved_by = me?.id ?? null;
         patch.approved_at = new Date().toISOString();
@@ -2062,7 +2064,12 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
           error = res.error;
           eventoDeLaFuncion = (res.data as OrderEvent | null) ?? null;
         } else {
-          const res = await supabase.from("deliveries").update(patch).eq("id", id);
+          let res = await supabase.from("deliveries").update(patch).eq("id", id);
+          // Hoy es un día cerrado (bloquea_dia_cerrado): la recogida no se pierde por la fecha que puso la app; va sin ella.
+          if (res.error && fechaAuto && /closed for deliveries/i.test(res.error.message ?? "")) {
+            delete patch.delivery_date;
+            res = await supabase.from("deliveries").update(patch).eq("id", id);
+          }
           error = res.error;
         }
       } catch (e) {
@@ -2126,7 +2133,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return sinEscribir; }
 
       // Lo que cambia: la original, con lo que setStage comprobaba.
-      const patchOriginal: Partial<Delivery> = { stage: "picked_up", ...cambios };
+      const patchOriginal: Partial<Delivery> = { stage: "picked_up", ...cambios, ...fechaAlRecoger(current, "picked_up", cambios) };
       if (me?.role !== "admin" && !canTransition(current.stage, "picked_up")) {
         notify("This order must be approved by a manager first.");
         return sinEscribir;
