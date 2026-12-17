@@ -20,8 +20,10 @@
   // ---------------------------------------------------------------------------
   // Almacenamiento (solo chrome.storage.local)
   // ---------------------------------------------------------------------------
-  const leeStorage = (claves) => new Promise((r) => chrome.storage.local.get(claves, (v) => r(v || {})));
-  const escribeStorage = (obj) => new Promise((r) => chrome.storage.local.set(obj, () => r()));
+  const extensionViva = () => { try { return !!(chrome && chrome.runtime && chrome.runtime.id && chrome.storage && chrome.storage.local); } catch { return false; } };
+  const exigeExtension = () => { if (!extensionViva()) throw new Error("La extensión se actualizó. Recarga esta página (F5) y vuelve a pulsar Enviar."); };
+  const leeStorage = (claves) => { exigeExtension(); return new Promise((r) => chrome.storage.local.get(claves, (v) => r(v || {}))); };
+  const escribeStorage = (obj) => { exigeExtension(); return new Promise((r) => chrome.storage.local.set(obj, () => r())); };
 
   // ---------------------------------------------------------------------------
   // Panel flotante (en un shadow root para no pelear con los estilos de Indeed)
