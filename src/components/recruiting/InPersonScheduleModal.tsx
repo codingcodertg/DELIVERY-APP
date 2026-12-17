@@ -9,7 +9,7 @@ import { MODO_DEMO } from "@/lib/recruiting/modo-demo";
 import { abrirSmsEnRingCentral, avisoTrasAbrir, navegadorReal } from "@/lib/recruiting/abrir-sms";
 import {
   MARCADORES_DE_LA_CITA, type Tienda,
-  contactoDeLaCita, contactoDeLaConfirmacion, etapaTrasAgendar, lugaresParaAgendar, plantillaDeAjustes,
+  contactoDeLaCita, contactoDeLaConfirmacion, etapaTrasAgendar, lugaresParaAgendar, plantillaDeAjustes, sedeDeLaUbicacion,
   prepararConfirmacionPresencial, textoConfirmacionPresencial, validarFechaPresencial,
 } from "@/lib/recruiting/agendar-presencial";
 import { paredDeInstante } from "@/lib/recruiting/hora-de-brownsville";
@@ -33,7 +33,8 @@ export function InPersonScheduleModal({ id, close, abrirEntrevista }: { id: stri
   // En hora de Brownsville (D-632). Antes se cortaba el ISO guardado a 16 caracteres: la hora UTC tal cual, cinco o seis horas corrida.
   const [dt, setDt] = useState(existing ? paredDeInstante(existing) : "");
   const lugares = lugaresParaAgendar(c?.location ?? "");
-  const [lugar, setLugar] = useState(c?.location && lugares.includes(c.location) ? c.location : lugares[0] ?? "");
+  const sede = sedeDeLaUbicacion(c?.location);
+  const [lugar, setLugar] = useState(sede && lugares.includes(sede) ? sede : lugares[0] ?? "");
   const [otro, setOtro] = useState(false);
   const [lugarLibre, setLugarLibre] = useState("");
   const [nota, setNota] = useState("");
