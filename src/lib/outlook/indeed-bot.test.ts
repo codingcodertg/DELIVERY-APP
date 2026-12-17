@@ -13,7 +13,7 @@ vi.mock("./puestos-indeed", async (orig) => ({
   ...(await orig<typeof import("./puestos-indeed")>()),
   leePuestos: async () => [{ puesto: "Warehouse Associate", conjunto: "Warehouse" }, { puesto: "Inventory Coordinator", conjunto: "Inventory Coordinator" }, { puesto: "Sales Representative", conjunto: "Sales Representative" }],
 }));
-vi.mock("./crear-candidato", () => ({ crearCandidatoDesdeCorreo: h.crear }));
+vi.mock("./crear-candidato", async (orig) => ({ ...(await orig<typeof import("./crear-candidato")>()), crearCandidatoDesdeCorreo: h.crear }));
 vi.mock("./mensaje-a-candidato", async (original) => ({ ...(await original<typeof import("./mensaje-a-candidato")>()), procesarMensaje: h.procesar }));
 
 import {
@@ -240,6 +240,21 @@ describe("procesamiento de un elemento", () => {
     expect(cand.notes).toContain("Llegó desde Indeed Smart Sourcing (invitado)");
     expect(cand.notes).toContain("Perfil en Smart Sourcing (Indeed, requiere sesión): https://employers.indeed.com/sourcing/candidates/Ab12Cd34");
     expect(filas.get("bot:src-Ab12Cd34")?.subject).toContain("Sourcing");
+  });
+
+  it("si solo coincide por nombre con otra ficha, no devuelve su id ni le pone puesto, llamada ni CV", async () => {
+    const { db, filas } = registroFalso();
+    h.crear.mockResolvedValueOnce({ resultado: "duplicate", candidateId: "otra-persona", avisoCv: null, aviso: "Coincide solo por nombre; no se completó" });
+    const callAt = new Date(Date.now() + 86_400_000).toISOString();
+    const it = validaIngesta({ items: [solicitud({ kind: "sourcing", externalId: "src-Nom1", phone: undefined, role: "Warehouse Associate", callAt })] });
+    if (!it.ok) throw new Error(it.error);
+    const r = await procesaElementoDeBot(db, it.items[0], new Date());
+    expect(r.candidateId).toBeNull();
+    expect(r.scheduledAt).toBeNull();
+    expect(r.error).toContain("Coincide solo por nombre");
+    expect(r.error).toContain("revísala a mano");
+    expect(r.detail ?? "").not.toContain("Puesto");
+    expect(filas.get("bot:src-Nom1")?.candidate_id ?? null).toBeNull();
   });
 
   it("un mensaje va a procesarMensaje con el teléfono del bot como respaldo", async () => {

@@ -354,7 +354,10 @@
         base = "✓ Enviado a RTG Hub · mensaje anotado";
         break;
       case "duplicate":
-        base = "✓ Ya estaba en RTG Hub";
+        // Solo coincide por nombre: puede ser otra persona; el hub no tocó nada.
+        base = /solo por nombre/.test(r.error || "")
+          ? "⚠ Hay una ficha con el mismo nombre en RTG Hub: revísala a mano (no se cambió nada ni se agendó)"
+          : "✓ Ya estaba en RTG Hub";
         break;
       case "skipped":
         base = /^ya recibido/.test(r.error || "") ? "✓ Ya estaba enviado" : `Omitido: ${r.error || "sin motivo"}`;

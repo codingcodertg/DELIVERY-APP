@@ -272,3 +272,9 @@ test("Sourcing: icono de descarga con blob de Indeed vale solo en el perfil de S
   assert.match(N.pistaDiagnostico({ tag: "button", testid: "download-resume-btn", texto: "", aria: "" }, true), /data-testid=download-resume-btn/);
   assert.match(N.pistaDiagnostico({ tag: "button", texto: "", aria: "Descargar" }, true), /aria\[descargar; largo 9\]/);
 });
+
+test("solo coincide por nombre: el panel pide revisar a mano y no enlaza perfil", () => {
+  const res = { ok: true, resultado: { result: "duplicate", candidateId: null, error: "Coincide solo por nombre; no se completó. Hay una ficha con el mismo nombre en RTG Hub: revísala a mano." } };
+  assert.match(N.textoDeResultado(res, "Ana Lopez"), /mismo nombre.*revísala a mano/);
+  assert.equal(N.enlacePerfil(res.resultado), null);
+});
