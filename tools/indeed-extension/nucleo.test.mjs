@@ -225,3 +225,19 @@ test("enlace «Abrir perfil en RTG Hub»", () => {
   assert.equal(N.enlacePerfil({ candidateId: id }, "https://evil.example"), null);
   assert.equal(N.enlacePerfil({ candidateId: id }, "http://rtg-hub.vercel.app"), null);
 });
+
+
+test("CV: botón Download resume de Indeed con blob de employers.indeed.com se acepta", () => {
+  const blob = "blob:https://employers.indeed.com/3f1c2a9e-1111-2222-3333-444455556666";
+  const d = { tag: "a", testid: "download-resume-inline", texto: "Download resume", href: blob, zona: "pagina", enMensaje: false };
+  assert.equal(N.motivoDescarte(d), null);
+  assert.equal(N.eligeEnlaceCv([d]), blob);
+});
+
+test("CV: blob sin testid de Indeed, blob de otro origen o dentro de un mensaje se descarta", () => {
+  const blob = "blob:https://employers.indeed.com/3f1c2a9e-1111-2222-3333-444455556666";
+  assert.notEqual(N.motivoDescarte({ tag: "a", testid: "", texto: "resume", href: blob, zona: "detalle" }), null);
+  assert.notEqual(N.motivoDescarte({ tag: "a", testid: "download-resume-inline", texto: "resume", href: "blob:https://evil.example/abc", zona: "detalle" }), null);
+  assert.notEqual(N.motivoDescarte({ tag: "a", testid: "download-resume-inline", texto: "resume", href: blob, zona: "detalle", enMensaje: true }), null);
+  assert.equal(N.blobDeIndeed("blob:http://employers.indeed.com/x"), null);
+});
