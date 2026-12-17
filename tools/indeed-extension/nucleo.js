@@ -432,13 +432,37 @@
     return RUTAS_CV.some((re) => re.test(p)) ? url : null;
   }
 
+  /**
+   * Botón propio de Indeed «Download resume» (data-testid download-resume-*): Indeed ya cargó el CV y el enlace es un
+   * blob: de la propia página de employers.indeed.com. Un candidato no puede crear un blob: ni poner data-testid, así
+   * que solo se acepta ese par (testid de Indeed + blob de un origen https *.indeed.com).
+   */
+  const RE_TESTID_CV = /^download-resume/i;
+  function blobDeIndeed(href) {
+    if (typeof href !== "string" || !href.startsWith("blob:")) return null;
+    try {
+      const o = new URL(href.slice(5));
+      const h = o.hostname.toLowerCase();
+      if (o.protocol !== "https:" || (h !== "indeed.com" && !h.endsWith(".indeed.com"))) return null;
+      return href;
+    } catch {
+      return null;
+    }
+  }
+  function urlCvDe(d) {
+    if (d && RE_TESTID_CV.test(d.testid || "") && blobDeIndeed(d.href)) return d.href;
+    return d ? rutaDeCvIndeed(d.href) : null;
+  }
+
   /** Por qué un control no vale como CV (para el diagnóstico), o null si vale. */
   function motivoDescarte(d) {
     if (d.enMensaje) return "dentro de un mensaje";
     if (!d.href) return "sin enlace";
-    if (!enlaceIndeed(d.href)) return "fuera de indeed.com";
+    const botonIndeed = RE_TESTID_CV.test(d.testid || "");
+    if (botonIndeed && blobDeIndeed(d.href)) return null;
+    if (!enlaceIndeed(d.href)) return d.href.startsWith("blob:") ? "blob sin botón de Indeed" : "fuera de indeed.com";
     if (!rutaDeCvIndeed(d.href)) return "ruta no conocida";
-    if (d.zona === "pagina") return "fuera del detalle";
+    if (d.zona === "pagina" && !botonIndeed) return "fuera del detalle";
     return null;
   }
 
@@ -450,8 +474,9 @@
   function eligeEnlaceCv(descs) {
     const validos = (descs || []).filter((d) => !motivoDescarte(d));
     const porTexto = validos.find((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || ""));
-    const d = porTexto || validos[0];
-    return d ? rutaDeCvIndeed(d.href) : null;
+    const deIndeed = validos.find((d) => RE_TESTID_CV.test(d.testid || ""));
+    const d = deIndeed || porTexto || validos[0];
+    return d ? urlCvDe(d) : null;
   }
 
   /** ¿Hay un control de CV aunque no tenga enlace? (para decir «es un botón» en vez de «no encontrado»). */
@@ -508,7 +533,7 @@
   }
 
   const API = {
-    rutaDeCvIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
+    rutaDeCvIndeed, blobDeIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };

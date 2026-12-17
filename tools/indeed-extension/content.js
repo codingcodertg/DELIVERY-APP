@@ -329,7 +329,7 @@
       } catch {
         return { result: "failed", error: "Indeed no dejó bajar el archivo" };
       }
-      if (!N.enlaceIndeed(res.url || url)) return { result: "failed", error: "el enlace salió de indeed.com" };
+      if (!N.enlaceIndeed(res.url || url) && !N.blobDeIndeed(res.url || url)) return { result: "failed", error: "el enlace salió de indeed.com" };
       if (!res.ok) return { result: "failed", error: `Indeed respondió ${res.status}` };
       const largo = Number(res.headers.get("content-length") || "0");
       if (largo > N.MAX_CV_EXTENSION) return { result: "failed", error: "el CV pasa de 4 MB" };
