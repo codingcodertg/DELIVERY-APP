@@ -62,7 +62,8 @@ const TIENDA = esTienda();
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
 
-const SITIO = DEV.RTG_SITIO || "https://rtg-hub.vercel.app";
+const { SITIO_ACTUAL, ORIGENES_PROPIOS } = require("./dominios.js");
+const SITIO = DEV.RTG_SITIO || SITIO_ACTUAL;
 const INICIO = `${SITIO}/home`;
 const ORIGEN = new URL(SITIO).origin;
 
@@ -234,7 +235,7 @@ function crearVentana() {
 
   let instalando = false;   // D-1085: ver instalaYa, más abajo
   const sesion = win.webContents.session;
-  const confianza = crearConfianza(ORIGEN);
+  const confianza = crearConfianza(ORIGEN, ORIGENES_PROPIOS);
   const esNuestro = (u) => confianza.esNuestro(u);
 
   // ---------------------------------------------------------------------------

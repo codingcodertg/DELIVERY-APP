@@ -1,4 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
+// Los dominios viven en desktop/dominios.js (único sitio). CommonJS sin dependencias.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { SITIO_ACTUAL, ORIGENES_PROPIOS } = require("../desktop/dominios.js") as { SITIO_ACTUAL: string; ORIGENES_PROPIOS: string[] };
 
 // ============================================================
 // RTG Hub — Android shell for drivers.
@@ -17,7 +20,9 @@ const config: CapacitorConfig = {
   // only the offline fallback page.
   webDir: "www",
   server: {
-    url: "https://rtg-hub.vercel.app",
+    url: SITIO_ACTUAL,
+    // Los dos dominios (el de siempre y el iFloor cuando exista) se abren DENTRO de la cáscara.
+    allowNavigation: ORIGENES_PROPIOS.map((o) => new URL(o).host),
     // The site is HTTPS-only; no cleartext traffic is permitted.
     cleartext: false,
     androidScheme: "https",

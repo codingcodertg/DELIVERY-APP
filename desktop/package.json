@@ -28,6 +28,7 @@
     "files": [
       "main.js",
       "origenes.js",
+      "dominios.js",
       "protegidas.js",
       "dispositivo.js",
       "url-externa.js",

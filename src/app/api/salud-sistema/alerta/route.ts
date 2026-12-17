@@ -4,12 +4,12 @@ import { avisaEnCampana, botAutorizado } from "@/lib/salud-sistema-puerta";
 import { cambiosDeEstado, correoDeAlerta, esChequeo, type IdDeChequeo } from "@/lib/salud-sistema";
 import { duenoDeLosAvisos } from "@/lib/avisos-diarios";
 import { proveedorDelEntorno } from "@/lib/mensajeria";
+import { sitioPublico } from "@/lib/sitio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const HUB = "https://rtg-hub.vercel.app";
 
 /**
  * El bot de la laptop avisa aquí cuando un chequeo PASA a falla o se RECUPERA (D-NEXT). Solo manda ids: el texto del
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (!fallan.length && !recuperados.length) return NextResponse.json({ error: "nada que avisar" }, { status: 400 });
 
   const l = await correChequeos();
-  const { asunto, texto } = correoDeAlerta({ fallan, recuperados, chequeos: l.chequeos, hubUrl: HUB });
+  const { asunto, texto } = correoDeAlerta({ fallan, recuperados, chequeos: l.chequeos, hubUrl: sitioPublico(req.url) });
   const sb = clienteDeServicio();
 
   let correo = "sin-destinatario";

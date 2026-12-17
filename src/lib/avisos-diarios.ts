@@ -1,4 +1,5 @@
 import type { NotifSeed } from "@/lib/notifications";
+import { SITIO_ACTUAL, sitioPublico } from "@/lib/sitio";
 import { DIA_DEL_AVISO_SEMANAL, HORAS_DEL_AVISO_SEMANAL } from "@/lib/aviso-semanal-metas";
 import {
   KIND_MERMA_RESUMEN_DEL_DIA, KIND_SIN_FECHA_UNA_SEMANA,
@@ -116,6 +117,6 @@ export function planReinicioDeSupabase(dueno: string): NotifSeed[] {
 export function correoDelReinicio(): { asunto: string; texto: string } {
   return {
     asunto: "RTG Hub: reinicia Supabase esta noche",
-    texto: `Recordatorio semanal (domingo 9 PM).\n\n${PASOS_DEL_REINICIO_ES}\n\nDespués abre https://rtg-hub.vercel.app/api/salud-base : debe decir "ok": true.\n\n— RTG Hub`,
+    texto: `Recordatorio semanal (domingo 9 PM).\n\n${PASOS_DEL_REINICIO_ES}\n\nDespués abre ${sitioPublico(SITIO_ACTUAL)}/api/salud-base : debe decir "ok": true.\n\n— RTG Hub`,
   };
 }
