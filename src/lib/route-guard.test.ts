@@ -108,9 +108,11 @@ describe("las 31 rutas de datos del repo caen bajo isApiPath o /auth", () => {
     };
     walk(join(process.cwd(), "src/app"));
     expect(out.length).toBeGreaterThanOrEqual(31);
+    // Páginas públicas servidas como HTML crudo por un route handler (sin el layout del hub): no son datos, pero sí públicas.
+    const PAGINAS_HTML = new Set(["/posada", "/posada/no-encontrada"]);
     for (const p of out) {
       const ruta = "/" + p.replace(/\\/g, "/").split("src/app/")[1].replace(/\/route\.ts$/, "").replace(/\[[^\]]+\]/g, "x");
-      expect(isApiPath(ruta) || ruta.startsWith("/auth/"), ruta).toBe(true);
+      expect(isApiPath(ruta) || ruta.startsWith("/auth/") || PAGINAS_HTML.has(ruta), ruta).toBe(true);
       expect(isPublicPath(ruta), ruta).toBe(true);
     }
   });

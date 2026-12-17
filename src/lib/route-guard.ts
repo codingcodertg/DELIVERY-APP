@@ -57,6 +57,8 @@ export function isPublicPath(path: string): boolean {
     || path === "/track" || path.startsWith("/track/")
     // Tarjetas de presentación (NFC): la tarjeta pública de cada persona y su editor por enlace (token). Sin cuenta.
     || path === "/tarjeta" || path.startsWith("/tarjeta/")
+    // La invitación de la Posada 2026 de empleados (pública, sin cuenta) y su 404.
+    || path === "/posada" || path.startsWith("/posada/")
     || path === "/unsubscribe" || path.startsWith("/unsubscribe/")
     // Política de privacidad: las tiendas (Microsoft Store, Google Play) piden un URL que se abra sin cuenta.
     || path === "/privacidad" || path === "/privacy"

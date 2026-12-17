@@ -2,6 +2,7 @@ import { QrCodesApp } from "./QrCodesApp";
 import { tiposVisibles, tipoDesdeParam, type ClaveTipoQr } from "@/lib/qr-codes/tipos";
 import { respuestasDemo } from "@/lib/encuestas/demo";
 import { TARJETAS_DEMO } from "@/lib/tarjetas/demo";
+import { POSADA_DEMO } from "@/lib/posada/demo";
 import { createClient } from "@/lib/supabase/server";
 import { demoSettings } from "@/lib/demo-data";
 import { nombresDeTiendas } from "@/lib/encuestas/qr";
@@ -21,7 +22,7 @@ export default async function SurveysPage({ searchParams }: { searchParams: Prom
   // Las tiendas de Ajustes, para un QR por tienda (D-724). Si no se pueden leer, la pantalla sale con el QR general solo.
   const tiendas = SIN_BASE ? nombresDeTiendas(demoSettings().stores) : await tiendasDeAjustes();
   const esAdmin = SIN_BASE || (await soyAdmin());
-  const visibles = tiposVisibles(esAdmin);
+  const visibles = tiposVisibles(esAdmin, undefined, !esAdmin && (await tengoRrhh()));
   // Con un solo tipo (quien no es admin) no hay selector: se entra directo. Si no, lo que pida la URL, o el selector.
   const tipo = visibles.length === 1 ? visibles[0].clave : tipoDesdeParam(tipoParam, visibles);
   const conteos = await contarTipos(visibles.map((v) => v.clave));
@@ -34,6 +35,7 @@ async function contarTipos(claves: readonly ClaveTipoQr[]): Promise<Partial<Reco
     return {
       encuestas: respuestasDemo().length,
       tarjetas: TARJETAS_DEMO.filter((f) => f.active).length,
+      posada: POSADA_DEMO.length,
     };
   }
   const salida: Partial<Record<ClaveTipoQr, number | null>> = {};
@@ -43,9 +45,13 @@ async function contarTipos(claves: readonly ClaveTipoQr[]): Promise<Partial<Reco
       if (clave === "encuestas") {
         const { count } = await supabase.from("survey_responses").select("id", { count: "exact", head: true });
         salida.encuestas = count ?? null;
-      } else {
+      } else if (clave === "tarjetas") {
         const { count } = await supabase.from("business_cards").select("id", { count: "exact", head: true }).eq("active", true);
         salida.tarjetas = count ?? null;
+      } else {
+        // Sin la migración 426 la tabla no existe: error, y la tarjeta del selector sale sin cifra.
+        const { count, error } = await supabase.from("posada_rsvp").select("id", { count: "exact", head: true });
+        salida.posada = error ? null : count ?? null;
       }
     } catch {
       salida[clave] = null;
@@ -62,6 +68,17 @@ async function soyAdmin(): Promise<boolean> {
     if (!user) return false;
     const { data } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     return data?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+/** ¿Tiene RR. HH. quien mira? Ve la lista de la posada (la RLS de la 426 usa la misma función). */
+async function tengoRrhh(): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.rpc("has_recruiting_access");
+    return data === true;
   } catch {
     return false;
   }

@@ -2,7 +2,7 @@
  * Los tipos de página de la app «QR Codes»: lo que se abre al elegir una tarjeta del selector. Para añadir un tipo
  * nuevo basta una entrada en `TIPOS_QR` (y su sección en `QrCodesApp`). `soloAdmin` lo decide quién lo ve.
  */
-export const CLAVES_TIPO_QR = ["encuestas", "tarjetas"] as const;
+export const CLAVES_TIPO_QR = ["encuestas", "tarjetas", "posada"] as const;
 export type ClaveTipoQr = (typeof CLAVES_TIPO_QR)[number];
 
 export interface TipoQr {
@@ -14,6 +14,8 @@ export interface TipoQr {
   emoji: string;
   /** Solo lo ve el admin. Quien no lo es no ve la tarjeta en el selector. */
   soloAdmin: boolean;
+  /** Además del admin, lo ve quien tiene RR. HH. (la RLS de la tabla dice lo mismo). Solo cuenta con `soloAdmin`. */
+  tambienRrhh?: boolean;
 }
 
 export const TIPOS_QR: readonly TipoQr[] = [
@@ -35,11 +37,21 @@ export const TIPOS_QR: readonly TipoQr[] = [
     emoji: "🪪",
     soloAdmin: true,
   },
+  {
+    clave: "posada",
+    titulo_en: "Posada 2026",
+    titulo_es: "Posada 2026",
+    descripcion_en: "Who confirmed for the employee party (posada.rdztilegroup.com)",
+    descripcion_es: "Quién confirmó para la posada de empleados (posada.rdztilegroup.com)",
+    emoji: "🎄",
+    soloAdmin: true,
+    tambienRrhh: true,
+  },
 ];
 
-/** Los tipos que ve quien mira: el admin ve todos; los demás, los que no son solo de admin. */
-export function tiposVisibles(esAdmin: boolean, tipos: readonly TipoQr[] = TIPOS_QR): TipoQr[] {
-  return tipos.filter((t) => esAdmin || !t.soloAdmin);
+/** Los tipos que ve quien mira: el admin ve todos; RR. HH. además los marcados `tambienRrhh`; los demás, los no-admin. */
+export function tiposVisibles(esAdmin: boolean, tipos: readonly TipoQr[] = TIPOS_QR, esRrhh = false): TipoQr[] {
+  return tipos.filter((t) => esAdmin || !t.soloAdmin || (esRrhh && !!t.tambienRrhh));
 }
 
 /** El tipo de la URL (`?tipo=…`), si existe y lo puede ver quien mira; si no, null. */

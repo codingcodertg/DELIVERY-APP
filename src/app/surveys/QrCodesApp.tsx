@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePrefs } from "@/lib/prefs";
 import { Encuestas } from "./Encuestas";
 import { TarjetasAdmin } from "@/components/tarjetas/TarjetasAdmin";
+import { PosadaRsvpLista } from "@/components/posada/PosadaRsvpLista";
 import type { ClaveTipoQr, TipoQr } from "@/lib/qr-codes/tipos";
 
 /**
@@ -30,7 +31,9 @@ export function QrCodesApp({ demo, tiendas, visibles, tipo, conteos }: {
           const n = conteos[x.clave];
           const linea = n == null ? null : x.clave === "tarjetas"
             ? t(`${n} active cards`, `${n} tarjetas activas`)
-            : t(`${n} responses`, `${n} respuestas`);
+            : x.clave === "posada"
+              ? t(`${n} replies`, `${n} confirmaciones`)
+              : t(`${n} responses`, `${n} respuestas`);
           return (
             <Link key={x.clave} href={`/surveys?tipo=${x.clave}`} className="qr-tile" data-tipo={x.clave}>
               <span className="qr-tile-emoji" aria-hidden="true">{x.emoji}</span>
@@ -51,7 +54,7 @@ export function QrCodesApp({ demo, tiendas, visibles, tipo, conteos }: {
           ← {t("QR Codes", "QR Codes")}
         </Link>
       )}
-      {tipo === "tarjetas" ? <TarjetasAdmin /> : <Encuestas demo={demo} tiendas={tiendas} />}
+      {tipo === "tarjetas" ? <TarjetasAdmin /> : tipo === "posada" ? <PosadaRsvpLista /> : <Encuestas demo={demo} tiendas={tiendas} />}
     </>
   );
 }

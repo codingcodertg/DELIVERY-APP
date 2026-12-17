@@ -59,6 +59,7 @@ const nextConfig = {
   // `beforeFiles` para que gane a los ficheros de `public/` (y el middleware no mira estáticos).
   async rewrites() {
     const h = [{ type: "host", value: "businesscard.rdztilegroup.com" }];
+    const p = [{ type: "host", value: "posada.rdztilegroup.com" }];
     return {
       beforeFiles: [
         { source: "/favicon.ico", has: h, destination: "/tarjetas/favicon.ico" },
@@ -66,6 +67,15 @@ const nextConfig = {
         { source: "/apple-touch-icon.png", has: h, destination: "/tarjetas/apple-touch-icon.png" },
         { source: "/apple-touch-icon-precomposed.png", has: h, destination: "/tarjetas/apple-touch-icon.png" },
         { source: "/manifest.webmanifest", has: h, destination: "/tarjeta/no-encontrada" },
+        // Posada 2026 (posada.rdztilegroup.com; mismo host que HOST_DE_POSADA en src/lib/posada/host.ts, lo fija un test):
+        // la imagen de la vista previa tiene que estar en la raíz (las metas OG la piden en /og.png) y los íconos son los
+        // de la marca, como en tarjetas. El manifest del hub no se sirve ahí.
+        { source: "/og.png", has: p, destination: "/posada/og.png" },
+        { source: "/logo.png", has: p, destination: "/posada/logo.png" },
+        { source: "/favicon.ico", has: p, destination: "/tarjetas/favicon.ico" },
+        { source: "/apple-touch-icon.png", has: p, destination: "/tarjetas/apple-touch-icon.png" },
+        { source: "/apple-touch-icon-precomposed.png", has: p, destination: "/tarjetas/apple-touch-icon.png" },
+        { source: "/manifest.webmanifest", has: p, destination: "/posada/no-encontrada" },
       ],
     };
   },
