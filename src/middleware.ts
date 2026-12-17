@@ -4,6 +4,7 @@ import { CABECERA_DE_CORTE, COOKIE_ENSENANZA, apiQueNoSePractica, valorDeEnsenan
 import { mensajeDeLoQueNoSePractica } from "@/lib/practica/mensajes";
 import { esApiMutante, mismoOrigen, respuestaCsrf, traeCookieDeSesion } from "@/lib/csrf";
 import { esHostDeTarjetas, rutaEnHostDeTarjetas, RUTA_404_DE_TARJETAS } from "@/lib/tarjetas/host";
+import { esHostDePosada, rutaEnHostDePosada, RUTA_404_DE_POSADA } from "@/lib/posada/host";
 
 /**
  * EN `src/`, Y ESO ES EL ARREGLO (D-119).
@@ -30,6 +31,14 @@ export async function middleware(request: NextRequest) {
     const destino = rutaEnHostDeTarjetas(request.nextUrl.pathname);
     if (destino.kind === "pasa") return NextResponse.next();
     const to = destino.kind === "reescribe" ? destino.to : RUTA_404_DE_TARJETAS;
+    return NextResponse.rewrite(new URL(to + request.nextUrl.search, request.url));
+  }
+  // La invitación de la Posada 2026 (posada.rdztilegroup.com), igual que las tarjetas: `/` → la invitación, sus ficheros y
+  // su API; cualquier otra ruta → la 404 de la posada. Nunca el login ni una página del hub. Ver `lib/posada/host.ts`.
+  if (esHostDePosada(request.headers.get("host"))) {
+    const destino = rutaEnHostDePosada(request.nextUrl.pathname);
+    if (destino.kind === "pasa") return NextResponse.next();
+    const to = destino.kind === "reescribe" ? destino.to : RUTA_404_DE_POSADA;
     return NextResponse.rewrite(new URL(to + request.nextUrl.search, request.url));
   }
   // Modo enseñanza (D-628): lo que no se puede deshacer (un correo, un SMS, una llamada, una cuenta) no se hace.
