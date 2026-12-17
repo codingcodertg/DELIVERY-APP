@@ -278,3 +278,51 @@ test("solo coincide por nombre: el panel pide revisar a mano y no enlaza perfil"
   assert.match(N.textoDeResultado(res, "Ana Lopez"), /mismo nombre.*revísala a mano/);
   assert.equal(N.enlacePerfil(res.resultado), null);
 });
+
+
+// --- 0.5.5: privacidad del diagnóstico, resumeKey y captura del CV de Sourcing ---
+const URL_SRC = "https://resumes.indeed.com/resume/a1B2c3D4e5F6g7H8?from=messaging&token=SECRETOtoken123&_gl=1*abc*_ga*XYZ";
+
+test("diagnóstico: solo nombres de parámetros, nunca valores ni hash", () => {
+  const u = new URL(URL_SRC + "#_gl=1*hashsecreto");
+  const p = N.clavesDeParametros(u.search);
+  const h = N.clavesDeParametros(u.hash);
+  assert.equal(p, "from,token,_gl");
+  assert.equal(h, "_gl");
+  for (const s of [p, h, N.rutaSegura(u.href), N.ocultaRuta(u.pathname)]) {
+    assert.doesNotMatch(s, /token=|SECRETO|messaging|hashsecreto|a1B2c3D4e5F6g7H8|=/);
+  }
+  assert.equal(N.rutaSegura(u.href), "resumes.indeed.com/resume/:id");
+});
+
+test("diagnóstico: iframes solo host+ruta, sin query, hash ni ;params", () => {
+  const dc = "https://12345.fls.doubleclick.net/activityi;src=999;type=x;oref=" + encodeURIComponent(URL_SRC) + "?q=1#h";
+  const r = N.rutaSegura(dc);
+  assert.equal(r, "12345.fls.doubleclick.net/activityi");
+  assert.doesNotMatch(r, /token|oref|src=|;|\?|#/);
+  assert.equal(N.rutaSegura("https://www.indeed.com/a/b?token=x#y"), "www.indeed.com/a/b");
+  assert.equal(N.rutaSegura("blob:https://resumes.indeed.com/1234-abcd"), "blob:resumes.indeed.com");
+  const pista = N.pistaDiagnostico({ tag: "a", texto: "Download", aria: "", href: "https://resumes.indeed.com/resume/abc123XYZ;x=1?token=zzz", testid: "" }, true);
+  assert.doesNotMatch(pista, /token|zzz|abc123XYZ|x=1/);
+});
+
+test("externalId de Sourcing = src-<resumeKey>, nunca el token", async () => {
+  assert.equal(N.resumeKeyDeUrl(URL_SRC), "a1B2c3D4e5F6g7H8");
+  assert.equal(await N.externalIdDe({ kind: "sourcing", url: URL_SRC, nombre: "Ana Ruiz" }), "src-a1B2c3D4e5F6g7H8");
+  assert.equal(N.resumeKeyDeUrl("http://resumes.indeed.com/resume/a1B2c3D4e5F6"), null);
+  assert.equal(N.resumeKeyDeUrl("https://evil.com/resume/a1B2c3D4e5F6"), null);
+  assert.equal(N.tipoDeUrl(URL_SRC), "sourcing");
+});
+
+test("captura del CV: solo blob del mismo origen y del mismo resumeKey", () => {
+  const blob = "blob:https://resumes.indeed.com/0f0e-1234";
+  const ok = JSON.stringify({ url: blob, ruta: "/resume/a1B2c3D4e5F6g7H8" });
+  assert.equal(N.capturaValida(ok, URL_SRC), blob);
+  assert.equal(N.capturaValida({ url: blob, ruta: "/resume/OTROkey99999" }, URL_SRC), null);
+  assert.equal(N.capturaValida({ url: "https://resumes.indeed.com/x.pdf", ruta: "/resume/a1B2c3D4e5F6g7H8" }, URL_SRC), null);
+  assert.equal(N.capturaValida({ url: "blob:https://evil.com/1", ruta: "/resume/a1B2c3D4e5F6g7H8" }, URL_SRC), null);
+  assert.equal(N.capturaValida({ url: "blob:https://employers.indeed.com/1", ruta: "/resume/a1B2c3D4e5F6g7H8" }, URL_SRC), null);
+  assert.equal(N.capturaValida("no es json", URL_SRC), null);
+  assert.equal(N.capturaValida(null, URL_SRC), null);
+  assert.equal(N.capturaValida(ok, "https://employers.indeed.com/messages?id=1"), null);
+});
