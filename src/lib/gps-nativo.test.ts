@@ -71,5 +71,9 @@ describe("cableado", () => {
     const e = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/EnvioDeGps.java");
     expect(e).toContain('c.setRequestProperty("Authorization", "Bearer " + token);');
     expect(e).toContain("private static final int MAX = 2000;");
+    // APK 15: en lotes cada ~45 s (no un POST por punto), y enseguida al volver la red.
+    expect(e).toContain("static final long INTERVALO_MS = 45_000L;");
+    expect(e).toContain("public void onAvailable(Network network) { reintenta(); }");
+    expect(e).not.toMatch(/void agrega\(JSONObject fix\) \{[^}]*\}\s*hilo\.execute\(this::vacia\);/);
   });
 });

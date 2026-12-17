@@ -210,8 +210,12 @@ describe("D-638: el APK publicado, el aviso y la cáscara dicen el mismo número
     const gradle = readFileSync("mobile/android/app/build.gradle", "utf8");
     const config = readFileSync("mobile/capacitor.config.ts", "utf8");
     const manifiesto = readFileSync("mobile/android/app/src/main/AndroidManifest.xml", "utf8");
-    expect(Number(/versionCode (\d+)/.exec(gradle)?.[1])).toBe(LATEST_APK_VERSION_CODE);
-    expect(Number(/appendUserAgent: "RDZDeliveries\/(\d+)"/.exec(config)?.[1])).toBe(LATEST_APK_VERSION_CODE);
+    // La cáscara y su versionCode dicen SIEMPRE lo mismo. La APK compilada puede ir ADELANTE de la publicada (APK 15 se
+    // compila y se prueba en teléfonos antes de subirla); el aviso se sube a ese número solo al publicarla.
+    const versionCode = Number(/versionCode (\d+)/.exec(gradle)?.[1]);
+    expect(Number(/appendUserAgent: "RDZDeliveries\/(\d+)"/.exec(config)?.[1])).toBe(versionCode);
+    expect(versionCode).toBeGreaterThanOrEqual(LATEST_APK_VERSION_CODE);
+    expect(versionCode - LATEST_APK_VERSION_CODE).toBeLessThanOrEqual(1);
     expect(LATEST_APK_VERSION_CODE).toBeGreaterThanOrEqual(6);
     // La cámara de varias fotos (D-637) usa getUserMedia: sin el permiso declarado, Android lo niega sin preguntar.
     expect(manifiesto).toContain('<uses-permission android:name="android.permission.CAMERA" />');
