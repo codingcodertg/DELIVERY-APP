@@ -72,6 +72,7 @@ import { SessionExpired } from "@/components/SessionExpired";
 import { eventosVisibles } from "@/lib/eventos-visibles";
 import { crearColaDeCarga, crearReintentador, fallosDeLaCarga } from "@/lib/reintento-con-espera";
 import { mensajeDeJuntar } from "@/lib/juntar-ordenes";
+import { fechaAlRecoger } from "@/lib/fecha-al-recoger";
 
 const DEFAULT_SETTINGS: Settings = {
   id: 1,
@@ -2028,7 +2029,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         const espera = porQueNoSeRecoge(current, effectiveDeliveries);
         if (espera) { notify(espera[lang]); return false; }
       }
-      const patch: Partial<Delivery> = { stage, ...extra };
+      const patch: Partial<Delivery> = { stage, ...extra, ...fechaAlRecoger(current, stage, extra) };
       if (stage === "approved") {
         patch.approved_by = me?.id ?? null;
         patch.approved_at = new Date().toISOString();

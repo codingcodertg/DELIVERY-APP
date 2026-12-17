@@ -6,6 +6,9 @@ import { BotonesDeSalud } from "./BotonesDeSalud";
 import { VigilanciaDelBot } from "./VigilanciaDelBot";
 import { correChequeos, clienteDeServicio, leeHistorial } from "@/lib/salud-sistema-servidor";
 import { vigilanciaDeDemo } from "@/lib/salud-sistema-demo";
+import { UsoDeLaBase } from "./UsoDeLaBase";
+import { fotosDeDemo } from "@/lib/security/uso-base-demo";
+import type { FotoDeUso } from "@/lib/security/uso-base";
 import "../security.css";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +50,7 @@ export default async function SaludPage() {
       <div className="container sec salud">
         <div className="sec-head"><h1>📊 Salud del sistema</h1></div>
         {(() => { const d = vigilanciaDeDemo(); return <VigilanciaDelBot leidoEn={d.leidoEn} nivel={d.nivel} chequeos={d.chequeos} historial={d.historial} motivoHistorial={null} />; })()}
+        <UsoDeLaBase fotos={fotosDeDemo()} motivo={null} />
         <p className="hint">Demo: datos inventados (Google Maps caído a propósito). El resto de la pantalla necesita la base y Vercel.</p>
         <Link className="btn" href="/security">← Central Hub Monitoring</Link>
       </div>
@@ -66,6 +70,12 @@ export default async function SaludPage() {
     );
   }
   const sb = clienteDeServicio();
+  // 424: fotos diarias del uso de la base (solo admin; la función lo vuelve a exigir).
+  const uso = await supabase.rpc("uso_base_fotos", { p_dias: 120 }).then(
+    ({ data, error }) => error
+      ? { fotos: [] as FotoDeUso[], motivo: /could not find|does not exist|schema cache/i.test(error.message ?? "") || error.code === "PGRST202" ? "falta aplicar la migración 424" : "no se pudo leer el historial de uso" }
+      : { fotos: (data ?? []) as FotoDeUso[], motivo: null as string | null },
+    () => ({ fotos: [] as FotoDeUso[], motivo: "no se pudo leer el historial de uso" }));
   const [s, bot, hist]: [Salud, Awaited<ReturnType<typeof correChequeos>>, Awaited<ReturnType<typeof leeHistorial>>] = await Promise.all([
     leerSalud(supabase), correChequeos(), sb ? leeHistorial(sb) : Promise.resolve({ filas: [], motivo: "faltan las variables de Supabase" }),
   ]);
@@ -129,6 +139,8 @@ export default async function SaludPage() {
       </p>
 
       <section className="salud-grilla">{resto.map((v) => <Tarjeta key={v.id} v={v} />)}</section>
+
+      <UsoDeLaBase fotos={uso.fotos} motivo={uso.motivo} />
 
       <h2>✍️ Lo que más escribe en la base</h2>
       {esc ? (
