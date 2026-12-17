@@ -64,6 +64,12 @@ const QUITADAS_A_PROPOSITO: { linea: string; decision: string }[] = [
   // 371: no son permisos: son los delimitadores del cuerpo; la 371 usa `$$` en vez de `$function$` (regla de migraciones).
   { linea: "AS $function$", decision: "371 (delimitador, no permiso)" },
   { linea: "end $function$", decision: "371 (delimitador, no permiso)" },
+  // 409: vuelve a `$function$` (se copió de la definición viva en producción): mismos delimitadores, al revés.
+  { linea: "AS $$", decision: "409 (delimitador, no permiso)" },
+  { linea: "end $$", decision: "409 (delimitador, no permiso)" },
+  // 409 (auditoría 2026-12-14, hallazgo #61): ventas y chofer ya no editan en draft/pending/rejected una orden ajena;
+  // la línea se parte en dos, una por rol, que exigen que la orden sea suya.
+  { linea: "if r in ('sales','driver') and old_stage in ('draft','pending','rejected') then return NEW; end if", decision: "409 (auditoría #61: solo su orden)" },
 ];
 
 /** Lo que la última redefinición tiene que seguir diciendo, pase lo que pase con el resto del guard. */
@@ -87,10 +93,14 @@ function de(n: string): Definicion {
 }
 
 describe("la guardia de etapas no pierde permisos al redefinirse", () => {
-  it("hay definiciones y la última es la 388 (control)", () => {
+  it("hay definiciones y la última es la de número más alto que define el guard (control)", () => {
     expect(DEFINICIONES.length).toBeGreaterThanOrEqual(3);
-    expect(ULTIMA.fichero).toBe("392_pendiente_de_material.sql");
-    expect(ANTERIOR.fichero).toBe("389_rol_adjunto.sql");
+    // Dinámico: la última es la migración de número más alto que redefine el guard; si una nueva lo redefine, el resto
+    // de pruebas pasa a compararla con la anterior sin tocar este fichero.
+    const numeros = DEFINICIONES.map((d) => parseInt(d.fichero, 10));
+    expect(parseInt(ULTIMA.fichero, 10)).toBe(Math.max(...numeros));
+    expect(parseInt(ULTIMA.fichero, 10)).toBeGreaterThanOrEqual(409);
+    expect(parseInt(ANTERIOR.fichero, 10)).toBeLessThan(parseInt(ULTIMA.fichero, 10));
   });
 
   it("la última usa cada marca `rtg.*` que usa cualquier definición anterior", () => {

@@ -53,6 +53,8 @@ const NO_SON_APPS: Record<string, string> = {
   track: "el seguimiento público del cliente: no es del equipo",
   tarjeta: "la tarjeta de presentación pública (NFC) y su editor por enlace: sin cuenta y sin barra, como /track y /unsubscribe",
   unsubscribe: "el enlace público de baja de correos",
+  privacidad: "la política de privacidad pública que piden las tiendas (Microsoft Store, Google Play): sin cuenta y sin barra",
+  privacy: "redirige a /privacidad",
 };
 
 /** Una página que solo redirige no pinta nada, así que no necesita barra (p. ej. `/erp` → `/erp/catalog`). */

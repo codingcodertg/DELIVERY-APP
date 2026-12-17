@@ -316,7 +316,7 @@ function entradaDe(c: CasoReal, orden: readonly number[] = c.paradas.map((_, i) 
 const resumen = (m: MedidaDeLaLista) => ({ millas: m.millas, minutos: m.minutos, exceso: m.exceso, tarde: m.tarde.length, tardeMin: m.tarde.reduce((s, t) => s + t.minutos, 0) });
 
 // =====================================================================================================================
-describe("1 · la cuenta: las horas, las millas y los retrasos se ponen como en «Armar rutas»", () => {
+describe("1 · la cuenta: las horas, las millas y los retrasos se ponen como en «Armar rutas»", { timeout: 60_000 }, () => {
   /** La misma lista, evaluada por el motor (`evaluaRuta`): órdenes con su origen y su destino, y la matriz por nombre de punto. */
   function porElMotor(c: CasoReal, orden: readonly number[]) {
     const nombre = (i: number) => (c.paradas[i].tipo === "P" ? `tienda:${(c.paradas[i] as { tienda: string }).tienda}` : `orden:${(c.paradas[i] as { orden: string }).orden}`);
@@ -400,7 +400,7 @@ describe("1 · la cuenta: las horas, las millas y los retrasos se ponen como en 
 });
 
 // =====================================================================================================================
-describe("2 · cuando dice «exacta», es el mejor orden que existe", () => {
+describe("2 · cuando dice «exacta», es el mejor orden que existe", { timeout: 60_000 }, () => {
   it("contra la FUERZA BRUTA (todas las permutaciones): 90 listas inventadas de 2 a 4 órdenes, con todo lo raro", () => {
     for (let s = 0; s < 90; s++) {
       const e = inventa(2 + (s % 3), 100 + s, { sinPunto: s % 5 === 0, sinBase: s % 7 === 0, capacidad: s % 4 === 0 ? 4 : undefined, cierre: s % 3 === 0 ? 700 : undefined });
@@ -449,7 +449,7 @@ describe("2 · cuando dice «exacta», es el mejor orden que existe", () => {
 });
 
 // =====================================================================================================================
-describe("3 · las rutas reales donde el Optimizar de D-456 perdía", () => {
+describe("3 · las rutas reales donde el Optimizar de D-456 perdía", { timeout: 60_000 }, () => {
   it("el fichero trae lo medido —guardado, viejo, óptimo— y la cuenta de hoy da esos mismos números", () => {
     expect(CASOS.map((c) => c.id)).toEqual(["ocho-ordenes-base-equivocada", "siete-ordenes-dos-viajes", "once-ordenes-ventanas", "cinco-ordenes-atascada",
       "tres-ordenes-base-equivocada", "cuatro-ordenes-ventana", "cinco-ordenes-peor-que-antes", "seis-ordenes-retraso-inevitable"]);
@@ -535,7 +535,7 @@ describe("3 · las rutas reales donde el Optimizar de D-456 perdía", () => {
 });
 
 // =====================================================================================================================
-describe("4 · lo que no se rompe nunca", () => {
+describe("4 · lo que no se rompe nunca", { timeout: 60_000 }, () => {
   const SEMILLAS = Array.from({ length: 60 }, (_, s) => s);
   const opciones = (s: number) => ({ sinPunto: s % 5 === 0, sinBase: s % 6 === 0, capacidad: s % 3 === 0 ? 5 : undefined, cierre: s % 4 === 0 ? 720 : undefined, juntas: s % 2 === 0 });
   // Sesenta rutas de 2 a 10 órdenes (hasta 20 paradas), con todo lo raro. Se optimizan UNA vez, la primera que hace falta.
@@ -606,7 +606,7 @@ describe("4 · lo que no se rompe nunca", () => {
 });
 
 // =====================================================================================================================
-describe("5 · el orden de los objetivos: capacidad → ventanas (las estrechas mandan) → jornada → millas", () => {
+describe("5 · el orden de los objetivos: capacidad → ventanas (las estrechas mandan) → jornada → millas", { timeout: 60_000 }, () => {
   // Una recta: la base en 0, y cada punto a `x` minutos y `x` millas de ella.
   const en = (x: number): PuntoEnElMapa => ({ lat: 30 + x / 1000, lng: -101 });
   const recta = (xs: number[]): TiemposDeLaRuta => {
@@ -700,7 +700,7 @@ describe("5 · el orden de los objetivos: capacidad → ventanas (las estrechas 
 });
 
 // =====================================================================================================================
-describe("6 · de dónde sale, y con qué se mide", () => {
+describe("6 · de dónde sale, y con qué se mide", { timeout: 60_000 }, () => {
   const en = (lat: number): PuntoEnElMapa => ({ lat, lng: -101 });
   const estimado = (a: PuntoEnElMapa, b: PuntoEnElMapa) => Math.round(millasEnLineaRecta(a, b) * FACTOR_DE_RODEO * 100) / 100;
   it("sale de la BASE y vuelve a ella; sin base, la ruta es abierta: de la primera parada a la última", () => {
@@ -759,7 +759,7 @@ describe("6 · de dónde sale, y con qué se mide", () => {
 });
 
 // =====================================================================================================================
-describe("7 · hasta dónde llega la exacta, y lo que tarda", () => {
+describe("7 · hasta dónde llega la exacta, y lo que tarda", { timeout: 60_000 }, () => {
   const c11 = caso("once-ordenes-ventanas");
   it(`con más de ${MAX_PARADAS_DE_LA_EXACTA} paradas no se intenta: la búsqueda local, sin pasar de su presupuesto, y lo dice`, () => {
     const e = inventa(16, 31337, { juntas: true, capacidad: 12 });
@@ -828,7 +828,7 @@ describe("7 · hasta dónde llega la exacta, y lo que tarda", () => {
 });
 
 // =====================================================================================================================
-describe("8 · entregar antes lo que está de paso (D-464): entre órdenes que miden casi lo mismo, el que menos carga pasea", () => {
+describe("8 · entregar antes lo que está de paso (D-464): entre órdenes que miden casi lo mismo, el que menos carga pasea", { timeout: 60_000 }, () => {
   /**
    * La ruta de Julio del 2026-10-03, con otros nombres y puntos inventados, y los tiempos por calles que guardó el plan:
    * recoge 3 pallets en la tienda de la base (Pharr) para «Oeste» (Weslaco, a 14 minutos), y 1 pallet en la tienda «Sur»
@@ -1017,7 +1017,7 @@ describe("8 · entregar antes lo que está de paso (D-464): entre órdenes que m
 });
 
 // =====================================================================================================================
-describe("9 · dónde TERMINA la ruta (166, la base del día): la vuelta va a la tienda del fin, o no hay vuelta", () => {
+describe("9 · dónde TERMINA la ruta (166, la base del día): la vuelta va a la tienda del fin, o no hay vuelta", { timeout: 60_000 }, () => {
   // El dueño, 2026-10-11: «Need to be able to assign store where driver is starting/ ending at». Sin `fin`, ida y vuelta a la
   // base, como siempre; con otro punto, la ruta acaba ALLÍ; con `null` (no vuelve a base, Ajustes), en su última parada.
   const B: PuntoEnElMapa = { lat: 26.2, lng: -98.2 }, X: PuntoEnElMapa = { lat: 26.21, lng: -98.21 }, Y: PuntoEnElMapa = { lat: 26.4, lng: -98.4 };

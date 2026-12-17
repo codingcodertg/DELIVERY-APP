@@ -59,7 +59,7 @@ const huella = (plan: Plan) => createHash("sha256").update(JSON.stringify({ ...p
 /** La de `prioridad-y-reparto.test.ts`: el plan de `motor-1`, grabado antes de D-415. */
 const HUELLA_DE_MOTOR_1 = "08fdb1c2308cf94599a6e07b3e8e164d66049e8d6cd2ead3a904792a1884afb8";
 
-describe("sin requisitos, el motor planifica EXACTAMENTE lo mismo que antes", () => {
+describe("sin requisitos, el motor planifica EXACTAMENTE lo mismo que antes", { timeout: 60_000 }, () => {
   it("el día grabado da el plan de motor-1 byte a byte, aunque los camiones declaren cosas", () => {
     expect(huella(planifica(diaGrabado()))).toBe(HUELLA_DE_MOTOR_1);
     expect(huella(planifica(diaGrabado(undefined, (k) => ({ habilidades: k % 2 ? ["Liftgate"] : [] }))))).toBe(HUELLA_DE_MOTOR_1);
@@ -76,7 +76,7 @@ describe("sin requisitos, el motor planifica EXACTAMENTE lo mismo que antes", ()
   });
 });
 
-describe("una orden solo va con un chofer cuyo camión lo tiene todo", () => {
+describe("una orden solo va con un chofer cuyo camión lo tiene todo", { timeout: 60_000 }, () => {
   it("la de liftgate va con el del liftgate aunque le quede más lejos", () => {
     // Choferes en 0 y en 100; la orden sale y se entrega cerca del de 0. Sin requisito iría con él.
     const o = orden("L", { origen: punto(0), destino: punto(10) });

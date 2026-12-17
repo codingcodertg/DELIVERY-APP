@@ -14,14 +14,20 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { eligeInstalador } from "./elige-instalador.mjs";
 const { put } = createRequire(import.meta.url)("@vercel/blob");
 
 if (!process.env.BLOB_READ_WRITE_TOKEN) { console.error("Falta BLOB_READ_WRITE_TOKEN (usa --env-file=.env.local)."); process.exit(2); }
 const dist = join("desktop", "dist");
-const exe = readdirSync(dist).find((n) => /^RTG-Hub-Setup-[\w.-]+\.exe$/.test(n));
-if (!exe) { console.error(`No hay RTG-Hub-Setup-<v>.exe en ${dist}: compila primero (cd desktop && npm run dist).`); process.exit(1); }
+// El instalador de la versión de desktop/package.json, no «el primero que haya» (publicó uno viejo la primera vez).
+const versionPaquete = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8")).version;
+const elegido = eligeInstalador(readdirSync(dist), versionPaquete);
+if (!elegido.ok) { console.error(elegido.error); process.exit(1); }
+const exe = elegido.exe;
 const yml = readFileSync(join(dist, "latest.yml"), "utf8");
 if (!yml.includes(exe)) { console.error(`latest.yml no nombra ${exe}: son de compilaciones distintas.`); process.exit(1); }
+const versionYml = /version:\s*(\S+)/.exec(yml)?.[1];
+if (versionYml !== versionPaquete) { console.error(`latest.yml dice ${versionYml} y desktop/package.json ${versionPaquete}: compila otra vez.`); process.exit(1); }
 console.log(`Publicando ${exe} (${(readFileSync(join(dist, exe)).length / 1048576).toFixed(0)} MB) y latest.yml…`);
 const subidas = [
   ["apps/RTG-Hub-Setup.exe", readFileSync(join(dist, exe)), "application/octet-stream"],
@@ -31,8 +37,7 @@ for (const [nombre, cuerpo, contentType] of subidas) {
   const r = await put(nombre, cuerpo, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType });
   console.log(`  ${nombre} → ${r.pathname}`);
 }
-const version = /version:\s*(\S+)/.exec(yml)?.[1] ?? "?";
-// Copia pública en GitHub Releases: link fijo sin login que siempre da la última versión
+const version = /version:\s*(\S+)/.exec(yml)?.[1] ?? "?";// Copia pública en GitHub Releases: link fijo sin login que siempre da la última versión
 //   https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe
 try {
   const tmp = mkdtempSync(join(tmpdir(), "ifloor-"));

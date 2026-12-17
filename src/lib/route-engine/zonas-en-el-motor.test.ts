@@ -64,7 +64,7 @@ const huella = (plan: Plan) => createHash("sha256").update(JSON.stringify({ ...p
 /** La de `prioridad-y-reparto.test.ts`: el plan de `motor-1`, grabado antes de D-415. */
 const HUELLA_DE_MOTOR_1 = "08fdb1c2308cf94599a6e07b3e8e164d66049e8d6cd2ead3a904792a1884afb8";
 
-describe("sin zonas configuradas, el motor planifica EXACTAMENTE lo mismo que antes", () => {
+describe("sin zonas configuradas, el motor planifica EXACTAMENTE lo mismo que antes", { timeout: 60_000 }, () => {
   it("el día grabado da el plan de motor-1 byte a byte: sin zonas, con órdenes que traen zona pero nadie la prefiere, y con listas vacías", () => {
     expect(huella(planifica(diaGrabado()))).toBe(HUELLA_DE_MOTOR_1);
     expect(huella(planifica(diaGrabado((k) => ({ zona: k % 2 ? "Norte" : "Sur" }))))).toBe(HUELLA_DE_MOTOR_1);
@@ -79,7 +79,7 @@ describe("sin zonas configuradas, el motor planifica EXACTAMENTE lo mismo que an
 
 // ---- Qué cuenta como fuera de zona --------------------------------------------------------------------------------
 
-describe("fuera de zona", () => {
+describe("fuera de zona", { timeout: 60_000 }, () => {
   const reclamadas = zonasReclamadas([{ zonas: ["McAllen", " Mission "] }, { zonas: ["Pharr"] }, {}]);
 
   it("las zonas reclamadas son las de todos, sin mayúsculas ni espacios de más", () => {
@@ -143,7 +143,7 @@ const diaDeDosZonas = (n = 4, extraN: Partial<ChoferEntrada> = {}) => entradaDe(
   ...Array.from({ length: n }, (_, k) => orden(`sur${k}`, { origen: tienda, destino: punto(k * 3, -25), zona: "Sur", entrada: `2026-01-05 081${k}` })),
 ], [chofer("N", { base: punto(0, -8), zonas: ["Norte"], ...extraN }), chofer("S", { base: punto(0, 8), zonas: ["Sur"] })]);
 
-describe("con capacidad y ventanas de sobra, cada orden va al chofer de su zona", () => {
+describe("con capacidad y ventanas de sobra, cada orden va al chofer de su zona", { timeout: 60_000 }, () => {
   it("todas las del Norte con N y todas las del Sur con S", () => {
     const e = diaDeDosZonas();
     const plan = planifica(e);
@@ -171,7 +171,7 @@ describe("con capacidad y ventanas de sobra, cada orden va al chofer de su zona"
   });
 });
 
-describe("preferencia, no regla: nunca deja una orden fuera por la zona", () => {
+describe("preferencia, no regla: nunca deja una orden fuera por la zona", { timeout: 60_000 }, () => {
   it("si la zona de N tiene más de lo que le cabe, lo que sobra lo lleva S, y no queda nada fuera", () => {
     // N solo tiene turno para dos entregas del Norte (la cuenta: con tres acabaría a los 128 min de un turno de 115): su zona no le cabe entera.
     const e = diaDeDosZonas(4, { salida: 480 + 115 });

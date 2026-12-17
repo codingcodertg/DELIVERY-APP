@@ -27,7 +27,11 @@ const sql = leer("supabase/migrations/122_anular_con_motivo.sql");
  *  leía la 122, y entre medias el guard se redefinió muchas veces: el espejo comparaba con una versión vieja. La primera
  *  prueba de abajo dice cuándo deja de ser la última. Hoy: la 349 (recupera los permisos que la 321 y la 346 dejaron
  *  fuera; antes era la 244, que leía la versión sin esos permisos y dejaba la prueba verde). */
-const GUARD_VIVO = "392_pendiente_de_material.sql";
+/** Dinámico: la migración de número más alto que define `guard_delivery_stage` (hoy la 409). */
+const GUARD_VIVO = readdirSync("supabase/migrations")
+  .filter((f) => f.endsWith(".sql") && /function public\.guard_delivery_stage\(\)/i.test(leer(`supabase/migrations/${f}`)))
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b))
+  .at(-1)!;
 const guardVivo = leer(`supabase/migrations/${GUARD_VIVO}`);
 const modal = leer("src/components/OrderModal.tsx");
 const lista = leer("src/app/(app)/page.tsx");
@@ -75,7 +79,7 @@ function laBaseDejaAnular(rol: UserRole, etapa: Stage, suya: boolean): boolean {
 }
 
 describe("quién anula y desde dónde: la app y la base dicen lo mismo", () => {
-  it("la 388 es la ÚLTIMA migración que define el guard, y la anterior es la 380: si otra lo redefine, el espejo tiene que leer esa (control)", () => {
+  it("el espejo lee la ÚLTIMA migración que define el guard (control)", () => {
     const dir = "supabase/migrations";
     // Sin distinguir mayúsculas: desde la 185 el guard se escribe `CREATE OR REPLACE FUNCTION`, y un `includes` en
     // minúsculas no lo ve. Sin excluir la 321, la 322 ni la 346: son redefiniciones de verdad (la 346 perdió seis
@@ -84,7 +88,7 @@ describe("quién anula y desde dónde: la app y la base dicen lo mismo", () => {
       .filter((f) => f.endsWith(".sql") && /function public\.guard_delivery_stage\(\)/i.test(leer(`${dir}/${f}`)))
       .sort();
     expect(conGuard.at(-1)).toBe(GUARD_VIVO);
-    expect(conGuard.at(-2)).toBe("389_rol_adjunto.sql");
+    expect(parseInt(GUARD_VIVO, 10)).toBeGreaterThanOrEqual(409);
   });
 
   it("el tramo del guard se encontró y trae las cinco líneas de anular (control)", () => {

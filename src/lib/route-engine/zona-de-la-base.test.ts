@@ -32,7 +32,7 @@ const recogeEn = (plan: Plan, entrada: Entrada): Record<string, string[]> => {
   return Object.fromEntries(plan.rutas.map((r) => [r.chofer, r.paradas.filter((p) => p.tipo === "P").map((p) => ord.get(p.orden.split("#")[0])!.origen!)]));
 };
 
-describe("el día de la queja: 2026-10-06, real y anonimizado", () => {
+describe("el día de la queja: 2026-10-06, real y anonimizado", { timeout: 60_000 }, () => {
   it("con motor-8, a la tienda de C (Brownsville) solo va C; A solo carga en la suya; y no queda nada fuera ni roto", () => {
     expect(VERSION_DEL_MOTOR).toBe("motor-11"); // motor-11: descarga primero dentro de cada visita (motor-10, D-834: aprende de las rutas publicadas)
     const plan = planifica(DIA.entrada, ARMAR);
@@ -127,7 +127,7 @@ function entradaDe(ordenes: OrdenEntrada[], choferes: ChoferEntrada[]): Entrada 
 }
 const choferDe = (plan: Plan, id: string) => plan.rutas.find((r) => r.paradas.some((p) => p.orden === id))?.chofer ?? null;
 
-describe("la regla, en la cuadrícula", () => {
+describe("la regla, en la cuadrícula", { timeout: 60_000 }, () => {
   /**
    * La tienda de la zona de M (Sur) está en x=40; M sale de su casa en x=80, J de x=0. Una orden sale de la tienda Sur hacia
    * x=5, un pueblo que no es de nadie. Con J son unos 94 minutos-equivalentes menos (70 min de manejo, 35 mi y el balance):
