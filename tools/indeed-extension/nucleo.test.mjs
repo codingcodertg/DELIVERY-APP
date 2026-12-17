@@ -241,3 +241,34 @@ test("CV: blob sin testid de Indeed, blob de otro origen o dentro de un mensaje 
   assert.notEqual(N.motivoDescarte({ tag: "a", testid: "download-resume-inline", texto: "resume", href: blob, zona: "detalle", enMensaje: true }), null);
   assert.equal(N.blobDeIndeed("blob:http://employers.indeed.com/x"), null);
 });
+
+test("Sourcing: tipo por URL, externalId src-<id> y la bandeja sigue siendo mensaje", async () => {
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/sourcing/candidates/Ab12Cd34Ef"), "sourcing");
+  assert.equal(N.tipoDeUrl("https://resumes.indeed.com/resume/Ab12Cd34Ef"), "sourcing");
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/messages?tab=sourcing"), "message");
+  assert.equal(N.tipoDeUrl("https://employers.indeed.com/candidates/Ab12Cd34Ef/view"), "application");
+  assert.equal(await N.externalIdDe({ kind: "sourcing", url: "https://employers.indeed.com/sourcing/candidates/Ab12Cd34Ef" }), "src-Ab12Cd34Ef");
+  assert.equal(await N.externalIdDe({ kind: "sourcing", url: "https://employers.indeed.com/sourcing/profile?resumeKey=Zz99Yy88" }), "src-Zz99Yy88");
+  const h = await N.externalIdDe({ kind: "sourcing", url: "https://employers.indeed.com/sourcing", nombre: "Ana Lopez", puesto: "", primerTiempo: "McAllen, TX" });
+  assert.match(h, /^src-h[0-9a-f]{32}$/);
+  assert.doesNotMatch(h, /Ana|Lopez/);
+});
+
+test("Sourcing: icono de descarga con blob de Indeed vale solo en el perfil de Sourcing", () => {
+  const blob = "blob:https://employers.indeed.com/3f1c2a9e-1111-2222-3333-444455556666";
+  const icono = { zona: "detalle", tag: "a", texto: "", aria: "Download", href: blob };
+  assert.equal(N.eligeEnlaceCv([icono], true), blob);
+  assert.equal(N.eligeEnlaceCv([icono]), null); // en Messages un «Download» puede ser un adjunto
+  assert.equal(N.eligeEnlaceCv([{ ...icono, aria: "", testid: "download-button" }], true), blob);
+  assert.equal(N.eligeEnlaceCv([{ ...icono, enMensaje: true }], true), null);
+  assert.equal(N.eligeEnlaceCv([{ ...icono, href: "blob:https://evil.example/x" }], true), null);
+  assert.equal(N.eligeEnlaceCv([{ ...icono, href: "https://employers.indeed.com/x/Q1" }], true), null);
+  // Sin enlace: se detecta como botón y no hay URL (no se pulsa).
+  const sinEnlace = [{ zona: "detalle", tag: "button", texto: "", aria: "Download" }];
+  assert.equal(N.eligeEnlaceCv(sinEnlace, true), null);
+  assert.equal(N.hayBotonCv(sinEnlace, true), true);
+  assert.equal(N.textoDeCv({ result: "not-found", error: "Indeed lo muestra como botón sin enlace" }), "CV no encontrado: Indeed lo muestra como botón sin enlace");
+  // Diagnóstico: botón con data-testid de descarga y sin texto sale en la lista.
+  assert.match(N.pistaDiagnostico({ tag: "button", testid: "download-resume-btn", texto: "", aria: "" }, true), /data-testid=download-resume-btn/);
+  assert.match(N.pistaDiagnostico({ tag: "button", texto: "", aria: "Descargar" }, true), /aria\[descargar; largo 9\]/);
+});

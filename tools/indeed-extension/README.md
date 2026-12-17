@@ -37,6 +37,27 @@ cambia, por el encabezado «Applied to <puesto> in <ciudad>», y se actualiza so
   lista los botones y enlaces cuyo texto o aria-label tiene «resume», «cv», «currículum» o «download» (solo esas palabras
   y el largo del texto, nunca el resto), con «elegible» o el motivo del descarte. Pégalo en el chat cuando algo no se lea bien, o si el CV sale «no encontrado».
 
+## Candidatos de Sourcing (desde 0.5.3)
+
+Los candidatos que uno invita (pestaña **Sourcing** de Messages) abren su perfil en **Smart Sourcing**. La extensión
+corre en cualquier página `https://*.indeed.com` y el panel sale siempre (al menos **Copiar diagnóstico**). Reconoce el
+perfil de Smart Sourcing si la ruta lleva «sourcing» (o `/resumes/<id>`, `?resumeKey=`) o si la página dice «Smart
+Sourcing» / la barra «Find candidates … Saved searches», y hay un `h1` con forma de nombre. Manda `kind: "sourcing"`:
+nombre del `h1`, ciudad si hay una línea «Ciudad, TX» junto al nombre, el enlace del perfil (Indeed) y `externalId`
+`src-<id>` sacado de la URL (o `src-h<hash>` si la URL no trae id; nunca el nombre en claro). El puesto actual del
+candidato («puesto · empresa») **no** se manda como puesto: el puesto de RTG Hub se elige en el selector. El hub crea la
+ficha aunque no haya teléfono (Smart Sourcing no lo muestra); si ya hay alguien con el mismo nombre, no se toca.
+«Programar llamada» sale en «Sin llamada» por defecto.
+
+CV en Sourcing: solo el icono de descarga de Indeed (aria-label/title «Download»/«Descargar» o data-testid con
+«download») **con** un `blob:` de una página `https://*.indeed.com`, o un enlace https con ruta de CV conocida. Si el
+icono es un botón sin enlace, el panel dice «CV no encontrado: Indeed lo muestra como botón sin enlace» y no pulsa nada.
+El «Download» sin texto solo cuenta en el perfil de Sourcing (en Messages podría ser un adjunto del candidato).
+
+El diagnóstico ahora empieza con host, ruta (ids ocultos), nombres de parámetros, tipo detectado, si vio «Smart
+Sourcing» y los iframes; en «Controles de CV/descarga» también salen los botones con aria-label/title o data-testid de
+descarga.
+
 ## Qué se envía
 
 Del detalle abierto: tipo (mensaje o solicitud), nombre, puesto, ubicación, teléfono si aparece, calificaciones, enlaces

@@ -38,7 +38,8 @@ const CLAVES_ENLACES = ["application", "resume"] as const;
 const CLAVES_CV = ["filename", "contentBase64"] as const;
 
 export interface ElementoDeBot {
-  kind: "application" | "message";
+  /** «sourcing» = perfil de Smart Sourcing (candidato que uno invita): se trata como solicitud, sin exigir teléfono. */
+  kind: "application" | "message" | "sourcing";
   externalId: string;
   /** ISO, normalizada. */
   receivedAt: string;
@@ -81,7 +82,7 @@ function validaElemento(x: unknown, ruta: string): ElementoDeBot {
   if (!isObj(x)) throw new Error(`${ruta}: debe ser un objeto.`);
   for (const k of Object.keys(x)) if (!(CLAVES_ELEMENTO as readonly string[]).includes(k)) throw new Error(`${ruta}: campo no permitido «${k}».`);
 
-  if (x.kind !== "application" && x.kind !== "message") throw new Error(`${ruta}.kind: «application» o «message».`);
+  if (x.kind !== "application" && x.kind !== "message" && x.kind !== "sourcing") throw new Error(`${ruta}.kind: «application», «message» o «sourcing».`);
   const externalId = texto(x.externalId, `${ruta}.externalId`, 1, 200);
   if (!/^[\x21-\x7e]+$/.test(externalId)) throw new Error(`${ruta}.externalId: sin espacios ni caracteres raros.`);
   const recibido = texto(x.receivedAt, `${ruta}.receivedAt`, 1, 40);
@@ -197,18 +198,20 @@ function mensajeSeguro(e: unknown): string {
 }
 
 async function aplicaSolicitud(db: SupabaseClient, it: ElementoDeBot): Promise<CierreRegistro> {
-  if (!it.phone) {
+  // Smart Sourcing no enseña teléfono ni correo: la ficha se crea con el nombre (sin teléfono, un nombre igual no se toca).
+  if (!it.phone && it.kind !== "sourcing") {
     return { result: "skipped", candidateId: null, error: "sin teléfono ni correo del candidato", scheduledAt: null, detail: null };
   }
-  const lineas = [`Llegó desde Indeed (bot)${it.position ? ` para ${it.position}` : ""} (${it.receivedAt.slice(0, 16).replace("T", " ")} UTC).`];
-  if (it.links.application) lineas.push(`Solicitud completa (Indeed, requiere sesión): ${it.links.application}`);
+  const origen = it.kind === "sourcing" ? "Indeed Smart Sourcing (invitado)" : "Indeed (bot)";
+  const lineas = [`Llegó desde ${origen}${it.position ? ` para ${it.position}` : ""} (${it.receivedAt.slice(0, 16).replace("T", " ")} UTC).`];
+  if (it.links.application) lineas.push(`${it.kind === "sourcing" ? "Perfil en Smart Sourcing" : "Solicitud completa"} (Indeed, requiere sesión): ${it.links.application}`);
   if (it.links.resume) lineas.push(`CV en Indeed (requiere sesión): ${it.links.resume}`);
 
   const candidato: CandidatoDeIndeed = {
     name: it.candidateName,
     email: null,
     correoEsRelay: false,
-    phone: it.phone,
+    phone: it.phone ?? "",
     role: it.position,
     home_location: it.location,
     tags: it.qualifications,
@@ -279,7 +282,7 @@ async function conPuestoElegido(db: SupabaseClient, c: CierreRegistro, elegido: 
  */
 export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot, ahora: Date): Promise<ResultadoElementoBot> {
   const messageId = `bot:${it.externalId}`;
-  const etiqueta = it.kind === "message" ? "Mensaje" : "Solicitud";
+  const etiqueta = it.kind === "message" ? "Mensaje" : it.kind === "sourcing" ? "Sourcing" : "Solicitud";
   let reclamo;
   try {
     reclamo = await reclamaRegistro(db, {

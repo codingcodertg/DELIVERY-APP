@@ -1,5 +1,5 @@
 /*
- * Content script en employers.indeed.com. Solo actúa cuando el dueño abre el detalle de una conversación o solicitud:
+ * Content script en *.indeed.com (panel con «Copiar diagnóstico» en cualquier página; Enviar solo en un detalle reconocido). Solo actúa cuando el dueño abre el detalle de una conversación o solicitud:
  *   - muestra «Programar llamada», un botón «Enviar a RTG Hub» y «Copiar diagnóstico»;
  *   - NUNCA envía solo (decisión del dueño, dic 2026): un candidato va a RTG Hub únicamente al pulsar «Enviar».
  * No hace clics en la página, no navega y no recorre nada por su cuenta: solo lee lo que el dueño ya tiene abierto.
@@ -197,10 +197,21 @@
   let llamadaTocada = false;
   let llamadaDe = "";
 
-  function preparaLlamada(hayDetalle) {
+  function preparaLlamada(hayDetalle, sourcing = false) {
     if (!panel) return;
     panel.llamada.classList.toggle("oculto", !hayDetalle);
     if (!hayDetalle) return;
+    if (sourcing) {
+      // Perfil de Sourcing: no hay mensajes del candidato de los que sacar una hora. «Sin llamada» por defecto.
+      const quien = location.href;
+      if (quien !== llamadaDe) { llamadaDe = quien; llamadaTocada = false; }
+      if (llamadaTocada) return;
+      panel.fecha.value = panel.hora.value = "";
+      panel.sinLlamada.checked = true;
+      panel.llamada.classList.add("apagada");
+      panel.cita.textContent = "Perfil de Sourcing: elige una hora si quieres agendar llamada.";
+      return;
+    }
     const enc = X.encabezadoAbierto(document);
     const quien = `${location.href}|${enc ? enc.nombre : ""}`;
     if (quien !== llamadaDe) {
@@ -319,9 +330,9 @@
    * Baja el CV del detalle abierto desde ESTA pestaña (con la sesión de Indeed del usuario) y lo manda al hub. Solo se
    * llama desde «Enviar». Nunca lanza: devuelve { result, error } para el panel. No pulsa nada en Indeed.
    */
-  async function enviaCv(externalId) {
+  async function enviaCv(externalId, sourcing = false) {
     try {
-      const { url, boton } = X.enlaceCv(document);
+      const { url, boton } = X.enlaceCv(document, sourcing);
       if (!url) return { result: "not-found", error: boton ? "Indeed lo muestra como botón sin enlace" : null };
       let res;
       try {
@@ -404,7 +415,7 @@
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
         muestraToast(`${texto}\nBuscando CV…`);
-        muestraToast(`${texto}\n${N.textoDeCv(await enviaCv(item.externalId))}`);
+        muestraToast(`${texto}\n${N.textoDeCv(await enviaCv(item.externalId, item.kind === "sourcing"))}`);
       } else muestraToast(texto);
     } catch (e) {
       muestraToast(e.message || "No se pudo leer la página.");
@@ -425,10 +436,14 @@
     montaPanel();
     panel.host.style.display = "";
     muestraToast(tipo && tipo.detalle ? "" : "Abre un mensaje o una solicitud. Si ya está abierto, usa «Copiar diagnóstico».");
-    preparaLlamada(!!(tipo && tipo.detalle));
+    preparaLlamada(!!(tipo && tipo.detalle), !!(tipo && tipo.kind === "sourcing"));
     confirmadoPuesto = false;
     preparaPuesto(!!(tipo && tipo.detalle));
     if (!tipo || !tipo.detalle) return;
+    if (!enCurso && tipo.kind === "sourcing") {
+      muestraToast(`Perfil de Sourcing: ${X.nombreSourcing(document) || "?"}`);
+      return;
+    }
     if (!enCurso) {
       const enc = X.encabezadoAbierto(document);
       if (enc && enc.nombre) muestraToast(`Conversación abierta: ${enc.nombre}${enc.puesto ? ` · ${enc.puesto}` : ""}`);
@@ -439,7 +454,7 @@
   // «huella» junta las dos cosas (URL + nombre y puesto del encabezado abierto); si cambia, se vuelve a revisar.
   function huella() {
     const enc = X.encabezadoAbierto(document);
-    return `${location.href}|${enc ? `${enc.nombre}|${enc.puesto}` : ""}`;
+    return `${location.href}|${enc ? `${enc.nombre}|${enc.puesto}` : ""}|${X.nombreSourcing(document) || ""}`;
   }
 
   let ultimaHuella = "";

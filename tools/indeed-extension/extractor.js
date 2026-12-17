@@ -19,6 +19,8 @@
     hilo: "[data-testid='indeed-messaging--Conversation']",
     cabeceraHilo: "[data-testid='indeed-messaging--Conversation__header']",
     eventosHilo: "[data-testid='indeed-messaging--ConversationEvents__container']",
+    // Perfil de solicitud (PR #1209): ahí no se busca Smart Sourcing.
+    perfilSolicitud: "[data-testid='candidate-review-page']",
     // TODO: el contenedor principal del detalle (si falla, se usa todo el documento).
     contenedor: ["main", "[role='main']"],
     // TODO: encabezado con el nombre del candidato.
@@ -137,11 +139,56 @@
    */
   function tipoDePagina(href, doc) {
     const kindUrl = N.tipoDeUrl(href);
+    // Perfil de Smart Sourcing (candidatos invitados). Va antes que la URL de solicitud porque su ruta puede llevar
+    // /candidates/<id>; nunca en la bandeja (cabecera de conversación) ni en el perfil de solicitud.
+    if (doc && kindUrl !== "message" && !doc.querySelector(SELECTORES.cabeceraHilo) && !doc.querySelector(SELECTORES.perfilSolicitud)) {
+      const ss = kindUrl === "sourcing" || esSmartSourcing(doc);
+      if (ss && nombreSourcing(doc)) return { kind: "sourcing", detalle: true, por: kindUrl === "sourcing" ? "url" : "dom" };
+      if (kindUrl === "sourcing") return { kind: "sourcing", detalle: false };
+    }
     if (kindUrl && N.idDeUrl(href) !== null) return { kind: kindUrl, detalle: true, por: "url" };
     const enc = doc ? encabezadoAbierto(doc) : null;
     if (enc && enc.nombre) return { kind: kindUrl || "message", detalle: true, por: "dom" };
     if (!kindUrl) return null;
     return { kind: kindUrl, detalle: false };
+  }
+
+  /**
+   * ¿Es una página de Smart Sourcing? Por el título de la pestaña, un encabezado/barra con «Smart Sourcing», o la barra
+   * «Find candidates … Saved searches». Suposición (dic 2026): sin diagnóstico real todavía.
+   */
+  function esSmartSourcing(doc) {
+    if (/smart sourcing/i.test(doc.title || "")) return true;
+    for (const el of doc.querySelectorAll("header, nav, [role='banner'], [role='navigation'], h1, h2, h3")) {
+      if (el.closest("#rtg-indeed-host")) continue;
+      const t = (el.textContent || "").slice(0, 2000);
+      if (/smart sourcing/i.test(t)) return true;
+      if (/find candidates/i.test(t) && /saved searches/i.test(t)) return true;
+    }
+    return false;
+  }
+
+  /** El h1 con forma de nombre del perfil de Sourcing, o null. */
+  function h1Sourcing(doc) {
+    for (const h of doc.querySelectorAll("h1")) {
+      if (h.closest("#rtg-indeed-host")) continue;
+      const t = (h.innerText || h.textContent || "").trim();
+      if (t && !t.includes("\n") && N.pareceNombre(t) && !TITULOS_DE_INDEED.test(t) && !NO_NOMBRE.test(t)) return { el: h, nombre: t };
+    }
+    return null;
+  }
+  const nombreSourcing = (doc) => (h1Sourcing(doc) || {}).nombre || null;
+
+  /** Ciudad del perfil: una línea «Ciudad, TX» cerca del h1 (hasta 3 niveles arriba). No inventa: null si no hay. */
+  function ubicacionSourcing(h) {
+    let nodo = h.el;
+    for (let i = 0; i < 3 && nodo.parentElement; i++) {
+      nodo = nodo.parentElement;
+      const lineas = (nodo.innerText || nodo.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 12);
+      const l = lineas.find((x) => /^[\p{L} .'-]{2,40},\s*[A-Z]{2}(?:\s+\d{5})?$/u.test(x));
+      if (l) return l;
+    }
+    return null;
   }
 
   // Títulos de Indeed que tienen forma de nombre (2–4 palabras) y no lo son. Llegaron al hub como «candidatos».
@@ -199,6 +246,24 @@
     const tipo = tipoDePagina(href, doc);
     if (!tipo || !tipo.detalle) throw new Error("Esta página no es el detalle de una conversación o solicitud.");
     const contenedor = contenedorDe(doc);
+    if (tipo.kind === "sourcing") {
+      const h = h1Sourcing(doc);
+      if (!h) throw new Error("No encontré el nombre del candidato en esta página.");
+      const ubicacion = ubicacionSourcing(h);
+      const tel = doc.querySelector("main a[href^='tel:'], [role='main'] a[href^='tel:']");
+      return {
+        kind: "sourcing",
+        // Id de la URL (src-<id>); si no trae, hash de nombre + ciudad (nunca el nombre en claro).
+        externalId: await N.externalIdDe({ kind: "sourcing", url: href, nombre: h.nombre, puesto: "", primerTiempo: ubicacion || "" }),
+        receivedAt: new Date().toISOString(),
+        candidateName: h.nombre,
+        position: null,
+        location: ubicacion,
+        phone: tel ? N.telefonoDeTexto(tel.getAttribute("href").replace(/^tel:/, "")) : null,
+        qualifications: [],
+        links: { application: N.enlaceIndeed(href), resume: null },
+      };
+    }
     const texto = (contenedor.innerText || "").slice(0, 200_000);
     const nombre = nombreDelDetalle(doc, contenedor);
     if (!nombre) throw new Error("No encontré el nombre del candidato en esta página.");
@@ -279,10 +344,23 @@
     };
     recorre(doc.body, 0);
     // Controles con palabras resume/cv/download en todo el documento (solo esas palabras y largos: nada personal).
-    const pistas = descriptoresCv(doc).map(N.pistaDiagnostico).filter(Boolean).slice(0, 60);
+    const tipo = tipoDePagina(doc.location.href, doc);
+    const sourcing = !!(tipo && tipo.kind === "sourcing");
+    const pistas = descriptoresCv(doc).map((d) => N.pistaDiagnostico(d, sourcing)).filter(Boolean).slice(0, 60);
+    const loc = new URL(doc.location.href);
+    // Oculta ids (segmentos con dígitos o de 16+ caracteres); deja palabras de ruta como «sourcing» o «candidates».
+    const oculta = (p) => p.replace(/\/(?:(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{6,}|[A-Za-z0-9_-]{16,})/g, "/:id");
+    const claves = (q) => [...new URLSearchParams(q.replace(/^[?#]\/?/, "").split("?").pop())].map(([k]) => k).join(",") || "-";
+    const marcos = [...doc.querySelectorAll("iframe[src]")].slice(0, 10).map((f) => {
+      try { const u = new URL(f.src); return `  iframe ${u.host}${oculta(u.pathname)}`; } catch { return "  iframe ?"; }
+    });
     return [
       `Diagnóstico RTG Indeed · ${new Date().toISOString()}`,
-      `URL: ${new URL(doc.location.href).host}${new URL(doc.location.href).pathname.replace(/\/[A-Za-z0-9_-]{6,}/g, "/:id")}`,
+      `URL: ${loc.host}${oculta(loc.pathname)}`,
+      `Host: ${loc.hostname} · ruta: ${oculta(loc.pathname)} · parámetros: ${claves(loc.search)} · hash: ${oculta(loc.hash.split("?")[0]) || "-"}`,
+      `Tipo detectado: ${tipo ? `${tipo.kind}${tipo.detalle ? " (detalle)" : ""}` : "ninguno"} · Smart Sourcing: ${esSmartSourcing(doc) ? "sí" : "no"} · h1 con nombre: ${h1Sourcing(doc) ? "sí" : "no"}`,
+      `Iframes (${marcos.length}):`,
+      ...marcos,
       `Sin texto personal: solo etiquetas, clases, roles y largos de texto.`,
       ...lineas,
       "",
@@ -305,7 +383,7 @@
     const vistos = new Set();
     const out = [];
     for (const [z, zona] of zonas) {
-      for (const el of z.querySelectorAll("a[href], button, [role='button'], [role='link'], [aria-label]")) {
+      for (const el of z.querySelectorAll("a[href], button, [role='button'], [role='link'], [aria-label], [title], [data-testid*='download' i]")) {
         if (vistos.has(el) || el.closest("#rtg-indeed-host")) continue;
         vistos.add(el);
         const enMensaje = !!(el.closest(SELECTORES.burbujas) || (el.tagName.toLowerCase() === "a" && el.closest(SELECTORES.eventosHilo)));
@@ -325,9 +403,9 @@
   }
 
   /** { url } del CV del detalle abierto, o { url: null, boton } si solo hay un botón sin enlace (no se pulsa). */
-  function enlaceCv(doc) {
+  function enlaceCv(doc, sourcing = false) {
     const descs = descriptoresCv(doc);
-    return { url: N.eligeEnlaceCv(descs), boton: N.hayBotonCv(descs) };
+    return { url: N.eligeEnlaceCv(descs, sourcing), boton: N.hayBotonCv(descs, sourcing) };
   }
 
   /** Texto de la conversación abierta para buscar la hora que pide el candidato (sus mensajes si se distinguen). */
@@ -336,5 +414,5 @@
     return mensajesDelCandidato(c) || (c.innerText || c.textContent || "").slice(-4000);
   }
 
-  globalThis.RTGExtractor = { descriptoresCv, enlaceCv, SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
+  globalThis.RTGExtractor = { esSmartSourcing, nombreSourcing, descriptoresCv, enlaceCv, SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
 })();
