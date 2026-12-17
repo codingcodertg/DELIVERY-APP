@@ -107,6 +107,15 @@ describe("kpisDeChoferes: a qué perfil va cada fila (revisión de seguridad)", 
     expect(r.find((k) => k.chofer === "Ana")?.choferId).toBe("p-ana");
     expect(r.find((k) => k.chofer === "José Pérez")?.choferId).toBeNull();
   });
+  it("días libres por id del perfil; sin id único, falla cerrado", () => {
+    const diasLibres = new Map([["p-ana", new Set([base.desde])], ["p-jose1", new Set([base.desde])]]);
+    const r = kpisDeChoferes({ ...base, ordenes: [orden({ assigned_driver: "Ana" }), orden({ assigned_driver: "José Pérez" })], idDe, diasLibres });
+    expect(r.find((k) => k.chofer === "Ana")?.diasLibres).toBe(1);
+    expect(r.find((k) => k.chofer === "José Pérez")?.diasLibres).toBe(0);
+    // Llave por nombre ya no cuenta; sin idDe, tampoco.
+    expect(kpisDeChoferes({ ...base, ordenes: [orden({ assigned_driver: "Ana" })], idDe, diasLibres: new Map([["Ana", new Set([base.desde])]]) })[0].diasLibres).toBe(0);
+    expect(kpisDeChoferes({ ...base, ordenes: [orden({ assigned_driver: "Ana" })], diasLibres })[0].diasLibres).toBe(0);
+  });
   it("sin idDe, choferId es null", () => {
     expect(kpisDeChoferes({ ...base, ordenes: [orden({})] })[0].choferId).toBeNull();
   });

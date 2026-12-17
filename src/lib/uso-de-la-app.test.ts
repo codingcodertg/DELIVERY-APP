@@ -145,8 +145,16 @@ describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", (
     const eventos = [ev("delivered", "u-drv", "2026-12-01T16:00:00Z", "o1"), ev("delivered", "u-log", "2026-12-01T16:00:00Z", "o2"), ev("delivered", "u-log", "2026-12-02T16:00:00Z", "o3")];
     const sin = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02" }).get("Diego Driver")!;
     expect(sin).toMatchObject({ asignadas: 3, porEl: 1, porOtro: 2, enDiaLibre: 0 });
-    const con = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02", diaLibre: (c, f) => c === "Diego Driver" && f === "2026-12-01" }).get("Diego Driver")!;
+    const con = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02", diaLibre: (c, f) => c === "u-drv" && f === "2026-12-01" }).get("Diego Driver")!;
     expect(con).toMatchObject({ asignadas: 2, porEl: 1, porOtro: 1, enDiaLibre: 1, usoPct: 50 });
+    // Indexado por id: el nombre ya no sirve de llave.
+    const porNombre = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02", diaLibre: (c) => c === "Diego Driver" }).get("Diego Driver")!;
+    expect(porNombre.enDiaLibre).toBe(0);
+    // Sin perfil único del chofer: falla cerrado, nunca se llama con null.
+    let llamadas = 0;
+    const sinPerfil = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas: [], desde: "2026-12-01", hasta: "2026-12-02", diaLibre: () => { llamadas++; return true; } }).get("Diego Driver")!;
+    expect(sinPerfil.enDiaLibre).toBe(0);
+    expect(llamadas).toBe(0);
   });
   it("«Dirección incorrecta» reportada por él: sale de asignadas y se cuenta aparte", () => {
     const o1 = orden({ id: "o1" }), o2 = orden({ id: "o2" });

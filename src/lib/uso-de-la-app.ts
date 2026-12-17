@@ -116,8 +116,9 @@ export interface EntradaUso {
   desde: string;
   hasta: string;
   gps?: GpsDeParadas | null;
-  /** ¿Ese día (`YYYY-MM-DD`) el chofer (por nombre) tenía tiempo libre aprobado? */
-  diaLibre?: (chofer: string, fecha: string) => boolean;
+  /** ¿Ese día (`YYYY-MM-DD`) el chofer (por id de perfil; `null` si no hay uno único) tenía tiempo libre aprobado?
+   *  Con `null` debe fallar cerrado (no es día libre). */
+  diaLibre?: (choferId: string | null, fecha: string) => boolean;
 }
 
 /** El día de una orden en los KPI: el de entrega; si no hay, el de captura (como `inDateRange`). */
@@ -219,7 +220,7 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
     // «Dirección incorrecta» reportada por ÉL: no cuenta contra él. Falla cerrado: sin perfil del chofer, cuenta normal.
     if (evs.some((x) => esDireccionMalaValida(x, f.choferId))) { f.direccionMala++; out.set(clave, f); continue; }
     const j = juicioDeLaOrden(d, evs, e.personas, e.gps);
-    if (j.tipo !== "por_el" && e.diaLibre?.(nombre, diaDeLaOrden(d))) { f.enDiaLibre++; out.set(clave, f); continue; }
+    if (j.tipo !== "por_el" && f.choferId && e.diaLibre?.(f.choferId, diaDeLaOrden(d))) { f.enDiaLibre++; out.set(clave, f); continue; }
     f.asignadas++;
     if (j.tipo === "por_otro") f.porOtro++;
     else if (j.tipo === "sin_dato") f.sinDato++;

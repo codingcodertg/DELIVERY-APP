@@ -15,6 +15,7 @@ import { useMarcasContraGps } from "@/lib/useMarcasContraGps";
 import { marcasPorOrden, resumenPorChofer, MINUTOS_DE_MARCA_TARDIA, type MarcaContraGps } from "@/lib/marca-contra-gps";
 import { MarcaJuntoAlToque } from "@/components/MarcaContraGps";
 import { useEventosDeMarca } from "@/lib/useMarcadoPor";
+import { idDelChofer } from "@/lib/marcado-por";
 import { sinLosDeBaja } from "@/lib/baja";
 import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
 import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, pctDeEficiencia, PUNTAJE_MAXIMO, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
@@ -78,15 +79,18 @@ export default function KpisDeChoferesPage() {
   const diasLibres = useMemo(() => {
     const m = new Map<string, Set<string>>();
     if (!ausencias) return m;
+    // Revisión de seguridad: por id del empleado, no por nombre (dos personas pueden llamarse igual); solo choferes.
     for (const u of users) {
+      if (u.role !== "driver") continue;
       for (let f = desde; f <= hasta; f = shiftDateISO(f, 1)) {
         if (!estaFueraPorAusencia(f, u.id, ausencias.filas)) continue;
-        const s = m.get(u.full_name) ?? new Set<string>(); s.add(f); m.set(u.full_name, s);
+        const s = m.get(u.id) ?? new Set<string>(); s.add(f); m.set(u.id, s);
       }
     }
     return m;
   }, [ausencias, users, desde, hasta]);
-  const entrada = { ordenes: deliveries, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules, tiendas: settings.stores ?? [] };
+  const idDe = useMemo(() => (nombre: string) => idDelChofer(nombre, users), [users]);
+  const entrada = { ordenes: deliveries, idDe, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules, tiendas: settings.stores ?? [] };
 
   // Junta del 4 dic: la hora que el chofer TOCA contra la que dice el GPS (camión o teléfono), de «Reportes de choferes».
   const marcas = useMarcasContraGps(desde, hasta, { activo: !!me && canOpenTab("driver-kpis", me) });
@@ -110,7 +114,7 @@ export default function KpisDeChoferesPage() {
   const uso = useMemo(() => usoDeLaApp({
     ordenes: deliveries, eventos: eventosDeMarca.eventos, personas: users, desde, hasta,
     gps: marcas.estado === "listo" ? gpsDeLosInformes(marcas.informes, marcasDeOrden) : null,
-    diaLibre: (chofer, fecha) => !!diasLibres.get(chofer)?.has(fecha),
+    diaLibre: (choferId, fecha) => (choferId ? !!diasLibres.get(choferId)?.has(fecha) : false),
   }), [deliveries, eventosDeMarca.eventos, users, desde, hasta, marcas.estado, marcas.informes, marcasDeOrden, diasLibres]);
   // 16-dic: la Precisión y el Puntaje dependen del GPS. Mientras se lee, NO se enseña un número provisional (Robert vio
   // 156 y luego 117 para Julio en el mismo filtro): «…» hasta que esté; si el GPS falla, «—».
