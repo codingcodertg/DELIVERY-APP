@@ -6,7 +6,7 @@
 #
 # Qué hace en cada corrida:
 #   1. GET  <hub>/api/salud-base       (pública: ¿contesta la base?)
-#   2. GET  <hub>/api/salud-sistema    (con la cabecera x-salud-secreto: los 8 chequeos)
+#   2. GET  <hub>/api/salud-sistema    (con la cabecera x-salud-secreto: los 8 chequeos) — cada 15 min, o siempre si algo falla
 #   3. Si un chequeo sale en «fail» 2 veces seguidas → notificación de Windows + POST <hub>/api/salud-sistema/alerta
 #      (el hub manda el correo por Resend y pone la campana). Cuando vuelve → «recuperado», igual.
 #      Sin cambios, no avisa nada (el estado vive en estado.json, junto a este archivo).
@@ -102,6 +102,15 @@ try {
   if ($code -eq 503) { $niveles['base'] = 'fail'; $mensajes['base'] = 'La base no contesta (salud-base 503).' }
 }
 
+# La revisión completa (salud-sistema: 8 chequeos, lee la base) va cada 3 corridas (~15 min). Cada 5 min solo
+# salud-base, que es barata. Si algo está fallando o avisado, o la base no contesta, se hace completa siempre.
+$corrida = 0
+if (Test-Path $estadoPath) { try { $corrida = [int]((Get-Content $estadoPath -Raw -Encoding UTF8 | ConvertFrom-Json).corrida) } catch {} }
+$corrida = ($corrida + 1) % 3
+$algoFalla = (@($estado.seguidas.Values | Where-Object { $_ -gt 0 }).Count -gt 0) -or ($estado.avisados.Count -gt 0) -or ($niveles['base'] -ne 'ok')
+$completa = $Prueba -or $algoFalla -or ($corrida -eq 0)
+
+if (-not $completa) { Escribe 'solo salud-base (revisión completa cada 15 min)' } else {
 try {
   $s = PideJson "$script:hub/api/salud-sistema"
   $hubContesta = $true
@@ -111,6 +120,7 @@ try {
   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode; $hubContesta = $true }
   if ($code -eq 401) { Escribe 'el hub rechazó el secreto (401): revisa SALUD_BOT_SECRET en Vercel y config.json' }
   elseif ($code) { Escribe "salud-sistema respondió $code" }
+}
 }
 
 if (-not $hubContesta) {
@@ -175,5 +185,6 @@ if (($estado.pendientes.fallan.Count -or $estado.pendientes.recuperados.Count) -
 }
 
 if (-not $Prueba) {
+  $estado.corrida = $corrida
   ($estado | ConvertTo-Json -Depth 5) | Set-Content -Path $estadoPath -Encoding UTF8
 }
