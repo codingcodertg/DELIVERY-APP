@@ -72,6 +72,7 @@ import { EtiquetaDeSO, FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from
 import { tipoDeLaFichaDeSiempre, TIPOS_NUEVOS, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
+import { AVISO_DESTINO_SOLO_CIUDAD, destinoSoloCiudad } from "@/lib/destino-exacto";
 import { LocationCombo } from "@/components/LocationCombo";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { AdjuntosDeLaOrden } from "@/components/AdjuntosDeLaOrden";
@@ -891,13 +892,20 @@ export function OrderModal({
   const direccionesValidas = async (payload: Draft): Promise<{ ok: true; parche: Partial<Delivery> } | { ok: false }> => {
     const parche: Partial<Delivery> = {};
     for (const r of direccionesARevisar(payload, existing, settings.stores ?? [], settings.order_type_rules)) {
+      // #2270: un destino que es solo ciudad/condado no se guarda (salvo pin a mano o dirección de tienda).
+      if (r.que === "entrega" && destinoSoloCiudad(r.texto, { pinManual: !!r.punto && payload.delivery_pin_source === "manual", tiendas: settings.stores ?? [] })) {
+        notify(t(AVISO_DESTINO_SOLO_CIUDAD.en, AVISO_DESTINO_SOLO_CIUDAD.es)); return { ok: false };
+      }
       const c = direccionCompleta(r.texto);
       if (!c.ok) { notify(avisoDireccionIncompleta(r.que, c.falta, lang)); return { ok: false }; }
       let punto = r.punto;
       if (!punto && r.geocodificar && !teaching) {
         try {
           const res = await fetch("/api/geocode-point", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: r.texto }) });
-          const resultado = resultadoDeRespuesta(res.status, await res.json().catch(() => null));
+          const cuerpo = await res.json().catch(() => null);
+          // Google solo halló la ciudad/condado (tipos locality / administrative_area): falta la calle.
+          if (r.que === "entrega" && (cuerpo as { aproximado?: boolean } | null)?.aproximado) { notify(t(AVISO_DESTINO_SOLO_CIUDAD.en, AVISO_DESTINO_SOLO_CIUDAD.es)); return { ok: false }; }
+          const resultado = resultadoDeRespuesta(res.status, cuerpo);
           if (resultado.kind === "ok") {
             punto = { lat: resultado.lat, lng: resultado.lng };
             if (r.que === "entrega") Object.assign(parche, parcheDeUbicacion(punto));
@@ -915,6 +923,9 @@ export function OrderModal({
   /** La puerta síncrona del «Enviar» de un borrador que ya existía: completas, y el punto que tenga dentro de la región. */
   const direccionesCompletasDe = (fila: Delivery): boolean => {
     for (const r of direccionesARevisar(fila, fila, settings.stores ?? [], settings.order_type_rules)) {
+      if (r.que === "entrega" && destinoSoloCiudad(r.texto, { pinManual: fila.delivery_pin_source === "manual", tiendas: settings.stores ?? [] })) {
+        notify(t(AVISO_DESTINO_SOLO_CIUDAD.en, AVISO_DESTINO_SOLO_CIUDAD.es)); return false;
+      }
       const c = direccionCompleta(r.texto);
       if (!c.ok) { notify(avisoDireccionIncompleta(r.que, c.falta, lang)); return false; }
       if (r.punto && puntoDentroDeLaRegion(r.punto.lat, r.punto.lng, settings.stores ?? []) === false) { notify(avisoFueraDeLaRegion(r.que, lang)); return false; }
