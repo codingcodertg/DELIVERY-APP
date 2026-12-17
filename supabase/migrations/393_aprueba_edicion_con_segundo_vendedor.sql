@@ -47,4 +47,4 @@ begin
 end $function$
 ;
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('393_aprueba_edicion_con_segundo_vendedor.sql', '045281c1867650c05ebe527acaaad39bfae6565310f4b4023c9b7a4008703473') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('393_aprueba_edicion_con_segundo_vendedor.sql', '92777a7580630a5b3781f87e5a48043ebfb29f57ecb9d660435e5e0d703059fe') on conflict (name) do nothing;

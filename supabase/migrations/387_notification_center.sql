@@ -246,4 +246,4 @@ create trigger notifications_filtra_por_config
   for each row execute function public.avisos_config_filtra();
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('387_notification_center.sql', '3d8d5d9e8a03c4013a7e0d0b088c2d994b13809603b147797fdb384091db44d3') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('387_notification_center.sql', '15d092c4a9bdb05d0ebd2dcd99472ee318846da1649e0aa98565be9660a48ec7') on conflict (name) do nothing;
