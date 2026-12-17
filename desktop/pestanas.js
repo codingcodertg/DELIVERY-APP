@@ -146,6 +146,24 @@ function vaAPestana(disposicion) {
   return disposicion === "foreground-tab" || disposicion === "background-tab";
 }
 
+/**
+ * 1.7.1: descanso del fichaje. `conBloqueo`: ids de las pestañas que ahora muestran la pantalla de bloqueo.
+ * Devuelve la pestaña que debe quedar delante (la activa si ya lo muestra; si no, la principal o la primera que lo
+ * tenga), o null si no hay descanso. Mientras haya descanso la barra se esconde y esa vista tapa TODA la ventana.
+ */
+function pestanaDelDescanso(e, conBloqueo) {
+  const ids = (conBloqueo || []).filter((id) => indiceDe(e, id) >= 0);
+  if (!ids.length) return null;
+  if (ids.includes(e.activa)) return e.activa;
+  const principal = e.pestanas.find((p) => p.principal);
+  return principal && ids.includes(principal.id) ? principal.id : ids[0];
+}
+
+/** Alto de la barra: 0 si está plegado o si hay descanso (la vista tapa toda la ventana). */
+function altoDeBarra(alto, { plegado = false, descanso = false } = {}) {
+  return plegado || descanso ? 0 : alto;
+}
+
 /** ¿Arranca la app en modo pestañas? Solo si la última respuesta firme del sitio fue «admin» y no está apagado. */
 function modoAlArrancar(conf) {
   return !!(conf && conf.admin === true && conf.activado !== false);
@@ -154,4 +172,5 @@ function modoAlArrancar(conf) {
 module.exports = {
   LIMITE, DORMIR_MS, crear, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir,
   paraGuardar, desdeGuardado, tituloDePestana, vaAPestana, modoAlArrancar,
+  pestanaDelDescanso, altoDeBarra,
 };

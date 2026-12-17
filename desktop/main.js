@@ -36,7 +36,7 @@ const { tituloDeLaVentana } = require("./titulo.js");
 // 1.7.0: pestañas (experimental, solo admins). El estado vive en pestanas.js, que tiene pruebas.
 const {
   LIMITE, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir, paraGuardar, desdeGuardado,
-  tituloDePestana, vaAPestana, modoAlArrancar,
+  tituloDePestana, vaAPestana, modoAlArrancar, pestanaDelDescanso, altoDeBarra,
 } = require("./pestanas.js");
 // D-1057: el programa se llama iFloor, pero sus datos (registro del dispositivo, sesión, ventana) siguen en la carpeta de
 // siempre. Sin esto, cambiar el productName los movía a %APPDATA%\iFloor y cada PC tenía que volver a aprobarse.
@@ -247,6 +247,7 @@ function crearVentana() {
   let estado = null;            // estado de pestanas.js (solo con pestañas)
   const vistas = new Map();     // id → WebContentsView
   let plegado = false;          // el sitio dijo «no es admin»: una sola vista a pantalla completa, sin barra
+  let descanso = false;         // 1.7.1: hay pantalla de bloqueo del almuerzo: sin barra, sin cambiar de pestaña
   let aviso = null;
   let principal = win.webContents;
   const hubs = () => (conPestanas ? [...vistas.values()].map((v) => v.webContents) : [win.webContents]).filter((w) => !w.isDestroyed());
@@ -457,7 +458,7 @@ function crearVentana() {
       if (input.control && input.shift && k === "t" && esAdmin) { e.preventDefault(); ofreceEncender(); }
       return;
     }
-    if (plegado || !input.control || input.alt) return;
+    if (plegado || descanso || !input.control || input.alt) return;
     if (k === "t" && !input.shift) { e.preventDefault(); accion({ tipo: "nueva" }); return; }
     if (k === "w" && !input.shift) { e.preventDefault(); accion({ tipo: "cerrar", id: estado.activa }); return; }
     if (k === "tab") { e.preventDefault(); accion({ tipo: "activar", id: vecina(estado, input.shift ? -1 : 1) }); return; }
@@ -500,7 +501,7 @@ function crearVentana() {
   const coloca = () => {
     if (!conPestanas || win.isDestroyed()) return;
     const [ancho, alto] = win.getContentSize();
-    const arriba = plegado ? 0 : ALTO_BARRA;
+    const arriba = altoDeBarra(ALTO_BARRA, { plegado, descanso });
     // Solo la activa está colgada de la ventana; las demás se descuelgan (Chromium las trata como ocultas y las
     // frena). Se descuelgan en vez de `setVisible(false)`: en Electron 33 una vista que vuelve de `setVisible(false)`
     // no se repintaba (medido al probar en local).
@@ -561,7 +562,7 @@ function crearVentana() {
   };
 
   function abrePestana(url, { activar: act = true, junto = null } = {}) {
-    if (plegado) return;
+    if (plegado || descanso) return;
     const r = nueva(estado, url, { activar: false, junto, ahora: Date.now() });
     if (r.lleno) { aviso = { texto: `Máximo ${LIMITE} pestañas: cierre una para abrir otra.`, cuando: Date.now() }; pinta(); return; }
     estado = r.estado;
@@ -572,7 +573,7 @@ function crearVentana() {
   }
 
   function accion(a) {
-    if (!conPestanas || !a || plegado) return;
+    if (!conPestanas || !a || plegado || descanso) return;
     switch (a.tipo) {
       case "lista": pinta(); return;
       case "nueva": abrePestana(INICIO, { activar: true }); return;
@@ -676,11 +677,38 @@ function crearVentana() {
         pinta();
       });
     }, 60_000);
+    // 1.7.1: el bloqueo del almuerzo (FichajeDelHub, `[data-bloqueo-del-hub]`) vive dentro de una vista; la barra
+    // y las demás pestañas quedaban fuera. Cada 1,5 s se mira qué vistas lo muestran: mientras haya, la vista que lo
+    // tiene queda delante y tapa TODA la ventana (sin barra), y no se puede cambiar, abrir ni cerrar pestañas
+    // (ni con la barra ni con atajos). Al volver del almuerzo, todo vuelve como estaba.
+    let mirando = false;
+    const vigilaDescanso = setInterval(() => {
+      if (mirando || win.isDestroyed()) return;
+      mirando = true;
+      Promise.all([...vistas.entries()].map(([id, v]) => (v.webContents.isDestroyed()
+        ? Promise.resolve([id, false])
+        : v.webContents.executeJavaScript("!!document.querySelector('[data-bloqueo-del-hub]')", true).then((s) => [id, !!s]).catch(() => [id, false]))))
+        .then((r) => {
+          if (win.isDestroyed() || !estado) return;
+          const objetivo = pestanaDelDescanso(estado, r.filter(([, s]) => s).map(([id]) => id));
+          const ahora = objetivo != null;
+          if (!ahora && !descanso) return;
+          const cambia = ahora && objetivo !== estado.activa;
+          if (ahora === descanso && !cambia) return;   // nada nuevo
+          if (cambia) estado = activar(estado, objetivo, Date.now());
+          descanso = ahora;
+          coloca(); pinta();
+          const v = vistas.get(estado.activa);
+          if (v && !v.webContents.isDestroyed() && ahora) v.webContents.focus();
+        })
+        .finally(() => { mirando = false; });
+    }, 1500);
     win.on("close", () => { clearTimeout(guardado); guardaPestanas(); });
     // Solo con `npm start`: para revisar el estado desde las herramientas de desarrollo. La app instalada no lo tiene.
     if (!app.isPackaged) global.__pestanas = () => ({ estado, vistas: [...vistas.keys()], plegado });
     win.on("closed", () => {
       clearInterval(sueno);
+      clearInterval(vigilaDescanso);
       for (const id of [...vistas.keys()]) quitaVista(id);
     });
   } else {

@@ -139,10 +139,10 @@ describe("reglas sueltas", () => {
     expect(P.tituloDePestana("")).toBe("RTG Hub");
   });
 
-  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.0", () => {
+  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.1", () => {
     const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
     for (const f of ["pestanas.js", "pestanas-preload.js", "pestanas-barra.html"]) expect(pkg.build.files).toContain(f);
-    expect(pkg.version).toBe("1.7.0");
+    expect(pkg.version).toBe("1.7.1");
   });
 
   it("el origen de confianza se aprende de INICIO, no de la URL guardada de la principal", () => {
@@ -166,5 +166,29 @@ describe("reglas sueltas", () => {
     const main = readFileSync("desktop/main.js", "utf8");
     expect(main).toContain('...(conPestanas ? { preload: path.join(__dirname, "pestanas-preload.js") } : {})');
     expect(main.match(/preload:/g)).toHaveLength(1);
+  });
+});
+
+describe("descanso del fichaje (1.7.1)", () => {
+  it("sin bloqueo no hay pestaña de descanso", () => {
+    expect(P.pestanaDelDescanso(llena(), [])).toBeNull();
+    expect(P.pestanaDelDescanso(llena(), [99])).toBeNull();
+  });
+  it("la activa si lo muestra; si no, la principal; si no, la primera que lo tenga", () => {
+    const e = llena();
+    expect(P.pestanaDelDescanso(e, [1, e.activa])).toBe(e.activa);
+    expect(P.pestanaDelDescanso(e, [3, 1])).toBe(1);
+    expect(P.pestanaDelDescanso(e, [3])).toBe(3);
+  });
+  it("la barra desaparece en descanso o plegado y vuelve al terminar", () => {
+    expect(P.altoDeBarra(34)).toBe(34);
+    expect(P.altoDeBarra(34, { descanso: true })).toBe(0);
+    expect(P.altoDeBarra(34, { plegado: true })).toBe(0);
+  });
+  it("main.js tapa todo durante el descanso", () => {
+    const main = readFileSync(new URL("../../desktop/main.js", import.meta.url), "utf8");
+    expect(main).toContain("altoDeBarra(ALTO_BARRA, { plegado, descanso })");
+    expect(main).toContain("[data-bloqueo-del-hub]");
+    expect(main).toMatch(/plegado \|\| descanso \|\| !input\.control/);
   });
 });
