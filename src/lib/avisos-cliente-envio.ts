@@ -4,6 +4,7 @@ import {
   type OrdenParaAviso, type TipoDeAviso,
 } from "@/lib/avisos-cliente";
 import { routeOrder } from "@/lib/dispatch";
+import { sitioPublico } from "@/lib/sitio";
 import { marcasDeParadas } from "@/lib/acciones-parada";
 import { todayISO } from "@/lib/utils";
 import { paradasDelChofer } from "@/lib/ordenes-del-dia";
@@ -228,7 +229,5 @@ export async function darDeBaja(db: ClienteMinimo, token: string): Promise<Infor
 /** El dominio público para los enlaces: el de producción de Vercel si lo hay (el cron puede llegar por la URL del
  * despliegue), si no el de la petición. */
 export function origenPublico(urlDeLaPeticion: string, env: Record<string, string | undefined> = process.env): string {
-  const prod = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (prod) return `https://${prod.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
-  return new URL(urlDeLaPeticion).origin;
+  return sitioPublico(urlDeLaPeticion, env);
 }

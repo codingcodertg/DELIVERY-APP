@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 // prueba hasta hoy.
 const requerir = createRequire(import.meta.url);
 const { crearConfianza } = requerir("../../desktop/origenes.js") as {
-  crearConfianza: (o: string) => {
+  crearConfianza: (o: string, otros?: string[]) => {
     esNuestro: (u: string) => boolean;
     aprendeDeLaPrimeraCarga: (u: string) => string | null;
     origenes: () => string[];
@@ -204,5 +204,27 @@ describe("el cableado de la ventana", () => {
     expect(main).toContain("setWindowOpenHandler");
     expect(main).toContain('win.webContents.on("will-navigate"');
     expect((main.match(/if \(esNuestro\(url\)\)/g) ?? []).length).toBe(2);
+  });
+});
+
+describe("cambio de dominio (iFloor): el viejo y el nuevo valen desde el arranque", () => {
+  const IFLOOR = "https://ifloorhub.com";
+  it("los dos orígenes son nuestros sin tener que aprender nada", () => {
+    const c = crearConfianza(NUEVO, [NUEVO, IFLOOR]);
+    expect(c.esNuestro(`${NUEVO}/home`)).toBe(true);
+    expect(c.esNuestro(`${IFLOOR}/login`)).toBe(true);
+    expect(c.yaAprendio()).toBe(false);
+  });
+  it("un vacío, un http o basura en la lista no añade nada; sigue sin confiar en subdominios ni en dominios parecidos", () => {
+    const c = crearConfianza(NUEVO, ["", "http://ifloorhub.com", "no es url", IFLOOR]);
+    expect(c.origenes()).toEqual([NUEVO, IFLOOR]);
+    expect(c.esNuestro("https://www.ifloorhub.com/x")).toBe(false);
+    expect(c.esNuestro("https://ifloorhub.com.evil.com/x")).toBe(false);
+  });
+  it("aprender la primera carga sigue siendo una sola vez", () => {
+    const c = crearConfianza(NUEVO, [IFLOOR]);
+    expect(c.aprendeDeLaPrimeraCarga(`${IFLOOR}/home`)).toBe(null);
+    expect(c.aprendeDeLaPrimeraCarga("https://otro.example/x")).toBe(null);
+    expect(c.esNuestro("https://otro.example/x")).toBe(false);
   });
 });

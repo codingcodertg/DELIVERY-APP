@@ -271,8 +271,10 @@ describe("el proveedor: nunca el real en el demo", () => {
     expect(src).toContain("await proveedorReal.sms(destino, body.message)");
     expect(src).not.toContain("api.twilio.com");
   });
-  it("origen de los enlaces: el dominio de producción si Vercel lo da, si no el de la petición", () => {
+  it("origen de los enlaces: el dominio fijo del hub en Vercel (no el propio más corto), si no el de la petición", () => {
     expect(origenPublico("https://x-123.vercel.app/api/cron/y", { VERCEL_PROJECT_PRODUCTION_URL: "rtg-hub.vercel.app" })).toBe("https://rtg-hub.vercel.app");
+    expect(origenPublico("https://x-123.vercel.app/api/cron/y", { VERCEL_PROJECT_PRODUCTION_URL: "businesscard.rdztilegroup.com" })).toBe("https://rtg-hub.vercel.app");
+    expect(origenPublico("https://x-123.vercel.app/api/cron/y", { NEXT_PUBLIC_SITE_URL: "https://ifloorhub.com" })).toBe("https://ifloorhub.com");
     expect(origenPublico("http://localhost:3000/api/x", {})).toBe("http://localhost:3000");
   });
 });

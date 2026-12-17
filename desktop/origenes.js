@@ -39,7 +39,7 @@
  * Lo que **no** se hace, y el encargo lo pedía explícitamente: tratar como interno cualquier
  * origen donde la ventana acabe. Estar cargado no vuelve confiable a nadie.
  */
-function crearConfianza(origenCompilado) {
+function crearConfianza(origenCompilado, otrosPropios = []) {
   const confiables = new Set();
   let aprendido = false;
   const normaliza = (u) => {
@@ -56,6 +56,12 @@ function crearConfianza(origenCompilado) {
 
   const inicial = normaliza(origenCompilado);
   if (inicial) confiables.add(inicial);
+  // Los demás dominios propios (desktop/dominios.js): con un cambio de dominio, el viejo y el
+  // nuevo valen los dos desde el arranque, sin depender de aprender la redirección.
+  for (const o of otrosPropios) {
+    const n = normaliza(o);
+    if (n && n.startsWith("https://")) confiables.add(n);   // los propios son https; un http no entra
+  }
 
   return {
     /** ¿Esta URL se abre DENTRO de la ventana? */
