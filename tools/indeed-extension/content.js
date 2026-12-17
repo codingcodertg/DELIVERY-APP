@@ -296,7 +296,10 @@
   }
 
   async function copiaDiagnostico() {
-    const texto = X.diagnostico(document);
+    const lineas = X.diagnostico(document).split("\n");
+    const dd = await pideAlServicio({ tipo: "diagDescargas" });
+    lineas.splice(3, 0, (dd && typeof dd.linea === "string" ? dd.linea : "Descargas de Indeed vistas: ? (sin respuesta del worker)").slice(0, 400));
+    const texto = lineas.join("\n");
     try {
       await navigator.clipboard.writeText(texto);
       muestraToast("Diagnóstico copiado. Pégalo en el chat.");
@@ -337,7 +340,12 @@
       let { url, boton } = X.enlaceCv(document, sourcing);
       // Smart Sourcing: el CV que generó la propia página al usar el menú de descarga de Indeed (captura-pagina.js).
       if (!url && sourcing) url = capturaCv();
-      if (!url && sourcing) return { result: "not-found", error: null, pista: true };
+      // 0.7.0: el «Indeed profile» PDF no pasa por la página; lo ve el worker en chrome.downloads (reciente o en 25 s).
+      if (!url && sourcing) {
+        muestraToast("Buscando el CV en las descargas de Indeed… (si no lo bajaste, pulsa la flecha de descarga de Indeed)");
+        const r = await pideAlServicio({ tipo: "cvDescarga", externalId });
+        return r || { result: "failed", error: "sin respuesta de la extensión" };
+      }
       if (!url) return { result: "not-found", error: boton ? "Indeed lo muestra como botón sin enlace" : null };
       let res;
       try {
@@ -569,6 +577,30 @@
   window.addEventListener("hashchange", programa);
   setInterval(revisa, 1500);
   revisa();
+  // 0.7.0: el worker pide a ESTA pestaña leer una descarga de Indeed (blob: de este mismo origen, o https *.indeed.com
+  // con la sesión). Solo del worker de esta extensión; devuelve los bytes en base64 solo si son PDF/DOC/DOCX.
+  chrome.runtime.onMessage.addListener((msg, sender, responder) => {
+    if (!msg || msg.tipo !== "bajaUrl" || sender.id !== chrome.runtime.id || sender.tab) return false;
+    (async () => {
+      const u = String(msg.url || "");
+      let ok = false;
+      try {
+        ok = u.startsWith("blob:") ? new URL(u.slice(5)).origin === location.origin && N.blobDeIndeed(u) : !!N.enlaceIndeed(u);
+      } catch { ok = false; }
+      if (!ok) return { error: "URL no permitida" };
+      let res;
+      try {
+        res = await fetch(u, { credentials: "include" });
+      } catch {
+        return { error: "fetch falló (¿blob revocado o CORS?)" };
+      }
+      if (!res.ok) return { error: `respondió ${res.status}` };
+      const b = new Uint8Array(await res.arrayBuffer());
+      const v = N.validaCvBytes(b);
+      return v.ok ? { base64: N.aBase64(b) } : { error: v.motivo };
+    })().then(responder, () => responder({ error: "error al leer" }));
+    return true;
+  });
   // ¿Soy la pestaña auxiliar del perfil? (solo si el worker lo confirma por el id de esta pestaña)
   modoAuxiliar().catch(() => {});
 })();
