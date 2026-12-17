@@ -390,3 +390,10 @@ test("aterrizoEnPerfil: mismo resumeKey en Sourcing; employers sin login en soli
   assert.equal(N.aterrizoEnPerfil(a, "https://employers.indeed.com/account/login"), false);
   assert.equal(N.aterrizoEnPerfil(null, "https://employers.indeed.com/x"), false);
 });
+
+
+test("puesto desde el mensaje automático de la empresa", () => {
+  assert.equal(N.puestoDeMensajeDeEmpresa("Hi Nicholas, thanks for applying to our Inventory and Warehouse Coordinator job. We reviewed"), "Inventory and Warehouse Coordinator");
+  assert.equal(N.puestoDeMensajeDeEmpresa("thanks for applying for the Sales Representative position!"), "Sales Representative");
+  assert.equal(N.puestoDeMensajeDeEmpresa("hola, mi numero es 555"), null);
+});
