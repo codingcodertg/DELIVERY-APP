@@ -69,7 +69,8 @@ export interface DataState {
   /** Crea al candidato; si la BASE ya tiene a esa persona (mismo teléfono o nombre), NO crea otro: devuelve el existente
    *  con `yaExistia: true` (reunión 11 nov, duplicados de Indeed). */
   addCandidate: (c: Partial<Candidate>) => Promise<(Candidate & { yaExistia?: boolean }) | null>;
-  updateCandidate: (id: string, patch: Partial<Candidate>) => Promise<void>;
+  /** true cuando la base confirmó el cambio; un fallo ya se avisó con notify (la entrevista no borra su borrador si falla). */
+  updateCandidate: (id: string, patch: Partial<Candidate>) => Promise<boolean>;
   deleteCandidate: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
   /** true si el contacto quedó guardado; un fallo ya se avisó con notify (Llamadas pendientes no sigue si falla). */
@@ -435,8 +436,14 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         patch.status !== undefined ? { ...patch, stage_changed_at: new Date().toISOString() } : patch,
       );
       setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, ...finalPatch } : c)));
-      const { error } = await supabase.from("candidates").update(finalPatch).eq("id", id);
-      if (error) notify("Error: " + error.message);
+      try {
+        const { error } = await supabase.from("candidates").update(finalPatch).eq("id", id);
+        if (error) { notify("Error: " + error.message); return false; }
+        return true;
+      } catch (e) {
+        notify("Error: " + (e instanceof Error ? e.message : String(e)));
+        return false;
+      }
     },
     [supabase, notify],
   );

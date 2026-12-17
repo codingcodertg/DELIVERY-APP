@@ -10,6 +10,7 @@ import { BotonTextoPuedoLlamar } from "./BotonTextoPuedoLlamar";
 import { BotonCopiarParaElGerente } from "./BotonCopiarParaElGerente";
 import { ComunicacionesRingCentral } from "./ComunicacionesRingCentral";
 import { InPersonScheduleModal } from "./InPersonScheduleModal";
+import { clearDraft, entrevistaSinGuardar, freshDraft, writeDraft } from "@/lib/recruiting/borrador-de-entrevista";
 import { AvisoDeChoque } from "./AvisoDeChoque";
 import { BotonContratar } from "./BotonContratar";
 import { hoyEnBrownsville, instanteDePared, paredDeInstante, sumarDias } from "@/lib/recruiting/hora-de-brownsville";
@@ -127,7 +128,7 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
       {children}
       {profileId && <ProfileModal id={profileId} close={() => setProfileId(null)} />}
       {scheduleId && <ScheduleModal id={scheduleId} kind="phone" close={() => setScheduleId(null)} />}
-      {inPersonId && <InPersonScheduleModal id={inPersonId} close={() => setInPersonId(null)} />}
+      {inPersonId && <InPersonScheduleModal id={inPersonId} close={() => setInPersonId(null)} abrirEntrevista={(x) => { setInPersonId(null); setInterviewId(x); }} />}
       {discard && <DiscardModal id={discard.id} stageKey={discard.stageKey} close={() => setDiscard(null)} />}
       {outcomeId && <OutcomeModal id={outcomeId} close={() => setOutcomeId(null)} />}
       {newCandidate && <NewCandidateModal close={() => setNewCandidate(false)} />}
@@ -191,6 +192,7 @@ function ProfileModal({ id, close }: { id: string; close: () => void }) {
   };
 
   const s = stageOf(stages, c.status);
+  const sinGuardar = entrevistaSinGuardar(c.id, c.interview?.date);
   const avg = c.interview?.average ?? null;
   const recName = recruiters.find((r) => r.id === c.assigned_recruiter)?.full_name ?? "—";
   const job = jobs.find((j) => j.id === c.job_id) ?? null;
@@ -364,7 +366,9 @@ function ProfileModal({ id, close }: { id: string; close: () => void }) {
         </div>
 
         <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
-          <button className="btn btn-primary" onClick={() => { close(); ui.openInterview(c.id); }}>🎤 {c.interview ? t("Edit interview", "Editar entrevista") : t("Start interview", "Iniciar entrevista")}</button>
+          <button className="btn btn-primary" onClick={() => { close(); ui.openInterview(c.id); }}>
+            🎤 {sinGuardar ? t("Continue interview (unsaved draft)", "Continuar entrevista (borrador sin guardar)") : c.interview ? t("Edit interview", "Editar entrevista") : t("Start interview", "Iniciar entrevista")}
+          </button>
           <button className="btn btn-ghost" onClick={() => { close(); ui.openSchedule(c.id); }}>📅 {t("Schedule call", "Agendar llamada")}</button>
           <button className="btn btn-ghost" onClick={() => { close(); ui.openScheduleInPerson(c.id); }}>🤝 {t("Schedule in-person", "Agendar presencial")}</button>
           {c.interview && <button className="btn btn-ghost" onClick={() => { close(); ui.openInterviewView(c.id); }}>👁 {t("View interview", "Ver entrevista")}</button>}
@@ -948,7 +952,7 @@ function DiscardModal({ id, stageKey, close }: { id: string; stageKey: string; c
   };
 
   return (
-    <div className="overlay" onClick={close}>
+    <div className="overlay" onClick={() => { if (reason.trim() !== (c?.discard_reason ?? "").trim() && !confirm(t("Close and lose what you typed?", "¿Cerrar y perder lo que escribiste?"))) return; close(); }}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>
           {fillingIn ? "📝 " + t("Add discard reason", "Agregar motivo de descarte") : "🚫 " + t("Discard candidate", "Descartar candidato")} — {c.name}
@@ -1166,52 +1170,7 @@ const PRESCREEN_KEY_BY_CATEGORY: Record<string, string> = {
   "Education / Certifications": "education",
 };
 
-/* ---- Interview drafts ----
- * An interview is filled in live, on a call, and used to be held only in React
- * state: any close — a stray click on the backdrop, a closed tab, a crash —
- * threw the whole thing away silently. Two real interviews were lost that way.
- * Every keystroke is now mirrored to localStorage and restored on reopen.
- *
- * localStorage (not a `candidates` column) on purpose: it needs no migration and
- * survives a crash or an offline moment, which is exactly when a draft matters.
- * The trade-off is that a draft does not follow you to another browser — a saved
- * interview does, and `save()` clears the draft, so this only affects work that
- * was never saved anywhere. */
-const DRAFT_PREFIX = "recruit_interview_draft_";
-type InterviewDraft = {
-  answers: Record<string, InterviewAnswer>;
-  notes: string;
-  at: string;
-  recruiterScore?: number | null;
-  recommendation?: RecruiterRecommendation | null;
-};
-
-function readDraft(id: string): InterviewDraft | null {
-  try {
-    const raw = localStorage.getItem(DRAFT_PREFIX + id);
-    if (!raw) return null;
-    const d = JSON.parse(raw) as InterviewDraft;
-    return d && typeof d === "object" && d.answers ? d : null;
-  } catch { return null; }
-}
-function writeDraft(id: string, d: InterviewDraft) {
-  try { localStorage.setItem(DRAFT_PREFIX + id, JSON.stringify(d)); } catch { /* ignore */ }
-}
-function clearDraft(id: string) {
-  try { localStorage.removeItem(DRAFT_PREFIX + id); } catch { /* ignore */ }
-}
-// A draft only wins over the saved interview when it is newer. Otherwise it is
-// leftover from before a save (possibly on another device) and is dropped, so a
-// stale draft can never shadow a real saved interview.
-function freshDraft(id: string, savedAt: string | undefined): InterviewDraft | null {
-  const d = readDraft(id);
-  if (!d) return null;
-  if (savedAt && new Date(d.at).getTime() <= new Date(savedAt).getTime()) {
-    clearDraft(id);
-    return null;
-  }
-  return d;
-}
+/* Borradores de la entrevista: src/lib/recruiting/borrador-de-entrevista.ts */
 
 function InterviewModal({ id, close, openResume }: { id: string; close: () => void; openResume: (id: string) => void }) {
   const { candidates, questions, jobs, questionSets, settings, stages, templates, me, updateCandidate, addContact, notify } = useData();
@@ -1231,8 +1190,10 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
     const job = jobs.find((j) => j.id === c?.job_id) ?? null;
     return preguntasDeEntrevista({ vacante: job, rolDelCandidato: c?.role, conjuntos: questionSets, preguntas: questions });
   }, [questions, c?.role, c?.job_id, jobs, questionSets]);
-  // Restore a newer draft over the saved interview; see freshDraft above.
-  const restored = useMemo(() => freshDraft(id, c?.interview?.date), [id, c?.interview?.date]);
+  // Restore a newer draft over the saved interview. ONCE, on open: as a memo on c.interview.date it re-ran
+  // when the optimistic save stamped a new date and wiped the draft before the database had answered.
+  const [restored] = useState(() => freshDraft(id, c?.interview?.date));
+  const [guardando, setGuardando] = useState(false);
   const [answers, setAnswers] = useState<Record<string, InterviewAnswer>>(
     () => restored?.answers ?? (c?.interview ? { ...c.interview.answers } : {}),
   );
@@ -1321,8 +1282,9 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
     recommendation != null ||
     Object.values(answers).some((a) => a.grade != null || (a.note ?? "").trim().length > 0);
 
-  /** Write the interview to the candidate. No toast, no close — callers decide. */
-  const persistInterview = async () => {
+  /** Write the interview to the candidate. No toast, no close — callers decide.
+   *  true only when the database confirmed it; on failure the draft and the dialog stay, and nothing chains on. */
+  const persistInterview = async (): Promise<boolean> => {
     const interview: Interview = {
       answers,
       generalNotes: notes,
@@ -1338,17 +1300,33 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
         category: q.category ?? null,
       })),
     };
-    await updateCandidate(c.id, {
-      interview,
-      ...(c.tags.includes(CALL_AGAIN_TAG) ? { tags: c.tags.filter((tg) => tg !== CALL_AGAIN_TAG) } : {}),
-    });
+    setGuardando(true);
+    let ok = false;
+    try {
+      ok = await updateCandidate(c.id, {
+        interview,
+        ...(c.tags.includes(CALL_AGAIN_TAG) ? { tags: c.tags.filter((tg) => tg !== CALL_AGAIN_TAG) } : {}),
+      });
+    } catch {
+      ok = false;
+    } finally {
+      setGuardando(false);
+    }
+    if (!ok) {
+      notify(t(
+        "⚠ The interview was NOT saved (connection or server). Your notes are still here and kept as a draft — try Save again.",
+        "⚠ La entrevista NO se guardó (conexión o servidor). Tus notas siguen aquí y quedan como borrador — vuelve a pulsar Guardar.",
+      ));
+      return false;
+    }
     // Saved for real — the draft has done its job.
     clearDraft(c.id);
     setDirty(false);
+    return true;
   };
 
   const save = async (thenResume: boolean) => {
-    await persistInterview();
+    if (!(await persistInterview())) return;
     notify(t("Interview saved ✓", "Entrevista guardada ✓"));
     close();
     if (thenResume) openResume(c.id);
@@ -1357,8 +1335,7 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
   /** Al terminar la entrevista, agendar la presencial sin buscar al candidato otra vez (D-585):
    * guarda lo calificado —es la evidencia de por qué se cita— y abre el diálogo de agendar. */
   const saveAndSchedule = async () => {
-    if (hasContent) await persistInterview();
-    else { clearDraft(c.id); setDirty(false); }
+    if (hasContent && !(await persistInterview())) return;
     close();
     ui.openScheduleInPerson(c.id);
   };
@@ -1368,8 +1345,7 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
    * modal collects the reason and who decided. */
   const saveAndDiscard = async () => {
     if (!lostStage) return;
-    if (hasContent) await persistInterview();
-    else { clearDraft(c.id); setDirty(false); }
+    if (hasContent && !(await persistInterview())) return;
     close();
     ui.openDiscard(c.id, lostStage.key);
   };
@@ -1582,10 +1558,11 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
                 {dirty ? "📝 " + t("Draft saved ", "Borrador guardado ") + fmtDateTime(draftAt) : ""}
               </span>
             )}
-            <button className="btn btn-primary" onClick={() => save(false)}>{t("Save", "Guardar")}</button>
-            <button className="btn btn-green" onClick={() => save(true)}>{t("Save and view summary", "Guardar y ver resumen")}</button>
+            <button className="btn btn-primary" disabled={guardando} onClick={() => save(false)}>{guardando ? t("Saving…", "Guardando…") : t("Save", "Guardar")}</button>
+            <button className="btn btn-green" disabled={guardando} onClick={() => save(true)}>{t("Save and view summary", "Guardar y ver resumen")}</button>
             <button
               className="btn btn-primary"
+              disabled={guardando}
               onClick={saveAndSchedule}
               title={t("Saves the interview, then asks for the date, time and place", "Guarda la entrevista y luego pide fecha, hora y lugar")}
             >
@@ -1866,7 +1843,7 @@ function ContactModal({ id, close }: { id: string; close: () => void }) {
   const history = contactsFor(c.id);
 
   return (
-    <div className="overlay" onClick={close}>
+    <div className="overlay" onClick={() => { if (note.trim().length > 0 && !confirm(t("Close and lose what you typed?", "¿Cerrar y perder lo que escribiste?"))) return; close(); }}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>📝 {t("Contact log", "Registro de contacto")} — {c.name}</h3>
         <div className="grid g3">
