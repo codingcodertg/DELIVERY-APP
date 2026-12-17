@@ -94,6 +94,7 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
   .ln{height:1px;width:46px;background:linear-gradient(90deg,transparent,var(--gold))}
   .ln.r{background:linear-gradient(90deg,var(--gold),transparent)}
   .sub-invite{text-align:center;font-style:italic;color:var(--red-deep);font-size:18px;margin:8px 0 0}
+  .sub-invite .anio{display:block;color:var(--green);font-family:var(--disp);font-style:italic;font-weight:700;font-size:clamp(40px,12vw,56px);line-height:1;margin-top:4px}
 
   .feats{list-style:none;padding:0;margin:26px auto 4px;max-width:330px;display:flex;flex-direction:column}
   .feat{display:flex;align-items:center;gap:16px;padding:13px 2px;border-top:1px solid var(--rule)}
@@ -183,7 +184,7 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
         </svg>
         <span class="ln r"></span>
       </div>
-      <p class="sub-invite">Celebremos juntos el cierre de este gran año 2026 🥂</p>
+      <p class="sub-invite">Celebremos juntos el cierre de este gran año 🥂<span class="anio">2026</span></p>
 
       <div class="venue">
         <div class="host">Celebrado en</div>
