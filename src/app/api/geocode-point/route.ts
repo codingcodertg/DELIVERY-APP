@@ -7,6 +7,7 @@ import { guardaGeocode, leeGeocode } from "@/lib/cache-google-servidor";
 import { urlDeGoogleGeocode } from "@/lib/busqueda-de-direccion";
 import { puntoEnElValle } from "@/lib/distancia-plausible";
 import { esResultadoAproximado } from "@/lib/destino-exacto";
+import { esSoloCiudad } from "@/lib/solo-ciudad";
 
 // ============================================================
 // Resolve a single address to { lat, lng } — used by the dispatch map to
@@ -70,7 +71,12 @@ export async function POST(req: Request) {
   // Primero la caché (clave = dirección normalizada): lo que Google ya contestó no vuelve a pagarse.
   const clave = claveDeDireccion(address);
   const guardada = await leeGeocode(clave);
-  if (guardada && puntoEnElValle(guardada.lat, guardada.lng)) return NextResponse.json({ lat: guardada.lat, lng: guardada.lng });
+  // La caché no guarda los tipos de Google: la precisión se deduce de la dirección formateada que SÍ guarda (la de Google
+  // para una ciudad es «Edinburg, TX, USA» → solo ciudad). Sin formateada no se sabe: no se usa la caché y se pregunta a
+  // Google, para no dar por exacta una dirección que quizá era solo ciudad (fail-closed, revisión de seguridad #2270).
+  if (guardada && guardada.formatted && puntoEnElValle(guardada.lat, guardada.lng)) {
+    return NextResponse.json({ lat: guardada.lat, lng: guardada.lng, ...(esSoloCiudad(guardada.formatted) ? { aproximado: true } : {}) });
+  }
 
   const google = process.env.GOOGLE_MAPS_API_KEY;
   const mapbox = process.env.MAPBOX_TOKEN;
