@@ -16,7 +16,7 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { crearCandidatoDesdeCorreo } from "./crear-candidato";
+import { AVISO_SOLO_NOMBRE, crearCandidatoDesdeCorreo } from "./crear-candidato";
 import { enlaceSeguro } from "./html-lineal";
 import { telefonoDe, type CandidatoDeIndeed, type MensajeDeIndeed } from "./indeed";
 import { validaCv } from "./cv";
@@ -227,6 +227,17 @@ async function aplicaSolicitud(db: SupabaseClient, it: ElementoDeBot): Promise<C
     else avisoCv = `CV no guardado: ${v.motivo}`;
   }
   const alta = await crearCandidatoDesdeCorreo(db, candidato, cv);
+  // Solo coincide por nombre (p. ej. Sourcing sin teléfono): esa ficha puede ser OTRA persona. No se devuelve su id, así
+  // que no se le pone puesto, llamada ni CV (el registro queda sin ficha) y la extensión no enlaza a ella.
+  if (alta.aviso === AVISO_SOLO_NOMBRE) {
+    return {
+      result: "duplicate",
+      candidateId: null,
+      error: `${AVISO_SOLO_NOMBRE}. Hay una ficha con el mismo nombre en RTG Hub: revísala a mano.`,
+      scheduledAt: null,
+      detail: null,
+    };
+  }
   return { result: alta.resultado, candidateId: alta.candidateId, error: alta.aviso ?? alta.avisoCv ?? avisoCv, scheduledAt: null, detail: null };
 }
 
