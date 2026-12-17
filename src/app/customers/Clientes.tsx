@@ -41,7 +41,7 @@ import { exportaTablaExcel } from "@/lib/export-tabla";
 import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
 import { columnasDelVendedor, conLosEncontrados, puedeAbrirCliente, RETARDO_DE_BUSQUEDA_MS, seBuscaEnTodaLaEmpresa } from "@/lib/customers/vendedor-por-tienda";
 import type { Parche } from "@/lib/customers/reglas";
-import { agrupaEnEmpresas, empresasPorTienda, filasDeLaEmpresa, tiendasDeLaEmpresa } from "@/lib/customers/empresas";
+import { agrupaEnEmpresas, codigoDeMiTienda, empresasPorTienda, filasDeLaEmpresa, tiendasDeLaEmpresa } from "@/lib/customers/empresas";
 import { alPulsarCabecera, esOrdenInicial, MAX_NIVELES, nivelDeOrden, opcionesDeColumna, ordenDesdeMenu, ORDENES_INICIALES } from "@/lib/customers/cabeceras";
 import { empresasQueSeVen, filtrosQueSeVen, ordenesQueSeVen } from "@/lib/customers/lo-que-se-ve";
 import { filtraPorVendedor, filtrosDeEntrada, TAMANO_INICIAL_DE_CLIENTES } from "@/lib/customers/vista-por-defecto";
@@ -231,7 +231,9 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
 
   // UNA fila por EMPRESA (189): las filas de la misma compañía en varias tiendas se pintan juntas, con sus tiendas en
   // pastillas; con una tienda elegida sale toda empresa con fila allí, enseñando la fila de esa tienda.
-  const empresas = useMemo(() => agrupaEnEmpresas(listaConEncontrados, filtro), [listaConEncontrados, filtro]);
+  // Ayuda 2026-12-16 (Everto): quien ve solo su tienda ve cada empresa por la fila de SU tienda (si la tiene).
+  const tiendaPreferida = vistaAcotada ? codigoDeMiTienda(miTienda) : null;
+  const empresas = useMemo(() => agrupaEnEmpresas(listaConEncontrados, filtro, tiendaPreferida), [listaConEncontrados, filtro, tiendaPreferida]);
   // D-740: el vendedor ve cuatro columnas fijas (cuenta, N.º tiendas, estado, vendedor), sin selector ni arrastre.
   const colsVisibles = vistaAcotada ? columnasDelVendedor() : columnasAPintar(prefCols);
   // Solo filtran y ordenan las columnas que se VEN (como Órdenes, D-360): el filtro o el orden de una columna escondida

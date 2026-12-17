@@ -208,8 +208,9 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   const elige = eligeTienda(alcance);
   // Se entra en el pool de SU tienda; cambiar de persona en el demo vuelve a elegirlo.
   const tienda = yo?.store ?? null;
-  // El admin entra en «Todas las tiendas» (D-631); quien solo tiene una, en la suya.
-  const todasPorDefecto = !!yo?.admin && elige;
+  // Ayuda 47316d6c (2026-12-15: «Make "All" the default for users»): todo el que puede elegir tienda entra en «Todas las
+  // tiendas» (antes solo el admin, D-631); quien solo tiene una, en la suya (no hay «Todas» que ofrecerle).
+  const todasPorDefecto = elige;
   useEffect(() => {
     setPool((p) => (poolAMano && p && ((p === POOL_TODAS && elige && pools.length > 1) || pools.some((x) => x.pool === p))
       ? p : poolInicial(pools, tienda, todasPorDefecto)));

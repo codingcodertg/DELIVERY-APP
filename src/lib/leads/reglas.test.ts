@@ -35,8 +35,8 @@ describe("1 · las etapas", () => {
     expect(TIPOS_DE_ACCION).toEqual(["made_contact", "no_answer", "appointment", "quote", "negotiation", "closed", "lost", "bad_lead"]);
   });
   it("cada una tiene su texto en los dos idiomas; «closed» es venta y «bad_lead» es su propia etapa", () => {
-    expect(etapaLabel("closed", "en")).toBe("Closed (sale made)");
-    expect(etapaLabel("closed", "es")).toBe("Cerrado (venta lograda)");
+    expect(etapaLabel("closed", "en")).toBe("Sold");
+    expect(etapaLabel("closed", "es")).toBe("Vendido");
     expect(etapaLabel("bad_lead", "en")).toBe("Not a good lead");
     expect(etapaLabel("bad_lead", "es")).toBe("No es buen lead");
     expect(etapaLabel("new", "es")).toBe("Abierto"); // D-1166: «Open», lo que nadie ha tocado
@@ -341,14 +341,15 @@ describe("los grupos de etapas: Pendiente, En progreso, Cerrado y No sirve", () 
   it("los grupos son esos y en ese orden, con su nombre en los dos idiomas y su icono", () => {
     expect(GRUPOS_DE_ETAPA.map((g) => g.clave)).toEqual(["pendiente", "progreso", "cerrado", "no_sirve"]);
     expect(GRUPOS_DE_ETAPA.map((g) => g.etapas)).toEqual([
-      ["new", "made_contact", "appointment"], ["quote", "negotiation"], ["closed"], ["no_answer", "lost", "bad_lead"],
+      ["new", "no_answer"], ["made_contact", "appointment", "quote", "negotiation"], ["closed"], ["lost", "bad_lead"],
     ]);
     expect(GRUPOS_DE_ETAPA.map((g) => [g.en, g.es, g.icono])).toEqual([
       ["Pending", "Pendiente", "⏳"], ["Progress", "En progreso", "📈"], ["Closed", "Cerrado", "🏆"], ["No good", "No sirve", "👎"],
     ]);
   });
-  it("«No sirve» es el grupo que «Todas las etapas» deja fuera; no contestó es parte de él", () => {
-    expect(grupoDeLaEtapa("no_answer")).toBe("no_sirve");
+  it("«No sirve» y «No contestó» quedan fuera de «Todas las etapas»; no contestó está en Pendiente (ayuda 680f84d9)", () => {
+    expect(grupoDeLaEtapa("no_answer")).toBe("pendiente");
+    expect(grupoDeLaEtapa("appointment")).toBe("progreso");
     expect(grupoDeLaEtapa("quote")).toBe("progreso");
     expect(enTodasLasEtapas(lead({ follow_up_action: "no_answer" }))).toBe(false);
   });
@@ -361,16 +362,16 @@ describe("los grupos de etapas: Pendiente, En progreso, Cerrado y No sirve", () 
       lead({ id: "x", follow_up_action: "no_answer" }),
       lead({ id: "l", follow_up_action: "lost" }),
     ];
-    expect(filtrar(con, { ...TODAS, grupo: "pendiente" }).map((l) => l.id)).toEqual(["n", "a"]);
-    expect(filtrar(con, { ...TODAS, grupo: "progreso" }).map((l) => l.id)).toEqual(["q"]);
+    expect(filtrar(con, { ...TODAS, grupo: "pendiente" }).map((l) => l.id)).toEqual(["n", "x"]);
+    expect(filtrar(con, { ...TODAS, grupo: "progreso" }).map((l) => l.id)).toEqual(["a", "q"]);
     expect(filtrar(con, { ...TODAS, grupo: "cerrado" }).map((l) => l.id)).toEqual(["c"]);
-    expect(filtrar(con, { ...TODAS, grupo: "no_sirve" }).map((l) => l.id)).toEqual(["x", "l"]);
-    expect(filtrar(con, { ...TODAS, grupo: "pendiente", etapa: "appointment" }).map((l) => l.id)).toEqual(["a"]);
+    expect(filtrar(con, { ...TODAS, grupo: "no_sirve" }).map((l) => l.id)).toEqual(["l"]);
+    expect(filtrar(con, { ...TODAS, grupo: "progreso", etapa: "appointment" }).map((l) => l.id)).toEqual(["a"]);
     expect(filtrar(con, { ...TODAS, grupo: "pendiente", etapa: "quote" }).map((l) => l.id)).toEqual([]);
   });
-  it("con un grupo elegido, «No sirve» sí se ve (el grupo manda); sin grupo ni etapa, no", () => {
+  it("con un grupo elegido, lo de fuera de «Todas» sí se ve (el grupo manda); sin grupo ni etapa, no", () => {
     const con = [lead({ id: "x", follow_up_action: "no_answer" }), lead({ id: "z", follow_up_action: "quote" })];
-    expect(filtrar(con, { ...TODAS, grupo: "no_sirve" }).map((l) => l.id)).toEqual(["x"]);
+    expect(filtrar(con, { ...TODAS, grupo: "pendiente" }).map((l) => l.id)).toEqual(["x"]);
     expect(filtrar(con, { ...TODAS, grupo: null }).map((l) => l.id)).toEqual(["z"]);
   });
 });
