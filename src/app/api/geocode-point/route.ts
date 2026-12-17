@@ -6,6 +6,7 @@ import { claveDeDireccion } from "@/lib/cache-google";
 import { guardaGeocode, leeGeocode } from "@/lib/cache-google-servidor";
 import { urlDeGoogleGeocode } from "@/lib/busqueda-de-direccion";
 import { puntoEnElValle } from "@/lib/distancia-plausible";
+import { esResultadoAproximado } from "@/lib/destino-exacto";
 
 // ============================================================
 // Resolve a single address to { lat, lng } — used by the dispatch map to
@@ -20,14 +21,15 @@ import { puntoEnElValle } from "@/lib/distancia-plausible";
 export const runtime = "nodejs";
 
 // Lo que contesta Google, con la dirección formateada para la caché (`geocode_cache`).
-async function viaGoogle(q: string, key: string): Promise<{ lat: number; lng: number; formatted: string | null } | null> {
+async function viaGoogle(q: string, key: string): Promise<{ lat: number; lng: number; formatted: string | null; aproximado: boolean } | null> {
   // Solo Texas, con sesgo al Valle (21 nov: «2124 West Olympia, Alton» caía en Alton, Illinois y la ruta subía por Texas).
   const res = await fetch(urlDeGoogleGeocode(q, key));
   const data = await res.json();
   const primero = (data.results ?? []).find((r: { geometry?: { location?: { lat: number; lng: number } } }) =>
     r.geometry?.location && puntoEnElValle(r.geometry.location.lat, r.geometry.location.lng));
   const loc = primero?.geometry?.location;
-  return loc ? { lat: loc.lat, lng: loc.lng, formatted: (primero.formatted_address as string | undefined) ?? null } : null;
+  // `aproximado`: Google solo encontró una ciudad/condado/código postal, no la calle (orden #2270). La ficha no guarda así.
+  return loc ? { lat: loc.lat, lng: loc.lng, formatted: (primero.formatted_address as string | undefined) ?? null, aproximado: esResultadoAproximado(primero.types as string[] | undefined) } : null;
 }
 
 async function viaMapbox(q: string, token: string): Promise<{ lat: number; lng: number } | null> {
@@ -76,13 +78,13 @@ export async function POST(req: Request) {
   // Try each configured provider and fall through on failure/empty — so a
   // disabled/uncredited Google key still falls back to free OSM.
   const safe = async <T,>(fn: () => Promise<T | null>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
-  let point: { lat: number; lng: number } | null = null;
+  let point: { lat: number; lng: number; aproximado?: boolean } | null = null;
   if (google) {
     const deGoogle = await safe(() => viaGoogle(address, google));
     if (deGoogle) {
       // Solo se guarda lo que contestó Google: lo de Mapbox/OSM se vuelve a pedir, como antes.
       await guardaGeocode(clave, deGoogle);
-      point = { lat: deGoogle.lat, lng: deGoogle.lng };
+      point = { lat: deGoogle.lat, lng: deGoogle.lng, ...(deGoogle.aproximado ? { aproximado: true } : {}) };
     }
   }
   if (!point && mapbox) point = await safe(() => viaMapbox(address, mapbox));
