@@ -1,7 +1,8 @@
 /*
  * Lee la página de Indeed que el dueño tiene abierta. ÚNICO sitio que sabe cómo es el DOM de Indeed.
  *
- * SOLO LECTURA: no pulsa nada, no navega, no escribe en la página. Los selectores marcados TODO son suposiciones sin
+ * SOLO LECTURA: no pulsa nada, no navega, no escribe en la página (la única excepción, el menú de descarga en la
+ * pestaña auxiliar de Sourcing, vive en content.js). Los selectores marcados TODO son suposiciones sin
  * probar contra Indeed real; el botón «Copiar diagnóstico» saca un esquema sin texto personal para corregirlos.
  *
  * Depende de nucleo.js (cargado antes). Expone `globalThis.RTGExtractor`.
@@ -357,6 +358,7 @@
       `Captura de CV (Sourcing): ${N.capturaValida(doc.documentElement.getAttribute("data-rtg-cv"), doc.location.href) ? "sí" : "no"}`,
       `Host: ${loc.hostname} · ruta: ${oculta(loc.pathname)} · parámetros: ${N.clavesDeParametros(loc.search)} · hash: ${N.clavesDeParametros(loc.hash)}`,
       `Tipo detectado: ${tipo ? `${tipo.kind}${tipo.detalle ? " (detalle)" : ""}` : "ninguno"} · Smart Sourcing: ${esSmartSourcing(doc) ? "sí" : "no"} · h1 con nombre: ${h1Sourcing(doc) ? "sí" : "no"}`,
+      `Perfil enlazado en la cabecera (Messages): ${(() => { const p = perfilDeConversacion(doc); return p ? `${p.tipo} ${N.rutaSegura(p.url)}` : "no"; })()}`,
       `Iframes (${marcos.length}):`,
       ...marcos,
       `Sin texto personal: solo etiquetas, clases, roles y largos de texto.`,
@@ -406,11 +408,20 @@
     return { url: N.eligeEnlaceCv(descs, sourcing), boton: N.hayBotonCv(descs, sourcing) };
   }
 
+  /**
+   * Perfil del candidato que enlaza Indeed en la CABECERA de la conversación abierta (0.6.0), o null. Solo
+   * resumes.indeed.com/resume/<key> (Sourcing) o un perfil de solicitud de employers.indeed.com (N.eligePerfil).
+   */
+  function perfilDeConversacion(doc) {
+    if (!doc.querySelector(SELECTORES.cabeceraHilo)) return null;
+    return N.eligePerfil(descriptoresCv(doc));
+  }
+
   /** Texto de la conversación abierta para buscar la hora que pide el candidato (sus mensajes si se distinguen). */
   function textoParaLlamada(doc) {
     const c = contenedorDe(doc);
     return mensajesDelCandidato(c) || (c.innerText || c.textContent || "").slice(-4000);
   }
 
-  globalThis.RTGExtractor = { esSmartSourcing, nombreSourcing, descriptoresCv, enlaceCv, SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
+  globalThis.RTGExtractor = { perfilDeConversacion, esSmartSourcing, nombreSourcing, descriptoresCv, enlaceCv, SELECTORES, tipoDePagina, encabezadoAbierto, extraer, diagnostico, textoParaLlamada };
 })();

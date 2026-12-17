@@ -326,3 +326,67 @@ test("captura del CV: solo blob del mismo origen y del mismo resumeKey", () => {
   assert.equal(N.capturaValida(null, URL_SRC), null);
   assert.equal(N.capturaValida(ok, "https://employers.indeed.com/messages?id=1"), null);
 });
+
+// --- 0.6.0: perfil desde Messages ---------------------------------------------------------------------------------
+const cab = (href, extra = {}) => ({ tag: "a", href, zona: "cabecera", enMensaje: false, ...extra });
+
+test("perfil de Sourcing: resumes.indeed.com/resume/<key> → src-<key>, el mismo id que el perfil", async () => {
+  const p = N.perfilDeEnlace("https://resumes.indeed.com/resume/abc123XYZ?from=msg&token=secreto");
+  assert.equal(p.tipo, "sourcing");
+  assert.equal(p.externalId, "src-abc123XYZ");
+  assert.equal(p.externalId, await N.externalIdDe({ kind: "sourcing", url: "https://resumes.indeed.com/resume/abc123XYZ?token=otro" }));
+});
+
+test("perfil de solicitud: /view o parámetro de candidato; el id coincide con el de la página del perfil", async () => {
+  const url = "https://employers.indeed.com/candidates/Qw12Er34Ty/view";
+  const p = N.perfilDeEnlace(url);
+  assert.equal(p.tipo, "application");
+  assert.equal(p.externalId, await N.externalIdDe({ kind: N.tipoDeUrl(url), url }));
+  assert.equal(N.perfilDeEnlace("https://employers.indeed.com/candidates/view?applicationId=Zx98Cv76").externalId, "app-Zx98Cv76");
+});
+
+test("perfil: rechaza vacantes, otros hosts, http, credenciales y enlaces sin id", () => {
+  for (const u of [
+    "https://employers.indeed.com/jobs/Ab12Cd34Ef/candidates",
+    "https://employers.indeed.com/candidates/Ab12Cd34Ef",
+    "https://employers.indeed.com/messages?conversationId=Ab12Cd34Ef",
+    "https://evil.com/resume/abc123XYZ",
+    "https://resumes.indeed.com.evil.com/resume/abc123XYZ",
+    "https://indeed.com/resume/abc123XYZ",
+    "http://resumes.indeed.com/resume/abc123XYZ",
+    "https://x:y@resumes.indeed.com/resume/abc123XYZ",
+    "https://resumes.indeed.com/search?q=x",
+    "javascript:alert(1)",
+    "no es url",
+  ]) assert.equal(N.perfilDeEnlace(u), null, u);
+});
+
+test("eligePerfil: solo enlaces de la cabecera, nunca de un mensaje; dos perfiles distintos = ninguno", () => {
+  const bueno = "https://resumes.indeed.com/resume/abc123XYZ";
+  assert.equal(N.eligePerfil([cab(bueno)]).externalId, "src-abc123XYZ");
+  assert.equal(N.eligePerfil([cab(bueno, { enMensaje: true })]), null);
+  assert.equal(N.eligePerfil([cab(bueno, { zona: "detalle" })]), null);
+  assert.equal(N.eligePerfil([cab(bueno, { zona: "pagina" })]), null);
+  assert.equal(N.eligePerfil([cab(bueno, { tag: "button" })]), null);
+  assert.equal(N.eligePerfil([cab(bueno), cab(bueno + "?from=x")]).externalId, "src-abc123XYZ");
+  assert.equal(N.eligePerfil([cab(bueno), cab("https://resumes.indeed.com/resume/otra999KEY")]), null);
+  assert.equal(N.eligePerfil([]), null);
+});
+
+test("externalIdUnificado: usa el del perfil salvo que este Chrome ya mandara el id viejo", () => {
+  const p = { externalId: "src-abc123XYZ" };
+  assert.equal(N.externalIdUnificado("msg-Conv1234", p, {}), "src-abc123XYZ");
+  assert.equal(N.externalIdUnificado("msg-Conv1234", p, N.anotaEnviado({}, "msg-Conv1234", "noted")), "msg-Conv1234");
+  assert.equal(N.externalIdUnificado("msg-Conv1234", null, {}), "msg-Conv1234");
+});
+
+test("aterrizoEnPerfil: mismo resumeKey en Sourcing; employers sin login en solicitud", () => {
+  const s = { tipo: "sourcing", clave: "abc123XYZ" };
+  assert.equal(N.aterrizoEnPerfil(s, "https://resumes.indeed.com/resume/abc123XYZ?x=1"), true);
+  assert.equal(N.aterrizoEnPerfil(s, "https://resumes.indeed.com/resume/otra999KEY"), false);
+  assert.equal(N.aterrizoEnPerfil(s, "https://secure.indeed.com/auth"), false);
+  const a = { tipo: "application", clave: "Qw12Er34Ty" };
+  assert.equal(N.aterrizoEnPerfil(a, "https://employers.indeed.com/candidates/Qw12Er34Ty/view"), true);
+  assert.equal(N.aterrizoEnPerfil(a, "https://employers.indeed.com/account/login"), false);
+  assert.equal(N.aterrizoEnPerfil(null, "https://employers.indeed.com/x"), false);
+});

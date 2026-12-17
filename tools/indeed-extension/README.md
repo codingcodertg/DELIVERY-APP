@@ -1,7 +1,8 @@
 # RTG Hub · Indeed (extensión de Chrome)
 
-Envía a RTG Hub las solicitudes y los mensajes de Indeed que abres en tu Chrome normal. Solo lee: no pulsa nada en
-Indeed, no navega y no recorre la bandeja por su cuenta. Solo actúa en la página que tienes abierta.
+Envía a RTG Hub las solicitudes y los mensajes de Indeed que abres en tu Chrome normal. No recorre la bandeja por su
+cuenta y nunca envía solo. Única excepción a «solo lee» (desde 0.6.0): al pulsar **Enviar** en Messages, abre el perfil
+del candidato en una pestaña en segundo plano para traer su CV (ver abajo).
 
 ## Instalar (una vez)
 
@@ -74,6 +75,33 @@ El diagnóstico ahora empieza con host, ruta (ids ocultos), nombres de parámetr
 Sourcing» y los iframes; en «Controles de CV/descarga» también salen los botones con aria-label/title o data-testid de
 descarga.
 
+## Perfil y CV automáticos desde Messages (desde 0.6.0)
+
+Al pulsar **Enviar a RTG Hub** en una conversación de Messages (y solo entonces):
+
+1. El candidato se envía como siempre.
+2. Si la **cabecera** de la conversación (`indeed-messaging--Conversation__header`) enlaza el perfil del candidato, la
+   extensión lo abre en una **pestaña en segundo plano** (no te cambia de pestaña), trae el CV y la cierra. Solo cuentan
+   enlaces `<a>` de la cabecera (nunca de un mensaje del candidato) con `https` y host exacto:
+   - **Sourcing**: `https://resumes.indeed.com/resume/<resumeKey>`. Primero espera a que el visor de Indeed genere el
+     CV solo (`captura-pagina.js`); si a los 5 s no lo hizo, abre **una vez** el menú de descarga de Indeed
+     (`sourcing-download-menu`) y pulsa la opción **PDF**, solo dentro de esa pestaña auxiliar. Es la única vez que la
+     extensión pulsa algo en Indeed, y es porque el dueño lo pidió. Puede que Chrome deje además el PDF en Descargas.
+   - **Aplicantes**: un perfil de solicitud de `employers.indeed.com` (ruta de candidato/solicitud con id, terminada
+     en `/view` o con `applicationId`/`applicantId`/`candidateId`; nunca un enlace a la vacante `/jobs/`). Ahí
+     el CV es el blob del botón `download-resume-*`, como al enviar desde el perfil.
+   El CV se manda al hub con el **mismo externalId** del envío de Messages (lo fija el service worker, no la pestaña).
+   El panel de Messages dice «CV guardado en RTG Hub», «la ficha ya tenía CV» o el motivo.
+3. **Una sola ficha**: con ese enlace, el envío desde Messages usa el mismo `externalId` que el perfil
+   (`src-<resumeKey>` en Sourcing, `app-<id>` en aplicantes) en lugar de `msg-<conversación>`. Si este Chrome ya
+   había mandado esa conversación con el id viejo (`msg-…`), se sigue usando el viejo para no duplicar. El hub no cambia:
+   sigue ligando mensajes a fichas por nombre + puesto, y nunca escribe en una ficha que coincide solo por nombre.
+4. **Límites**: una pestaña auxiliar a la vez; corta a los **25 s** y cierra la pestaña; sin reintentos; solo
+   `resumes.indeed.com` / `employers.indeed.com`. La pestaña auxiliar solo se reconoce por su id de pestaña (lo
+   confirma el service worker). No hace falta el permiso «tabs».
+5. Sin enlace de perfil en la cabecera, todo sigue como en 0.5.5. «Copiar diagnóstico» incluye la línea «Perfil enlazado
+   en la cabecera (Messages)» (solo tipo, host y ruta con ids ocultos).
+
 ## Qué se envía
 
 Del detalle abierto: tipo (mensaje o solicitud), nombre, puesto, ubicación, teléfono si aparece, calificaciones, enlaces
@@ -105,4 +133,5 @@ Indeed»; después recarga la pestaña de Indeed.
 ## Pruebas
 
 Desde la raíz del repositorio: `node --test tools/indeed-extension/nucleo.test.mjs` (funciones puras: identificadores, deduplicado,
-textos de resultado, detección del enlace del CV y validación por bytes).
+textos de resultado, detección del enlace del CV, validación por bytes y, desde 0.6.0, elección del perfil de la cabecera
+y externalId unificado).

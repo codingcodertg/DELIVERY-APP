@@ -2,7 +2,9 @@
  * Content script en *.indeed.com (panel con «Copiar diagnóstico» en cualquier página; Enviar solo en un detalle reconocido). Solo actúa cuando el dueño abre el detalle de una conversación o solicitud:
  *   - muestra «Programar llamada», un botón «Enviar a RTG Hub» y «Copiar diagnóstico»;
  *   - NUNCA envía solo (decisión del dueño, dic 2026): un candidato va a RTG Hub únicamente al pulsar «Enviar».
- * No hace clics en la página, no navega y no recorre nada por su cuenta: solo lee lo que el dueño ya tiene abierto.
+ * No navega ni recorre nada por su cuenta. Única excepción (0.6.0, pedida por el dueño): tras «Enviar» en Messages, el
+ * worker abre el perfil enlazado en una pestaña auxiliar en segundo plano; ahí (y solo ahí) se puede pulsar la opción PDF
+ * del menú de descarga de Sourcing para que Indeed genere el CV.
  * Nada de esto se escribe en el log: el token vive en chrome.storage y nunca sale de la extensión salvo hacia el hub.
  */
 (function () {
@@ -381,6 +383,74 @@
   const capturaCv = () => N.capturaValida(document.documentElement.getAttribute("data-rtg-cv"), location.href);
   document.addEventListener("rtg-indeed-cv", () => setTimeout(() => { ultimaHuella = ""; revisa(); }, 0));
 
+  // ---------------------------------------------------------------------------
+  // Pestaña auxiliar (0.6.0): la abrió el worker tras «Enviar» en Messages para traer el CV del perfil. Solo se entra en
+  // este modo si el worker lo confirma por el id de ESTA pestaña; el externalId lo pone el worker. No envía al candidato
+  // (eso ya lo hizo Messages): solo busca el CV, lo manda y avisa. El worker cierra la pestaña y corta a los 25 s.
+  // ---------------------------------------------------------------------------
+  const TIEMPO_BUSQUEDA_MS = 22000;
+  const ESPERA_ANTES_DEL_MENU_MS = 5000;
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /**
+   * Sourcing: si el visor no generó el CV solo, abre UNA vez el menú de descarga de Indeed (sourcing-download-menu) y
+   * pulsa la opción PDF. Solo en la pestaña auxiliar, porque el dueño pidió traer el CV sin abrir el perfil.
+   */
+  async function pulsaMenuPdf() {
+    const menu = document.querySelector("[data-testid='sourcing-download-menu']");
+    if (!menu) return false;
+    const boton = menu.matches("button, [role='button']") ? menu : menu.querySelector("button, [role='button']") || menu;
+    boton.click();
+    await pausa(800);
+    const zonas = [...document.querySelectorAll("[role='menu'], [role='listbox']"), menu];
+    for (const z of zonas) {
+      for (const el of z.querySelectorAll("[role='menuitem'], [role='option'], button, a, li")) {
+        if (el.closest("#rtg-indeed-host")) continue;
+        if (/\bpdf\b/i.test((el.innerText || el.textContent || "").trim()) || /pdf/i.test(el.getAttribute("data-testid") || "")) {
+          el.click();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  async function modoAuxiliar() {
+    const yo = await pideAlServicio({ tipo: "auxiliar?" });
+    if (!yo || !yo.ok || !yo.perfil) return false;
+    const fin = (resultado) => pideAlServicio({ tipo: "auxiliarFin", resultado });
+    const sourcing = yo.perfil.tipo === "sourcing";
+    const inicio = Date.now();
+    let menuPulsado = false;
+    while (Date.now() - inicio < TIEMPO_BUSQUEDA_MS) {
+      if (!N.aterrizoEnPerfil(yo.perfil, location.href)) {
+        await pausa(500);
+        continue;
+      }
+      const listo = sourcing ? !!capturaCv() : !!(document.querySelector(X.SELECTORES.perfilSolicitud) && X.enlaceCv(document, false).url);
+      if (listo) {
+        const rc = await enviaCv(yo.externalId, sourcing);
+        fin({ result: rc.result, error: rc.pista ? "Indeed no generó el CV" : rc.error });
+        return true;
+      }
+      if (sourcing && !menuPulsado && Date.now() - inicio > ESPERA_ANTES_DEL_MENU_MS) {
+        menuPulsado = true; // una sola vez: nunca en bucle
+        await pulsaMenuPdf().catch(() => false);
+      }
+      await pausa(500);
+    }
+    fin({ result: N.aterrizoEnPerfil(yo.perfil, location.href) ? "not-found" : "failed", error: N.aterrizoEnPerfil(yo.perfil, location.href) ? "el perfil no mostró el CV" : "Indeed no abrió el perfil (¿sesión?)" });
+    return true;
+  }
+
+  /** Pide al worker abrir el perfil en segundo plano y traer el CV. Tope propio por si el worker no contesta. */
+  function cvDesdePerfil(perfil, externalId) {
+    return Promise.race([
+      pideAlServicio({ tipo: "perfilAuto", url: perfil.url, externalId }),
+      pausa(32000).then(() => ({ result: "failed", error: "el perfil tardó demasiado" })),
+    ]).then((r) => r || { result: "failed", error: "sin respuesta de la extensión" });
+  }
+
   /** Lee el detalle abierto y lo manda. Solo desde el botón «Enviar a RTG Hub». */
   async function envia() {
     if (enCurso) return;
@@ -417,6 +487,9 @@
         }
       }
       const { enviados = {} } = await leeStorage(["enviados"]);
+      // Messages con el perfil enlazado en la cabecera: mismo externalId que el perfil (src-/app-), salvo envíos viejos.
+      const perfil = item.kind === "message" ? X.perfilDeConversacion(document) : null;
+      if (perfil) item.externalId = N.externalIdUnificado(item.externalId, perfil, enviados);
       muestraToast(`Enviando ${item.candidateName}…`);
       const res = await mandaAlServicio(item);
       // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
@@ -425,8 +498,12 @@
       muestraPerfil(res.ok ? N.enlacePerfil(res.resultado) : null);
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
-        muestraToast(`${texto}\nBuscando CV…`);
-        {
+        if (perfil) {
+          muestraToast(`${texto}\nTrayendo el CV del perfil de Indeed…`);
+          const rc = await cvDesdePerfil(perfil, item.externalId);
+          muestraToast(`${texto}\n${N.textoDeCv(rc)}`);
+        } else {
+          muestraToast(`${texto}\nBuscando CV…`);
           const rc = await enviaCv(item.externalId, item.kind === "sourcing");
           muestraToast(`${texto}\n${rc.pista ? PISTA_CV : N.textoDeCv(rc)}`);
         }
@@ -492,4 +569,6 @@
   window.addEventListener("hashchange", programa);
   setInterval(revisa, 1500);
   revisa();
+  // ¿Soy la pestaña auxiliar del perfil? (solo si el worker lo confirma por el id de esta pestaña)
+  modoAuxiliar().catch(() => {});
 })();
