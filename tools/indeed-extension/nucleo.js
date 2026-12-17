@@ -376,6 +376,83 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Perfil del candidato desde Messages (0.6.0): el enlace que pone INDEED en la cabecera de la conversación. Nunca de
+  // un mensaje del candidato (enMensaje) ni del resto de la página: un candidato podría pegar el enlace de otra persona.
+  // ---------------------------------------------------------------------------
+  const HOST_SOURCING = "resumes.indeed.com";
+  const HOST_SOLICITUD = "employers.indeed.com";
+  const PARAMS_SOLICITUD = ["applicationId", "applicantId", "candidateId"];
+
+  /**
+   * Perfil de un enlace (solo https y host EXACTO resumes.indeed.com o employers.indeed.com), o null.
+   *   - sourcing: https://resumes.indeed.com/resume/<resumeKey> → externalId src-<resumeKey> (el mismo que el perfil).
+   *   - solicitud: employers.indeed.com con ruta de candidato/solicitud (tipoDeUrl «application»), sin «/job(s)/», con
+   *     id y además «/view» al final o un parámetro applicationId/applicantId/candidateId. externalId app-<id>, el mismo
+   *     que calcula externalIdDe en la página del perfil. Un enlace a la vacante nunca cuenta (daría el mismo id a todos).
+   */
+  function perfilDeEnlace(href) {
+    let u;
+    try {
+      u = new URL(href);
+    } catch {
+      return null;
+    }
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return null;
+    const h = u.hostname.toLowerCase();
+    if (h === HOST_SOURCING) {
+      const clave = resumeKeyDeUrl(u.href);
+      return clave ? { tipo: "sourcing", url: u.href, clave, externalId: `src-${clave}` } : null;
+    }
+    if (h !== HOST_SOLICITUD) return null;
+    if (/\/jobs?(\/|$)/i.test(u.pathname) || tipoDeUrl(u.href) !== "application") return null;
+    const conParam = PARAMS_SOLICITUD.some((k) => RE_ID.test(u.searchParams.get(k) || ""));
+    if (!conParam && !/\/view\/?$/i.test(u.pathname)) return null;
+    const id = idDeUrl(u.href);
+    if (!id) return null;
+    return { tipo: "application", url: u.href, clave: id, externalId: `app-${id}` };
+  }
+
+  /**
+   * De los controles de la conversación (descriptores { tag, href, zona, enMensaje }), el perfil a abrir o null. Solo
+   * enlaces <a> de la cabecera de la conversación y fuera de los mensajes. Si hay varios perfiles DISTINTOS, null (no
+   * se adivina).
+   */
+  function eligePerfil(descs) {
+    const vistos = new Map();
+    for (const d of descs || []) {
+      if (!d || d.tag !== "a" || d.enMensaje || d.zona !== "cabecera") continue;
+      const p = perfilDeEnlace(d.href);
+      if (p && !vistos.has(p.externalId)) vistos.set(p.externalId, p);
+    }
+    const lista = [...vistos.values()];
+    return lista.length === 1 ? lista[0] : null;
+  }
+
+  /**
+   * externalId para el envío desde Messages: el del perfil (así Messages y el perfil caen en la misma ficha), salvo
+   * que este Chrome ya mandara antes la conversación con su id viejo (msg-…): entonces se sigue usando el viejo para no
+   * crear un segundo registro. Sin perfil, el de siempre.
+   */
+  function externalIdUnificado(idMensaje, perfil, enviados) {
+    if (!perfil || !perfil.externalId) return idMensaje;
+    if (yaEnviado(enviados, idMensaje)) return idMensaje;
+    return perfil.externalId;
+  }
+
+  /** ¿La pestaña auxiliar aterrizó en el perfil pedido? Sourcing: mismo resumeKey. Solicitud: employers.indeed.com. */
+  function aterrizoEnPerfil(perfil, hrefActual) {
+    if (!perfil) return false;
+    try {
+      const u = new URL(hrefActual);
+      if (u.protocol !== "https:") return false;
+      if (perfil.tipo === "sourcing") return u.hostname.toLowerCase() === HOST_SOURCING && resumeKeyDeUrl(u.href) === perfil.clave;
+      return u.hostname.toLowerCase() === HOST_SOLICITUD && !/login|signin|auth/i.test(u.pathname);
+    } catch {
+      return false;
+    }
+  }
+
   /** Ya se envió este externalId (en el mapa de enviados). */
   function yaEnviado(mapa, id) {
     return Object.prototype.hasOwnProperty.call(mapa || {}, id);
@@ -617,6 +694,7 @@
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
+    perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

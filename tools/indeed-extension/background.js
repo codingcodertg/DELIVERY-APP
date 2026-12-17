@@ -100,9 +100,69 @@ async function enviarCv(externalId, base64) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+// ---------------------------------------------------------------------------
+// Perfil automático desde Messages (0.6.0). SOLO tras pulsar «Enviar a RTG Hub» en una conversación cuya cabecera
+// enlaza el perfil: se abre ese perfil en una pestaña en segundo plano, su content script trae el CV y se cierra.
+//   - Una sola pestaña auxiliar a la vez; tope TIEMPO_AUX_MS; sin reintentos.
+//   - Solo URLs que acepta N.perfilDeEnlace (https, host exacto resumes.indeed.com / employers.indeed.com).
+//   - La pestaña auxiliar se reconoce SOLO por sender.tab.id (nunca por URL ni DOM) y el externalId lo pone el worker.
+//   - Sin permiso «tabs»: tabs.create/remove y sender.tab.id no lo necesitan.
+// ---------------------------------------------------------------------------
+const TIEMPO_AUX_MS = 25000;
+let aux = null; // { tabId, perfil, externalId, fin(resultado) }
+
+async function perfilAuto(msg) {
+  const perfil = N.perfilDeEnlace(msg && msg.url);
+  if (!perfil) return { result: "failed", error: "el enlace del perfil no es de Indeed" };
+  if (typeof msg.externalId !== "string" || !/^[\x21-\x7e]{1,200}$/.test(msg.externalId)) return { result: "failed", error: "datos no válidos" };
+  // Una a la vez, también si el worker se reinició con una auxiliar abierta (chrome.storage.session).
+  const { auxHasta = 0 } = await chrome.storage.session.get("auxHasta").catch(() => ({}));
+  if (aux || auxHasta > Date.now()) return { result: "failed", error: "ya hay otro perfil abriéndose; espera unos segundos" };
+  await chrome.storage.session.set({ auxHasta: Date.now() + TIEMPO_AUX_MS + 5000 }).catch(() => {});
+  let tabId = null;
+  try {
+    const tab = await chrome.tabs.create({ url: perfil.url, active: false });
+    tabId = tab.id;
+    return await new Promise((resolver) => {
+      const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 25 s" }), TIEMPO_AUX_MS);
+      const alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la pestaña del perfil" }); };
+      function fin(r) {
+        clearTimeout(timer);
+        chrome.tabs.onRemoved.removeListener(alCerrar);
+        aux = null;
+        resolver(r);
+      }
+      chrome.tabs.onRemoved.addListener(alCerrar);
+      aux = { tabId, perfil, externalId: msg.externalId, fin };
+    });
+  } catch {
+    aux = null;
+    return { result: "failed", error: "no se pudo abrir el perfil" };
+  } finally {
+    if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
+    await chrome.storage.session.remove("auxHasta").catch(() => {});
+  }
+}
+
+const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
+
+chrome.runtime.onMessage.addListener((msg, sender, responder) => {
+  if (msg && msg.tipo === "auxiliar?") {
+    responder(esAux(sender) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId } : { ok: false });
+    return false;
+  }
+  if (msg && msg.tipo === "auxiliarFin") {
+    if (esAux(sender)) {
+      const r = msg.resultado || {};
+      aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 200) : null });
+    }
+    responder({ ok: true });
+    return false;
+  }
+  // El CV de la pestaña auxiliar va SIEMPRE al externalId que guardó el worker, no al que diga la pestaña.
+  const idCv = msg && msg.tipo === "cv" && esAux(sender) ? aux.externalId : msg && msg.externalId;
   const trabajo =
-    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(msg.externalId, msg.base64) : null;
+    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(idCv, msg.base64) : msg && msg.tipo === "perfilAuto" ? perfilAuto(msg) : null;
   if (!trabajo) return false;
   trabajo.then(responder, () => responder({ ok: false, error: "Error interno de la extensión." }));
   return true;
