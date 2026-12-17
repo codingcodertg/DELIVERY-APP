@@ -332,7 +332,10 @@
    */
   async function enviaCv(externalId, sourcing = false) {
     try {
-      const { url, boton } = X.enlaceCv(document, sourcing);
+      let { url, boton } = X.enlaceCv(document, sourcing);
+      // Smart Sourcing: el CV que generó la propia página al usar el menú de descarga de Indeed (captura-pagina.js).
+      if (!url && sourcing) url = capturaCv();
+      if (!url && sourcing) return { result: "not-found", error: null, pista: true };
       if (!url) return { result: "not-found", error: boton ? "Indeed lo muestra como botón sin enlace" : null };
       let res;
       try {
@@ -369,6 +372,14 @@
       return { result: "failed", error: "error al leer el CV" };
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Captura del CV en Smart Sourcing: captura-pagina.js (mundo de la página) deja un blob: en <html data-rtg-cv> y avisa
+  // con «rtg-indeed-cv». Aquí solo se acepta un blob: del mismo origen y del mismo resumeKey (N.capturaValida).
+  // ---------------------------------------------------------------------------
+  const PISTA_CV = "Para guardar el CV: pulsa la flecha de descarga de Indeed (Download) y luego Enviar";
+  const capturaCv = () => N.capturaValida(document.documentElement.getAttribute("data-rtg-cv"), location.href);
+  document.addEventListener("rtg-indeed-cv", () => setTimeout(() => { ultimaHuella = ""; revisa(); }, 0));
 
   /** Lee el detalle abierto y lo manda. Solo desde el botón «Enviar a RTG Hub». */
   async function envia() {
@@ -415,7 +426,10 @@
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
         muestraToast(`${texto}\nBuscando CV…`);
-        muestraToast(`${texto}\n${N.textoDeCv(await enviaCv(item.externalId, item.kind === "sourcing"))}`);
+        {
+          const rc = await enviaCv(item.externalId, item.kind === "sourcing");
+          muestraToast(`${texto}\n${rc.pista ? PISTA_CV : N.textoDeCv(rc)}`);
+        }
       } else muestraToast(texto);
     } catch (e) {
       muestraToast(e.message || "No se pudo leer la página.");
@@ -441,7 +455,7 @@
     preparaPuesto(!!(tipo && tipo.detalle));
     if (!tipo || !tipo.detalle) return;
     if (!enCurso && tipo.kind === "sourcing") {
-      muestraToast(`Perfil de Sourcing: ${X.nombreSourcing(document) || "?"}`);
+      muestraToast(`Perfil de Sourcing: ${X.nombreSourcing(document) || "?"}\n${capturaCv() ? "CV listo (lo generó Indeed): pulsa Enviar" : PISTA_CV}`);
       return;
     }
     if (!enCurso) {

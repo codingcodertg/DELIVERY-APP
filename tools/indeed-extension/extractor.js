@@ -327,8 +327,7 @@
       let extra = "";
       if (tag === "a" && el.getAttribute("href")) {
         try {
-          const u = new URL(el.href);
-          extra = ` href=${u.host}${u.pathname.replace(/\/[A-Za-z0-9_-]{6,}/g, "/:id")}`;
+          extra = ` href=${N.rutaSegura(el.href)}`;
         } catch {
           extra = " href=?";
         }
@@ -349,15 +348,14 @@
     const pistas = descriptoresCv(doc).map((d) => N.pistaDiagnostico(d, sourcing)).filter(Boolean).slice(0, 60);
     const loc = new URL(doc.location.href);
     // Oculta ids (segmentos con dígitos o de 16+ caracteres); deja palabras de ruta como «sourcing» o «candidates».
-    const oculta = (p) => p.replace(/\/(?:(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{6,}|[A-Za-z0-9_-]{16,})/g, "/:id");
-    const claves = (q) => [...new URLSearchParams(q.replace(/^[?#]\/?/, "").split("?").pop())].map(([k]) => k).join(",") || "-";
-    const marcos = [...doc.querySelectorAll("iframe[src]")].slice(0, 10).map((f) => {
-      try { const u = new URL(f.src); return `  iframe ${u.host}${oculta(u.pathname)}`; } catch { return "  iframe ?"; }
-    });
+    // PRIVACIDAD: nunca valores de parámetros, hash ni «;params» (token, _gl, oref de doubleclick con la URL del CV).
+    const oculta = N.ocultaRuta;
+    const marcos = [...doc.querySelectorAll("iframe[src]")].slice(0, 10).map((f) => `  iframe ${N.rutaSegura(f.src)}`);
     return [
       `Diagnóstico RTG Indeed · ${new Date().toISOString()}`,
       `URL: ${loc.host}${oculta(loc.pathname)}`,
-      `Host: ${loc.hostname} · ruta: ${oculta(loc.pathname)} · parámetros: ${claves(loc.search)} · hash: ${oculta(loc.hash.split("?")[0]) || "-"}`,
+      `Captura de CV (Sourcing): ${N.capturaValida(doc.documentElement.getAttribute("data-rtg-cv"), doc.location.href) ? "sí" : "no"}`,
+      `Host: ${loc.hostname} · ruta: ${oculta(loc.pathname)} · parámetros: ${N.clavesDeParametros(loc.search)} · hash: ${N.clavesDeParametros(loc.hash)}`,
       `Tipo detectado: ${tipo ? `${tipo.kind}${tipo.detalle ? " (detalle)" : ""}` : "ninguno"} · Smart Sourcing: ${esSmartSourcing(doc) ? "sí" : "no"} · h1 con nombre: ${h1Sourcing(doc) ? "sí" : "no"}`,
       `Iframes (${marcos.length}):`,
       ...marcos,

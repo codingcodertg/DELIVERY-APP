@@ -54,6 +54,22 @@ CV en Sourcing: solo el icono de descarga de Indeed (aria-label/title «Download
 icono es un botón sin enlace, el panel dice «CV no encontrado: Indeed lo muestra como botón sin enlace» y no pulsa nada.
 El «Download» sin texto solo cuenta en el perfil de Sourcing (en Messages podría ser un adjunto del candidato).
 
+**Desde 0.5.5 — captura del CV en Smart Sourcing.** El perfil (`https://resumes.indeed.com/resume/<resumeKey>`) solo
+ofrece el CV con el menú de descarga de Indeed (`sourcing-download-menu`), un botón sin enlace. La extensión sigue sin
+pulsar nada: `captura-pagina.js` corre en el mundo de la página (manifest `world: "MAIN"`, `document_start`, solo en
+`https://resumes.indeed.com/*`) y envuelve `URL.createObjectURL`, `fetch` y `XMLHttpRequest`. Cuando la propia página
+genera un PDF/DOC/DOCX (tipo `application/pdf`, `msword` u `officedocument`, respuesta de un origen https
+`*.indeed.com`), guarda una copia como `blob:` de esa misma página en `<html data-rtg-cv>` y avisa con el evento
+`rtg-indeed-cv`. Nunca guarda la URL de la respuesta ni el token. `content.js` solo la acepta si es un `blob:` del mismo
+origen y del mismo resumeKey que la URL abierta (`capturaValida` en `nucleo.js`), y al pulsar **Enviar** valida bytes
+y tamaño como siempre. Si no hay captura, el panel dice: «Para guardar el CV: pulsa la flecha de descarga de Indeed
+(Download) y luego Enviar». Si el visor de Indeed ya cargó el CV, puede estar listo sin pulsar nada («CV listo»).
+`externalId` de Sourcing: `src-<resumeKey>` de la ruta `/resume/<key>`; nunca el `token` ni otros parámetros.
+
+**Privacidad del diagnóstico (0.5.5):** de la URL solo salen host, ruta con ids ocultos y los **nombres** de los
+parámetros y del hash (nunca sus valores: ni `token` ni `_gl`). Iframes y enlaces: solo host + ruta, sin query, hash ni
+`;parámetros` (doubleclick metía ahí `oref` con la URL del CV y su token).
+
 El diagnóstico ahora empieza con host, ruta (ids ocultos), nombres de parámetros, tipo detectado, si vio «Smart
 Sourcing» y los iframes; en «Controles de CV/descarga» también salen los botones con aria-label/title o data-testid de
 descarga.

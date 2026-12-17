@@ -50,9 +50,83 @@
    */
   async function externalIdDe({ kind, url, nombre, puesto, primerTiempo }) {
     const pref = kind === "application" ? "app" : kind === "sourcing" ? "src" : "msg";
-    const id = idDeUrl(url);
+    // Sourcing: el resumeKey de /resume/<key> (nunca el token ni otros parámetros de la URL).
+    const id = (kind === "sourcing" && resumeKeyDeUrl(url)) || idDeUrl(url);
     if (id) return `${pref}-${id}`;
     return `${pref}-h${await hashCorto([nombre ?? "", puesto ?? "", primerTiempo ?? ""].join("|"))}`;
+  }
+
+  /**
+   * resumeKey del perfil de Smart Sourcing: https://resumes.indeed.com/resume/<key> (o /resumes/<key>) en *.indeed.com.
+   * Solo el segmento de la ruta: los parámetros (token, from, _gl…) y el hash nunca cuentan. null si no hay.
+   */
+  function resumeKeyDeUrl(href) {
+    try {
+      const u = new URL(href);
+      const h = u.hostname.toLowerCase();
+      if (u.protocol !== "https:" || (h !== "indeed.com" && !h.endsWith(".indeed.com"))) return null;
+      const m = /^\/resumes?\/([A-Za-z0-9_-]{6,120})(?:\/|$)/.exec(u.pathname);
+      return m ? m[1] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Diagnóstico sin datos: rutas sin valores. Nunca query, hash ni «;parámetros» (doubleclick mete ahí oref=<URL con token>).
+  // ---------------------------------------------------------------------------
+  /** Ruta con ids ocultos (segmentos con dígitos o de 16+ caracteres → :id), cortada en el primer «;». */
+  function ocultaRuta(p) {
+    return String(p || "")
+      .split(";")[0]
+      .replace(/\/(resumes?)\/[^/]+/gi, "/$1/:id")
+      .replace(/\/(?:(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{6,}|[A-Za-z0-9_-]{16,})/g, "/:id")
+      .replace(/[^A-Za-z0-9_\/:.-]/g, "")
+      .slice(0, 120);
+  }
+
+  /** host + ruta oculta de una URL (sin query, hash ni ;params). blob: → «blob:<host>». */
+  function rutaSegura(href, base) {
+    try {
+      const s = String(href || "");
+      if (s.startsWith("blob:")) {
+        const o = new URL(s.slice(5));
+        return `blob:${o.host}`;
+      }
+      const u = base ? new URL(s, base) : new URL(s);
+      if (!/^https?:$/.test(u.protocol)) return `${u.protocol}`;
+      return `${u.host}${ocultaRuta(u.pathname)}`;
+    } catch {
+      return "?";
+    }
+  }
+
+  /** Solo los NOMBRES de los parámetros de una query o hash («?a=1&b=2» → «a,b»), nunca los valores. */
+  function clavesDeParametros(q) {
+    const s = String(q || "").replace(/^[?#]\/?/, "");
+    if (!s.includes("=")) return s ? "(sin parámetros)" : "-";
+    const claves = [...new URLSearchParams(s.split("?").pop())].map(([k]) => k.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40));
+    return [...new Set(claves)].join(",") || "-";
+  }
+
+  /**
+   * Captura del CV que dejó captura-pagina.js (mundo de la página). Solo vale un blob: creado por ESTA página (mismo
+   * origen https *.indeed.com) y capturado en el mismo perfil (resumeKey de la ruta igual al de la URL abierta).
+   * Devuelve la URL blob o null. La página no puede colar así una URL de fuera.
+   */
+  function capturaValida(dato, hrefActual) {
+    try {
+      const d = typeof dato === "string" ? JSON.parse(dato) : dato;
+      if (!d || typeof d.url !== "string" || typeof d.ruta !== "string") return null;
+      const actual = new URL(hrefActual);
+      if (!blobDeIndeed(d.url)) return null;
+      if (new URL(d.url.slice(5)).origin !== actual.origin) return null;
+      const clave = resumeKeyDeUrl(actual.href);
+      if (!clave || resumeKeyDeUrl(actual.origin + d.ruta) !== clave) return null;
+      return d.url;
+    } catch {
+      return null;
+    }
   }
 
   /** Teléfono de 10 dígitos: primero una línea con etiqueta («Phone:»), luego cualquier forma de teléfono. */
@@ -505,15 +579,8 @@
     const claves = (t) => [...new Set(((t || "").match(RE_PALABRAS_DIAG) || []).map((x) => x.toLowerCase()))];
     const enTexto = claves(d.texto);
     const enAria = claves(d.aria);
-    let ruta = "";
-    if (d.href) {
-      try {
-        const u = new URL(d.href, "https://x.invalid");
-        ruta = ` href=${u.host}${u.pathname.replace(/\/(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{6,}/g, "/:id")}`;
-      } catch {
-        ruta = " href=?";
-      }
-    }
+    const ruta0 = d.href ? ` href=${rutaSegura(d.href, "https://x.invalid")}` : "";
+    let ruta = ruta0;
     const enRuta = /resume/i.test(ruta) ? ["resume"] : [];
     const enTestid = claves((d.testid || "").replace(/[-_]/g, " "));
     if (!enTexto.length && !enAria.length && !enRuta.length && !enTestid.length) return null;
@@ -547,6 +614,7 @@
   }
 
   const API = {
+    resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
