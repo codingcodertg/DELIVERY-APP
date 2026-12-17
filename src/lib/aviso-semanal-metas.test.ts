@@ -4,7 +4,7 @@ import { trabajosDeLaHora } from "@/lib/avisos-diarios";
 import type { IdMetrica } from "@/lib/kpi-metas";
 import type { UsoDeChofer } from "@/lib/uso-de-la-app";
 
-const uso = (p: Partial<UsoDeChofer>): UsoDeChofer => ({ chofer: "Juan Perez", choferId: "u-juan", asignadas: 20, porEl: 17, porOtro: 2, sinDato: 1, enTiempoReal: 14, porGps: 10, porLlegue: 4, tarde: 2, sinVerificar: 1, lejos: 0, direccionMala: 0, usoPct: 85, precisionPct: 70, ...p });
+const uso = (p: Partial<UsoDeChofer>): UsoDeChofer => ({ chofer: "Juan Perez", choferId: "u-juan", asignadas: 20, porEl: 17, porOtro: 2, sinDato: 1, enTiempoReal: 14, porGps: 10, porLlegue: 4, tarde: 2, sinVerificar: 1, lejos: 0, direccionMala: 0, enDiaLibre: 0, usoPct: 85, precisionPct: 70, ...p });
 const serie = (pares: [string, number | null][]) => new Map(pares);
 
 describe("aviso semanal de metas (lunes 8 AM de Texas)", () => {

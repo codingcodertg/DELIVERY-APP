@@ -2,7 +2,8 @@ import type { NotifSeed } from "@/lib/notifications";
 import { textoDelAvisoSemanal } from "@/lib/kpi-metas-aviso";
 import { METRICAS, domingoDeLaSemana, resumenDeMetrica, type Area, type IdMetrica, type Resumen } from "@/lib/kpi-metas";
 import type { UsoDeChofer } from "@/lib/uso-de-la-app";
-import { META_PCT_APP, nivelDeScoring, puntajeDeScoring } from "@/lib/metas-de-choferes";
+import { META_PCT_APP } from "@/lib/metas-de-choferes";
+import { desgloseDelChofer } from "@/lib/puntaje-de-choferes";
 
 // ============================================================
 // El aviso SEMANAL de metas (2026-12-12): cada lunes a las 8 de Texas, a cada chofer y a cada persona de almacén,
@@ -36,8 +37,9 @@ export interface PersonaDelAviso { id: string; full_name: string; area: Area }
 export function lineaDeUso(u: UsoDeChofer | undefined, lang: "en" | "es"): string {
   if (!u || !u.asignadas) return "";
   const p = (v: number | null) => (v == null ? "—" : `${v}%`);
-  // Puntaje: Uso + Precisión. Aquí sin el factor de Efficiency (el servidor del aviso no lee el GPS: × 1, como «sin dato»).
-  const pts = puntajeDeScoring(u.usoPct, u.precisionPct, null, false), nv = nivelDeScoring(pts);
+  // Puntaje: el mismo cálculo de /driver-kpis (`desgloseDelChofer`). Aquí sin Efficiency (el servidor del aviso no lee
+  // el GPS de toda la semana): × 1, como «sin dato» en la pantalla.
+  const d = desgloseDelChofer(undefined, u), pts = d.puntaje, nv = d.nivel;
   const score = pts == null || !nv ? "" : lang === "es" ? ` Puntaje: ${pts} ${nv.icono} ${nv.es}.` : ` Score: ${pts} ${nv.icono} ${nv.en}.`;
   return lang === "es"
     ? `Uso de la app: ${p(u.usoPct)} (${u.asignadas} asignadas) · Precisión de la app: ${p(u.precisionPct)} (de ${u.porEl} que marcaste). Meta: ${META_PCT_APP}%.${score}`

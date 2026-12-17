@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { eficienciaConfiable, puntajeDeScoring, colorDePct, manejoEstimadoMin, minutosDeManejo, pctDeEficiencia, minutosEsperados, nivelDeScoring, puntajeDeEficiencia } from "./metas-de-choferes";
+import { puntajeDeScoring, colorDePct, manejoEstimadoMin, minutosDeManejo, pctDeEficiencia, minutosEsperados, nivelDeScoring, puntajeDeEficiencia } from "./metas-de-choferes";
 
 describe("metas de choferes (Robert, Phase 1)", () => {
   it("colores de %: verde ≥ 90, amarillo 75–89, rojo < 75", () => {
@@ -28,19 +28,21 @@ describe("metas de choferes (Robert, Phase 1)", () => {
     expect(minutosEsperados({ manejoMin: 20, pallets: 2, intertienda: true })).toBe(37);
     expect(minutosEsperados({ manejoMin: null, pallets: 2, intertienda: false })).toBeNull();
     expect(puntajeDeEficiencia(40, 50)).toBe(0.8);
-    expect(puntajeDeEficiencia(50, 40)).toBe(1.25);
+    // 16-dic: entre 0 y 1; más rápido de lo esperado = 1 (100 %).
+    expect(puntajeDeEficiencia(50, 40)).toBe(1);
     expect(pctDeEficiencia(1.07)).toBe(107);
     // McAllen → Pharr en línea recta ≈ 6.9 mi × 1.41 ÷ 39.5 mph ≈ 15 min.
     expect(manejoEstimadoMin({ lat: 26.2034, lng: -98.23 }, { lat: 26.1948, lng: -98.1836 })).toBeGreaterThan(2);
     expect(puntajeDeEficiencia(null, 50)).toBeNull();
   });
-  it("Puntaje = (Uso + Precisión) × Efficiency confiable", () => {
-    expect(puntajeDeScoring(90, 80, null, false)).toBe(170);
-    expect(puntajeDeScoring(90, 80, 1.1, true)).toBe(187);
-    expect(puntajeDeScoring(90, 80, 1.1, false)).toBe(170);
-    expect(puntajeDeScoring(null, 80, 1, true)).toBeNull();
-    expect(eficienciaConfiable(1, 1)).toBe(false);
-    expect(eficienciaConfiable(3, 5)).toBe(true);
-    expect(eficienciaConfiable(2, 5)).toBe(false);
+  it("Puntaje = (Uso + Precisión) × Efficiency (0–1), máx. 200 (Robert, 16-dic)", () => {
+    expect(puntajeDeScoring(100, 100, 1)).toBe(200);
+    expect(puntajeDeScoring(100, 100, 0.5)).toBe(100); // amarillo
+    expect(nivelDeScoring(100)?.horas).toBe(40);
+    expect(puntajeDeScoring(100, 0, 1)).toBe(100); // Ernesto: marca todo al final del día
+    expect(puntajeDeScoring(100, 100, 2)).toBe(200); // nunca pasa de 200
+    expect(puntajeDeScoring(90, 80, null)).toBe(170); // sin Efficiency: × 1
+    expect(puntajeDeScoring(56, 61, 1)).toBe(117);
+    expect(puntajeDeScoring(null, 80, 1)).toBeNull();
   });
 });
