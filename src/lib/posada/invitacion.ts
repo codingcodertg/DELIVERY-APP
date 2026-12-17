@@ -172,7 +172,7 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
       <img class="logo-img" src="/posada/logo.png" alt="Rodriguez Tile Group">
 
       <div class="eyebrow">Rodriguez Tile Group te invita a nuestra</div>
-      <h1><span class="p">Posada</span><span class="n">2026</span></h1>
+      <h1><span class="p">Posada</span></h1>
       <div class="invite">
         <span class="ln"></span>
         <svg class="holly" viewBox="0 0 40 22" aria-hidden="true">
@@ -183,7 +183,7 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
         </svg>
         <span class="ln r"></span>
       </div>
-      <p class="sub-invite">Celebremos juntos este gran año 🥂</p>
+      <p class="sub-invite">Celebremos juntos el cierre de este gran año 2026 🥂</p>
 
       <div class="venue">
         <div class="host">Celebrado en</div>
