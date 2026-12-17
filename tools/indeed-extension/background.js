@@ -5,7 +5,7 @@
 importScripts("nucleo.js");
 
 const N = globalThis.RTGNucleo;
-const HUB = "https://rtg-hub.vercel.app";
+const HUB = N.HUB;
 const RUTA = `${HUB}/api/indeed-bot/ingest`;
 
 async function leeToken() {

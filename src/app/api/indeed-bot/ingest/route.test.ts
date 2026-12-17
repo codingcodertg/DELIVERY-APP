@@ -22,6 +22,11 @@ vi.mock("@/lib/supabase/admin", () => ({
             h.registro.set(row.message_id as string, { ...row });
             return { error: null };
           },
+          select: () => ({
+            eq: (_c: string, v: string) => ({
+              maybeSingle: async () => ({ data: h.registro.get(v) ?? null, error: null }),
+            }),
+          }),
           update: (cambios: Record<string, unknown>) => ({
             eq: (_c: string, v: string) => {
               Object.assign(h.registro.get(v) ?? {}, cambios);
@@ -112,5 +117,13 @@ describe("POST /api/indeed-bot/ingest", () => {
     const otra = await segunda.json();
     expect(otra.results[0]).toMatchObject({ externalId: "r-1", result: "skipped" });
     expect(otra.results[0].error).toContain("ya recibido antes");
+    expect(otra.results[0].candidateId).toBeNull();
+  });
+
+  it("«ya recibido» devuelve la ficha de aquel envío (para el enlace «Abrir perfil» de la extensión)", async () => {
+    await POST(pide(SIN_TELEFONO, `Bearer ${TOKEN}`));
+    Object.assign(h.registro.get("bot:r-1") ?? {}, { candidate_id: "cand-123" });
+    const r = await (await POST(pide(SIN_TELEFONO, `Bearer ${TOKEN}`))).json();
+    expect(r.results[0]).toMatchObject({ externalId: "r-1", result: "skipped", candidateId: "cand-123" });
   });
 });

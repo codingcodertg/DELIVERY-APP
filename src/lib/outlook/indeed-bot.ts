@@ -305,10 +305,19 @@ export async function procesaElementoDeBot(db: SupabaseClient, it: ElementoDeBot
         return { externalId: it.externalId, result: "failed", candidateId: null, scheduledAt: null, detail: null, error: mensajeSeguro(e) };
       }
     }
+    // Sin hora nueva no se toca nada, pero se devuelve la ficha de aquel envío para el enlace «Abrir perfil» de la
+    // extensión. Si la lectura falla, el resultado sigue siendo el mismo, solo sin enlace.
+    let previo: string | null = null;
+    try {
+      const { data } = await db.schema("recruiting").from("outlook_processed").select("candidate_id").eq("message_id", messageId).maybeSingle();
+      previo = (data as { candidate_id: string | null } | null)?.candidate_id ?? null;
+    } catch {
+      previo = null;
+    }
     return {
       externalId: it.externalId,
       result: "skipped",
-      candidateId: null,
+      candidateId: previo,
       scheduledAt: null,
       detail: null,
       error: "ya recibido antes (mismo externalId): no se vuelve a procesar",

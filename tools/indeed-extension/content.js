@@ -43,6 +43,7 @@
         .sec { background: #eef2f8; color: #1d2330; }
         .toast { margin-top: 8px; font-size: 12px; white-space: pre-wrap; }
         .oculto { display: none !important; }
+        .perfil { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #1f5fbf; }
         .puesto { margin-top: 8px; padding: 6px; border: 1px solid #e1e6ef; border-radius: 8px; background: #f7f9fc; }
         .puesto.revisar { background: #fff6d6; border-color: #e6c34a; }
         .puesto .t { font-weight: 600; font-size: 12px; }
@@ -83,6 +84,7 @@
           <button class="sec" id="diag">Copiar diagnóstico</button>
         </div>
         <div class="toast" id="toast"></div>
+        <a class="perfil oculto" id="perfil" target="_blank" rel="noopener noreferrer">Abrir perfil en RTG Hub</a>
       </div>
       <div class="pildora oculto" id="pildora" title="Abrir RTG Hub">RTG Hub</div>`;
     document.documentElement.appendChild(host);
@@ -92,6 +94,7 @@
       enviar: sombra.querySelector("#enviar"),
       diag: sombra.querySelector("#diag"),
       toast: sombra.querySelector("#toast"),
+      perfil: sombra.querySelector("#perfil"),
       titulo: sombra.querySelector("#titulo"),
       min: sombra.querySelector("#min"),
       pildora: sombra.querySelector("#pildora"),
@@ -269,6 +272,14 @@
     panel.toast.textContent = texto;
   }
 
+  /** Enlace «Abrir perfil en RTG Hub» (pestaña nueva); null lo esconde. Solo URLs que arma enlacePerfil. */
+  function muestraPerfil(url) {
+    if (!panel) return;
+    if (url) panel.perfil.href = url;
+    else panel.perfil.removeAttribute("href");
+    panel.perfil.classList.toggle("oculto", !url);
+  }
+
   async function copiaDiagnostico() {
     const texto = X.diagnostico(document);
     try {
@@ -350,6 +361,7 @@
   async function envia() {
     if (enCurso) return;
     enCurso = true;
+    muestraPerfil(null);
     if (panel) panel.enviar.disabled = true;
     try {
       const href = location.href;
@@ -386,6 +398,7 @@
       // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
       if (res.ok) await escribeStorage({ enviados: N.anotaEnviado(enviados, item.externalId, res.resultado && res.resultado.result) });
       const texto = N.textoDeResultado(res, item.candidateName);
+      muestraPerfil(res.ok ? N.enlacePerfil(res.resultado) : null);
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
         muestraToast(`${texto}\nBuscando CV…`);
