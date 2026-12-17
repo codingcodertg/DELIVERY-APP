@@ -3,14 +3,14 @@ import type { Metadata } from "next";
 /**
  * Política de privacidad pública (Microsoft Store / Google Play piden un URL que se abra sin cuenta).
  * Pública en `lib/route-guard.ts` (isPublicPath). Sin Supabase ni sesión: texto estático.
- * El correo de contacto es un hueco que llena el dueño; no poner correos personales.
+ * Correo de contacto elegido por el dueño (17-dic-2026).
  */
 export const metadata: Metadata = {
   title: "Privacy Policy / Política de privacidad | iFloor (RTG Hub)",
   description: "Privacy policy for iFloor / RTG Hub, the internal app of RDZ Tile Group employees.",
 };
 
-const CONTACTO = "[correo de contacto de la empresa]";
+const CONTACTO = "careers@rdztilegroup.net";
 const FECHA = "2026-12-16";
 
 const s = {
