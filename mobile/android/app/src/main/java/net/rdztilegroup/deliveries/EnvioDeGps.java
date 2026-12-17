@@ -2,6 +2,9 @@ package net.rdztilegroup.deliveries;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * D-838 (APK 7): sube las posiciones al servidor DESDE ANDROID, sin pasar por la página.
@@ -24,15 +29,22 @@ import java.util.concurrent.Executors;
  *
  * Una cola guardada en el teléfono: sin señal, las posiciones esperan (hasta 2 000, se tiran las más viejas) y salen en
  * orden, en lotes de 200, en cuanto hay red. Un 401 (llave caducada) deja la cola intacta hasta que la página dé otra.
+ *
+ * APK 15 (GPS en lotes): antes cada punto disparaba su propio POST (un envío cada ~5-60 s por chofer). Ahora los puntos se
+ * juntan y salen en UN envío cada INTERVALO_MS (~45 s), y además en cuanto vuelve la red, al renovar la llave y al
+ * terminar el turno. El servidor los inserta en una sola inserción. La comprobación del intervalo se hace también al
+ * llegar cada punto (no solo con el reloj) porque Android puede aplazar los relojes con el teléfono dormido.
  */
 final class EnvioDeGps {
     private static final String PREFS = "rtg_gps_directo";
     private static final String CLAVE = "cola";
     private static final int MAX = 2000;
-    private static final int LOTE = 200;
+    private static final int LOTE = 200; // <= MAX_POR_ENVIO del servidor (500)
+    static final long INTERVALO_MS = 45_000L;
 
     private final SharedPreferences prefs;
-    private final ExecutorService hilo = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService hilo = Executors.newSingleThreadScheduledExecutor();
+    private volatile long ultimoIntento = 0;
     private final List<JSONObject> cola = new ArrayList<>();
     private volatile String url;
     private volatile String token;
@@ -42,6 +54,28 @@ final class EnvioDeGps {
     EnvioDeGps(Context ctx) {
         prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         carga();
+        // Reloj del lote. scheduleWithFixedDelay (no AtFixedRate): tras un rato dormido sale UNO, no una ráfaga.
+        hilo.scheduleWithFixedDelay(this::vaciaSiToca, INTERVALO_MS, INTERVALO_MS / 3, TimeUnit.MILLISECONDS);
+        escuchaLaRed(ctx);
+    }
+
+    /** Al volver la conexión, lo pendiente sale enseguida (no espera al siguiente lote). */
+    private void escuchaLaRed(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) { reintenta(); }
+            });
+        } catch (Exception ignored) {
+            // Sin aviso de red: el reloj del lote sigue vaciando la cola.
+        }
+    }
+
+    private void vaciaSiToca() {
+        if (System.currentTimeMillis() - ultimoIntento >= INTERVALO_MS) vacia();
     }
 
     void configura(String url, String token) {
@@ -55,9 +89,11 @@ final class EnvioDeGps {
             while (cola.size() > MAX) cola.remove(0);
             guarda();
         }
-        hilo.execute(this::vacia);
+        // Ya NO se manda cada punto: solo si toca el lote (por si el reloj se durmió).
+        if (System.currentTimeMillis() - ultimoIntento >= INTERVALO_MS) hilo.execute(this::vaciaSiToca);
     }
 
+    /** Vacía YA: red recuperada, llave nueva o fin de turno. */
     void reintenta() {
         hilo.execute(this::vacia);
     }
@@ -67,6 +103,7 @@ final class EnvioDeGps {
     }
 
     private void vacia() {
+        ultimoIntento = System.currentTimeMillis();
         while (true) {
             List<JSONObject> lote;
             synchronized (cola) {
