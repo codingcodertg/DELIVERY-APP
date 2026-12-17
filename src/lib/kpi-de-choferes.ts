@@ -116,7 +116,8 @@ export interface EntradaKpiChoferes {
   gps?: ReadonlyMap<string, TiempoGpsDelDia>;
   /** Tiendas con coordenadas: el sitio de recogida de una orden sin `pickup_lat` (por `pickup_name` o `store`). */
   tiendas?: readonly { name: string; lat?: number | null; lng?: number | null }[];
-  /** Días libres aprobados por chofer (nombre → fechas `YYYY-MM-DD`), de Time Tracker (vacaciones / enfermedad). */
+  /** Días libres aprobados por chofer (id del perfil → fechas `YYYY-MM-DD`), de Time Tracker (vacaciones / enfermedad).
+   *  Se busca con `idDe(nombre)`; sin id único, falla cerrado (ningún día libre). */
   diasLibres?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -204,7 +205,8 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
   }
 
   return [...accs.entries()].map(([chofer, a]): KpiDeChofer => {
-    const libres = [...(e.diasLibres?.get(chofer) ?? [])].filter((f) => f >= e.desde && f <= e.hasta);
+    const idLibre = e.idDe?.(chofer) ?? null;
+    const libres = [...((idLibre ? e.diasLibres?.get(idLibre) : undefined) ?? [])].filter((f) => f >= e.desde && f <= e.hasta);
     const fechas = new Set<string>([...a.porDia.keys(), ...a.turnos, ...a.rechazadas.keys(), ...a.reentregas.keys(), ...a.incidentes.keys(), ...libres]);
     const detalle: DiaDeChofer[] = [...fechas].sort().map((fecha) => {
       const paradas = a.porDia.get(fecha) ?? [];
