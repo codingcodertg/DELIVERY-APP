@@ -9,6 +9,7 @@
   const SEGMENTOS_NO_ID = new Set([
     "messages", "message", "conversations", "conversation", "applications", "application",
     "candidates", "candidate", "employers", "inbox", "jobs", "app",
+    "sourcing", "smartsourcing", "smart-sourcing", "resumes", "resume", "search", "profile", "profiles", "projects", "preview",
   ]);
 
   /** SHA-256 en hex, recortado a 32 caracteres. Sirve de identificador estable cuando la URL no trae ninguno. */
@@ -30,7 +31,7 @@
     const hash = (u.hash || "").replace(/^#\/?/, "");
     const [hashRuta, hashQuery] = hash.split("?");
     const params = [u.searchParams, new URLSearchParams(hashQuery || (hashRuta.includes("=") ? hashRuta : ""))];
-    for (const k of ["conversationId", "threadId", "applicationId", "applicantId", "candidateId", "id"]) {
+    for (const k of ["conversationId", "threadId", "applicationId", "applicantId", "candidateId", "resumeId", "resumeKey", "accountKey", "id"]) {
       for (const p of params) {
         const v = p.get(k);
         if (v && RE_ID.test(v)) return v;
@@ -44,11 +45,11 @@
   }
 
   /**
-   * externalId estable: `msg-<id>` o `app-<id>` si la URL trae el id; si no, `msg-h<hash>` / `app-h<hash>` del nombre,
+   * externalId estable (sourcing: `src-<id>`): `msg-<id>` o `app-<id>` si la URL trae el id; si no, `msg-h<hash>` / `app-h<hash>` del nombre,
    * el puesto y la primera fecha del mensaje. Mismo contenido, mismo id: así el reenvío no duplica.
    */
   async function externalIdDe({ kind, url, nombre, puesto, primerTiempo }) {
-    const pref = kind === "application" ? "app" : "msg";
+    const pref = kind === "application" ? "app" : kind === "sourcing" ? "src" : "msg";
     const id = idDeUrl(url);
     if (id) return `${pref}-${id}`;
     return `${pref}-h${await hashCorto([nombre ?? "", puesto ?? "", primerTiempo ?? ""].join("|"))}`;
@@ -85,7 +86,7 @@
     return m ? { puesto: m[1].trim(), ubicacion: m[2].trim() } : null;
   }
 
-  /** Tipo de página por la URL: mensajes (bandeja, conversaciones) o solicitudes, o null. */
+  /** Tipo de página por la URL: mensajes (bandeja, conversaciones), perfil de Smart Sourcing o solicitudes, o null. */
   function tipoDeUrl(href) {
     let u;
     try {
@@ -95,6 +96,8 @@
     }
     const ruta = `${u.pathname}${u.search}${u.hash}`;
     if (/\/(messages?|inbox|conversations?)(\/|$|\?|#)|[?&#](conversationId|threadId)=/i.test(ruta)) return "message";
+    // Smart Sourcing (candidatos que uno invita): ruta con «sourcing» o un CV suelto (/resumes/<id>). Suposición: sin URL real.
+    if (/sourcing|\/resumes?\/[A-Za-z0-9_-]{6,}|[?&#](resumeId|resumeKey)=/i.test(ruta)) return "sourcing";
     if (/\/(applications?|applicants?|candidates?)(\/|$|\?|#)|[?&#](applicationId|applicantId)=/i.test(ruta)) return "application";
     return null;
   }
@@ -438,6 +441,13 @@
    * que solo se acepta ese par (testid de Indeed + blob de un origen https *.indeed.com).
    */
   const RE_TESTID_CV = /^download-resume/i;
+  // Smart Sourcing: el icono de descarga no tiene texto; Indeed le pone aria-label/title «Download» o un data-testid con
+  // «download». Solo vale junto a un blob: de una página https *.indeed.com (eso no lo puede fabricar un candidato).
+  const RE_DESCARGA = /\b(download|descargar)\b/i;
+  const RE_TESTID_DESCARGA = /download/i;
+  // Solo en el perfil de Sourcing (`sourcing` = true): en Messages un «Download» puede ser un adjunto del candidato.
+  const esBotonDescargaIndeed = (d, sourcing) =>
+    RE_TESTID_CV.test(d.testid || "") || (!!sourcing && (RE_TESTID_DESCARGA.test(d.testid || "") || RE_DESCARGA.test(d.aria || "")));
   function blobDeIndeed(href) {
     if (typeof href !== "string" || !href.startsWith("blob:")) return null;
     try {
@@ -449,17 +459,17 @@
       return null;
     }
   }
-  function urlCvDe(d) {
-    if (d && RE_TESTID_CV.test(d.testid || "") && blobDeIndeed(d.href)) return d.href;
+  function urlCvDe(d, sourcing) {
+    if (d && esBotonDescargaIndeed(d, sourcing) && blobDeIndeed(d.href)) return d.href;
     return d ? rutaDeCvIndeed(d.href) : null;
   }
 
   /** Por qué un control no vale como CV (para el diagnóstico), o null si vale. */
-  function motivoDescarte(d) {
+  function motivoDescarte(d, sourcing = false) {
     if (d.enMensaje) return "dentro de un mensaje";
     if (!d.href) return "sin enlace";
     const botonIndeed = RE_TESTID_CV.test(d.testid || "");
-    if (botonIndeed && blobDeIndeed(d.href)) return null;
+    if (esBotonDescargaIndeed(d, sourcing) && blobDeIndeed(d.href)) return null;
     if (!enlaceIndeed(d.href)) return d.href.startsWith("blob:") ? "blob sin botón de Indeed" : "fuera de indeed.com";
     if (!rutaDeCvIndeed(d.href)) return "ruta no conocida";
     if (d.zona === "pagina" && !botonIndeed) return "fuera del detalle";
@@ -471,24 +481,24 @@
    * Solo vale un control que NO está en un mensaje del candidato, dentro del detalle, con ruta de CV conocida de
    * Indeed. Prefiere el que además dice resume/CV en su texto o aria-label.
    */
-  function eligeEnlaceCv(descs) {
-    const validos = (descs || []).filter((d) => !motivoDescarte(d));
+  function eligeEnlaceCv(descs, sourcing = false) {
+    const validos = (descs || []).filter((d) => !motivoDescarte(d, sourcing));
     const porTexto = validos.find((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || ""));
-    const deIndeed = validos.find((d) => RE_TESTID_CV.test(d.testid || ""));
+    const deIndeed = validos.find((d) => RE_TESTID_CV.test(d.testid || "")) || validos.find((d) => blobDeIndeed(d.href) && esBotonDescargaIndeed(d, sourcing));
     const d = deIndeed || porTexto || validos[0];
-    return d ? urlCvDe(d) : null;
+    return d ? urlCvDe(d, sourcing) : null;
   }
 
   /** ¿Hay un control de CV aunque no tenga enlace? (para decir «es un botón» en vez de «no encontrado»). */
-  function hayBotonCv(descs) {
-    return (descs || []).some((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || ""));
+  function hayBotonCv(descs, sourcing = false) {
+    return (descs || []).some((d) => RE_CV.test(d.texto || "") || RE_CV.test(d.aria || "") || (sourcing && !d.enMensaje && esBotonDescargaIndeed(d, true)));
   }
 
   /**
    * Línea de diagnóstico de un control: SOLO las palabras clave (resume/cv/download…) y largos, nunca el resto del
    * texto (un aria-label puede llevar el nombre del candidato). null si no tiene ninguna palabra clave.
    */
-  function pistaDiagnostico(d) {
+  function pistaDiagnostico(d, sourcing = false) {
     const claves = (t) => [...new Set(((t || "").match(RE_PALABRAS_DIAG) || []).map((x) => x.toLowerCase()))];
     const enTexto = claves(d.texto);
     const enAria = claves(d.aria);
@@ -502,8 +512,9 @@
       }
     }
     const enRuta = /resume/i.test(ruta) ? ["resume"] : [];
-    if (!enTexto.length && !enAria.length && !enRuta.length) return null;
-    const motivo = motivoDescarte(d);
+    const enTestid = claves((d.testid || "").replace(/[-_]/g, " "));
+    if (!enTexto.length && !enAria.length && !enRuta.length && !enTestid.length) return null;
+    const motivo = motivoDescarte(d, sourcing);
     ruta += motivo ? ` · descartado: ${motivo}` : " · elegible";
     const parte = (nombre, t, c) => (t ? ` ${nombre}[${c.join(",") || "-"}; largo ${t.length}]` : "");
     return `<${d.tag || "?"}${d.testid ? ` data-testid=${d.testid}` : ""}${d.role ? ` role=${d.role}` : ""}>${parte("texto", d.texto, enTexto)}${parte("aria", d.aria, enAria)}${ruta}`;
@@ -514,7 +525,7 @@
     if (!r) return "CV: sin respuesta";
     if (r.result === "saved") return "CV guardado en RTG Hub";
     if (r.result === "exists") return "CV: la ficha ya tenía CV (no se sobrescribió)";
-    if (r.result === "not-found") return "CV no encontrado" + (r.error ? ` (${r.error})` : "");
+    if (r.result === "not-found") return "CV no encontrado" + (r.error ? `: ${r.error}` : "");
     return `CV no guardado: ${r.error || "motivo desconocido"}`;
   }
 

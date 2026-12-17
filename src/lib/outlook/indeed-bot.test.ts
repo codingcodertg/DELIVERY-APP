@@ -227,6 +227,21 @@ describe("procesamiento de un elemento", () => {
     expect(filas.get("bot:app-1")?.result).toBe("skipped");
   });
 
+  it("un perfil de Smart Sourcing (kind sourcing) se crea aunque no traiga teléfono", async () => {
+    const { db, filas } = registroFalso();
+    const it = validaIngesta({
+      items: [solicitud({ kind: "sourcing", externalId: "src-Ab12Cd34", phone: undefined, position: null, qualifications: [], links: { application: "https://employers.indeed.com/sourcing/candidates/Ab12Cd34", resume: null } })],
+    });
+    if (!it.ok) throw new Error(it.error);
+    const r = await procesaElementoDeBot(db, it.items[0], new Date());
+    expect(r).toMatchObject({ externalId: "src-Ab12Cd34", result: "created" });
+    const [, cand] = h.crear.mock.calls[0];
+    expect(cand).toMatchObject({ name: "Maria Lopez", phone: "", home_location: "McAllen, TX" });
+    expect(cand.notes).toContain("Llegó desde Indeed Smart Sourcing (invitado)");
+    expect(cand.notes).toContain("Perfil en Smart Sourcing (Indeed, requiere sesión): https://employers.indeed.com/sourcing/candidates/Ab12Cd34");
+    expect(filas.get("bot:src-Ab12Cd34")?.subject).toContain("Sourcing");
+  });
+
   it("un mensaje va a procesarMensaje con el teléfono del bot como respaldo", async () => {
     const { db } = registroFalso();
     const it = validaIngesta({ items: [mensaje({ phone: "956-555-0199" })] });
