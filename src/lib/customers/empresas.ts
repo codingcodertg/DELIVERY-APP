@@ -32,8 +32,13 @@ export const camposLlenos = (c: Cliente): number => CONTADOS.filter((k) => { con
  * La fila que representa a la empresa entre las que coinciden: la más completa (más campos llenos), y a igualdad la
  * más vieja (id menor), para que no cambie de un día a otro sin motivo.
  */
-export function principalDe(filas: readonly Cliente[]): Cliente {
-  return [...filas].sort((a, b) => camposLlenos(b) - camposLlenos(a) || a.id - b.id)[0];
+export function principalDe(filas: readonly Cliente[], tiendaPreferida?: string | null): Cliente {
+  // Ayuda 2026-12-16 (Everto Prado): el vendedor ve la empresa por la fila de SU tienda si la tiene. Sin esto, la fila de
+  // McAllen recién creada quedaba escondida bajo la de Pharr (más vieja y más llena) y «no veía» sus clientes de MCA.
+  const pref = tiendaPreferida ? codigoDeTienda(tiendaPreferida) : "";
+  const deSuTienda = pref ? filas.filter((c) => codigoDeTienda(c.store) === pref) : [];
+  const entre = deSuTienda.length ? deSuTienda : filas;
+  return [...entre].sort((a, b) => camposLlenos(b) - camposLlenos(a) || a.id - b.id)[0];
 }
 
 /** El filtro de una FILA, sin el de archivados (eso lo decide la vista): tienda, estado, QB y búsqueda. */
@@ -49,7 +54,7 @@ function filaCoincide(c: Cliente, f: Filtro): boolean {
  * sale la empresa si ALGUNA de sus filas pasa el filtro. Con «Pharr» elegido sale toda empresa con fila en Pharr, y se
  * enseña la fila de Pharr. Sin ordenar (eso es `ordenarEmpresas`).
  */
-export function agrupaEnEmpresas(lista: readonly Cliente[], f: Filtro): Empresa[] {
+export function agrupaEnEmpresas(lista: readonly Cliente[], f: Filtro, tiendaPreferida?: string | null): Empresa[] {
   const grupos = new Map<string, Cliente[]>();
   for (const c of lista) {
     if (estaArchivado(c) !== f.archivados) continue;
@@ -61,7 +66,7 @@ export function agrupaEnEmpresas(lista: readonly Cliente[], f: Filtro): Empresa[
   for (const [clave, filas] of grupos) {
     const coinciden = filas.filter((c) => filaCoincide(c, f));
     if (!coinciden.length) continue;
-    out.push({ clave, filas: enOrdenDeTienda(filas), coinciden, principal: principalDe(coinciden) });
+    out.push({ clave, filas: enOrdenDeTienda(filas), coinciden, principal: principalDe(coinciden, tiendaPreferida) });
   }
   return out;
 }
@@ -83,6 +88,13 @@ export function ordenarEmpresas(empresas: readonly Empresa[], orden: Orden | rea
  */
 export function tiendasDeLaEmpresa(e: Pick<Empresa, "filas">): number {
   return new Set(e.filas.map((c) => codigoDeTienda(c.store))).size;
+}
+
+/** El código de tienda (MCA) de `profiles.store` («RDZ McAllen»), o null si no es una de `TIENDAS`. */
+export function codigoDeMiTienda(miTienda: string | null | undefined): string | null {
+  const s = (miTienda ?? "").trim();
+  if (!s) return null;
+  return TIENDAS.find((t) => t.nombre.toLowerCase() === s.toLowerCase() || t.code === s.toUpperCase())?.code ?? null;
 }
 
 /** Cuántas EMPRESAS tienen fila en cada tienda (no cuántas filas): lo que dicen los chips de tienda. */

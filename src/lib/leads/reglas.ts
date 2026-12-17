@@ -190,10 +190,12 @@ export type Etapa = (typeof ETAPAS)[number];
  */
 export type GrupoDeEtapa = "pendiente" | "progreso" | "cerrado" | "no_sirve";
 export const GRUPOS_DE_ETAPA: readonly { clave: GrupoDeEtapa; en: string; es: string; icono: string; etapas: readonly Etapa[] }[] = [
-  { clave: "pendiente", en: "Pending", es: "Pendiente", icono: "⏳", etapas: ["new", "made_contact", "appointment"] },
-  { clave: "progreso", en: "Progress", es: "En progreso", icono: "📈", etapas: ["quote", "negotiation"] },
+  { clave: "pendiente", en: "Pending", es: "Pendiente", icono: "⏳", etapas: ["new", "no_answer"] },
+  // Ayudas 5421ffc9 / 680f84d9 (Robert, 2026-12-16: «Pending tab will have Open and Didn't Answer filters»): lo que
+  // estaba en Pendiente (hizo contacto, tuvo cita) pasa a En progreso, y «No contestó» sale de No sirve a Pendiente.
+  { clave: "progreso", en: "Progress", es: "En progreso", icono: "📈", etapas: ["made_contact", "appointment", "quote", "negotiation"] },
   { clave: "cerrado", en: "Closed", es: "Cerrado", icono: "🏆", etapas: ["closed"] },
-  { clave: "no_sirve", en: "No good", es: "No sirve", icono: "👎", etapas: ["no_answer", "lost", "bad_lead"] },
+  { clave: "no_sirve", en: "No good", es: "No sirve", icono: "👎", etapas: ["lost", "bad_lead"] },
 ];
 /** El grupo de una etapa. Cada etapa tiene uno (lo prueba reglas.test.ts). */
 export function grupoDeLaEtapa(etapa: Etapa): GrupoDeEtapa {
@@ -204,7 +206,9 @@ export function grupoDeLaEtapa(etapa: Etapa): GrupoDeEtapa {
  * Las etapas que «Todas las etapas» NO incluye: todo el grupo «No sirve» (no contestó, perdido, no es buen lead). Se ven
  * al elegir su grupo. Con un grupo o una etapa elegida, el filtro es ese grupo o esa etapa (incluida esta).
  */
-export const ETAPAS_FUERA_DE_TODAS: readonly Etapa[] = GRUPOS_DE_ETAPA.find((g) => g.clave === "no_sirve")!.etapas;
+// Ayuda 680f84d9 (2026-12-16): «No contestó» pasó al grupo Pendiente, pero «Todas las etapas» lo sigue dejando fuera como
+// antes (se ve al elegir Pendiente o su chip); solo cambió de pestaña.
+export const ETAPAS_FUERA_DE_TODAS: readonly Etapa[] = ["no_answer", ...GRUPOS_DE_ETAPA.find((g) => g.clave === "no_sirve")!.etapas];
 /** ¿Entra el lead en «Todas las etapas»? Sí, salvo que su etapa esté fuera de todas. */
 export const enTodasLasEtapas = (l: Pick<Lead, "follow_up_action">): boolean => !ETAPAS_FUERA_DE_TODAS.includes(etapaDe(l));
 
@@ -217,7 +221,8 @@ const ETAPA_TXT: Record<Etapa, { en: string; es: string }> = {
   appointment: { en: "Had Appointment", es: "Tuvo cita" },
   quote: { en: "Made Quote", es: "Hizo cotización" },
   negotiation: { en: "Under Negotiation", es: "En negociación" },
-  closed: { en: "Closed (sale made)", es: "Cerrado (venta lograda)" },
+  // Ayuda 500f1647 (Robert, 2026-12-16): «Change this to just say "Sold"».
+  closed: { en: "Sold", es: "Vendido" },
   lost: { en: "Lost (nothing came of it)", es: "Perdido (no se logró nada)" },
   bad_lead: { en: "Not a good lead", es: "No es buen lead" },
 };
