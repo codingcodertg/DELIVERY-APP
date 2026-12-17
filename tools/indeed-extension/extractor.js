@@ -95,7 +95,14 @@
         const primera = textoCab.split("\n")[0].trim();
         if (N.pareceNombre(primera)) nombre = primera;
       }
-      return { el: cab, nombre, puesto: vac && vac.puesto, ubicacion: vac && vac.ubicacion, testid: true };
+      // Sin «Applied to …» en la cabecera: el puesto sale del mensaje automático de la empresa en la conversación
+      // («thanks for applying to our <puesto> job»). Solo sugiere el selector; el usuario lo ve antes de enviar.
+      let puesto = vac && vac.puesto;
+      if (!puesto) {
+        const ev = doc.querySelector(SELECTORES.eventosHilo);
+        puesto = ev ? N.puestoDeMensajeDeEmpresa((ev.innerText || ev.textContent || "").slice(0, 20000)) : null;
+      }
+      return { el: cab, nombre, puesto, ubicacion: vac && vac.ubicacion, testid: true };
     }
     // Recorre solo los nodos de texto (barato): el que empieza con «Applied to» marca el encabezado; su elemento es
     // el padre (o el abuelo si el puesto viene en otra etiqueta).

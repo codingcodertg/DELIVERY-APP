@@ -618,6 +618,23 @@
     return d ? rutaDeCvIndeed(d.href) : null;
   }
 
+  /**
+   * Puesto a partir del mensaje automático de la empresa: «…applying to our <Puesto> job…» / «…aplicar a nuestro
+   * puesto de <Puesto>…». Devuelve null si no hay coincidencia o el texto es demasiado largo para ser un puesto.
+   */
+  function puestoDeMensajeDeEmpresa(texto) {
+    if (!texto) return null;
+    const pats = [/applying (?:to|for) (?:our|the) (.{3,80}?) (?:job|position|role)\b/i, /aplicar (?:a|para) (?:nuestro|nuestra|el|la) (?:puesto|vacante|posici[oó]n)(?: de)? (.{3,80}?)[.,!\n]/i];
+    for (const re of pats) {
+      const m = texto.match(re);
+      if (m) {
+        const p = m[1].replace(/\s+/g, " ").trim();
+        if (p && p.length <= 80 && !/https?:/i.test(p)) return p;
+      }
+    }
+    return null;
+  }
+
   /** Por qué un control no vale como CV (para el diagnóstico), o null si vale. */
   function motivoDescarte(d, sourcing = false) {
     if (d.enMensaje) return "dentro de un mensaje";
@@ -692,7 +709,7 @@
 
   const API = {
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
-    rutaDeCvIndeed, blobDeIndeed, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
+    rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
