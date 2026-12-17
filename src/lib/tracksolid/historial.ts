@@ -166,7 +166,10 @@ export async function historialDeCamiones(
   let llamadas = 0, pendientes = 0;
   const refresco = opciones.refrescoDeHoyMs ?? REFRESCO_DE_HOY_MS;
   const viejos = new Map<string, PuntoDeRastro[]>();
+  /** Lo que ya hay en la base por día (414, Disk IO): un día que no cambió no se reescribe. */
+  const enBase = new Map<string, { n: number; completo: boolean }>();
   for (const g of guardados ?? []) {
+    enBase.set(`${g.imei}|${g.fecha}`, { n: g.puntos.length, completo: g.completo });
     if (g.completo || ahora - g.leidoEn < refresco) dias.set(`${g.imei}|${g.fecha}`, g.puntos);
     else viejos.set(`${g.imei}|${g.fecha}`, g.puntos);
   }
@@ -201,7 +204,8 @@ export async function historialDeCamiones(
         // Completo: el día local acabó hace más de una hora (el rastreador reenvía lo que le quedó sin mandar).
         nuevos.push({ imei, fecha: f, puntos: delDia, completo: ahora > lim[1] + 3_600_000, leidoEn: ahora });
       }
-      if (deps.historial && guardados !== null) await deps.historial.guarda(nuevos).catch(() => { /* la próxima vez se vuelve a pedir */ });
+      const cambiados = nuevos.filter((d) => { const b = enBase.get(`${d.imei}|${d.fecha}`); return !b || b.n !== d.puntos.length || b.completo !== d.completo; });
+      if (deps.historial && guardados !== null && cambiados.length) await deps.historial.guarda(cambiados).catch(() => { /* la próxima vez se vuelve a pedir */ });
     }
   }
   return { dias, pendientes, llamadas, conCache: !!deps.historial && guardados !== null };

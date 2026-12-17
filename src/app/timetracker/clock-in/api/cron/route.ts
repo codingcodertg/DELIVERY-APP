@@ -274,7 +274,7 @@ export async function GET(req: Request) {
   // working?"; tapping it in the app stamps still_working_at and buys another
   // hour (then it asks again). No answer = the shift is closed AT 8:00 PM
   // sharp, so payroll shows a clean number instead of "whenever cron ran".
-  const WARN_MIN = 5; // prompt this many minutes before the deadline
+  const WARN_MIN = 10; // prompt this many minutes before the deadline (414: the cron runs every 5 min, so two ticks cover it)
   const GRACE_MIN = 60; // "still working" buys this much more time
   // Runs on EVERY tick, not just in the evening. Each entry carries its own
   // deadline now, so a shift left open since Monday is closed on the next run
