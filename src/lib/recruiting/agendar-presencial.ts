@@ -32,8 +32,17 @@ export function validarFechaPresencial(local: string, ahora: Date = new Date()):
 /** Los lugares que se ofrecen: las sedes de RR. HH. (sin el «TBD»), más el que ya tenga escrito el candidato. */
 export function lugaresParaAgendar(actual = ""): string[] {
   const base = LOCATIONS.filter((l) => l !== "TBD");
-  const extra = actual.trim();
+  const extra = sedeDeLaUbicacion(actual);
   return extra && !base.includes(extra) ? [...base, extra] : base;
+}
+
+/** La sede de la lista para la ubicación del candidato: desde el 7 de diciembre llegan candidatos con «McAllen, TX» /
+ *  «Pharr, TX»; sin esto no casaban con «McAllen» ni con la tienda «RDZ McAllen» y el texto de la cita salía sin
+ *  dirección ni enlace de Maps (queja del dueño, 2026-12-17). Si no es ninguna sede, se devuelve tal cual (recortada). */
+export function sedeDeLaUbicacion(ubicacion: string | null | undefined): string {
+  const u = (ubicacion ?? "").trim();
+  const ciudad = u.split(",")[0].trim().toLowerCase();
+  return LOCATIONS.find((l) => l !== "TBD" && l.toLowerCase() === ciudad) ?? u;
 }
 
 /**
@@ -72,7 +81,9 @@ export function tiendaDelLugar(lugar: string, tiendas: readonly Tienda[]): Tiend
   if (!l) return null;
   const exacta = tiendas.find((t) => t.name.trim().toLowerCase() === l);
   if (exacta) return exacta;
-  return tiendas.find((t) => t.name.toLowerCase().split(/\s+/).includes(l)) ?? null;
+  const porPalabra = (x: string) => tiendas.find((t) => t.name.toLowerCase().split(/\s+/).includes(x)) ?? null;
+  // «McAllen, TX» → «McAllen» (ubicaciones con estado, desde dic-2026).
+  return porPalabra(l) ?? (l.includes(",") ? porPalabra(l.split(",")[0].trim()) : null);
 }
 
 /** Marcadores de la cita, además de los de `mergeTemplate` ({name} {role} {recruiter} {phone}). `{when}` = «mañana a las

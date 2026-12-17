@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { Stage } from "./types";
 import {
+  sedeDeLaUbicacion,
   ETAPA_PRESENCIAL, RESULTADO_AGENDADA, RESULTADO_CONFIRMACION,
   MARCADORES_DE_LA_CITA, enlacesDeMapa, direccionCorta,
   contactoDeLaCita, contactoDeLaConfirmacion, etapaTrasAgendar, fechaYHora, lugaresParaAgendar, plantillaDeAjustes,
@@ -197,5 +198,31 @@ describe("dirección y mapa cortos en el SMS (D-971)", () => {
     expect(t).toContain("Rodriguez Tile Group\n1120 East Expressway 83, Pharr, TX 78577\nGoogle Maps: https://maps.google.com/?q=");
     expect(t).not.toContain("Hidalgo County");
     expect(t.length).toBeLessThan(560);
+  });
+});
+
+describe("ubicaciones con estado («McAllen, TX», dic-2026): la cita lleva la dirección", () => {
+  const tiendas = [
+    { name: "RDZ McAllen", address: "4301 W U.S. Business 83, McAllen, TX 78501, United States" },
+    { name: "RDZ Pharr", address: "1120, East Expressway 83, Pharr, Texas, 78577, United States" },
+  ];
+  it("sedeDeLaUbicacion la lleva a la sede de la lista", () => {
+    expect(sedeDeLaUbicacion("McAllen, TX")).toBe("McAllen");
+    expect(sedeDeLaUbicacion(" pharr, tx ")).toBe("Pharr");
+    expect(sedeDeLaUbicacion("Edinburg")).toBe("Edinburg");
+    expect(sedeDeLaUbicacion("Austin, TX")).toBe("Austin, TX");
+    expect(sedeDeLaUbicacion(null)).toBe("");
+  });
+  it("lugaresParaAgendar no añade «McAllen, TX» como lugar aparte", () => {
+    expect(lugaresParaAgendar("McAllen, TX")).not.toContain("McAllen, TX");
+  });
+  it("tiendaDelLugar encuentra la tienda aunque el lugar traiga el estado", () => {
+    expect(tiendaDelLugar("McAllen, TX", tiendas)?.name).toBe("RDZ McAllen");
+  });
+  it("el texto de la cita lleva la dirección corta y el enlace de Maps", () => {
+    const c = { name: "Ana Pérez", phone: "9565550000", position: "Driver", location: "McAllen, TX" } as unknown as Parameters<typeof textoConfirmacionPresencial>[0];
+    const txt = textoConfirmacionPresencial(c, { iso: "2030-01-15T16:00:00.000Z", lugar: sedeDeLaUbicacion("McAllen, TX") }, "Andrés", "es", tiendas, null);
+    expect(txt).toContain("4301 W U.S. Business 83");
+    expect(txt).toContain("maps.google.com");
   });
 });
