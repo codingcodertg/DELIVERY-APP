@@ -41,15 +41,15 @@ describe("Efficiency con GPS (más alto = mejor)", () => {
   const base = { turnos: [] as DriverShift[], incidentes: [], nombrePorId: () => "Ana", desde: "2026-12-01", hasta: "2026-12-31", diaLocal: () => "2026-12-08" };
 
   it("esperados ÷ reales del GPS; sin GPS no hay puntaje aunque haya marcas", () => {
-    // Esperados: 2 paradas × (20 + 2×7 + 5) = 78 min. Reales GPS: 60 min → 1.3 (130 %).
+    // Esperados: 2 paradas × (20 + 2×7 + 5) = 78 min. Reales GPS: 60 min → 1.3, que se queda en 1 (100 %, 16-dic: entre 0 y 1).
     const ordenes = [orden({ pod_delivered_at: new Date(t0).toISOString() }), orden({ pod_delivered_at: new Date(t0 + 5 * H).toISOString() })];
     const sin = kpisDeChoferes({ ...base, ordenes })[0];
     expect(sin.eficiencia).toBeNull();
     expect(sin.diasConParadas).toBe(1);
     const gps = tiemposGpsPorDia([informe([parada({ tipo: "P", salida: t0 }), parada({ tipo: "D", salida: t0 + H })])]);
     const con = kpisDeChoferes({ ...base, ordenes, gps })[0];
-    expect(con.detalle[0]).toMatchObject({ esperadosMin: 78, realesMin: 60, eficiencia: 1.3, fuenteReal: "camion", finPorTurno: false });
-    expect(con.eficiencia).toBe(1.3);
+    expect(con.detalle[0]).toMatchObject({ esperadosMin: 78, realesMin: 60, eficiencia: 1, fuenteReal: "camion", finPorTurno: false });
+    expect(con.eficiencia).toBe(1);
     expect(con.diasConEficiencia).toBe(1);
   });
   it("sin entrega vista por el GPS, el fin es el del turno", () => {

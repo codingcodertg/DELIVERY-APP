@@ -33,8 +33,16 @@
  *   · Antes de mirar la hora, la POSICIÓN del toque (la del teléfono al tocar; si no, el rastro a esa hora): a más de
  *     `METROS_EN_TIEMPO_REAL` (500 m) de la parada, no es tiempo real (motivo «lejos»), ni por GPS ni por «Llegué».
  *     Esto cierra el hueco de «tocó ANTES de llegar» (el retraso contra la salida salía 0) y el del «Llegué» desde lejos.
- *   · USO tampoco cuenta una orden con alguna marca suya hecha lejos (`lejos`): marcar desde otro sitio no es usar la app
- *     en la ruta. Uso = (porEl − lejos) ÷ asignadas.
+ *   · (Hasta el 16-dic, USO restaba también las órdenes marcadas lejos: Uso = (porEl − lejos) ÷ asignadas. Eso hacía que
+ *     el «marcadas por él» de Uso (p. ej. 122) no fuera el denominador de Precisión (197) y Robert no podía cuadrar las
+ *     cifras. Junta del 16-dic: Uso = marcadas por él ÷ asignadas, SIN restar «lejos»; las marcas lejos o tarde solo
+ *     bajan la PRECISIÓN. Caso Ernesto: lo marca todo al final del día → Uso 100 %, Precisión ≈ 0.)
+ *
+ * UNIDAD: la ORDEN. Recogida + entrega de una misma orden = 1. Cuatro órdenes recogidas en la misma tienda = 4, en el
+ * numerador y en el denominador por igual (así el % no se mueve por agruparlas).
+ *
+ * DÍAS LIBRES (16-dic): en un día de vacaciones / enfermedad aprobado (Time Tracker), las órdenes que NO marcó él no
+ * cuentan en su contra (salen de `asignadas`); las que sí marcó siguen contando (su trabajo no se borra).
  *   Las ráfagas (varias marcas en el mismo minuto) NO se castigan por sí solas: recoger 4 órdenes en la tienda es normal.
  *
  * SEGURIDAD (el bono depende de esto): solo cuenta el evento que abrió cada racha de etapa (`iniciosDeRachas`); la
@@ -82,10 +90,12 @@ export interface UsoDeChofer {
   porLlegue: number;
   tarde: number;
   sinVerificar: number;
-  /** Órdenes que él marcó, pero con alguna marca hecha lejos de la parada: no suman ni a Uso ni a Precisión. */
+  /** Órdenes que él marcó, pero con alguna marca hecha lejos de la parada: suman a Uso (sí la marcó él), no a Precisión. */
   lejos: number;
   /** Órdenes en las que él reportó «Dirección incorrecta» (2026-12-14): fuera de `asignadas`; son falla del vendedor. */
   direccionMala: number;
+  /** Órdenes de un día libre suyo (vacaciones / enfermedad aprobadas) que no marcó él: fuera de `asignadas`. */
+  enDiaLibre: number;
   usoPct: number | null;
   precisionPct: number | null;
 }
@@ -106,7 +116,13 @@ export interface EntradaUso {
   desde: string;
   hasta: string;
   gps?: GpsDeParadas | null;
+  /** ¿Ese día (`YYYY-MM-DD`) el chofer (por nombre) tenía tiempo libre aprobado? */
+  diaLibre?: (chofer: string, fecha: string) => boolean;
 }
+
+/** El día de una orden en los KPI: el de entrega; si no hay, el de captura (como `inDateRange`). */
+export const diaDeLaOrden = (d: Pick<Delivery, "delivery_date" | "input_date" | "created_at">): string =>
+  d.delivery_date || d.input_date || d.created_at.slice(0, 10);
 
 const KINDS_DE_MARCA = new Set(["picked_up", "delivered"]);
 const ms = (iso: string | null | undefined) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : null; };
@@ -198,12 +214,13 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
   for (const d of asignadasDelPeriodo(e.ordenes, e.desde, e.hasta)) {
     const nombre = d.assigned_driver!.trim();
     const clave = [...out.keys()].find((k) => normNombre(k) === normNombre(nombre)) ?? nombre;
-    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, direccionMala: 0, usoPct: null, precisionPct: null };
+    const f = out.get(clave) ?? { chofer: clave, choferId: idDelChofer(clave, e.personas), asignadas: 0, porEl: 0, porOtro: 0, sinDato: 0, enTiempoReal: 0, porGps: 0, porLlegue: 0, tarde: 0, sinVerificar: 0, lejos: 0, direccionMala: 0, enDiaLibre: 0, usoPct: null, precisionPct: null };
     const evs = porOrden.get(d.id) ?? [];
     // «Dirección incorrecta» reportada por ÉL: no cuenta contra él. Falla cerrado: sin perfil del chofer, cuenta normal.
     if (evs.some((x) => esDireccionMalaValida(x, f.choferId))) { f.direccionMala++; out.set(clave, f); continue; }
-    f.asignadas++;
     const j = juicioDeLaOrden(d, evs, e.personas, e.gps);
+    if (j.tipo !== "por_el" && e.diaLibre?.(nombre, diaDeLaOrden(d))) { f.enDiaLibre++; out.set(clave, f); continue; }
+    f.asignadas++;
     if (j.tipo === "por_otro") f.porOtro++;
     else if (j.tipo === "sin_dato") f.sinDato++;
     else {
@@ -215,7 +232,7 @@ export function usoDeLaApp(e: EntradaUso): Map<string, UsoDeChofer> {
     }
     out.set(clave, f);
   }
-  for (const f of out.values()) { f.usoPct = pct(f.porEl - f.lejos, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.porEl); }
+  for (const f of out.values()) { f.usoPct = pct(f.porEl, f.asignadas); f.precisionPct = pct(f.enTiempoReal, f.porEl); }
   return out;
 }
 

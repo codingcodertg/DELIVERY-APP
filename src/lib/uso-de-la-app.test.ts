@@ -126,12 +126,27 @@ describe("uso de la app: a qué perfil va cada fila (revisión de seguridad)", (
     const g: GpsDeParadas = { marcas: new Map(), noParo: new Set(), toques: new Map([["o1|D", { enLaParada: false, metros: 26903 }]]) };
     expect(juicioDeLaOrden(orden({}), conLlegue, personas, g)).toMatchObject({ enTiempoReal: false, motivo: "lejos" });
   });
-  it("2026-12-14: se juzgan recogida Y entrega; una recogida marcada lejos tumba la orden y no suma a Uso", () => {
+  it("se juzgan recogida Y entrega; una recogida marcada lejos tumba la PRECISIÓN (16-dic: Uso sí la cuenta, la marcó él)", () => {
     const evs = [ev("picked_up", "u-drv", "2026-12-01T15:00:00Z"), ev("delivered", "u-drv", "2026-12-01T16:00:00Z")];
     const g: GpsDeParadas = { ...gps({ retrasoMin: 0 }), toques: new Map([["o1|P", { enLaParada: false, metros: 9965 }], ["o1|D", { enLaParada: true, metros: 20 }]]) };
     expect(juicioDeLaOrden(orden({}), evs, personas, g)).toMatchObject({ enTiempoReal: false, motivo: "lejos", lejos: true });
     const u = usoDeLaApp({ ordenes: [orden({})], eventos: evs, personas, desde: "2026-12-01", hasta: "2026-12-01", gps: g }).get("Diego Driver")!;
-    expect(u).toMatchObject({ asignadas: 1, porEl: 1, lejos: 1, usoPct: 0, precisionPct: 0, tarde: 0 });
+    expect(u).toMatchObject({ asignadas: 1, porEl: 1, lejos: 1, usoPct: 100, precisionPct: 0, tarde: 0 });
+  });
+  it("16-dic: el numerador de Uso es el denominador de Precisión (caso Ernesto: todo al final del día → 100 % / 0 %)", () => {
+    const ords = [orden({ id: "o1" }), orden({ id: "o2" })];
+    const evs = [ev("delivered", "u-drv", "2026-12-01T23:00:00Z", "o1"), ev("delivered", "u-drv", "2026-12-01T23:01:00Z", "o2")];
+    const g: GpsDeParadas = { marcas: new Map(), noParo: new Set(), toques: new Map([["o1|D", { enLaParada: false, metros: 12000 }], ["o2|D", { enLaParada: false, metros: 12000 }]]) };
+    const u = usoDeLaApp({ ordenes: ords, eventos: evs, personas, desde: "2026-12-01", hasta: "2026-12-01", gps: g }).get("Diego Driver")!;
+    expect(u).toMatchObject({ asignadas: 2, porEl: 2, enTiempoReal: 0, usoPct: 100, precisionPct: 0 });
+  });
+  it("16-dic: día libre aprobado — las órdenes que no marcó él no cuentan; las suyas sí", () => {
+    const o1 = orden({ id: "o1" }), o2 = orden({ id: "o2" }), o3 = orden({ id: "o3", delivery_date: "2026-12-02" });
+    const eventos = [ev("delivered", "u-drv", "2026-12-01T16:00:00Z", "o1"), ev("delivered", "u-log", "2026-12-01T16:00:00Z", "o2"), ev("delivered", "u-log", "2026-12-02T16:00:00Z", "o3")];
+    const sin = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02" }).get("Diego Driver")!;
+    expect(sin).toMatchObject({ asignadas: 3, porEl: 1, porOtro: 2, enDiaLibre: 0 });
+    const con = usoDeLaApp({ ordenes: [o1, o2, o3], eventos, personas, desde: "2026-12-01", hasta: "2026-12-02", diaLibre: (c, f) => c === "Diego Driver" && f === "2026-12-01" }).get("Diego Driver")!;
+    expect(con).toMatchObject({ asignadas: 2, porEl: 1, porOtro: 1, enDiaLibre: 1, usoPct: 50 });
   });
   it("«Dirección incorrecta» reportada por él: sale de asignadas y se cuenta aparte", () => {
     const o1 = orden({ id: "o1" }), o2 = orden({ id: "o2" });

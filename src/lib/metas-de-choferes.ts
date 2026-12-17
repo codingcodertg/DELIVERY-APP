@@ -15,8 +15,8 @@ export function colorDePct(p: number | null | undefined): ColorDePct | null {
 }
 export const CSS_DE_COLOR: Record<ColorDePct, string> = { verde: "var(--green)", amarillo: "#b45309", rojo: "var(--red)" };
 
-// ---- Scoring (Robert: READY). Escala 0–180+, NO 0–100. La FÓRMULA del puntaje no está definida (ni en su Notion ni
-// en el hub). 2026-12-14, aprobada por el dueño: ver `puntajeDeScoring`.
+// ---- Scoring (Robert: READY). Escala 0–200. Fórmula de Robert (junta del 16-dic): Score = (App use % + Accuracy %) ×
+// Efficiency, con Efficiency entre 0 y 1: 100 % + 100 % × 1 = 200 (el máximo); 100 + 100 × 0.5 = 100 (amarillo).
 export interface NivelDeScoring { desde: number; color: string; en: string; es: string; horas: number | null; icono: string; bono: boolean }
 export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 0, color: "#111827", en: "Black · suspended", es: "Negro · suspendido", horas: null, icono: "💀", bono: false },
@@ -25,19 +25,17 @@ export const NIVELES_DE_SCORING: readonly NivelDeScoring[] = [
   { desde: 120, color: "#16a34a", en: "Green · 45 h/wk", es: "Verde · 45 h/sem", horas: 45, icono: "🐎", bono: false },
   { desde: 180, color: "#2563eb", en: "Blue · 52 h/wk + bonus", es: "Azul · 52 h/sem + bono", horas: 52, icono: "🏎️", bono: true },
 ];
+/** El máximo del puntaje: 100 % de uso + 100 % de precisión, × 1 de Efficiency. */
+export const PUNTAJE_MAXIMO = 200;
 /**
- * Puntaje (aprobado por el dueño 2026-12-14) = Uso % + Precisión % (0–200); cuando la Efficiency tiene dato confiable se
- * multiplica por ella como factor (110 % → × 1.10). Sin dato confiable, × 1. Sin Uso o sin Precisión, sin puntaje.
- * Confiable = al menos `EF_DIAS_MINIMOS` días con GPS y al menos la mitad de los días con paradas.
+ * Puntaje (Robert, junta del 16-dic) = (Uso % + Precisión %) × Efficiency (0–1). Se calcula con los % YA redondeados
+ * que se enseñan, para que la cuenta de la ficha dé exacto. Sin Efficiency (ningún día con GPS) se usa × 1 y la
+ * pantalla lo dice («sin dato de Efficiency»). Sin Uso o sin Precisión, sin puntaje. Nunca pasa de 200.
  */
-export const EF_DIAS_MINIMOS = 2;
-export function eficienciaConfiable(diasConEficiencia: number, diasConParadas: number): boolean {
-  return diasConEficiencia >= EF_DIAS_MINIMOS && diasConEficiencia * 2 >= diasConParadas;
-}
-export function puntajeDeScoring(usoPct: number | null | undefined, precisionPct: number | null | undefined, eficiencia: number | null | undefined, confiable: boolean): number | null {
+export function puntajeDeScoring(usoPct: number | null | undefined, precisionPct: number | null | undefined, eficiencia: number | null | undefined): number | null {
   if (usoPct == null || precisionPct == null) return null;
-  const factor = confiable && eficiencia != null && eficiencia > 0 ? eficiencia : 1;
-  return Math.round((usoPct + precisionPct) * factor);
+  const factor = eficiencia == null ? 1 : Math.max(0, Math.min(1, eficiencia));
+  return Math.min(PUNTAJE_MAXIMO, Math.round((usoPct + precisionPct) * factor));
 }
 
 /** El nivel de un puntaje (cortes 30 / 60 / 120 / 180; el corte entra en el nivel de arriba). */
@@ -70,10 +68,13 @@ export function minutosEsperados(p: { manejoMin: number | null; pallets: number;
   return p.manejoMin + p.pallets * (p.intertienda ? MIN_POR_PALLET_INTERTIENDA : MIN_POR_PALLET_CLIENTE) + MIN_POR_PARADA;
 }
 
-/** Efficiency = esperados ÷ reales, a 2 decimales (más alto = mejor). Sin alguno de los dos (o ≤ 0), null. */
+/**
+ * Efficiency = esperados ÷ reales, a 2 decimales, ENTRE 0 Y 1 (Robert, 16-dic: «if you're 100 % efficient … × 1»).
+ * Más rápido de lo esperado se queda en 1 (100 %): no compensa uso o precisión bajos. Sin alguno de los dos (o ≤ 0), null.
+ */
 export function puntajeDeEficiencia(esperados: number | null, reales: number | null): number | null {
   if (esperados == null || reales == null || esperados <= 0 || reales <= 0) return null;
-  return Math.round((esperados / reales) * 100) / 100;
+  return Math.min(1, Math.round((esperados / reales) * 100) / 100);
 }
 
 /** El puntaje como porcentaje entero (1.07 → 107). */

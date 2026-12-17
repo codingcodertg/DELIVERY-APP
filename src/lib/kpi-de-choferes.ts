@@ -65,6 +65,8 @@ export interface DiaDeChofer {
   finPorTurno: boolean;
   /** Paradas cuyo manejo planeado se estimó (sin `route_duration`). */
   manejoEstimado: number;
+  /** Día libre aprobado (vacaciones / enfermedad, Time Tracker): no cuenta en «Días» si no trabajó. */
+  libre: boolean;
 }
 
 export interface KpiDeChofer {
@@ -91,6 +93,8 @@ export interface KpiDeChofer {
   diasConEficiencia: number;
   /** Días con paradas (los que podrían tener puntaje). */
   diasConParadas: number;
+  /** Días libres aprobados en el rango (vacaciones / enfermedad). */
+  diasLibres: number;
   detalle: DiaDeChofer[];
 }
 
@@ -112,6 +116,8 @@ export interface EntradaKpiChoferes {
   gps?: ReadonlyMap<string, TiempoGpsDelDia>;
   /** Tiendas con coordenadas: el sitio de recogida de una orden sin `pickup_lat` (por `pickup_name` o `store`). */
   tiendas?: readonly { name: string; lat?: number | null; lng?: number | null }[];
+  /** Días libres aprobados por chofer (nombre → fechas `YYYY-MM-DD`), de Time Tracker (vacaciones / enfermedad). */
+  diasLibres?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** Manejo planeado de UNA orden: `route_duration`; si falta, el estimado por línea recta. Sin coordenadas, null. */
@@ -198,7 +204,8 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
   }
 
   return [...accs.entries()].map(([chofer, a]): KpiDeChofer => {
-    const fechas = new Set<string>([...a.porDia.keys(), ...a.turnos, ...a.rechazadas.keys(), ...a.reentregas.keys(), ...a.incidentes.keys()]);
+    const libres = [...(e.diasLibres?.get(chofer) ?? [])].filter((f) => f >= e.desde && f <= e.hasta);
+    const fechas = new Set<string>([...a.porDia.keys(), ...a.turnos, ...a.rechazadas.keys(), ...a.reentregas.keys(), ...a.incidentes.keys(), ...libres]);
     const detalle: DiaDeChofer[] = [...fechas].sort().map((fecha) => {
       const paradas = a.porDia.get(fecha) ?? [];
       const clientes = paradas.filter((d) => !esTraslado(d.order_type, e.reglas));
@@ -241,6 +248,7 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
         fuenteReal: realesMin != null && g ? g.fuente : null,
         finPorTurno: realesMin != null && !!g && g.fin == null,
         manejoEstimado: manejos.filter((m) => m.estimado).length,
+        libre: libres.includes(fecha),
       };
     });
     const tot = (f: (x: DiaDeChofer) => number) => detalle.reduce((s, x) => s + f(x), 0);
@@ -273,6 +281,7 @@ export function kpisDeChoferes(e: EntradaKpiChoferes): KpiDeChofer[] {
       eficiencia: puntajeDeEficiencia(conEf.reduce((s, x) => s + x.esperadosMin!, 0) || null, conEf.reduce((s, x) => s + x.realesMin!, 0) || null),
       diasConEficiencia: conEf.length,
       diasConParadas,
+      diasLibres: libres.length,
       detalle,
     };
   }).sort((x, y) => y.paradas - x.paradas || x.chofer.localeCompare(y.chofer));
