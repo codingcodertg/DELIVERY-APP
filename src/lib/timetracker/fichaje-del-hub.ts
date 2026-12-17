@@ -35,7 +35,30 @@ export type DatosDelHub = {
   tiendaDeHoy: string | null;
   /** El servidor dice que quien mira está DENTRO de otra persona («viendo como»): lo que se ve es la vista previa. */
   suplantado?: boolean;
+  /** Ya registró (y cerró) un descanso dentro de la entrada abierta. Sin él, el aviso de descanso puede salir. */
+  descansoHecho?: boolean;
 };
+
+/** Aviso de descanso (decisión del dueño, 2026-12-16): a las 5,5 h de trabajo continuo sin descanso registrado. */
+export const AVISO_DESCANSO_PRIMERO_MS = 5.5 * 3600 * 1000;
+/** …y se repite cada 30 min hasta que registre el descanso. Nunca se registra solo. */
+export const AVISO_DESCANSO_REPITE_MS = 30 * 60 * 1000;
+
+/**
+ * ¿Toca pedirle a la persona que tome su descanso ahora? Solo AVISA: el descanso lo registra ella.
+ *  · trabajadoMs: tiempo trabajado de corrido (desde la entrada, o desde que arrancó el cronómetro).
+ *  · descansoHecho: ya registró un descanso en esta jornada → nunca.
+ *  · ultimoAvisoMs: cuándo salió el último aviso (hora de reloj), o null si no ha salido.
+ */
+export function tocaAvisoDeDescanso(q: { trabajadoMs: number; descansoHecho: boolean; ahoraMs: number; ultimoAvisoMs: number | null }): boolean {
+  if (q.descansoHecho) return false;
+  if (!(q.trabajadoMs >= AVISO_DESCANSO_PRIMERO_MS)) return false;
+  if (q.ultimoAvisoMs == null || !Number.isFinite(q.ultimoAvisoMs)) return true;
+  return q.ahoraMs - q.ultimoAvisoMs >= AVISO_DESCANSO_REPITE_MS;
+}
+
+/** La memoria del último aviso: por persona y por entrada (así otra ventana o una recarga no repiten el aviso). */
+export const claveAvisoDeDescanso = (uid: string, desde: string) => `rtg-aviso-descanso:${uid}:${desde}`;
 
 /** Zona de Brownsville (Texas): la misma que usa el resto del Time Tracker. */
 export const ZONA_DEL_HUB = "America/Chicago";

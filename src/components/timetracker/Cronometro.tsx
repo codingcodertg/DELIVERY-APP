@@ -24,6 +24,7 @@ import {
   backoffMs, CAP_CLOSE_NOTE, CIERRES_AUTOMATICOS, cierreHuerfana, cierreTopeWeb, pasoElTopeWeb, sigueElLatido, TOPE_WEB_MS, decisionReabrir, esHuerfana, markCovers, PAGE_ORPHAN_CLOSE_NOTE, parseResumeMark, resumeKey, RESUME_MAX_MS,
   ultimoLatidoDe,
   tickContinuo,
+  esSesionCorta,
 } from "@/lib/timetracker/live-session";
 import { PunchPanel } from "@/components/timetracker/PunchPanel";
 import { necesitaProyecto } from "@/lib/timetracker/tienda-y-puesto";
@@ -48,7 +49,7 @@ import {
 import Link from "next/link";
 import { hrefDeTrackTime } from "@/lib/timetracker/pantalla-de-entrada";
 import { claveUltimoProyecto, proyectoPorDefecto, totalesPorProyecto } from "@/lib/timetracker/proyecto-por-defecto";
-
+import { tocaAvisoDeDescanso } from "@/lib/timetracker/fichaje-del-hub";
 // ============================================================
 // Track Time — the core screen. Ported (D-066) from timetracker-clean's
 // employee/Tracker.jsx, mechanically: same tick loop, same break/idle/
@@ -314,6 +315,18 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       notify(t("notify.nearTitle") + ": " + t("notify.nearBody", { used: (usedSec / 3600).toFixed(2), limit: (wLimitSec / 3600).toFixed(2), project: selected.project.name }));
     }
   }, [worked, weekSecThisProj, selected, wLimitSec, notify, t]);
+
+  // Aviso de descanso (decisión del dueño, 2026-12-16): con el reloj corriendo 5,5 h sin almuerzo ni descanso
+  // registrado, se le PIDE que lo tome, y se repite cada 30 min. Nunca se registra un descanso solo.
+  const avisoDescansoRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!running || remoteOwner) { avisoDescansoRef.current = null; return; }
+    const ahora = Date.now();
+    const descansoHecho = breaks.lunch + breaks.brk > 0 || !!onBreak;
+    if (!tocaAvisoDeDescanso({ trabajadoMs: worked * 1000, descansoHecho, ahoraMs: ahora, ultimoAvisoMs: avisoDescansoRef.current })) return;
+    avisoDescansoRef.current = ahora;
+    notify(t("notify.breakTitle") + ": " + t("notify.breakBody", { hours: (worked / 3600).toFixed(1) }));
+  }, [worked, breaks, running, onBreak, remoteOwner, notify, t]);
 
   // Sin proyecto (`""`) también se guarda: si no, al recargar volvería el último proyecto elegido.
   useEffect(() => { try { if (assignmentId) localStorage.setItem(LS_A, assignmentId); else localStorage.removeItem(LS_A); } catch { /* ignore */ } }, [assignmentId, LS_A]);
@@ -1736,6 +1749,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         const desde = inicioSinSolape(f.startMs, f.endMs, tramos);
         if (desde === null || desde >= f.endMs) continue; // todo ese tramo ya está fichado
         const recorte = Math.floor((desde - f.startMs) / 1000);
+        if (esSesionCorta(f.durationSeconds - recorte)) continue; // menos de 1 minuto: no se guarda (2026-12-16)
         try {
           await startSession({
             ...(f.payload as Partial<Session>),
@@ -2101,6 +2115,8 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       // se cierra en cuanto exista; si no, la fila cerrada entera queda en `localStorage` y se
       // reintenta hasta que entre.
       if (enVuelo) { pararTrasInsertRef.current = patch; return; }
+      // Menos de 1 minuto (2026-12-16): no se guarda.
+      if (pendiente && filaBaseRef.current && esSesionCorta(netSeconds(el, finMs))) return;
       if (pendiente && filaBaseRef.current) {
         const fila: FilaPendiente = {
           startMs: startMsRef.current,

@@ -64,6 +64,8 @@ type Lectura = {
   pausa: { id: string; leftAt: string } | null;
   estado: EstadoDelHub;
   desde: string | null;
+  /** Un descanso ya cerrado dentro de la entrada abierta (para el aviso de descanso de las 5,5 h). */
+  descansoHecho: boolean;
 };
 
 const SIN_SESION: DatosDelHub = {
@@ -148,6 +150,16 @@ async function leeDelHub(): Promise<{ ok: true; lectura: Lectura | null } | { ok
     ? { id: salida.id as string, leftAt: salida.left_at as string }
     : null;
 
+  // ¿Ya tomó un descanso en esta entrada? Una salida cerrada que empezó dentro de ella. Solo informa: el aviso de
+  // descanso (5,5 h sin descanso) no sale si ya lo tomó. Un fallo de esta lectura no rompe nada: cuenta como «sí».
+  let descansoHecho = false;
+  if (abierto) {
+    const { data: hecho, error: errHecho } = await supabase
+      .from("exceptions").select("id").eq("employee_id", uid).eq("type", "leaving_while_clocked_in")
+      .not("returned_at", "is", null).gte("left_at", abierto.clockInAt).limit(1);
+    descansoHecho = errHecho ? true : (hecho ?? []).length > 0;
+  }
+
   let tiendas: { id: string; name: string }[] = [];
   if (ajustes?.multiTienda) {
     const { data: sitios, error: errSitios } = await supabase.from("job_sites").select("id, name")
@@ -171,7 +183,7 @@ async function leeDelHub(): Promise<{ ok: true; lectura: Lectura | null } | { ok
       uid, companyId, nombre,
       activo: decision.ok,
       causa: decision.ok ? null : decision.causa,
-      multiTienda: !!ajustes?.multiTienda, tiendas, abierto, pausa, estado, desde,
+      multiTienda: !!ajustes?.multiTienda, tiendas, abierto, pausa, estado, desde, descansoHecho,
     },
   };
 }
@@ -181,6 +193,7 @@ function aDatos(l: Lectura | null): DatosDelHub {
   return {
     sesion: true, activo: l.activo, estado: l.estado, desde: l.desde, nombre: l.nombre, uid: l.uid,
     multiTienda: l.multiTienda, tiendas: l.tiendas, tiendaDeHoy: l.abierto?.tiendaId ?? null,
+    descansoHecho: l.descansoHecho,
   };
 }
 
@@ -248,13 +261,14 @@ function estadoInvalido(actual: EstadoDelHub, desde: string | null): ResultadoDe
 // --- Demo (modo local con NEXT_PUBLIC_DEMO_ESCRITORIO=1) ------------------------
 
 const DEMO_PERSONA = DEMO_EMPLOYEES.find((e) => e.id === "u-carla");
-let demo: { estado: EstadoDelHub; desde: string | null; tiendaId: string | null } = { estado: "fuera", desde: null, tiendaId: null };
+let demo: { estado: EstadoDelHub; desde: string | null; tiendaId: string | null; descansoHecho?: boolean; entrada?: string | null } = { estado: "fuera", desde: null, tiendaId: null };
 
 function demoDatos(): DatosDelHub {
   return {
     sesion: true, activo: true, estado: demo.estado, desde: demo.desde, nombre: DEMO_PERSONA?.fullName ?? "Demo",
     uid: DEMO_PERSONA?.id ?? "demo", multiTienda: true,
     tiendas: SITIOS.map((s) => ({ id: s.id, name: s.name })), tiendaDeHoy: demo.tiendaId,
+    descansoHecho: !!demo.descansoHecho,
   };
 }
 
@@ -263,9 +277,9 @@ function demoAccion(accion: "entrar" | "empezar_break" | "volver_del_break" | "t
   const siguiente = siguienteEstado(demo.estado, accion);
   if (!siguiente) return estadoInvalido(demo.estado, demo.desde);
   const ahora = new Date().toISOString();
-  if (accion === "entrar") demo = { estado: "en_turno", desde: ahora, tiendaId: storeId ?? demo.tiendaId };
-  else if (accion === "empezar_break") demo = { ...demo, estado: "en_break", desde: ahora };
-  else if (accion === "volver_del_break") demo = { ...demo, estado: "en_turno" };
+  if (accion === "entrar") demo = { estado: "en_turno", desde: ahora, tiendaId: storeId ?? demo.tiendaId, descansoHecho: false };
+  else if (accion === "empezar_break") demo = { ...demo, estado: "en_break", desde: ahora, entrada: demo.desde };
+  else if (accion === "volver_del_break") demo = { ...demo, estado: "en_turno", desde: demo.entrada ?? demo.desde, descansoHecho: true };
   else demo = { estado: "fuera", desde: null, tiendaId: demo.tiendaId };
   return { ok: true, estado: demo.estado, desde: demo.desde };
 }
