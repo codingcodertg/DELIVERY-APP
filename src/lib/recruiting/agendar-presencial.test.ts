@@ -163,7 +163,7 @@ describe("agendar entrevista presencial al terminar la entrevista (D-585)", () =
     expect(agendar).toContain("guardarYMandar");
     expect(agendar).toContain("<textarea");
     // D-599: RingCentral se abre en el clic, ANTES de esperar a la base (si no, el navegador no abre la app externa).
-    const abre = agendar.indexOf("abrirSmsEnRingCentral(r.enlace, r.texto, navegadorReal());"); const guarda = agendar.indexOf("await agendar(iso);");
+    const abre = agendar.indexOf("abrirSmsEnRingCentral(r.enlace, r.texto, navegadorReal());"); const guarda = agendar.indexOf("await agendar(iso)");
     expect(abre).toBeGreaterThan(0);
     expect(guarda).toBeGreaterThan(abre);
     const modal = readFileSync(new URL("../../components/recruiting/ModalHost.tsx", import.meta.url), "utf8");

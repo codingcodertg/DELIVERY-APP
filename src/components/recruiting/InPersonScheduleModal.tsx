@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { entrevistaSinGuardar } from "@/lib/recruiting/borrador-de-entrevista";
 import { useData } from "@/lib/recruiting-data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { LOCATIONS } from "@/lib/recruiting/constants";
@@ -24,7 +25,7 @@ import { AvisoDeChoque } from "./AvisoDeChoque";
  * «In person / Scheduled», y abre RingCentral con el texto (mismo camino que D-581; contacto SMS marcado). Nada sale
  * hasta que se pulse enviar en RingCentral. «Guardar sin texto» agenda y ya. Permisos: los de la entrevista; ninguno extra.
  */
-export function InPersonScheduleModal({ id, close }: { id: string; close: () => void }) {
+export function InPersonScheduleModal({ id, close, abrirEntrevista }: { id: string; close: () => void; abrirEntrevista?: (id: string) => void }) {
   const { candidates, stages, templates, updateCandidate, addContact, notify, me } = useData();
   const { t, lang } = usePrefs();
   const c = candidates.find((x) => x.id === id);
@@ -87,9 +88,11 @@ export function InPersonScheduleModal({ id, close }: { id: string; close: () => 
     return true;
   };
 
-  const agendar = async (iso: string) => {
-    await updateCandidate(c.id, { inperson_date: iso, status: etapaTrasAgendar(stages, c.status) });
+  /** false si la base no confirmó la cita: el diálogo se queda abierto con lo escrito. */
+  const agendar = async (iso: string): Promise<boolean> => {
+    if (!(await updateCandidate(c.id, { inperson_date: iso, status: etapaTrasAgendar(stages, c.status) }))) return false;
     await addContact(c.id, contactoDeLaCita(iso, lugarElegido, nota));
+    return true;
   };
 
   /** Guardar la cita y abrir RingCentral con el texto, de un golpe. */
@@ -110,7 +113,7 @@ export function InPersonScheduleModal({ id, close }: { id: string; close: () => 
     // D-604: el texto va en el enlace Y en el portapapeles (el dueño: «se abre ring central pero no aparece nada»).
     const abierto = abrirSmsEnRingCentral(r.enlace, r.texto, navegadorReal());
     try {
-      await agendar(iso);
+      if (!(await agendar(iso))) return;
       await addContact(c.id, contactoDeLaConfirmacion(r.texto));
       notify(`${t("Scheduled ✓", "Agendada ✓")} · ${avisoTrasAbrir(abierto, lang)}`);
       close();
@@ -126,7 +129,7 @@ export function InPersonScheduleModal({ id, close }: { id: string; close: () => 
     setError(null);
     setGuardando(true);
     try {
-      await agendar(iso);
+      if (!(await agendar(iso))) return;
       notify(t("In-person interview scheduled ✓", "Entrevista presencial programada ✓"));
       close();
     } finally {
@@ -140,11 +143,31 @@ export function InPersonScheduleModal({ id, close }: { id: string; close: () => 
   };
 
   const sinTelefono = !c.phone?.trim();
+  // Una entrevista a medias de este candidato en este navegador: agendar desde aquí no la guarda (16-dic, el dueño perdió así sus notas).
+  const entrevistaPendiente = entrevistaSinGuardar(c.id, c.interview?.date);
+  const algoEscrito = nota.trim().length > 0 || editado || lugarLibre.trim().length > 0;
+  const cerrarConAviso = () => {
+    if (algoEscrito && !confirm(t("Close and lose what you typed?", "¿Cerrar y perder lo que escribiste?"))) return;
+    close();
+  };
 
   return (
-    <div className="overlay" onClick={close}>
+    <div className="overlay" onClick={cerrarConAviso}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-agendar-presencial>
         <h3>📅 {t("Schedule in-person interview", "Agendar entrevista presencial")} — {c.name}</h3>
+        {entrevistaPendiente && (
+          <div className="q-block" data-entrevista-sin-guardar style={{ background: "var(--tint-warn)", border: "1px solid var(--tint-warn-line)" }}>
+            <div style={{ fontSize: 13 }}>
+              <b>📝 {t("This candidate has an interview that is NOT saved", "Este candidato tiene una entrevista SIN GUARDAR")}</b>{" "}
+              {t("— its notes are only a draft on this device. Open it and press Save first.", "— sus notas son solo un borrador en este dispositivo. Ábrela y pulsa Guardar primero.")}
+            </div>
+            {abrirEntrevista && (
+              <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={() => abrirEntrevista(c.id)}>
+                🎤 {t("Open the interview", "Abrir la entrevista")}
+              </button>
+            )}
+          </div>
+        )}
 
         <label>{t("Interview date and time", "Fecha y hora de la entrevista")} <span className="hint" style={{ display: "inline", margin: 0 }}>· {t("Brownsville, TX time", "hora de Brownsville, TX")}</span></label>
         <input type="datetime-local" value={dt} onChange={(e) => { setDt(e.target.value); setAviso(null); }} />

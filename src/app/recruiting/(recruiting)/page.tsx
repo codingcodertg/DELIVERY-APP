@@ -186,7 +186,7 @@ export default function CandidatesPage() {
   const bulkArchive = (archived: boolean) =>
     runBulk(
       archived ? t("Archived", "Archivados") : t("Unarchived", "Desarchivados"),
-      (c) => updateCandidate(c.id, { archived }),
+      async (c) => { await updateCandidate(c.id, { archived }); },
     );
 
   const bulkStage = async (key: string) => {

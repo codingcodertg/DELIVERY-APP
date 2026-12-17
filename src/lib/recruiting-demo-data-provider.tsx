@@ -122,6 +122,7 @@ export function DemoDataProvider({ children, me, hub = null }: { children: React
         : s.stageHistory;
       return { ...s, candidates, stageHistory };
     });
+    return true;
   }, [escribe, me]);
 
   const deleteCandidate = useCallback<DataState["deleteCandidate"]>(async (id) => {
