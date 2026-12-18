@@ -536,7 +536,10 @@ test("0.7.5 descargaManual acepta los nombres y URLs reales de Indeed", () => {
   assert.equal(N.descargaManual({ url: "https://d2q79iu7y748jz.indeed-cdn.com/x/resume.pdf", filename: "resume" }).nombre, "resume*");
   assert.equal(N.descargaManual({ url: "https://www.indeed-cdn.com/files/resume.pdf" }).esquema, "https");
   assert.equal(N.descargaManual({ url: "blob:https://resumes.indeed.com/1234-5678" }).esquema, "blob");
-  assert.equal(N.descargaManual({ url: "data:application/pdf;base64,JVBERi0=" }).esquema, "data");
+  assert.equal(N.descargaManual({ url: "data:application/pdf;base64,JVBERi0=", referrer: "https://employers.indeed.com/x" }).esquema, "data");
+  assert.equal(N.descargaManual({ url: "data:application/pdf;base64,JVBERi0=" }), null, "data: sin referrer de Indeed");
+  assert.equal(N.descargaManual({ url: "https://indeed-cdn.evil.com/r.pdf" }), null, "host parecido");
+  assert.equal(N.descargaManual({ url: "https://indeed-cdn.com.evil.net/r.pdf" }), null, "sufijo falso");
   assert.equal(N.descargaManual({ url: "https://evil.com/resume.pdf" }), null);
   assert.equal(N.descargaManual({ url: "http://resumes.indeed.com/x.pdf" }), null);
   assert.equal(N.descargaManual({ url: "blob:https://evil-indeed.com/1" }), null);
