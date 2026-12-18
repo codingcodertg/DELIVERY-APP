@@ -9,6 +9,8 @@ import { FiltrosDeNomina } from "./FiltrosDeNomina";
 import type { Eleccion } from "@/lib/almacen-ops/rango-de-merma";
 import { useT } from "@/lib/timetracker/i18n";
 import { useData } from "@/lib/timetracker-data-provider";
+import type { Session } from "@/lib/timetracker/types";
+import { weekEndISO } from "@/lib/timetracker/helpers";
 
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 type CrewNow = Extract<Awaited<ReturnType<typeof getCrewNow>>, { ok: true }>;
@@ -47,6 +49,34 @@ function useQuienTrabaja(demoIds: string[]): Set<string> {
 import type { DatosDeSemana } from "@/lib/timetracker/rango-de-nomina";
 import { pasaFiltroDeNomina } from "@/lib/timetracker/filtro-de-nomina";
 import { tiendasDeLaPersonaEnElPeriodo } from "@/lib/timetracker/fichaje-en-tienda";
+
+/**
+ * Con un rango de VARIAS semanas no se monta «Remoto» (cerrar y pagar van por una semana), pero las horas del
+ * cronómetro de escritorio sí tienen que verse en la lista: si no, quien solo trabaja en remoto desaparecía de la
+ * nómina en cuanto el rango pasaba de una semana (Nick, 2026-12-18). Aquí se leen sus sesiones del rango, sin botones.
+ */
+function useRemotosDelRango(semanas: string[], activo: boolean, soloUids: Set<string> | null) {
+  const { sessionsSince, allEmployees } = useData();
+  const [sesiones, setSesiones] = useState<Session[]>([]);
+  const desde = semanas[0], hasta = semanas.length ? weekEndISO(semanas[semanas.length - 1]) : "";
+  useEffect(() => {
+    if (!activo || !desde) return;
+    let vivo = true;
+    void sessionsSince(desde, hasta).then((s) => { if (vivo) setSesiones(s); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [activo, desde, hasta, sessionsSince]);
+  return useMemo(() => {
+    if (!activo) return [];
+    const nombre = new Map(allEmployees.map((e) => [e.id, e.fullName]));
+    const porPersona = new Map<string, Session[]>();
+    for (const s of sesiones) {
+      if ((s.date ?? "") < desde || (s.date ?? "") > hasta) continue;
+      if (soloUids && !soloUids.has(s.employeeUid)) continue;
+      porPersona.set(s.employeeUid, [...(porPersona.get(s.employeeUid) ?? []), s]);
+    }
+    return [...porPersona].map(([id, ss]) => ({ id, nombre: nombre.get(id) ?? "—", nodo: null, sesiones: ss }));
+  }, [activo, sesiones, allEmployees, soloUids, desde, hasta]);
+}
 
 /**
  * La nómina de un periodo, en UNA vista (D-190).
@@ -97,6 +127,7 @@ export function PayrollTabs({ semanas, recortado, eleccion, etiqueta, hoy, filtr
       .filter((p) => pasaFiltroDeNomina(p, filtro.tiendas, filtro.empleados, tiendasDeLaPersonaEnElPeriodo(datos.entries, p.id)))
       .map((p) => p.id));
   }, [datos, filtro.tiendas, filtro.empleados]);
+  const remotosDelRango = useRemotosDelRango(semanas, !unaSemana, soloUids);
 
   return (
     <>
@@ -116,7 +147,8 @@ export function PayrollTabs({ semanas, recortado, eleccion, etiqueta, hoy, filtr
             </>
           )} />
       ) : (
-        <PayrollTimesheets semanas={semanas} revisar={revisar} soloUids={soloUids} alCargarDatos={setDatos} trabajando={trabajando} />
+        <PayrollTimesheets semanas={semanas} revisar={revisar} soloUids={soloUids} alCargarDatos={setDatos} trabajando={trabajando}
+          remotos={remotosDelRango} />
       )}
     </>
   );
