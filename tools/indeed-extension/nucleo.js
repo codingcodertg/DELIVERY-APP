@@ -887,6 +887,92 @@
     return u ? { esquema: "https", url: u } : null;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // 0.7.5: modo «Grabar descarga manual» y respaldo «descárgalo tú y lo adjunto». Puras para poder probarlas.
+  // ---------------------------------------------------------------------------
+  const esHostIndeedOCdn = (h) => { h = String(h || "").toLowerCase(); return esHostIndeed(h) || /(^|\.)indeed-cdn\.[a-z.]+$/.test(h) || /(^|\.)indeedcdn\.[a-z.]+$/.test(h); };
+
+  /** Patrón del nombre de archivo sin datos personales: «Jose-Salas-profile.pdf» → «*-profile.pdf», «resume (1).pdf» → «resume*.pdf». */
+  function patronNombre(filename) {
+    const n = String(filename || "").split(/[\\/]/).pop();
+    if (!n) return "-";
+    const ext = (/\.([A-Za-z0-9]{1,5})$/.exec(n) || [])[1];
+    const e = ext ? `.${ext.toLowerCase()}` : "";
+    if (/-profile\.pdf$/i.test(n)) return "*-profile.pdf";
+    if (/^resume/i.test(n)) return `resume*${e}`;
+    if (/resume|cv\b/i.test(n)) return `*resume*${e}`;
+    return e ? `*${e}` : "*(sin extensión)";
+  }
+
+  /**
+   * Descarga aceptada en la ventana manual (60 s tras un fallo, o mientras se graba): más amplia que descargaDeIndeed.
+   *   - https de *.indeed.com o de un host indeed-cdn; blob: de un origen https de esos hosts; data: (cualquier referrer).
+   * La validez real se mira por bytes (validaCvBytes) antes de subir.
+   */
+  function descargaManual(item) {
+    if (!item || typeof item !== "object") return null;
+    const url = String(item.finalUrl || item.url || "");
+    let esquema = null;
+    try {
+      if (url.startsWith("blob:")) {
+        const o = new URL(url.slice(5));
+        if (o.protocol === "https:" && esHostIndeedOCdn(o.hostname)) esquema = "blob";
+      } else if (url.startsWith("data:")) esquema = "data";
+      else {
+        const u = new URL(url);
+        if (u.protocol === "https:" && esHostIndeedOCdn(u.hostname) && !u.username && !u.password) esquema = "https";
+      }
+    } catch {
+      return null;
+    }
+    if (!esquema) return null;
+    const ref = String(item.referrer || "");
+    return {
+      url, esquema,
+      clave: resumeKeyDeUrl(ref) || (esquema === "https" ? resumeKeyDeUrl(url) : null),
+      ruta: esquema === "data" ? "data:" : rutaSegura(url),
+      refRuta: ref ? rutaSegura(ref) : "-",
+      mime: String(item.mime || "").replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 80) || "-",
+      extension: (/\.(pdf|docx?)$/i.exec(String(item.filename || "")) || [])[1]?.toLowerCase() || "-",
+      perfilIndeed: /-profile\.pdf$/i.test(String(item.filename || "")),
+      nombre: patronNombre(item.filename),
+    };
+  }
+
+  /** Línea de la grabación para una descarga (cualquier origen): esquema + host/ruta oculta, mime y patrón de nombre. */
+  function lineaGrabaDescarga(item) {
+    const url = String((item && (item.finalUrl || item.url)) || "");
+    const esq = url.startsWith("blob:") ? "blob" : url.startsWith("data:") ? "data" : "https";
+    const ruta = esq === "data" ? `data:${(/^data:([^;,]*)/.exec(url) || [])[1] || ""}` : rutaSegura(url);
+    const ok = descargaManual(item) ? "aceptada" : "NO aceptada";
+    return `descarga ${esq} ${ruta} · referrer ${item && item.referrer ? rutaSegura(item.referrer) : "-"} · mime ${String((item && item.mime) || "-").replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 60)} · nombre ${patronNombre(item && item.filename)} · ${ok}`;
+  }
+
+  /** Quita datos personales de un texto de la página: correos, números, y las palabras del nombre dado. Tope 60. */
+  function enmascara(texto, nombres = []) {
+    let s = String(texto || "").replace(/\s+/g, " ").trim();
+    s = s.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[correo]").replace(/\d[\d\s().-]*\d|\d/g, "#");
+    for (const n of nombres) {
+      for (const p of String(n || "").split(/\s+/).filter((x) => x.length >= 2)) {
+        s = s.replace(new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\  const API = {"), "gi"), "[nombre]");
+      }
+    }
+    return s.length > 60 ? `${s.slice(0, 60)}…` : s;
+  }
+
+  /** Petición de red para la grabación: MÉTODO host/ruta-oculta ?nombres-de-parámetros → status tipo. */
+  function lineaRed(r) {
+    if (!r) return "";
+    const u = String(r.url || "");
+    let q = "";
+    try { q = new URL(u, "https://x.invalid").search; } catch { q = ""; }
+    const params = q ? ` ?${clavesDeParametros(q)}` : "";
+    const ruta = u.startsWith("data:") ? "data:" : rutaSegura(u, "https://x.invalid");
+    const tipo = String(r.tipo || "-").split(";")[0].replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 60) || "-";
+    return `${r.via || "fetch"} ${String(r.metodo || "GET").toUpperCase().slice(0, 7)} ${ruta}${params} → ${r.status ?? "?"} ${tipo}`;
+  }
+
   const API = {
     describeOpcion, urlAbiertaValida, urlDePestanaHija,
     motivoAuxiliar, resumenDescargasAux,
@@ -894,7 +980,7 @@
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
-    descargaDeIndeed, descargaParaClave, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
+    descargaDeIndeed, descargaParaClave, descargaManual, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

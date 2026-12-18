@@ -63,6 +63,8 @@
         .titulo { display: flex; align-items: center; font-weight: 600; cursor: move; user-select: none; touch-action: none; }
         .titulo span { flex: 1; }
         .min { background: transparent; padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; }
+        .grab { margin-top: 6px; max-height: 160px; overflow: auto; font: 10px/1.3 ui-monospace, monospace; background: #f3f5f9; border: 1px solid #e1e6ef; border-radius: 6px; padding: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .grabando { background: #c62828 !important; color: #fff !important; }
         .pildora { position: fixed; z-index: 2147483647; background: #1f5fbf; color: #fff; border-radius: 999px;
           padding: 6px 12px; font: 600 12px system-ui, sans-serif; cursor: move; user-select: none; touch-action: none;
           box-shadow: 0 4px 12px rgba(0,0,0,.2); }
@@ -87,6 +89,11 @@
           <span style="flex:1"></span>
           <button class="sec" id="diag">Copiar diagnóstico</button>
         </div>
+        <div class="fila">
+          <button class="sec" id="grabar" style="flex:1">Grabar descarga manual</button>
+          <button class="sec oculto" id="copiaGrab">Copiar grabación</button>
+        </div>
+        <div class="grab oculto" id="grab"></div>
         <div class="toast" id="toast"></div>
         <a class="perfil oculto" id="perfil" target="_blank" rel="noopener noreferrer">Abrir perfil en RTG Hub</a>
       </div>
@@ -110,7 +117,12 @@
       fecha: sombra.querySelector("#fecha"),
       hora: sombra.querySelector("#hora"),
       sinLlamada: sombra.querySelector("#sinLlamada"),
+      grabar: sombra.querySelector("#grabar"),
+      copiaGrab: sombra.querySelector("#copiaGrab"),
+      grab: sombra.querySelector("#grab"),
     };
+    panel.grabar.addEventListener("click", () => empiezaGrabacion());
+    panel.copiaGrab.addEventListener("click", () => copiaTexto(grabacion.join("\n"), "Grabación copiada. Pégala en el chat."));
     panel.puesto.addEventListener("change", () => {
       puestoTocado = true;
       panel.puestoCaja.classList.remove("revisar");
@@ -313,6 +325,152 @@
       ta.remove();
       muestraToast(ok ? "Diagnóstico copiado. Pégalo en el chat." : "No pude copiar. Revisa los permisos del portapapeles.");
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 0.7.5: «Grabar descarga manual» (30 s) y respaldo «descárgalo tú y lo adjunto» (60 s tras un fallo).
+  // Todo lo que se graba pasa por N.enmascara / N.lineaRed / N.rutaSegura: sin valores de query, ids ni datos personales.
+  // ---------------------------------------------------------------------------
+  const GRABA_MS = 30000;
+  const MANUAL_MS = 60000;
+  let grabacion = [];
+  let grabaHasta = 0;
+  let grabaInicio = 0;
+  let ultimoExternalId = null; // el último candidato enviado desde esta pestaña
+
+  async function copiaTexto(texto, ok) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      muestraToast(ok);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = texto;
+      document.body.appendChild(ta);
+      ta.select();
+      const bien = document.execCommand("copy");
+      ta.remove();
+      muestraToast(bien ? ok : "No pude copiar. Revisa los permisos del portapapeles.");
+    }
+  }
+
+  const nombresVisibles = () => {
+    const enc = X.encabezadoAbierto(document);
+    return [enc && enc.nombre, X.nombreSourcing(document)].filter(Boolean);
+  };
+
+  function anota(linea) {
+    if (!panel || !grabaInicio) return;
+    const t = ((Date.now() - grabaInicio) / 1000).toFixed(1);
+    grabacion.push(`+${t}s ${String(linea).slice(0, 300)}`);
+    if (grabacion.length > 250) grabacion.splice(1, grabacion.length - 250);
+    panel.grab.textContent = grabacion.join("\n");
+    panel.grab.scrollTop = panel.grab.scrollHeight;
+  }
+
+  const grabando = () => Date.now() < grabaHasta;
+
+  function candidatoActual() {
+    if (ultimoExternalId) return ultimoExternalId;
+    const clave = N.resumeKeyDeUrl(location.href);
+    return clave ? `src-${clave}` : null;
+  }
+
+  async function empiezaGrabacion() {
+    montaPanel();
+    grabacion = [];
+    grabaInicio = Date.now();
+    grabaHasta = grabaInicio + GRABA_MS;
+    panel.grab.classList.remove("oculto");
+    panel.copiaGrab.classList.remove("oculto");
+    panel.grabar.classList.add("grabando");
+    const ext = candidatoActual();
+    anota(`[v${chrome.runtime.getManifest().version}] grabación en ${N.rutaSegura(location.href)} ?${N.clavesDeParametros(location.search)} · candidato: ${ext ? "sí" : "ninguno (solo se graba)"}`);
+    document.dispatchEvent(new CustomEvent("rtg-grabar", { detail: GRABA_MS }));
+    const r = await pideAlServicio({ tipo: "armaManual", externalId: ext, ms: GRABA_MS, grabar: true });
+    if (!r || !r.ok) anota("aviso: el worker no armó las descargas (recarga la extensión)");
+    muestraToast(`Grabando 30 s: pulsa ahora la descarga de Indeed como siempre.${ext ? " Si baja un PDF, lo adjunto a este candidato." : ""}`);
+    const tick = setInterval(() => {
+      const quedan = Math.ceil((grabaHasta - Date.now()) / 1000);
+      if (quedan > 0) { panel.grabar.textContent = `Grabando… ${quedan} s`; return; }
+      clearInterval(tick);
+      panel.grabar.textContent = "Grabar descarga manual";
+      panel.grabar.classList.remove("grabando");
+      anota("fin de la grabación");
+      muestraToast("Grabación lista: pulsa «Copiar grabación» y pégala en el chat.");
+    }, 500);
+  }
+
+  // Lo que ve la página (grabadora-pagina.js, mundo MAIN). Se limpia aquí.
+  document.addEventListener("rtg-grabacion", (e) => {
+    if (!grabando()) return;
+    let o;
+    try { o = JSON.parse(e.detail); } catch { return; }
+    if (!o || typeof o !== "object") return;
+    if (o.k === "red") anota(N.lineaRed(o));
+    else if (o.k === "blob") anota(`URL.createObjectURL ${o.esBlob ? "Blob" : "objeto"} tipo=${String(o.tipo || "-").replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 60)} tamaño=${Number(o.tam) || 0} B`);
+    else if (o.k === "open") anota(`window.open ${String(o.url).startsWith("blob:") ? N.rutaSegura(o.url) : N.lineaRed({ via: "→", metodo: "", url: o.url, status: "", tipo: "" })}`);
+    else if (o.k === "ancla") anota(`${o.via} <a>${o.download ? " download" : ""}${o.target ? ` target=${String(o.target).slice(0, 12)}` : ""} ${String(o.url).startsWith("blob:") ? N.rutaSegura(o.url) : N.rutaSegura(o.url, location.href)}`);
+  });
+
+  /** Ruta DOM del elemento pulsado: tag, role, data-testid, aria-*, texto enmascarado; 4 niveles hacia arriba. */
+  function describeElemento(el) {
+    const nombres = nombresVisibles();
+    const partes = [];
+    for (let n = el, i = 0; n && n.nodeType === 1 && i < 4; n = n.parentElement, i++) {
+      const at = [];
+      for (const a of ["role", "data-testid", "aria-label", "aria-haspopup", "aria-expanded", "aria-controls", "type", "download", "target"]) {
+        const v = n.getAttribute(a);
+        if (v !== null) at.push(`${a}=${a === "aria-controls" ? "…" : N.enmascara(v, nombres).slice(0, 40)}`);
+      }
+      if (n.tagName === "A" && n.getAttribute("href")) at.push(`href=${N.rutaSegura(n.getAttribute("href"), location.href)}`);
+      const txt = i === 0 ? N.enmascara(n.innerText || n.textContent || "", nombres) : "";
+      partes.push(`<${n.tagName.toLowerCase()}${at.length ? " " + at.join(" ") : ""}>${txt ? ` «${txt}»` : ""}`);
+    }
+    return partes.join(" ⟵ ");
+  }
+
+  const opcionesVisibles = () =>
+    [...document.querySelectorAll("[role='menu'] [role='menuitem'], [role='menuitem'], [role='listbox'] [role='option'], [role='option']")]
+      .filter((x) => !x.closest("#rtg-indeed-host") && x.getClientRects().length);
+
+  document.addEventListener("click", (e) => {
+    if (!grabando() || (panel && e.composedPath().includes(panel.host))) return;
+    const el = e.target;
+    if (!el || el.nodeType !== 1) return;
+    const antes = opcionesVisibles().length;
+    anota(`clic ${describeElemento(el)}`);
+    setTimeout(() => {
+      const ops = opcionesVisibles();
+      if (ops.length && ops.length !== antes) {
+        const nombres = nombresVisibles();
+        anota(`  → menú con ${ops.length} opciones: ${ops.slice(0, 8).map((o) => `«${N.enmascara(o.innerText || o.textContent || "", nombres).slice(0, 30)}»`).join(", ")}${antes ? ` (antes había ${antes}: posible segundo nivel)` : ""}`);
+      }
+    }, 700);
+  }, true);
+
+  // Mensajes del worker: líneas de descargas para la grabación y el resultado del respaldo manual.
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (!msg || sender.id !== chrome.runtime.id || sender.tab) return false;
+    if (msg.tipo === "grabaLinea" && typeof msg.linea === "string") anota(`chrome.downloads: ${msg.linea}`);
+    if (msg.tipo === "cvManual" && msg.resultado) {
+      anota(`respaldo manual: ${N.textoDeCv(msg.resultado)}`);
+      const ok = msg.resultado.result === "saved" || msg.resultado.result === "exists";
+      muestraToast(`${ok ? "" : "No se pudo adjuntar la descarga: "}${N.textoDeCv(msg.resultado)}${ok ? " · borré el duplicado de Descargas" : ""}`);
+    }
+    return false;
+  });
+
+  async function respaldoSiFallo(rc, externalId, texto) {
+    if (rc && (rc.result === "saved" || rc.result === "exists")) return;
+    if (await armaRespaldo(externalId)) {
+      muestraToast(`${texto}\n${rc && rc.pista ? PISTA_CV : N.textoDeCv(rc)}\n\nDescarga el CV con el botón de Indeed y lo adjunto solo (60 s).`);
+    }
+  }
+
+  /** Tras un fallo del CV automático: 60 s en los que la descarga que haga el dueño se adjunta sola a este candidato. */
+  async function armaRespaldo(externalId) {
+    const r = await pideAlServicio({ tipo: "armaManual", externalId, ms: MANUAL_MS });
+    return !!(r && r.ok);
   }
 
   // ---------------------------------------------------------------------------
@@ -639,6 +797,7 @@
       muestraToast(`Enviando ${item.candidateName}…`);
       const res = await mandaAlServicio(item);
       // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
+      if (res.ok) ultimoExternalId = item.externalId;
       if (res.ok) await escribeStorage({ enviados: N.anotaEnviado(enviados, item.externalId, res.resultado && res.resultado.result) });
       const texto = N.textoDeResultado(res, item.candidateName);
       muestraPerfil(res.ok ? N.enlacePerfil(res.resultado) : null);
@@ -648,10 +807,12 @@
           muestraToast(`${texto}\nBajando el CV/perfil de Indeed…`);
           const rc = await cvDesdePerfil(perfil, item.externalId);
           muestraToast(`${texto}\n${N.textoDeCv(rc)}`);
+          await respaldoSiFallo(rc, item.externalId, texto);
         } else {
           muestraToast(`${texto}\n${item.kind === "sourcing" ? "Bajando el CV/perfil de Indeed…" : "Buscando CV…"}`);
           const rc = await enviaCv(item.externalId, item.kind === "sourcing");
           muestraToast(`${texto}\n${rc.pista ? PISTA_CV : N.textoDeCv(rc)}`);
+          await respaldoSiFallo(rc, item.externalId, texto);
         }
       } else muestraToast(texto);
     } catch (e) {

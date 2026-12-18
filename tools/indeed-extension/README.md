@@ -139,3 +139,8 @@ y externalId unificado).
 ## 0.7.3
 
 Si Indeed abre el PDF en vez de descargarlo, la extensión también lo coge: pestaña nueva abierta por la pestaña oculta (se baja y se cierra), `window.open` / enlace / `<a download>` de la página (captura-pagina.js deja la URL en `data-rtg-url`) y, como respaldo una sola vez, la pestaña oculta se hace visible ~5 s y se vuelve a pulsar. El panel dice por qué vía llegó el CV o, si no llegó, los atributos de la opción pulsada y lo que abrió la página. Sin permisos nuevos.
+
+## 0.7.5: grabar la descarga manual y respaldo «lo adjunto solo»
+
+- **Grabar descarga manual** (panel): durante 30 s anota, sin datos personales, las peticiones de red de la página (método, host/ruta sin ids, nombres de parámetros, status, tipo), window.open, clics en enlaces con download, URL.createObjectURL (tipo y tamaño), cada elemento que se pulsa (tag, role, data-testid, aria-*, texto enmascarado), si aparece un segundo menú, y lo que ve chrome.downloads (host/ruta, mime, patrón del nombre). **Copiar grabación** lo copia. Si hay candidato (el último enviado desde esa pestaña o el perfil de Sourcing abierto) y baja un PDF, se adjunta.
+- Si el CV automático falla tras «Enviar», durante 60 s la descarga que haga el dueño con el botón de Indeed (https *.indeed.com o indeed-cdn, blob: o data:, cualquier nombre: *-profile.pdf, resume…) se valida por bytes, se sube a ese candidato y se borra el duplicado.

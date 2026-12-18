@@ -266,8 +266,9 @@ async function quitaDescargaAuto(id) {
 
 if (chrome.downloads && chrome.downloads.onCreated) {
   chrome.downloads.onCreated.addListener((item) => {
+    if (armado && Date.now() < armado.hasta && armado.grabar) avisaPestana(armado.tabId, { tipo: "grabaLinea", linea: N.lineaGrabaDescarga(item) });
     const base = N.descargaDeIndeed(item);
-    if (!base) return;
+    if (!base) { if (N.descargaManual(item)) tomaManual(item); return; }
     const d = { id: item.id, en: Date.now(), ...base, mismoPerfil: false, resultado: "sin envío pendiente (se guarda 10 min)" };
     descargas.push(d);
     while (descargas.length > 10) descargas.shift();
@@ -290,8 +291,96 @@ if (chrome.downloads && chrome.downloads.onCreated) {
         return;
       }
     }
+    if (tomaManual(item)) return;
     anotaDiag(d, {});
   });
+}
+
+// ---------------------------------------------------------------------------
+// 0.7.5: respaldo manual + grabación. «armaManual» (desde el panel) abre una ventana (60 s tras un fallo, 30 s al grabar)
+// en la que CUALQUIER descarga de Indeed (https *.indeed.com / indeed-cdn, blob: de esos orígenes, data:) se toma, se
+// valida por bytes, se sube al externalId del candidato de esa pestaña y se borra el duplicado de Descargas. Una sola
+// ventana a la vez (la última gana); solo la primera descarga válida cuenta.
+// ---------------------------------------------------------------------------
+let armado = null; // { tabId, externalId, hasta, grabar, usado }
+
+function avisaPestana(tabId, msg) {
+  if (typeof tabId === "number") chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+}
+
+async function bytesManual(d, tabId) {
+  if (d.esquema === "https") {
+    // https de Indeed o indeed-cdn: con la sesión (host_permissions); si no se deja, el camino normal (pestaña).
+    try {
+      const res = await fetch(d.url, { credentials: "include" });
+      if (res.ok && N.descargaManual({ url: res.url || d.url })) {
+        const by = await leeConTope(res);
+        if (N.validaCvBytes(by).ok) return by;
+      }
+    } catch { /* sigue */ }
+    return bytesDeDescarga(d, tabId);
+  }
+  if (d.esquema !== "blob") return bytesDeDescarga(d, tabId);
+  // blob: lo lee una pestaña de su mismo origen: primero la del panel, luego cualquier pestaña de ese origen.
+  const origen = new URL(d.url.slice(5)).origin;
+  const ids = [tabId];
+  try { for (const t of await chrome.tabs.query({ url: `${origen}/*` })) if (!ids.includes(t.id)) ids.push(t.id); } catch { /* nada */ }
+  let ultimo = null;
+  for (const id of ids) {
+    try { return await bajaDesdePestana(id, d.url); } catch (e) { ultimo = e; }
+  }
+  throw ultimo || new Error("ninguna pestaña pudo leer el blob");
+}
+
+function tomaManual(item) {
+  const a = armado;
+  if (!a || a.usado || Date.now() > a.hasta || !a.externalId) return false;
+  const base = N.descargaManual(item);
+  if (!base) return false;
+  a.usado = true;
+  const d = { id: item.id, en: Date.now(), ...base, mismoPerfil: true, resultado: "procesando (descarga manual)" };
+  descargas.push(d);
+  while (descargas.length > 10) descargas.shift();
+  (async () => {
+    let r;
+    if (enProceso.has(d.id)) return;
+    enProceso.add(d.id);
+    try {
+      const bytes = await bytesManual(d, a.tabId);
+      const v = N.validaCvBytes(bytes);
+      if (!v.ok) r = { result: "failed", error: v.motivo };
+      else r = await enviarCv(a.externalId, N.aBase64(bytes));
+      await anotaDiag(d, { resultado: `${r.result}${r.error ? ` (${r.error})` : ""} · manual` });
+    } catch (e) {
+      r = { result: "failed", error: String((e && e.message) || e).slice(0, 150) };
+      await anotaDiag(d, { resultado: `error: ${r.error}` });
+    } finally {
+      enProceso.delete(d.id);
+    }
+    if (r.result === "saved" || r.result === "exists") quitaDescargaAuto(d.id);
+    else a.usado = false; // no era un CV válido: la ventana sigue abierta para la siguiente descarga
+    avisaPestana(a.tabId, { tipo: "cvManual", resultado: { ...r, perfil: !!d.perfilIndeed, via: `descarga manual ${d.nombre}` } });
+  })();
+  return true;
+}
+
+if (chrome.downloads && chrome.downloads.onChanged) {
+  chrome.downloads.onChanged.addListener((delta) => {
+    const a = armado;
+    if (!a || !a.grabar || Date.now() > a.hasta + 5000) return;
+    if (delta.filename && delta.filename.current) avisaPestana(a.tabId, { tipo: "grabaLinea", linea: `descarga #${delta.id} nombre final: ${N.patronNombre(delta.filename.current)}` });
+    if (delta.mime && delta.mime.current) avisaPestana(a.tabId, { tipo: "grabaLinea", linea: `descarga #${delta.id} mime: ${String(delta.mime.current).replace(/[^A-Za-z0-9.+\/-]/g, "").slice(0, 60)}` });
+    if (delta.state && delta.state.current) avisaPestana(a.tabId, { tipo: "grabaLinea", linea: `descarga #${delta.id} estado: ${delta.state.current}` });
+  });
+}
+
+function armaManual(msg, sender) {
+  const tabId = sender && sender.tab ? sender.tab.id : null;
+  if (typeof tabId !== "number") return { ok: false };
+  const ext = typeof msg.externalId === "string" && /^[\x21-\x7e]{1,200}$/.test(msg.externalId) ? msg.externalId : null;
+  const ms = Math.min(Math.max(Number(msg.ms) || 60000, 5000), 120000);
+  armado = { tabId, externalId: ext, hasta: Date.now() + ms, grabar: !!msg.grabar, usado: false };
+  return { ok: true, hasta: armado.hasta, conCandidato: !!ext };
 }
 
 /** «Enviar» en un perfil de Sourcing sin CV capturado: usa la descarga de ese perfil (reciente o en los próximos 25 s). */
@@ -409,6 +498,10 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     const clave = N.resumeKeyDeUrl((sender && (sender.url || (sender.tab && sender.tab.url))) || "");
     for (const w of esperas) if (w.auto && w.clave === clave && w.tabId === (sender.tab && sender.tab.id)) { esperas.delete(w); w.listo(null); }
     responder({ ok: true });
+    return false;
+  }
+  if (msg && msg.tipo === "armaManual") {
+    responder(armaManual(msg, sender));
     return false;
   }
   if (msg && msg.tipo === "cvDescarga") {
