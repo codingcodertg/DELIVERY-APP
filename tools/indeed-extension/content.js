@@ -572,7 +572,7 @@
   // este modo si el worker lo confirma por el id de ESTA pestaña; el externalId lo pone el worker. No envía al candidato
   // (eso ya lo hizo Messages): solo busca el CV, lo manda y avisa. El worker cierra la pestaña y corta a los 25 s.
   // ---------------------------------------------------------------------------
-  const TIEMPO_BUSQUEDA_MS = 22000;
+  const TIEMPO_BUSQUEDA_MS = 20000; // 0.7.8: dos intentos (menú ≤3 s + descarga ≤5 s cada uno) + carga del perfil
   const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /**
@@ -652,8 +652,9 @@
     let els = [];
     let op = null;
     let textos = [];
-    for (let intento = 0; intento < 8 && !op; intento++) {
-      await pausa(500);
+    // 0.7.8: mira cada 150 ms hasta 3 s (sale en cuanto aparece la opción).
+    for (let intento = 0; intento < 20 && !op; intento++) {
+      await pausa(150);
       els = opcionesMenu(boton);
       textos = els.map((el) => `${el.innerText || el.textContent || ""} ${el.getAttribute("aria-label") || ""}`.trim());
       op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })), excluye);
@@ -702,10 +703,19 @@
     const sourcing = yo.perfil.tipo === "sourcing";
     const inicio = Date.now();
     let menuPulsado = false;
-    const etapa = { version: yo.version, aterrizo: false, flecha: false, menu: "sin menú", opcion: null };
+    const etapa = { version: yo.version, aterrizo: false, flecha: false, menu: "sin menú", opcion: null, intentos: 0, probadas: [] };
+    const probadas = etapa.probadas;
+    async function intentaOpcion(excluye) {
+      const op = await pulsaDescargaIndeed(excluye).catch(() => null);
+      etapa.menu = ultimoMenu;
+      etapa.elemento = ultimoElemento;
+      if (op) { etapa.opcion = op; etapa.intentos++; if (!probadas.includes(op)) probadas.push(op); }
+      else if (!etapa.intentos) etapa.intentos = 0;
+      return op;
+    }
     while (Date.now() - inicio < TIEMPO_BUSQUEDA_MS) {
       if (!N.aterrizoEnPerfil(yo.perfil, location.href)) {
-        await pausa(500);
+        await pausa(250);
         continue;
       }
       etapa.aterrizo = true;
@@ -719,34 +729,23 @@
       if (sourcing && menuPulsado) {
         const ru = await cvDeUrlPagina(yo.externalId, clicEn);
         if (ru && (ru.result === "saved" || ru.result === "exists")) {
-          fin({ result: ru.result, error: null, perfil: etapa.opcion === "perfil", via: ru.via });
+          fin({ result: ru.result, error: null, perfil: etapa.opcion === "perfil", via: `${ru.via} · opción «${etapa.opcion}» (intento ${etapa.intentos}, oculta)`.slice(0, 40) });
           return true;
         }
         if (ru && !etapa.urlFallo) etapa.urlFallo = ru.error;
       }
-      // 0.7.3 (respaldo, una vez): a los 7 s sin nada, la pestaña se hace visible un momento y se vuelve a pulsar; el
-      // worker devuelve el foco a la pestaña de antes.
-      if (sourcing && menuPulsado && !etapa.reintento && Date.now() - clicEn > 7000) {
-        etapa.reintento = true;
-        const ok = await pideAlServicio({ tipo: "activaAux" });
-        if (ok && ok.ok) {
-          await pausa(600);
-          // 0.7.7: el reintento prueba otra opción (p. ej. «perfil») en vez de repetir la misma.
-          const op2 = await pulsaDescargaIndeed(etapa.opcion ? [etapa.opcion] : []).catch(() => null);
-          if (op2) etapa.opcion = op2;
-          etapa.menu = ultimoMenu;
-          etapa.elemento = ultimoElemento;
-        }
-      }
-      // 0.7.1: sin esperar 5 s; en cuanto aparece la flecha de descarga, una sola vez (nunca en bucle).
+      // 0.7.8: sin pestaña visible nunca. Primer intento «perfil» (el menú suele traer solo «Download profile»); si a
+      // los ~6 s no llegó nada, segundo intento con la opción que falta (cv/pdf). La pestaña sigue oculta, pero
+      // oculta-pagina.js le hace creer a Indeed que está visible y con foco.
       if (sourcing && !menuPulsado && controlDescarga()) {
         menuPulsado = true;
         etapa.flecha = true;
-        etapa.opcion = await pulsaDescargaIndeed().catch(() => null);
-        etapa.menu = ultimoMenu;
-        etapa.elemento = ultimoElemento;
+        await intentaOpcion(["cv"]);
+        if (!etapa.opcion) await intentaOpcion(probadas);
+      } else if (sourcing && menuPulsado && etapa.intentos < 2 && N.tocaOtroIntento(clicEn, Date.now(), probadas)) {
+        await intentaOpcion(probadas);
       }
-      await pausa(500);
+      await pausa(250);
     }
     // 0.7.2: el motivo dice en qué etapa se quedó (antes: «el perfil no mostró el CV» para todo).
     if (sourcing) {
@@ -761,7 +760,7 @@
   function cvDesdePerfil(perfil, externalId) {
     return Promise.race([
       pideAlServicio({ tipo: "perfilAuto", url: perfil.url, externalId }),
-      pausa(32000).then(() => ({ result: "failed", error: "el perfil tardó demasiado" })),
+      pausa(26000).then(() => ({ result: "failed", error: "el perfil tardó demasiado" })),
     ]).then((r) => r || { result: "failed", error: "sin respuesta de la extensión" });
   }
 
@@ -813,6 +812,8 @@
       muestraPerfil(res.ok ? N.enlacePerfil(res.resultado) : null);
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
+        // 0.7.8: el candidato ya quedó en RTG Hub; el CV se trae en segundo plano y el botón se libera ya.
+        (async () => {
         if (perfil) {
           muestraToast(`${texto}\nBajando el CV/perfil de Indeed…`);
           const rc = await cvDesdePerfil(perfil, item.externalId);
@@ -824,6 +825,7 @@
           muestraToast(`${texto}\n${rc.pista ? PISTA_CV : N.textoDeCv(rc)}`);
           await respaldoSiFallo(rc, item.externalId, texto);
         }
+        })().catch(() => muestraToast(`${texto}\nNo se pudo traer el CV.`));
       } else muestraToast(texto);
     } catch (e) {
       muestraToast(e.message || "No se pudo leer la página.");

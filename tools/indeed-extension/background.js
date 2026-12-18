@@ -109,7 +109,7 @@ async function enviarCv(externalId, base64) {
 //   - La pestaña auxiliar se reconoce SOLO por sender.tab.id (nunca por URL ni DOM) y el externalId lo pone el worker.
 //   - Sin permiso «tabs»: tabs.create/remove y sender.tab.id no lo necesitan.
 // ---------------------------------------------------------------------------
-const TIEMPO_AUX_MS = 25000;
+const TIEMPO_AUX_MS = 23000;
 let aux = null; // { tabId, perfil, externalId, fin(resultado) }
 
 async function perfilAuto(msg) {
@@ -125,10 +125,10 @@ async function perfilAuto(msg) {
     const desde = Date.now();
     hijasVistas = [];
     ultimoFoco = null;
-    const tab = await chrome.tabs.create({ url: perfil.url, active: false });
+    const tab = await chrome.tabs.create({ url: N.urlAuxiliar(perfil.url), active: false });
     tabId = tab.id;
     const r = await new Promise((resolver) => {
-      const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 25 s" }), TIEMPO_AUX_MS);
+      const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 23 s" }), TIEMPO_AUX_MS);
       const alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la pestaña del perfil" }); };
       function fin(r) {
         clearTimeout(timer);
@@ -414,7 +414,7 @@ async function cvDescarga(msg, sender) {
 // extensión). Sin permisos nuevos: tabs.onCreated/onUpdated dan la URL en hosts con host_permissions (*.indeed.com).
 // ---------------------------------------------------------------------------
 let hijasVistas = [];
-let ultimoFoco = null; // { tabId, devuelto } del respaldo activaAux; sobrevive a aux = null // diagnóstico: host+ruta oculta de cada pestaña nueva
+let ultimoFoco = null; // 0.7.8: ya no se activa la pestaña auxiliar; queda por compatibilidad // diagnóstico: host+ruta oculta de cada pestaña nueva
 const hijasEnProceso = new Set();
 
 function miraHija(tabId, url) {
@@ -448,16 +448,6 @@ if (chrome.tabs && chrome.tabs.onCreated) {
   });
 }
 
-/** Respaldo: la pestaña auxiliar se hace visible un momento (algunas descargas no salen de una pestaña oculta). */
-async function activaAux(tab) {
-  const a = aux;
-  const [antes] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
-  a.foco = ultimoFoco = { tabId: antes ? antes.id : null };
-  await chrome.tabs.update(tab.id, { active: true });
-  setTimeout(() => { if (aux === a) devuelveFoco(); }, 5000);
-  return { ok: true };
-}
-
 async function devuelveFoco() {
   const f = ultimoFoco;
   if (!f || f.devuelto) return;
@@ -479,12 +469,6 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     }
     responder({ ok: true });
     return false;
-  }
-  if (msg && msg.tipo === "activaAux") {
-    // 0.7.3 (respaldo): solo la pestaña auxiliar, una vez; el foco vuelve a la pestaña de antes (devuelveFoco).
-    if (!esAux(sender) || aux.foco) { responder({ ok: false }); return false; }
-    activaAux(sender.tab).then(responder, () => responder({ ok: false }));
-    return true;
   }
   if (msg && msg.tipo === "diagDescargas") {
     chrome.storage.session.get("ultimaDescarga").then(

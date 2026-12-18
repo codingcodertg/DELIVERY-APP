@@ -801,6 +801,24 @@
     return pdf ? { indice: pdf.i, tipo: "pdf" } : null;
   }
 
+  /**
+   * 0.7.8: marca de la pestaña auxiliar en el hash (#rtg-aux). oculta-pagina.js (mundo MAIN, document_start) la ve,
+   * la guarda en sessionStorage (sobrevive a redirecciones del mismo origen) y finge visibilidad/foco solo ahí.
+   */
+  const MARCA_AUX = "rtg-aux";
+  function urlAuxiliar(url) {
+    const u = String(url || "");
+    if (!u) return u;
+    const i = u.indexOf("#");
+    return i < 0 ? `${u}#${MARCA_AUX}` : `${u.slice(0, i)}#${MARCA_AUX}`;
+  }
+  /** 0.7.8: ¿toca otro intento del menú? Tras ≥5 s del último clic sin resultado, si queda opción sin probar (máx. 2). */
+  function tocaOtroIntento(clicEn, ahora, probadas) {
+    const p = probadas || [];
+    if (!clicEn || p.length >= 2) return false;
+    return ahora - clicEn >= 5000;
+  }
+
   /** Línea del diagnóstico con lo último que vio chrome.downloads (solo host+ruta, sin query ni nombre). */
   function lineaDescarga(r) {
     if (!r) return "Descargas de Indeed vistas: ninguna (desde que se cargó la extensión)";
@@ -819,7 +837,7 @@
     if (!x.aterrizo) return `${v}la pestaña oculta no llegó al perfil de Sourcing (¿sesión de Indeed o redirección?)`;
     if (!x.flecha) return `${v}el perfil abrió pero no apareció la flecha de descarga de Indeed`;
     if (!x.opcion) return `${v}menú de descarga sin opción CV/perfil/PDF (${String(x.menu || "sin menú").slice(0, 160)})`;
-    const extra = `${x.elemento ? ` · opción: ${String(x.elemento).slice(0, 160)}` : ""}${x.reintento ? " · reintento con la pestaña visible" : ""}${x.pagina ? ` · página: ${String(x.pagina).slice(0, 120)}` : ""}`;
+    const extra = `${x.elemento ? ` · opción: ${String(x.elemento).slice(0, 160)}` : ""}${x.intentos ? ` · intentos: ${Number(x.intentos)} (${(x.probadas || []).join("→")}, pestaña oculta)` : ""}${x.pagina ? ` · página: ${String(x.pagina).slice(0, 120)}` : ""}`;
     const menu = ` · menú: ${String(x.menu || "sin menú").replace(/^opciones: /, "").slice(0, 160)}`;
     return `${v}se pulsó «${x.opcion}» en el menú de Indeed${extra}${menu}${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
   }
@@ -984,7 +1002,7 @@
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
-    perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
+    perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil, urlAuxiliar, tocaOtroIntento, MARCA_AUX,
     descargaDeIndeed, descargaParaClave, descargaManual, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
