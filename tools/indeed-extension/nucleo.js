@@ -687,7 +687,7 @@
   /** Texto del panel para el resultado del CV (de la extensión o del hub). */
   function textoDeCv(r) {
     if (!r) return "CV: sin respuesta";
-    if (r.result === "saved") return r.perfil ? "Perfil de Indeed guardado en RTG Hub" : "CV guardado en RTG Hub";
+    if (r.result === "saved") return (r.perfil ? "Perfil de Indeed guardado en RTG Hub" : "CV guardado en RTG Hub") + (r.via ? ` (vía ${String(r.via).slice(0, 40)})` : "");
     if (r.result === "exists") return "CV: la ficha ya tenía CV (no se sobrescribió)";
     if (r.result === "not-found") return "CV no encontrado" + (r.error ? `: ${r.error}` : "");
     return `CV no guardado: ${r.error || "motivo desconocido"}`;
@@ -818,7 +818,8 @@
     if (!x.aterrizo) return `${v}la pestaña oculta no llegó al perfil de Sourcing (¿sesión de Indeed o redirección?)`;
     if (!x.flecha) return `${v}el perfil abrió pero no apareció la flecha de descarga de Indeed`;
     if (!x.opcion) return `${v}menú de descarga sin opción CV/perfil/PDF (${String(x.menu || "sin menú").slice(0, 160)})`;
-    return `${v}se pulsó «${x.opcion}» en el menú de Indeed${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
+    const extra = `${x.elemento ? ` · opción: ${String(x.elemento).slice(0, 160)}` : ""}${x.reintento ? " · reintento con la pestaña visible" : ""}${x.pagina ? ` · página: ${String(x.pagina).slice(0, 120)}` : ""}`;
+    return `${v}se pulsó «${x.opcion}» en el menú de Indeed${extra}${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
   }
 
   /**
@@ -834,7 +835,60 @@
     return `Chrome vio una descarga de Indeed pero ${d.clave ? "de otro perfil" : "sin clave de perfil en el referrer"} (${d.esquema} ${d.ruta} · referrer ${d.refRuta}); no se usó`;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // 0.7.3: Indeed no siempre «descarga» el PDF: puede abrirlo en otra pestaña (window.open / enlace target=_blank) o
+  // con un <a download> sobre un blob. captura-pagina.js deja en <html data-rtg-url> la URL que la página quiso abrir.
+  // ---------------------------------------------------------------------------
+  /** Atributos del elemento pulsado en el menú, sin datos personales: etiqueta, role, testid, host+ruta oculta, download, target. */
+  function describeOpcion(d) {
+    if (!d) return "?";
+    const p = [String(d.tag || "?").toLowerCase().slice(0, 10)];
+    if (d.role) p.push(`role=${String(d.role).slice(0, 20)}`);
+    if (d.testid) p.push(`testid=${String(d.testid).replace(/[^\w.-]/g, "").slice(0, 40)}`);
+    if (d.href) p.push(`href=${rutaSegura(d.href, d.base)}`);
+    if (d.download != null) p.push("download");
+    if (d.target) p.push(`target=${String(d.target).slice(0, 12)}`);
+    if (d.anclaDentro) p.push("con <a> dentro");
+    return p.join(" ").slice(0, 200);
+  }
+
+  /**
+   * Valida lo que dejó captura-pagina.js en data-rtg-url: { url, via, ruta, en }. Solo https *.indeed.com, blob: del
+   * MISMO origen o data:application/pdf; mismo resumeKey que la página abierta y posterior a `desde`. → { url, via } o null.
+   */
+  function urlAbiertaValida(dato, hrefActual, desde = 0) {
+    try {
+      const d = typeof dato === "string" ? JSON.parse(dato) : dato;
+      if (!d || typeof d.url !== "string" || typeof d.ruta !== "string") return null;
+      if (!(Number(d.en) >= desde)) return null;
+      const actual = new URL(hrefActual);
+      const clave = resumeKeyDeUrl(actual.href);
+      if (!clave || resumeKeyDeUrl(actual.origin + d.ruta) !== clave) return null;
+      const via = String(d.via || "?").replace(/[^\w .-]/g, "").slice(0, 30);
+      if (/^data:application\/(pdf|octet-stream)[;,]/i.test(d.url)) return { url: d.url, via };
+      if (blobDeIndeed(d.url)) return new URL(d.url.slice(5)).origin === actual.origin ? { url: d.url, via } : null;
+      const u = enlaceIndeed(d.url);
+      if (!u) return null;
+      // La propia página del perfil no es un archivo.
+      if (new URL(u).hostname.toLowerCase() === HOST_SOURCING && resumeKeyDeUrl(u) === clave && !/\.(pdf|docx?)$|download|pdf|export/i.test(new URL(u).pathname)) return null;
+      return { url: u, via };
+    } catch {
+      return null;
+    }
+  }
+
+  /** URL de una pestaña que abrió la pestaña auxiliar: { esquema, url } si es https *.indeed.com o blob: de Indeed; si no null. */
+  function urlDePestanaHija(url) {
+    const s = String(url || "");
+    if (blobDeIndeed(s)) return { esquema: "blob", url: s };
+    if (/^data:application\/(pdf|octet-stream)[;,]/i.test(s)) return { esquema: "data", url: s };
+    const u = enlaceIndeed(s);
+    return u ? { esquema: "https", url: u } : null;
+  }
+
   const API = {
+    describeOpcion, urlAbiertaValida, urlDePestanaHija,
     motivoAuxiliar, resumenDescargasAux,
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
