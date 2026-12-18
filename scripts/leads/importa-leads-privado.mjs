@@ -66,7 +66,9 @@ export function leadDeFila(f, sufijo) {
     tabs_project: `PRIV ${permiso ?? "SIN-PERMISO"}${sufijo ? `-${sufijo}` : ""}`.toUpperCase(),
     // D-1151: una fila de CONDADO («Hidalgo County», sin ciudad) llega ya ubicada por `ubica-condado.mjs`: `_pool` es su
     // tienda, `_ciudad` la ciudad más cercana y `_nota` cómo se supo. Sin eso, lo de siempre: la tienda de la ciudad.
-    pool: limpio(f._pool) ?? poolDeCiudad(ciudad),
+    // Una ciudad conocida (la del reporte o la más cercana que halló ubica-condado) gana sobre la distancia en línea recta:
+    // obras «near Edinburg» caían en Mission/Pharr por estar unas millas más cerca de esas tiendas (dic 2026).
+    pool: [ciudad, limpio(f._ciudad)].map(poolDeCiudad).find((p) => p !== "No store") ?? limpio(f._pool) ?? "No store",
     source: "privado",
     category: tipo && USA_PISO.has(tipo) ? "Sirve – usa piso" : "Might be useful",
     project_type: tipo ? (TIPOS[tipo] ?? tipo) : null,

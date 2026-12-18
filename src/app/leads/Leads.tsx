@@ -185,7 +185,18 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   const semanasSTXP = useMemo(() => semanasDelPool(leads), [leads]);
   const [semanaGuardada, setSemanaGuardada] = useState<string | null>(null);
   useEffect(() => { setSemanaGuardada(yoId ? leeSemanaSTXP(yoId) : null); }, [yoId]);
-  const semanaActiva = semanaInicial(semanaGuardada, semanasSTXP.semanas);
+  // Las semanas que traen leads del pool de MI tienda: sin elección se abre la más nueva de esas.
+  const miTienda = yo?.store ?? null;
+  const semanasDeMiTienda = useMemo(() => {
+    const s = new Set<number>();
+    for (const l of privados) {
+      if (l.pool !== miTienda) continue;
+      const n = semanasSTXP.semanaDeLead.get(l.id);
+      if (n !== undefined) s.add(n);
+    }
+    return s;
+  }, [privados, miTienda, semanasSTXP]);
+  const semanaActiva = semanaInicial(semanaGuardada, semanasSTXP.semanas, miTienda ? semanasDeMiTienda : undefined);
   const eligeSemana = (valor: string) => {
     setSemanaGuardada(valor);
     if (yoId) guardaSemanaSTXP(yoId, valor);

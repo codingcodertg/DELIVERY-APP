@@ -91,6 +91,14 @@ describe("semanaInicial", () => {
     expect(semanaInicial("7", dos)).toBe(2);
     expect(semanaInicial("", dos)).toBe(2);
   });
+  it("sin elección, la más nueva que trae leads de mi tienda; si ninguna, la más nueva", () => {
+    const tres = [{ numero: 1 }, { numero: 2 }, { numero: 3 }];
+    expect(semanaInicial(null, tres, new Set([1, 2]))).toBe(2);
+    expect(semanaInicial(null, tres, new Set([1]))).toBe(1);
+    expect(semanaInicial(null, tres, new Set())).toBe(3);
+    expect(semanaInicial("3", tres, new Set([1]))).toBe(3);
+    expect(semanaInicial("todas", tres, new Set([1]))).toBe("todas");
+  });
   it("sin semanas, todas", () => {
     expect(semanaInicial(null, [])).toBe("todas");
     expect(semanaInicial("2", [])).toBe("todas");
