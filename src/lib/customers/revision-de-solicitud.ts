@@ -76,6 +76,25 @@ export function filaDeSolicitud(s: Pick<SolicitudDeCliente, "kind" | "payload" |
   return clienteDeLaBase({ ...s.payload, id: 0, store: s.stores[0] ?? "" });
 }
 
+/**
+ * Ayuda (Robert, solicitud #51): la solicitud se ve como la ficha del cliente, con lo cambiado en rojo y lo que había en
+ * gris. Pendiente o «Revisar»: contra la fila de HOY (lo que cambiaría al aprobar). Aprobada o rechazada: contra lo que
+ * vio quien pidió (`before`), porque la fila de hoy ya lleva lo aprobado. Solo los campos que de verdad cambian.
+ * `anterior`: la fila con los valores de antes, para escribirlos con el mismo formato que la ficha.
+ */
+export function cambiosParaLaFicha(
+  s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id" | "status">,
+  actual: Cliente | null | undefined,
+): { anterior: Cliente; lista: Cambio[] } | null {
+  if (s.kind !== "edicion") return null;
+  const abierta = s.status === "pending" || s.status === "review";
+  const lista = (abierta ? cambiosContraLaFila(s, actual) : cambiosEntre(s.before, s.payload)).filter((c) => c.antes !== c.despues);
+  const base = actual ? COMO_FILA(actual) : { id: s.customer_id ?? 0, store: s.stores[0] ?? "", ...(s.before ?? {}) };
+  const antes: Record<string, unknown> = {};
+  for (const k of Object.keys(s.payload)) antes[k] = abierta && actual && k in base ? base[k] : s.before?.[k] ?? null;
+  return { anterior: { ...clienteDeLaBase({ ...base, ...antes }), rep_name: actual?.rep_name ?? null }, lista };
+}
+
 /** Contra qué se corrige: en una edición, la fila de hoy (o lo que vio quien pidió); en un alta, la solicitud tal cual. */
 export function baseDeCorreccion(s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id">, actual: Cliente | null | undefined): Cliente {
   if (s.kind === "edicion") return actual ?? clienteDeLaBase({ id: s.customer_id ?? 0, store: s.stores[0] ?? "", ...(s.before ?? {}) });

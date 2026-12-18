@@ -50,6 +50,11 @@ export interface Cambio { key: string; en: string; es: string; antes: string; de
 
 const ETIQUETA_EXTRA: Record<string, { en: string; es: string }> = {
   contacts: { en: "Contacts", es: "Contactos" },
+  // Ayuda (Robert, solicitud #51): salían «contact_name» / «contact_title» crudos en la solicitud.
+  contact_name: { en: "Contact name", es: "Nombre del contacto" },
+  contact_title: { en: "Contact title", es: "Cargo del contacto" },
+  phone: { en: "Phone", es: "Teléfono" },
+  email: { en: "Email", es: "Correo" },
   socials: { en: "Social media", es: "Redes sociales" },
   rep_id: { en: "Sales rep", es: "Vendedor" },
   rep2_id: { en: "2nd commission rep", es: "2.º vendedor de comisión" },

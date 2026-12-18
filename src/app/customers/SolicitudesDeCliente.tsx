@@ -12,7 +12,7 @@ import { CAMPOS_EN_MAYUSCULAS } from "@/lib/customers/formato";
 import { redesDe, redesEnEdicion, type RedesEnEdicion } from "@/lib/customers/redes";
 import { avisoDeErrores, dondeEstaElError, formDe, nombreDeTienda, type Cliente } from "@/lib/customers/reglas";
 import {
-  accionesDeSolicitud, cambiosContraLaFila, correccionesDelAdmin, cuentaPorEstado, estadosAVer, ETIQUETA_DE_ESTADO, filaDeSolicitud,
+  accionesDeSolicitud, cambiosParaLaFicha, correccionesDelAdmin, cuentaPorEstado, estadosAVer, ETIQUETA_DE_ESTADO, filaDeSolicitud,
   filtraPorEstado, notaValida, payloadCorregido,
 } from "@/lib/customers/revision-de-solicitud";
 import { textoDeSolicitudDeAsociacion } from "@/lib/customers/asociaciones";
@@ -165,7 +165,8 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
   const asociacion = s.kind === "asociacion";
   const acciones = { ...accionesDeSolicitud(s.status, { esAdmin, revision }), ...(asociacion ? { corregir: false } : {}) };
   const fila = useMemo(() => filaDeSolicitud(s, actual), [s, actual]);
-  const cambios = useMemo(() => (edicion ? cambiosContraLaFila(s, actual) : []), [edicion, s, actual]);
+  const cambios = useMemo(() => cambiosParaLaFicha(s, actual), [s, actual]);
+  const cuentaCambiada = cambios?.lista.find((c) => c.key === "account");
   const corregidas = useMemo(() => correccionesDelAdmin(s), [s]);
   const [nota, setNota] = useState("");
   const [pideNota, setPideNota] = useState(false);
@@ -253,7 +254,14 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
           <Input className={cn("h-9 max-w-80 font-semibold", errores.includes("account") && "border-red-400 ring-1 ring-red-300")} value={form.account ?? ""} aria-label={t("Account", "Cuenta")}
             onChange={(e) => { const v = enMayusculas("account", e.target.value); setForm((f) => ({ ...f, account: v })); }} data-corregir-cuenta />
         ) : (
+          cuentaCambiada && !corrigiendo ? (
+          <h3 className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold" data-cuenta-cambiada>
+            <span className="text-red-600">{cuentaCambiada.despues}</span>
+            <span className="text-sm font-normal text-slate-400 line-through">{cuentaCambiada.antes}</span>
+          </h3>
+        ) : (
           <h3 className="text-lg font-semibold text-slate-900">{edicion ? cuentaDe(s) : fila.account || "—"}</h3>
+        )
         )}
         <span className="text-sm text-slate-600">{tiendasDe(s)}</span>
         <Estado status={s.status} t={t} />
@@ -282,26 +290,16 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
         </section>
       )}
 
-      {/* Una edición: valor de hoy → lo pedido. */}
+      {/* Ayuda (Robert, solicitud #51): una edición se ve como la ficha del cliente, con lo cambiado en rojo y lo de antes en gris. */}
       {edicion && !corrigiendo && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-cambios-pedidos>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{t("Requested changes", "Cambios pedidos")}</h4>
-          <div className="tbl-scroll">
-            <table className="orders" style={{ minWidth: 0 }}>
-              <thead><tr><th>{t("Field", "Campo")}</th><th>{t("Current", "Ahora")}</th><th>{t("Requested", "Pedido")}</th></tr></thead>
-              <tbody>
-                {cambios.map((c) => (
-                  <tr key={c.key} data-cambio={c.key}>
-                    <td className="text-slate-500">{t(c.en, c.es)}</td>
-                    <td className="whitespace-normal text-slate-500">{c.antes}{c.desfasado && <span className="ml-1 text-xs text-amber-700" title={t("Changed since it was requested", "Cambió desde que se pidió")}>⚠️</span>}</td>
-                    <td className="whitespace-normal font-semibold text-slate-900">{c.despues}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!actual && <p className="mt-2 text-xs text-slate-500">{t("The customer row is not in this list: «Current» is what the requester saw.", "La fila del cliente no está en esta lista: «Ahora» es lo que vio quien pidió.")}</p>}
-        </section>
+        <div data-cambios-pedidos>
+          <p className="mb-2 text-xs text-slate-500" data-leyenda-de-cambios>
+            <span className="font-semibold text-red-600">{t("Red", "Rojo")}</span>: {t("requested", "lo pedido")} · <span className="text-slate-400 line-through">{t("Gray", "Gris")}</span>: {t("what it was", "lo que había")} · {t("Black: unchanged", "Negro: sin cambio")}
+            {cambios && cambios.lista.length === 0 && <> · {t("Nothing differs from the customer today.", "Nada distinto del cliente de hoy.")}</>}
+          </p>
+          <TarjetasDeLaFicha cliente={fila} cambios={cambios ?? undefined} t={t} />
+          {!actual && <p className="mt-2 text-xs text-slate-500">{t("The customer row is not in this list: gray is what the requester saw.", "La fila del cliente no está en esta lista: el gris es lo que vio quien pidió.")}</p>}
+        </div>
       )}
 
       {/* Un alta, o cualquiera al corregir: las tarjetas de la ficha. */}
