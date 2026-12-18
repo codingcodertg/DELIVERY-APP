@@ -195,7 +195,7 @@ describe("3 · Stop sobre una sesión que esta página no condujo solo la cierra
   });
 });
 
-describe("4 · el paro de las 18:30 pregunta antes de parar", () => {
+describe("4 · el paro de las 20:00 pregunta antes de parar", () => {
   const escena = (over: Partial<Parameters<typeof pararPorCorteSiToca>[0]> = {}) => {
     const parar = vi.fn();
     const consultar = vi.fn(async () => null as boolean | null);

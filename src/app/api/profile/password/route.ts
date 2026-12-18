@@ -18,7 +18,7 @@ import { validaCambioDeContrasena, codigoDeFalloAlGuardar, type CodigoContrasena
  *     un ajuste que desde el repo no se ve. Si no lo tiene, se ignora y no protege nada.
  *   · `signInWithPassword` en el cliente de la propia sesión, que es lo que hacía el formulario de
  *     Entregas, **reemplaza la sesión de la persona** por una nueva. Con ella cambia su hora de
- *     inicio, que es justo lo que mira el cierre de las 18:30 (D-248).
+ *     inicio, que es justo lo que mira el cierre de las 20:00 (D-248).
  *
  * Así que se comprueba con **un cliente aislado, sin guardar sesión ni cookies**. Si la contraseña
  * vale, esa sesión de comprobación se cierra en el acto, solo esa (`scope: "local"`), y la

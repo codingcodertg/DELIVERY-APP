@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import { updateSession, type PuertaDeSesion } from "@/lib/supabase/middleware";
 
-// El cierre de las 18:30 pasa por el middleware, que es el único punto por el que va cada
+// El cierre de las 20:00 pasa por el middleware, que es el único punto por el que va cada
 // navegación. Aquí se prueba ESE camino y no solo la regla pura: que el rebote ocurre, que
 // lleva el `next`, que borra las cookies de sesión, y —lo que más importa— que un fallo al
 // leer la puerta NO echa a nadie.

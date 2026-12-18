@@ -6,7 +6,7 @@
  * diez, el contador de actividad y el receptor de capturas vivían DENTRO del componente de la
  * pantalla «Registrar tiempo», así que al salir de ella murieron los cuatro sin avisar a nadie.
  * La fila se quedó viva 3 h 12 min sin un solo latido. Al volver a las 19:41 —pasado el corte
- * de las 18:30— la pantalla recién montada se paró sola con los contadores a cero y escribió
+ * de las 20:00— la pantalla recién montada se paró sola con los contadores a cero y escribió
  * encima de la fila: 4,27 h con 0 s de actividad, 0 teclas y 0 clics.
  *
  * Aquí vive la lógica pura de los cuatro arreglos, para probarla sin React ni red:
@@ -17,7 +17,7 @@
  *     un guardado bueno desde hace más de un minuto, se dice (aviso y sonido) y se reintenta.
  *  3. `parcheDeStop` — un Stop sobre una sesión que esta página NO llegó a conducir no puede
  *     escribir sus contadores (están a cero) ni su reloj (incluye el hueco): solo la cierra.
- *  4. `pararPorCorteSiToca` — el paro de las 18:30 pregunta antes de parar, en vez de tratar
+ *  4. `pararPorCorteSiToca` — el paro de las 20:00 pregunta antes de parar, en vez de tratar
  *     «todavía no pregunté» como «no exento».
  */
 
@@ -138,12 +138,12 @@ export function parcheDeStop(conduce: boolean, c: ContadoresDeStop): Record<stri
 // ---- 4. El paro del corte pregunta antes -------------------------------------------------
 
 /**
- * Parar por el corte de las 18:30, preguntando antes (D-248 lo dejó a medias).
+ * Parar por el corte de las 20:00, preguntando antes (D-248 lo dejó a medias).
  *
  * La regla no cambia: solo un «sí» explícito libra del paro; sin respuesta, se para. Lo que
  * cambia es CUÁNDO se da por «sin respuesta». Antes, una pantalla montada después del corte se
  * paraba en su primer efecto, con la respuesta todavía sin pedir (`null`), y a un exento —el
- * dueño— le paraba el reloj cada vez que volvía a «Registrar tiempo» pasadas las 18:30. Ahora
+ * dueño— le paraba el reloj cada vez que volvía a «Registrar tiempo» pasadas las 20:00. Ahora
  * se pregunta y se espera esa respuesta; `null` después de preguntar sigue parando.
  *
  * Tras la espera se vuelve a mirar si sigue corriendo: entre medias pudo pulsarse Stop.

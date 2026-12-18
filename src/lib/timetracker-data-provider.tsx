@@ -1000,7 +1000,7 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   const signOutEverywhere = useCallback<DataState["signOutEverywhere"]>(async () => {
     const { error } = await supabase.auth.signOut({ scope: "global" });
     if (error) throw error;
-    // Igual que en el otro cierre: la exención del corte de las 18:30 es de la persona, y esto
+    // Igual que en el otro cierre: la exención del corte de las 20:00 es de la persona, y esto
     // no recarga la página (D-248).
     olvidarExencion();
   }, [supabase]);

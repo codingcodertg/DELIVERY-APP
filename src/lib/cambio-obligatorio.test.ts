@@ -152,7 +152,7 @@ describe("el middleware: ninguna app se salta la puerta", () => {
     expect(r.headers.get("location")).toBeNull();
   });
 
-  it("el cierre de las 18:30 manda antes: sesión cerrada va al login, tenga o no la marca", async () => {
+  it("el cierre de las 20:00 manda antes: sesión cerrada va al login, tenga o no la marca", async () => {
     const manana = new Date("2026-09-11T14:00:00Z");
     const puerta: PuertaDeSesion = { session_created_at: "2026-09-10T15:00:00Z", deliveries_role: "driver", clockin_role: null };
     const r = await updateSession(pedir("/my-route"), { getUser: async () => true, gate: async () => puerta, ahora: manana, debeCambiar: true });

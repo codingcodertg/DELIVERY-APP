@@ -43,9 +43,9 @@ export { isPublicPath } from "@/lib/route-guard";
  * su tabla de pruebas. `refreshSession` se retira: esta función la cubre entera (mismo refresco,
  * mismo salto de `/api/`, ampliado a los ficheros estáticos).
  *
- * **El cierre de las 18:30 (D-248).** Aquí, y no en un cron ni en la pantalla, porque este es
+ * **El cierre de las 20:00 (D-248).** Aquí, y no en un cron ni en la pantalla, porque este es
  * el único punto por el que pasa **cada navegación** autenticada de las cinco apps. No es «a las
- * 18:30 corre un cierre»: es que una sesión de un rol no exento **no vale** si se autenticó
+ * 20:00 corre un cierre»: es que una sesión de un rol no exento **no vale** si se autenticó
  * antes del último corte que ya pasó. Escrito así cubre los tres casos con una sola condición
  * —la app abierta a esa hora, la cookie de ayer usada de noche, y la cookie de ayer usada esta
  * mañana— y no depende de que ningún proceso se despierte a la hora justa.
@@ -346,7 +346,7 @@ async function updateSessionSinLimite(
   // pero es justo lo que esta rama promete que no pasa.
   const barrer = barrerHuerfana || (!!cruda && sinUsuarioConfirmado);
 
-  // La regla de acceso por dispositivo (D-811). Aquí por lo mismo que el cierre de las 18:30: es el único punto por el
+  // La regla de acceso por dispositivo (D-811). Aquí por lo mismo que el cierre de las 20:00: es el único punto por el
   // que pasa cada navegación de todas las apps. Nace apagada (`security.policy.enforced = false`) y con ella apagada
   // `decideAcceso` pasa siempre; y si la puerta no se pudo leer, también. Un admin dentro de «entrar como» no se mira:
   // el rol de la sesión es el del suplantado y bloquearle sería dejar al admin sin su propia cuenta.
@@ -365,7 +365,7 @@ async function updateSessionSinLimite(
     }
   }
 
-  // Cambiar la contraseña temporal (D-486). Aquí por lo mismo que el cierre de las 18:30: es el
+  // Cambiar la contraseña temporal (D-486). Aquí por lo mismo que el cierre de las 20:00: es el
   // único punto por el que pasa cada navegación de todas las apps, así que no hay URL que lo salte.
   // Va después del cierre (una sesión cerrada va al login, da igual su marca) y antes del guard.
   // Un admin dentro de «Entrar como» pasa: la cookie de retorno ya se validó arriba (`vuelta`).
