@@ -78,6 +78,10 @@ export const SOLICITUDES_DEMO: readonly SolicitudDeCliente[] = [
   solicitudDeLaBase({ id: 3, kind: "alta", requested_by: "demo-beto", requested_name: "Beto Demo", stores: ["PHR"], status: "pending", created_at: "2026-11-04T15:10:00Z",
     payload: { account: "IDEA DONNA", phone: "(956) 562-0131", contact_name: "EVERTO PRADO", contact_title: "OWNER", address: "120 N Main St, Pharr, TX", rep_id: "demo-beto",
       contacts: [{ name: "EVERTO PRADO", title: "OWNER", phones: ["(956) 562-0131"], emails: ["everto@ideadonna.com"], note: null }] } }),
+  // Ayuda (Robert, solicitud #51): una edición aprobada de contacto, para ver la ficha con lo cambiado en rojo.
+  solicitudDeLaBase({ id: 4, kind: "edicion", customer_id: 1, requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA"], status: "approved", created_at: "2026-11-05T17:20:00Z", decided_at: "2026-11-05T19:00:00Z",
+    payload: { contact_name: "JOSE SALAS", contact_title: "OWNER", phone: "(956) 555-0199", terms: "Net 15" },
+    before: { account: "Demo Homes LLC", contact_name: "MARIA LOPEZ", contact_title: "A/P", phone: "(956) 555-0100", terms: "Net 30" }, note: "Cambió el dueño" }),
   solicitudDeLaBase({ id: 2, kind: "edicion", customer_id: 1, requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA"], status: "pending", created_at: "2026-11-03T18:40:00Z",
     payload: { terms: "Net 15", credit_limit: 25000 }, before: { account: "Demo Homes LLC", terms: "Net 30", credit_limit: 20000 }, note: "El cliente pide más crédito y paga a 15 días" }),
   solicitudDeLaBase({ id: 1, kind: "alta", requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA", "BRO"], status: "rejected", created_at: "2026-11-01T14:00:00Z", decided_at: "2026-11-01T16:00:00Z",

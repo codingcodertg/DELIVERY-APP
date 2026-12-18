@@ -20,6 +20,7 @@ import {
 import { hayRedes, NOMBRE_DE_RED, parcheDeRedes, REDES, redesDe, redesEnEdicion, textoDeRed, urlDeRed, type Redes, type RedesEnEdicion } from "@/lib/customers/redes";
 import { vendedoresEnOrden, vendedoresParaElSegundo, type Vendedor } from "@/lib/customers/vendedores";
 import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
+import type { Cambio } from "@/lib/customers/edicion-como-solicitud";
 import { HistorialDelCliente } from "./HistorialDelCliente";
 import { PedirTienda } from "./PedirTienda";
 import { AsociacionesDelCliente } from "./AsociacionesDelCliente";
@@ -66,8 +67,14 @@ const enMayusculas = (k: string, v: string) => ((CAMPOS_EN_MAYUSCULAS as readonl
  * escribe (`contactos`, `ContactosParaEditar`) y las siete redes (`redes`, `RedesParaEditar`). El sitio web y la dirección
  * son de cada contacto (D-697); los de la cuenta, en «Campos ocultos».
  */
-export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [], onCampo, contactos, onContactos, contactoElegido, onEligeContacto, redes, onRedes, vendedores, almacen, puedeEditar = false, esVendedor = false, puedePedirVendedor = false, direccionUnica = false, t }: {
+export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [], onCampo, contactos, onContactos, contactoElegido, onEligeContacto, redes, onRedes, vendedores, almacen, puedeEditar = false, esVendedor = false, puedePedirVendedor = false, direccionUnica = false, cambios, t }: {
   cliente: Cliente | null;
+  /**
+   * Ayuda (Robert, solicitud #51): solo para ver una solicitud de edición. Cada campo cambiado sale con lo nuevo en ROJO y
+   * lo que había al lado en GRIS (tachado); lo que no cambia, en negro. Lo cambiado que no es una línea de la ficha
+   * (contactos, redes, nombre/cargo del contacto) sale igual al principio de «Contacto».
+   */
+  cambios?: { anterior: Cliente; lista: Cambio[] };
   /**
    * Solicitud 3914768b (Roberto, «address box should not repeat»): editando, la dirección de la cuenta NO sale aparte: es la
    * del primer contacto (`direccion-unica.ts`). Solo la pasa la ventana, que es la que la sincroniza al guardar.
@@ -100,6 +107,16 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
   const deLaFila = useMemo(() => contactosDe(cliente), [cliente]);
   // Ayuda b2b0ed94, punto 3: al pedir la edición de un cliente que ya existe, el vendedor puede proponer el 2.º vendedor.
   const segundoAbierto = esVendedor && !!cliente;
+  const cambiada = (k: string) => (!editando && cambios ? cambios.lista.find((c) => c.key === k) : undefined);
+  const lineaCambiada = (key: string, etiqueta: string, nuevo: string, viejo: string) => (
+    <div key={key} className="flex justify-between gap-4 border-b border-slate-100 py-1.5 text-sm last:border-0" data-campo={key} data-cambiado>
+      <span className="shrink-0 text-slate-500">{etiqueta}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 text-right">
+        <span className="whitespace-pre-wrap break-words font-semibold text-red-600" data-valor-nuevo>{nuevo}</span>
+        <span className="whitespace-pre-wrap break-words text-slate-400 line-through" data-valor-anterior>{viejo}</span>
+      </span>
+    </div>
+  );
   const linea = (fila: FilaDeFicha) => {
     if (editando && direccionUnica && fila.key === "address") return null;
     if (editando && fila.campo && form && onCampo) {
@@ -120,6 +137,7 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
       );
     }
     if (!cliente) return null;
+    if (cambios && cambiada(fila.key)) return lineaCambiada(fila.key, t(fila.en, fila.es), textoDeFila(cliente, fila, t), textoDeFila(cambios.anterior, fila, t));
     return (
       <div key={fila.key} className="flex justify-between gap-4 border-b border-slate-100 py-1.5 text-sm last:border-0" data-campo={fila.key}>
         <span className="text-slate-500">{t(fila.en, fila.es)}</span>
@@ -133,6 +151,9 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
     );
   };
   const ocultas = filasOcultas().map(linea).filter((x) => x !== null);
+  const enLineas = new Set([...filasOcultas(), ...filasPorGrupoQueVe({ esVendedor, alta: cliente === null }).flatMap((g) => g.filas)].map((f) => f.key as string));
+  const sueltas = !editando && cambios ? cambios.lista.filter((c) => !enLineas.has(c.key) && c.key !== "account") : [];
+  const ocultaCambiada = !!cambios && filasOcultas().some((f) => cambiada(f.key));
   return (
     <div className="space-y-4">
       {/* D-766: tres columnas FIJAS, las de la hoja del dueño (`COLUMNAS_DE_LA_FICHA`): Cuenta + Estado / Contacto / Crédito +
@@ -152,7 +173,10 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
               ? <>
                   <ContactosParaEditar contactos={contactos} errores={errores} onCambia={onContactos} elegido={contactoElegido} onElige={onEligeContacto} direccionDeLaCuenta={direccionUnica} alta={cliente === null} t={t} />
                 </>
-              : cliente && <ContactosParaVer key={cliente.id} contactos={deLaFila} redes={redesDe(cliente)} direccionDeLaCuenta={cliente.address} t={t} />)}
+              : cliente && <>
+                {sueltas.map((c) => lineaCambiada(c.key, t(c.en, c.es), c.despues, c.antes))}
+                <ContactosParaVer key={cliente.id} contactos={deLaFila} redes={redesDe(cliente)} direccionDeLaCuenta={cliente.address} t={t} />
+              </>)}
             {filas.map(linea)}
           </section>
           {/* D-868 (D-858): al crear o editar, «🌐 Redes sociales» va en su tarjeta justo debajo de «Cuenta» (columna 1),
@@ -167,7 +191,7 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
           {/* D-660: «this was supposed to go into another like a hidden field in customer». Sin `open`: abre plegado. Desde
               D-662 va DENTRO de la rejilla, en el sitio de la sexta tarjeta (la de «Remove» de la plantilla del dueño). */}
           {ocultas.length > 0 && (
-            <details className="group rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-5 py-3" data-campos-ocultos>
+            <details open={ocultaCambiada || undefined} className="group rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-5 py-3" data-campos-ocultos>
               <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-700">
                 🔒 {t(GRUPO_OCULTO.en, GRUPO_OCULTO.es)}
               </summary>
