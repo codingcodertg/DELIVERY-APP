@@ -469,3 +469,22 @@ test("0.7.1 eligeOpcionDescarga: CV antes que el perfil, perfil si no hay CV, na
   assert.equal(N.textoDeCv({ result: "saved", perfil: true }), "Perfil de Indeed guardado en RTG Hub");
   assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
 });
+
+// --- 0.7.2: motivo cuando la pestaña oculta (Messages → perfil de Sourcing) no trae el CV ----------------------------
+test("0.7.2 motivoAuxiliar dice la etapa y la versión", () => {
+  assert.match(N.motivoAuxiliar({ version: "0.7.2" }), /^\[v0\.7\.2\] la pestaña oculta no llegó al perfil/);
+  assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true }), /no apareció la flecha de descarga/);
+  assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, menu: "opciones: Share | Save" }), /sin opción CV\/perfil\/PDF \(opciones: Share \| Save\)/);
+  assert.equal(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, opcion: "perfil" }), "[v0.7.2] se pulsó «perfil» en el menú de Indeed");
+  assert.match(N.motivoAuxiliar(null), /^\[v\?\]/);
+});
+
+test("0.7.2 resumenDescargasAux: ninguna, otra clave, sin clave y la del perfil", () => {
+  const desde = 1000;
+  assert.equal(N.resumenDescargasAux([], "k1", desde), "Chrome no vio ninguna descarga de Indeed");
+  assert.equal(N.resumenDescargasAux([{ en: 500, clave: "k1", resultado: "saved" }], "k1", desde), "Chrome no vio ninguna descarga de Indeed");
+  const otra = { en: 2000, clave: "k2", esquema: "https", ruta: "resumes.indeed.com/x", refRuta: "-" };
+  assert.match(N.resumenDescargasAux([otra], "k1", desde), /de otro perfil \(https resumes\.indeed\.com\/x · referrer -\); no se usó/);
+  assert.match(N.resumenDescargasAux([{ ...otra, clave: null }], "k1", desde), /sin clave de perfil en el referrer/);
+  assert.equal(N.resumenDescargasAux([otra, { en: 1500, clave: "k1", resultado: "failed (hub caído)" }], "k1", desde), "descarga del perfil vista: failed (hub caído)");
+});

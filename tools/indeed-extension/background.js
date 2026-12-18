@@ -7,6 +7,7 @@ importScripts("nucleo.js");
 const N = globalThis.RTGNucleo;
 const HUB = N.HUB;
 const RUTA = `${HUB}/api/indeed-bot/ingest`;
+const VERSION = (() => { try { return chrome.runtime.getManifest().version; } catch { return "?"; } })();
 
 async function leeToken() {
   const { token } = await chrome.storage.local.get("token");
@@ -121,9 +122,10 @@ async function perfilAuto(msg) {
   await chrome.storage.session.set({ auxHasta: Date.now() + TIEMPO_AUX_MS + 5000 }).catch(() => {});
   let tabId = null;
   try {
+    const desde = Date.now();
     const tab = await chrome.tabs.create({ url: perfil.url, active: false });
     tabId = tab.id;
-    return await new Promise((resolver) => {
+    const r = await new Promise((resolver) => {
       const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 25 s" }), TIEMPO_AUX_MS);
       const alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la pestaña del perfil" }); };
       function fin(r) {
@@ -135,6 +137,11 @@ async function perfilAuto(msg) {
       chrome.tabs.onRemoved.addListener(alCerrar);
       aux = { tabId, perfil, externalId: msg.externalId, fin };
     });
+    // 0.7.2: si no se guardó, el motivo lleva la versión y lo que vio chrome.downloads (antes se perdía).
+    if (r.result === "saved" || r.result === "exists") return r;
+    const vio = N.resumenDescargasAux(descargas, perfil.clave, desde);
+    const base = r.error || "sin motivo";
+    return { ...r, error: `${base.startsWith("[v") ? base : `[v${VERSION}] ${base}`} · ${vio}`.slice(0, 400) };
   } catch {
     aux = null;
     return { result: "failed", error: "no se pudo abrir el perfil" };
@@ -266,7 +273,7 @@ if (chrome.downloads && chrome.downloads.onCreated) {
       const a = aux;
       anotaDiag(d, { mismoPerfil: true, resultado: "procesando (pestaña auxiliar)" });
       procesaDescarga(d, a.tabId, a.externalId).then((r) => {
-        if (r.result !== "failed") quitaDescargaAuto(d.id);
+        if (r.result === "saved" || r.result === "exists") quitaDescargaAuto(d.id);
         if (aux === a) a.fin({ result: r.result, error: r.error || null, perfil: !!d.perfilIndeed });
       });
       return;
@@ -304,7 +311,7 @@ async function cvDescarga(msg, sender) {
   if (!d) return { result: "not-found", error: auto ? "Indeed no bajó el PDF en 25 s" : null, pista: !auto };
   const r = await procesaDescarga(d, tabId, msg.externalId);
   // Solo la descarga que disparó la extensión (auto) y solo si subió bien: se borra el duplicado de Descargas.
-  if (auto && r.result !== "failed") quitaDescargaAuto(d.id);
+  if (auto && (r.result === "saved" || r.result === "exists")) quitaDescargaAuto(d.id);
   return { ...r, perfil: !!d.perfilIndeed };
 }
 
@@ -312,7 +319,7 @@ const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === au
 
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg && msg.tipo === "auxiliar?") {
-    responder(esAux(sender) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId } : { ok: false });
+    responder(esAux(sender) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId, version: VERSION } : { ok: false });
     return false;
   }
   if (msg && msg.tipo === "auxiliarFin") {

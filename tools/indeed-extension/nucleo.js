@@ -807,7 +807,35 @@
     return `Descargas de Indeed vistas: ${r.esquema} ${r.ruta} · referrer ${r.refRuta} · mime ${r.mime} · .${r.extension}${r.perfilIndeed ? " (Indeed profile)" : ""} · mismo perfil: ${r.mismoPerfil ? "sí" : "no"} · resultado: ${String(r.resultado || "pendiente").slice(0, 120)} · hace ${hace} s`;
   }
 
+  /**
+   * 0.7.2: por qué la pestaña auxiliar (Messages → perfil de Sourcing oculto) no trajo el CV, en una línea para el panel.
+   * e = { version, aterrizo, flecha, menu (texto de ultimoMenu), opcion (tipo pulsado o null), descarga (texto del worker) }.
+   * Sin nombres de archivo ni queries: solo etapas y lo que ya sale del diagnóstico.
+   */
+  function motivoAuxiliar(e) {
+    const x = e || {};
+    const v = `[v${String(x.version || "?").slice(0, 12)}] `;
+    if (!x.aterrizo) return `${v}la pestaña oculta no llegó al perfil de Sourcing (¿sesión de Indeed o redirección?)`;
+    if (!x.flecha) return `${v}el perfil abrió pero no apareció la flecha de descarga de Indeed`;
+    if (!x.opcion) return `${v}menú de descarga sin opción CV/perfil/PDF (${String(x.menu || "sin menú").slice(0, 160)})`;
+    return `${v}se pulsó «${x.opcion}» en el menú de Indeed${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
+  }
+
+  /**
+   * 0.7.2: lo que vio chrome.downloads desde que se abrió la pestaña auxiliar, para el motivo: ninguna descarga, una
+   * con otra clave (o sin clave: el referrer no trae /resume/<key>) o la del perfil y su resultado.
+   */
+  function resumenDescargasAux(lista, clave, desde) {
+    const vistas = (lista || []).filter((d) => d && d.en >= desde);
+    if (!vistas.length) return "Chrome no vio ninguna descarga de Indeed";
+    const mia = vistas.filter((d) => d.clave === clave).pop();
+    if (mia) return `descarga del perfil vista: ${String(mia.resultado || "pendiente").slice(0, 120)}`;
+    const d = vistas[vistas.length - 1];
+    return `Chrome vio una descarga de Indeed pero ${d.clave ? "de otro perfil" : "sin clave de perfil en el referrer"} (${d.esquema} ${d.ruta} · referrer ${d.refRuta}); no se usó`;
+  }
+
   const API = {
+    motivoAuxiliar, resumenDescargasAux,
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
