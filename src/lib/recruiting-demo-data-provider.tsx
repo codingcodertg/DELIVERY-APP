@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { VisorDeArchivo, type ArchivoEnVisor } from "@/components/VisorDeArchivo";
+import { pdfFueraDelVisor } from "@/lib/visor-de-archivos";
+import { isNativeApp } from "@/lib/native-bridge";
 import { Ctx, type DataState } from "@/lib/recruiting-data-provider";
 import type {
   Attachment, Candidate, Contact, CustomField, Job, Profile, Question, QuestionSet, Settings, Stage, Template,
@@ -153,11 +156,17 @@ export function DemoDataProvider({ children, me, hub = null }: { children: React
   );
 
   // ---------------- CV y adjuntos (en memoria) ----------------
-  const abre = useCallback((path: string | null | undefined) => {
+  // Visor dentro de la app para CV y adjuntos (antes window.open). En Android nativo el PDF sigue afuera.
+  const [visor, setVisor] = useState<ArchivoEnVisor | null>(null);
+  const muestra = useCallback((url: string, nombre: string) => {
+    if (pdfFueraDelVisor(nombre, isNativeApp(), navigator.userAgent)) { window.open(url, "_blank"); return; }
+    setVisor({ url, nombre });
+  }, []);
+  const abre = useCallback((path: string | null | undefined, nombre?: string | null) => {
     const url = path ? archivos.current.get(path) : undefined;
-    if (url) window.open(url, "_blank");
+    if (url) muestra(url, nombre ?? "archivo");
     else notify(tr("Demo: the file is not kept after reloading the page.", "Demo: el archivo no se conserva al recargar la página."));
-  }, [notify, tr]);
+  }, [notify, tr, muestra]);
 
   const uploadResume = useCallback<DataState["uploadResume"]>(async (candidateId, file, candidateName) => {
     const nombre = nombreDelCv(candidateName ?? ref.current.candidates.find((c) => c.id === candidateId)?.name, file.name);
@@ -174,7 +183,7 @@ export function DemoDataProvider({ children, me, hub = null }: { children: React
 
   const openResumeFile = useCallback<DataState["openResumeFile"]>(async (candidateId) => {
     const c = ref.current.candidates.find((x) => x.id === candidateId);
-    if (c?.resume_path) abre(c.resume_path);
+    if (c?.resume_path) abre(c.resume_path, c.resume_name);
   }, [abre]);
 
   // El enlace corto lo firma el servidor (D-593): en el demo no hay. `null` es lo que el botón ya sabe manejar.
@@ -196,7 +205,8 @@ export function DemoDataProvider({ children, me, hub = null }: { children: React
     notify(tr("File removed", "Archivo quitado"));
   }, [escribe, notify, tr]);
   const openAttachment = useCallback<DataState["openAttachment"]>(async (attachmentId) => {
-    abre(ref.current.attachments.find((a) => a.id === attachmentId)?.path);
+    const a = ref.current.attachments.find((x) => x.id === attachmentId);
+    abre(a?.path, a?.name);
   }, [abre]);
 
   // ---------------- Ajustes, preguntas, plantillas, campos ----------------
@@ -398,6 +408,7 @@ export function DemoDataProvider({ children, me, hub = null }: { children: React
         </button>
       </div>
       {children}
+      {visor && <VisorDeArchivo archivo={visor} onClose={() => setVisor(null)} t={t} />}
       {toast && <div className="toast">{toast}</div>}
     </Ctx.Provider>
   );

@@ -10,6 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { VisorDeArchivo, type ArchivoEnVisor } from "@/components/VisorDeArchivo";
+import { pdfFueraDelVisor } from "@/lib/visor-de-archivos";
+import { isNativeApp } from "@/lib/native-bridge";
 import { createClient } from "@/lib/recruiting/supabase/client";
 import { bumpSort, sortByIds } from "@/lib/recruiting/sort-plan";
 import type {
@@ -555,20 +558,27 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     [supabase, candidates, updateCandidate, notify],
   );
 
+  // Visor dentro de la app para CV y adjuntos (antes window.open). En Android nativo el PDF sigue afuera.
+  const [visor, setVisor] = useState<ArchivoEnVisor | null>(null);
+  const muestra = useCallback((url: string, nombre: string) => {
+    if (pdfFueraDelVisor(nombre, isNativeApp(), navigator.userAgent)) { window.open(url, "_blank"); return; }
+    setVisor({ url, nombre });
+  }, []);
+
   const openResumeFile = useCallback<DataState["openResumeFile"]>(
     async (candidateId) => {
       const c = candidates.find((x) => x.id === candidateId);
       if (!c?.resume_path) return;
       const { data, error } = await supabase.storage
         .from("resumes")
-        .createSignedUrl(c.resume_path, 60);
+        .createSignedUrl(c.resume_path, 600);
       if (error || !data) {
         notify(tr("Could not open CV: ", "No se pudo abrir el CV: ") + (error?.message ?? tr("unknown", "desconocido")));
         return;
       }
-      window.open(data.signedUrl, "_blank");
+      muestra(data.signedUrl, c.resume_name ?? c.resume_path.split("/").pop() ?? "CV");
     },
-    [supabase, candidates, notify],
+    [supabase, candidates, notify, muestra],
   );
 
   const resumeLink = useCallback<DataState["resumeLink"]>(
@@ -626,11 +636,11 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     async (attachmentId) => {
       const a = attachments.find((x) => x.id === attachmentId);
       if (!a) return;
-      const { data, error } = await supabase.storage.from("resumes").createSignedUrl(a.path, 60);
+      const { data, error } = await supabase.storage.from("resumes").createSignedUrl(a.path, 600);
       if (error || !data) { notify(tr("Could not open file: ", "No se pudo abrir el archivo: ") + (error?.message ?? tr("unknown", "desconocido"))); return; }
-      window.open(data.signedUrl, "_blank");
+      muestra(data.signedUrl, a.name);
     },
-    [supabase, attachments, notify],
+    [supabase, attachments, notify, muestra],
   );
 
   // ---------------- Settings CRUD ----------------
@@ -997,6 +1007,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
   return (
     <Ctx.Provider value={value}>
       {children}
+      {visor && <VisorDeArchivo archivo={visor} onClose={() => setVisor(null)} t={tr} />}
       {toast && <div className="toast">{toast}</div>}
       {authGone && <SessionExpired />}
       {/* Vacío pero explicado (D-171). Solo cuando la sesión NO está muerta: para eso ya
