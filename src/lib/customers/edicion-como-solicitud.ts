@@ -20,7 +20,8 @@ import { CAMPOS, type Cliente, type Parche } from "./reglas";
 import type { SolicitudDeCliente } from "./solicitud-de-cliente";
 
 export function edicionEsSolicitud(role: UserRole | null | undefined): boolean {
-  return role === "sales" || role === "manager";
+  // D-NEXT (427): la oficina (`accounting`) también pide ediciones, como ventas (ayuda de Robert).
+  return role === "sales" || role === "manager" || role === "accounting";
 }
 
 export type CuerpoDeEdicion = {

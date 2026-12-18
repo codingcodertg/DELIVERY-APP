@@ -8,6 +8,7 @@ import type { Sugerencia } from "./empresas";
 import type { Cliente, Parche } from "./reglas";
 import { cuerpoDeSolicitud, solicitudDeLaBase, type SolicitudDeCliente } from "./solicitud-de-cliente";
 import { cuerpoDeEdicion, historialDeLaBase, type HistorialDeCliente } from "./edicion-como-solicitud";
+import type { NotaInterna } from "./notas-internas";
 import { asociadasDe, asociadosDesdeLaLista, buscaParaAsociar, claveDePar, empresaEnMisTiendas, parNormalizado, puedeAsociar, type ParDeEmpresas } from "./asociaciones";
 
 /**
@@ -98,6 +99,8 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
   // D-780 (221): el historial, en memoria; lo escribe `guardar` (como el disparador) y las decisiones de edición.
   let historial: HistorialDeCliente[] = [];
   let historialNuevo = 0;
+  // D-NEXT (427): las notas internas, en memoria. Una de ejemplo en la fila 1.
+  let notas: NotaInterna[] = [{ id: 1, customer_id: 1, body: "Called about the open balance; they will pay Friday.", created_by: "demo-marta", created_by_name: "Marta Demo (Office)", created_at: "2026-12-15T16:20:00Z" }];
   // D-NEXT (385/389): el ajuste por tienda, como queda tras el script de la junta 2026-12-08 (todas apagadas; MIS → MCA).
   const tiendasDemo = [["BRO", "Brownsville"], ["EDG", "Edinburg"], ["MCA", "McAllen"], ["MIS", "Mission"], ["PHR", "Pharr"], ["WES", "Weslaco"]]
     .map(([id, name]) => ({ id, name, reps_see_all_customers: false, reps_see_unassigned_from: id === "MIS" ? ["MCA"] : [] }));
@@ -265,6 +268,13 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
     },
     async filasDeEmpresa(companyId) { return { ok: true, valor: lista.filter((c) => c.company_id === companyId).map((c) => ({ ...c })) }; },
     async historial(clienteId) { return { ok: true, valor: historial.filter((h) => h.customer_id === clienteId).map((h) => ({ ...h })) }; },
+    async notas(clienteId) { return { ok: true, valor: notas.filter((n) => n.customer_id === clienteId).map((n) => ({ ...n })) }; },
+    async agregarNota(clienteId, texto) {
+      if (!lista.some((c) => c.id === clienteId)) return { ok: false, sinTabla: false, sinPermiso: true, duplicado: false, error: "not saved: no row came back" };
+      const n: NotaInterna = { id: Math.max(0, ...notas.map((x) => x.id)) + 1, customer_id: clienteId, body: texto.trim(), created_by: "demo", created_by_name: "Demo", created_at: new Date().toISOString() };
+      notas = [n, ...notas];
+      return { ok: true, valor: { ...n } };
+    },
     async aprobarSolicitud(id) {
       const s = solicitudes.find((x) => x.id === id);
       if (!s || !abierta(s) || s.kind === "asociacion") return { ok: false, sinTabla: false, sinPermiso: false, duplicado: false, error: "request not pending" };

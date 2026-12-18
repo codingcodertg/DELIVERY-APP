@@ -29,6 +29,15 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
     const tienda = [...TIENDAS, { code: "MIS", nombre: "RDZ Mission" }].find((x) => x.code === como);
     // `&yo=demo-ana`: un vendedor de la demo CON clientes propios (para ver el filtro de entrada «suyos + sin asignar»).
     const yo = typeof sp.yo === "string" && /^demo-[a-z]+$/.test(sp.yo) ? sp.yo : "demo-rep";
+    // D-NEXT (427): `&oficina=1` con `?como=`: la vista de la oficina de esa tienda (ve toda la tienda y pide como ventas).
+    if (tienda && sp.oficina === "1") {
+      return (
+        <>
+          <BarraDeClientes role="accounting" fullName={`Demo office ${tienda.code}`} email="demo@example.com" moduleAccess={null} />
+          <Clientes demo puedeEditar={false} puedeDarDeAlta altaComoSolicitud edicionComoSolicitud puedePedirVendedor userId="demo-office" miTienda={tienda.nombre} />
+        </>
+      );
+    }
     if (tienda) {
       return (
         <>

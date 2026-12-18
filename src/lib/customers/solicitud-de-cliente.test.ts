@@ -28,7 +28,9 @@ describe("quién solicita", () => {
     expect(leer("src/app/customers/page.tsx")).toContain("puedeDarDeAlta={puedeDarDeAlta(role)}");
     const cl = leer("src/app/customers/Clientes.tsx");
     expect(cl).toContain('{(puedeEditar || puedeDarDeAlta) && <Button onClick={() => setFicha({ tipo: "nuevo" })}>');
-    expect(cl).toContain('puedeEditar={puedeEditar || (ficha.tipo === "nuevo" && puedeDarDeAlta)}');
+    // D-NEXT (427): además, la oficina abre la ficha para pedir la edición; los archivos siguen con `puedeEditar`.
+    expect(cl).toContain('puedeEditar={puedeEditar || (ficha.tipo === "ver" && edicionComoSolicitud) || (ficha.tipo === "nuevo" && puedeDarDeAlta)}');
+    expect(cl).toContain("puedeSubirArchivos={puedeEditar}");
     const sql = leer("supabase/migrations/226_clientes_oficina_solicita.sql");
     expect(sql).toContain("create or replace function erp.customers_can_request()");
     expect(sql).toContain("with check (requested_by = (select auth.uid()) and status = 'pending' and (select erp.customers_can_request()));");

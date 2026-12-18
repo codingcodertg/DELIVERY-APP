@@ -11,6 +11,7 @@ import { cuerpoDeEdicion, historialDeLaBase, nombraVendedores, vendedoresDelHist
 import { leeTratos, type TratosLeidos } from "./tratos-de-la-base";
 import { asociadoDeLaBase, pendienteDeLaBase, resultadoDeLaBase, type Asociado, type AsociacionPendiente, type EmpresaParaAsociar, type ResultadoDePropuesta } from "./asociaciones";
 import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores";
+import { COLUMNAS_DE_NOTA, notaDeLaBase, type NotaInterna } from "./notas-internas";
 
 /**
  * Dónde viven los clientes: `erp.customers` (migración 180). Una interfaz con dos implementaciones —la base y el
@@ -105,6 +106,10 @@ export interface AlmacenDeClientes {
   asociacionesPendientes?(companyId: string): Promise<Res<AsociacionPendiente[]>>;
   /** D-886 (250): el admin aprueba una solicitud de asociación (la aplica). Rechazar es `rechazarSolicitud`. */
   aprobarAsociacion?(id: number, nota: string): Promise<Res<null>>;
+  /** D-NEXT (427): las notas internas de una fila (`erp.customer_notes`), con el nombre de quien escribió. Sin la 427, `sinTabla`. */
+  notas?(clienteId: number): Promise<Res<NotaInterna[]>>;
+  /** D-NEXT (427): agrega una nota; autor y fecha los pone la base. */
+  agregarNota?(clienteId: number, texto: string): Promise<Res<NotaInterna>>;
 }
 
 /** ¿Es «la 180 no está aplicada»? PGRST205 (tabla) de PostgREST; 42P01 de Postgres. Solo esos. */
@@ -204,6 +209,16 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     if (!nombres) { const r = await almacen.vendedores(); nombres = nombresDeVendedores(r.ok ? r.valor : []); }
     return conVendedores(filas, nombres);
   };
+  // D-NEXT (427): el nombre de quien escribió cada nota.
+  const nombraAutores = async (notas: NotaInterna[]) => {
+    const ids = [...new Set(notas.map((n) => n.created_by).filter((x): x is string => !!x))];
+    if (!ids.length) return;
+    try {
+      const { data: perfiles } = await sb.schema("public").from("perfiles_publicos").select("id, full_name").in("id", ids);
+      const nombre = new Map(((perfiles ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
+      for (const n of notas) n.created_by_name = n.created_by ? nombre.get(n.created_by) ?? null : null;
+    } catch { /* sin nombres */ }
+  };
   const almacen: AlmacenDeClientes = {
     async leer() {
       const todos: Cliente[] = [];
@@ -282,6 +297,21 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       const { error } = await sb.rpc("aprueba_edicion_de_cliente", { p_id: id, p_nota: nota || null });
       if (error) return fallo(error);
       return { ok: true, valor: null };
+    },
+    async notas(clienteId) {
+      const { data, error } = await sb.from("customer_notes").select(COLUMNAS_DE_NOTA).eq("customer_id", clienteId).order("created_at", { ascending: false }).range(0, 499);
+      if (error) return fallo(error);
+      const filas = ((data ?? []) as unknown as Record<string, unknown>[]).map(notaDeLaBase);
+      await nombraAutores(filas);
+      return { ok: true, valor: filas };
+    },
+    async agregarNota(clienteId, texto) {
+      const { data, error } = await sb.from("customer_notes").insert({ customer_id: clienteId, body: texto }).select(COLUMNAS_DE_NOTA).maybeSingle();
+      if (error) return fallo(error);
+      if (!data) return sinFila();
+      const nota = notaDeLaBase(data as unknown as Record<string, unknown>);
+      await nombraAutores([nota]);
+      return { ok: true, valor: nota };
     },
     async historial(clienteId) {
       const { data, error } = await sb.from("customer_history").select(COLUMNAS_DE_HISTORIAL).eq("customer_id", clienteId).order("at", { ascending: false }).range(0, 199);
