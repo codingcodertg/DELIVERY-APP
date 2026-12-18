@@ -472,7 +472,7 @@ test("0.7.1 eligeOpcionDescarga: CV antes que el perfil, perfil si no hay CV, na
 
 // --- 0.7.2: motivo cuando la pestaña oculta (Messages → perfil de Sourcing) no trae el CV ----------------------------
 test("0.7.2 motivoAuxiliar dice la etapa y la versión", () => {
-  assert.match(N.motivoAuxiliar({ version: "0.7.2" }), /^\[v0\.7\.2\] la pestaña oculta no llegó al perfil/);
+  assert.match(N.motivoAuxiliar({ version: "0.7.2" }), /^\[v0\.7\.2\] la ventana del perfil no llegó al perfil/);
   assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true }), /no apareció la flecha de descarga/);
   assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, menu: "opciones: Share | Save" }), /sin opción CV\/perfil\/PDF \(opciones: Share \| Save\)/);
   assert.equal(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, opcion: "perfil" }), "[v0.7.2] se pulsó «perfil» en el menú de Indeed · menú: sin menú");
@@ -523,7 +523,7 @@ test("0.7.3 urlDePestanaHija", () => {
 
 test("0.7.3 motivoAuxiliar con opción, reintento y lo que abrió la página; textoDeCv con vía", () => {
   const s = N.motivoAuxiliar({ version: "0.7.3", aterrizo: true, flecha: true, opcion: "cv", elemento: "div role=menuitem", intentos: 2, probadas: ["perfil", "cv"], pagina: "la página no abrió ni enlazó nada" });
-  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · intentos: 2 (perfil→cv, pestaña oculta) · página: la página no abrió ni enlazó nada · menú: sin menú");
+  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · intentos: 2 (perfil→cv, ventana aparte) · página: la página no abrió ni enlazó nada · menú: sin menú");
   assert.equal(N.textoDeCv({ result: "saved", via: "window.open" }), "CV guardado en RTG Hub (vía window.open)");
   assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
 });
@@ -588,4 +588,13 @@ test("0.7.8 tocaOtroIntento: a los 5 s y como mucho dos opciones", () => {
   assert.equal(N.tocaOtroIntento(1000, 6000, ["perfil"]), true);
   assert.equal(N.tocaOtroIntento(1000, 60000, ["perfil", "cv"]), false);
   assert.equal(N.tocaOtroIntento(0, 60000, []), false);
+});
+test("0.7.9 geometriaVentanaAux: esquina inferior derecha dentro de la ventana del dueño", () => {
+  assert.deepEqual(N.geometriaVentanaAux({ left: 0, top: 0, width: 1920, height: 1040 }), { width: 420, height: 600, left: 1492, top: 432 });
+  assert.deepEqual(N.geometriaVentanaAux({ left: 100, top: 50, width: 300, height: 300 }), { width: 420, height: 600, left: 92, top: 42 });
+  assert.deepEqual(N.geometriaVentanaAux(null), { width: 420, height: 600, left: 852, top: 192 });
+});
+test("0.7.9 motivoAuxiliar incluye visibilidad y rAF", () => {
+  const m = N.motivoAuxiliar({ version: "0.7.9", aterrizo: true, flecha: true, opcion: "perfil", intentos: 1, probadas: ["perfil"], visibilidad: "hidden", raf: false });
+  assert.match(m, /ventana: hidden, rAF no/);
 });

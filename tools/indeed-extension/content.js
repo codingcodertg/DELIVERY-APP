@@ -705,6 +705,9 @@
     let menuPulsado = false;
     const etapa = { version: yo.version, aterrizo: false, flecha: false, menu: "sin menú", opcion: null, intentos: 0, probadas: [] };
     const probadas = etapa.probadas;
+    // 0.7.9: diagnóstico de lo que ve Chrome en la ventana auxiliar (¿visible? ¿corre requestAnimationFrame?).
+    etapa.visibilidad = document.visibilityState;
+    try { requestAnimationFrame(() => { etapa.raf = true; etapa.visibilidad = document.visibilityState; }); } catch { /* nada */ }
     async function intentaOpcion(excluye) {
       const op = await pulsaDescargaIndeed(excluye).catch(() => null);
       etapa.menu = ultimoMenu;
@@ -729,12 +732,12 @@
       if (sourcing && menuPulsado) {
         const ru = await cvDeUrlPagina(yo.externalId, clicEn);
         if (ru && (ru.result === "saved" || ru.result === "exists")) {
-          fin({ result: ru.result, error: null, perfil: etapa.opcion === "perfil", via: `${ru.via} · opción «${etapa.opcion}» (intento ${etapa.intentos}, oculta)`.slice(0, 40) });
+          fin({ result: ru.result, error: null, perfil: etapa.opcion === "perfil", via: `${ru.via} · opción «${etapa.opcion}» (intento ${etapa.intentos}, ventana)`.slice(0, 40) });
           return true;
         }
         if (ru && !etapa.urlFallo) etapa.urlFallo = ru.error;
       }
-      // 0.7.8: sin pestaña visible nunca. Primer intento «perfil» (el menú suele traer solo «Download profile»); si a
+      // 0.7.9: ahora en ventanita aparte sin foco. 0.7.8: sin pestaña visible nunca. Primer intento «perfil» (el menú suele traer solo «Download profile»); si a
       // los ~6 s no llegó nada, segundo intento con la opción que falta (cv/pdf). La pestaña sigue oculta, pero
       // oculta-pagina.js le hace creer a Indeed que está visible y con foco.
       if (sourcing && !menuPulsado && controlDescarga()) {
