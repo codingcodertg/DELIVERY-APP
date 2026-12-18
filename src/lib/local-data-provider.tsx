@@ -17,6 +17,7 @@ import { changedFieldsNote, orderOwner, todayISO } from "@/lib/utils";
 import { nextOrderCode } from "@/lib/order-code";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
+import { escrituraSinTienda } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
 import { DEMO_USERS, demoDeliveries, demoEvents, demoNotifications, demoSettings, uid } from "@/lib/demo-data";
@@ -171,6 +172,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     // Same invoice guard as the real provider (D-399).
     const sinFacturaAlCrear = escrituraSinFactura(undefined, d, s.settings.order_type_rules);
     if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, "en")); return null; }
+    const sinTiendaAlCrear = escrituraSinTienda(undefined, d, s.settings.order_type_rules);
+    if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, "en")); return null; }
     const nextNo = s.deliveries.reduce((m, x) => Math.max(m, x.order_no), 1000) + 1;
     const now = new Date().toISOString();
     const row: Delivery = {
@@ -203,6 +206,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlEditar.length) { notify(avisoNoVaANingunSitio(choqueAlEditar, "en")); return false; }
     const sinFacturaAlEditar = escrituraSinFactura(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules);
     if (sinFacturaAlEditar.length) { notify(avisoSinFactura(sinFacturaAlEditar, "en")); return false; }
+    const sinTiendaAlEditar = escrituraSinTienda(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules);
+    if (sinTiendaAlEditar.length) { notify(avisoSinFactura(sinTiendaAlEditar, "en")); return false; }
     // Pending Material (392), como el proveedor real y la base.
     const sinMaterial = porQueNoSeProgramaSinMaterial(s.deliveries.find((c) => c.id === id), patch);
     if (sinMaterial) { notify(sinMaterial.en); return false; }

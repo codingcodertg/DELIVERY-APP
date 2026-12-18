@@ -19,8 +19,9 @@ import { esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
 //   • Transfer / Customer (picked up by the customer themselves) → optional (nothing required)
 //   • Everything else (Delivery…) → Invoice # required
 //
-// Nothing here hard-blocks: the rep is shown exactly what's missing and asked
-// whether to continue anyway.
+// Nothing here hard-blocks by itself: the rep is shown exactly what's missing and
+// asked whether to continue anyway — except the keys in SUBMIT_BLOCKING_KEYS
+// (pallets, the document and, since 2026-12-17, Store (Sold From)).
 // ============================================================
 
 export interface MissingField {
@@ -167,7 +168,35 @@ export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): Mis
 // there's exactly one place that decides what "the document is missing"
 // means per order type.
 // ------------------------------------------------------------------
-const SUBMIT_BLOCKING_KEYS: ReadonlySet<string> = new Set(["est_pallets", "doc_ref", "po2", "invoice_num"]);
+// «Store (Sold From)» se sumó el 2026-12-17 (Roberto, ayuda en Rutas sobre la PO 15942, una Intertienda sin tienda:
+// «make it to where this is required to be inputted or they cant save»). Sigue sin pedirse donde no existe: en una
+// transferencia (no vende, D-741) ni en el tipo de origen libre (`anyOrigin`, D-1015) — `missingFields` ya no la lista ahí.
+const SUBMIT_BLOCKING_KEYS: ReadonlySet<string> = new Set(["est_pallets", "doc_ref", "po2", "invoice_num", "store"]);
+
+/** La orden debería tener «Store (Sold From)» y no la tiene. Para marcarla en la ficha y que se arreglen las viejas. */
+export function faltaTiendaQueVende(d: Partial<Delivery>, rules?: OrderTypeRules): boolean {
+  return missingFields(d, rules).some((m) => m.key === "store");
+}
+
+/**
+ * La misma regla en cada escritura de los proveedores de datos (como la factura, `factura-obligatoria.ts`): no se guarda
+ * una orden fuera de borrador sin «Store (Sold From)» cuando se **crea**, cuando se le **cambia el tipo** o cuando se
+ * **vacía** la tienda. Lo que no para, a propósito: tocar otra cosa de una orden vieja que ya estaba sin tienda (asignar
+ * chofer, mover de etapa), para que nada reviente al leerla o moverla; esas se arreglan al editarlas en la ficha, que sí
+ * pide la tienda al guardar.
+ */
+export function escrituraSinTienda(antes: Delivery | undefined, cambioIn: Partial<Delivery>, rules: OrderTypeRules): MissingField[] {
+  const cambio = Object.fromEntries(Object.entries(cambioIn).filter(([, v]) => v !== undefined)) as Partial<Delivery>;
+  const despues: Partial<Delivery> = { ...(antes ?? {}), ...cambio };
+  const etapa = despues.stage ?? "draft";
+  if (etapa === "draft" || etapa === "rejected" || etapa === "canceled") return [];
+  const falta = missingFields(despues, rules).filter((m) => m.key === "store");
+  if (!falta.length) return [];
+  if (!antes) return falta;
+  const cambiaTipo = cambio.order_type !== undefined && (cambio.order_type ?? "").trim() !== (antes.order_type ?? "").trim();
+  const vaciaTienda = "store" in cambio && filled(antes.store);
+  return cambiaTipo || vaciaTienda ? falta : [];
+}
 
 /** The subset of missingFields() that must hard-block a draft → pending
  * submission (or a resubmit). Everything else stays a dismissible warning.

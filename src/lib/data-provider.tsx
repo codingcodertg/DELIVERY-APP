@@ -53,6 +53,7 @@ import { problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { blankDelivery } from "@/lib/blank-delivery";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
+import { escrituraSinTienda } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { mensajeDelGuard } from "@/lib/recogida-del-chofer";
 import { EVENTO_DEJADO } from "@/lib/leave-at-store";
@@ -1330,6 +1331,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Una orden cuyo tipo pide factura no nace fuera de borrador sin ella (D-399, 146). El admin tambien.
       const sinFacturaAlCrear = escrituraSinFactura(undefined, d, settings.order_type_rules);
       if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return null; }
+      // Ni sin «Store (Sold From)» (Roberto, 2026-12-17; `escrituraSinTienda`).
+      const sinTiendaAlCrear = escrituraSinTienda(undefined, d, settings.order_type_rules);
+      if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, lang)); return null; }
       // Teaching mode: build the order entirely client-side and keep it in the
       // local overlay. It never touches the DB, so no order number/code is
       // consumed, no events are logged, and nobody else is notified.
@@ -1439,6 +1443,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Ni se le vacia la factura, ni se cambia a un tipo que la pide sin ponerla (D-399, 146).
       const sinFacturaAlEditar = escrituraSinFactura(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
       if (sinFacturaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinFacturaAlEditar, lang)); return false; }
+      const sinTiendaAlEditar = escrituraSinTienda(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
+      if (sinTiendaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinTiendaAlEditar, lang)); return false; }
       // Pending Material (392): ni fecha, ni chofer, ni ruta hasta que llegue el material. La base lo repite.
       const sinMaterial = porQueNoSeProgramaSinMaterial(effectiveDeliveries.find((c) => c.id === id), patchIn);
       if (sinMaterial) { if (!opts?.quiet) notify(sinMaterial[lang]); return false; }

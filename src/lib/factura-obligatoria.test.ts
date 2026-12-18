@@ -133,7 +133,7 @@ describe("el aviso es el del envío", () => {
     expect(avisoSinFactura(faltan, "es")).toBe("No se guardó — Todavía falta:\n\n• Factura #");
     expect(avisoSinFactura(faltan, "en")).toBe("Not saved — Still missing:\n\n• Invoice #");
     // Y es el mismo cuerpo que arma el envío para la misma orden.
-    const envio = submitBlockers({ order_type: "Customer", stage: "draft", invoice_num: "", est_pallets: 3 }, REGLAS, []);
+    const envio = submitBlockers({ order_type: "Customer", stage: "draft", invoice_num: "", est_pallets: 3, store: "McAllen" }, REGLAS, []);
     expect(textoDeBloqueo(envio, "es")).toBe("Todavía falta:\n\n• Factura #");
   });
   it("el botón de enviar del modal arma su aviso con `textoDeBloqueo`", () => {

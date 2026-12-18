@@ -95,7 +95,7 @@ import { tiendasParaElMapa } from "@/lib/store-pins";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { suggestDriver, windowConflicts } from "@/lib/dispatch";
 import { checkSchedule } from "@/lib/scheduling";
-import { isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
+import { faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
 import { AVISO_CUENTA_OBLIGATORIA, faltaLaCuenta } from "@/lib/cuenta-obligatoria";
 import { eligeDestino, eligeOrigen, mismaDireccion, opcionesDeDestino, opcionesDeOrigen, origenEsDestino, tiendaDestinoMostrada, eligeRecogida, opcionesDeRecogida } from "@/lib/order-endpoints";
 import { conTiendaDeLaRecogida, esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
@@ -708,6 +708,8 @@ export function OrderModal({
   // The document this order's type asks for — invoice, PO or estimate — highlighted when viewing it
   // (D-278). Of the SAVED order: the view shows what is stored, not the draft being typed.
   const documento = existing ? documentoPrincipal(existing, settings.order_type_rules) : null;
+  // Una orden ya guardada sin «Store (Sold From)» donde su tipo la pide (Roberto, 2026-12-17): se marca en la ficha.
+  const sinTiendaQueVende = !!existing && faltaTiendaQueVende(existing, settings.order_type_rules);
   // De dónde se recoge, para la ficha: la tienda (sin dirección) o la dirección (D-584, `recogidaParaElChofer`).
   const recogida = recogidaParaElChofer(existing ?? d, settings.stores ?? [], settings.order_type_rules);
   const copiaDocumento = async (numero: string) => {
@@ -2384,7 +2386,11 @@ export function OrderModal({
                     .map(([k, v]) => (
                       <div className="detail-row" key={k}>
                         <span className="dk">{colLabel(k, lang)}</span>
-                        <span className="dv">{v || "—"}</span>
+                        {k === "Store (Sold From)" && sinTiendaQueVende ? (
+                          <span className="dv" data-falta-tienda style={{ color: "var(--red)", fontWeight: 600 }}>⚠ {t("Missing — required", "Falta — obligatorio")}</span>
+                        ) : (
+                          <span className="dv">{v || "—"}</span>
+                        )}
                       </div>
                     ))}
                 </div>
@@ -2396,6 +2402,11 @@ export function OrderModal({
                 <button className="btn btn-ghost btn-sm" style={{ marginBottom: 8 }} onClick={() => setShowAllDetails(true)}>
                   {t("Show all details ▾", "Ver todos los detalles ▾")}
                 </button>
+                {sinTiendaQueVende && (
+                  <div className="hint" data-falta-tienda style={{ color: "var(--red)", fontWeight: 600, marginBottom: 8 }}>
+                    ⚠ {t("Store (Sold From) is missing. It's required: edit the order and pick the store.", "Falta «Tienda (Vendido Desde)». Es obligatoria: edite la orden y elija la tienda.")}
+                  </div>
+                )}
                 <div className="card" style={{ padding: 14 }}>
                   {documento && (
                     <div className="doc-destacado">
