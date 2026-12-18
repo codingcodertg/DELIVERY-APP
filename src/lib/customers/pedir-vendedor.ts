@@ -16,7 +16,8 @@ import type { UserRole } from "@/lib/types";
 export const SIN_ASIGNAR = { en: "Unassigned", es: "Sin asignar" } as const;
 
 export function puedePedirVendedor(role: UserRole | null | undefined): boolean {
-  return role === "manager";
+  // D-NEXT (427): la oficina pide el vendedor al admin como el gerente (y el campo le queda bloqueado al editar).
+  return role === "manager" || role === "accounting";
 }
 
 export interface PeticionDeVendedor {

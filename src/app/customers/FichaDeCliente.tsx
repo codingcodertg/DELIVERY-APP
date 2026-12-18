@@ -24,6 +24,7 @@ import { HistorialDelCliente } from "./HistorialDelCliente";
 import { PedirTienda } from "./PedirTienda";
 import { AsociacionesDelCliente } from "./AsociacionesDelCliente";
 import { HistorialDeTratos } from "./HistorialDeTratos";
+import { NotasInternas } from "./NotasInternas";
 import { claveDeEmpresa } from "@/lib/customers/duplicados";
 import { CAMPOS_EN_MAYUSCULAS } from "@/lib/customers/formato";
 import { conDireccionDeLaCuenta, direccionDeLaCuentaAlGuardar, direccionesAparte, mismaDireccion } from "@/lib/customers/direccion-unica";
@@ -676,7 +677,7 @@ function ContactosParaEditar({ contactos, errores, onCambia, elegido, onElige, a
  * `cliente` null = alta. En el alta la tienda son CASILLAS (D-664): una por tienda y «Todas»; se crea una fila por tienda
  * marcada, todas de la misma empresa nueva, y al terminar la ventana enseña la de la primera tienda con sus pastillas.
  */
-export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
+export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeSubirArchivos, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
   cliente: Cliente | null;
   /** La lista que la pantalla ya tiene cargada: contra ella se busca el duplicado mientras se escribe (D-665). */
   lista?: readonly Cliente[];
@@ -684,6 +685,8 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
   hermanas: Cliente[];
   onCambia: (c: Cliente) => void;
   puedeEditar: boolean; esVendedor?: boolean; almacen: AlmacenDeClientes; onClose: () => void;
+  /** D-NEXT (427): subir y quitar archivos (la base pide `customers_can_write`: no la oficina). Sin darlo, `puedeEditar`. */
+  puedeSubirArchivos?: boolean;
   /** D-778: archiva y desarchiva SOLO el admin, desde el botón bajo «Editar», con un «¿seguro?». */
   puedeArchivar?: boolean;
   /** La fila guardada (la que se enseña) y, en un alta en varias tiendas, TODAS las creadas (D-664). */
@@ -1175,10 +1178,12 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
               editable={editando && puedeEditar} esAdmin={puedeEditar && !edicionComoSolicitud}
               pintaFicha={(c) => <TarjetasDeLaFicha cliente={c} esVendedor={esVendedor} t={t} />} t={t} />
           )}
-          <TarjetasDeLaFicha cliente={cliente} form={form} editando={editando} errores={errores} direccionUnica={!direccionAparte} onCampo={campo} contactos={contactos} onContactos={setContactos} contactoElegido={contactoElegido} onEligeContacto={setContactoElegido} redes={redes} onRedes={setRedes} vendedores={vendedores} almacen={almacen} puedeEditar={puedeEditar} esVendedor={esVendedor} puedePedirVendedor={puedePedirVendedor} t={t} />
+          <TarjetasDeLaFicha cliente={cliente} form={form} editando={editando} errores={errores} direccionUnica={!direccionAparte} onCampo={campo} contactos={contactos} onContactos={setContactos} contactoElegido={contactoElegido} onEligeContacto={setContactoElegido} redes={redes} onRedes={setRedes} vendedores={vendedores} almacen={almacen} puedeEditar={puedeSubirArchivos ?? puedeEditar} esVendedor={esVendedor} puedePedirVendedor={puedePedirVendedor} t={t} />
           {/* D-780 (221): el historial del cliente, plegado, al pie de las tarjetas. El vendedor no lo ve (lleva crédito
               y campos que D-728 le esconde). */}
           {/* D-874 (245): el historial PRINCIPAL (órdenes y cotizaciones), para todos: la RLS de cada app decide qué llega. */}
+          {/* D-NEXT (427): notas internas, aparte de las solicitudes; para todos los que ven el cliente (también el vendedor). */}
+          {cliente && !editando && <NotasInternas clienteId={cliente.id} almacen={almacen} t={t} />}
           {cliente && !editando && <HistorialDeTratos cliente={cliente} almacen={almacen} t={t} />}
           {cliente && !editando && !esVendedor && <HistorialDelCliente clienteId={cliente.id} almacen={almacen} t={t} />}
         </div>

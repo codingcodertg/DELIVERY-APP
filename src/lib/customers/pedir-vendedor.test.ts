@@ -18,6 +18,7 @@ describe("quién asigna y quién pide", () => {
     expect(puedeAsignarVendedores("manager")).toBe(false);
     expect(puedeAsignarVendedores("sales")).toBe(false);
     expect(puedePedirVendedor("manager")).toBe(true);
+    expect(puedePedirVendedor("accounting")).toBe(true); // D-NEXT (427)
     expect(puedePedirVendedor("admin")).toBe(false);
     expect(puedePedirVendedor("sales")).toBe(false);
   });

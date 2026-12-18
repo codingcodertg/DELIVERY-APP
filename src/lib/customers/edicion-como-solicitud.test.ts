@@ -17,6 +17,8 @@ describe("quién solicita la edición", () => {
   it("vendedor y gerente; el admin edita directo", () => {
     expect(edicionEsSolicitud("sales")).toBe(true);
     expect(edicionEsSolicitud("manager")).toBe(true);
+    expect(edicionEsSolicitud("accounting")).toBe(true); // D-NEXT (427): la oficina pide como ventas
+    expect(edicionEsSolicitud("warehouse")).toBe(false);
     expect(edicionEsSolicitud("admin")).toBe(false);
     expect(edicionEsSolicitud(null)).toBe(false);
   });

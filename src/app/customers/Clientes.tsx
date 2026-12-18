@@ -703,7 +703,9 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
           hermanas={ficha.tipo === "ver" ? filasDeLaEmpresa(lista, lista.find((x) => x.id === ficha.cliente.id) ?? ficha.cliente) : []}
           lista={lista}
           onCambia={(c) => setFicha({ tipo: "ver", cliente: c })}
-          puedeEditar={puedeEditar || (ficha.tipo === "nuevo" && puedeDarDeAlta)}
+          // D-NEXT (427): la oficina no edita, pero pide la edición (como ventas): la ficha le enseña «Solicitar edición».
+          puedeEditar={puedeEditar || (ficha.tipo === "ver" && edicionComoSolicitud) || (ficha.tipo === "nuevo" && puedeDarDeAlta)}
+          puedeSubirArchivos={puedeEditar}
           puedeArchivar={puedeArchivar}
           esVendedor={esVendedor}
           puedePedirVendedor={puedePedirVendedor || pideParaSi}
