@@ -81,8 +81,14 @@ describe("el importador usa lo agregado", () => {
     const f = fila();
     Object.assign(f, ubicaFila(f, { lat: 26.2, lng: -98.05, ciudad: "Donna" }, TIENDAS));
     const l = leadDeFila(f, 0);
-    expect(l).toMatchObject({ pool: "RDZ Weslaco", site_city: "Donna", county: "Hidalgo County", site_address: "Mile 13 N & FM 493" });
+    // La ciudad conocida gana sobre la distancia: Donna es de Pharr aunque el punto quede más cerca de Weslaco.
+    expect(l).toMatchObject({ pool: "RDZ Pharr", site_city: "Donna", county: "Hidalgo County", site_address: "Mile 13 N & FM 493" });
     expect(l.scope_of_work).toContain("outside city limits");
+  });
+  it("sin ciudad conocida, la tienda más cercana de ubica-condado", () => {
+    const f = fila();
+    Object.assign(f, ubicaFila(f, { lat: 26.2, lng: -98.05, ciudad: "Lugar Sin Tienda" }, TIENDAS));
+    expect(leadDeFila(f, 0)).toMatchObject({ pool: "RDZ Weslaco" });
   });
   it("sin ubicar, una fila de condado sigue cayendo en «No store» (por eso existe este paso)", () => {
     expect(leadDeFila(fila(), 0)).toMatchObject({ pool: "No store", site_city: "Hidalgo County", scope_of_work: null });
