@@ -103,7 +103,7 @@ async function enviarCv(externalId, base64) {
 
 // ---------------------------------------------------------------------------
 // Perfil automático desde Messages (0.6.0). SOLO tras pulsar «Enviar a RTG Hub» en una conversación cuya cabecera
-// enlaza el perfil: se abre ese perfil en una pestaña en segundo plano, su content script trae el CV y se cierra.
+// enlaza el perfil: se abre ese perfil en una ventanita aparte sin foco (0.7.9), su content script trae el CV y se cierra.
 //   - Una sola pestaña auxiliar a la vez; tope TIEMPO_AUX_MS; sin reintentos.
 //   - Solo URLs que acepta N.perfilDeEnlace (https, host exacto resumes.indeed.com / employers.indeed.com).
 //   - La pestaña auxiliar se reconoce SOLO por sender.tab.id (nunca por URL ni DOM) y el externalId lo pone el worker.
@@ -121,12 +121,19 @@ async function perfilAuto(msg) {
   if (aux || auxHasta > Date.now()) return { result: "failed", error: "ya hay otro perfil abriéndose; espera unos segundos" };
   await chrome.storage.session.set({ auxHasta: Date.now() + TIEMPO_AUX_MS + 5000 }).catch(() => {});
   let tabId = null;
+  let winId = null;
   try {
     const desde = Date.now();
     hijasVistas = [];
     ultimoFoco = null;
-    const tab = await chrome.tabs.create({ url: N.urlAuxiliar(perfil.url), active: false });
-    tabId = tab.id;
+    // 0.7.9: en una pestaña de fondo Chrome no deja que Indeed baje el PDF (0.7.7/0.7.8). Ahora va en una ventanita
+    // aparte SIN foco en la esquina de la ventana del dueño (visible para Chrome, sin cambiarle la pestaña).
+    const orig = await chrome.windows.getLastFocused().catch(() => null);
+    const g = N.geometriaVentanaAux(orig);
+    const win = await chrome.windows.create({ url: N.urlAuxiliar(perfil.url), type: "popup", focused: false, ...g });
+    winId = win.id;
+    if (orig && typeof orig.id === "number") chrome.windows.update(orig.id, { focused: true }).catch(() => {});
+    tabId = win.tabs && win.tabs[0] ? win.tabs[0].id : (await chrome.tabs.query({ windowId: winId }))[0].id;
     const r = await new Promise((resolver) => {
       const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 23 s" }), TIEMPO_AUX_MS);
       const alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la pestaña del perfil" }); };
@@ -149,7 +156,8 @@ async function perfilAuto(msg) {
     return { result: "failed", error: "no se pudo abrir el perfil" };
   } finally {
     await devuelveFoco();
-    if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
+    if (winId !== null) chrome.windows.remove(winId).catch(() => {});
+    else if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
     await chrome.storage.session.remove("auxHasta").catch(() => {});
   }
 }
