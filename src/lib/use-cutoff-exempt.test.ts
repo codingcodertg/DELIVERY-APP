@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { consultarExencion, olvidarExencion, vigilarExencion } from "./use-cutoff-exempt";
 
-// La consulta compartida decide si el cronómetro se para a las 18:30, así que lo que se prueba
+// La consulta compartida decide si el cronómetro se para a las 20:00, así que lo que se prueba
 // aquí es qué se guarda y qué no. El hook en sí (el `useState`) no se puede montar: vitest corre
 // en node, sin jsdom.
 const responder = (cuerpo: unknown) =>
@@ -146,7 +146,7 @@ describe("vigilarExencion", () => {
 // Y que el cierre de sesión la olvide, que es su motivo de producción: la caché es de módulo,
 // o sea de la carga de página, y el «Cerrar sesión» de la pantalla sin acceso navega sin
 // recargar. En una tienda donde sale un owner y entra un vendedor en el mismo equipo, sin esto
-// el vendedor hereda el `true` del anterior y a las 18:30 su reloj no se para.
+// el vendedor hereda el `true` del anterior y a las 20:00 su reloj no se para.
 describe("los cierres de sesión de cliente olvidan la respuesta", () => {
   const caminos = [
     "src/app/no-access/SignOut.tsx",

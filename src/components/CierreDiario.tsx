@@ -8,7 +8,7 @@ import { CIERRE_DIARIO, horaDelNegocio, minutosHastaElCorte, pasoElCorte, tocaAv
 import { useCutoffExempt } from "@/lib/use-cutoff-exempt";
 
 /**
- * El aviso de que la sesión se va a cerrar a las 18:30 (D-248).
+ * El aviso de que la sesión se va a cerrar a las 20:00 (D-248).
  *
  * **Esto no cierra nada.** La barrera es el middleware, que comprueba en cada navegación si la
  * sesión se autenticó antes del último corte. Este componente existe para que el corte no sea
@@ -67,7 +67,7 @@ export function CierreDiario() {
       className="box"
     >
       <div className="small" style={{ fontWeight: 700 }}>
-        {t("Session closes at 6:30 PM", "La sesión se cierra a las 6:30 PM")}
+        {t("Session closes at 8:00 PM", "La sesión se cierra a las 8:00 PM")}
       </div>
       <div className="small muted">
         {t(

@@ -18,26 +18,26 @@ const codigoDe = (src: string) =>
   }).join("\n");
 
 describe("la hora del corte", () => {
-  it("es las 18:30, que es lo que pidió el dueño", () => {
-    expect(CIERRE_DIARIO).toBe("18:30");
+  it("es las 20:00, que es lo que pidió el dueño (D-1350; antes 18:30)", () => {
+    expect(CIERRE_DIARIO).toBe("20:00");
   });
 
   it("antes del corte no cierra, en el minuto exacto sí", () => {
-    expect(pasoElCorte("18:29")).toBe(false);
-    expect(pasoElCorte("18:30")).toBe(true);
-    expect(pasoElCorte("18:31")).toBe(true);
+    expect(pasoElCorte("19:59")).toBe(false);
+    expect(pasoElCorte("20:00")).toBe(true);
+    expect(pasoElCorte("20:01")).toBe(true);
   });
 
   it("la mañana entera y la madrugada quedan fuera", () => {
-    for (const h of ["00:00", "06:00", "09:15", "12:00", "17:59"]) {
+    for (const h of ["00:00", "06:00", "09:15", "12:00", "17:59", "18:30", "19:59"]) {
       expect(pasoElCorte(h)).toBe(false);
     }
   });
 
   it("compara en minutos y no como texto", () => {
-    // "9:00" es mayor que "18:30" comparando cadenas, y eso habría cerrado a las nueve de la
+    // "9:00" es mayor que "20:00" comparando cadenas, y eso habría cerrado a las nueve de la
     // mañana el día que alguien escribiera la hora sin el cero delante.
-    expect("9:00" > "18:30").toBe(true);
+    expect("9:00" > "20:00").toBe(true);
     expect(pasoElCorte("09:00")).toBe(false);
   });
 
@@ -47,7 +47,7 @@ describe("la hora del corte", () => {
     for (const basura of ["", "tarde", "25:00", "18:70", "9:00", "18-30"]) {
       expect(pasoElCorte(basura)).toBe(false);
     }
-    expect(pasoElCorte("18:31", "no es una hora")).toBe(false);
+    expect(pasoElCorte("20:01", "no es una hora")).toBe(false);
   });
 
   it("minutosDeHHMM rechaza lo que no es una hora", () => {
@@ -61,16 +61,16 @@ describe("la hora del corte", () => {
 
 describe("el aviso previo", () => {
   it("sale en la ventana de antes y no después", () => {
-    expect(tocaAvisar("18:19")).toBe(false); // 11 min: todavía no
-    expect(tocaAvisar("18:20")).toBe(true);  // 10 min justos
-    expect(tocaAvisar("18:29")).toBe(true);
-    expect(tocaAvisar("18:30")).toBe(false); // ya no se avisa: se cierra
-    expect(tocaAvisar("19:00")).toBe(false);
+    expect(tocaAvisar("19:49")).toBe(false); // 11 min: todavía no
+    expect(tocaAvisar("19:50")).toBe(true);  // 10 min justos
+    expect(tocaAvisar("19:59")).toBe(true);
+    expect(tocaAvisar("20:00")).toBe(false); // ya no se avisa: se cierra
+    expect(tocaAvisar("20:30")).toBe(false);
   });
 
   it("la ventana es la constante, no un número suelto", () => {
     expect(AVISO_MINUTOS_ANTES).toBe(10);
-    expect(minutosHastaElCorte("18:20")).toBe(AVISO_MINUTOS_ANTES);
+    expect(minutosHastaElCorte("19:50")).toBe(AVISO_MINUTOS_ANTES);
   });
 
   it("con una hora ilegible no avisa de nada", () => {
@@ -129,45 +129,45 @@ describe("quién se queda dentro", () => {
 });
 
 // ---- El ancla: qué corte manda, y los tres casos del encargo ------------------------------
-// La regla no es «a las 18:30 corre un cierre», es «una sesión no vale si se autenticó antes
+// La regla no es «a las 20:00 corre un cierre», es «una sesión no vale si se autenticó antes
 // del último corte que ya pasó». Esa diferencia es lo único que cubre la cookie de ayer usada
 // hoy a las nueve de la mañana, que era el caso que se escapaba.
 describe("ultimoCortePasado", () => {
-  // Chicago en septiembre es CDT, UTC-5: las 18:30 locales son las 23:30 UTC.
+  // Chicago en septiembre es CDT, UTC-5: las 20:00 locales son las 01:00 UTC del día siguiente.
   const enChicago = (iso: string) => new Date(iso);
 
   it("por la tarde, después del corte, manda el de HOY", () => {
-    const corte = ultimoCortePasado(enChicago("2026-09-11T01:00:00Z")); // 20:00 del día 10
-    expect(corte?.toISOString()).toBe("2026-09-10T23:30:00.000Z");
+    const corte = ultimoCortePasado(enChicago("2026-09-11T01:30:00Z")); // 20:30 del día 10
+    expect(corte?.toISOString()).toBe("2026-09-11T01:00:00.000Z");
   });
 
   it("por la mañana manda el de AYER", () => {
     const corte = ultimoCortePasado(enChicago("2026-09-11T14:00:00Z")); // 09:00 del día 11
-    expect(corte?.toISOString()).toBe("2026-09-10T23:30:00.000Z");
+    expect(corte?.toISOString()).toBe("2026-09-11T01:00:00.000Z");
   });
 
   it("un minuto antes del corte todavía manda el de ayer, y un minuto después el de hoy", () => {
-    expect(ultimoCortePasado(enChicago("2026-09-11T23:29:00Z"))?.toISOString()).toBe("2026-09-10T23:30:00.000Z");
-    expect(ultimoCortePasado(enChicago("2026-09-11T23:31:00Z"))?.toISOString()).toBe("2026-09-11T23:30:00.000Z");
+    expect(ultimoCortePasado(enChicago("2026-09-12T00:59:00Z"))?.toISOString()).toBe("2026-09-11T01:00:00.000Z");
+    expect(ultimoCortePasado(enChicago("2026-09-12T01:01:00Z"))?.toISOString()).toBe("2026-09-12T01:00:00.000Z");
   });
 
   it("en invierno, con CST, el corte se mueve una hora en UTC y no en Chicago", () => {
     // El control de que esto usa la zona del negocio y no el reloj del servidor: si estuviera
     // en UTC fijo, las dos respuestas caerían a la misma hora UTC.
-    const verano = ultimoCortePasado(enChicago("2026-09-11T23:31:00Z"));
-    const invierno = ultimoCortePasado(enChicago("2026-01-15T23:31:00Z"));
-    expect(verano?.toISOString()).toBe("2026-09-11T23:30:00.000Z");
-    expect(invierno?.toISOString()).toBe("2026-01-15T00:30:00.000Z");
+    const verano = ultimoCortePasado(enChicago("2026-09-12T01:01:00Z"));
+    const invierno = ultimoCortePasado(enChicago("2026-01-16T02:01:00Z"));
+    expect(verano?.toISOString()).toBe("2026-09-12T01:00:00.000Z");
+    expect(invierno?.toISOString()).toBe("2026-01-16T02:00:00.000Z");
   });
 });
 
 describe("debeCerrarSesion · los tres casos que pidió el dueño, y los que no", () => {
-  const tarde = new Date("2026-09-11T23:35:00Z");   // 18:35 del día 11 en Chicago
+  const tarde = new Date("2026-09-12T01:05:00Z");   // 20:05 del día 11 en Chicago
   const manana = new Date("2026-09-11T14:00:00Z");  // 09:00 del día 11
   const sesionDeAyer = new Date("2026-09-10T15:00:00Z");
   const sesionDeHoyTemprano = new Date("2026-09-11T13:00:00Z"); // 08:00 del día 11
 
-  it("la app abierta cuando llegan las 18:30: cierra", () => {
+  it("la app abierta cuando llegan las 20:00: cierra", () => {
     expect(debeCerrarSesion({ sesionCreadaEn: sesionDeHoyTemprano, ahora: tarde })).toBe(true);
   });
 
@@ -181,8 +181,8 @@ describe("debeCerrarSesion · los tres casos que pidió el dueño, y los que no"
   });
 
   it("quien acaba de entrar después del corte: NO cierra hasta el corte siguiente", () => {
-    const recien = new Date("2026-09-11T23:40:00Z");
-    expect(debeCerrarSesion({ sesionCreadaEn: recien, ahora: new Date("2026-09-11T23:45:00Z") })).toBe(false);
+    const recien = new Date("2026-09-12T01:10:00Z");
+    expect(debeCerrarSesion({ sesionCreadaEn: recien, ahora: new Date("2026-09-12T01:15:00Z") })).toBe(false);
   });
 
   it("el admin y el owner se quedan, con la misma sesión que echaría a cualquier otro", () => {
@@ -207,7 +207,7 @@ describe("debeCerrarSesion · los tres casos que pidió el dueño, y los que no"
 // ninguno toque esa clave.
 describe("el cierre de sesión no borra las cuentas recordadas", () => {
   const caminos = [
-    "src/lib/supabase/middleware.ts",       // el cierre de las 18:30 (D-248)
+    "src/lib/supabase/middleware.ts",       // el cierre diario (D-248, 20:00 desde D-1350)
     "src/app/auth/signout/route.ts",        // el Salir de servidor
     "src/app/no-access/SignOut.tsx",        // el Salir de la pantalla sin acceso
     "src/lib/timetracker-data-provider.tsx", // el signOut global del Time Tracker
@@ -275,7 +275,7 @@ describe("el cronómetro respeta la misma exención que el middleware", () => {
     expect(bloqueDelCorte).toContain("pasoElCorte(ahora)");
     // Control: si alguien reescribiera la hora a mano, esto no lo vería, así que además se
     // exige que no aparezca la hora escrita como literal en la pantalla.
-    expect(page).not.toContain('"18:30"');
+    expect(page).not.toContain('"20:00"');
   });
 
   it("la respuesta viene del servidor, y aquí no se compara ningún rol", () => {

@@ -1790,20 +1790,20 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   }), []);
 
   /**
-   * El cronómetro se para SOLO antes del cierre de las 18:30 (D-248).
+   * El cronómetro se para SOLO antes del cierre de las 20:00 (D-248).
    *
    * Si la sesión se cierra con el reloj corriendo, la fila queda viva sin nadie que la lata y
    * a los quince minutos la cierra el guardián de huérfanas — en su último latido, perdiendo
    * el tramo final, que es exactamente el incidente de D-241. Un Stop normal, antes, escribe
    * la duración de verdad.
    *
-   * Se para en el minuto del corte, no unos minutos antes: el trabajo hecho hasta las 18:30 es
+   * Se para en el minuto del corte, no unos minutos antes: el trabajo hecho hasta las 20:00 es
    * trabajo, y adelantarlo sería quitar minutos que alguien trabajó.
    *
    * **Y solo a quien va a perder la sesión.** La razón de arriba es la única razón que hay, y no
    * le aplica a un `admin` de Entregas ni a un `owner` de fichaje: a ellos no se les cierra, así
    * que su reloj puede seguir latiendo y no hay huérfana posible. Pararlo igual sería una regla
-   * de nómina —«a las 18:30 cierra el negocio»— que nadie ha pedido, disfrazada de regla de
+   * de nómina —«a las 20:00 cierra el negocio»— que nadie ha pedido, disfrazada de regla de
    * sesión.
    *
    * La exención se pregunta al servidor porque **aquí no se puede saber**: el `me.role` de esta
@@ -1843,7 +1843,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
       // **Se pregunta antes de parar** (D-470). Montada pasado el corte, esta pantalla llegaba
       // aquí en su primer efecto con la respuesta todavía sin pedir, y `null` paraba: al dueño
       // —exento— se le paraba el reloj cada vez que volvía a «Registrar tiempo» después de las
-      // 18:30, y con los contadores a cero. `null` DESPUÉS de preguntar sigue parando.
+      // 20:00, y con los contadores a cero. `null` DESPUÉS de preguntar sigue parando.
       if (preguntandoCorteRef.current) return;
       preguntandoCorteRef.current = true;
       void pararPorCorteSiToca({

@@ -1,7 +1,7 @@
 /**
- * El cierre de sesión de las 18:30 (D-248).
+ * El cierre de sesión diario (D-248), a las 20:00 desde D-1350 (2026-12-17; antes 18:30).
  *
- * Pedido por el dueño: a las 6:30 PM todo el mundo sale, menos él y los administradores, y al
+ * Pedido por el dueño: a las 8:00 PM (D-1350; antes 6:30 PM) todo el mundo sale, menos él y los administradores, y al
  * volver solo hay que poner la contraseña — la cuenta sigue recordada (D-193).
  *
  * Lógica pura, sin red ni React, porque la misma regla la tienen que contestar igual **tres
@@ -22,7 +22,7 @@ import { formateadorDeFecha } from "@/lib/formateador";
  * bajo por que el cambio pase por una revisión. Si el dueño quiere moverla sin desplegar, eso
  * es otro encargo y lleva su propia validación.
  */
-export const CIERRE_DIARIO = "18:30";
+export const CIERRE_DIARIO = "20:00"; // D-1350 (2026-12-17): el dueño lo movió de 18:30 a las 8 PM
 
 /** Cuántos minutos antes avisa la pantalla. Cortesía, no barrera: la barrera es el servidor. */
 export const AVISO_MINUTOS_ANTES = 10;

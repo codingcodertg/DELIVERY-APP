@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * ¿A quien está mirando le toca el cierre de las 18:30? (D-248)
+ * ¿A quien está mirando le toca el cierre de las 20:00? (D-248)
  *
  * Lo pregunta al servidor, porque **el cliente no lo puede saber**. La exención es «admin de
  * Entregas» (`public.profiles.role`) u «owner de fichaje» (`clockin.profiles.role`), y ninguno de
@@ -63,7 +63,7 @@ export function consultarExencion(): Promise<boolean | null> {
  * La caché es de módulo, o sea de la carga de página. El «Cerrar sesión» de la pantalla sin
  * acceso hace `router.replace("/login")` —una navegación de cliente, sin recarga—, así que en
  * una tienda donde sale un `owner` y entra un vendedor en el mismo equipo, el vendedor heredaría
- * el `true` del anterior y a las 18:30 su reloj no se pararía. La respuesta va con la persona.
+ * el `true` del anterior y a las 20:00 su reloj no se pararía. La respuesta va con la persona.
  *
  * También la usan las pruebas para aislarse entre casos; ese es su segundo motivo, no el primero.
  */
@@ -85,7 +85,7 @@ export const REINTENTO_MS = 30_000;
  * no se sabe se vuelve a preguntar; en cuanto se sabe, se deja de preguntar.**
  *
  * Un reintento que llega tarde no hace daño: como en el minuto del corte `null` para, solo
- * puede convertir un paro en un no-paro **antes** de las 18:30, nunca después.
+ * puede convertir un paro en un no-paro **antes** de las 20:00, nunca después.
  */
 export function vigilarExencion(alSaber: (v: boolean) => void, intervaloMs: number = REINTENTO_MS): () => void {
   let vivo = true;

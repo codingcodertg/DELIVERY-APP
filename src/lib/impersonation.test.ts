@@ -80,7 +80,7 @@ describe("cuánto dura", () => {
   });
 
   it("sin hora de inicio se da por caducada, que es la dirección segura", () => {
-    // Al revés que el corte de las 18:30: allí la duda no puede echar a la empresa de la app,
+    // Al revés que el corte de las 20:00: allí la duda no puede echar a la empresa de la app,
     // y aquí la duda no puede dejar a alguien dentro de una identidad ajena.
     expect(impersonacionCaducada(0, 1_000_000)).toBe(true);
     expect(impersonacionCaducada(NaN, 1_000_000)).toBe(true);

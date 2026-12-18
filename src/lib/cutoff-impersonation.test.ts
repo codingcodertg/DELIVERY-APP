@@ -5,7 +5,7 @@ import { updateSession, type PuertaDeSesion } from "@/lib/supabase/middleware";
 import { COOKIE_RETORNO, empaquetar } from "@/lib/impersonation-cookie";
 import { IMPERSONACION_MINUTOS } from "@/lib/impersonation";
 
-// Donde se cruzan las dos ramas: el corte de las 18:30 (D-248) pillando a un admin dentro de la
+// Donde se cruzan las dos ramas: el corte de las 20:00 (D-248) pillando a un admin dentro de la
 // sesión de otra persona (D-243). Mandarlo al login COMO EL VENDEDOR sería dejarlo fuera de su
 // propia cuenta por una regla que ni siquiera es suya — y es justo lo que «entrar como» promete
 // que no pasa.
@@ -24,7 +24,7 @@ const puerta = (p: Partial<PuertaDeSesion>): PuertaDeSesion => ({
   session_created_at: "2026-09-10T15:00:00Z", deliveries_role: "sales", clockin_role: null, ...p,
 });
 
-describe("el corte de las 18:30 sobre una sesión impersonada", () => {
+describe("el corte de las 20:00 sobre una sesión impersonada", () => {
   it("devuelve al admin a su cuenta en vez de mandarlo al login como el vendedor", async () => {
     const r = await updateSession(pedir(vuelta(Date.now())), {
       getUser: async () => true, ahora: manana, gate: async () => puerta({}),
@@ -65,7 +65,7 @@ describe("el corte de las 18:30 sobre una sesión impersonada", () => {
 });
 
 describe("el orden de las dos comprobaciones", () => {
-  it("la caducidad de los 60 min manda sobre el corte de las 18:30", async () => {
+  it("la caducidad de los 60 min manda sobre el corte de las 20:00", async () => {
     // Las dos aplican a la vez: sesión impersonada vieja Y hora de cierre pasada. La de los 60
     // minutos va primero porque es la que sabe que hay una impersonación; con el orden al revés
     // se resolvería como un corte cualquiera y el motivo del rastro sería el equivocado.
@@ -95,7 +95,7 @@ describe("un parpadeo de red antes del corte no le quita la vuelta al admin", ()
   it("la cookie sobrevive al fallo, y la navegación siguiente acaba en el restaurador", async () => {
     const cookie = vuelta(Date.now());
 
-    // 1) Después de las 18:30, con impersonación viva, y `getUser` que NO puede contestar.
+    // 1) Después de las 20:00, con impersonación viva, y `getUser` que NO puede contestar.
     //    Con `!hasUser` a secas esto barrería la cookie; con ausencia confirmada, no.
     const r1 = await updateSession(pedir(cookie), {
       getUser: async () => null, ahora: manana, gate: async () => puerta({}),
@@ -120,7 +120,7 @@ describe("un parpadeo de red antes del corte no le quita la vuelta al admin", ()
 
 // ---- La vuelta automática cierra la sesión ajena igual que la manual (D-245, al rebasar) -----
 // Esta ruta no existía cuando se escribió el endurecimiento: es de esta rama. Sin esto, volver
-// por el corte de las 18:30 o por los 60 minutos dejaba viva la sesión del vendedor, y volver
+// por el corte de las 20:00 o por los 60 minutos dejaba viva la sesión del vendedor, y volver
 // pulsando el botón no. La misma acción con dos finales distintos según por dónde se llegara.
 describe("auto-return revoca la sesión ajena, en el orden y esperándola", () => {
   const src = readFileSync("src/app/api/impersonate/auto-return/route.ts", "utf8");

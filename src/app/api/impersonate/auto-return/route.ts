@@ -7,14 +7,14 @@ import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { revocarSesionImpersonada } from "@/lib/impersonation-revoke";
 
 /**
- * La vuelta que nadie pulsa (D-248, al rebasar «entrar como» con el cierre de las 18:30).
+ * La vuelta que nadie pulsa (D-248, al rebasar «entrar como» con el cierre de las 20:00).
  *
  * Hace lo mismo que `/api/impersonate/return`, pero por `GET` y terminando en una redirección,
  * porque quien la llama es **el middleware** y desde ahí solo se puede redirigir.
  *
  * Existe por dos caminos que antes acababan igual de mal:
  *
- *   · **El corte de las 18:30** pillando a un admin dentro de la sesión de un vendedor. Mandarlo
+ *   · **El corte de las 20:00** pillando a un admin dentro de la sesión de un vendedor. Mandarlo
  *     al login **como el vendedor** es quedarse fuera de la propia cuenta por una regla que ni
  *     siquiera es suya.
  *   · **Los 60 minutos** cumpliéndose con la pestaña cerrada, donde el banner no puede actuar.
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
   }
 
   // La sesión del vendedor se cierra en el servidor, y solo esa (D-245). Aquí llega por el
-  // corte de las 18:30 o por los 60 minutos, y en los dos casos la impersonación se acabó — que
+  // corte de las 20:00 o por los 60 minutos, y en los dos casos la impersonación se acabó — que
   // la sesión ajena siguiera viva sería lo mismo que en la vuelta manual.
   //
   // **Con `await`, no soltada**: esto termina en un `redirect`, y en Vercel la función se puede
