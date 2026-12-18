@@ -527,3 +527,34 @@ test("0.7.3 motivoAuxiliar con opción, reintento y lo que abrió la página; te
   assert.equal(N.textoDeCv({ result: "saved", via: "window.open" }), "CV guardado en RTG Hub (vía window.open)");
   assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
 });
+
+test("0.7.5 descargaManual acepta los nombres y URLs reales de Indeed", () => {
+  const a = N.descargaManual({ url: "https://resumes.indeed.com/rpc/download/abc123def456", filename: "C:\\Users\\x\\Downloads\\Jose-Salas-profile.pdf", mime: "application/pdf", referrer: "https://resumes.indeed.com/resume/abcdef1234" });
+  assert.equal(a.esquema, "https");
+  assert.equal(a.nombre, "*-profile.pdf");
+  assert.equal(a.perfilIndeed, true);
+  assert.equal(N.descargaManual({ url: "https://d2q79iu7y748jz.indeed-cdn.com/x/resume.pdf", filename: "resume" }).nombre, "resume*");
+  assert.equal(N.descargaManual({ url: "https://www.indeed-cdn.com/files/resume.pdf" }).esquema, "https");
+  assert.equal(N.descargaManual({ url: "blob:https://resumes.indeed.com/1234-5678" }).esquema, "blob");
+  assert.equal(N.descargaManual({ url: "data:application/pdf;base64,JVBERi0=" }).esquema, "data");
+  assert.equal(N.descargaManual({ url: "https://evil.com/resume.pdf" }), null);
+  assert.equal(N.descargaManual({ url: "http://resumes.indeed.com/x.pdf" }), null);
+  assert.equal(N.descargaManual({ url: "blob:https://evil-indeed.com/1" }), null);
+  assert.equal(N.descargaManual({ url: "https://indeed.com.evil.com/x" }), null);
+});
+
+test("0.7.5 patronNombre y lineaGrabaDescarga no llevan el nombre del candidato", () => {
+  assert.equal(N.patronNombre("Jose-Salas-profile.pdf"), "*-profile.pdf");
+  assert.equal(N.patronNombre("resume (1).pdf"), "resume*.pdf");
+  assert.equal(N.patronNombre("Jose Salas Resume.docx"), "*resume*.docx");
+  assert.equal(N.patronNombre("Jose.pdf"), "*.pdf");
+  const l = N.lineaGrabaDescarga({ url: "https://resumes.indeed.com/download/Ab12345678?token=SECRETO", filename: "Jose-Salas-profile.pdf", mime: "application/pdf", referrer: "https://resumes.indeed.com/resume/abcdef1234?x=1" });
+  assert.ok(!/Jose|Salas|SECRETO|abcdef1234/.test(l), l);
+  assert.ok(l.includes("aceptada"));
+});
+
+test("0.7.5 enmascara y lineaRed quitan datos personales y valores", () => {
+  assert.equal(N.enmascara("Jose Salas jose@mail.com (956) 555-1234", ["Jose Salas"]), "[nombre] [nombre] [correo] (#");
+  const r = N.lineaRed({ via: "fetch", metodo: "post", url: "https://resumes.indeed.com/api/resume/abcdef1234/pdf?id=999&name=Jose", status: 200, tipo: "application/pdf; charset=x" });
+  assert.equal(r, "fetch POST resumes.indeed.com/api/resume/:id/pdf ?id,name → 200 application/pdf");
+});
