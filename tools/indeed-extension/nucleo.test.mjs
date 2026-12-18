@@ -488,3 +488,42 @@ test("0.7.2 resumenDescargasAux: ninguna, otra clave, sin clave y la del perfil"
   assert.match(N.resumenDescargasAux([{ ...otra, clave: null }], "k1", desde), /sin clave de perfil en el referrer/);
   assert.equal(N.resumenDescargasAux([otra, { en: 1500, clave: "k1", resultado: "failed (hub caído)" }], "k1", desde), "descarga del perfil vista: failed (hub caído)");
 });
+
+// --- 0.7.3: Indeed abre el PDF en vez de descargarlo -------------------------------------------------------------------
+test("0.7.3 describeOpcion: atributos sin query ni ids", () => {
+  const s = N.describeOpcion({ tag: "A", role: "menuitem", testid: "download-pdf", href: "/api/resume/abc123def456/pdf?token=SECRETO", base: "https://resumes.indeed.com/resume/k1", download: "", target: "_blank" });
+  assert.match(s, /^a role=menuitem testid=download-pdf href=resumes\.indeed\.com\/api\/resume\/:id\/pdf download target=_blank$/);
+  assert.ok(!s.includes("SECRETO"));
+  assert.equal(N.describeOpcion({ tag: "BUTTON" }), "button");
+  assert.equal(N.describeOpcion(null), "?");
+});
+
+test("0.7.3 urlAbiertaValida: solo Indeed, mismo perfil y después del clic", () => {
+  const href = "https://resumes.indeed.com/resume/abcdef1234567890";
+  const ruta = "/resume/abcdef1234567890";
+  const dato = (o) => JSON.stringify({ ruta, en: 2000, via: "window.open", ...o });
+  assert.deepEqual(N.urlAbiertaValida(dato({ url: "https://resumes.indeed.com/api/pdf/x.pdf" }), href, 1000), { url: "https://resumes.indeed.com/api/pdf/x.pdf", via: "window.open" });
+  assert.equal(N.urlAbiertaValida(dato({ url: "https://evil.example.com/x.pdf" }), href, 1000), null);
+  assert.equal(N.urlAbiertaValida(dato({ url: "https://resumes.indeed.com/api/pdf/x.pdf" }), href, 3000), null, "anterior al clic");
+  assert.equal(N.urlAbiertaValida(dato({ url: "https://resumes.indeed.com/api/pdf/x.pdf", ruta: "/resume/otraclave99999999" }), href, 1000), null);
+  assert.ok(N.urlAbiertaValida(dato({ url: "blob:https://resumes.indeed.com/1234-5678" }), href, 0));
+  assert.equal(N.urlAbiertaValida(dato({ url: "blob:https://employers.indeed.com/1234" }), href, 0), null, "blob de otro origen");
+  assert.ok(N.urlAbiertaValida(dato({ url: "data:application/pdf;base64,JVBERi0=" }), href, 0));
+  assert.equal(N.urlAbiertaValida(dato({ url: href }), href, 0), null, "la propia página del perfil no es un archivo");
+  assert.equal(N.urlAbiertaValida("no json", href, 0), null);
+});
+
+test("0.7.3 urlDePestanaHija", () => {
+  assert.deepEqual(N.urlDePestanaHija("https://resumes.indeed.com/x.pdf"), { esquema: "https", url: "https://resumes.indeed.com/x.pdf" });
+  assert.equal(N.urlDePestanaHija("blob:https://resumes.indeed.com/1").esquema, "blob");
+  assert.equal(N.urlDePestanaHija("data:application/pdf;base64,JVBERi0=").esquema, "data");
+  assert.equal(N.urlDePestanaHija("https://google.com/x.pdf"), null);
+  assert.equal(N.urlDePestanaHija("about:blank"), null);
+});
+
+test("0.7.3 motivoAuxiliar con opción, reintento y lo que abrió la página; textoDeCv con vía", () => {
+  const s = N.motivoAuxiliar({ version: "0.7.3", aterrizo: true, flecha: true, opcion: "cv", elemento: "div role=menuitem", reintento: true, pagina: "la página no abrió ni enlazó nada" });
+  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · reintento con la pestaña visible · página: la página no abrió ni enlazó nada");
+  assert.equal(N.textoDeCv({ result: "saved", via: "window.open" }), "CV guardado en RTG Hub (vía window.open)");
+  assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
+});

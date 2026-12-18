@@ -123,6 +123,8 @@ async function perfilAuto(msg) {
   let tabId = null;
   try {
     const desde = Date.now();
+    hijasVistas = [];
+    ultimoFoco = null;
     const tab = await chrome.tabs.create({ url: perfil.url, active: false });
     tabId = tab.id;
     const r = await new Promise((resolver) => {
@@ -135,17 +137,18 @@ async function perfilAuto(msg) {
         resolver(r);
       }
       chrome.tabs.onRemoved.addListener(alCerrar);
-      aux = { tabId, perfil, externalId: msg.externalId, fin };
+      aux = { tabId, perfil, externalId: msg.externalId, fin, hijas: [], foco: null };
     });
     // 0.7.2: si no se guardó, el motivo lleva la versión y lo que vio chrome.downloads (antes se perdía).
     if (r.result === "saved" || r.result === "exists") return r;
-    const vio = N.resumenDescargasAux(descargas, perfil.clave, desde);
+    const vio = `${N.resumenDescargasAux(descargas, perfil.clave, desde)}${hijasVistas.length ? ` · pestañas nuevas: ${hijasVistas.join("; ")}` : " · Indeed no abrió pestañas nuevas"}`;
     const base = r.error || "sin motivo";
-    return { ...r, error: `${base.startsWith("[v") ? base : `[v${VERSION}] ${base}`} · ${vio}`.slice(0, 400) };
+    return { ...r, error: `${base.startsWith("[v") ? base : `[v${VERSION}] ${base}`} · ${vio}`.slice(0, 700) };
   } catch {
     aux = null;
     return { result: "failed", error: "no se pudo abrir el perfil" };
   } finally {
+    await devuelveFoco();
     if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
     await chrome.storage.session.remove("auxHasta").catch(() => {});
   }
@@ -274,7 +277,7 @@ if (chrome.downloads && chrome.downloads.onCreated) {
       anotaDiag(d, { mismoPerfil: true, resultado: "procesando (pestaña auxiliar)" });
       procesaDescarga(d, a.tabId, a.externalId).then((r) => {
         if (r.result === "saved" || r.result === "exists") quitaDescargaAuto(d.id);
-        if (aux === a) a.fin({ result: r.result, error: r.error || null, perfil: !!d.perfilIndeed });
+        if (aux === a) a.fin({ result: r.result, error: r.error || null, perfil: !!d.perfilIndeed, via: "chrome.downloads" });
       });
       return;
     }
@@ -315,6 +318,64 @@ async function cvDescarga(msg, sender) {
   return { ...r, perfil: !!d.perfilIndeed };
 }
 
+// ---------------------------------------------------------------------------
+// 0.7.3: Indeed puede ABRIR el PDF en una pestaña nueva en vez de descargarlo. Toda pestaña cuyo openerTabId es la
+// pestaña auxiliar se mira: si su URL es https *.indeed.com, blob: o data: de Indeed se baja (sesión de Indeed / desde la
+// auxiliar), se valida por bytes y se sube al externalId del worker. La pestaña hija se cierra siempre (la abrió la
+// extensión). Sin permisos nuevos: tabs.onCreated/onUpdated dan la URL en hosts con host_permissions (*.indeed.com).
+// ---------------------------------------------------------------------------
+let hijasVistas = [];
+let ultimoFoco = null; // { tabId, devuelto } del respaldo activaAux; sobrevive a aux = null // diagnóstico: host+ruta oculta de cada pestaña nueva
+const hijasEnProceso = new Set();
+
+function miraHija(tabId, url) {
+  const a = aux;
+  if (!a || hijasEnProceso.has(tabId)) return;
+  const h = N.urlDePestanaHija(url);
+  if (!h) {
+    if (url && !/^about:|^chrome:/i.test(url)) hijasVistas.push(`${N.rutaSegura(url)} (no es de Indeed)`);
+    return;
+  }
+  hijasEnProceso.add(tabId);
+  const d = { id: `tab${tabId}`, en: Date.now(), esquema: h.esquema, url: h.url, ruta: N.rutaSegura(h.url), clave: a.perfil.clave };
+  procesaDescarga(d, a.tabId, a.externalId).then((r) => {
+    hijasVistas.push(`${d.ruta} → ${r.result}${r.error ? ` (${String(r.error).slice(0, 60)})` : ""}`);
+    chrome.tabs.remove(tabId).catch(() => {});
+    hijasEnProceso.delete(tabId);
+    if (aux === a && (r.result === "saved" || r.result === "exists")) a.fin({ result: r.result, error: null, perfil: false, via: "pestaña nueva" });
+  });
+}
+
+if (chrome.tabs && chrome.tabs.onCreated) {
+  chrome.tabs.onCreated.addListener((tab) => {
+    if (!aux || tab.openerTabId !== aux.tabId) return;
+    aux.hijas.push(tab.id);
+    const u = tab.pendingUrl || tab.url;
+    if (u && u !== "about:blank") miraHija(tab.id, u);
+  });
+  chrome.tabs.onUpdated.addListener((tabId, cambio) => {
+    if (!aux || !aux.hijas.includes(tabId) || !cambio.url) return;
+    if (cambio.url !== "about:blank") miraHija(tabId, cambio.url);
+  });
+}
+
+/** Respaldo: la pestaña auxiliar se hace visible un momento (algunas descargas no salen de una pestaña oculta). */
+async function activaAux(tab) {
+  const a = aux;
+  const [antes] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
+  a.foco = ultimoFoco = { tabId: antes ? antes.id : null };
+  await chrome.tabs.update(tab.id, { active: true });
+  setTimeout(() => { if (aux === a) devuelveFoco(); }, 5000);
+  return { ok: true };
+}
+
+async function devuelveFoco() {
+  const f = ultimoFoco;
+  if (!f || f.devuelto) return;
+  f.devuelto = true;
+  if (typeof f.tabId === "number") await chrome.tabs.update(f.tabId, { active: true }).catch(() => {});
+}
+
 const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
 
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
@@ -325,10 +386,16 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg && msg.tipo === "auxiliarFin") {
     if (esAux(sender)) {
       const r = msg.resultado || {};
-      aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 200) : null, perfil: r.perfil === true });
+      aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 400) : null, perfil: r.perfil === true, via: typeof r.via === "string" ? r.via.slice(0, 40) : undefined });
     }
     responder({ ok: true });
     return false;
+  }
+  if (msg && msg.tipo === "activaAux") {
+    // 0.7.3 (respaldo): solo la pestaña auxiliar, una vez; el foco vuelve a la pestaña de antes (devuelveFoco).
+    if (!esAux(sender) || aux.foco) { responder({ ok: false }); return false; }
+    activaAux(sender.tab).then(responder, () => responder({ ok: false }));
+    return true;
   }
   if (msg && msg.tipo === "diagDescargas") {
     chrome.storage.session.get("ultimaDescarga").then(

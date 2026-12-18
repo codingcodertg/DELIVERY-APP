@@ -354,6 +354,10 @@
             return { result: "not-found", error: `no encontré la opción de descarga en el menú de Indeed (${ultimoMenu})` };
           }
           const r = await espera;
+          if (r && (r.result === "saved" || r.result === "exists")) return { ...r, via: r.via || "chrome.downloads" };
+          // 0.7.3: Indeed pudo abrir el PDF en vez de descargarlo.
+          const ru = await cvDeUrlPagina(externalId, clicEn);
+          if (ru) return ru;
           return r || { result: "failed", error: "sin respuesta de la extensión" };
         }
         muestraToast("Buscando el CV en las descargas de Indeed…");
@@ -419,6 +423,40 @@
    */
   const ZONA_DESCARGA = "[data-testid='isp_action_bar'], [data-testid='sourcing-download-menu']";
   let ultimoMenu = "sin menú";
+  let ultimoElemento = null; // 0.7.3: atributos de la opción pulsada (diagnóstico)
+  let clicEn = 0; // 0.7.3: cuándo se pulsó la opción (la URL capturada tiene que ser posterior)
+
+  /**
+   * 0.7.3: si Indeed ABRIÓ el archivo (window.open / enlace / <a download>) en vez de descargarlo, captura-pagina.js dejó
+   * la URL en <html data-rtg-url>. Se baja desde ESTA pestaña con la sesión de Indeed, se valida y se sube. null = no hay.
+   */
+  async function cvDeUrlPagina(externalId, desde) {
+    const cap = N.urlAbiertaValida(document.documentElement.getAttribute("data-rtg-url"), location.href, desde);
+    if (!cap) return null;
+    try {
+      let bytes = cap.url.startsWith("data:") ? N.bytesDeDataUrl(cap.url) : null;
+      if (!bytes) {
+        const res = await fetch(cap.url, { credentials: "include" });
+        if (!res.ok) return { result: "failed", error: `Indeed respondió ${res.status} (${cap.via})`, via: cap.via };
+        const largo = Number(res.headers.get("content-length") || "0");
+        if (largo > N.MAX_CV_EXTENSION) return { result: "failed", error: "el CV pasa de 4 MB", via: cap.via };
+        bytes = new Uint8Array(await res.arrayBuffer());
+      }
+      const v = N.validaCvBytes(bytes);
+      if (!v.ok) return { result: "failed", error: `${v.motivo} (${cap.via} → ${N.rutaSegura(cap.url)})`, via: cap.via };
+      const r = await pideAlServicio({ tipo: "cv", externalId, base64: N.aBase64(bytes) });
+      return { ...(r || { result: "failed", error: "sin respuesta de la extensión" }), via: cap.via };
+    } catch {
+      return { result: "failed", error: `no se pudo leer lo que abrió Indeed (${cap.via} → ${N.rutaSegura(cap.url)})`, via: cap.via };
+    }
+  }
+  const lineaPagina = (desde) => {
+    try {
+      const d = JSON.parse(document.documentElement.getAttribute("data-rtg-url") || "null");
+      if (!d || !(d.en >= desde)) return "la página no abrió ni enlazó nada";
+      return `la página abrió ${N.rutaSegura(d.url)} por ${String(d.via).slice(0, 30)} (no válida para este perfil)`;
+    } catch { return "?"; }
+  };
   function controlDescarga() {
     for (const z of document.querySelectorAll(ZONA_DESCARGA)) {
       for (const b of [z, ...z.querySelectorAll("button, [role='button']")]) {
@@ -450,7 +488,15 @@
     }
     ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
     if (!op) return null;
-    els[op.indice].click();
+    const el = els[op.indice];
+    const ancla = el.matches("a") ? el : el.closest("a") || el.querySelector("a[href]");
+    ultimoElemento = N.describeOpcion({
+      tag: el.tagName, role: el.getAttribute("role"), testid: el.getAttribute("data-testid"),
+      href: ancla && ancla.getAttribute("href"), base: location.href, download: ancla ? ancla.getAttribute("download") : null,
+      target: ancla && ancla.getAttribute("target"), anclaDentro: !!ancla && ancla !== el,
+    });
+    clicEn = Date.now();
+    el.click();
     return op.tipo;
   }
 
@@ -485,8 +531,28 @@
       const listo = sourcing ? !!capturaCv() : !!(document.querySelector(X.SELECTORES.perfilSolicitud) && X.enlaceCv(document, false).url);
       if (listo) {
         const rc = await enviaCv(yo.externalId, sourcing);
-        fin({ result: rc.result, error: rc.pista ? "Indeed no generó el CV" : rc.error, perfil: rc.perfil === true });
+        fin({ result: rc.result, error: rc.pista ? "Indeed no generó el CV" : rc.error, perfil: rc.perfil === true, via: sourcing ? "blob de la página" : "enlace del CV" });
         return true;
+      }
+      // 0.7.3: Indeed abrió el PDF (window.open / enlace / <a download>) en vez de descargarlo.
+      if (sourcing && menuPulsado) {
+        const ru = await cvDeUrlPagina(yo.externalId, clicEn);
+        if (ru && (ru.result === "saved" || ru.result === "exists")) {
+          fin({ result: ru.result, error: null, perfil: etapa.opcion === "perfil", via: ru.via });
+          return true;
+        }
+        if (ru && !etapa.urlFallo) etapa.urlFallo = ru.error;
+      }
+      // 0.7.3 (respaldo, una vez): a los 7 s sin nada, la pestaña se hace visible un momento y se vuelve a pulsar; el
+      // worker devuelve el foco a la pestaña de antes.
+      if (sourcing && menuPulsado && !etapa.reintento && Date.now() - clicEn > 7000) {
+        etapa.reintento = true;
+        const ok = await pideAlServicio({ tipo: "activaAux" });
+        if (ok && ok.ok) {
+          await pausa(600);
+          const op2 = await pulsaDescargaIndeed().catch(() => null);
+          if (op2) etapa.opcion = op2;
+        }
       }
       // 0.7.1: sin esperar 5 s; en cuanto aparece la flecha de descarga, una sola vez (nunca en bucle).
       if (sourcing && !menuPulsado && controlDescarga()) {
@@ -494,11 +560,15 @@
         etapa.flecha = true;
         etapa.opcion = await pulsaDescargaIndeed().catch(() => null);
         etapa.menu = ultimoMenu;
+        etapa.elemento = ultimoElemento;
       }
       await pausa(500);
     }
     // 0.7.2: el motivo dice en qué etapa se quedó (antes: «el perfil no mostró el CV» para todo).
-    if (sourcing) fin({ result: etapa.aterrizo ? "not-found" : "failed", error: N.motivoAuxiliar(etapa) });
+    if (sourcing) {
+      etapa.pagina = etapa.urlFallo || (menuPulsado ? lineaPagina(clicEn) : null);
+      fin({ result: etapa.aterrizo ? "not-found" : "failed", error: N.motivoAuxiliar(etapa) });
+    }
     else fin({ result: N.aterrizoEnPerfil(yo.perfil, location.href) ? "not-found" : "failed", error: N.aterrizoEnPerfil(yo.perfil, location.href) ? "el perfil no mostró el CV" : "Indeed no abrió el perfil (¿sesión?)" });
     return true;
   }

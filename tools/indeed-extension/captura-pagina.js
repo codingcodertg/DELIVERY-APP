@@ -92,4 +92,39 @@
     });
     return abrir.apply(this, args);
   };
+  // 4) 0.7.3: Indeed puede ABRIR el PDF en vez de descargarlo (window.open, <a target=_blank>, <a download> sobre un
+  // blob). Se anota la URL que la página quiso abrir en <html data-rtg-url> ({ url, via, ruta, en }); content.js la valida
+  // (N.urlAbiertaValida: solo Indeed, mismo perfil, posterior al clic) y la baja él mismo. Nada se bloquea.
+  function avisaUrl(u, via) {
+    try {
+      const abs = new URL(String(u), location.href).href;
+      if (!/^(https:|blob:|data:application\/(pdf|octet-stream))/i.test(abs)) return;
+      document.documentElement.setAttribute("data-rtg-url", JSON.stringify({ url: abs, via, ruta: location.pathname, en: Date.now() }));
+      document.dispatchEvent(new CustomEvent("rtg-indeed-url"));
+    } catch { /* nada */ }
+  }
+  const viaAncla = (a, como) => `${como}${a.hasAttribute("download") ? " download" : ""}${a.target ? ` target=${a.target}` : ""}`.slice(0, 30);
+
+  const abrirVentana = window.open;
+  window.open = function (u, ...resto) {
+    try { if (u) avisaUrl(u, "window.open"); } catch { /* nada */ }
+    return abrirVentana.call(this, u, ...resto);
+  };
+  const clicAncla = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    try { if (this.href) avisaUrl(this.href, viaAncla(this, "a.click")); } catch { /* nada */ }
+    return clicAncla.call(this);
+  };
+  const despacha = EventTarget.prototype.dispatchEvent;
+  EventTarget.prototype.dispatchEvent = function (ev) {
+    try { if (this instanceof HTMLAnchorElement && ev && ev.type === "click" && this.href) avisaUrl(this.href, viaAncla(this, "a.dispatch")); } catch { /* nada */ }
+    return despacha.call(this, ev);
+  };
+  // Clic (del usuario o de la extensión) en un enlace de la página que abre otra pestaña o descarga.
+  document.addEventListener("click", (e) => {
+    try {
+      const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (a && (a.hasAttribute("download") || a.target === "_blank" || /^blob:/i.test(a.href))) avisaUrl(a.href, viaAncla(a, "enlace"));
+    } catch { /* nada */ }
+  }, true);
 })();

@@ -135,3 +135,7 @@ Indeed»; después recarga la pestaña de Indeed.
 Desde la raíz del repositorio: `node --test tools/indeed-extension/nucleo.test.mjs` (funciones puras: identificadores, deduplicado,
 textos de resultado, detección del enlace del CV, validación por bytes y, desde 0.6.0, elección del perfil de la cabecera
 y externalId unificado).
+
+## 0.7.3
+
+Si Indeed abre el PDF en vez de descargarlo, la extensión también lo coge: pestaña nueva abierta por la pestaña oculta (se baja y se cierra), `window.open` / enlace / `<a download>` de la página (captura-pagina.js deja la URL en `data-rtg-url`) y, como respaldo una sola vez, la pestaña oculta se hace visible ~5 s y se vuelve a pulsar. El panel dice por qué vía llegó el CV o, si no llegó, los atributos de la opción pulsada y lo que abrió la página. Sin permisos nuevos.
