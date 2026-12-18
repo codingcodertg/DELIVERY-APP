@@ -522,8 +522,8 @@ test("0.7.3 urlDePestanaHija", () => {
 });
 
 test("0.7.3 motivoAuxiliar con opción, reintento y lo que abrió la página; textoDeCv con vía", () => {
-  const s = N.motivoAuxiliar({ version: "0.7.3", aterrizo: true, flecha: true, opcion: "cv", elemento: "div role=menuitem", reintento: true, pagina: "la página no abrió ni enlazó nada" });
-  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · reintento con la pestaña visible · página: la página no abrió ni enlazó nada · menú: sin menú");
+  const s = N.motivoAuxiliar({ version: "0.7.3", aterrizo: true, flecha: true, opcion: "cv", elemento: "div role=menuitem", intentos: 2, probadas: ["perfil", "cv"], pagina: "la página no abrió ni enlazó nada" });
+  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · intentos: 2 (perfil→cv, pestaña oculta) · página: la página no abrió ni enlazó nada · menú: sin menú");
   assert.equal(N.textoDeCv({ result: "saved", via: "window.open" }), "CV guardado en RTG Hub (vía window.open)");
   assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
 });
@@ -575,4 +575,17 @@ test("0.7.7 motivoAuxiliar siempre lleva las opciones del menú", () => {
   const s = N.motivoAuxiliar({ version: "0.7.7", aterrizo: true, flecha: true, opcion: "perfil", menu: "opciones: Download profile" });
   assert.match(s, /se pulsó «perfil».* · menú: Download profile$/);
   assert.match(N.motivoAuxiliar({ version: "0.7.7", aterrizo: true, flecha: true, opcion: "cv" }), / · menú: sin menú$/);
+});
+
+test("0.7.8 urlAuxiliar marca la pestaña auxiliar y aterrizoEnPerfil la acepta", () => {
+  assert.equal(N.urlAuxiliar("https://resumes.indeed.com/resume/abc?x=1"), "https://resumes.indeed.com/resume/abc?x=1#rtg-aux");
+  assert.equal(N.urlAuxiliar("https://resumes.indeed.com/resume/abc#otro"), "https://resumes.indeed.com/resume/abc#rtg-aux");
+  const p = N.perfilDeEnlace("https://resumes.indeed.com/resume/abc123");
+  if (p) assert.equal(N.aterrizoEnPerfil(p, N.urlAuxiliar(p.url)), true);
+});
+test("0.7.8 tocaOtroIntento: a los 5 s y como mucho dos opciones", () => {
+  assert.equal(N.tocaOtroIntento(1000, 5999, ["perfil"]), false);
+  assert.equal(N.tocaOtroIntento(1000, 6000, ["perfil"]), true);
+  assert.equal(N.tocaOtroIntento(1000, 60000, ["perfil", "cv"]), false);
+  assert.equal(N.tocaOtroIntento(0, 60000, []), false);
 });

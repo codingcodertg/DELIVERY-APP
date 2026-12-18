@@ -96,7 +96,7 @@ Al pulsar **Enviar a RTG Hub** en una conversación de Messages (y solo entonces
    (`src-<resumeKey>` en Sourcing, `app-<id>` en aplicantes) en lugar de `msg-<conversación>`. Si este Chrome ya
    había mandado esa conversación con el id viejo (`msg-…`), se sigue usando el viejo para no duplicar. El hub no cambia:
    sigue ligando mensajes a fichas por nombre + puesto, y nunca escribe en una ficha que coincide solo por nombre.
-4. **Límites**: una pestaña auxiliar a la vez; corta a los **25 s** y cierra la pestaña; sin reintentos; solo
+4. **Límites**: una pestaña auxiliar a la vez; corta a los **23 s** y cierra la pestaña; nunca se muestra (0.7.8: `oculta-pagina.js` finge visibilidad solo en la pestaña `#rtg-aux`; prueba «perfil» y luego «cv»); solo
    `resumes.indeed.com` / `employers.indeed.com`. La pestaña auxiliar solo se reconoce por su id de pestaña (lo
    confirma el service worker). No hace falta el permiso «tabs».
 5. Sin enlace de perfil en la cabecera, todo sigue como en 0.5.5. «Copiar diagnóstico» incluye la línea «Perfil enlazado
