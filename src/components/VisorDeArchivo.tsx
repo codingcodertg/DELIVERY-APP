@@ -44,7 +44,7 @@ export function VisorDeArchivo({ archivo, onClose, t }: {
         </div>
         <div style={{ flex: 1, minHeight: 0, background: "var(--bg, #f1f5f9)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {tipo === "pdf" ? (
-            <iframe src={archivo.url} title={archivo.nombre} style={{ width: "100%", height: "100%", border: 0, background: "var(--card, #fff)" }} />
+            <iframe src={`${archivo.url}#navpanes=0&view=FitH`} title={archivo.nombre} style={{ width: "100%", height: "100%", border: 0, background: "var(--card, #fff)" }} />
           ) : tipo === "imagen" ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={archivo.url} alt={archivo.nombre} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
