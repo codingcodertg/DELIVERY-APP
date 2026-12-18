@@ -687,7 +687,7 @@
   /** Texto del panel para el resultado del CV (de la extensión o del hub). */
   function textoDeCv(r) {
     if (!r) return "CV: sin respuesta";
-    if (r.result === "saved") return "CV guardado en RTG Hub";
+    if (r.result === "saved") return r.perfil ? "Perfil de Indeed guardado en RTG Hub" : "CV guardado en RTG Hub";
     if (r.result === "exists") return "CV: la ficha ya tenía CV (no se sobrescribió)";
     if (r.result === "not-found") return "CV no encontrado" + (r.error ? `: ${r.error}` : "");
     return `CV no guardado: ${r.error || "motivo desconocido"}`;
@@ -782,6 +782,24 @@
     }
   }
 
+  /**
+   * 0.7.1: qué opción del menú de descarga de Indeed pulsar. opciones = [{ texto, dentro }] (dentro: está en
+   * isp_action_bar / sourcing-download-menu o en el menú que abrió su flecha). Primero el CV, luego el «Indeed profile»,
+   * luego cualquier «PDF». Lo que no está dentro (p. ej. enlaces en mensajes) nunca cuenta. Devuelve { indice, tipo } o null.
+   */
+  const RE_OPC_CV = /\b(resume|r[ée]sum[ée]|cv|curr[íi]cul(um|o))\b/i;
+  const RE_OPC_PERFIL = /\b(profile|perfil)\b/i;
+  function eligeOpcionDescarga(opciones) {
+    const lista = (opciones || []).map((o, i) => ({ i, t: String((o && o.texto) || "").replace(/\s+/g, " ").trim(), dentro: !!(o && o.dentro) }))
+      .filter((o) => o.dentro && o.t && o.t.length <= 80);
+    const cv = lista.find((o) => RE_OPC_CV.test(o.t) && !RE_OPC_PERFIL.test(o.t));
+    if (cv) return { indice: cv.i, tipo: "cv" };
+    const pf = lista.find((o) => RE_OPC_PERFIL.test(o.t));
+    if (pf) return { indice: pf.i, tipo: "perfil" };
+    const pdf = lista.find((o) => /\bpdf\b/i.test(o.t));
+    return pdf ? { indice: pdf.i, tipo: "pdf" } : null;
+  }
+
   /** Línea del diagnóstico con lo último que vio chrome.downloads (solo host+ruta, sin query ni nombre). */
   function lineaDescarga(r) {
     if (!r) return "Descargas de Indeed vistas: ninguna (desde que se cargó la extensión)";
@@ -794,7 +812,7 @@
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil,
-    descargaDeIndeed, descargaParaClave, bytesDeDataUrl, lineaDescarga,
+    descargaDeIndeed, descargaParaClave, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

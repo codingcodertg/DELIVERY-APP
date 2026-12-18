@@ -340,9 +340,23 @@
       let { url, boton } = X.enlaceCv(document, sourcing);
       // Smart Sourcing: el CV que generó la propia página al usar el menú de descarga de Indeed (captura-pagina.js).
       if (!url && sourcing) url = capturaCv();
-      // 0.7.0: el «Indeed profile» PDF no pasa por la página; lo ve el worker en chrome.downloads (reciente o en 25 s).
+      // 0.7.1 (1 clic): la propia extensión pulsa la descarga de Indeed (CV o, si no hay, «Indeed profile»), el worker la
+      // ve en chrome.downloads, la sube y borra el duplicado. Si la página no tiene ese menú: descarga reciente (0.7.0).
       if (!url && sourcing) {
-        muestraToast("Buscando el CV en las descargas de Indeed… (si no lo bajaste, pulsa la flecha de descarga de Indeed)");
+        if (controlDescarga()) {
+          muestraToast("Bajando el CV/perfil de Indeed…");
+          const espera = pideAlServicio({ tipo: "cvDescarga", externalId, auto: true });
+          await pausa(150); // que el worker ya esté esperando antes del clic
+          const op = await pulsaDescargaIndeed().catch(() => null);
+          if (!op) {
+            pideAlServicio({ tipo: "cancelaEsperaAuto" });
+            await espera;
+            return { result: "not-found", error: `no encontré la opción de descarga en el menú de Indeed (${ultimoMenu})` };
+          }
+          const r = await espera;
+          return r || { result: "failed", error: "sin respuesta de la extensión" };
+        }
+        muestraToast("Buscando el CV en las descargas de Indeed…");
         const r = await pideAlServicio({ tipo: "cvDescarga", externalId });
         return r || { result: "failed", error: "sin respuesta de la extensión" };
       }
@@ -387,7 +401,7 @@
   // Captura del CV en Smart Sourcing: captura-pagina.js (mundo de la página) deja un blob: en <html data-rtg-cv> y avisa
   // con «rtg-indeed-cv». Aquí solo se acepta un blob: del mismo origen y del mismo resumeKey (N.capturaValida).
   // ---------------------------------------------------------------------------
-  const PISTA_CV = "Para guardar el CV: pulsa la flecha de descarga de Indeed (Download) y luego Enviar";
+  const PISTA_CV = "Pulsa Enviar: la extensión baja el CV (o el perfil) de Indeed sola";
   const capturaCv = () => N.capturaValida(document.documentElement.getAttribute("data-rtg-cv"), location.href);
   document.addEventListener("rtg-indeed-cv", () => setTimeout(() => { ultimaHuella = ""; revisa(); }, 0));
 
@@ -397,30 +411,50 @@
   // (eso ya lo hizo Messages): solo busca el CV, lo manda y avisa. El worker cierra la pestaña y corta a los 25 s.
   // ---------------------------------------------------------------------------
   const TIEMPO_BUSQUEDA_MS = 22000;
-  const ESPERA_ANTES_DEL_MENU_MS = 5000;
   const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /**
-   * Sourcing: si el visor no generó el CV solo, abre UNA vez el menú de descarga de Indeed (sourcing-download-menu) y
-   * pulsa la opción PDF. Solo en la pestaña auxiliar, porque el dueño pidió traer el CV sin abrir el perfil.
+   * 0.7.1: la flecha de descarga de Indeed en el perfil de Sourcing. Solo dentro de isp_action_bar /
+   * sourcing-download-menu (nunca enlaces de mensajes).
    */
-  async function pulsaMenuPdf() {
-    const menu = document.querySelector("[data-testid='sourcing-download-menu']");
-    if (!menu) return false;
-    const boton = menu.matches("button, [role='button']") ? menu : menu.querySelector("button, [role='button']") || menu;
-    boton.click();
-    await pausa(800);
-    const zonas = [...document.querySelectorAll("[role='menu'], [role='listbox']"), menu];
-    for (const z of zonas) {
-      for (const el of z.querySelectorAll("[role='menuitem'], [role='option'], button, a, li")) {
-        if (el.closest("#rtg-indeed-host")) continue;
-        if (/\bpdf\b/i.test((el.innerText || el.textContent || "").trim()) || /pdf/i.test(el.getAttribute("data-testid") || "")) {
-          el.click();
-          return true;
-        }
+  const ZONA_DESCARGA = "[data-testid='isp_action_bar'], [data-testid='sourcing-download-menu']";
+  let ultimoMenu = "sin menú";
+  function controlDescarga() {
+    for (const z of document.querySelectorAll(ZONA_DESCARGA)) {
+      for (const b of [z, ...z.querySelectorAll("button, [role='button']")]) {
+        if (!b.matches("button, [role='button']")) continue;
+        const t = `${b.getAttribute("aria-label") || ""} ${b.innerText || b.textContent || ""} ${b.getAttribute("data-testid") || ""}`;
+        if (/download|descarg/i.test(t)) return b;
       }
     }
-    return false;
+    return null;
+  }
+
+  /**
+   * Abre UNA vez el menú de descarga de Indeed y pulsa la opción: primero el CV, si no el «Indeed profile», si no «PDF»
+   * (N.eligeOpcionDescarga). Devuelve el tipo elegido o null. Solo se llama desde «Enviar» (o la pestaña auxiliar).
+   */
+  async function pulsaDescargaIndeed() {
+    const boton = controlDescarga();
+    if (!boton) { ultimoMenu = "sin flecha de descarga"; return null; }
+    boton.click();
+    await pausa(800);
+    const zonas = [...document.querySelectorAll(ZONA_DESCARGA)];
+    const ctl = boton.getAttribute("aria-controls");
+    if (ctl && document.getElementById(ctl)) zonas.push(document.getElementById(ctl));
+    const els = [];
+    for (const z of zonas) {
+      for (const el of z.querySelectorAll("[role='menuitem'], [role='option'], button, a, li")) {
+        if (el === boton || el.closest("#rtg-indeed-host") || els.includes(el)) continue;
+        els.push(el);
+      }
+    }
+    const textos = els.map((el) => `${el.innerText || el.textContent || ""} ${el.getAttribute("aria-label") || ""}`.trim());
+    const op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })));
+    ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
+    if (!op) return null;
+    els[op.indice].click();
+    return op.tipo;
   }
 
   async function modoAuxiliar() {
@@ -438,12 +472,13 @@
       const listo = sourcing ? !!capturaCv() : !!(document.querySelector(X.SELECTORES.perfilSolicitud) && X.enlaceCv(document, false).url);
       if (listo) {
         const rc = await enviaCv(yo.externalId, sourcing);
-        fin({ result: rc.result, error: rc.pista ? "Indeed no generó el CV" : rc.error });
+        fin({ result: rc.result, error: rc.pista ? "Indeed no generó el CV" : rc.error, perfil: rc.perfil === true });
         return true;
       }
-      if (sourcing && !menuPulsado && Date.now() - inicio > ESPERA_ANTES_DEL_MENU_MS) {
-        menuPulsado = true; // una sola vez: nunca en bucle
-        await pulsaMenuPdf().catch(() => false);
+      // 0.7.1: sin esperar 5 s; en cuanto aparece la flecha de descarga, una sola vez (nunca en bucle).
+      if (sourcing && !menuPulsado && controlDescarga()) {
+        menuPulsado = true;
+        await pulsaDescargaIndeed().catch(() => null);
       }
       await pausa(500);
     }
@@ -507,11 +542,11 @@
       // El CV va aparte y DESPUÉS: si falla, el envío del candidato ya quedó igual que antes.
       if (res.ok && res.resultado && res.resultado.result !== "failed") {
         if (perfil) {
-          muestraToast(`${texto}\nTrayendo el CV del perfil de Indeed…`);
+          muestraToast(`${texto}\nBajando el CV/perfil de Indeed…`);
           const rc = await cvDesdePerfil(perfil, item.externalId);
           muestraToast(`${texto}\n${N.textoDeCv(rc)}`);
         } else {
-          muestraToast(`${texto}\nBuscando CV…`);
+          muestraToast(`${texto}\n${item.kind === "sourcing" ? "Bajando el CV/perfil de Indeed…" : "Buscando CV…"}`);
           const rc = await enviaCv(item.externalId, item.kind === "sourcing");
           muestraToast(`${texto}\n${rc.pista ? PISTA_CV : N.textoDeCv(rc)}`);
         }
