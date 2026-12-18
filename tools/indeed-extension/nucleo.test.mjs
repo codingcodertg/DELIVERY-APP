@@ -452,3 +452,20 @@ test("bytesDeDataUrl y lineaDescarga", () => {
   assert.match(l, /Indeed profile/);
   assert.match(l, /mismo perfil: sí/);
 });
+
+test("0.7.1 eligeOpcionDescarga: CV antes que el perfil, perfil si no hay CV, nada fuera del action bar", () => {
+  const D = (texto, dentro = true) => ({ texto, dentro });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download Indeed profile"), D("Download resume (PDF)")]), { indice: 1, tipo: "cv" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Descargar perfil de Indeed"), D("Descargar currículum")]), { indice: 1, tipo: "cv" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download CV")]), { indice: 0, tipo: "cv" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download Indeed profile")]), { indice: 0, tipo: "perfil" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Indeed Resume profile")]), { indice: 0, tipo: "perfil" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Export"), D("Save as PDF")]), { indice: 1, tipo: "pdf" });
+  // Fuera del action bar / menú (p. ej. un enlace en un mensaje) nunca cuenta.
+  assert.equal(N.eligeOpcionDescarga([D("Download resume", false), D("Indeed profile", false)]), null);
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download resume", false), D("Download Indeed profile")]), { indice: 1, tipo: "perfil" });
+  assert.equal(N.eligeOpcionDescarga([D("Share"), D("Save")]), null);
+  assert.equal(N.eligeOpcionDescarga(null), null);
+  assert.equal(N.textoDeCv({ result: "saved", perfil: true }), "Perfil de Indeed guardado en RTG Hub");
+  assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
+});

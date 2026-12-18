@@ -267,7 +267,7 @@ if (chrome.downloads && chrome.downloads.onCreated) {
       anotaDiag(d, { mismoPerfil: true, resultado: "procesando (pestaña auxiliar)" });
       procesaDescarga(d, a.tabId, a.externalId).then((r) => {
         if (r.result !== "failed") quitaDescargaAuto(d.id);
-        if (aux === a) a.fin({ result: r.result, error: r.error || null });
+        if (aux === a) a.fin({ result: r.result, error: r.error || null, perfil: !!d.perfilIndeed });
       });
       return;
     }
@@ -290,17 +290,22 @@ async function cvDescarga(msg, sender) {
   const clave = N.resumeKeyDeUrl((sender && (sender.url || (sender.tab && sender.tab.url))) || "");
   if (!clave || !msg || msg.externalId !== `src-${clave}`) return { result: "failed", error: "el envío no es de este perfil" };
   if (!chrome.downloads) return { result: "failed", error: "falta el permiso de descargas" };
-  let d = N.descargaParaClave(descargas.filter((x) => !enProceso.has(x.id)), clave, Date.now(), VENTANA_DESCARGA_MS);
+  // 0.7.1: auto = la pestaña va a pulsar ella misma la descarga de Indeed: se espera la NUEVA (no una vieja del usuario).
+  const auto = !!msg.auto;
+  let d = auto ? null : N.descargaParaClave(descargas.filter((x) => !enProceso.has(x.id)), clave, Date.now(), VENTANA_DESCARGA_MS);
   if (d) await anotaDiag(d, { mismoPerfil: true, resultado: "procesando" });
   if (!d) {
     d = await new Promise((resolver) => {
-      const w = { clave, externalId: msg.externalId, tabId, listo: (x) => { clearTimeout(t); resolver(x); } };
+      const w = { clave, externalId: msg.externalId, tabId, auto, listo: (x) => { clearTimeout(t); resolver(x); } };
       const t = setTimeout(() => { esperas.delete(w); resolver(null); }, ESPERA_DESCARGA_MS);
       esperas.add(w);
     });
   }
-  if (!d) return { result: "not-found", error: null, pista: true };
-  return procesaDescarga(d, tabId, msg.externalId);
+  if (!d) return { result: "not-found", error: auto ? "Indeed no bajó el PDF en 25 s" : null, pista: !auto };
+  const r = await procesaDescarga(d, tabId, msg.externalId);
+  // Solo la descarga que disparó la extensión (auto) y solo si subió bien: se borra el duplicado de Descargas.
+  if (auto && r.result !== "failed") quitaDescargaAuto(d.id);
+  return { ...r, perfil: !!d.perfilIndeed };
 }
 
 const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
@@ -313,7 +318,7 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg && msg.tipo === "auxiliarFin") {
     if (esAux(sender)) {
       const r = msg.resultado || {};
-      aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 200) : null });
+      aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 200) : null, perfil: r.perfil === true });
     }
     responder({ ok: true });
     return false;
@@ -324,6 +329,13 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
       () => responder({ linea: N.lineaDescarga(null) }),
     );
     return true;
+  }
+  if (msg && msg.tipo === "cancelaEsperaAuto") {
+    // La pestaña no encontró la opción de descarga: su espera «auto» ya no debe llevarse (ni borrar) otra descarga.
+    const clave = N.resumeKeyDeUrl((sender && (sender.url || (sender.tab && sender.tab.url))) || "");
+    for (const w of esperas) if (w.auto && w.clave === clave && w.tabId === (sender.tab && sender.tab.id)) { esperas.delete(w); w.listo(null); }
+    responder({ ok: true });
+    return false;
   }
   if (msg && msg.tipo === "cvDescarga") {
     cvDescarga(msg, sender).then(responder, () => responder({ result: "failed", error: "Error interno de la extensión." }));
