@@ -438,7 +438,23 @@
     const boton = controlDescarga();
     if (!boton) { ultimoMenu = "sin flecha de descarga"; return null; }
     boton.click();
-    await pausa(800);
+    // 0.7.2: el menú puede tardar (más en una pestaña oculta, con timers frenados): se mira hasta ~4 s, sin volver a pulsar.
+    let els = [];
+    let op = null;
+    let textos = [];
+    for (let intento = 0; intento < 8 && !op; intento++) {
+      await pausa(500);
+      els = opcionesMenu(boton);
+      textos = els.map((el) => `${el.innerText || el.textContent || ""} ${el.getAttribute("aria-label") || ""}`.trim());
+      op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })));
+    }
+    ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
+    if (!op) return null;
+    els[op.indice].click();
+    return op.tipo;
+  }
+
+  function opcionesMenu(boton) {
     const zonas = [...document.querySelectorAll(ZONA_DESCARGA)];
     const ctl = boton.getAttribute("aria-controls");
     if (ctl && document.getElementById(ctl)) zonas.push(document.getElementById(ctl));
@@ -449,12 +465,7 @@
         els.push(el);
       }
     }
-    const textos = els.map((el) => `${el.innerText || el.textContent || ""} ${el.getAttribute("aria-label") || ""}`.trim());
-    const op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })));
-    ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
-    if (!op) return null;
-    els[op.indice].click();
-    return op.tipo;
+    return els;
   }
 
   async function modoAuxiliar() {
@@ -464,11 +475,13 @@
     const sourcing = yo.perfil.tipo === "sourcing";
     const inicio = Date.now();
     let menuPulsado = false;
+    const etapa = { version: yo.version, aterrizo: false, flecha: false, menu: "sin menú", opcion: null };
     while (Date.now() - inicio < TIEMPO_BUSQUEDA_MS) {
       if (!N.aterrizoEnPerfil(yo.perfil, location.href)) {
         await pausa(500);
         continue;
       }
+      etapa.aterrizo = true;
       const listo = sourcing ? !!capturaCv() : !!(document.querySelector(X.SELECTORES.perfilSolicitud) && X.enlaceCv(document, false).url);
       if (listo) {
         const rc = await enviaCv(yo.externalId, sourcing);
@@ -478,11 +491,15 @@
       // 0.7.1: sin esperar 5 s; en cuanto aparece la flecha de descarga, una sola vez (nunca en bucle).
       if (sourcing && !menuPulsado && controlDescarga()) {
         menuPulsado = true;
-        await pulsaDescargaIndeed().catch(() => null);
+        etapa.flecha = true;
+        etapa.opcion = await pulsaDescargaIndeed().catch(() => null);
+        etapa.menu = ultimoMenu;
       }
       await pausa(500);
     }
-    fin({ result: N.aterrizoEnPerfil(yo.perfil, location.href) ? "not-found" : "failed", error: N.aterrizoEnPerfil(yo.perfil, location.href) ? "el perfil no mostró el CV" : "Indeed no abrió el perfil (¿sesión?)" });
+    // 0.7.2: el motivo dice en qué etapa se quedó (antes: «el perfil no mostró el CV» para todo).
+    if (sourcing) fin({ result: etapa.aterrizo ? "not-found" : "failed", error: N.motivoAuxiliar(etapa) });
+    else fin({ result: N.aterrizoEnPerfil(yo.perfil, location.href) ? "not-found" : "failed", error: N.aterrizoEnPerfil(yo.perfil, location.href) ? "el perfil no mostró el CV" : "Indeed no abrió el perfil (¿sesión?)" });
     return true;
   }
 
