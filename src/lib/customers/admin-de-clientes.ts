@@ -18,3 +18,11 @@ export function rolEnClientes(p: { role?: string | null; customers_role?: string
   if (esAdminDeClientes(p)) return "admin";
   return (p?.role as UserRole | undefined) ?? "sales";
 }
+
+/**
+ * D-NEXT (428): las notas internas de la ficha las ven y escriben SOLO la oficina (`accounting`) y los admins (del hub o de
+ * Clientes). Decisión del dueño, 2026-12-18. El espejo en la base es la política restrictiva de `erp.customer_notes` (428).
+ */
+export function veNotasInternas(rol: UserRole | string | null | undefined): boolean {
+  return rol === "admin" || rol === "accounting";
+}

@@ -10,7 +10,7 @@ type T = (en: string, es: string) => string;
 
 /**
  * D-NEXT (427): «Notas internas» de la ficha, aparte de las solicitudes: un botón que despliega la lista (texto, autor,
- * fecha y hora) y un cuadro para agregar otra. No pasa por el admin. La ven ventas, oficina y admin: quien ve el cliente.
+ * fecha y hora) y un cuadro para agregar otra. No pasa por el admin. D-NEXT (428): la ven SOLO la oficina y los admins (`veNotasInternas`); la base lo exige (428).
  */
 export function NotasInternas({ clienteId, almacen, t }: { clienteId: number; almacen: AlmacenDeClientes; t: T }) {
   const [abierto, setAbierto] = useState(false);

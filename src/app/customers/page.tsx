@@ -4,7 +4,7 @@ import { puedePedirVendedor } from "@/lib/customers/pedir-vendedor";
 import { altaEsSolicitud, puedeDarDeAlta } from "@/lib/customers/solicitud-de-cliente";
 import { edicionEsSolicitud } from "@/lib/customers/edicion-como-solicitud";
 import type { UserRole } from "@/lib/types";
-import { rolEnClientes } from "@/lib/customers/admin-de-clientes";
+import { rolEnClientes, veNotasInternas } from "@/lib/customers/admin-de-clientes";
 import { BarraDeClientes } from "@/components/customers/barra";
 import { Clientes } from "./Clientes";
 import { TIENDAS } from "@/lib/customers/reglas";
@@ -34,7 +34,7 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
       return (
         <>
           <BarraDeClientes role="accounting" fullName={`Demo office ${tienda.code}`} email="demo@example.com" moduleAccess={null} />
-          <Clientes demo puedeEditar={false} puedeDarDeAlta altaComoSolicitud edicionComoSolicitud puedePedirVendedor userId="demo-office" miTienda={tienda.nombre} />
+          <Clientes demo puedeEditar={false} puedeDarDeAlta altaComoSolicitud edicionComoSolicitud puedePedirVendedor veNotas userId="demo-office" miTienda={tienda.nombre} />
         </>
       );
     }
@@ -49,7 +49,7 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
     return (
       <>
         <BarraDeClientes role="admin" fullName="Demo" email="demo@example.com" moduleAccess={null} />
-        <Clientes demo puedeEditar esAdmin puedeDecidirSolicitudes puedeArchivar userId="demo" />
+        <Clientes demo puedeEditar esAdmin puedeDecidirSolicitudes puedeArchivar veNotas userId="demo" />
       </>
     );
   }
@@ -84,7 +84,7 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
       {/* El id va a la clave de las columnas elegidas (por persona, en el navegador). Sin sesión no se llega aquí (layout). */}
       {/* D-728: asignan vendedores admin y gerente; el vendedor no ve crédito, campos ocultos ni archivos. */}
       {/* D-742: asigna solo el admin; el gerente pide el vendedor al admin y, como el vendedor, ve solo su tienda. */}
-      <Clientes demo={false} puedeEditar={puedeEditar(role)} puedeDarDeAlta={puedeDarDeAlta(role)} esAdmin={puedeAsignarVendedores(role)} puedeDecidirSolicitudes={role === "admin"} puedeArchivar={puedeArchivar(role)} esVendedor={esVendedor(role)} puedePedirVendedor={puedePedirVendedor(role)} altaComoSolicitud={altaEsSolicitud(role)} edicionComoSolicitud={edicionEsSolicitud(role)} userId={user?.id ?? "anon"} miTienda={miTienda} />
+      <Clientes demo={false} puedeEditar={puedeEditar(role)} puedeDarDeAlta={puedeDarDeAlta(role)} esAdmin={puedeAsignarVendedores(role)} puedeDecidirSolicitudes={role === "admin"} puedeArchivar={puedeArchivar(role)} esVendedor={esVendedor(role)} veNotas={veNotasInternas(role)} puedePedirVendedor={puedePedirVendedor(role)} altaComoSolicitud={altaEsSolicitud(role)} edicionComoSolicitud={edicionEsSolicitud(role)} userId={user?.id ?? "anon"} miTienda={miTienda} />
     </>
   );
 }

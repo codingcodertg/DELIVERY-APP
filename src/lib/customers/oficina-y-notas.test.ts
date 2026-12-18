@@ -6,6 +6,7 @@ import { cuandoDeNota, MAX_NOTA, notaDeLaBase, notaValida, notasEnOrden } from "
 import { edicionEsSolicitud } from "./edicion-como-solicitud";
 import { altaEsSolicitud, puedeDarDeAlta } from "./solicitud-de-cliente";
 import { puedeEditar } from "./reglas";
+import { veNotasInternas } from "./admin-de-clientes";
 
 /** D-NEXT (427): la oficina ve los clientes de su tienda y pide como ventas; notas internas en la ficha. */
 const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8").split("\r\n").join("\n");
@@ -59,9 +60,18 @@ describe("notas internas", () => {
     const mal = await al.agregarNota!(999999, "x");
     expect(mal.ok).toBe(false);
   });
-  it("la ficha pinta las notas para todos los que ven el cliente (sin esconderlas al vendedor)", () => {
+  it("D-NEXT (428): las notas solo para oficina y admins (no vendedor, gerente ni tienda)", () => {
+    expect(veNotasInternas("admin")).toBe(true);
+    expect(veNotasInternas("accounting")).toBe(true);
+    for (const r of ["sales", "manager", "store", "driver", null]) expect(veNotasInternas(r)).toBe(false);
     const f = leer("src/app/customers/FichaDeCliente.tsx");
-    expect(f).toContain("{cliente && !editando && <NotasInternas clienteId={cliente.id} almacen={almacen} t={t} />}");
+    expect(f).toContain("{cliente && !editando && veNotas && <NotasInternas clienteId={cliente.id} almacen={almacen} t={t} />}");
+    expect(leer("src/app/customers/page.tsx")).toContain("veNotas={veNotasInternas(role)}");
+    const sql = leer("supabase/migrations/428_notas_internas_solo_oficina.sql");
+    expect(sql).toContain("as restrictive");
+    expect(sql).toContain("'accounting'");
+    expect(sql).not.toMatch(/alter\s+(role|database)/i);
+    expect(sql).toContain("-- @ledger-below");
     expect(f).toContain("puedeEditar={puedeSubirArchivos ?? puedeEditar}");
   });
   it("la tabla: solo agregar, autor y fecha de la base, RLS por la fila visible", () => {
