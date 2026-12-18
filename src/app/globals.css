@@ -2545,6 +2545,17 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .nc-app .topbar .entregas-barra-resto > .tabs .tab { padding: 6px 8px; font-size: 13px; }
   .nc-app .topbar .entregas-barra-resto .account-link { flex: 0 0 auto; }
 }
+/* Clientes (/customers) en el teléfono: la barra oscura en UN renglón (regla del dueño, barras-en-un-renglon). La regla general de ≤ 520 px de
+   globals.css baja las pestañas a una fila propia; aquí son una o dos, así que se quedan junto al nombre (que se corta
+   con «…»), apretadas, y la pestaña larga («Decidir si se juntan (n)») también se corta con «…». Vive aquí y no en clientes.css porque
+   barra-igual.test.ts no deja a las hojas de módulo tocar la marca. */
+@media (max-width: 520px) {
+  [data-app="erp"]:has(.clientes-app) .topbar { flex-wrap: nowrap; }
+  [data-app="erp"]:has(.clientes-app) .topbar .entregas-marca { flex: 1 1 0; min-width: 0; }
+  [data-app="erp"]:has(.clientes-app) .topbar .entregas-barra-resto > .tabs { order: 0; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; gap: 2px; }
+  [data-app="erp"]:has(.clientes-app) .topbar .entregas-barra-resto > .tabs .tab { flex: 0 1 auto; min-width: 0; padding: 6px 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-app="erp"]:has(.clientes-app) .topbar .entregas-barra-resto > :not(.tabs) { flex: 0 0 auto; }
+}
 .nc-app { min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); }
 .nc-cuerpo { flex: 1; min-height: 0; min-width: 0; width: 100%; box-sizing: border-box; }
 .nc-mias { display: flex; flex-direction: column; height: calc(100vh - 64px); }

@@ -1050,8 +1050,10 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
     >
       <div className="modal" style={{ maxWidth: 1100 }} role="dialog" aria-modal="true"
         aria-label={nuevo ? t("New customer", "Nuevo cliente") : cliente.account}>
-        <div className="flex items-start gap-3 border-b border-slate-200 pb-3">
-          <div className="min-w-0 flex-1">
+        <div className="relative flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-200 pb-3 pr-9" data-cabeza-de-la-ficha>
+          {/* En el teléfono el nombre se queda con el renglón entero y los botones bajan (antes se apretaba a una letra por
+              renglón y la ficha tenía scroll de lado). */}
+          <div className="min-w-0 flex-[1_1_14rem]">
             {editando ? (
               // El nombre se corrige aquí, en su sitio (D-654: ya no hay campo «Cuenta» abajo).
               <Input
@@ -1078,7 +1080,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
           {puedeEditar && !editando && (
             // D-778: «Editar» y «Archivar» (o «Desarchivar»), este solo para el admin y con un «¿seguro?». D-791 (el dueño,
             // con captura): «archive va a ser en el mismo row de edit: edit y al lado archive» — en una fila, no debajo.
-            <div className="flex flex-row items-center gap-1.5" data-acciones-de-la-ficha>
+            <div className="flex flex-row flex-wrap items-center gap-1.5" data-acciones-de-la-ficha>
               <Button size="sm" onClick={() => { setEditando(true); setAviso(null); }} data-editar-en-la-ventana>✏️ {edicionComoSolicitud && !nuevo ? t("Request edit", "Solicitar edición") : t("Edit", "Editar")}</Button>
               {puedeArchivar && !nuevo && (archivado ? (
                 <Button size="sm" variant="outline" onClick={desarchivar} disabled={ocupado} data-desarchivar>↩️ {t("Restore", "Desarchivar")}</Button>
@@ -1090,7 +1092,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
           {puedePedirVendedor && !editando && cliente && onPedirVendedor && (
             <Button size="sm" variant="outline" onClick={onPedirVendedor} data-pedir-vendedor-al-admin>📩 {pedirParaMi ? t("Request this customer for me", "Pedir este cliente para mí") : t("Request rep from admin", "Pedir vendedor al admin")}</Button>
           )}
-          <button type="button" onClick={pedirCierre} className="rounded-md px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100" aria-label={t("Close", "Cerrar")} data-cerrar-ficha>✕</button>
+          <button type="button" onClick={pedirCierre} className="absolute right-0 top-0 rounded-md px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100" aria-label={t("Close", "Cerrar")} data-cerrar-ficha>✕</button>
         </div>
 
         {/* Las tiendas de la empresa (189): cada pestaña es la fila de esa tienda, con su contacto, su vendedor y su CRM. Con
@@ -1125,7 +1127,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
           {/* D-668: el teléfono y el correo ya no van aquí arriba, sueltos («956-… Omar»): van en la tarjeta «Contacto»,
               con su persona. */}
           {puedeEditar && !nuevo && tiendas.length > 1 && (
-            <Button variant="ghost" size="sm" className="ml-auto text-xs text-slate-500" onClick={separar} disabled={ocupado || cambiado}
+            <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left text-xs text-slate-500 sm:ml-auto" onClick={separar} data-separar-de-la-empresa disabled={ocupado || cambiado}
               title={t("This store's row stops being part of this company (nothing is deleted)", "La fila de esta tienda deja de ser de esta empresa (no se borra nada)")}>
               {t("Split from company", "Separar de la empresa")}
             </Button>
