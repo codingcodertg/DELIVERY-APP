@@ -184,7 +184,7 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
         </svg>
         <span class="ln r"></span>
       </div>
-      <p class="sub-invite">Celebremos juntos el cierre de este gran año 🥂</p>
+      <p class="sub-invite">Celebremos juntos el cierre de este gran año 2026 🥂</p>
 
       <div class="venue">
         <div class="host">Celebrado en</div>
