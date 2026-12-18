@@ -472,6 +472,19 @@
    * Abre UNA vez el menú de descarga de Indeed y pulsa la opción: primero el CV, si no el «Indeed profile», si no «PDF»
    * (N.eligeOpcionDescarga). Devuelve el tipo elegido o null. Solo se llama desde «Enviar» (o la pestaña auxiliar).
    */
+  /** 0.7.4: secuencia completa de puntero + clic (algunos menús escuchan pointerdown/mousedown, no click). */
+  function clicCompleto(el) {
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    try {
+      el.dispatchEvent(new PointerEvent("pointerdown", { ...o, pointerType: "mouse", isPrimary: true }));
+      el.dispatchEvent(new MouseEvent("mousedown", o));
+      el.dispatchEvent(new PointerEvent("pointerup", { ...o, pointerType: "mouse", isPrimary: true }));
+      el.dispatchEvent(new MouseEvent("mouseup", o));
+    } catch { /* nada */ }
+    el.click();
+  }
+
   async function pulsaDescargaIndeed() {
     const boton = controlDescarga();
     if (!boton) { ultimoMenu = "sin flecha de descarga"; return null; }
@@ -488,15 +501,18 @@
     }
     ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
     if (!op) return null;
-    const el = els[op.indice];
+    // 0.7.4: la opción elegida puede ser el <li> que envuelve al control real (0.7.3 pulsó «li» y no pasó nada): se
+    // pulsa el control interactivo de dentro, si lo hay.
+    const el0 = els[op.indice];
+    const el = el0.matches("button, a[href], [role='menuitem'], [role='option']") ? el0 : el0.querySelector("button, a[href], [role='menuitem'], [role='option'], [tabindex]") || el0;
     const ancla = el.matches("a") ? el : el.closest("a") || el.querySelector("a[href]");
     ultimoElemento = N.describeOpcion({
       tag: el.tagName, role: el.getAttribute("role"), testid: el.getAttribute("data-testid"),
       href: ancla && ancla.getAttribute("href"), base: location.href, download: ancla ? ancla.getAttribute("download") : null,
       target: ancla && ancla.getAttribute("target"), anclaDentro: !!ancla && ancla !== el,
-    });
+    }) + (el !== el0 ? ` (dentro de <${el0.tagName.toLowerCase()}>)` : "");
     clicEn = Date.now();
-    el.click();
+    clicCompleto(el);
     return op.tipo;
   }
 
