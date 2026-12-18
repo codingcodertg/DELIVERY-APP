@@ -701,7 +701,7 @@ function ContactosParaEditar({ contactos, errores, onCambia, elegido, onElige, a
  * `cliente` null = alta. En el alta la tienda son CASILLAS (D-664): una por tienda y «Todas»; se crea una fila por tienda
  * marcada, todas de la misma empresa nueva, y al terminar la ventana enseña la de la primera tienda con sus pastillas.
  */
-export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeSubirArchivos, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
+export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeSubirArchivos, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", veNotas = false, almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
   cliente: Cliente | null;
   /** La lista que la pantalla ya tiene cargada: contra ella se busca el duplicado mientras se escribe (D-665). */
   lista?: readonly Cliente[];
@@ -711,6 +711,8 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
   puedeEditar: boolean; esVendedor?: boolean; almacen: AlmacenDeClientes; onClose: () => void;
   /** D-NEXT (427): subir y quitar archivos (la base pide `customers_can_write`: no la oficina). Sin darlo, `puedeEditar`. */
   puedeSubirArchivos?: boolean;
+  /** D-NEXT (428): las notas internas, solo oficina y admins. */
+  veNotas?: boolean;
   /** D-778: archiva y desarchiva SOLO el admin, desde el botón bajo «Editar», con un «¿seguro?». */
   puedeArchivar?: boolean;
   /** La fila guardada (la que se enseña) y, en un alta en varias tiendas, TODAS las creadas (D-664). */
@@ -1208,8 +1210,8 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
           {/* D-780 (221): el historial del cliente, plegado, al pie de las tarjetas. El vendedor no lo ve (lleva crédito
               y campos que D-728 le esconde). */}
           {/* D-874 (245): el historial PRINCIPAL (órdenes y cotizaciones), para todos: la RLS de cada app decide qué llega. */}
-          {/* D-NEXT (427): notas internas, aparte de las solicitudes; para todos los que ven el cliente (también el vendedor). */}
-          {cliente && !editando && <NotasInternas clienteId={cliente.id} almacen={almacen} t={t} />}
+          {/* D-NEXT (427/428): notas internas, aparte de las solicitudes; solo oficina y admins (no el vendedor ni el gerente). */}
+          {cliente && !editando && veNotas && <NotasInternas clienteId={cliente.id} almacen={almacen} t={t} />}
           {cliente && !editando && <HistorialDeTratos cliente={cliente} almacen={almacen} t={t} />}
           {cliente && !editando && !esVendedor && <HistorialDelCliente clienteId={cliente.id} almacen={almacen} t={t} />}
         </div>
