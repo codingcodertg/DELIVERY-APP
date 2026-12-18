@@ -643,10 +643,11 @@
     el.click();
   }
 
-  async function pulsaDescargaIndeed() {
+  async function pulsaDescargaIndeed(excluye = []) {
     const boton = controlDescarga();
     if (!boton) { ultimoMenu = "sin flecha de descarga"; return null; }
-    boton.click();
+    // 0.7.7: si el menú ya está abierto, no se vuelve a pulsar la flecha (lo cerraría).
+    if (opcionesMenu(boton).length === 0) boton.click();
     // 0.7.2: el menú puede tardar (más en una pestaña oculta, con timers frenados): se mira hasta ~4 s, sin volver a pulsar.
     let els = [];
     let op = null;
@@ -655,7 +656,7 @@
       await pausa(500);
       els = opcionesMenu(boton);
       textos = els.map((el) => `${el.innerText || el.textContent || ""} ${el.getAttribute("aria-label") || ""}`.trim());
-      op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })));
+      op = N.eligeOpcionDescarga(textos.map((texto) => ({ texto, dentro: true })), excluye);
     }
     ultimoMenu = `opciones: ${textos.map((t) => t.replace(/\s+/g, " ").slice(0, 30)).join(" | ").slice(0, 200) || "ninguna"}`;
     if (!op) return null;
@@ -674,14 +675,20 @@
     return op.tipo;
   }
 
+  // 0.7.7: solo dentro del menú real (<ul data-testid=sourcing-download-menu> o lo que apunta aria-controls); antes se
+  // buscaba en todo isp_action_bar y se pulsaba un botón «resume» que no era del menú.
   function opcionesMenu(boton) {
-    const zonas = [...document.querySelectorAll(ZONA_DESCARGA)];
+    const zonas = [...document.querySelectorAll("[data-testid='sourcing-download-menu']")];
     const ctl = boton.getAttribute("aria-controls");
-    if (ctl && document.getElementById(ctl)) zonas.push(document.getElementById(ctl));
+    const zc = ctl && document.getElementById(ctl);
+    if (zc && !zonas.includes(zc)) zonas.push(zc);
     const els = [];
     for (const z of zonas) {
-      for (const el of z.querySelectorAll("[role='menuitem'], [role='option'], button, a, li")) {
-        if (el === boton || el.closest("#rtg-indeed-host") || els.includes(el)) continue;
+      for (const el of z.querySelectorAll("button, a[href], [role='menuitem'], [role='option']")) {
+        if (el === boton || el.contains(boton) || el.closest("#rtg-indeed-host") || els.includes(el)) continue;
+        if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+        if (!el.getClientRects().length) continue;
+        if (els.some((o) => o.contains(el) || el.contains(o))) continue;
         els.push(el);
       }
     }
@@ -724,8 +731,11 @@
         const ok = await pideAlServicio({ tipo: "activaAux" });
         if (ok && ok.ok) {
           await pausa(600);
-          const op2 = await pulsaDescargaIndeed().catch(() => null);
+          // 0.7.7: el reintento prueba otra opción (p. ej. «perfil») en vez de repetir la misma.
+          const op2 = await pulsaDescargaIndeed(etapa.opcion ? [etapa.opcion] : []).catch(() => null);
           if (op2) etapa.opcion = op2;
+          etapa.menu = ultimoMenu;
+          etapa.elemento = ultimoElemento;
         }
       }
       // 0.7.1: sin esperar 5 s; en cuanto aparece la flecha de descarga, una sola vez (nunca en bucle).

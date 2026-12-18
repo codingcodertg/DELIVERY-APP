@@ -789,14 +789,15 @@
    */
   const RE_OPC_CV = /\b(resume|r[ée]sum[ée]|cv|curr[íi]cul(um|o))\b/i;
   const RE_OPC_PERFIL = /\b(profile|perfil)\b/i;
-  function eligeOpcionDescarga(opciones) {
+  function eligeOpcionDescarga(opciones, excluye = []) {
+    const no = new Set(excluye || []);
     const lista = (opciones || []).map((o, i) => ({ i, t: String((o && o.texto) || "").replace(/\s+/g, " ").trim(), dentro: !!(o && o.dentro) }))
       .filter((o) => o.dentro && o.t && o.t.length <= 80);
-    const cv = lista.find((o) => RE_OPC_CV.test(o.t) && !RE_OPC_PERFIL.test(o.t));
+    const cv = no.has("cv") ? null : lista.find((o) => RE_OPC_CV.test(o.t) && !RE_OPC_PERFIL.test(o.t));
     if (cv) return { indice: cv.i, tipo: "cv" };
-    const pf = lista.find((o) => RE_OPC_PERFIL.test(o.t));
+    const pf = no.has("perfil") ? null : lista.find((o) => RE_OPC_PERFIL.test(o.t));
     if (pf) return { indice: pf.i, tipo: "perfil" };
-    const pdf = lista.find((o) => /\bpdf\b/i.test(o.t));
+    const pdf = no.has("pdf") ? null : lista.find((o) => /\bpdf\b/i.test(o.t));
     return pdf ? { indice: pdf.i, tipo: "pdf" } : null;
   }
 
@@ -819,7 +820,8 @@
     if (!x.flecha) return `${v}el perfil abrió pero no apareció la flecha de descarga de Indeed`;
     if (!x.opcion) return `${v}menú de descarga sin opción CV/perfil/PDF (${String(x.menu || "sin menú").slice(0, 160)})`;
     const extra = `${x.elemento ? ` · opción: ${String(x.elemento).slice(0, 160)}` : ""}${x.reintento ? " · reintento con la pestaña visible" : ""}${x.pagina ? ` · página: ${String(x.pagina).slice(0, 120)}` : ""}`;
-    return `${v}se pulsó «${x.opcion}» en el menú de Indeed${extra}${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
+    const menu = ` · menú: ${String(x.menu || "sin menú").replace(/^opciones: /, "").slice(0, 160)}`;
+    return `${v}se pulsó «${x.opcion}» en el menú de Indeed${extra}${menu}${x.descarga ? `; ${String(x.descarga).slice(0, 200)}` : ""}`;
   }
 
   /**

@@ -475,7 +475,7 @@ test("0.7.2 motivoAuxiliar dice la etapa y la versión", () => {
   assert.match(N.motivoAuxiliar({ version: "0.7.2" }), /^\[v0\.7\.2\] la pestaña oculta no llegó al perfil/);
   assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true }), /no apareció la flecha de descarga/);
   assert.match(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, menu: "opciones: Share | Save" }), /sin opción CV\/perfil\/PDF \(opciones: Share \| Save\)/);
-  assert.equal(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, opcion: "perfil" }), "[v0.7.2] se pulsó «perfil» en el menú de Indeed");
+  assert.equal(N.motivoAuxiliar({ version: "0.7.2", aterrizo: true, flecha: true, opcion: "perfil" }), "[v0.7.2] se pulsó «perfil» en el menú de Indeed · menú: sin menú");
   assert.match(N.motivoAuxiliar(null), /^\[v\?\]/);
 });
 
@@ -523,7 +523,7 @@ test("0.7.3 urlDePestanaHija", () => {
 
 test("0.7.3 motivoAuxiliar con opción, reintento y lo que abrió la página; textoDeCv con vía", () => {
   const s = N.motivoAuxiliar({ version: "0.7.3", aterrizo: true, flecha: true, opcion: "cv", elemento: "div role=menuitem", reintento: true, pagina: "la página no abrió ni enlazó nada" });
-  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · reintento con la pestaña visible · página: la página no abrió ni enlazó nada");
+  assert.equal(s, "[v0.7.3] se pulsó «cv» en el menú de Indeed · opción: div role=menuitem · reintento con la pestaña visible · página: la página no abrió ni enlazó nada · menú: sin menú");
   assert.equal(N.textoDeCv({ result: "saved", via: "window.open" }), "CV guardado en RTG Hub (vía window.open)");
   assert.equal(N.textoDeCv({ result: "saved" }), "CV guardado en RTG Hub");
 });
@@ -560,4 +560,19 @@ test("0.7.5 enmascara y lineaRed quitan datos personales y valores", () => {
   assert.equal(N.enmascara("Jose Salas jose@mail.com (956) 555-1234", ["Jose Salas"]), "[nombre] [nombre] [correo] (#");
   const r = N.lineaRed({ via: "fetch", metodo: "post", url: "https://resumes.indeed.com/api/resume/abcdef1234/pdf?id=999&name=Jose", status: 200, tipo: "application/pdf; charset=x" });
   assert.equal(r, "fetch POST resumes.indeed.com/api/resume/:id/pdf ?id,name → 200 application/pdf");
+});
+
+test("0.7.7 eligeOpcionDescarga respeta excluye; el menú real con solo «Download profile» da perfil", () => {
+  const D = (texto) => ({ texto, dentro: true });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download profile")]), { indice: 0, tipo: "perfil" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download resume"), D("Download profile")], ["cv"]), { indice: 1, tipo: "perfil" });
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download resume"), D("Save as PDF")], ["cv"]), { indice: 1, tipo: "pdf" });
+  assert.equal(N.eligeOpcionDescarga([D("Download profile")], ["perfil"]), null);
+  assert.deepEqual(N.eligeOpcionDescarga([D("Download resume")], []), { indice: 0, tipo: "cv" });
+});
+
+test("0.7.7 motivoAuxiliar siempre lleva las opciones del menú", () => {
+  const s = N.motivoAuxiliar({ version: "0.7.7", aterrizo: true, flecha: true, opcion: "perfil", menu: "opciones: Download profile" });
+  assert.match(s, /se pulsó «perfil».* · menú: Download profile$/);
+  assert.match(N.motivoAuxiliar({ version: "0.7.7", aterrizo: true, flecha: true, opcion: "cv" }), / · menú: sin menú$/);
 });
