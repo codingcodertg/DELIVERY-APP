@@ -163,7 +163,73 @@ function opcionesDeLaPagina(deUnTiron: boolean) {
     excludeMode: "hide" as const,
     backgroundColor: getComputedStyle(document.body).backgroundColor,
     fast: deUnTiron,
+    plugins: [fijosAlScroll],
   };
+}
+
+/**
+ * Roberto (ayuda 2026-12-17, «Tryin to capture screen but its messed up»): en Rutas, con la ventana bajada y una orden
+ * abierta, la foto salía con el modal cortado arriba y la tabla sin oscurecer abajo. snapdom pinta la página ENTERA y lo
+ * `position: fixed` (el fondo oscuro y la ficha del modal, la barra flotante…) lo deja pegado al borde de arriba del
+ * documento, no al de la ventana; al recortar por el scroll (D-733) solo quedaba su pedazo de abajo.
+ *
+ * En el CLON (no en la página: nada se mueve en pantalla) cada elemento fijo se corre lo que está bajada la ventana, así
+ * cae donde la persona lo ve. Solo el fijo de más afuera: uno fijo dentro de otro ya viaja con su padre.
+ */
+const fijosAlScroll = {
+  name: "fijos-al-scroll",
+  afterClone(ctx: { clone?: Element | null; nodeMap?: unknown }) {
+    const dx = window.scrollX;
+    const dy = window.scrollY;
+    if (!dx && !dy) return;
+    const mapa = ctx.nodeMap;
+    if (!(mapa instanceof Map)) return;
+    for (const [clon, original] of mapa as Map<unknown, unknown>) {
+      if (!(clon instanceof HTMLElement) || !(original instanceof HTMLElement)) continue;
+      if (getComputedStyle(original).position !== "fixed") continue;
+      if (tieneAncestroFijo(original)) continue;
+      const [x = "0px", y = "0px"] = (() => {
+        const t = getComputedStyle(original).translate;
+        return !t || t === "none" ? [] : t.split(/\s+/);
+      })();
+      clon.style.setProperty("translate", `calc(${x} + ${dx}px) calc(${y} + ${dy}px)`, "important");
+    }
+    // Lo `sticky` (el mapa de Rutas) igual: el clon lo pinta en su sitio de siempre y no pegado donde está en pantalla.
+    // Se mide cuánto se corrió: su posición pegada contra la que tendría sin pegarse (se quita y se pone en la misma tarea,
+    // sin repintado entre medias, así que en pantalla no se mueve nada).
+    for (const [clon, original] of mapa as Map<unknown, unknown>) {
+      if (!(clon instanceof HTMLElement) || !(original instanceof HTMLElement)) continue;
+      if (getComputedStyle(original).position !== "sticky") continue;
+      // Solo el que se pega a la VENTANA: uno pegado dentro de una caja con scroll (la cabecera de una tabla) sale igual
+      // que antes, porque la caja ya se pinta desde su primera fila.
+      if (dentroDeUnaCajaConScroll(original)) continue;
+      const pegado = original.getBoundingClientRect();
+      const antes = original.style.getPropertyValue("position");
+      const prioridad = original.style.getPropertyPriority("position");
+      original.style.setProperty("position", "relative", "important");
+      const suelto = original.getBoundingClientRect();
+      if (antes) original.style.setProperty("position", antes, prioridad); else original.style.removeProperty("position");
+      const mx = pegado.left - suelto.left;
+      const my = pegado.top - suelto.top;
+      if (Math.abs(mx) < 0.5 && Math.abs(my) < 0.5) continue;
+      clon.style.setProperty("translate", `${mx}px ${my}px`, "important");
+    }
+  },
+};
+
+function dentroDeUnaCajaConScroll(el: HTMLElement): boolean {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/auto|scroll|hidden|clip/.test(s.overflowX + " " + s.overflowY)) return true;
+  }
+  return false;
+}
+
+function tieneAncestroFijo(el: HTMLElement): boolean {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).position === "fixed") return true;
+  }
+  return false;
 }
 
 /**

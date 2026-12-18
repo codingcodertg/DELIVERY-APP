@@ -66,7 +66,8 @@ describe("Proveedor no es Customer y tampoco es Intertienda", () => {
     // Y que nada de papel BLOQUEE el envío, que es el único de los dos que impide guardar. Tampoco
     // se afirma lista vacía: `est_pallets` bloquea siempre, y eso no lo decide el tipo de orden.
     const bloquean = submitBlockers(vacia, REGLAS, []).map((m) => m.key);
-    expect(bloquean).toEqual(["est_pallets"]);
+    // «Store (Sold From)» también bloquea desde el 2026-12-17 (Roberto), y tampoco la decide el papel.
+    expect(bloquean).toEqual(["store", "est_pallets"]);
     // El gemelo, con la misma orden: como Customer, la factura TAMBIÉN bloquea.
     expect(submitBlockers({ ...vacia, order_type: "Customer" }, REGLAS, []).map((m) => m.key)).toContain("invoice_num");
     // El gemelo: la MISMA orden como Customer sí reclama papel y tarifa.
