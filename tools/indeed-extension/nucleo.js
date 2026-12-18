@@ -891,7 +891,7 @@
   // ---------------------------------------------------------------------------
   // 0.7.5: modo «Grabar descarga manual» y respaldo «descárgalo tú y lo adjunto». Puras para poder probarlas.
   // ---------------------------------------------------------------------------
-  const esHostIndeedOCdn = (h) => { h = String(h || "").toLowerCase(); return esHostIndeed(h) || /(^|\.)indeed-cdn\.[a-z.]+$/.test(h) || /(^|\.)indeedcdn\.[a-z.]+$/.test(h); };
+  const esHostIndeedOCdn = (h) => { h = String(h || "").toLowerCase(); return esHostIndeed(h) || ["indeed-cdn.com","indeedcdn.com"].some((d) => h === d || h.endsWith("." + d)); };
 
   /** Patrón del nombre de archivo sin datos personales: «Jose-Salas-profile.pdf» → «*-profile.pdf», «resume (1).pdf» → «resume*.pdf». */
   function patronNombre(filename) {
@@ -918,8 +918,11 @@
       if (url.startsWith("blob:")) {
         const o = new URL(url.slice(5));
         if (o.protocol === "https:" && esHostIndeedOCdn(o.hostname)) esquema = "blob";
-      } else if (url.startsWith("data:")) esquema = "data";
-      else {
+      } else if (url.startsWith("data:")) {
+        let r = null;
+        try { r = new URL(String(item.referrer || "")); } catch { r = null; }
+        if (r && r.protocol === "https:" && esHostIndeed(r.hostname)) esquema = "data";
+      } else {
         const u = new URL(url);
         if (u.protocol === "https:" && esHostIndeedOCdn(u.hostname) && !u.username && !u.password) esquema = "https";
       }
@@ -955,7 +958,7 @@
     s = s.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[correo]").replace(/\d[\d\s().-]*\d|\d/g, "#");
     for (const n of nombres) {
       for (const p of String(n || "").split(/\s+/).filter((x) => x.length >= 2)) {
-        s = s.replace(new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\  const API = {"), "gi"), "[nombre]");
+        s = s.replace(new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[nombre]");
       }
     }
     return s.length > 60 ? `${s.slice(0, 60)}…` : s;
