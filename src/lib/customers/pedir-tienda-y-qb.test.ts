@@ -6,8 +6,8 @@ import { accionesDeSolicitud, filaDeSolicitud } from "./revision-de-solicitud";
 
 describe("pedir otra tienda como solicitud (429)", () => {
   it("el cuerpo: clase tienda, la fila, la tienda pedida en mayúsculas y la nota limpia", () => {
-    expect(cuerpoDePeticionDeTienda({ id: 7, account: "ACME", store: "PHR" }, " mca ", "agregar", "  ")).toEqual({
-      kind: "tienda", customer_id: 7, stores: ["MCA"], payload: { modo: "agregar", account: "ACME", desde: "PHR" }, note: null,
+    expect(cuerpoDePeticionDeTienda({ id: 7 }, " mca ", "agregar", "  ")).toEqual({
+      kind: "tienda", customer_id: 7, stores: ["MCA"], payload: { modo: "agregar" }, note: null,
     });
   });
   it("la base devuelve la clase tienda y la marca de QuickBooks", () => {
@@ -25,9 +25,11 @@ describe("pedir otra tienda como solicitud (429)", () => {
   });
   it("la tarjeta pinta la fila de origen", () => {
     const origen = CLIENTES_DEMO.find((c) => c.id === 3)!;
-    const s = solicitudDeLaBase({ id: 1, kind: "tienda", customer_id: 3, stores: ["MCA"], payload: { modo: "agregar", account: origen.account, desde: "BRO" }, status: "pending" });
+    const s = solicitudDeLaBase({ id: 1, kind: "tienda", customer_id: 3, stores: ["MCA"], payload: { modo: "agregar" }, status: "pending" });
     expect(filaDeSolicitud(s, origen).account).toBe(origen.account);
     expect(accionesDeSolicitud("pending", { esAdmin: true, revision: true }).aprobar).toBe(true);
+    // Sin fila viva no se inventa la cuenta con lo que mandó el navegador.
+    expect(filaDeSolicitud({ ...s, payload: { modo: "agregar", account: "FALSA" } }, null).account).toBe("");
   });
   it("demo: pedir, aprobar (copia a la tienda, misma empresa) y marcar en QuickBooks", async () => {
     const a = almacenDemoNuevo();

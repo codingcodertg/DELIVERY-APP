@@ -21,7 +21,7 @@ export type EstadoDeSolicitud = "pending" | "review" | "approved" | "rejected";
 export interface SolicitudDeCliente {
   id: number;
   /** D-780 (221): 'alta' (216) o 'edicion' de una fila (`customer_id`): `payload` solo con lo que cambia, `before` con lo que había, `note` el porqué. */
-  /** D-NEXT (429): 'tienda' = «pedir otra tienda» de la fila `customer_id`: `stores` = la tienda pedida, `payload` = {modo, account, desde}. */
+  /** D-NEXT (429): 'tienda' = «pedir otra tienda» de la fila `customer_id`: `stores` = la tienda pedida, `payload` = {modo}. La cuenta y la tienda de origen salen SIEMPRE de la fila viva. */
   kind: "alta" | "edicion" | "asociacion" | "tienda";
   customer_id: number | null;
   before: Record<string, unknown> | null;
@@ -52,12 +52,12 @@ export interface SolicitudDeCliente {
 export type ModoDeTienda = "agregar" | "cambiar";
 
 /** D-NEXT (429): lo que se escribe al pedir otra tienda para una fila: una solicitud de clase 'tienda'. */
-export function cuerpoDePeticionDeTienda(cliente: { id: number; account: string; store: string }, tienda: string, modo: ModoDeTienda, nota: string) {
+export function cuerpoDePeticionDeTienda(cliente: { id: number }, tienda: string, modo: ModoDeTienda, nota: string) {
   return {
     kind: "tienda" as const,
     customer_id: cliente.id,
     stores: [tienda.trim().toUpperCase()],
-    payload: { modo, account: cliente.account, desde: cliente.store },
+    payload: { modo },
     note: nota.trim() || null,
   };
 }

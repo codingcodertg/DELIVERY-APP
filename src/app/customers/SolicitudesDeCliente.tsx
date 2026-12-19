@@ -40,7 +40,7 @@ const vaciaPorEstado = (e: EstadoDeSolicitud, total: number, esAdmin: boolean, t
   return t("No denied requests.", "Ninguna solicitud rechazada.");
 };
 
-const cuentaDe = (s: SolicitudDeCliente) => (s.kind === "edicion" ? textoDeValor(s.before?.account) : s.kind === "asociacion" || s.kind === "tienda" ? textoDeValor(s.payload.account) : resumenDeSolicitud(s).cuenta);
+const cuentaDe = (s: SolicitudDeCliente, viva?: Cliente | null) => (s.kind === "tienda" ? viva?.account ?? `#${s.customer_id ?? "?"}` : s.kind === "edicion" ? textoDeValor(s.before?.account) : s.kind === "asociacion" ? textoDeValor(s.payload.account) : resumenDeSolicitud(s).cuenta);
 /** La tienda (o tiendas) de la solicitud como «RDZ McAllen (MCA)»: el QuickBooks donde hay que capturarla. */
 const tiendasDe = (s: SolicitudDeCliente) => s.stores.map((c) => etiquetaDeTienda(c)).join(", ");
 /** D-NEXT (429): el texto de la columna QuickBooks: solo las aprobadas tienen algo que capturar. */
@@ -145,7 +145,7 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
                 vacio={filtro === "sin_qb" ? t("Everything approved is already in QuickBooks.", "Todo lo aprobado ya está capturado en QuickBooks.") : vaciaPorEstado(filtro, solicitudes.length, esAdmin, t)}
                 columnas={[
                   { key: "clase", en: "Type", es: "Clase", ancho: 150, valor: (x) => x.kind, celda: (x) => <Clase s={x} t={t} /> },
-                  { key: "cuenta", en: "Account", es: "Cuenta", ancho: 220, fija: true, valor: (x) => cuentaDe(x), clase: "font-medium text-slate-900" },
+                  { key: "cuenta", en: "Account", es: "Cuenta", ancho: 220, fija: true, valor: (x) => cuentaDe(x, x.customer_id === null ? null : clientes.find((c) => c.id === x.customer_id)), clase: "font-medium text-slate-900" },
                   { key: "tienda", en: "Store / QuickBooks", es: "Tienda / QuickBooks", ancho: 190, valor: (x) => tiendasDe(x), clase: "font-medium text-slate-900" },
                   { key: "pidio", en: "Requested by", es: "Pidió", ancho: 160, valor: (x) => x.requested_name ?? x.requested_by.slice(0, 8) },
                   { key: "fecha", en: "Date", es: "Fecha", ancho: 110, clase: "tabular-nums", valor: (x) => x.created_at.slice(0, 10) },
@@ -177,7 +177,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
   const asociacion = s.kind === "asociacion";
   // D-NEXT (429): pedir otra tienda: se aprueba, rechaza o pasa a «Revisar»; no se corrige (copia la fila tal cual).
   const tienda = s.kind === "tienda";
-  const acciones = { ...accionesDeSolicitud(s.status, { esAdmin, revision }), ...(asociacion || tienda ? { corregir: false } : {}) };
+  const acciones = { ...accionesDeSolicitud(s.status, { esAdmin, revision }), ...(asociacion || tienda ? { corregir: false } : {}), ...(tienda && !actual ? { aprobar: false } : {}) };
   const fila = useMemo(() => filaDeSolicitud(s, actual), [s, actual]);
   const cambios = useMemo(() => cambiosParaLaFicha(s, actual), [s, actual]);
   const cuentaCambiada = cambios?.lista.find((c) => c.key === "account");
@@ -274,7 +274,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
             <span className="text-sm font-normal text-slate-400 line-through">{cuentaCambiada.antes}</span>
           </h3>
         ) : (
-          <h3 className="text-lg font-semibold text-slate-900">{edicion ? cuentaDe(s) : fila.account || "—"}</h3>
+          <h3 className="text-lg font-semibold text-slate-900">{edicion ? cuentaDe(s) : tienda ? cuentaDe(s, actual) : fila.account || "—"}</h3>
         )
         )}
         <span className="rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-300" title={t("Store: the QuickBooks it goes into", "Tienda: el QuickBooks donde va")} data-tienda-de-la-solicitud>🏬 {tiendasDe(s)}</span>
@@ -321,18 +321,19 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-tienda-pedida-en-la-solicitud>
           <p className="text-sm font-semibold text-slate-900">
             🏬 {s.payload.modo === "cambiar" ? t("Move to", "Cambiar a") : t("Add", "Agregar")} <span className="text-amber-800">{tiendasDe(s)}</span>
-            {" "}{t("for", "para")} {cuentaDe(s)} · {t("today in", "hoy en")} {etiquetaDeTienda(String(s.payload.desde ?? actual?.store ?? ""))}
+            {" "}{t("for", "para")} {cuentaDe(s, actual)} · {t("today in", "hoy en")} {etiquetaDeTienda(actual?.store ?? null)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {s.payload.modo === "cambiar"
               ? t("Approving creates the row in the new store (same company). The current row stays: archive it by hand if it no longer buys there.", "Aprobar crea la fila en la tienda nueva (misma empresa). La fila de hoy se queda: archívala a mano si ya no compra ahí.")
               : t("Approving copies this customer to that store, same company, like adding it by hand.", "Aprobar copia este cliente a esa tienda, misma empresa, como agregarlo a mano.")}
           </p>
+          {!actual && <p className="mt-2 rounded-md bg-red-50 p-2 text-sm font-semibold text-red-800" role="alert" data-sin-fila-viva>{t("The customer row is missing or you cannot see it: this request cannot be approved.", "La fila del cliente no existe o no la ves: esta solicitud no se puede aprobar.")}</p>}
         </section>
       )}
 
       {/* Un alta, o cualquiera al corregir: las tarjetas de la ficha. Pedir tienda: la fila de origen. */}
-      {(corrigiendo || (!edicion && !asociacion)) && (
+      {(corrigiendo || (!edicion && !asociacion && !(tienda && !actual))) && (
         <div data-ficha-de-solicitud>
           <TarjetasDeLaFicha
             cliente={fila}

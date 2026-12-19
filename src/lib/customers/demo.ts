@@ -86,7 +86,7 @@ export const SOLICITUDES_DEMO: readonly SolicitudDeCliente[] = [
     payload: { terms: "Net 15", credit_limit: 25000 }, before: { account: "Demo Homes LLC", terms: "Net 30", credit_limit: 20000 }, note: "El cliente pide más crédito y paga a 15 días" }),
   // D-NEXT (429): pedir otra tienda (la fila 3, de Brownsville, también en McAllen) y un alta aprobada sin capturar en QuickBooks.
   solicitudDeLaBase({ id: 5, kind: "tienda", customer_id: 3, requested_by: "demo-beto", requested_name: "Beto Demo", stores: ["MCA"], status: "pending", created_at: "2026-12-18T16:30:00Z",
-    payload: { modo: "agregar", account: "Demo Drywall Inc", desde: "BRO" }, note: "Also buys at McAllen" }),
+    payload: { modo: "agregar" }, note: "Also buys at McAllen" }),
   solicitudDeLaBase({ id: 6, kind: "alta", requested_by: "demo-beto", requested_name: "Beto Demo", stores: ["MCA"], status: "approved", created_at: "2026-12-17T16:55:00Z", decided_at: "2026-12-17T18:00:00Z",
     payload: { account: "DEMO TILE SERVICES", phone: "(956) 555-0177", contact_name: "CARLOS DEMO", contact_title: "OWNER", address: "500 S 10th St, McAllen, TX", contacts: [] }, created_ids: [] }),
   solicitudDeLaBase({ id: 1, kind: "alta", requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA", "BRO"], status: "rejected", created_at: "2026-11-01T14:00:00Z", decided_at: "2026-11-01T16:00:00Z",
