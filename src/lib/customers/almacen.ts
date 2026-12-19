@@ -6,7 +6,7 @@ import { archivoDeLaBase, CUBO_DE_ARCHIVOS, MAX_BYTES_DE_ARCHIVO, rutaDeArchivo,
 import { sugerenciaDeLaBase, type Sugerencia } from "./empresas";
 import { clienteDeLaBase, type Cliente, type Parche } from "./reglas";
 import { clienteDeBusqueda } from "./vendedor-por-tienda";
-import { cuerpoDeSolicitud, solicitudDeLaBase, type SolicitudDeCliente } from "./solicitud-de-cliente";
+import { cuerpoDePeticionDeTienda, cuerpoDeSolicitud, solicitudDeLaBase, type ModoDeTienda, type SolicitudDeCliente } from "./solicitud-de-cliente";
 import { cuerpoDeEdicion, historialDeLaBase, nombraVendedores, vendedoresDelHistorial, type HistorialDeCliente } from "./edicion-como-solicitud";
 import { leeTratos, type TratosLeidos } from "./tratos-de-la-base";
 import { asociadoDeLaBase, pendienteDeLaBase, resultadoDeLaBase, type Asociado, type AsociacionPendiente, type EmpresaParaAsociar, type ResultadoDePropuesta } from "./asociaciones";
@@ -79,6 +79,10 @@ export interface AlmacenDeClientes {
   corregirSolicitud(id: number, payload: Record<string, unknown>): Promise<Res<null>>;
   /** El admin aplica la edición pedida (`erp.aprueba_edicion_de_cliente`), con nota opcional. */
   aprobarEdicion(id: number, nota: string): Promise<Res<null>>;
+  /** D-NEXT (429): «pedir otra tienda» como solicitud de cliente (clase 'tienda'); aprobarla copia la fila a esa tienda. */
+  solicitarTienda?(cliente: Cliente, tienda: string, modo: ModoDeTienda, nota: string): Promise<Res<SolicitudDeCliente>>;
+  /** D-NEXT (429): marca (o quita) «capturada en QuickBooks» en una solicitud aprobada (`erp.marca_capturada_en_qb`). */
+  marcarCapturadaEnQb?(id: number, valor: boolean): Promise<Res<null>>;
   /** El historial de una fila (`erp.customer_history`), lo más nuevo primero. Sin la 221, `sinTabla`. */
   historial(clienteId: number): Promise<Res<HistorialDeCliente[]>>;
   /** D-874 (245): el historial principal: las órdenes de Entregas y las cotizaciones del Quote Builder de esta fila. */
@@ -183,6 +187,8 @@ export const COLUMNAS_DE_SOLICITUD_216 = "id, requested_by, stores, payload, sta
 export const COLUMNAS_DE_SOLICITUD = COLUMNAS_DE_SOLICITUD_216 + ", kind, customer_id, before, note";
 /** D-865 (242): la nota de «Revisar» y lo que mandó quien pidió si el admin lo corrigió. */
 export const COLUMNAS_DE_SOLICITUD_242 = COLUMNAS_DE_SOLICITUD + ", review_note, reviewed_at, payload_original, corrected_at";
+/** D-NEXT (429): la marca «capturada en QuickBooks». */
+export const COLUMNAS_DE_SOLICITUD_429 = COLUMNAS_DE_SOLICITUD_242 + ", qb_entered_at, qb_entered_by";
 /** Las columnas del historial (221). */
 export const COLUMNAS_DE_HISTORIAL = "id, customer_id, at, by, kind, before, after, note, request_id, requested_by, decision_note";
 
@@ -245,19 +251,21 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       // Sin la 221 (el código llega antes que la migración), las columnas de la 216.
       const consulta = (cols: string) => sb.from("customer_requests").select(cols).order("status").order("created_at", { ascending: false }).range(0, 499);
       // Y sin la 242, sin sus columnas.
-      let r = await consulta(COLUMNAS_DE_SOLICITUD_242);
+      // Y sin la 429, sin la marca de QuickBooks.
+      let r = await consulta(COLUMNAS_DE_SOLICITUD_429);
+      if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_242);
       if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD);
       if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_216);
       const { data, error } = r;
       if (error) return fallo(error);
       const filas = ((data ?? []) as unknown as Record<string, unknown>[]).map(solicitudDeLaBase);
       // El nombre de quien pidió: los perfiles son de `public`; si no se pueden leer, sale el id recortado.
-      const ids = [...new Set(filas.map((f) => f.requested_by).filter(Boolean))];
+      const ids = [...new Set(filas.flatMap((f) => [f.requested_by, f.qb_entered_by ?? ""]).filter(Boolean))];
       if (ids.length) {
         try {
           const { data: perfiles } = await sb.schema("public").from("perfiles_publicos").select("id, full_name").in("id", ids);
           const nombre = new Map(((perfiles ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
-          for (const f of filas) f.requested_name = nombre.get(f.requested_by) ?? null;
+          for (const f of filas) { f.requested_name = nombre.get(f.requested_by) ?? null; if (f.qb_entered_by) f.qb_entered_name = nombre.get(f.qb_entered_by) ?? null; }
         } catch { /* sin nombres */ }
       }
       return { ok: true, valor: filas };
@@ -292,6 +300,17 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       if (error) return fallo(error);
       if (!data) return sinFila();
       return { ok: true, valor: solicitudDeLaBase(data as unknown as Record<string, unknown>) };
+    },
+    async solicitarTienda(cliente, tienda, modo, nota) {
+      const { data, error } = await sb.from("customer_requests").insert(cuerpoDePeticionDeTienda(cliente, tienda, modo, nota)).select(COLUMNAS_DE_SOLICITUD).maybeSingle();
+      if (error) return fallo(error);
+      if (!data) return sinFila();
+      return { ok: true, valor: solicitudDeLaBase(data as unknown as Record<string, unknown>) };
+    },
+    async marcarCapturadaEnQb(id, valor) {
+      const { error } = await sb.rpc("marca_capturada_en_qb", { p_id: id, p_valor: valor });
+      if (error) return fallo(error);
+      return { ok: true, valor: null };
     },
     async aprobarEdicion(id, nota) {
       const { error } = await sb.rpc("aprueba_edicion_de_cliente", { p_id: id, p_nota: nota || null });

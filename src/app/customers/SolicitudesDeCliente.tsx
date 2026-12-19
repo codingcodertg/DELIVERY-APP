@@ -10,13 +10,13 @@ import { contactosDe, enEdicion, type ContactoEnEdicion } from "@/lib/customers/
 import { textoDeValor } from "@/lib/customers/edicion-como-solicitud";
 import { CAMPOS_EN_MAYUSCULAS } from "@/lib/customers/formato";
 import { redesDe, redesEnEdicion, type RedesEnEdicion } from "@/lib/customers/redes";
-import { avisoDeErrores, dondeEstaElError, formDe, nombreDeTienda, type Cliente } from "@/lib/customers/reglas";
+import { avisoDeErrores, dondeEstaElError, etiquetaDeTienda, formDe, type Cliente } from "@/lib/customers/reglas";
 import {
   accionesDeSolicitud, cambiosParaLaFicha, correccionesDelAdmin, cuentaPorEstado, estadosAVer, ETIQUETA_DE_ESTADO, filaDeSolicitud,
   filtraPorEstado, notaValida, payloadCorregido,
 } from "@/lib/customers/revision-de-solicitud";
 import { textoDeSolicitudDeAsociacion } from "@/lib/customers/asociaciones";
-import { resumenDeSolicitud, type EstadoDeSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
+import { resumenDeSolicitud, sinCapturarEnQb, type EstadoDeSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
 import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
 import { TarjetasDeLaFicha } from "./FichaDeCliente";
 
@@ -28,7 +28,7 @@ const Estado = ({ status, t }: { status: EstadoDeSolicitud; t: T }) => (
 );
 
 const Clase = ({ s, t }: { s: SolicitudDeCliente; t: T }) => (
-  <span className="text-xs text-slate-600">{s.kind === "asociacion" ? `🤝 ${t("Association", "Asociación")}` : s.kind === "edicion" ? `✏️ ${t("Edit", "Edición")}` : `✨ ${t("New", "Nuevo")}`}</span>
+  <span className="text-xs text-slate-600">{s.kind === "asociacion" ? `🤝 ${t("Association", "Asociación")}` : s.kind === "tienda" ? `🏬 ${t("Store", "Tienda")}` : s.kind === "edicion" ? `✏️ ${t("Edit", "Edición")}` : `✨ ${t("New", "Nuevo")}`}</span>
 );
 
 /** La lista vacía dice por qué: no hay ninguna, o no hay en ese estado (solo texto). */
@@ -40,8 +40,13 @@ const vaciaPorEstado = (e: EstadoDeSolicitud, total: number, esAdmin: boolean, t
   return t("No denied requests.", "Ninguna solicitud rechazada.");
 };
 
-const cuentaDe = (s: SolicitudDeCliente) => (s.kind === "edicion" ? textoDeValor(s.before?.account) : s.kind === "asociacion" ? textoDeValor(s.payload.account) : resumenDeSolicitud(s).cuenta);
-const tiendasDe = (s: SolicitudDeCliente) => s.stores.map((c) => nombreDeTienda(c)).join(", ");
+const cuentaDe = (s: SolicitudDeCliente) => (s.kind === "edicion" ? textoDeValor(s.before?.account) : s.kind === "asociacion" || s.kind === "tienda" ? textoDeValor(s.payload.account) : resumenDeSolicitud(s).cuenta);
+/** La tienda (o tiendas) de la solicitud como «RDZ McAllen (MCA)»: el QuickBooks donde hay que capturarla. */
+const tiendasDe = (s: SolicitudDeCliente) => s.stores.map((c) => etiquetaDeTienda(c)).join(", ");
+/** D-NEXT (429): el texto de la columna QuickBooks: solo las aprobadas tienen algo que capturar. */
+const textoDeQb = (s: SolicitudDeCliente, t: T) => (s.status !== "approved" ? "" : s.qb_entered_at ? `✓ ${s.qb_entered_at.slice(0, 10)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}` : t("Not entered", "Sin capturar"));
+/** El chip extra de la lista: «Aprobadas sin capturar en QB». */
+type Filtro = EstadoDeSolicitud | "sin_qb";
 const enMayusculas = (k: string, v: string) => ((CAMPOS_EN_MAYUSCULAS as readonly string[]).includes(k) ? v.toUpperCase() : v);
 
 /**
@@ -64,7 +69,7 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
   onClose: () => void;
   t: T;
 }) {
-  const [filtro, setFiltro] = useState<EstadoDeSolicitud>("pending");
+  const [filtro, setFiltro] = useState<Filtro>("pending");
   const [abierta, setAbierta] = useState<number | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   // Sin la 242 en la base no hay «Revisar» ni corrección (se esconden); con ella, sí.
@@ -87,7 +92,8 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
   }, [inicial, yaAbierta, solicitudes]);
 
   const cuentas = useMemo(() => cuentaPorEstado(solicitudes), [solicitudes]);
-  const filas = useMemo(() => filtraPorEstado(solicitudes, filtro), [solicitudes, filtro]);
+  const sinQb = useMemo(() => solicitudes.filter(sinCapturarEnQb), [solicitudes]);
+  const filas = useMemo(() => (filtro === "sin_qb" ? sinQb : filtraPorEstado(solicitudes, filtro)), [solicitudes, sinQb, filtro]);
   const s = abierta === null ? null : solicitudes.find((x) => x.id === abierta) ?? null;
   const abre = (id: number) => { setAviso(null); setAbierta(id); };
 
@@ -99,7 +105,7 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
             <h2 className="text-lg font-semibold text-slate-900">📝 {t("Customer requests", "Solicitudes de cliente")}</h2>
             <p className="text-xs text-slate-500">
               {esAdmin
-                ? t("New customers and edits requested by sales and managers. Click a row to review it.", "Clientes nuevos y ediciones que piden ventas y gerentes. Pulsa una fila para revisarla.")
+                ? t("New customers, edits and store requests from sales and managers. Click a row to review it.", "Clientes nuevos, ediciones y pedidos de tienda de ventas y gerentes. Pulsa una fila para revisarla.")
                 : t("What you have requested and how it was decided.", "Lo que has pedido y en qué quedó.")}
             </p>
           </div>
@@ -128,16 +134,22 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
                   {t(ETIQUETA_DE_ESTADO[e].en, ETIQUETA_DE_ESTADO[e].es)}<span className="cnt">{cuentas[e]}</span>
                 </button>
               ))}
+              {esAdmin && (
+                <button type="button" className={cn("chip", filtro === "sin_qb" && "on")} onClick={() => setFiltro("sin_qb")} data-chip-estado="sin_qb" aria-pressed={filtro === "sin_qb"}>
+                  {t("Approved, not in QB", "Aprobadas sin capturar en QB")}<span className="cnt">{sinQb.length}</span>
+                </button>
+              )}
             </div>
             <div className="mt-3">
               <TablaEstandar id="clientes-solicitudes" data-tabla="tabla-de-solicitudes" filas={filas} claveDe={(x) => String(x.id)} onFila={(x) => abre(x.id)}
-                vacio={vaciaPorEstado(filtro, solicitudes.length, esAdmin, t)}
+                vacio={filtro === "sin_qb" ? t("Everything approved is already in QuickBooks.", "Todo lo aprobado ya está capturado en QuickBooks.") : vaciaPorEstado(filtro, solicitudes.length, esAdmin, t)}
                 columnas={[
                   { key: "clase", en: "Type", es: "Clase", ancho: 150, valor: (x) => x.kind, celda: (x) => <Clase s={x} t={t} /> },
                   { key: "cuenta", en: "Account", es: "Cuenta", ancho: 220, fija: true, valor: (x) => cuentaDe(x), clase: "font-medium text-slate-900" },
-                  { key: "tienda", en: "Store", es: "Tienda", ancho: 150, valor: (x) => tiendasDe(x) },
+                  { key: "tienda", en: "Store / QuickBooks", es: "Tienda / QuickBooks", ancho: 190, valor: (x) => tiendasDe(x), clase: "font-medium text-slate-900" },
                   { key: "pidio", en: "Requested by", es: "Pidió", ancho: 160, valor: (x) => x.requested_name ?? x.requested_by.slice(0, 8) },
                   { key: "fecha", en: "Date", es: "Fecha", ancho: 110, clase: "tabular-nums", valor: (x) => x.created_at.slice(0, 10) },
+                  { key: "qb", en: "In QuickBooks", es: "En QuickBooks", ancho: 170, valor: (x) => textoDeQb(x, t), celda: (x) => <span className={cn("text-xs", x.status === "approved" && !x.qb_entered_at ? "font-semibold text-amber-700" : "text-slate-600")} data-qb-de-la-fila={x.id}>{textoDeQb(x, t)}</span> },
                   { key: "estado", en: "Status", es: "Estado", ancho: 130, valor: (x) => t(ETIQUETA_DE_ESTADO[x.status].en, ETIQUETA_DE_ESTADO[x.status].es), celda: (x) => <Estado status={x.status} t={t} /> },
                 ]} />
             </div>
@@ -163,7 +175,9 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
   const edicion = s.kind === "edicion";
   // D-886 (250): una propuesta de asociación: se aprueba o rechaza (o «Revisar»), pero no se corrige.
   const asociacion = s.kind === "asociacion";
-  const acciones = { ...accionesDeSolicitud(s.status, { esAdmin, revision }), ...(asociacion ? { corregir: false } : {}) };
+  // D-NEXT (429): pedir otra tienda: se aprueba, rechaza o pasa a «Revisar»; no se corrige (copia la fila tal cual).
+  const tienda = s.kind === "tienda";
+  const acciones = { ...accionesDeSolicitud(s.status, { esAdmin, revision }), ...(asociacion || tienda ? { corregir: false } : {}) };
   const fila = useMemo(() => filaDeSolicitud(s, actual), [s, actual]);
   const cambios = useMemo(() => cambiosParaLaFicha(s, actual), [s, actual]);
   const cuentaCambiada = cambios?.lista.find((c) => c.key === "account");
@@ -263,7 +277,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
           <h3 className="text-lg font-semibold text-slate-900">{edicion ? cuentaDe(s) : fila.account || "—"}</h3>
         )
         )}
-        <span className="text-sm text-slate-600">{tiendasDe(s)}</span>
+        <span className="rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-300" title={t("Store: the QuickBooks it goes into", "Tienda: el QuickBooks donde va")} data-tienda-de-la-solicitud>🏬 {tiendasDe(s)}</span>
         <Estado status={s.status} t={t} />
         <span className="ml-auto text-xs text-slate-500">#{s.id} · {s.requested_name ?? s.requested_by.slice(0, 8)} · {s.created_at.slice(0, 10)}</span>
       </div>
@@ -302,7 +316,22 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
         </div>
       )}
 
-      {/* Un alta, o cualquiera al corregir: las tarjetas de la ficha. */}
+      {/* D-NEXT (429): pedir otra tienda: qué fila se copia y a dónde. */}
+      {tienda && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-tienda-pedida-en-la-solicitud>
+          <p className="text-sm font-semibold text-slate-900">
+            🏬 {s.payload.modo === "cambiar" ? t("Move to", "Cambiar a") : t("Add", "Agregar")} <span className="text-amber-800">{tiendasDe(s)}</span>
+            {" "}{t("for", "para")} {cuentaDe(s)} · {t("today in", "hoy en")} {etiquetaDeTienda(String(s.payload.desde ?? actual?.store ?? ""))}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {s.payload.modo === "cambiar"
+              ? t("Approving creates the row in the new store (same company). The current row stays: archive it by hand if it no longer buys there.", "Aprobar crea la fila en la tienda nueva (misma empresa). La fila de hoy se queda: archívala a mano si ya no compra ahí.")
+              : t("Approving copies this customer to that store, same company, like adding it by hand.", "Aprobar copia este cliente a esa tienda, misma empresa, como agregarlo a mano.")}
+          </p>
+        </section>
+      )}
+
+      {/* Un alta, o cualquiera al corregir: las tarjetas de la ficha. Pedir tienda: la fila de origen. */}
       {(corrigiendo || (!edicion && !asociacion)) && (
         <div data-ficha-de-solicitud>
           <TarjetasDeLaFicha
@@ -330,6 +359,24 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
             <p className="rounded-md bg-amber-50 p-2 text-amber-900" data-faltan>
               {t("Still missing for a complete customer: ", "Aún falta para un cliente completo: ")}{[...new Set(correccion.faltan.map((k) => dondeEstaElError(k, t)))].join(" · ")}
             </p>
+          )}
+        </div>
+      )}
+
+      {/* D-NEXT (429): ya aprobada: la oficina la captura en el QuickBooks de esa tienda y la marca aquí. */}
+      {s.status === "approved" && (esAdmin || s.qb_entered_at) && (
+        <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm", s.qb_entered_at ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900")} data-capturada-en-qb={s.qb_entered_at ? "si" : "no"}>
+          <span className="font-semibold">
+            {s.qb_entered_at
+              ? `✓ ${t("Entered in QuickBooks", "Capturada en QuickBooks")} · ${s.qb_entered_at.slice(0, 10)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}`
+              : `⏳ ${t("Not entered in QuickBooks yet", "Aún sin capturar en QuickBooks")} — ${tiendasDe(s)}`}
+          </span>
+          {esAdmin && almacen.marcarCapturadaEnQb && (
+            <button type="button" className={cn("btn btn-sm ml-auto", s.qb_entered_at ? "btn-ghost" : "btn-green")} disabled={ocupada}
+              onClick={() => { const marca = almacen.marcarCapturadaEnQb!; void corre(() => marca(s.id, !s.qb_entered_at), ["Not saved: ", "No se guardó: "], s.qb_entered_at ? t("QuickBooks mark removed.", "Marca de QuickBooks quitada.") : t("Marked as entered in QuickBooks ✓", "Marcada como capturada en QuickBooks ✓")); }}
+              data-marcar-qb={s.id}>
+              {s.qb_entered_at ? t("Undo", "Quitar marca") : `✓ ${t("Entered in QB", "Capturada en QB")}`}
+            </button>
           )}
         </div>
       )}

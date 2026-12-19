@@ -21,7 +21,8 @@ export type EstadoDeSolicitud = "pending" | "review" | "approved" | "rejected";
 export interface SolicitudDeCliente {
   id: number;
   /** D-780 (221): 'alta' (216) o 'edicion' de una fila (`customer_id`): `payload` solo con lo que cambia, `before` con lo que había, `note` el porqué. */
-  kind: "alta" | "edicion" | "asociacion";
+  /** D-NEXT (429): 'tienda' = «pedir otra tienda» de la fila `customer_id`: `stores` = la tienda pedida, `payload` = {modo, account, desde}. */
+  kind: "alta" | "edicion" | "asociacion" | "tienda";
   customer_id: number | null;
   before: Record<string, unknown> | null;
   note: string | null;
@@ -41,7 +42,28 @@ export interface SolicitudDeCliente {
   /** D-865 (242): lo que mandó quien pidió, si el admin corrigió la solicitud (`payload` es ya lo corregido). */
   payload_original?: Record<string, unknown> | null;
   corrected_at?: string | null;
+  /** D-NEXT (429): cuándo y quién la marcó «capturada en QuickBooks»; null sin marcar o sin la 429. */
+  qb_entered_at?: string | null;
+  qb_entered_by?: string | null;
+  qb_entered_name?: string | null;
 }
+
+/** D-NEXT (429): «pedir otra tienda»: agregarla (sigue también en la de hoy) o cambiarlo a ella. */
+export type ModoDeTienda = "agregar" | "cambiar";
+
+/** D-NEXT (429): lo que se escribe al pedir otra tienda para una fila: una solicitud de clase 'tienda'. */
+export function cuerpoDePeticionDeTienda(cliente: { id: number; account: string; store: string }, tienda: string, modo: ModoDeTienda, nota: string) {
+  return {
+    kind: "tienda" as const,
+    customer_id: cliente.id,
+    stores: [tienda.trim().toUpperCase()],
+    payload: { modo, account: cliente.account, desde: cliente.store },
+    note: nota.trim() || null,
+  };
+}
+
+/** D-NEXT (429): aprobada y aún sin la marca de QuickBooks (lo que la oficina tiene que capturar). */
+export const sinCapturarEnQb = (s: Pick<SolicitudDeCliente, "status" | "qb_entered_at">): boolean => s.status === "approved" && !s.qb_entered_at;
 
 export function altaEsSolicitud(role: UserRole | null | undefined): boolean {
   return role === "sales" || role === "manager" || role === "accounting"; // D-800 (226): la oficina también pide
@@ -73,7 +95,7 @@ export function solicitudDeLaBase(f: Record<string, unknown>): SolicitudDeClient
   const estado = f.status === "approved" || f.status === "rejected" || f.status === "review" ? f.status : "pending";
   return {
     id: Number(f.id),
-    kind: f.kind === "edicion" || f.kind === "asociacion" ? f.kind : "alta",
+    kind: f.kind === "edicion" || f.kind === "asociacion" || f.kind === "tienda" ? f.kind : "alta",
     customer_id: numero(f.customer_id),
     before: f.before && typeof f.before === "object" && !Array.isArray(f.before) ? (f.before as Record<string, unknown>) : null,
     note: texto(f.note),
@@ -90,6 +112,9 @@ export function solicitudDeLaBase(f: Record<string, unknown>): SolicitudDeClient
     reviewed_at: texto(f.reviewed_at),
     payload_original: f.payload_original && typeof f.payload_original === "object" && !Array.isArray(f.payload_original) ? (f.payload_original as Record<string, unknown>) : null,
     corrected_at: texto(f.corrected_at),
+    qb_entered_at: texto(f.qb_entered_at),
+    qb_entered_by: texto(f.qb_entered_by),
+    qb_entered_name: texto(f.qb_entered_name),
   };
 }
 

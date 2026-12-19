@@ -3,21 +3,19 @@
 import { useState } from "react";
 import { Button } from "@/components/erp/ui/button";
 import { cn } from "@/lib/erp/utils";
-import { usePrefs } from "@/lib/prefs";
-import { APP_VERSIONS } from "@/lib/app-versions";
-import { enviaSolicitudDeAyuda, pideContactoDeAyuda, rolDeQuienEscribe } from "@/lib/help-send";
+import { mensajeDeError } from "@/lib/mensaje-de-error";
+import type { AlmacenDeClientes } from "@/lib/customers/almacen";
 import { nombreDeTienda, TIENDAS, type Cliente } from "@/lib/customers/reglas";
-import { mensajeDePeticionDeTienda, paginaDeLaPeticion } from "@/lib/customers/pedir-vendedor";
 import { selCls } from "./FichaDeCliente";
 
 type T = (en: string, es: string) => string;
 
 /**
  * «Pedir otra tienda» (ayuda 74d37fae): el vendedor pide al admin que el cliente se agregue a otra tienda o se cambie a
- * ella. Igual que `PedirVendedor`: va como solicitud de ayuda (`/api/help`) y no toca el cliente.
+ * ella. D-NEXT (429, caso Everto/Nick 2026-12-19): ya no va como solicitud de ayuda: es una solicitud de cliente de clase
+ * 'tienda' que sale en «Solicitudes de cliente» para quien revisa; aprobarla copia la fila a esa tienda.
  */
-export function PedirTienda({ cliente, hermanas, onClose, t }: { cliente: Cliente; /** Las filas de la empresa, una por tienda. */ hermanas: readonly Cliente[]; onClose: () => void; t: T }) {
-  const { lang } = usePrefs();
+export function PedirTienda({ cliente, hermanas, almacen, onClose, t }: { cliente: Cliente; /** Las filas de la empresa, una por tienda. */ hermanas: readonly Cliente[]; almacen: AlmacenDeClientes; onClose: () => void; t: T }) {
   const yaEsta = new Set((hermanas.length ? hermanas : [cliente]).map((h) => h.store));
   const opciones = TIENDAS.filter((x) => !yaEsta.has(x.code));
   const [tienda, setTienda] = useState(opciones[0]?.code ?? "");
@@ -29,26 +27,16 @@ export function PedirTienda({ cliente, hermanas, onClose, t }: { cliente: Client
 
   const enviar = async () => {
     if (!tienda) return;
+    if (!almacen.solicitarTienda) { setAviso({ ok: false, texto: t("Not available.", "No disponible.") }); return; }
     setOcupado(true);
     setAviso(null);
-    const quien = await pideContactoDeAyuda();
-    if (!quien) { setOcupado(false); setAviso({ ok: false, texto: t("Could not send: no session.", "No se pudo mandar: sin sesión.") }); return; }
-    const r = await enviaSolicitudDeAyuda({
-      userId: quien.id,
-      message: mensajeDePeticionDeTienda({ cliente, tiendasHoy: Array.from(yaEsta).map(etiqueta), tiendaPedida: etiqueta(tienda), modo, nota }, lang),
-      ficheros: [],
-      page: paginaDeLaPeticion(cliente.id),
-      senderName: quien.nombre,
-      role: rolDeQuienEscribe(quien.rol, lang),
-      appVersion: APP_VERSIONS.customers,
-      lang,
-    });
+    const r = await almacen.solicitarTienda(cliente, tienda, modo, nota);
     setOcupado(false);
-    if (r.tipo === "enviada" || r.tipo === "sin-correo") {
-      setAviso({ ok: true, texto: t("Sent to the admin ✓ They will see it under Help requests in the hub.", "Enviada al admin ✓ La verá en «Solicitudes de ayuda» del hub.") });
+    if (r.ok) {
+      setAviso({ ok: true, texto: t("Request sent ✓ It is under Customer requests until it is approved.", "Solicitud enviada ✓ Queda en «Solicitudes de cliente» hasta que la aprueben.") });
       return;
     }
-    setAviso({ ok: false, texto: t("Could not send the request. Try again.", "No se pudo mandar la solicitud. Inténtalo otra vez.") });
+    setAviso({ ok: false, texto: t("Could not send the request: ", "No se pudo mandar la solicitud: ") + mensajeDeError(r.error) });
   };
 
   return (
@@ -58,7 +46,7 @@ export function PedirTienda({ cliente, hermanas, onClose, t }: { cliente: Client
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold text-slate-900">📩 {t("Request another store", "Pedir otra tienda")}</h2>
             <p className="text-xs text-slate-500">
-              {t("Only the admin changes stores. This sends them a request for", "Solo el admin cambia tiendas. Esto le manda una solicitud para")} <b>{cliente.account}</b>. {t("Store today:", "Tienda hoy:")} <b>{Array.from(yaEsta).map(etiqueta).join(", ")}</b>
+              {t("Only the admin changes stores. This creates a customer request for", "Solo el admin cambia tiendas. Esto crea una solicitud de cliente para")} <b>{cliente.account}</b>. {t("Store today:", "Tienda hoy:")} <b>{Array.from(yaEsta).map(etiqueta).join(", ")}</b>
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded px-2 text-lg text-slate-400 hover:bg-slate-100" aria-label={t("Close", "Cerrar")}>✕</button>
