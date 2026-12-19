@@ -135,6 +135,7 @@ export const RPC_QUE_ESCRIBEN = [
   "promo_set_round_closed", "publish_product", "publish_route_plan", "receive_manual", "receive_po", "rechaza_sugerencia_de_clientes",
   "aprueba_solicitud_de_cliente", "rechaza_solicitud_de_cliente", // 216 (D-743): deciden una solicitud de cliente nuevo.
   "aprueba_edicion_de_cliente", // 221 (D-780): aplica una edición pedida por vendedor o gerente.
+  "marca_capturada_en_qb", // 429: la oficina o el admin marca una solicitud aprobada como capturada en QuickBooks.
   "propone_asociaciones", // 250 (D-886): añade o quita asociaciones (el admin) o crea solicitudes (los demás).
   "fija_reps_ven_todos_los_clientes", // 385 (D-NEXT): el admin cambia qué ve el vendedor de una tienda.
   "aprueba_asociacion", // 250 (D-886): el admin aprueba una solicitud de asociación.

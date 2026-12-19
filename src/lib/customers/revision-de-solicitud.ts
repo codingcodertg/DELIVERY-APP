@@ -69,6 +69,9 @@ const COMO_FILA = (c: Cliente): Record<string, unknown> => c as unknown as Recor
  * tienda; una edición, la fila de hoy con lo pedido encima (sin la fila, lo que vio quien pidió con lo pedido encima).
  */
 export function filaDeSolicitud(s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id">, actual: Cliente | null | undefined): Cliente {
+  // D-NEXT (429): pedir otra tienda: la fila de origen tal cual (lo que se copiará a la tienda pedida).
+  // Sin la fila viva (no existe o no se ve) no se inventa nada: la tarjeta avisa y no deja aprobar.
+  if (s.kind === "tienda") return actual ? { ...actual } : clienteDeLaBase({ id: s.customer_id ?? 0, account: "", store: "" });
   if (s.kind === "edicion") {
     const base = actual ? COMO_FILA(actual) : { id: s.customer_id ?? 0, store: s.stores[0] ?? "", ...(s.before ?? {}) };
     return { ...clienteDeLaBase({ ...base, ...s.payload }), rep_name: actual?.rep_name ?? null };

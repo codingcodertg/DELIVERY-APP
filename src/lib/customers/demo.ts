@@ -6,7 +6,7 @@ import type { ArchivoDeCliente } from "./archivos";
 import { claveDeEmpresa, juntaEnMemoria, motivoDeLaCola, sospechosos } from "./duplicados";
 import type { Sugerencia } from "./empresas";
 import type { Cliente, Parche } from "./reglas";
-import { cuerpoDeSolicitud, solicitudDeLaBase, type SolicitudDeCliente } from "./solicitud-de-cliente";
+import { cuerpoDePeticionDeTienda, cuerpoDeSolicitud, solicitudDeLaBase, type SolicitudDeCliente } from "./solicitud-de-cliente";
 import { cuerpoDeEdicion, historialDeLaBase, type HistorialDeCliente } from "./edicion-como-solicitud";
 import type { NotaInterna } from "./notas-internas";
 import { asociadasDe, asociadosDesdeLaLista, buscaParaAsociar, claveDePar, empresaEnMisTiendas, parNormalizado, puedeAsociar, type ParDeEmpresas } from "./asociaciones";
@@ -84,6 +84,11 @@ export const SOLICITUDES_DEMO: readonly SolicitudDeCliente[] = [
     before: { account: "Demo Homes LLC", contact_name: "MARIA LOPEZ", contact_title: "A/P", phone: "(956) 555-0100", terms: "Net 30" }, note: "Cambió el dueño" }),
   solicitudDeLaBase({ id: 2, kind: "edicion", customer_id: 1, requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA"], status: "pending", created_at: "2026-11-03T18:40:00Z",
     payload: { terms: "Net 15", credit_limit: 25000 }, before: { account: "Demo Homes LLC", terms: "Net 30", credit_limit: 20000 }, note: "El cliente pide más crédito y paga a 15 días" }),
+  // D-NEXT (429): pedir otra tienda (la fila 3, de Brownsville, también en McAllen) y un alta aprobada sin capturar en QuickBooks.
+  solicitudDeLaBase({ id: 5, kind: "tienda", customer_id: 3, requested_by: "demo-beto", requested_name: "Beto Demo", stores: ["MCA"], status: "pending", created_at: "2026-12-18T16:30:00Z",
+    payload: { modo: "agregar" }, note: "Also buys at McAllen" }),
+  solicitudDeLaBase({ id: 6, kind: "alta", requested_by: "demo-beto", requested_name: "Beto Demo", stores: ["MCA"], status: "approved", created_at: "2026-12-17T16:55:00Z", decided_at: "2026-12-17T18:00:00Z",
+    payload: { account: "DEMO TILE SERVICES", phone: "(956) 555-0177", contact_name: "CARLOS DEMO", contact_title: "OWNER", address: "500 S 10th St, McAllen, TX", contacts: [] }, created_ids: [] }),
   solicitudDeLaBase({ id: 1, kind: "alta", requested_by: "demo-ana", requested_name: "Ana Demo", stores: ["MCA", "BRO"], status: "rejected", created_at: "2026-11-01T14:00:00Z", decided_at: "2026-11-01T16:00:00Z",
     decision_note: "Ya existe como Demo Homes LLC", payload: { account: "DEMO HOMES", contacts: [] } }),
 ];
@@ -151,6 +156,17 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
       const s = solicitudDeLaBase({ id: ++solicitudNueva, requested_by: "demo", requested_name: "Demo", status: "pending", created_at: new Date().toISOString(), ...c });
       solicitudes = [s, ...solicitudes];
       return { ok: true, valor: { ...s } };
+    },
+    async solicitarTienda(cliente, tienda, modo, nota) {
+      const s = solicitudDeLaBase({ id: ++solicitudNueva, requested_by: "demo", requested_name: "Demo", status: "pending", created_at: new Date().toISOString(), ...cuerpoDePeticionDeTienda(cliente, tienda, modo, nota) });
+      solicitudes = [s, ...solicitudes];
+      return { ok: true, valor: { ...s } };
+    },
+    async marcarCapturadaEnQb(id, valor) {
+      const s = solicitudes.find((x) => x.id === id);
+      if (!s || s.status !== "approved") return { ok: false, sinTabla: false, sinPermiso: false, duplicado: false, error: "request not approved" };
+      solicitudes = solicitudes.map((x) => (x.id === id ? { ...x, qb_entered_at: valor ? new Date().toISOString() : null, qb_entered_by: valor ? "demo" : null, qb_entered_name: valor ? "Demo" : null } : x));
+      return { ok: true, valor: null };
     },
     async aprobarEdicion(id, nota) {
       const s = solicitudes.find((x) => x.id === id);
@@ -282,7 +298,13 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
     async aprobarSolicitud(id) {
       const s = solicitudes.find((x) => x.id === id);
       if (!s || !abierta(s) || s.kind === "asociacion") return { ok: false, sinTabla: false, sinPermiso: false, duplicado: false, error: "request not pending" };
-      const r = await almacen.crearVarias(s.stores.map((store) => ({ ...(s.payload as Parche), store, company_id: `demo-solicitud-${id}` })));
+      // D-NEXT (429): pedir otra tienda: la fila de origen, copiada a la tienda pedida, en la misma empresa.
+      const origen = s.kind === "tienda" ? lista.find((c) => c.id === s.customer_id) : undefined;
+      if (s.kind === "tienda" && !origen) return sinFila;
+      const filas = origen
+        ? s.stores.map((store) => { const { id: _id, updated_at: _u, updated_by: _b, rep_name: _r, ...resto } = origen; return { ...(resto as Parche), store, qb_status: null, status_store: null, history_store: null, rep_qb: null, rep_store: null, account_no: null }; })
+        : s.stores.map((store) => ({ ...(s.payload as Parche), store, company_id: `demo-solicitud-${id}` }));
+      const r = await almacen.crearVarias(filas);
       if (!r.ok) return r;
       const ids = r.valor.creados.map((c) => c.id);
       solicitudes = solicitudes.map((x) => (x.id === id ? { ...x, status: "approved", decided_at: new Date().toISOString(), created_ids: ids } : x));

@@ -101,6 +101,14 @@ export const TIENDAS: readonly { code: string; nombre: string }[] = [
   { code: "WES", nombre: "RDZ Weslaco" },
 ];
 
+/** La tienda como nombre + código, «RDZ McAllen (MCA)» (como la ficha): quien revisa sabe en qué QuickBooks va. */
+export function etiquetaDeTienda(code: string | null): string {
+  const c = (code ?? "").trim().toUpperCase();
+  if (!c) return "—";
+  const n = nombreDeTienda(c);
+  return n === c ? c : `${n} (${c})`;
+}
+
 export function nombreDeTienda(code: string | null): string {
   const c = (code ?? "").trim().toUpperCase();
   return TIENDAS.find((t) => t.code === c)?.nombre ?? (c || "—");
