@@ -64,6 +64,8 @@ export function mensajeDelRelevo(mensaje: string | null | undefined, lang: "en" 
   if (/RELEVO_FECHA: this transfer step cannot be scheduled before/.test(m)) return es ? "No se puede: este paso de la transferencia quedaría antes que el paso anterior (o el anterior no tiene día)." : "Not allowed: this transfer step would be scheduled before the previous step (or the previous one has no date).";
   if (/RELEVO_FECHA/.test(m)) return es ? "El día del paso b no puede ser anterior a hoy ni al día del paso a." : "Step b's day can't be before today or before step a's day.";
   if (/RELEVO_TIENDA/.test(m)) return es ? "La tienda de relevo tiene que ser una tienda de Ajustes distinta del origen y del destino." : "The relay store must be a store from Settings other than the origin and the destination.";
+  // 430 (ayuda de Angel, 2026-12-19): el cambio dejaría la orden fuera de las tiendas que ve quien guarda.
+  if (/row-level security policy for table "deliveries"/.test(m)) return es ? "No se guardó: con este cambio la orden quedaría en tiendas que usted no ve. Pida a alguien de esa tienda (o a un admin) que haga el cambio." : "Not saved: this change would move the order to stores you can't see. Ask someone from that store (or an admin) to make the change.";
   if (/RELEVO_NO_APLICA|RELEVO_STAGE/.test(m)) return es ? "Esta orden no admite un relevo: tiene que estar aprobada, sin recoger y sin partir en cargas." : "This order can't take a relay: it must be approved, not picked up and not split into loads.";
   return null;
 }
