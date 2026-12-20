@@ -188,6 +188,10 @@ if (!unica) {
   });
 }
 
+// Barra de título integrada (como Chrome) solo en Windows.
+const OVERLAY = process.platform === "win32";
+const ALTO_BARRA = 34;
+
 function crearVentana() {
   const previo = leeEstado();
   // 1.7.0: pestañas (experimental, solo admins). Se decide al arrancar con lo último que dijo el sitio (ver
@@ -208,6 +212,13 @@ function crearVentana() {
     // vive dentro de la web. Se quita, pero los atajos de recargar y de las herramientas
     // siguen existiendo abajo, porque un soporte remoto sin recargar es un soporte a ciegas.
     autoHideMenuBar: true,
+    // Como Chrome: con pestañas en Windows no hay barra de título aparte; la barra de pestañas ES la barra de título
+    // y los botones de minimizar/maximizar/cerrar del sistema se pintan encima, a la derecha, en la misma fila.
+    // macOS y Linux siguen con su marco de siempre.
+    ...(conPestanas && OVERLAY ? {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: "#152238", symbolColor: "#ffffff", height: ALTO_BARRA },
+    } : {}),
     webPreferences: {
       // Sin acceso a Node desde la página. Esta ventana carga un sitio remoto: si mañana ese
       // sitio sirviera algo comprometido, `nodeIntegration` convertiría un problema web en
@@ -243,7 +254,6 @@ function crearVentana() {
   // ---------------------------------------------------------------------------
   // `principal` es el webContents del hub que hace de «la ventana de siempre»: avisos, notificaciones, fichaje,
   // vigilancia de red, tema y ventanas hijas cuelgan de él. Sin pestañas es `win.webContents`.
-  const ALTO_BARRA = 34;
   let estado = null;            // estado de pestanas.js (solo con pestañas)
   const vistas = new Map();     // id → WebContentsView
   let plegado = false;          // el sitio dijo «no es admin»: una sola vista a pantalla completa, sin barra
@@ -494,14 +504,16 @@ function crearVentana() {
   // ---- Las vistas de las pestañas -------------------------------------------------------------------------------
   const pinta = () => {
     if (!conPestanas || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso });
+    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso, plegado, descanso });
     const p = estado.pestanas.find((x) => x.id === estado.activa);
     win.setTitle(tituloDeLaVentana((p && p.titulo) || "RTG Hub"));
   };
   const coloca = () => {
     if (!conPestanas || win.isDestroyed()) return;
     const [ancho, alto] = win.getContentSize();
-    const arriba = altoDeBarra(ALTO_BARRA, { plegado, descanso });
+    // Sin barra de título aparte, la franja de arriba nunca se quita: si no, los botones de la ventana quedarían
+    // encima del hub (plegado o descanso solo la dejan vacía, con el título).
+    const arriba = OVERLAY ? ALTO_BARRA : altoDeBarra(ALTO_BARRA, { plegado, descanso });
     // Solo la activa está colgada de la ventana; las demás se descuelgan (Chromium las trata como ocultas y las
     // frena). Se descuelgan en vez de `setVisible(false)`: en Electron 33 una vista que vuelve de `setVisible(false)`
     // no se repintaba (medido al probar en local).
@@ -634,7 +646,7 @@ function crearVentana() {
     plegado = true;
     for (const p of estado.pestanas) if (!p.principal) quitaVista(p.id);
     estado = activar({ ...estado, pestanas: estado.pestanas.filter((p) => p.principal) }, estado.pestanas[0].id, Date.now());
-    coloca();
+    coloca(); pinta();
     const v = vistas.get(estado.activa);
     if (v) v.webContents.focus();
   }
