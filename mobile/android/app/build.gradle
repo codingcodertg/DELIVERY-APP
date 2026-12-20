@@ -43,7 +43,7 @@ android {
         applicationId "net.rdztilegroup.deliveries"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 15
+        versionCode 16
         // Cosmetic only (Android's app-info screen). Kept roughly in step with
         // APP_VERSION so a phone's settings page doesn't claim an ancient build.
         versionName "1.20.0"
