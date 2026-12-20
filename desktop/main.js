@@ -468,7 +468,7 @@ function crearVentana() {
       if (input.control && input.shift && k === "t" && esAdmin) { e.preventDefault(); ofreceEncender(); }
       return;
     }
-    if (plegado || descanso || !input.control || input.alt) return;
+    if (plegado || descanso || enLogin() || !input.control || input.alt) return;
     if (k === "t" && !input.shift) { e.preventDefault(); accion({ tipo: "nueva" }); return; }
     if (k === "w" && !input.shift) { e.preventDefault(); accion({ tipo: "cerrar", id: estado.activa }); return; }
     if (k === "tab") { e.preventDefault(); accion({ tipo: "activar", id: vecina(estado, input.shift ? -1 : 1) }); return; }
@@ -502,9 +502,16 @@ function crearVentana() {
   };
 
   // ---- Las vistas de las pestañas -------------------------------------------------------------------------------
+  // Sin sesión (la pestaña principal está en /login) no hay pestañas: la barra solo enseña el título y no se puede
+  // abrir ni cambiar de pestaña hasta entrar.
+  const enLogin = () => {
+    if (!estado) return false;
+    const p = estado.pestanas.find((x) => x.principal) || estado.pestanas[0];
+    try { return !!p && new URL(p.url).pathname.startsWith("/login"); } catch { return false; }
+  };
   const pinta = () => {
     if (!conPestanas || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso, plegado, descanso });
+    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso, plegado: plegado || enLogin(), descanso });
     const p = estado.pestanas.find((x) => x.id === estado.activa);
     win.setTitle(tituloDeLaVentana((p && p.titulo) || "RTG Hub"));
   };
@@ -551,7 +558,7 @@ function crearVentana() {
       const ic = (iconos || []).find((u) => /^https?:/.test(u)) || null;
       estado = actualiza(estado, p.id, { icono: ic }); pinta();
     });
-    const alNavegar = (url) => { estado = actualiza(estado, p.id, { url }); guardaPronto(); };
+    const alNavegar = (url) => { const antes = enLogin(); estado = actualiza(estado, p.id, { url }); guardaPronto(); if (enLogin() !== antes) pinta(); };
     wc.on("did-navigate", (_e, url) => alNavegar(url));
     wc.on("did-navigate-in-page", (_e, url, esMarco) => { if (esMarco !== false) alNavegar(url); });
     // La principal SIEMPRE arranca en INICIO: el origen de confianza se aprende solo de una navegación que inicia la app
@@ -574,7 +581,7 @@ function crearVentana() {
   };
 
   function abrePestana(url, { activar: act = true, junto = null } = {}) {
-    if (plegado || descanso) return;
+    if (plegado || descanso || enLogin()) return;
     const r = nueva(estado, url, { activar: false, junto, ahora: Date.now() });
     if (r.lleno) { aviso = { texto: `Máximo ${LIMITE} pestañas: cierre una para abrir otra.`, cuando: Date.now() }; pinta(); return; }
     estado = r.estado;
@@ -586,8 +593,9 @@ function crearVentana() {
 
   function accion(a) {
     if (!conPestanas || !a || plegado || descanso) return;
+    if (a.tipo === "lista") { pinta(); return; }
+    if (enLogin()) return;
     switch (a.tipo) {
-      case "lista": pinta(); return;
       case "nueva": abrePestana(INICIO, { activar: true }); return;
       case "cerrar": {
         const id = Number(a.id);

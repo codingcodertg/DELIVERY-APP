@@ -59,7 +59,7 @@
         d.addEventListener("dragstart", (ev) => { arrastrada = p.id; d.classList.add("arrastrando"); ev.dataTransfer.effectAllowed = "move"; });
         d.addEventListener("dragend", () => { arrastrada = null; d.classList.remove("arrastrando"); });
       }
-      d.addEventListener("mousedown", (ev) => { if (ev.button === 0) manda({ tipo: "activar", id: p.id }); });
+      d.addEventListener("mousedown", (ev) => { if (ev.button === 0 && !ev.target.closest(".x")) manda({ tipo: "activar", id: p.id }); });
       d.addEventListener("auxclick", (ev) => { if (ev.button === 1 && !p.principal) manda({ tipo: "cerrar", id: p.id }); });
       d.addEventListener("dragover", (ev) => { if (arrastrada != null) { ev.preventDefault(); d.classList.add("sobre"); } });
       d.addEventListener("dragleave", () => d.classList.remove("sobre"));
