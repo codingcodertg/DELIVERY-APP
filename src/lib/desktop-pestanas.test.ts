@@ -139,10 +139,10 @@ describe("reglas sueltas", () => {
     expect(P.tituloDePestana("")).toBe("RTG Hub");
   });
 
-  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.2", () => {
+  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.3", () => {
     const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
     for (const f of ["pestanas.js", "pestanas-preload.js", "pestanas-barra.html"]) expect(pkg.build.files).toContain(f);
-    expect(pkg.version).toBe("1.7.2");
+    expect(pkg.version).toBe("1.7.3");
   });
 
   it("el origen de confianza se aprende de INICIO, no de la URL guardada de la principal", () => {
@@ -189,6 +189,6 @@ describe("descanso del fichaje (1.7.1)", () => {
     const main = readFileSync(new URL("../../desktop/main.js", import.meta.url), "utf8");
     expect(main).toContain("altoDeBarra(ALTO_BARRA, { plegado, descanso })");
     expect(main).toContain("[data-bloqueo-del-hub]");
-    expect(main).toMatch(/plegado \|\| descanso \|\| !input\.control/);
+    expect(main).toMatch(/plegado \|\| descanso \|\| enLogin\(\) \|\| !input\.control/);
   });
 });
