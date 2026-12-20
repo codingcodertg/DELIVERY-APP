@@ -5,7 +5,10 @@
 <style>
   :root { --ink: #152238; --amber: #f59e0b; }
   html, body { margin: 0; height: 100%; background: var(--ink); color: #fff; font: 12px/1 "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
-  #barra { display: flex; align-items: flex-end; height: 34px; padding: 0 6px; gap: 2px; white-space: nowrap; }
+  #barra { display: flex; align-items: flex-end; height: 34px; padding: 0 6px; gap: 2px; white-space: nowrap; box-sizing: border-box;
+           -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 6px); }
+  .p, .boton, #aviso { -webkit-app-region: no-drag; }
+  #solo { align-self: center; color: #cbd5e1; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; }
   .p { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; min-width: 60px; max-width: 220px; flex: 1 1 220px;
        border-radius: 8px 8px 0 0; background: rgba(255,255,255,.06); color: #cbd5e1; cursor: default; position: relative; }
   .p:hover { background: rgba(255,255,255,.12); }
@@ -36,6 +39,11 @@
   let ultimoAviso = 0;
   function pinta(e) {
     barra.textContent = "";
+    if (e.plegado || e.descanso) {   // sin pestañas: solo el título, la franja sigue sirviendo para mover la ventana
+      const p = e.pestanas.find((x) => x.id === e.activa);
+      barra.appendChild(Object.assign(document.createElement("span"), { id: "solo", textContent: (p && p.titulo) || "RTG Hub" }));
+      return;
+    }
     e.pestanas.forEach((p, i) => {
       const d = document.createElement("div");
       d.className = "p" + (p.id === e.activa ? " activa" : "") + (p.dormida ? " dormida" : "");
@@ -51,7 +59,7 @@
         d.addEventListener("dragstart", (ev) => { arrastrada = p.id; d.classList.add("arrastrando"); ev.dataTransfer.effectAllowed = "move"; });
         d.addEventListener("dragend", () => { arrastrada = null; d.classList.remove("arrastrando"); });
       }
-      d.addEventListener("mousedown", (ev) => { if (ev.button === 0) manda({ tipo: "activar", id: p.id }); });
+      d.addEventListener("mousedown", (ev) => { if (ev.button === 0 && !ev.target.closest(".x")) manda({ tipo: "activar", id: p.id }); });
       d.addEventListener("auxclick", (ev) => { if (ev.button === 1 && !p.principal) manda({ tipo: "cerrar", id: p.id }); });
       d.addEventListener("dragover", (ev) => { if (arrastrada != null) { ev.preventDefault(); d.classList.add("sobre"); } });
       d.addEventListener("dragleave", () => d.classList.remove("sobre"));

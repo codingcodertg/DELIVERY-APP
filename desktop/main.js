@@ -188,6 +188,10 @@ if (!unica) {
   });
 }
 
+// Barra de título integrada (como Chrome) solo en Windows.
+const OVERLAY = process.platform === "win32";
+const ALTO_BARRA = 34;
+
 function crearVentana() {
   const previo = leeEstado();
   // 1.7.0: pestañas (experimental, solo admins). Se decide al arrancar con lo último que dijo el sitio (ver
@@ -208,6 +212,13 @@ function crearVentana() {
     // vive dentro de la web. Se quita, pero los atajos de recargar y de las herramientas
     // siguen existiendo abajo, porque un soporte remoto sin recargar es un soporte a ciegas.
     autoHideMenuBar: true,
+    // Como Chrome: con pestañas en Windows no hay barra de título aparte; la barra de pestañas ES la barra de título
+    // y los botones de minimizar/maximizar/cerrar del sistema se pintan encima, a la derecha, en la misma fila.
+    // macOS y Linux siguen con su marco de siempre.
+    ...(conPestanas && OVERLAY ? {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: "#152238", symbolColor: "#ffffff", height: ALTO_BARRA },
+    } : {}),
     webPreferences: {
       // Sin acceso a Node desde la página. Esta ventana carga un sitio remoto: si mañana ese
       // sitio sirviera algo comprometido, `nodeIntegration` convertiría un problema web en
@@ -243,7 +254,6 @@ function crearVentana() {
   // ---------------------------------------------------------------------------
   // `principal` es el webContents del hub que hace de «la ventana de siempre»: avisos, notificaciones, fichaje,
   // vigilancia de red, tema y ventanas hijas cuelgan de él. Sin pestañas es `win.webContents`.
-  const ALTO_BARRA = 34;
   let estado = null;            // estado de pestanas.js (solo con pestañas)
   const vistas = new Map();     // id → WebContentsView
   let plegado = false;          // el sitio dijo «no es admin»: una sola vista a pantalla completa, sin barra
@@ -458,7 +468,7 @@ function crearVentana() {
       if (input.control && input.shift && k === "t" && esAdmin) { e.preventDefault(); ofreceEncender(); }
       return;
     }
-    if (plegado || descanso || !input.control || input.alt) return;
+    if (plegado || descanso || enLogin() || !input.control || input.alt) return;
     if (k === "t" && !input.shift) { e.preventDefault(); accion({ tipo: "nueva" }); return; }
     if (k === "w" && !input.shift) { e.preventDefault(); accion({ tipo: "cerrar", id: estado.activa }); return; }
     if (k === "tab") { e.preventDefault(); accion({ tipo: "activar", id: vecina(estado, input.shift ? -1 : 1) }); return; }
@@ -492,16 +502,25 @@ function crearVentana() {
   };
 
   // ---- Las vistas de las pestañas -------------------------------------------------------------------------------
+  // Sin sesión (la pestaña principal está en /login) no hay pestañas: la barra solo enseña el título y no se puede
+  // abrir ni cambiar de pestaña hasta entrar.
+  const enLogin = () => {
+    if (!estado) return false;
+    const p = estado.pestanas.find((x) => x.principal) || estado.pestanas[0];
+    try { return !!p && new URL(p.url).pathname.startsWith("/login"); } catch { return false; }
+  };
   const pinta = () => {
     if (!conPestanas || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso });
+    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso, plegado: plegado || enLogin(), descanso });
     const p = estado.pestanas.find((x) => x.id === estado.activa);
     win.setTitle(tituloDeLaVentana((p && p.titulo) || "RTG Hub"));
   };
   const coloca = () => {
     if (!conPestanas || win.isDestroyed()) return;
     const [ancho, alto] = win.getContentSize();
-    const arriba = altoDeBarra(ALTO_BARRA, { plegado, descanso });
+    // Sin barra de título aparte, la franja de arriba nunca se quita: si no, los botones de la ventana quedarían
+    // encima del hub (plegado o descanso solo la dejan vacía, con el título).
+    const arriba = OVERLAY ? ALTO_BARRA : altoDeBarra(ALTO_BARRA, { plegado, descanso });
     // Solo la activa está colgada de la ventana; las demás se descuelgan (Chromium las trata como ocultas y las
     // frena). Se descuelgan en vez de `setVisible(false)`: en Electron 33 una vista que vuelve de `setVisible(false)`
     // no se repintaba (medido al probar en local).
@@ -539,7 +558,7 @@ function crearVentana() {
       const ic = (iconos || []).find((u) => /^https?:/.test(u)) || null;
       estado = actualiza(estado, p.id, { icono: ic }); pinta();
     });
-    const alNavegar = (url) => { estado = actualiza(estado, p.id, { url }); guardaPronto(); };
+    const alNavegar = (url) => { const antes = enLogin(); estado = actualiza(estado, p.id, { url }); guardaPronto(); if (enLogin() !== antes) pinta(); };
     wc.on("did-navigate", (_e, url) => alNavegar(url));
     wc.on("did-navigate-in-page", (_e, url, esMarco) => { if (esMarco !== false) alNavegar(url); });
     // La principal SIEMPRE arranca en INICIO: el origen de confianza se aprende solo de una navegación que inicia la app
@@ -562,7 +581,7 @@ function crearVentana() {
   };
 
   function abrePestana(url, { activar: act = true, junto = null } = {}) {
-    if (plegado || descanso) return;
+    if (plegado || descanso || enLogin()) return;
     const r = nueva(estado, url, { activar: false, junto, ahora: Date.now() });
     if (r.lleno) { aviso = { texto: `Máximo ${LIMITE} pestañas: cierre una para abrir otra.`, cuando: Date.now() }; pinta(); return; }
     estado = r.estado;
@@ -574,8 +593,9 @@ function crearVentana() {
 
   function accion(a) {
     if (!conPestanas || !a || plegado || descanso) return;
+    if (a.tipo === "lista") { pinta(); return; }
+    if (enLogin()) return;
     switch (a.tipo) {
-      case "lista": pinta(); return;
       case "nueva": abrePestana(INICIO, { activar: true }); return;
       case "cerrar": {
         const id = Number(a.id);
@@ -634,7 +654,7 @@ function crearVentana() {
     plegado = true;
     for (const p of estado.pestanas) if (!p.principal) quitaVista(p.id);
     estado = activar({ ...estado, pestanas: estado.pestanas.filter((p) => p.principal) }, estado.pestanas[0].id, Date.now());
-    coloca();
+    coloca(); pinta();
     const v = vistas.get(estado.activa);
     if (v) v.webContents.focus();
   }
