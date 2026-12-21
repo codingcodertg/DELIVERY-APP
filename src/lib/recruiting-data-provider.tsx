@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { VisorDeArchivo, type ArchivoEnVisor } from "@/components/VisorDeArchivo";
-import { pdfFueraDelVisor } from "@/lib/visor-de-archivos";
+import { pdfFueraDelVisor, SEGUNDOS_DEL_ENLACE } from "@/lib/visor-de-archivos";
 import { isNativeApp } from "@/lib/native-bridge";
 import { createClient } from "@/lib/recruiting/supabase/client";
 import { bumpSort, sortByIds } from "@/lib/recruiting/sort-plan";
@@ -649,10 +649,12 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
 
   // Visor dentro de la app para CV y adjuntos (antes window.open). En Android nativo el PDF sigue afuera.
   const [visor, setVisor] = useState<ArchivoEnVisor | null>(null);
-  const muestra = useCallback((url: string, nombre: string) => {
+  // `ruta`: la del cubo «resumes», para volver a firmar el enlace (dura poco) mientras el visor siga abierto.
+  const muestra = useCallback((url: string, nombre: string, ruta: string) => {
     if (pdfFueraDelVisor(nombre, isNativeApp(), navigator.userAgent)) { window.open(url, "_blank"); return; }
-    setVisor({ url, nombre });
-  }, []);
+    const refirmar = async () => (await supabase.storage.from("resumes").createSignedUrl(ruta, SEGUNDOS_DEL_ENLACE)).data?.signedUrl ?? null;
+    setVisor({ url, nombre, refirmar });
+  }, [supabase]);
 
   const openResumeFile = useCallback<DataState["openResumeFile"]>(
     async (candidateId) => {
@@ -660,12 +662,12 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       if (!c?.resume_path) return;
       const { data, error } = await supabase.storage
         .from("resumes")
-        .createSignedUrl(c.resume_path, 600);
+        .createSignedUrl(c.resume_path, SEGUNDOS_DEL_ENLACE);
       if (error || !data) {
         notify(tr("Could not open CV: ", "No se pudo abrir el CV: ") + (error?.message ?? tr("unknown", "desconocido")));
         return;
       }
-      muestra(data.signedUrl, c.resume_name ?? c.resume_path.split("/").pop() ?? "CV");
+      muestra(data.signedUrl, c.resume_name ?? c.resume_path.split("/").pop() ?? "CV", c.resume_path);
     },
     [supabase, candidates, notify, muestra],
   );
@@ -725,9 +727,9 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     async (attachmentId) => {
       const a = attachments.find((x) => x.id === attachmentId);
       if (!a) return;
-      const { data, error } = await supabase.storage.from("resumes").createSignedUrl(a.path, 600);
+      const { data, error } = await supabase.storage.from("resumes").createSignedUrl(a.path, SEGUNDOS_DEL_ENLACE);
       if (error || !data) { notify(tr("Could not open file: ", "No se pudo abrir el archivo: ") + (error?.message ?? tr("unknown", "desconocido"))); return; }
-      muestra(data.signedUrl, a.name);
+      muestra(data.signedUrl, a.name, a.path);
     },
     [supabase, attachments, notify, muestra],
   );

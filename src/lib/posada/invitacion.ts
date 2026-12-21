@@ -292,9 +292,12 @@ export const HTML_DE_LA_INVITACION = `<!DOCTYPE html>
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if(r.ok && d && d.ok){ success(nombre); } else { throw new Error((d && d.error) || 'bad'); } }); })
       .catch(function(err){
         btn.disabled = false; btn.innerHTML = btnHTML;
-        $('err').textContent = (err && err.message === 'muchos')
-          ? 'Demasiados intentos. Espera unos minutos e intenta de nuevo.'
-          : 'No se pudo registrar. Revisa tu internet e intenta de nuevo.';
+        var avisos = {
+          muchos: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
+          cerrado: 'Las confirmaciones ya cerraron: la posada fue el martes 22 de diciembre. ¡Gracias!',
+          lleno: 'La lista ya no acepta más confirmaciones aquí. Avísale a tu gerente o a Recursos Humanos.'
+        };
+        $('err').textContent = avisos[err && err.message] || 'No se pudo registrar. Revisa tu internet e intenta de nuevo.';
       });
   });
 

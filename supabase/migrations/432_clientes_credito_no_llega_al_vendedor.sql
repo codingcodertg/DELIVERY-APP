@@ -22,7 +22,8 @@
 --   5. Una solicitud que manda alguien que no ve el crédito no puede traerlo: el disparador le quita las cinco claves. Así
 --      aprobarla nunca borra ni pisa un valor que esa persona no veía.
 --   6. customers_terminos_validos leía «terms» con los permisos de quien guarda: pasa a SECURITY DEFINER (mismo cuerpo, de la
---      definición VIVA del 2026-12-21) o el admin no podría guardar términos antiguos.
+--      definición VIVA del 2026-12-21) o el admin no podría guardar términos antiguos. Solo consulta la tabla para quien ve
+--      el crédito: al resto le contesta siempre igual.
 --
 -- OJO, PARA SIEMPRE: el permiso de lectura de erp.customers y erp.customer_requests queda POR COLUMNA. Una columna nueva
 -- necesita su «grant select (columna) ... to authenticated» y añadirse a la vista, o la app no la ve.
@@ -134,7 +135,10 @@ begin
   if NEW.terms is null or NEW.terms in ('Due on receipt', 'Net 15', 'Net 30') then return NEW; end if;
   if tg_op = 'UPDATE' and NEW.terms is not distinct from OLD.terms then return NEW; end if;
   if auth.uid() is null then return NEW; end if;
-  if exists (select 1 from erp.customers x where x.terms = NEW.terms and x.id is distinct from NEW.id) then return NEW; end if;
+  -- 432: corre antes que la RLS y como SECURITY DEFINER: a quien no ve el crédito no se le mira la tabla, o el error le diría
+  -- si algún cliente tiene esos términos. Para él, siempre el mismo rechazo.
+  if erp.ve_credito_de_clientes()
+     and exists (select 1 from erp.customers x where x.terms = NEW.terms and x.id is distinct from NEW.id) then return NEW; end if;
   raise exception using
     errcode = 'check_violation',
     message = format('Terms «%s» is not one of: Due on receipt, Net 15, Net 30', NEW.terms);
@@ -244,4 +248,4 @@ end $chk$;
 notify pgrst, 'reload schema';
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('432_clientes_credito_no_llega_al_vendedor.sql', '9158c33e351e531854b219534aba1e5e75bccefb39f0d8cd5c965f5049f28745') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('432_clientes_credito_no_llega_al_vendedor.sql', 'a9e8e46bed2c8cc434df8d011ca35b00303909a59785a224385d859f643f31cd') on conflict (name) do nothing;
