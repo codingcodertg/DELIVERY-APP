@@ -54531,3 +54531,14 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 - **Escritorio 1.7.4:** las pestañas de fondo siguen vivas. Solo si a la PC le queda menos de 1 GB de memoria libre se descarga la más olvidada (una hora o más sin usar), de una en una; la principal, la activa y la que lleva el cronómetro, nunca. El freno de temporizadores se quita con interruptores de Chromium, solo en modo pestañas. **Se descartó** `backgroundThrottling: false`: deja `document.hidden` siempre en falso, y con eso se callaría el aviso de descanso del fichaje y las consultas que hoy paran con la pestaña oculta correrían en las seis a la vez.
 - **Web (reemplaza en parte D-563):** volver a la pestaña ya no recarga; sale la barra azul con «Actualizar». La recarga suave se hace al navegar dentro de la app. Sin tocar nada, la página se recarga sola únicamente si está a la vista, lleva 8 h con versión vieja y 4 h sin que nadie la toque (antes 1 h y 2 min): así una pantalla fija no se queda vieja para siempre. Lo que no puede esperar va por `RECARGA_OBLIGATORIA`, que no cambia.
 **Consecuencia aceptada:** hasta seis pestañas de un admin mantienen su conexión en vivo con Supabase, y alguien que ni navega ni pulsa «Actualizar» puede seguir más horas con la versión anterior.
+
+
+## D-NEXT · RR. HH.: los candidatos nuevos o cambiados se ven en vivo, sin recargar (2026-12-21, migración 431)
+
+**Pidió:** el dueño (aprobado): que lo nuevo de RR. HH. salga sin recargar.
+**Antes:** ninguna tabla de `recruiting` estaba en `supabase_realtime`; por eso el 2026-12-10 se quitaron sus once suscripciones, que no recibían nada. Esto revierte aquello SOLO para `candidates`.
+**Ahora:** la 431 publica `recruiting.candidates`. Del evento se usa solo el id: la fila se lee por `in(id, …)` (como D-564), una lectura por ráfaga de 250 ms, y se funde en la lista; nunca un `reloadAll`. Se descartó usar la fila del eco porque puede venir incompleta (TOAST, o más de 1 MB) y no pasa por el modo enseñanza. Una fila con un guardado en curso no se pisa: se relee al terminar (`src/lib/recruiting/candidatos-en-vivo.ts`).
+**Al volver a la ventana o reconectar:** una consulta de `id, updated_at` y solo las filas que difieran, como mucho cada 10 s. También cubre lo que ningún evento avisa: una fila que deja de ser visible para un gerente de tienda.
+**CV de Indeed:** `/api/indeed-bot/cv` escribe `resume_path` en la misma ficha, así que llega por el mismo camino.
+**Canal propio:** si la tabla no está publicada, el rechazo no debe tocar la suscripción de `profiles`. Sin la 431 todo sigue igual, más la puesta al día al volver.
+**Se acepta:** un DELETE no pasa por la RLS y le dice el uuid borrado (nada más) a cualquier usuario con sesión que se suscriba a mano. `contacts`, `attachments` (archivos extra subidos a mano) y `stage_history` siguen sin ir en vivo.
