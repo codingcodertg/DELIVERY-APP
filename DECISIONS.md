@@ -54604,6 +54604,16 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Scripts:** los de un solo uso van en `scripts/de-una-vez/` o con la fecha al final del nombre, y git los ignora: el repo es público. `docs/orquestador/apply_one.mjs` comprueba el certificado de la base.
 **Se acepta:** sin código de invitado, quien use muchas conexiones aún puede meter nombres falsos en la Posada; un admin los borra.
 
+## D-NEXT · Entregas: «Driver Derby», los choferes ven su puntaje como una carrera (2026-12-21, Entregas 1.686.0)
+
+**Pidió:** la gerencia, con una maqueta: «I want the drivers to see their KPIs similar to this. Design consistent with iFloor style but just so you have an idea. Also we only have 4 drivers».
+**Contrasta con** «Personal goals: each person against their own last 4 weeks» (D-NEXT del 2026-12-05: «them against them», cada quien ve solo lo suyo). Aquí los choferes sí se ven entre ellos, porque así se pidió. «Mis metas» no cambia.
+**Qué hay:** `/derby`, en el menú del nombre (chofer, admin y logística) y enlazada desde «KPIs de choferes». Un carril por chofer activo, cinco zonas a escala 0–200, puesto, puntaje y horas del nivel. Cada chofer abre solo su carril: sus tres cifras y qué le subiría más el puntaje. Admin y logística abren cualquiera. Solo se mira: no cambia las horas de nadie.
+**El número** es el `puntaje` de `desgloseDelChofer`, el mismo de /driver-kpis con las mismas fechas; no hay otra fórmula. La maqueta decía «average daily score» y 204: el de la app es de todo el periodo (órdenes y minutos sumados), no un promedio de días, y su máximo es 200. Quien no tiene Uso y Precisión sale «Sin puntaje aún», en la salida, nunca como suspendido.
+**Privacidad:** un chofer sigue sin poder leer las órdenes de otro (la RLS no cambia; sin migración). `/api/driver-derby` calcula con la llave de servicio después de comprobar sesión y rol, y solo saca nombre, puntaje, nivel y puesto. Los tres porcentajes de los demás no viajan al teléfono de un chofer.
+**Coste:** calcularlo tarda unos 25 s por el GPS. Se guarda 10 minutos para todos (una hora el mes pasado): al caducar se enseña lo guardado, con su hora, y se recalcula detrás. Si el GPS no se puede leer no hay número a medias, como en /driver-kpis.
+**Se acepta:** puede ir unos minutos por detrás de /driver-kpis; la hora está escrita. El mes pasado puede variar si el rastro del teléfono (~30 días) ya se borró, igual que en /driver-kpis.
+
 ## D-NEXT · Clientes: el vendedor que cambia de tienda tiene 30 días para llevarse sus cuentas (2026-12-21, Clientes 0.71.0, migración 438 sin aplicar)
 
 **Pidió:** un admin, desde Ayuda, aprobado por el dueño: «if a sales rep relocated to another store, they have 30 days to add those accounts to their new store before they lose visibility. Show a day countdown when they open the account».

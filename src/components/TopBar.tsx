@@ -93,6 +93,7 @@ export function TopBar({ me: propMe }: { me: Profile }) {
   const generalTabs = deLaFila.filter((tb) => vaEnGeneral(tb, me.role));
   const inspeccion = TABS.find((tb) => tb.id === "inspection");
   const metas = TABS.find((tb) => tb.id === "goals");
+  const derby = TABS.find((tb) => tb.id === "derby");
   const pestanaDelAviso = pestanaDelAvisoSinChofer(mainTabs.map((tb) => tb.id));
 
   // Match the exact route or a sub-route — never a prefix of another tab
@@ -279,6 +280,16 @@ export function TopBar({ me: propMe }: { me: Profile }) {
                     style={{ textDecoration: "none", fontWeight: isActive(metas.href) ? 700 : undefined,
                       background: isActive(metas.href) ? "var(--accent-soft)" : undefined }}>
                     {tabLabel(metas)}
+                  </Link>
+                );
+              case "derby":
+                if (!derby) return null;
+                return (
+                  <Link key={o} href={derby.href} role="menuitem" className="col-opt" onClick={cierraMenu}
+                    aria-current={isActive(derby.href) ? "page" : undefined}
+                    style={{ textDecoration: "none", fontWeight: isActive(derby.href) ? 700 : undefined,
+                      background: isActive(derby.href) ? "var(--accent-soft)" : undefined }}>
+                    {tabLabel(derby)}
                   </Link>
                 );
               case "ensenanza":

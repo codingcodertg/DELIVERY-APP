@@ -28,7 +28,7 @@ const menuDe = (role: UserRole, permissions: string[] = []) =>
 
 describe("la inspección pre-viaje, del renglón de pestañas al menú del nombre", () => {
   it("la lista del menú del nombre es la inspección y Mis metas, y la pregunta la reconoce", () => {
-    expect([...PESTANAS_DEL_MENU_DEL_NOMBRE]).toEqual(["inspection", "goals"]);
+    expect([...PESTANAS_DEL_MENU_DEL_NOMBRE]).toEqual(["inspection", "goals", "derby"]);
     expect(vaEnElMenuDelNombre("goals")).toBe(true);
     expect(vaEnElMenuDelNombre("inspection")).toBe(true);
     expect(vaEnElMenuDelNombre("myroute")).toBe(false);
