@@ -1247,7 +1247,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
             )}
           </div>
         )}
-        {pidiendoTienda && cliente && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} tiendaInicial={traslado?.to_store} onPedida={onTiendaPedida} onClose={() => setPidiendoTienda(false)} t={t} />}
+        {pidiendoTienda && cliente && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} tiendaInicial={traslado?.add_to_store} onPedida={onTiendaPedida} onClose={() => setPidiendoTienda(false)} t={t} />}
         {/* La burbuja de Ayuda va fija abajo a la derecha, por encima de todo, y por debajo de 1400 px cae encima de la
             ventana: tapaba «Guardar» en el teléfono (medido a 390 px). Este hueco (el de D-530) deja que lo último suba por
             encima de ella. Es un elemento y no un relleno: el `.modal` del teléfono fija su `padding` y ganaba. */}

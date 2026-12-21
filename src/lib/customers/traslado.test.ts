@@ -17,14 +17,14 @@ const sql = readFileSync(join(process.cwd(), "supabase/migrations", NOMBRE), "ut
 type T = (a: string, b: string) => string;
 const en: T = (a) => a;
 const es: T = (_a, b) => b;
-const dato = (x: Partial<ClienteDelTraslado> = {}): ClienteDelTraslado => ({ customer_id: 10, from_store: "MCA", to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, ...x });
+const dato = (x: Partial<ClienteDelTraslado> = {}): ClienteDelTraslado => ({ customer_id: 10, from_store: "MCA", to_store: "PHR", add_to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, ...x });
 const aviso = (x: Partial<ClienteDelTraslado>, t = en) => renderToStaticMarkup(createElement(AvisoDeTraslado, { dato: dato(x), cliente: CLIENTES_DEMO[0], hermanas: [], almacen: {} as never, onPedida: () => {}, t }));
 
 describe("lo que llega de la base", () => {
   it("por id; las asignadas después del traslado no llevan cuenta atrás", () => {
     const m = trasladoDeLaBase([
-      { customer_id: 10, from_store: "MCA", to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, assigned_after: false },
-      { customer_id: 11, from_store: "MCA", to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, assigned_after: true },
+      { customer_id: 10, from_store: "MCA", to_store: "PHR", add_to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, assigned_after: false },
+      { customer_id: 11, from_store: "MCA", to_store: "PHR", add_to_store: "PHR", last_day: "2027-01-19", days_left: 12, requested: false, in_new_store: false, assigned_after: true },
     ]);
     expect([...m.keys()]).toEqual([10]);
     expect(m.get(10)).toEqual(dato());
@@ -66,7 +66,20 @@ describe("el aviso al abrir la cuenta", () => {
   });
   it("ya está en la tienda nueva: no la pierde; sin tienda hoy: no hay a dónde pedirla", () => {
     expect(aviso({ in_new_store: true })).toContain('data-aviso-traslado="ya-esta"');
-    expect(aviso({ to_store: null })).not.toContain("data-pedir-mi-tienda-nueva");
+    expect(aviso({ to_store: null, add_to_store: null })).not.toContain("data-pedir-mi-tienda-nueva");
+  });
+});
+
+describe("Mission comparte los clientes de McAllen", () => {
+  const de = (tienda: string) => trasladoDeLaDemo(CLIENTES_DEMO.map((c) => (c.id === 4 ? { ...c, rep_id: "demo-ana" } : c)), [], { id: "demo-ana", store: "RDZ Mission" }, { tienda, dias: 12 });
+  it("de McAllen a Mission no hay cuenta atrás; de otra tienda a Mission se pide en McAllen", () => {
+    expect(de("MCA").size).toBe(0);
+    expect(de("EDG").get(4)).toMatchObject({ to_store: "MIS", add_to_store: "MCA" });
+    const h = aviso({ to_store: "MIS", add_to_store: "MCA" });
+    expect(h).toContain("Request to add to RDZ McAllen");
+  });
+  it("si su tienda no se puede pedir, no hay botón (nunca otra en su lugar)", () => {
+    expect(aviso({ to_store: "MIS", add_to_store: "MIS" })).not.toContain("data-pedir-mi-tienda-nueva");
   });
 });
 
@@ -107,6 +120,10 @@ describe("la migración 438", () => {
   it("las dos políticas de lectura llevan la misma condición (si no, Postgres llama a la regla dos veces por fila)", () => {
     const cond = "(id = any (array(select m.customer_id from erp.mis_clientes_del_traslado() m)) or erp.customers_ve_la_fila(rep_id, rep2_id, created_by, store))";
     expect(cuerpo.split(cond)).toHaveLength(3);
+  });
+  it("solo cuenta como asignación posterior un cambio real de la fila, no una solicitud ('review'/'corrected')", () => {
+    expect(cuerpo).toContain("h.kind in ('create', 'edit', 'rep', 'approved', 'merge', 'restore')");
+    expect(cuerpo).toContain("h.before ->> 'rep_id' is distinct from y.id::text");
   });
   it("el registro de traslados solo lo escribe el disparador", () => {
     expect(cuerpo).toContain("revoke all on erp.customer_rep_relocations from public, anon, authenticated, service_role;");

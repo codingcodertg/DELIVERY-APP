@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/erp/ui/button";
 import { cn } from "@/lib/erp/utils";
 import type { AlmacenDeClientes } from "@/lib/customers/almacen";
-import { fecha, nombreDeTienda, type Cliente } from "@/lib/customers/reglas";
+import { fecha, nombreDeTienda, TIENDAS, type Cliente } from "@/lib/customers/reglas";
 import type { ClienteDelTraslado, MarcaDeTraslado } from "@/lib/customers/traslado";
 import { PedirTienda } from "./PedirTienda";
 
@@ -32,6 +32,8 @@ export function AvisoDeTraslado({ dato: d, cliente, hermanas, almacen, onPedida,
   const [pidiendo, setPidiendo] = useState(false);
   const de = nombreDeTienda(d.from_store);
   const a = d.to_store ? nombreDeTienda(d.to_store) : null;
+  // Nunca otra tienda en su lugar: si «Pedir otra tienda» no ofrece la suya, no hay botón.
+  const pide = d.add_to_store && TIENDAS.some((x) => x.code === d.add_to_store) ? nombreDeTienda(d.add_to_store) : null;
   const ultimo = fecha(d.last_day);
   const estado = d.in_new_store ? "ya-esta" : d.requested ? "pedida" : "cuenta";
   const apremia = estado === "cuenta" && d.days_left <= 7;
@@ -41,12 +43,12 @@ export function AvisoDeTraslado({ dato: d, cliente, hermanas, almacen, onPedida,
       role="status" data-aviso-traslado={estado} data-dias={d.days_left}>
       <div className="min-w-0 flex-1">
         {estado === "ya-esta" && <>
-          <p className="font-semibold">✓ {t(`Already in your new store (${a})`, `Ya está en tu tienda nueva (${a})`)}</p>
+          <p className="font-semibold">✓ {t(`Already in your new store (${pide ?? a})`, `Ya está en tu tienda nueva (${pide ?? a})`)}</p>
           {d.days_left > 0 && <p>{t(`You keep it there. This ${de} record leaves your list after ${ultimo}.`, `Ahí la conservas. Esta ficha de ${de} sale de tu lista después del ${ultimo}.`)}</p>}
         </>}
         {estado === "pedida" && <>
           <p className="font-semibold">📩 {t("Requested, waiting for the admin", "Pedida, esperando al admin")}</p>
-          <p>{t(`You asked to add it to ${a}. You keep seeing it until they decide`, `Pediste añadirla a ${a}. La sigues viendo hasta que decidan`)}
+          <p>{t(`You asked to add it to ${pide ?? a}. You keep seeing it until they decide`, `Pediste añadirla a ${pide ?? a}. La sigues viendo hasta que decidan`)}
             {d.days_left > 0 ? t(`, and in any case through ${ultimo}.`, ` y, en todo caso, hasta el ${ultimo}.`) : "."}</p>
         </>}
         {estado === "cuenta" && <>
@@ -56,12 +58,12 @@ export function AvisoDeTraslado({ dato: d, cliente, hermanas, almacen, onPedida,
           <p>{t(`You moved from ${de}${a ? ` to ${a}` : ""}. If it isn't added, you will see it through ${ultimo}.`, `Pasaste de ${de}${a ? ` a ${a}` : " a otra tienda"}. Si no se añade, la verás hasta el ${ultimo}.`)}</p>
         </>}
       </div>
-      {estado === "cuenta" && a && (
+      {estado === "cuenta" && pide && (
         <Button size="sm" className="h-auto min-h-9 w-full shrink-0 whitespace-normal sm:w-auto" onClick={() => setPidiendo(true)} data-pedir-mi-tienda-nueva>
-          📩 {t(`Request to add to ${a}`, `Pedir que se añada a ${a}`)}
+          📩 {t(`Request to add to ${pide}`, `Pedir que se añada a ${pide}`)}
         </Button>
       )}
-      {pidiendo && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} tiendaInicial={d.to_store} onPedida={onPedida} onClose={() => setPidiendo(false)} t={t} />}
+      {pidiendo && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} tiendaInicial={d.add_to_store} onPedida={onPedida} onClose={() => setPidiendo(false)} t={t} />}
     </div>
   );
 }

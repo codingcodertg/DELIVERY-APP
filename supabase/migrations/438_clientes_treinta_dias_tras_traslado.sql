@@ -7,7 +7,8 @@
 -- QUÉ PASA AHORA
 --   1. Un disparador en profiles apunta el traslado (erp.customer_rep_relocations) cuando la tienda de un vendedor (sales)
 --      pasa de una real a otra real. «Edinburg» y «RDZ Edinburg» son la misma. Sin tienda -> tienda no es un traslado.
---      Volver a la tienda de antes cancela su cuenta; si vuelve dentro de los 30 días es deshacer: tampoco abre la inversa.
+--      Mission comparte los clientes de McAllen: pasar de McAllen a Mission no abre la cuenta, y salir de Mission la abre
+--      para los de McAllen. Volver a la tienda de antes cancela su cuenta; si vuelve dentro de los 30 días es deshacer: tampoco abre la inversa.
 --   2. Durante 30 días de Texas (el del cambio es el 1.º) sigue viendo sus filas de la tienda anterior. Después,
 --      customers_ve_la_fila ya no cuenta «los suyos» de esa tienda. No se borra nada ni se le quita la asignación.
 --   3. Dos excepciones, fila a fila (en las dos políticas de lectura de erp.customers): la que tiene una solicitud
@@ -83,15 +84,23 @@ declare
   v_a text := erp.customers_tienda_normalizada(NEW.store);
   v_hoy date := (now() at time zone 'America/Chicago')::date;
   v_deshace boolean := false;
+  -- Las tiendas cuyos clientes comparte cada una (391: Mission -> McAllen; Mission no tiene clientes propios).
+  v_con_de text[] := coalesce((select s.reps_see_unassigned_from from erp.stores s where s.id = v_de), '{}');
+  v_con_a text[] := coalesce((select s.reps_see_unassigned_from from erp.stores s where s.id = v_a), '{}');
 begin
   if v_a is null or v_a is not distinct from v_de then return null; end if;
   -- Vuelve a una tienda de la que se había ido: esa cuenta se cancela, sea cual sea su rol de hoy.
   update erp.customer_rep_relocations set cancelled_at = now()
    where profile_id = NEW.id and from_store = v_a and cancelled_at is null
   returning v_hoy < moved_on + 30 into v_deshace;
+  -- Entrar a una tienda que comparte los clientes de otra es como volver a esa otra.
+  update erp.customer_rep_relocations set cancelled_at = now()
+   where profile_id = NEW.id and from_store = any (v_con_a) and cancelled_at is null;
   if v_de is null or NEW.role is distinct from 'sales' or coalesce(v_deshace, false) then return null; end if;
   insert into erp.customer_rep_relocations (profile_id, from_store, to_store, moved_by)
-    values (NEW.id, v_de, v_a, auth.uid())
+    select NEW.id, x.de, v_a, auth.uid()
+      from (select distinct unnest(array[v_de] || v_con_de) as de) x
+     where x.de <> v_a and x.de <> all (v_con_a)
     on conflict (profile_id, from_store) where cancelled_at is null do nothing;
   return null;
 end $$;
@@ -157,29 +166,39 @@ $function$;
 
 -- Una por fila mía que aún puedo ver: cuántos días quedan (30 el primero, 1 el último, 0 = solo la sostiene la solicitud).
 create or replace function erp.mis_clientes_del_traslado()
-  returns table (customer_id bigint, from_store text, to_store text, moved_on date, last_day date, days_left integer,
+  returns table (customer_id bigint, from_store text, to_store text, add_to_store text, moved_on date, last_day date, days_left integer,
                  requested boolean, in_new_store boolean, assigned_after boolean)
   language sql stable security definer set search_path = public, erp, pg_temp as $$
   select * from (
-    select c.id, t.from_store, y.tienda, t.moved_on, t.moved_on + 29,
+    select c.id, t.from_store, y.tienda, y.donde, t.moved_on, t.moved_on + 29,
            greatest(t.moved_on + 30 - (now() at time zone 'America/Chicago')::date, 0),
            exists (select 1 from erp.customer_requests r
                     where r.customer_id = c.id and r.requested_by = y.id and r.kind = 'tienda'
-                      and r.status in ('pending', 'review') and y.tienda = any(r.stores)),
+                      and r.status in ('pending', 'review') and r.stores && array[y.tienda, y.donde]),
            exists (select 1 from erp.customers n
-                    where n.company_id = c.company_id and n.store = y.tienda and n.archived_at is null
+                    where n.company_id = c.company_id and n.store in (y.tienda, y.donde) and n.archived_at is null
                       and erp.customers_ve_la_fila(n.rep_id, n.rep2_id, n.created_by, n.store)),
            (c.created_by = y.id and c.created_at > t.moved_at)
+           -- Solo un cambio REAL de la fila que le puso a él: los tipos que escribe el disparador de erp.customers
+           -- (customers_historial), con el vendedor distinto antes. 'review' y 'corrected' son de solicitudes (lo que
+           -- alguien pidió, no lo que pasó) y no cuentan. customer_history no la escribe nadie con sesión.
            or exists (select 1 from erp.customer_history h
                        where h.customer_id = c.id and h.at > t.moved_at
-                         and y.id::text in (h.after ->> 'rep_id', h.after ->> 'rep2_id'))
-      from (select p.id, erp.customers_tienda_normalizada(p.store) as tienda
-              from public.profiles p
-             where p.id = auth.uid() and p.role = 'sales'
-               and public.has_customers_access() and not erp.es_admin_de_clientes()) y
+                         and h.kind in ('create', 'edit', 'rep', 'approved', 'merge', 'restore')
+                         and ((h.after ->> 'rep_id' = y.id::text and h.before ->> 'rep_id' is distinct from y.id::text)
+                           or (h.after ->> 'rep2_id' = y.id::text and h.before ->> 'rep2_id' is distinct from y.id::text)))
+      -- «donde»: la tienda a la que se pide añadirla. Es la suya, salvo que no tenga clientes propios (Mission): la que comparte.
+      from (select q.id, q.tienda,
+                   case when exists (select 1 from erp.customers k where k.store = q.tienda) then q.tienda
+                        else coalesce((select s.reps_see_unassigned_from[1] from erp.stores s where s.id = q.tienda), q.tienda) end as donde
+              from (select p.id, erp.customers_tienda_normalizada(p.store) as tienda
+                      from public.profiles p
+                     where p.id = auth.uid() and p.role = 'sales'
+                       and public.has_customers_access() and not erp.es_admin_de_clientes()
+                       and exists (select 1 from erp.customer_rep_relocations o where o.profile_id = p.id and o.cancelled_at is null)) q) y
       join erp.customer_rep_relocations t on t.profile_id = y.id and t.cancelled_at is null
       join erp.customers c on c.store = t.from_store and y.id in (c.rep_id, c.rep2_id, c.created_by)
-  ) f (customer_id, from_store, to_store, moved_on, last_day, days_left, requested, in_new_store, assigned_after)
+  ) f (customer_id, from_store, to_store, add_to_store, moved_on, last_day, days_left, requested, in_new_store, assigned_after)
   where f.days_left > 0 or f.requested or f.assigned_after;
 $$;
 revoke all on function erp.mis_clientes_del_traslado() from public, anon;
@@ -235,4 +254,4 @@ end $chk$;
 notify pgrst, 'reload schema';
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('438_clientes_treinta_dias_tras_traslado.sql', 'c7385504a46590c09163837e9d85733f37b1d926e846f913c49a2790265edf74') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('438_clientes_treinta_dias_tras_traslado.sql', 'bfff39f297c3c9cc71d430e9fb36c04e7f674fd4873a38b152cdae63e907783c') on conflict (name) do nothing;
