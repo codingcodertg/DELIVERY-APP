@@ -102,6 +102,25 @@ Al pulsar **Enviar a RTG Hub** en una conversación de Messages (y solo entonces
 5. Sin enlace de perfil en la cabecera, todo sigue como en 0.5.5. «Copiar diagnóstico» incluye la línea «Perfil enlazado
    en la cabecera (Messages)» (solo tipo, host y ruta con ids ocultos).
 
+## 0.8.0: cola del perfil/CV en segundo plano
+
+Antes, al pulsar **Enviar** en Messages, el service worker abría el perfil y el panel esperaba la respuesta; si mientras
+tanto enviabas al siguiente candidato, la extensión lo rechazaba («ya hay otro perfil abriéndose») y su CV nunca se
+pedía; y el resultado solo llegaba a la pestaña que lo pidió. Ahora:
+
+- **Enviar** solo pone el perfil en una **cola** (`chrome.storage.local`, clave `colaCv`) y el panel dice «CV en cola (n);
+  puedes pasar al siguiente candidato». Navegar, cambiar de conversación o cerrar la pestaña de Indeed no cancela nada.
+- El service worker procesa la cola **de uno en uno** en **una sola** ventanita auxiliar sin foco (la misma se reutiliza
+  para cada perfil y se cierra cuando la cola queda vacía). Nunca le quita el foco a tu pestaña.
+- **Sin duplicados**: el mismo candidato (externalId) no entra dos veces; si su CV ya se guardó (o la ficha ya tenía),
+  no se vuelve a pedir.
+- **Reintentos**: si falla (tiempo agotado, Indeed lento, sin conexión), se reintenta a los 30 s y 60 s (3 intentos en
+  total). Un perfil atascado se corta a los 23 s y no bloquea a los demás. Si el worker se reinicia, la cola sigue sola
+  (`chrome.alarms` lo despierta cada minuto mientras haya pendientes).
+- **Estado**: número de pendientes en el icono de la extensión («!» en rojo si algo falló); en el panel, la lista de los
+  últimos candidatos con ⏳ en cola / ⟳ bajando / ✓ guardado / ✗ motivo, y **Borrar terminados**.
+- Permiso nuevo: `alarms` (no pide confirmación). Las funciones de la cola están en `nucleo.js` (`cola*`) con pruebas.
+
 ## Qué se envía
 
 Del detalle abierto: tipo (mensaje o solicitud), nombre, puesto, ubicación, teléfono si aparece, calificaciones, enlaces

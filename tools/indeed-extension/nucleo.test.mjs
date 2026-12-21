@@ -598,3 +598,86 @@ test("0.7.9 motivoAuxiliar incluye visibilidad y rAF", () => {
   const m = N.motivoAuxiliar({ version: "0.7.9", aterrizo: true, flecha: true, opcion: "perfil", intentos: 1, probadas: ["perfil"], visibilidad: "hidden", raf: false });
   assert.match(m, /ventana: hidden, rAF no/);
 });
+
+
+// 0.8.0: cola de perfiles/CV en segundo plano
+test("cola: deduplica por externalId y no vuelve a encolar lo ya guardado", () => {
+  let { cola, estado } = N.colaAgrega([], { id: "src-AAA111", url: "https://resumes.indeed.com/resume/AAA111", nombre: "Ana Ruiz", tabId: 5 }, 1000);
+  assert.equal(estado, "encolado");
+  ({ cola, estado } = N.colaAgrega(cola, { id: "src-AAA111", url: "u", nombre: "Ana Ruiz", tabId: 9 }, 2000));
+  assert.equal(estado, "ya-en-cola");
+  assert.equal(cola.length, 1);
+  assert.equal(cola[0].tabId, 9);
+  cola = N.colaMarcaCorriendo(cola, "src-AAA111", 3000);
+  cola = N.colaTermina(cola, "src-AAA111", { result: "saved" }, 4000);
+  assert.equal(cola[0].estado, "listo");
+  ({ cola, estado } = N.colaAgrega(cola, { id: "src-AAA111", url: "u" }, 5000));
+  assert.equal(estado, "ya-listo");
+});
+
+test("cola: el siguiente es el pendiente más antiguo con su hora cumplida", () => {
+  let cola = [];
+  cola = N.colaAgrega(cola, { id: "a", url: "u" }, 100).cola;
+  cola = N.colaAgrega(cola, { id: "b", url: "u" }, 200).cola;
+  assert.equal(N.colaSiguiente(cola, 300).id, "a");
+  cola = N.colaMarcaCorriendo(cola, "a", 300);
+  assert.equal(N.colaSiguiente(cola, 300).id, "b");
+  assert.equal(N.colaSiguiente([], 300), null);
+});
+
+test("cola: reintenta con espera creciente y se rinde tras el máximo", () => {
+  let cola = N.colaAgrega([], { id: "x", url: "u" }, 0).cola;
+  let t = 0;
+  for (let i = 1; i <= N.COLA_MAX_INTENTOS; i++) {
+    assert.ok(N.colaSiguiente(cola, t), `intento ${i} disponible`);
+    cola = N.colaMarcaCorriendo(cola, "x", t);
+    cola = N.colaTermina(cola, "x", { result: "failed", error: "el perfil no dio el CV en 23 s" }, t);
+    if (i < N.COLA_MAX_INTENTOS) {
+      assert.equal(cola[0].estado, "pendiente");
+      assert.equal(cola[0].proximo - t, N.COLA_BACKOFF_MS * 2 ** (i - 1));
+      assert.equal(N.colaSiguiente(cola, t + 1), null, "espera el backoff");
+      t = cola[0].proximo;
+    }
+  }
+  assert.equal(cola[0].estado, "fallo");
+  // El dueño lo vuelve a pedir: se reencola desde cero.
+  const r = N.colaAgrega(cola, { id: "x", url: "u" }, t + 10);
+  assert.equal(r.estado, "reencolado");
+  assert.equal(r.cola[0].intentos, 0);
+});
+
+test("cola: errores que no se arreglan solos no se reintentan", () => {
+  let cola = N.colaMarcaCorriendo(N.colaAgrega([], { id: "x", url: "u" }, 0).cola, "x", 0);
+  cola = N.colaTermina(cola, "x", { result: "failed", error: "falta el token" }, 1);
+  assert.equal(cola[0].estado, "fallo");
+  assert.equal(N.colaReintentable({ result: "exists" }), false);
+  assert.equal(N.colaReintentable({ result: "failed", error: "sin conexión con RTG Hub" }), true);
+});
+
+test("cola: al reiniciar el worker lo que quedó corriendo vuelve a pendiente y se olvidan los viejos", () => {
+  let cola = N.colaAgrega([], { id: "x", url: "u" }, 0).cola;
+  cola = N.colaMarcaCorriendo(cola, "x", 0);
+  const r = N.colaRepara(cola, 1000, null);
+  assert.equal(r[0].estado, "pendiente");
+  // Con el worker vivo corriendo ese mismo trabajo, no se toca; uno ajeno atascado sí.
+  assert.equal(N.colaRepara(cola, 1000, "x")[0].estado, "corriendo");
+  assert.equal(N.colaRepara(cola, N.COLA_ATASCO_MS + 1, "otro")[0].estado, "pendiente");
+  const viejo = [{ id: "v", estado: "listo", fin: 0, creado: 0 }];
+  assert.equal(N.colaRepara(viejo, 25 * 3600 * 1000, null).length, 0);
+});
+
+test("cola: resumen, número del icono y líneas del panel", () => {
+  const cola = [
+    { id: "a", nombre: "Ana", estado: "pendiente", creado: 1, intentos: 0 },
+    { id: "b", nombre: "Beto", estado: "corriendo", creado: 2 },
+    { id: "c", nombre: "Caro", estado: "listo", result: "saved", creado: 3 },
+    { id: "d", nombre: "Dani", estado: "fallo", error: "x", creado: 4 },
+  ];
+  assert.deepEqual(N.colaResumen(cola), { pendientes: 1, corriendo: 1, listos: 1, fallos: 1 });
+  assert.equal(N.colaBadge(cola).texto, "2");
+  assert.equal(N.colaBadge([cola[3]]).texto, "!");
+  assert.equal(N.colaBadge([]).texto, "");
+  const l = N.colaLineas(cola);
+  assert.match(l[0], /Dani/);
+  assert.match(l[3], /Ana: en cola/);
+});

@@ -64,6 +64,9 @@
         .titulo span { flex: 1; }
         .min { background: transparent; padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; }
         .grab { margin-top: 6px; max-height: 160px; overflow: auto; font: 10px/1.3 ui-monospace, monospace; background: #f3f5f9; border: 1px solid #e1e6ef; border-radius: 6px; padding: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .cola { margin-top: 8px; padding: 6px; border: 1px solid #e1e6ef; border-radius: 8px; background: #f7f9fc; font-size: 11px; }
+        .cola .t { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+        .cola #colaL div { overflow-wrap: anywhere; }
         .grabando { background: #c62828 !important; color: #fff !important; }
         .pildora { position: fixed; z-index: 2147483647; background: #1f5fbf; color: #fff; border-radius: 999px;
           padding: 6px 12px; font: 600 12px system-ui, sans-serif; cursor: move; user-select: none; touch-action: none;
@@ -95,6 +98,7 @@
         </div>
         <div class="grab oculto" id="grab"></div>
         <div class="toast" id="toast"></div>
+        <div class="cola oculto" id="cola"><div class="t" id="colaT"></div><div id="colaL"></div><button class="sec" id="colaLimpia" style="margin-top:4px;font-size:11px;padding:3px 6px">Borrar terminados</button></div>
         <a class="perfil oculto" id="perfil" target="_blank" rel="noopener noreferrer">Abrir perfil en RTG Hub</a>
       </div>
       <div class="pildora oculto" id="pildora" title="Abrir RTG Hub">RTG Hub</div>`;
@@ -120,6 +124,10 @@
       grabar: sombra.querySelector("#grabar"),
       copiaGrab: sombra.querySelector("#copiaGrab"),
       grab: sombra.querySelector("#grab"),
+      cola: sombra.querySelector("#cola"),
+      colaT: sombra.querySelector("#colaT"),
+      colaL: sombra.querySelector("#colaL"),
+      colaLimpia: sombra.querySelector("#colaLimpia"),
     };
     panel.grabar.addEventListener("click", () => empiezaGrabacion());
     panel.copiaGrab.addEventListener("click", () => copiaTexto(grabacion.join("\n"), "Grabación copiada. Pégala en el chat."));
@@ -759,12 +767,26 @@
     return true;
   }
 
-  /** Pide al worker abrir el perfil en segundo plano y traer el CV. Tope propio por si el worker no contesta. */
-  function cvDesdePerfil(perfil, externalId) {
+  /**
+   * 0.8.0: pide al worker ENCOLAR el perfil para traer el CV en segundo plano y responde al momento. El trabajo sigue
+   * aunque esta pestaña cambie de candidato, navegue o se cierre; el resultado llega luego por «colaFin».
+   */
+  function cvDesdePerfil(perfil, externalId, nombre) {
     return Promise.race([
-      pideAlServicio({ tipo: "perfilAuto", url: perfil.url, externalId }),
-      pausa(26000).then(() => ({ result: "failed", error: "el perfil tardó demasiado" })),
+      pideAlServicio({ tipo: "perfilAuto", url: perfil.url, externalId, nombre }),
+      pausa(8000).then(() => null),
     ]).then((r) => r || { result: "failed", error: "sin respuesta de la extensión" });
+  }
+
+  // 0.8.0: estado de la cola (chrome.storage.local «colaCv», la escribe el worker) en el panel.
+  function pintaCola(cola) {
+    if (!panel) return;
+    const lista = Array.isArray(cola) ? cola : [];
+    if (!lista.length) return panel.cola.classList.add("oculto");
+    const r = N.colaResumen(lista);
+    panel.cola.classList.remove("oculto");
+    panel.colaT.textContent = `CV en segundo plano: ${r.pendientes + r.corriendo} en cola · ${r.listos} listos · ${r.fallos} fallaron`;
+    panel.colaL.replaceChildren(...N.colaLineas(lista).map((l) => { const d = document.createElement("div"); d.textContent = l; return d; }));
   }
 
   /** Lee el detalle abierto y lo manda. Solo desde el botón «Enviar a RTG Hub». */
@@ -818,10 +840,13 @@
         // 0.7.8: el candidato ya quedó en RTG Hub; el CV se trae en segundo plano y el botón se libera ya.
         (async () => {
         if (perfil) {
-          muestraToast(`${texto}\nBajando el CV/perfil de Indeed…`);
-          const rc = await cvDesdePerfil(perfil, item.externalId);
-          muestraToast(`${texto}\n${N.textoDeCv(rc)}`);
-          await respaldoSiFallo(rc, item.externalId, texto);
+          const rc = await cvDesdePerfil(perfil, item.externalId, item.candidateName);
+          if (rc.result === "queued") {
+            const extra = rc.estado === "ya-listo" ? "el CV ya estaba guardado" : rc.estado === "ya-en-cola" ? "el CV ya estaba en cola" : `CV en cola (${rc.enCola}); puedes pasar al siguiente candidato`;
+            muestraToast(`${texto}\n${extra}`);
+          } else {
+            muestraToast(`${texto}\n${N.textoDeCv(rc)}`);
+          }
         } else {
           muestraToast(`${texto}\n${item.kind === "sourcing" ? "Bajando el CV/perfil de Indeed…" : "Buscando CV…"}`);
           const rc = await enviaCv(item.externalId, item.kind === "sourcing");
@@ -915,6 +940,24 @@
     })().then(responder, () => responder({ error: "error al leer" }));
     return true;
   });
+  // 0.8.0: la cola del CV en segundo plano. El aviso «colaFin» llega solo si esta pestaña sigue abierta.
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (!msg || msg.tipo !== "colaFin" || sender.id !== chrome.runtime.id || sender.tab) return false;
+    const r = msg.resultado || {};
+    if (msg.externalId === ultimoExternalId) {
+      const texto = `${msg.nombre || "Candidato"}: ${N.textoDeCv(r)}`;
+      muestraToast(texto);
+      respaldoSiFallo(r, msg.externalId, msg.nombre || "").catch(() => {});
+    }
+    return false;
+  });
+  try {
+    chrome.storage.onChanged.addListener((cambios, area) => {
+      if (area === "local" && cambios.colaCv) pintaCola(cambios.colaCv.newValue);
+    });
+    chrome.storage.local.get("colaCv").then(({ colaCv }) => { montaPanel(); pintaCola(colaCv); }, () => {});
+  } catch { /* extensión recargada */ }
+  if (panel) panel.colaLimpia.addEventListener("click", () => pideAlServicio({ tipo: "colaLimpia" }));
   // ¿Soy la pestaña auxiliar del perfil? (solo si el worker lo confirma por el id de esta pestaña)
   modoAuxiliar().catch(() => {});
 })();

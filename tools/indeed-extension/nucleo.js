@@ -1007,6 +1007,133 @@
     return `${r.via || "fetch"} ${String(r.metodo || "GET").toUpperCase().slice(0, 7)} ${ruta}${params} → ${r.status ?? "?"} ${tipo}`;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // 0.8.0: cola de perfiles/CV en segundo plano. Funciones puras: el worker guarda la cola en chrome.storage.local y la
+  // procesa una a una en UNA ventana auxiliar reutilizada. Nada de lo que haga el dueño en su pestaña la cancela.
+  //   trabajo = { id (= externalId), url, nombre, estado: "pendiente"|"corriendo"|"listo"|"fallo", intentos,
+  //               proximo (ms), creado, inicio, fin, result, error, tabId (pestaña que lo pidió, solo para avisar) }
+  // ---------------------------------------------------------------------------
+  const COLA_MAX_INTENTOS = 3;
+  const COLA_BACKOFF_MS = 30000; // 30 s, 60 s, 120 s…
+  const COLA_ATASCO_MS = 90000; // un trabajo «corriendo» más de esto se da por atascado (worker reiniciado, pestaña colgada)
+  const COLA_GUARDA_MS = 24 * 60 * 60 * 1000; // los terminados se recuerdan 24 h (deduplicado)
+  const COLA_MAX_TERMINADOS = 60;
+
+  const colaTerminado = (t) => t.estado === "listo" || t.estado === "fallo";
+
+  /**
+   * Añade un trabajo. Devuelve { cola, estado }: "encolado", "ya-en-cola" (pendiente o corriendo), "ya-listo" (ya se
+   * guardó o la ficha ya tenía CV) o "reencolado" (había fallado del todo: el dueño lo vuelve a pedir).
+   */
+  function colaAgrega(cola, nuevo, ahora) {
+    const lista = Array.isArray(cola) ? cola.slice() : [];
+    const i = lista.findIndex((t) => t.id === nuevo.id);
+    const base = { id: nuevo.id, url: nuevo.url, nombre: String(nuevo.nombre || "").slice(0, 80), tabId: typeof nuevo.tabId === "number" ? nuevo.tabId : null };
+    if (i >= 0) {
+      const v = lista[i];
+      if (v.estado === "pendiente" || v.estado === "corriendo") {
+        lista[i] = { ...v, tabId: base.tabId ?? v.tabId, nombre: base.nombre || v.nombre };
+        return { cola: lista, estado: "ya-en-cola" };
+      }
+      if (v.estado === "listo") return { cola: lista, estado: "ya-listo" };
+      lista[i] = { ...v, ...base, estado: "pendiente", intentos: 0, proximo: ahora, error: null, result: null, inicio: null, fin: null };
+      return { cola: lista, estado: "reencolado" };
+    }
+    lista.push({ ...base, estado: "pendiente", intentos: 0, proximo: ahora, creado: ahora, inicio: null, fin: null, result: null, error: null });
+    return { cola: lista, estado: "encolado" };
+  }
+
+  /** El siguiente trabajo que toca (pendiente y con su hora de reintento cumplida, el más antiguo primero) o null. */
+  function colaSiguiente(cola, ahora) {
+    const l = (cola || []).filter((t) => t.estado === "pendiente" && (t.proximo || 0) <= ahora);
+    l.sort((a, b) => (a.proximo || 0) - (b.proximo || 0) || (a.creado || 0) - (b.creado || 0));
+    return l[0] || null;
+  }
+
+  /** ¿Cuándo vuelve a tocar algo? ms del próximo pendiente, o null si no queda nada pendiente. */
+  function colaProximo(cola) {
+    const l = (cola || []).filter((t) => t.estado === "pendiente").map((t) => t.proximo || 0);
+    return l.length ? Math.min(...l) : null;
+  }
+
+  function colaMarcaCorriendo(cola, id, ahora) {
+    return (cola || []).map((t) => (t.id === id ? { ...t, estado: "corriendo", inicio: ahora, intentos: (t.intentos || 0) + 1 } : t));
+  }
+
+  /** ¿Vale la pena reintentar? Sí ante fallos (red, tiempo, ventana cerrada, Indeed lento); no si ya está o no hay CV. */
+  function colaReintentable(r) {
+    if (!r) return true;
+    if (r.result === "saved" || r.result === "exists") return false;
+    if (r.result === "not-found") return true; // Indeed a veces tarda en dar el menú de descarga: otro intento
+    if (/token|no es de Indeed|datos no válidos|4 MB|no es PDF/i.test(String(r.error || ""))) return false;
+    return true;
+  }
+
+  /** Cierra un intento: listo, fallo definitivo o de vuelta a pendiente con espera creciente (backoff). */
+  function colaTermina(cola, id, r, ahora) {
+    return (cola || []).map((t) => {
+      if (t.id !== id) return t;
+      const result = (r && r.result) || "failed";
+      const error = r && r.error ? String(r.error).slice(0, 300) : null;
+      if (result === "saved" || result === "exists") return { ...t, estado: "listo", result, error: null, fin: ahora };
+      if (colaReintentable(r) && (t.intentos || 0) < COLA_MAX_INTENTOS) {
+        return { ...t, estado: "pendiente", result, error, proximo: ahora + COLA_BACKOFF_MS * 2 ** Math.max(0, (t.intentos || 1) - 1) };
+      }
+      return { ...t, estado: "fallo", result, error, fin: ahora };
+    });
+  }
+
+  /**
+   * Al arrancar el worker (o en el vigilante): lo que quedó «corriendo» sin dueño vuelve a pendiente (cuenta como intento
+   * fallido) y los terminados viejos se olvidan. vivo = id del trabajo que este worker sí está corriendo (o null).
+   */
+  function colaRepara(cola, ahora, vivo = null) {
+    let l = (cola || []).map((t) => {
+      if (t.estado !== "corriendo" || t.id === vivo) return t;
+      if (vivo === null || ahora - (t.inicio || 0) > COLA_ATASCO_MS) return colaTermina([t], t.id, { result: "failed", error: "se interrumpió (atascado o la extensión se reinició)" }, ahora)[0];
+      return t;
+    });
+    l = l.filter((t) => !colaTerminado(t) || ahora - (t.fin || t.creado || 0) < COLA_GUARDA_MS);
+    const term = l.filter(colaTerminado).sort((a, b) => (b.fin || 0) - (a.fin || 0));
+    const sobran = new Set(term.slice(COLA_MAX_TERMINADOS).map((t) => t.id));
+    return l.filter((t) => !sobran.has(t.id));
+  }
+
+  /** Cuentas para el icono y el panel. */
+  function colaResumen(cola) {
+    const r = { pendientes: 0, corriendo: 0, listos: 0, fallos: 0 };
+    for (const t of cola || []) {
+      if (t.estado === "pendiente") r.pendientes++;
+      else if (t.estado === "corriendo") r.corriendo++;
+      else if (t.estado === "listo") r.listos++;
+      else if (t.estado === "fallo") r.fallos++;
+    }
+    return r;
+  }
+
+  /** Texto del número en el icono: los que faltan (pendientes + corriendo); «!» si no falta nada pero algo falló hoy. */
+  function colaBadge(cola) {
+    const r = colaResumen(cola);
+    const n = r.pendientes + r.corriendo;
+    if (n) return { texto: n > 99 ? "99+" : String(n), color: "#1f5fbf" };
+    if (r.fallos) return { texto: "!", color: "#c62828" };
+    return { texto: "", color: "#1f5fbf" };
+  }
+
+  /** Líneas del panel: los últimos trabajos (más recientes primero), sin URL. */
+  function colaLineas(cola, max = 6) {
+    const l = (cola || []).slice().sort((a, b) => (b.creado || 0) - (a.creado || 0)).slice(0, max);
+    const icono = { pendiente: "⏳", corriendo: "⟳", listo: "✓", fallo: "✗" };
+    return l.map((t) => {
+      const nom = t.nombre || t.id;
+      if (t.estado === "pendiente") return `${icono.pendiente} ${nom}: en cola${t.intentos ? ` (reintento ${t.intentos + 1})` : ""}`;
+      if (t.estado === "corriendo") return `${icono.corriendo} ${nom}: bajando CV…`;
+      if (t.estado === "listo") return `${icono.listo} ${nom}: ${t.result === "exists" ? "ya tenía CV" : "CV guardado"}`;
+      return `${icono.fallo} ${nom}: ${String(t.error || "falló").slice(0, 70)}`;
+    });
+  }
+
   const API = {
     describeOpcion, urlAbiertaValida, urlDePestanaHija,
     motivoAuxiliar, resumenDescargasAux,
@@ -1015,6 +1142,8 @@
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil, urlAuxiliar, geometriaVentanaAux, tocaOtroIntento, MARCA_AUX,
     descargaDeIndeed, descargaParaClave, descargaManual, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
+    colaAgrega, colaSiguiente, colaProximo, colaMarcaCorriendo, colaReintentable, colaTermina, colaRepara, colaResumen, colaBadge, colaLineas,
+    COLA_MAX_INTENTOS, COLA_BACKOFF_MS, COLA_ATASCO_MS,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
