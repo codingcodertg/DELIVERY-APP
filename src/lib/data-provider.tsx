@@ -56,6 +56,10 @@ import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria"
 import { escrituraSinTienda } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { mensajeDelGuard } from "@/lib/recogida-del-chofer";
+import {
+  avisosDeRestaurar, CAMPOS_DE_LA_ANULACION, COLUMNAS_DE_LA_FAMILIA, escrituraDeRestaurar, esMotivoIntocable, filtroDeLaFamilia,
+  notaDeRestaurar, planDeRestaurar, puedeRestaurar, type Familiar, type PlanDeRestaurar,
+} from "@/lib/restaurar-orden";
 import { EVENTO_DEJADO } from "@/lib/leave-at-store";
 import { avisoDeEventoFallido } from "@/lib/evento-fallido";
 import { llamarCargaParcial, type ResultadoCargaParcial } from "@/lib/carga-parcial";
@@ -248,6 +252,10 @@ export interface DataState {
    * `estado: "sin-funcion"` = la 357 no está aplicada (o modo enseñanza): quien llama usa el camino de antes.
    */
   cargaParcial: (args: { pedido: Delivery; pallets: number; clave: string; cambios: Record<string, unknown>; nota: string; notaResto: string }) => Promise<ResultadoCargaParcial>;
+  /** «Restaurar orden» (admin, D-NEXT): a dónde volvería una anulada, o por qué no puede, con sus órdenes ligadas leídas ahora. */
+  planDeRestaurarOrden: (id: string) => Promise<PlanDeRestaurar>;
+  /** La restaura. `fecha`: la nueva, cuando el plan la pide. `false` si no se guardó (ya se avisó por qué). */
+  restaurarOrden: (id: string, fecha: string | null) => Promise<boolean>;
   eventsFor: (deliveryId: string) => OrderEvent[];
   /** Append a free-text note to an order's activity thread. */
   addNote: (deliveryId: string, text: string) => Promise<void>;
@@ -2118,6 +2126,60 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     [supabase, me, realRole, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
   );
 
+  // «Restaurar orden» (D-NEXT). No pasa por `setStage`: ese pondría una aprobación nueva, avisaría «aprobada» y partiría
+  // sola una Intertienda. La familia se lee de la base: la lista del navegador es una ventana de días y le pueden faltar.
+  const planDeRestaurarOrden = useCallback<DataState["planDeRestaurarOrden"]>(async (id) => {
+    const orden = effectiveDeliveries.find((c) => c.id === id);
+    const noSePudo: PlanDeRestaurar = { ok: false, bloqueo: { en: "Couldn't check its linked orders. Try again.", es: "No se pudieron revisar sus órdenes ligadas. Intente de nuevo." } };
+    if (!orden) return noSePudo;
+    const reglas = { reglas: settings.order_type_rules, tiendas: settings.stores };
+    if (teaching) return planDeRestaurar({ orden, familia: effectiveDeliveries, eventos: effectiveEvents.filter((e) => e.delivery_id === id), ...reglas });
+    const [f, e] = await Promise.all([
+      supabase.from("deliveries").select(COLUMNAS_DE_LA_FAMILIA).or(filtroDeLaFamilia(orden)),
+      supabase.from("order_events").select("kind, created_at").eq("delivery_id", id).order("created_at", { ascending: false }).limit(200),
+    ]);
+    if (f.error || e.error) return noSePudo;
+    const familia = (f.data ?? []) as unknown as Familiar[];
+    const fresca = familia.find((x) => x.id === id);
+    return planDeRestaurar({ orden: { ...orden, ...fresca } as Delivery, familia, eventos: (e.data ?? []) as OrderEvent[], ...reglas });
+  }, [supabase, effectiveDeliveries, effectiveEvents, settings.order_type_rules, settings.stores, teaching]);
+
+  const restaurarOrden = useCallback<DataState["restaurarOrden"]>(async (id, fecha) => {
+    const orden = effectiveDeliveries.find((c) => c.id === id);
+    if (!orden || !puedeRestaurar(me?.role, orden.stage)) {
+      notify(lang === "es" ? "Solo un admin puede restaurar una orden anulada." : "Only an admin can restore a canceled order.");
+      return false;
+    }
+    // Se vuelve a mirar al guardar: entre abrir la confirmación y pulsar, otra persona pudo mover una orden ligada.
+    const plan = await planDeRestaurarOrden(id);
+    if (!plan.ok) { notify(plan.bloqueo[lang]); return false; }
+    if (plan.pideFecha && !fecha) { notify(lang === "es" ? "Elija una fecha nueva." : "Pick a new date."); return false; }
+    const patch = escrituraDeRestaurar(orden, plan, fecha, me?.id ?? null, new Date().toISOString());
+    const completo: Partial<Delivery> = { ...patch, ...CAMPOS_DE_LA_ANULACION };
+    if (teaching) {
+      setOverlay((o) => (o.created.some((c) => c.id === id)
+        ? { ...o, created: o.created.map((c) => (c.id === id ? { ...c, ...completo } : c)) }
+        : { ...o, updated: { ...o.updated, [id]: { ...o.updated[id], ...completo } } }));
+      return true;
+    }
+    // `eq("stage", "canceled")`: si alguien la movió ya, no se escribe nada encima.
+    const escribe = (x: Partial<Delivery>) => supabase.from("deliveries").update(x).eq("id", id).eq("stage", "canceled").select("id");
+    let escrito = completo;
+    let res = await escribe(completo);
+    // Sin la 434 la base no deja vaciar el motivo (122). La orden vuelve igual; el motivo viejo se queda guardado y no se
+    // enseña, porque ya no está anulada.
+    if (res.error && esMotivoIntocable(res.error.message)) { escrito = patch; res = await escribe(patch); }
+    if (res.error) { notify(mensajeDelGuard(res.error.message, lang) ?? res.error.message); return false; }
+    if (!res.data?.length) {
+      notify(lang === "es" ? "La orden cambió mientras tanto. Recargue y mírela de nuevo." : "The order changed in the meantime. Reload and check it again.");
+      return false;
+    }
+    setDeliveries((prev) => prev.map((c) => (c.id === id ? { ...c, ...escrito } : c)));
+    void logEvent(id, plan.destino, notaDeRestaurar(plan, orden, fecha));
+    void pushNotifs(avisosDeRestaurar(orden, plan.destino, users, me?.id ?? null));
+    return true;
+  }, [supabase, effectiveDeliveries, me, users, lang, notify, logEvent, pushNotifs, planDeRestaurarOrden, teaching]);
+
   /**
    * Carga parcial al recoger (357). Antes de llamar hace las mismas comprobaciones que addDelivery (el resto) y
    * setStage (la original); después pone los mismos avisos y la ubicación que hacían esas dos llamadas.
@@ -2975,14 +3037,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   const value: DataState = useMemo(() => ({
     ready, me: effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, deliveries: effectiveDeliveries, ensureDeliveriesSince, events: effectiveEvents, notifications, toast, notify,
     markNotifRead, markAllNotifsRead, pushNotifs,
-    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada,
+    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada,
     saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability, addAvailability, removeAvailability,
     shifts: shiftsView, clockIn, clockOut, marcaGpsDelTurno,
     incidents, addIncident, removeIncident,
     pushLocation,
     pendingSync: outbox.length, syncing,
-  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
+  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>

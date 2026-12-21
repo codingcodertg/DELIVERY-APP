@@ -34,6 +34,7 @@ vi.mock("@/lib/api-auth", () => ({
           ok: true,
           user: { id: falso.sesion.id, email: falso.sesion.email },
           supabase: {
+            auth: { getSession: async () => ({ data: { session: null } }) },
             from: () => ({
               insert: (valores: Record<string, unknown>) => {
                 falso.guardado = valores;

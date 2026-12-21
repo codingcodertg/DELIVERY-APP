@@ -123,12 +123,14 @@ export default function MisSolicitudesPage() {
     if (r.tipo === "enviada" || r.tipo === "sin-correo") {
       // Sin correo configurado la solicitud queda guardada igual (D-285), y aquí se ve: es lo que importa.
       setMensaje(""); setFicheros([]); setNueva(false);
-      setAviso(t("Request sent. Replies will show up here.", "Solicitud enviada. Las respuestas aparecerán aquí."));
+      setAviso(r.comoAdmin
+        ? t("Request sent from your admin account. Go back to your account to see it: it is not in this person's list.", "Solicitud enviada desde tu cuenta de admin. Vuelve a tu cuenta para verla: no está en la lista de esta persona.")
+        : t("Request sent. Replies will show up here.", "Solicitud enviada. Las respuestas aparecerán aquí."));
       await cargar();
     } else if (r.tipo === "subida") {
       setAviso(t(`Couldn't upload “${r.fichero}”. Nothing was sent.`, `No se pudo subir «${r.fichero}». No se envió nada.`));
     } else {
-      setAviso(t("Couldn't send — please try again.", "No se pudo enviar — intente de nuevo."));
+      setAviso((r.tipo === "fallo" && r.mensaje) || t("Couldn't send — please try again.", "No se pudo enviar — intente de nuevo."));
     }
   };
 

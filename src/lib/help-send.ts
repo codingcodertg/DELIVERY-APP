@@ -4,7 +4,7 @@ import type { ContactoDeAyuda } from "@/lib/ayuda-flotante";
 import { ROLE_INFO, roleLabel } from "@/lib/constants";
 import type { UserRole } from "@/lib/types";
 import { contextoDeAyuda, dispositivoDeEsteNavegador, ubicacionDeAyuda, type Bilingue, type DispositivoDeAyuda } from "@/lib/ayuda-ubicacion";
-import { RUTA_DEL_ESTADO, suplantacionDelEstado } from "@/lib/suplantacion-en-burbuja";
+import { RUTA_DEL_ESTADO, marcaPerdidaDelEstado, suplantacionDelEstado } from "@/lib/suplantacion-en-burbuja";
 
 /**
  * Subir adjuntos y mandar una solicitud de ayuda, en un solo sitio (D-311).
@@ -36,11 +36,13 @@ export async function subeAdjuntosDeAyuda(userId: string, ficheros: readonly Fil
 }
 
 export type ResultadoDeSolicitud =
-  | { tipo: "enviada" }
+  /** `comoAdmin`: se mandó dentro de «Cambiar usuario» y quedó a nombre del admin (ayuda 99f9d90f). */
+  | { tipo: "enviada"; comoAdmin?: boolean }
   /** Guardada, pero el correo no está configurado: no se dice que llegó. */
-  | { tipo: "sin-correo" }
+  | { tipo: "sin-correo"; comoAdmin?: boolean }
   | { tipo: "subida"; fichero: string }
-  | { tipo: "fallo" }
+  /** `mensaje`: lo que el servidor explica (en «Cambiar usuario», cuando no pudo comprobar al admin). */
+  | { tipo: "fallo"; mensaje?: string }
   | { tipo: "red" };
 
 /**
@@ -68,6 +70,37 @@ export async function ubicacionAlMandar(pagina: string): Promise<{ ubicacion: Bi
   return { ubicacion, dispositivo: dispositivoDeEsteNavegador() };
 }
 
+/** El motivo en el idioma de quien lee, si la respuesta es de «Cambiar usuario» (`suplantacion: {en, es}`). */
+function textoDeSuplantacion(b: unknown, lang: string): string | undefined {
+  const s = (b as { suplantacion?: { en?: string; es?: string } } | null)?.suplantacion;
+  return s ? (lang === "es" ? s.es : s.en) : undefined;
+}
+
+/**
+ * Contestar en un hilo desde «Cambiar usuario»: por el servidor, a nombre del admin. `null` = no se está dentro de otra
+ * persona y se escribe como siempre. Si no se puede saber, no se manda: una respuesta del admin no puede salir firmada
+ * por otra persona.
+ */
+export async function respondeViendoComo(p: { requestId: string; body: string; lang: string }): Promise<{ ok: true } | { ok: false; error: string } | null> {
+  const es = p.lang === "es";
+  const red = { ok: false as const, error: es ? "Error de red — intente de nuevo." : "Network error — please try again." };
+  try {
+    const estado = await fetch(RUTA_DEL_ESTADO, { cache: "no-store" });
+    if (!estado.ok) return red;
+    const d = await estado.json();
+    if (!suplantacionDelEstado(d, null) && !marcaPerdidaDelEstado(d)) return null;
+    const res = await fetch("/api/help/reply", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: p.requestId, body: p.body }),
+    });
+    if (res.ok) return { ok: true };
+    const b = await res.json().catch(() => ({}));
+    return { ok: false, error: textoDeSuplantacion(b, p.lang) ?? (es ? "No se pudo enviar — intente de nuevo." : "Couldn't send — please try again.") };
+  } catch {
+    return red;
+  }
+}
+
 export async function enviaSolicitudDeAyuda(args: {
   userId: string; message: string; ficheros: readonly File[]; page: string;
   senderName: string | null; role: string; appVersion: string; lang: string;
@@ -86,9 +119,9 @@ export async function enviaSolicitudDeAyuda(args: {
       }),
     });
     const b = await res.json().catch(() => ({}));
-    if (b.ok) return { tipo: "enviada" };
-    if (b.dryRun) return { tipo: "sin-correo" };
-    return { tipo: "fallo" };
+    if (b.ok) return { tipo: "enviada", comoAdmin: b.comoAdmin === true };
+    if (b.dryRun) return { tipo: "sin-correo", comoAdmin: b.comoAdmin === true };
+    return { tipo: "fallo", mensaje: textoDeSuplantacion(b, args.lang) };
   } catch {
     return { tipo: "red" };
   }

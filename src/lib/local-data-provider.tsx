@@ -20,6 +20,7 @@ import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria"
 import { escrituraSinTienda } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
+import { avisosDeRestaurar, CAMPOS_DE_LA_ANULACION, escrituraDeRestaurar, notaDeRestaurar, planDeRestaurar, puedeRestaurar } from "@/lib/restaurar-orden";
 import { DEMO_USERS, demoDeliveries, demoEvents, demoNotifications, demoSettings, uid } from "@/lib/demo-data";
 import { alJuntar, alRepartir, cambiosDelReparto, validaReparto, avisoDePartirSola, cargasAlGuardar, copiaParaLaCarga, hermanasDe, madreAlPartir, parteEnCadena, restosParaPartir, siguienteLetra } from "@/lib/cargas-partidas";
 import { alActivar, alDeshacer, entraEnElCamion, notaDelRelevoYaRecogido, pasosDelRelevo as pasosDeLaFamilia, pasosParaVer, porQueNoSeActiva, porQueNoSeRecoge, primerDiaDelPasoB, puedeGestionarRelevo, relevoParaElAviso, TEXTO_NO_SE_ACTIVA } from "@/lib/relevo";
@@ -545,6 +546,33 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     return true;
   }, [me, persist, notify, conLaPartidaDeLaTienda]);
 
+  // «Restaurar orden» (D-NEXT): el mismo plan y la misma escritura que el proveedor real, con lo que hay en el demo.
+  const planDeRestaurarOrden = useCallback<DataState["planDeRestaurarOrden"]>(async (id) => {
+    const s = storeRef.current;
+    const orden = s.deliveries.find((c) => c.id === id);
+    if (!orden) return { ok: false, bloqueo: { en: "Order not found.", es: "No se encontró la orden." } };
+    return planDeRestaurar({ orden, familia: s.deliveries, eventos: s.events.filter((e) => e.delivery_id === id), reglas: s.settings.order_type_rules, tiendas: s.settings.stores });
+  }, []);
+
+  const restaurarOrden = useCallback<DataState["restaurarOrden"]>(async (id, fecha) => {
+    const s = storeRef.current;
+    const orden = s.deliveries.find((c) => c.id === id);
+    if (!orden || !puedeRestaurar(me.role, orden.stage)) { notify("Only an admin can restore a canceled order."); return false; }
+    const plan = await planDeRestaurarOrden(id);
+    if (!plan.ok) { notify(plan.bloqueo.en); return false; }
+    if (plan.pideFecha && !fecha) { notify("Pick a new date."); return false; }
+    const ahora = new Date().toISOString();
+    const patch = { ...escrituraDeRestaurar(orden, plan, fecha, me.id, ahora), ...CAMPOS_DE_LA_ANULACION, updated_at: ahora };
+    const avisos = avisosDeRestaurar(orden, plan.destino, s.users, me.id).map((x) => ({ ...x, id: uid(), read: false, created_at: ahora }));
+    persist({
+      ...s,
+      deliveries: s.deliveries.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      events: addEvent(s, id, plan.destino, notaDeRestaurar(plan, orden, fecha)),
+      notifications: [...avisos, ...s.notifications],
+    });
+    return true;
+  }, [me, persist, notify, planDeRestaurarOrden]);
+
   const eventsFor = useCallback((deliveryId: string) => store.events.filter((e) => e.delivery_id === deliveryId), [store.events]);
 
   const addNote = useCallback<DataState["addNote"]>(async (deliveryId, text) => {
@@ -809,7 +837,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       if (ok) await addNote(id, notaAlTomar({ yo, antes: d.assigned_driver, motivo, lang }));
       return ok;
     },
-    reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, setUserIdentity, resetUserPassword,
+    reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada, setUserIdentity, resetUserPassword,
     saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability: store.availability ?? [], addAvailability, removeAvailability,
     shifts: store.shifts ?? [], clockIn, clockOut, marcaGpsDelTurno,
@@ -818,7 +846,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     // Local demo mode writes straight to this browser, so nothing is ever
     // waiting on a connection.
     pendingSync: 0, syncing: false,
-  }), [ready, me, store, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, deleteUser, addAvailability, removeAvailability, clockIn, clockOut, marcaGpsDelTurno, addIncident, removeIncident, pushLocation]);
+  }), [ready, me, store, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, deleteUser, addAvailability, removeAvailability, clockIn, clockOut, marcaGpsDelTurno, addIncident, removeIncident, pushLocation]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>

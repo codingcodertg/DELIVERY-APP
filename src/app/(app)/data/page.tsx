@@ -218,7 +218,7 @@ function CancelReasonsEditor({
    *  clave pelada, y eso conviene verlo antes y no después. */
   const usadas = useMemo(() => {
     const m = new Map<string, number>();
-    for (const d of deliveries) if (d.canceled_reason) m.set(d.canceled_reason, (m.get(d.canceled_reason) ?? 0) + 1);
+    for (const d of deliveries) if (d.canceled_reason && d.stage === "canceled") m.set(d.canceled_reason, (m.get(d.canceled_reason) ?? 0) + 1);
     return m;
   }, [deliveries]);
 

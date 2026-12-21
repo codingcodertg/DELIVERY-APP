@@ -54542,3 +54542,30 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **CV de Indeed:** `/api/indeed-bot/cv` escribe `resume_path` en la misma ficha, así que llega por el mismo camino.
 **Canal propio:** si la tabla no está publicada, el rechazo no debe tocar la suscripción de `profiles`. Sin la 431 todo sigue igual, más la puesta al día al volver.
 **Se acepta:** un DELETE no pasa por la RLS y le dice el uuid borrado (nada más) a cualquier usuario con sesión que se suscriba a mano. `contacts`, `attachments` (archivos extra subidos a mano) y `stage_history` siguen sin ir en vivo.
+
+## D-NEXT · Leads: el selector de semanas entra en «Todas las semanas» para todos (2026-12-21, Leads 0.41.0)
+
+**Pidió:** una persona del equipo, desde Ayuda: «Make the default All weeks for all users». El dueño lo aprobó.
+**Antes:** sin elección guardada se abría la semana más nueva con leads de mi tienda (PR #1241, que cambió el D-1072).
+**Ahora:** sin elección guardada, todas. Quien eligió una semana la conserva (se guarda por persona, en ese navegador); si esa semana ya no existe, todas. La app nunca guardó una semana sin que la persona la eligiera: no hay nada que limpiar.
+**Se acepta:** los contadores del STXP suben, porque cuentan todas las semanas. El GOV nunca se filtró por semana y no cambia.
+
+
+## D-NEXT · Ayuda: lo que un admin manda dentro de «Cambiar usuario» es del admin (2026-12-21, migración 433)
+
+**Pidió:** desde Ayuda, aprobado por el dueño: «if admin is using other users to make tests and sends help request, consider it as admin request not the users request».
+**Antes:** «Cambiar usuario» (D-243) cambia la sesión, así que la solicitud se guardaba a nombre de la otra persona, salía en sus solicitudes y la respuesta le sonaba a ella.
+**Ahora:** la solicitud se guarda a nombre del admin (id, nombre, correo y rol, leídos de la base), con «Change user: viewing as X» en la ubicación. Quién es el admin no lo dice el navegador ni la cookie de retorno, que no va firmada: lo dice la fila `impersonation_start` que escribió el servidor a la misma hora en que nació la sesión (hora que firma Supabase en el token), con un autor que hoy es admin (`src/lib/admin-detras.ts`). Si parece «Cambiar usuario» y no se puede comprobar, no se guarda nada y se dice.
+**Respuestas en un hilo:** van por `/api/help/reply` a nombre del admin y sin aviso a la persona. Necesitan la 433; sin ella no se mandan y se le dice al admin que vuelva a su cuenta. Se descartó insertar y borrar luego el aviso: el del teléfono ya habría salido.
+**Se acepta:** las solicitudes de antes no se tocan. La respuesta se ve en el hilo de la persona, firmada por el admin. Abrir un hilo «como X» lo sigue marcando leído para X.
+
+
+## D-NEXT · Entregas: un admin puede restaurar una orden anulada (2026-12-21, Entregas 1.685.0, migración 434)
+
+**Pidió:** un admin, aprobado por el dueño, que añadió: «déjala unassigned».
+**Antes:** Anulada era el final: la única salida era «Override status» en bloque, que no quita el chofer ni mira las órdenes ligadas.
+**Ahora:** «↩ Restaurar orden» en la ficha, solo admin y solo en una anulada, con confirmación en la página. Vuelve a la etapa que tenía: Programada (también si ya se preparaba o iba en camino), Pendiente, Rechazada o Borrador según su historial; sin historial, Programada si tenía aprobación y Pendiente si no. Siempre sin chofer, ruta ni carga. Conserva la fecha; si ya pasó, pide otra con las reglas de siempre.
+**Órdenes ligadas:** no se restaura una juntada con otra; un paso de relevo cuyo paso anterior sigue anulado, o cuyo siguiente ya salió; una orden de venta sin su factura viva y esperando; un regreso o reentrega cuya original no está o que ya tiene otra abierta. La factura cuyo material no ha llegado vuelve a Pendiente de material, sin fecha. Una carga de una orden partida vuelve con un aviso.
+**Avisos:** Programada, al almacén; Pendiente, a quien aprueba; siempre a su vendedor. Nunca a quien la restaura.
+**La 434:** la base no deja vaciar el motivo de una anulación (122). Sin la 434 la orden vuelve igual y el motivo viejo queda guardado, sin enseñarse. Con ella se vacía; el historial conserva los dos eventos.
+**Se acepta:** «Override status» sigue saltándose todo esto.

@@ -401,7 +401,7 @@ describe("dónde se ve", () => {
 
   it("un navegador viejo que no manda ubicación: el servidor la deduce de la ruta, no deja la ruta cruda", () => {
     const ruta = lee("src/app/api/help/route.ts");
-    expect(ruta).toContain("const ubicacionEn = limpiaUbicacion(body.ubicacion?.en) ?? deLaRuta?.en ?? null;");
+    expect(ruta).toContain("const enDonde = limpiaUbicacion(body.ubicacion?.en) ?? deLaRuta?.en ?? null;");
   });
 
   it("la bandeja del admin: en la fila (sin abrirla) y dentro, con el aparato en pequeño", () => {
