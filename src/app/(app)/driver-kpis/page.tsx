@@ -20,7 +20,7 @@ import { sinLosDeBaja } from "@/lib/baja";
 import { gpsDeLosInformes, METROS_EN_TIEMPO_REAL, MINUTOS_EN_TIEMPO_REAL, usoDeLaApp, type UsoDeChofer } from "@/lib/uso-de-la-app";
 import { AMARILLO_PCT_APP, colorDePct, CSS_DE_COLOR, FACTOR_DE_CARRETERA, META_PCT_APP, MIN_POR_PALLET_CLIENTE, MIN_POR_PALLET_INTERTIENDA, MIN_POR_PARADA, NIVELES_DE_SCORING, pctDeEficiencia, PUNTAJE_MAXIMO, VELOCIDAD_MEDIA_MPH } from "@/lib/metas-de-choferes";
 import { desgloseDelChofer, type DesgloseDelChofer } from "@/lib/puntaje-de-choferes";
-import { estaFueraPorAusencia } from "@/lib/cupo-del-dia";
+import { diasLibresPorChofer } from "@/lib/dias-libres-de-choferes";
 import { getCalendarioDeAusencias, type FilaDelCalendario } from "@/app/timetracker/clock-in/actions/timeoff";
 import { tiemposGpsPorDia } from "@/lib/eficiencia-gps";
 import { EficienciaDelDia } from "@/components/EficienciaDelDia";
@@ -77,17 +77,7 @@ export default function KpisDeChoferesPage() {
     return () => { vivo = false; };
   }, [desde, hasta]);
   const diasLibres = useMemo(() => {
-    const m = new Map<string, Set<string>>();
-    if (!ausencias) return m;
-    // Revisión de seguridad: por id del empleado, no por nombre (dos personas pueden llamarse igual); solo choferes.
-    for (const u of users) {
-      if (u.role !== "driver") continue;
-      for (let f = desde; f <= hasta; f = shiftDateISO(f, 1)) {
-        if (!estaFueraPorAusencia(f, u.id, ausencias.filas)) continue;
-        const s = m.get(u.id) ?? new Set<string>(); s.add(f); m.set(u.id, s);
-      }
-    }
-    return m;
+    return ausencias ? diasLibresPorChofer(users, ausencias.filas, desde, hasta) : new Map<string, Set<string>>();
   }, [ausencias, users, desde, hasta]);
   const idDe = useMemo(() => (nombre: string) => idDelChofer(nombre, users), [users]);
   const entrada = { ordenes: deliveries, idDe, turnos: shifts, incidentes: incidents, nombrePorId, reglas: settings.order_type_rules, tiendas: settings.stores ?? [] };
@@ -226,7 +216,7 @@ export default function KpisDeChoferesPage() {
         .kpi-ch-barra .esp{flex:1}
         .kpi-ch-barra .hint{color:#cbd5e1;margin:0;font-size:12px}
         .kpi-ch-flecha{font-size:10px;font-weight:700;margin-left:4px}
-        @media (max-width:480px){.kpi-ch-barra h2 .largo{display:none}.kpi-ch-barra{gap:4px;padding:6px 6px}.kpi-ch-barra input[type=date]{width:106px;min-width:0;padding:4px 2px;font-size:12px}.kpi-ch-barra select{max-width:112px;font-size:12px;padding:4px 2px}.kpi-ch-barra .hint{display:none}}
+        @media (max-width:480px){.kpi-ch-barra h2 .largo,.kpi-ch-barra [data-enlace-derby]{display:none}.kpi-ch-barra{gap:4px;padding:6px 6px}.kpi-ch-barra input[type=date]{width:106px;min-width:0;padding:4px 2px;font-size:12px}.kpi-ch-barra select{max-width:112px;font-size:12px;padding:4px 2px}.kpi-ch-barra .hint{display:none}}
       `}</style>
       <div className="kpi-ch-barra" data-kpi-choferes-barra>
         <h2>🚚 <span className="largo">{t("Driver KPIs", "KPIs de choferes")}</span></h2>
@@ -252,6 +242,8 @@ export default function KpisDeChoferesPage() {
         <span className="esp" />
         <span className="hint">{t("vs", "vs")} {fechaCorta(anterior.desde, es)} – {fechaCorta(anterior.hasta, es)}</span>
         </>)}
+        {/* El Derby (2026-12-21): lo que ven los choferes con este mismo puntaje. */}
+        <Link href="/derby" className="btn btn-sm" data-enlace-derby title="Driver Derby" aria-label="Driver Derby">🏁 <span className="largo">Driver Derby</span></Link>
       </div>
 
       {vista === "dia" ? <EficienciaDelDia fecha={diaEf} t={t} /> : (<>

@@ -1,0 +1,107 @@
+/* 🏁 Driver Derby (/derby). El teléfono primero: el chofer lo mira al sol, así que letra grande y contraste. Colores de los
+   temas; los de nivel salen de NIVELES_DE_SCORING y aquí solo se aclara el negro en oscuro. */
+.derby { max-width: 1100px; margin: 0 auto; }
+:root[data-theme="dark"] .derby { --derby-negro: #94a3b8; }
+.derby-barra { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; background: var(--ink); color: #fff; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px; white-space: nowrap; }
+.derby-barra h2 { margin: 0; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #fff; font-size: 20px; font-weight: 800; }
+.derby .derby-barra select { width: auto; flex: 0 0 auto; min-height: 40px; padding: 6px 8px; font-size: 16px !important; }
+.derby-barra .btn { flex: 0 0 auto; min-height: 40px !important; }
+
+.derby-hoja { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.derby-cabeza { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.derby-periodo { flex: 1; min-width: 0; }
+.derby-periodo b { display: block; font-family: 'Archivo', system-ui, sans-serif; font-size: 24px; font-weight: 800; line-height: 1.15; }
+.derby-periodo span { color: var(--ink-soft); font-size: 15px; }
+.derby-lider { display: flex; align-items: center; gap: 10px; background: var(--ink); color: #fff; border-radius: 12px; padding: 10px 16px; max-width: 60%; }
+:root[data-theme="dark"] .derby-lider { background: var(--card-hover); border: 1px solid var(--line); }
+.derby-lider .copa { font-size: 24px; }
+.derby-lider small { display: block; font-size: 13px; color: #cbd5e1; }
+.derby-lider b { font-size: 18px; line-height: 1.2; }
+
+/* La pista */
+.derby-carriles { list-style: none; margin: 0; padding: 0; }
+.derby-carril, .derby-rotulos { display: grid; grid-template-columns: 40px minmax(110px, 180px) 1fr 168px; column-gap: 12px; align-items: center; }
+.derby-carril { width: 100%; text-align: left; color: var(--text); padding: 0; border-radius: 10px; font-size: inherit; }
+button.derby-carril:hover { background: var(--card-hover); }
+button.derby-carril:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.derby-puesto { width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 800; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; }
+:root[data-theme="dark"] .derby-puesto { background: var(--ink-soft); color: #0d1420; }
+.derby-puesto.vacio { background: transparent !important; border: 2px dashed var(--gray); color: var(--gray) !important; }
+.derby-nombre { font-size: 17px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.derby-tu { display: inline-block; background: var(--accent); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 13px; font-weight: 700; vertical-align: 1px; }
+:root[data-theme="dark"] .derby-tu { background: #2456c9; }
+.derby-pista { position: relative; height: 68px; overflow: hidden; border-bottom: 1px dashed var(--line); }
+li:last-child .derby-pista { border-bottom: 0; }
+.derby-zona { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--nivel) 13%, var(--card)); border-left: 1px solid color-mix(in srgb, var(--nivel) 45%, var(--card)); }
+.derby-meta { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; background: conic-gradient(var(--text) 25%, var(--card) 0 50%, var(--text) 0 75%, var(--card) 0) 0 0 / 8px 8px; }
+.derby-estela { position: absolute; left: 0; bottom: 12px; height: 9px; border-radius: 0 5px 5px 0; background: linear-gradient(90deg, transparent, var(--nivel)); }
+.derby-animal { position: absolute; bottom: 7px; width: 78px; margin-left: -39px; color: var(--text); }
+.derby-animal svg { display: block; width: 100%; height: auto; overflow: visible; }
+.derby-animal.sin { opacity: .6; }
+.derby-puntaje { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.derby-puntaje b { font-family: 'Archivo', system-ui, sans-serif; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.derby-pastilla { border: 2px solid var(--nivel); background: color-mix(in srgb, var(--nivel) 14%, var(--card)); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.derby-sin { font-size: 16px; font-weight: 600; color: var(--ink-soft); }
+.derby-rotulos { font-size: 14px; font-weight: 700; color: var(--ink-soft); margin-bottom: 4px; }
+.derby-rotulos .tramos { position: relative; height: 20px; }
+.derby-rotulos .tramos span { position: absolute; text-align: center; overflow: hidden; white-space: nowrap; }
+.derby-ir { display: none; }
+
+/* La leyenda */
+.derby-leyenda { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.derby-leyenda li { border: 1px solid var(--line); border-top: 4px solid var(--nivel); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.derby-leyenda svg { width: 46px; height: 32px; overflow: visible; }
+.derby-leyenda b { font-size: 16px; }
+.derby-leyenda span { font-size: 14px; color: var(--ink-soft); }
+.derby-pie { margin: 12px 0 0; font-size: 14px; color: var(--ink-soft); line-height: 1.45; }
+
+/* La tarjeta de un carril */
+.derby-tarjeta { max-width: 520px; }
+.derby-tarjeta-cabeza { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.derby-tarjeta-cabeza h3 { flex: 1; margin: 0; font-size: 22px; }
+.derby-cifra { padding: 12px 0; border-top: 1px solid var(--line); }
+.derby-cifra-linea { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 18px; font-weight: 700; }
+.derby-cifra-linea b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.derby-cifra-barra { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0; }
+.derby-cifra-barra > div { height: 100%; background: var(--accent); border-radius: 5px; }
+.derby-cifra p { margin: 0; font-size: 15px; color: var(--ink-soft); }
+.derby-cuenta { padding: 12px 0; border-top: 1px solid var(--line); font-size: 17px; }
+.derby-consejo { background: var(--accent-soft); border-radius: 12px; padding: 14px; font-size: 18px; line-height: 1.4; }
+.derby-consejo b { display: block; margin-bottom: 4px; }
+
+.derby-aviso { padding: 26px 10px; text-align: center; font-size: 18px; color: var(--ink-soft); }
+.derby-aviso .btn { margin-top: 12px; }
+
+@media (max-width: 720px) {
+  .derby-barra { padding: 6px 10px; gap: 8px; }
+  .derby-barra h2 { font-size: 18px; }
+  .derby-barra .btn .largo { display: none; }
+  .derby-hoja { padding: 12px 10px; }
+  .derby-cabeza { flex-direction: column; align-items: stretch; gap: 10px; }
+  .derby-periodo b { font-size: 20px; }
+  .derby-lider { max-width: none; }
+  .derby-lider b { font-size: 20px; }
+  .derby-carril { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 6px; padding: 10px 0 0; }
+  .derby-carril .derby-pista { grid-column: 1 / -1; grid-row: 2; height: 62px; border-bottom: 0; border-radius: 8px; }
+  .derby-nombre { font-size: 19px; }
+  .derby-puntaje b { font-size: 32px; }
+  .derby-rotulos { display: block; }
+  .derby-rotulos > :not(.tramos) { display: none; }
+  .derby-carriles li + li { border-top: 1px solid var(--line); margin-top: 10px; }
+  .derby-animal { width: 72px; margin-left: -36px; }
+  .derby-ir { display: block; grid-column: 1 / -1; font-size: 16px; font-weight: 700; color: var(--blue); }
+  .derby-leyenda { grid-template-columns: 1fr; gap: 6px; }
+  .derby-leyenda li { flex-direction: row; align-items: center; gap: 10px; border-top-width: 1px; border-left: 6px solid var(--nivel); }
+  .derby-leyenda b { font-size: 17px; min-width: 74px; }
+  .derby-leyenda span { font-size: 16px; }
+  .derby-pie { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .derby-animal { animation: derby-corre 1.1s cubic-bezier(.22, .8, .3, 1) backwards; animation-delay: var(--turno); }
+  .derby-estela { animation: derby-estela 1.1s cubic-bezier(.22, .8, .3, 1) backwards; animation-delay: var(--turno); }
+  .derby-animal svg { animation: derby-trote .28s ease-in-out 4 alternate; animation-delay: var(--turno); }
+}
+@keyframes derby-corre { from { left: 39px; } }
+@keyframes derby-estela { from { width: 0; } }
+@keyframes derby-trote { to { transform: translateY(-4px) rotate(-3deg); } }

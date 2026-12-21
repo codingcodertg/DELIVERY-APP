@@ -175,6 +175,10 @@ export const TABS: { id: string; label: string; label_es: string; href: string; 
   // «Mis metas» (rama kpi-metas, 2026-12-05): el dueño quiere que cada quien compita contra sí mismo. Chofer y almacén ven
   // su tarjeta; admin, logística y gerente, además, la tabla del equipo (el informe semanal). Va en el menú del nombre.
   { id: "goals", label: "🎯 My goals", label_es: "🎯 Mis metas", href: "/goals", roles: ["driver", "warehouse", "admin", "logistics", "manager"], group: "general" },
+  // «Driver Derby» (2026-12-21): la gerencia, «I want the drivers to see their KPIs similar to this». El mismo puntaje de
+  // «KPIs de choferes», como carrera. Lo ven los choferes entre ellos (contrasta con «Mis metas», tú contra ti). En el menú
+  // del nombre; admin y logística, además, desde «KPIs de choferes».
+  { id: "derby", label: "🏁 Driver Derby", label_es: "🏁 Derby de choferes", href: "/derby", roles: ["driver", "admin", "logistics"], group: "general" },
   { id: "summary",   label: "📈 Summary",   label_es: "📈 Resumen",    href: "/summary", roles: ["admin"], group: "general" },
   // After-the-fact view of where a truck actually went. Dispatch-side only —
   // it is a review tool, not something a driver needs mid-route.

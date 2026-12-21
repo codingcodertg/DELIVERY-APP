@@ -70,16 +70,16 @@ describe("chofer: «Mi ruta» primero y «Órdenes» al final (D-523)", () => {
   // inspección: la barra la quita después (`pestanasDeLaFila`) y la pone en el menú del nombre. La fila pintada del
   // chofer —Mi ruta, Órdenes— la fija `barra-de-entregas.test.ts`.
   it("su barra es Mi ruta, Inspección, Órdenes y Paradas (2026-11-19: la fila recorta a las tres)", () => {
-    expect(barraDe("driver").map((tb) => tb.id)).toEqual(["myroute", "inspection", "goals", "driver", "paradas"]);
+    expect(barraDe("driver").map((tb) => tb.id)).toEqual(["myroute", "inspection", "goals", "derby", "driver", "paradas"]);
   });
 
   it("sin reordenar, TABS pondría su «Órdenes» primero: por eso el chofer entra en pestanasEnOrden", () => {
-    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: [] })).map((tb) => tb.id)).toEqual(["driver", "myroute", "paradas", "inspection", "goals"]);
+    expect(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: [] })).map((tb) => tb.id)).toEqual(["driver", "myroute", "paradas", "inspection", "goals", "derby"]);
   });
 
   it("lo que le concedan de más queda en medio, en el orden de TABS", () => {
     const con = pestanasEnOrden(TABS.filter((tb) => canOpenTab(tb.id, { role: "driver", permissions: ["fulfill", "route_plan"] })), "driver");
-    expect(con.map((tb) => tb.id)).toEqual(["myroute", "warehouse", "wh-arrivals", "inspection", "routes", "goals", "driver", "paradas"]);
+    expect(con.map((tb) => tb.id)).toEqual(["myroute", "warehouse", "wh-arrivals", "inspection", "routes", "goals", "derby", "driver", "paradas"]);
   });
 
   it("y es su pantalla de inicio: al entrar y desde «Ver como»", () => {
