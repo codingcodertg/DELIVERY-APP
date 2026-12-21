@@ -123,8 +123,9 @@ export const SOFT_RELOAD_JITTER_MAX_MS = 5 * 60_000;
 /**
  * A page that is still stale this long after the jitter reloads when idle, even without a trigger.
  * D-NEXT (2026-12-21): 8 h and 4 h, up from 1 h and 2 min. With the old numbers a tab on screen reloaded by itself
- * while its owner was at lunch or on the phone. Now it only happens to a page nobody has touched for half a workday
- * (overnight, a screen on a wall). What cannot wait goes through RECARGA_OBLIGATORIA, which does not pass through here.
+ * while its owner was at lunch or on the phone. Now it only happens to a page that has stayed in view, untouched, for half
+ * a workday (a screen on a wall): hiding or coming back to it restarts the count, so a phone that sleeps gets the new
+ * version by navigating or by the button. What cannot wait goes through RECARGA_OBLIGATORIA, which does not pass through here.
  */
 export const SOFT_RELOAD_FALLBACK_MS = 8 * 60 * 60_000;
 /** "Idle" for the fallback: no pointer/key/touch, and no coming back to the page, for this long. */
