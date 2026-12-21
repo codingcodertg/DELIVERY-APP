@@ -29,6 +29,8 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
     const tienda = [...TIENDAS, { code: "MIS", nombre: "RDZ Mission" }].find((x) => x.code === como);
     // `&yo=demo-ana`: un vendedor de la demo CON clientes propios (para ver el filtro de entrada «suyos + sin asignar»).
     const yo = typeof sp.yo === "string" && /^demo-[a-z]+$/.test(sp.yo) ? sp.yo : "demo-rep";
+    // D-NEXT (438): `&traslado=MCA:12`: se fue de McAllen y le quedan 12 días (0 = ya venció).
+    const mt = /^([A-Z]{3}):(\d{1,2})$/.exec(typeof sp.traslado === "string" ? sp.traslado : "");
     // D-NEXT (427): `&oficina=1` con `?como=`: la vista de la oficina de esa tienda (ve toda la tienda y pide como ventas).
     if (tienda && sp.oficina === "1") {
       return (
@@ -42,7 +44,7 @@ export default async function CustomersPage({ searchParams }: { searchParams?: P
       return (
         <>
           <BarraDeClientes role="sales" fullName={`Demo rep ${tienda.code}`} email="demo@example.com" moduleAccess={null} />
-          <Clientes demo puedeEditar esVendedor edicionComoSolicitud userId={yo} miTienda={tienda.nombre} demoTiendasQueVenTodo={sp.todo === "1" ? [tienda.code] : []} />
+          <Clientes demo puedeEditar esVendedor edicionComoSolicitud userId={yo} miTienda={tienda.nombre} demoTiendasQueVenTodo={sp.todo === "1" ? [tienda.code] : []} demoTraslado={mt ? { tienda: mt[1], dias: Number(mt[2]) } : undefined} />
         </>
       );
     }

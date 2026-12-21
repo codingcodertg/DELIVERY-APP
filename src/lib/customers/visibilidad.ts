@@ -23,6 +23,8 @@ import { TIENDAS } from "./reglas";
  * y los SIN vendedor de su tienda, no los de otros vendedores— apagando su `reps_see_all_customers` (dato, no función).
  * (3) Mission ve además los SIN vendedor de McAllen («they're a shared store»): `erp.stores.reps_see_unassigned_from`
  * (por tienda: MIS → {MCA}). Solo los sin vendedor; los de otro vendedor de McAllen, no.
+ *
+ * D-NEXT (438): el vendedor que cambia de tienda ve los suyos de la anterior 30 días más (`traslado.ts`); después, no.
  */
 export type QuienMira = {
   id: string; role: UserRole | null | undefined; store: string | null | undefined;
@@ -31,6 +33,9 @@ export type QuienMira = {
   /** D-NEXT (389): por código de tienda, las OTRAS tiendas cuyos clientes sin vendedor ven sus vendedores
    *  (`erp.stores.reps_see_unassigned_from`). Sin cargar: el de partida. */
   sinVendedorDeOtras?: Readonly<Record<string, readonly string[]>> | null;
+  /** D-NEXT (438): códigos de las tiendas de las que se fue hace 30 días o más: ahí ya no ve ni los suyos. Sin cargar:
+   *  ninguna (con la sesión del propio vendedor ya lo decide la base). */
+  tiendasVencidas?: readonly string[] | null;
 };
 
 /** Valor de partida del gemelo cuando aún no se leyó la base; manda la base. D-NEXT (389): ninguna (antes WES y BRO). */
@@ -74,6 +79,8 @@ export function veLaFila(c: FilaDeCliente, yo: QuienMira): boolean {
   }
   // D-NEXT (389): los SIN vendedor de las otras tiendas que su tienda tiene añadidas (Mission → McAllen).
   if (yo.role === "sales" && !c.rep_id && tiendasSinVendedorQueVe(yo).includes((c.store ?? "").trim().toUpperCase())) return true;
+  // D-NEXT (438): los suyos de una tienda de la que se fue, solo 30 días.
+  if (yo.tiendasVencidas?.includes((c.store ?? "").trim().toUpperCase())) return false;
   // D-NEXT (382): también el segundo vendedor de comisión (la 4-argumentos de la base).
   return yo.role === "sales" && ((!!c.rep_id && c.rep_id === yo.id) || (!!c.rep2_id && c.rep2_id === yo.id) || (!!c.created_by && c.created_by === yo.id));
 }

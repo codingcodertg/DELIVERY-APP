@@ -54588,3 +54588,14 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **«Día lleno»:** `/api/carga-del-dia` exige el módulo de Entregas y admite 60 llamadas por minuto y persona.
 **Scripts:** los de un solo uso van en `scripts/de-una-vez/` o con la fecha al final del nombre, y git los ignora: el repo es público. `docs/orquestador/apply_one.mjs` comprueba el certificado de la base.
 **Se acepta:** sin código de invitado, quien use muchas conexiones aún puede meter nombres falsos en la Posada; un admin los borra.
+
+## D-NEXT · Clientes: el vendedor que cambia de tienda tiene 30 días para llevarse sus cuentas (2026-12-21, Clientes 0.71.0, migración 438 sin aplicar)
+
+**Pidió:** un admin, desde Ayuda, aprobado por el dueño: «if a sales rep relocated to another store, they have 30 days to add those accounts to their new store before they lose visibility. Show a day countdown when they open the account».
+**Antes:** el vendedor veía los suyos de cualquier tienda para siempre. Al cambiarlo de tienda solo perdía los sin vendedor de la anterior.
+**Ahora:** la base apunta el traslado al cambiar la tienda del perfil. Durante 30 días de Texas sigue viendo sus cuentas de la tienda anterior; después dejan de salirle. No se borra nada ni se le quita la asignación: admin, gerente y oficina ven lo mismo que antes.
+**En pantalla:** al abrir la cuenta, los días que quedan y el botón de «Pedir otra tienda» con la suya ya elegida; pedida, «esperando al admin». En la lista, una marca pequeña. Si la empresa ya está en su tienda nueva, se le dice que no la pierde.
+**Decidido aquí:** una solicitud abierta (pendiente o en revisión) el día 30 mantiene la cuenta a la vista hasta que se decida. Volver a la tienda de antes cancela; si vuelve dentro de los 30 días, tampoco se abre la cuenta inversa. Lo que se le asigne en la tienda anterior después de mudarse no caduca. «Tiendas que ve» no cuenta, como en el resto de Clientes. Una cuenta creada por él se trata como suya.
+**Sin efecto hacia atrás:** no hay ningún traslado comprobable en el registro de seguridad, así que hoy no afecta a nadie. Las cuentas que alguien lleva en otra tienda sin un traslado apuntado no caducan.
+**Rendimiento:** la excepción va dentro de las dos políticas de lectura y no en una tercera: con una tercera la regla se calculaba dos veces por fila y la lista tardaba el doble.
+**Se acepta:** el formulario de orden, el cruce de Leads y las asociaciones dejan de ofrecer la cuenta el día 30 aunque haya una solicitud abierta. Quitar la tienda y poner otra en dos pasos no cuenta como traslado.

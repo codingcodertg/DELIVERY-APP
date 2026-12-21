@@ -23,6 +23,8 @@ import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/custom
 import type { Cambio } from "@/lib/customers/edicion-como-solicitud";
 import { HistorialDelCliente } from "./HistorialDelCliente";
 import { PedirTienda } from "./PedirTienda";
+import { AvisoDeTraslado } from "./AvisoDeTraslado";
+import type { ClienteDelTraslado } from "@/lib/customers/traslado";
 import { AsociacionesDelCliente } from "./AsociacionesDelCliente";
 import { HistorialDeTratos } from "./HistorialDeTratos";
 import { NotasInternas } from "./NotasInternas";
@@ -701,8 +703,12 @@ function ContactosParaEditar({ contactos, errores, onCambia, elegido, onElige, a
  * `cliente` null = alta. En el alta la tienda son CASILLAS (D-664): una por tienda y «Todas»; se crea una fila por tienda
  * marcada, todas de la misma empresa nueva, y al terminar la ventana enseña la de la primera tienda con sus pastillas.
  */
-export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeSubirArchivos, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", veNotas = false, almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, t }: {
+export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeEditar, puedeSubirArchivos, puedeArchivar = false, esVendedor = false, puedePedirVendedor = false, onPedirVendedor, pedirParaMi = false, yo, miTienda = null, altaComoSolicitud = false, edicionComoSolicitud = false, onSolicitado, lang = "es", veNotas = false, almacen, onClose, onGuardado, editarAlAbrir = false, borradorAlAbrir = null, onBorradores, traslado = null, onTiendaPedida, t }: {
   cliente: Cliente | null;
+  /** D-NEXT (438): esta fila es de la tienda de la que el vendedor se fue: los días que le quedan. */
+  traslado?: ClienteDelTraslado | null;
+  /** D-NEXT (438): se mandó «Pedir otra tienda»: quien llama relee las solicitudes y la cuenta atrás. */
+  onTiendaPedida?: () => void;
   /** La lista que la pantalla ya tiene cargada: contra ella se busca el duplicado mientras se escribe (D-665). */
   lista?: readonly Cliente[];
   /** Las filas de la misma empresa (189), una por tienda, en orden: las pestañas. */
@@ -1161,6 +1167,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
         </div>
 
         <div className="space-y-3 pt-3">
+          {cliente && !editando && traslado && <AvisoDeTraslado key={cliente.id} dato={traslado} cliente={cliente} hermanas={hermanas} almacen={almacen} onPedida={() => onTiendaPedida?.()} t={t} />}
           {nuevo && editando && borradorId && (
             <p className="rounded-md bg-slate-50 p-2 text-xs text-slate-500" role="status" data-borrador-abierto>
               💾 {cuandoSeGuardo(borradorGuardadoEl, lang)
@@ -1240,7 +1247,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
             )}
           </div>
         )}
-        {pidiendoTienda && cliente && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} onClose={() => setPidiendoTienda(false)} t={t} />}
+        {pidiendoTienda && cliente && <PedirTienda cliente={cliente} hermanas={hermanas} almacen={almacen} tiendaInicial={traslado?.to_store} onPedida={onTiendaPedida} onClose={() => setPidiendoTienda(false)} t={t} />}
         {/* La burbuja de Ayuda va fija abajo a la derecha, por encima de todo, y por debajo de 1400 px cae encima de la
             ventana: tapaba «Guardar» en el teléfono (medido a 390 px). Este hueco (el de D-530) deja que lo último suba por
             encima de ella. Es un elemento y no un relleno: el `.modal` del teléfono fija su `padding` y ganaba. */}
