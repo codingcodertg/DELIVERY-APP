@@ -106,15 +106,18 @@ describe("shouldSoftReload", () => {
   it("does not reload the moment the new version is seen — the jitter has to pass first", () => {
     expect(shouldSoftReload({ ...base, now: T0 })).toBe(false);
     expect(shouldSoftReload({ ...base, now: T0 + JITTER - 1 })).toBe(false);
-    expect(shouldSoftReload({ ...base, trigger: "visible", now: T0 + JITTER - 1 })).toBe(false);
   });
 
   it("reloads on a route navigation once the jitter has passed", () => {
     expect(shouldSoftReload({ ...base, trigger: "navigation", now: T0 + JITTER })).toBe(true);
   });
 
-  it("reloads when the tab comes back from hidden once the jitter has passed", () => {
-    expect(shouldSoftReload({ ...base, trigger: "visible", now: T0 + JITTER + 1 })).toBe(true);
+  it("a lunch break is not idle: an hour stale with nobody touching it does not reload (D-NEXT)", () => {
+    const now = T0 + JITTER + 60 * 60_000;
+    expect(shouldSoftReload({ ...base, trigger: "idle", now, lastInputAt: T0 })).toBe(false);
+    // Long stale, but someone was here an hour ago: still no.
+    const late = T0 + JITTER + 24 * 60 * 60_000;
+    expect(shouldSoftReload({ ...base, trigger: "idle", now: late, lastInputAt: late - 60 * 60_000 })).toBe(false);
   });
 
   it("never reloads a page that is not stale", () => {
@@ -123,7 +126,6 @@ describe("shouldSoftReload", () => {
 
   it("never reloads with unsaved work on screen", () => {
     expect(shouldSoftReload({ ...base, unsaved: true })).toBe(false);
-    expect(shouldSoftReload({ ...base, trigger: "visible", unsaved: true })).toBe(false);
   });
 
   it("never reloads a hidden page", () => {
@@ -168,10 +170,11 @@ describe("AppUpdateBanner feeds shouldSoftReload", () => {
     expect(code).toContain("jitterMs: jitterRef.current,");
   });
 
-  it("a route change is a trigger, and only hidden → visible (not window focus) is the other", () => {
+  it("a route change is a trigger; coming back to the tab is not, it only counts as activity (D-NEXT)", () => {
     expect(code).toContain('attemptRef.current?.("navigation")');
-    expect(code).toMatch(/document\.visibilityState === "visible"\) setTimeout\(\(\) => attempt\("visible"\)/);
-    expect(code).not.toMatch(/addEventListener\("focus", onVisible\)/);
+    expect([...code.matchAll(/attempt\("(\w+)"\)/g)].map((m) => m[1])).toEqual(["idle"]);
+    expect(code).toContain('document.addEventListener("visibilitychange", onInput);');
+    expect(code).toContain("const onInput = () => { lastInputRef.current = Date.now(); };");
   });
 
   it("reloads in exactly one place, and only after the rule said yes", () => {

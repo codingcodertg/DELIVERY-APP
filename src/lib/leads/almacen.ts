@@ -214,7 +214,12 @@ export function almacenDeLaBase(supabase: SupabaseClient): AlmacenDeLeads {
       const mapa = new Map<number, ClienteCruzado>();
       const unicos = [...new Set(ids)].filter((n) => Number.isFinite(n));
       if (!unicos.length) return { ok: true, valor: mapa };
-      const { data, error } = await supabase.schema("erp").from("customers").select(COLUMNAS_CRUZADO).in("id", unicos);
+      // D-NEXT (432): por la vista: al vendedor, cuenta, términos y límite de crédito le llegan en null (la tarjeta no pinta
+      // la línea). Sin la 432 todavía, por la tabla, como antes.
+      const lee = (tabla: string) => supabase.schema("erp").from(tabla).select(COLUMNAS_CRUZADO).in("id", unicos);
+      let leida = await lee("customers_ficha");
+      if (leida.error && (leida.error.code === "PGRST205" || leida.error.code === "42P01")) leida = await lee("customers");
+      const { data, error } = leida;
       if (error) return fallo(error);
       const filas = (data ?? []) as unknown as Omit<ClienteCruzado, "rep_name">[];
       const reps = [...new Set(filas.map((f) => f.rep_id).filter((r): r is string => !!r))];

@@ -152,7 +152,7 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
   };
   const ocultas = filasOcultas().map(linea).filter((x) => x !== null);
   const enLineas = new Set([...filasOcultas(), ...filasPorGrupoQueVe({ esVendedor, alta: cliente === null }).flatMap((g) => g.filas)].map((f) => f.key as string));
-  const sueltas = !editando && cambios ? cambios.lista.filter((c) => !enLineas.has(c.key) && c.key !== "account") : [];
+  const sueltas = !editando && cambios ? cambios.lista.filter((c) => !enLineas.has(c.key) && c.key !== "account" && veElCampo(c.key, { esVendedor, alta: false })) : [];
   const ocultaCambiada = !!cambios && filasOcultas().some((f) => cambiada(f.key));
   return (
     <div className="space-y-4">

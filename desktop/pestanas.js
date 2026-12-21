@@ -11,14 +11,16 @@
 //   · Máximo LIMITE pestañas (6).
 //   · La primera es la PRINCIPAL: no se cierra, no se mueve y nunca se duerme. Es la única que da avisos,
 //     sonidos y notificaciones (las demás van en silencio), y la que usan el fichaje, la red y la actualización.
-//   · Una pestaña que no es la principal ni la activa se DUERME tras DORMIR_MS sin usarse: se descarga
-//     (se cierra su página, se guarda la URL) y se vuelve a cargar al volver a ella. Así no deja conexiones
-//     abiertas con Supabase.
+//   · Las pestañas de fondo siguen VIVAS (1.7.4). Hasta la 1.7.3 se descargaban a los 5 min sin usarse y al volver
+//     cargaban de cero: era lo que el dueño veía como «se vuelve a cargar, como si perdiera la conexión». Ahora solo se
+//     DUERME una (se cierra su página, se guarda la URL) si a la PC le queda menos de MEMORIA_MINIMA_MB de memoria
+//     libre, y entonces la que lleva más tiempo sin usarse (al menos DORMIR_MS), de una en una.
 //   · Al cerrar la app se guardan las URLs; al abrir, se recuperan solo las de nuestro sitio.
 // ============================================================
 
 const LIMITE = 6;
-const DORMIR_MS = 5 * 60 * 1000;
+const DORMIR_MS = 60 * 60 * 1000;
+const MEMORIA_MINIMA_MB = 1024;
 
 /** Una pestaña nueva. */
 function pestana(id, url, extra = {}) {
@@ -98,9 +100,17 @@ function actualiza(e, id, cambios) {
   return { ...e, pestanas: e.pestanas.map((p) => (p.id === id ? { ...p, ...cambios } : p)) };
 }
 
-/** Las que toca dormir ahora: ni la principal, ni la activa, ni las ya dormidas; sin usarse desde hace DORMIR_MS. */
-function aDormir(e, ahora, ms = DORMIR_MS) {
-  return e.pestanas.filter((p) => !p.principal && p.id !== e.activa && !p.dormida && ahora - (p.ultimaVez || 0) >= ms).map((p) => p.id);
+/**
+ * La que toca dormir ahora (como mucho UNA, la más olvidada), o []. Con memoria libre de sobra, nunca ninguna. Con la
+ * PC sin memoria: ni la principal, ni la activa, ni las ya dormidas, ni las usadas en la última hora (DORMIR_MS).
+ */
+function aDormir(e, ahora, libreMb, ms = DORMIR_MS) {
+  if (!(libreMb < MEMORIA_MINIMA_MB)) return [];
+  return e.pestanas
+    .filter((p) => !p.principal && p.id !== e.activa && !p.dormida && ahora - (p.ultimaVez || 0) >= ms)
+    .sort((a, b) => (a.ultimaVez || 0) - (b.ultimaVez || 0))
+    .slice(0, 1)
+    .map((p) => p.id);
 }
 
 /** Lo que se guarda al cerrar: solo URLs (y cuál estaba activa). Nada de títulos ni de sesión. */
@@ -170,7 +180,7 @@ function modoAlArrancar(conf) {
 }
 
 module.exports = {
-  LIMITE, DORMIR_MS, crear, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir,
+  LIMITE, DORMIR_MS, MEMORIA_MINIMA_MB, crear, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir,
   paraGuardar, desdeGuardado, tituloDePestana, vaAPestana, modoAlArrancar,
   pestanaDelDescanso, altoDeBarra,
 };

@@ -86,7 +86,7 @@ describe("la principal: el paso que hace avanzar la orden para quien la mira", (
     const a = (stage: Stage) => principal(entrada("admin", stage, { edicion: "todo" }));
     expect(STAGES.map((s) => [s.key, a(s.key as Stage)])).toEqual([
       ["draft", "enviar"], ["pending_material", null], ["pending", "aprobar"], ["rejected", "reenviar"], ["approved", "comenzar"],
-      ["fulfilling", "marcar_listo"], ["ready", "recoger"], ["picked_up", "marcar_entregado"], ["delivered", null], ["canceled", null],
+      ["fulfilling", "marcar_listo"], ["ready", "recoger"], ["picked_up", "marcar_entregado"], ["delivered", null], ["canceled", "restaurar"],
     ]);
   });
 
@@ -102,7 +102,7 @@ describe("la principal: el paso que hace avanzar la orden para quien la mira", (
     expect(accionPrincipal(["editar"], ["anular"], "accounting")).toBeNull();
     expect(accionPrincipal(["aprobar"], ["anular"])).toBeNull();
     // Nota D-527: «Recoger de todos modos…» del chofer, justo detrás de «Recoger».
-    expect(ORDEN_DE_PRINCIPAL).toEqual(["enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado"]);
+    expect(ORDEN_DE_PRINCIPAL).toEqual(["enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado", "restaurar"]);
   });
 });
 
@@ -306,6 +306,8 @@ function botonesDeAntes(e: EntradaDeAcciones): Set<string> {
   // Y «Entregar sin recoger antes» (la entrega directa del chofer en SU orden aprobada, preparando o lista).
   if (puedeEntregarSinRecoger(me, e.pedido) && !ab.pod) b.add("entregar_sin_recoger");
   if (e.deshacerRecogida && stage === "picked_up" && !ab.pod) b.add("deshacer_recogida");
+  // «↩ Restaurar orden» (2026-12-21): solo el admin, solo en una anulada.
+  if (me.role === "admin" && stage === "canceled") b.add("restaurar");
   return b;
 }
 

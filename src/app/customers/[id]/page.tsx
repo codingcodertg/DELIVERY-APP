@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createErpClient } from "@/lib/erp/supabase/server";
-import { leeConRespaldo } from "@/lib/customers/almacen";
+import { leeFichas } from "@/lib/customers/almacen";
 import { CLIENTES_DEMO } from "@/lib/customers/demo";
 import { filasDeLaEmpresa } from "@/lib/customers/empresas";
 import { clienteDeLaBase, esVendedor, puedeEditar, type Cliente } from "@/lib/customers/reglas";
@@ -56,7 +56,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   }
 
   const erp = await createErpClient();
-  const { data, error } = await leeConRespaldo((cols) => erp.from("customers").select(cols).eq("id", n).maybeSingle());
+  const { data, error } = await leeFichas((tabla, cols) => erp.from(tabla).select(cols).eq("id", n).maybeSingle());
   if (error) throw new Error(`customers: ${error.message}`);
   if (!data) notFound();
   const cliente: Cliente = clienteDeLaBase(data as unknown as Record<string, unknown>);
@@ -73,7 +73,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   // Las otras tiendas de la misma empresa (189): las pestañas de la ficha. Sin la 189 no hay company_id y es ella sola.
   let hermanas: Cliente[] = [cliente];
   if (cliente.company_id) {
-    const { data: filas } = await leeConRespaldo((cols) => erp.from("customers").select(cols).eq("company_id", cliente.company_id!).order("id"));
+    const { data: filas } = await leeFichas((tabla, cols) => erp.from(tabla).select(cols).eq("company_id", cliente.company_id!).order("id"));
     hermanas = filasDeLaEmpresa(((filas ?? []) as unknown as Record<string, unknown>[]).map(clienteDeLaBase), cliente);
   }
 

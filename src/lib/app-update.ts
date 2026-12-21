@@ -112,19 +112,27 @@ export function safeToReload(doc: Pick<Document, "querySelector"> | null | undef
 // Now: the banner shows at once (with its button), and the automatic reload waits
 // for (1) a random delay of up to SOFT_RELOAD_JITTER_MAX_MS since this page noticed,
 // so clients spread out instead of arriving together, and (2) a moment that is
-// already a page change for the person: a route navigation, or the tab coming back
-// from hidden. A page left visible and untouched still gets there through the idle
-// fallback, so nobody stays on the old version indefinitely (what D-029 protected).
+// already a page change for the person: a route navigation. Coming back to the tab is
+// NOT one (D-NEXT, 2026-12-21): the owner saw his desktop tabs "load again" just for
+// switching back to them, so returning only shows the bar with its button. A page left
+// open and untouched for hours still gets there through the idle fallback, so nobody
+// stays on the old version indefinitely (what D-029 protected).
 
 /** Upper bound of the random delay before an automatic reload is allowed. */
 export const SOFT_RELOAD_JITTER_MAX_MS = 5 * 60_000;
-/** A page that is still stale this long after the jitter reloads when idle, even without a trigger. */
-export const SOFT_RELOAD_FALLBACK_MS = 60 * 60_000;
-/** "Idle" for the fallback: no pointer/key/touch for this long. */
-export const SOFT_RELOAD_IDLE_MS = 2 * 60_000;
+/**
+ * A page that is still stale this long after the jitter reloads when idle, even without a trigger.
+ * D-NEXT (2026-12-21): 8 h and 4 h, up from 1 h and 2 min. With the old numbers a tab on screen reloaded by itself
+ * while its owner was at lunch or on the phone. Now it only happens to a page that has stayed in view, untouched, for half
+ * a workday (a screen on a wall): hiding or coming back to it restarts the count, so a phone that sleeps gets the new
+ * version by navigating or by the button. What cannot wait goes through RECARGA_OBLIGATORIA, which does not pass through here.
+ */
+export const SOFT_RELOAD_FALLBACK_MS = 8 * 60 * 60_000;
+/** "Idle" for the fallback: no pointer/key/touch, and no coming back to the page, for this long. */
+export const SOFT_RELOAD_IDLE_MS = 4 * 60 * 60_000;
 
 /** The moment the reload is being considered at. `idle` is the periodic fallback tick. */
-export type SoftReloadTrigger = "navigation" | "visible" | "idle";
+export type SoftReloadTrigger = "navigation" | "idle";
 
 export interface SoftReloadInput {
   /** The server serves a different version of THIS app (webUpdateAvailable). */
@@ -141,7 +149,7 @@ export interface SoftReloadInput {
   detectedAt: number;
   /** This page's random delay, from pickSoftReloadJitter. */
   jitterMs: number;
-  /** Last pointer/key/touch on the page. */
+  /** Last pointer/key/touch on the page, or the last time it came back into view. */
   lastInputAt: number;
 }
 
@@ -150,7 +158,7 @@ export function shouldSoftReload(s: SoftReloadInput): boolean {
   if (!s.stale || s.hidden || s.unsaved || s.alreadyTried) return false;
   const since = s.now - s.detectedAt;
   if (since < s.jitterMs) return false;
-  if (s.trigger === "navigation" || s.trigger === "visible") return true;
+  if (s.trigger === "navigation") return true;
   // Fallback: long stale and nobody touching it.
   return since >= s.jitterMs + SOFT_RELOAD_FALLBACK_MS && s.now - s.lastInputAt >= SOFT_RELOAD_IDLE_MS;
 }

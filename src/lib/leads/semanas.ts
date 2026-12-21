@@ -85,23 +85,11 @@ export function etiquetaDeSemana(s: Pick<SemanaDelPool, "numero" | "fecha">, lan
 
 /**
  * Qué semana se enseña. `elegida` es lo que la persona guardó: «todas», el número de una semana (como texto) o null
- * (nunca eligió). Sin elección y con semanas, la más nueva (los leads nuevos, primero). Un número que ya no existe
- * cae también a la más nueva. Sin semanas, «todas». Con `conLeadsDeMiTienda` (las semanas que traen leads del pool de la
- * tienda de quien mira), sin elección se abre la más nueva de esas.
+ * (nunca eligió). Sin elección, **todas las semanas**, para todos (ayuda de3af73f: «Make the default All
+ * weeks for all users»; antes la más nueva con leads de mi tienda, #1241). Una elección guardada manda; si esa semana ya
+ * no existe, todas.
  */
-export function semanaInicial(
-  elegida: string | null,
-  semanas: readonly Pick<SemanaDelPool, "numero">[],
-  conLeadsDeMiTienda?: ReadonlySet<number>,
-): number | "todas" {
-  if (semanas.length === 0) return "todas";
-  if (elegida === "todas") return "todas";
+export function semanaInicial(elegida: string | null, semanas: readonly Pick<SemanaDelPool, "numero">[]): number | "todas" {
   const n = Number(elegida);
-  if (elegida !== null && semanas.some((s) => s.numero === n)) return n;
-  // Sin elección: la semana más nueva que trae leads de la tienda de quien mira (una semana sin ninguno de su tienda
-  // le enseñaba casi nada: Edinburg, 14 dic 2026). Si ninguna trae, la más nueva.
-  if (conLeadsDeMiTienda) {
-    for (let i = semanas.length - 1; i >= 0; i--) if (conLeadsDeMiTienda.has(semanas[i].numero)) return semanas[i].numero;
-  }
-  return semanas[semanas.length - 1].numero;
+  return elegida !== null && semanas.some((s) => s.numero === n) ? n : "todas";
 }

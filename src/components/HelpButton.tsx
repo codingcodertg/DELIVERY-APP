@@ -202,7 +202,9 @@ export function HelpButton({ sinBurbuja = false }: { sinBurbuja?: boolean } = {}
     });
     setBusy(false);
     if (r.tipo === "enviada") {
-      notify(t("Help request sent — we'll get back to you.", "Solicitud de ayuda enviada — le responderemos."));
+      notify(r.comoAdmin
+        ? t("Help request sent from your admin account.", "Solicitud de ayuda enviada desde tu cuenta de admin.")
+        : t("Help request sent — we'll get back to you.", "Solicitud de ayuda enviada — le responderemos."));
       setOpen(false); setMsg(""); setFicheros([]);
     } else if (r.tipo === "sin-correo") {
       // Email provider not live yet: don't pretend it was delivered.
@@ -216,7 +218,7 @@ export function HelpButton({ sinBurbuja = false }: { sinBurbuja?: boolean } = {}
     } else if (r.tipo === "red") {
       notify(t("Network error — please try again.", "Error de red — intente de nuevo."));
     } else {
-      notify(t("Couldn't send — please try again.", "No se pudo enviar — intente de nuevo."));
+      notify((r.tipo === "fallo" && r.mensaje) || t("Couldn't send — please try again.", "No se pudo enviar — intente de nuevo."));
     }
   };
 

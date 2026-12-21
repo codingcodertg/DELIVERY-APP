@@ -15,6 +15,7 @@ import { pdfFueraDelVisor } from "@/lib/visor-de-archivos";
 import { isNativeApp } from "@/lib/native-bridge";
 import { createClient } from "@/lib/recruiting/supabase/client";
 import { bumpSort, sortByIds } from "@/lib/recruiting/sort-plan";
+import { creaCandidatosEnVivo } from "@/lib/recruiting/candidatos-en-vivo";
 import type {
   Attachment,
   StageHistory,
@@ -214,6 +215,24 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     return estado === "ok";
   }, [supabase]);
 
+  // Candidatos en vivo (D-NEXT): eventos, puesta al día y escrituras locales pasan por aquí para no pisarse.
+  const candidatesRef = useRef<Candidate[]>(candidates);
+  candidatesRef.current = candidates;
+  const vivo = useMemo(() => creaCandidatosEnVivo({
+    sesion: ensureSession,
+    leeFilas: async (ids) => {
+      const { data, error } = await supabase.from("candidates").select("*").in("id", ids);
+      return error ? null : ((data ?? []) as Candidate[]);
+    },
+    leeLigera: async () => {
+      const { data, count, error } = await supabase.from("candidates")
+        .select("id, updated_at", { count: "exact" }).order("created_at", { ascending: false });
+      return error || !data ? null : { filas: data as { id: string; updated_at: string }[], completa: count === data.length };
+    },
+    actuales: () => candidatesRef.current,
+    cambia: setCandidates,
+  }), [supabase, ensureSession]);
+
   // Envuelto entero, y no solo ensureSession() (D-088). Aquel arreglo tapó UNA de las
   // formas de que reloadAll() muriera antes de setReady(true); las consultas de abajo
   // pueden hacer lo mismo. Un fetch cancelado a media navegación —y abrir la app o
@@ -235,6 +254,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         setFallo("no-session");
         return;
       }
+      const marca = vivo.marca();
       const [s, q, t, cf, p, c, co, j, st, at, sh, qs] = await Promise.all([
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
         supabase.from("questions").select("*").order("sort"),
@@ -277,7 +297,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
           })) as Profile[],
         );
       }
-      if (c.data) setCandidates(c.data as Candidate[]);
+      if (c.data) { setCandidates(c.data as Candidate[]); vivo.trasRecargar(marca); }
       if (co.data) setContacts(co.data as Contact[]);
       if (j.data) setJobs(j.data as Job[]);
       if (st.data && st.data.length) setStages(st.data as Stage[]);
@@ -303,7 +323,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     } finally {
       setReady(true);
     }
-  }, [supabase, ensureSession]);
+  }, [supabase, ensureSession, vivo]);
 
   // Recuperación de una carga fallida.
   //
@@ -388,10 +408,9 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       if (timerRecarga) clearTimeout(timerRecarga);
       timerRecarga = setTimeout(() => { timerRecarga = null; void reloadAll(); }, 250);
     };
-    // Realtime: solo `public.profiles`. Las tablas del esquema `recruiting` NO están en la publicación
-    // `supabase_realtime` (comprobado en producción el 2026-12-10, D-NEXT carga de Supabase): sus once suscripciones nunca recibían
-    // nada y solo ocupaban al servidor de realtime. Los cambios de candidatos se ven al recargar o al volver a la
-    // pantalla, como hasta hoy. Si algún día se quieren en vivo: añadir la tabla a la publicación Y su `.on()` aquí.
+    // Aquí solo `public.profiles`; `recruiting.candidates` tiene su propio canal (efecto siguiente). Las demás tablas del
+    // esquema `recruiting` NO están en la publicación `supabase_realtime` (comprobado el 2026-12-21): escucharlas no
+    // recibe nada. Para otra en vivo: añadirla a la publicación Y su `.on()`.
     // postgres_changes always needs the real schema regardless of the client's default, unlike .from().
     const channel = supabase
       .channel("recruiting-realtime")
@@ -402,6 +421,65 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       supabase.removeChannel(channel);
     };
   }, [supabase, reloadAll]);
+
+  // Candidatos en vivo (D-NEXT, migración 431). En su PROPIO canal: si la tabla no está en la publicación, el servidor
+  // rechaza la suscripción del canal entero, y compartirlo dejaría sin eventos a `profiles`. Rechazado, se suelta y se
+  // vuelve a intentar al volver a la ventana o a los 5 min; mientras, sigue la puesta al día al volver.
+  useEffect(() => {
+    let parado = false;
+    let canal: ReturnType<typeof supabase.channel> | null = null;
+    let intento = 0;
+    let otraVez: ReturnType<typeof setTimeout> | null = null;
+    let fueraDesde: number | null = null;
+    const conecta = () => {
+      if (parado || canal) return;
+      if (otraVez) { clearTimeout(otraVez); otraVez = null; }
+      // Un nombre por intento: `channel()` devuelve el anterior si aún se está cerrando.
+      const c = supabase.channel(`recruiting-candidates-${++intento}`);
+      canal = c;
+      c.on("postgres_changes", { event: "*", schema: "recruiting", table: "candidates" }, (e) => {
+        vivo.evento(e.eventType, ((e.eventType === "DELETE" ? e.old : e.new) as { id?: unknown } | null)?.id);
+      })
+        // «ok» llega cuando la suscripción a Postgres ya está activa, también en cada reconexión: lo que cambió en el
+        // hueco no lo trae ningún evento, así que se compara una vez.
+        .on("system", {}, (m: { extension?: string; status?: string }) => {
+          if (m.extension !== "postgres_changes" || canal !== c) return;
+          if (m.status === "ok") { vivo.ponteAlDia(); return; }
+          canal = null;
+          void supabase.removeChannel(c);
+          if (!parado) otraVez = setTimeout(conecta, 5 * 60_000);
+        })
+        .subscribe();
+    };
+    const seFue = () => { fueraDesde ??= Date.now(); };
+    const volvio = (minimo: number) => {
+      const fuera = fueraDesde === null ? 0 : Date.now() - fueraDesde;
+      const estabaFuera = fueraDesde !== null;
+      fueraDesde = null;
+      if (!estabaFuera || fuera < minimo) return;
+      conecta();
+      vivo.ponteAlDia();
+    };
+    const alVer = () => { if (document.visibilityState === "hidden") seFue(); else volvio(0); };
+    // En el escritorio una ventana tapada no siempre se marca como oculta: también cuenta un minuto sin foco.
+    const alFoco = () => { if (document.visibilityState !== "hidden") volvio(60_000); };
+    const alConectar = () => { conecta(); vivo.ponteAlDia(); };
+    conecta();
+    document.addEventListener("visibilitychange", alVer);
+    window.addEventListener("blur", seFue);
+    window.addEventListener("focus", alFoco);
+    window.addEventListener("online", alConectar);
+    return () => {
+      parado = true;
+      if (otraVez) clearTimeout(otraVez);
+      document.removeEventListener("visibilitychange", alVer);
+      window.removeEventListener("blur", seFue);
+      window.removeEventListener("focus", alFoco);
+      window.removeEventListener("online", alConectar);
+      vivo.para();
+      if (canal) void supabase.removeChannel(canal);
+    };
+  }, [supabase, vivo]);
 
   // ---------------- Candidate CRUD ----------------
   const addCandidate = useCallback<DataState["addCandidate"]>(
@@ -426,10 +504,13 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         notify("Error: " + error.message);
         return null;
       }
-      setCandidates((prev) => [data as Candidate, ...prev]);
-      return data as Candidate;
+      // El evento en vivo de esta misma alta puede haberla puesto ya.
+      const nueva = data as Candidate;
+      vivo.toca(nueva.id);
+      setCandidates((prev) => (prev.some((x) => x.id === nueva.id) ? prev : [nueva, ...prev]));
+      return nueva;
     },
-    [supabase, me, notify],
+    [supabase, me, notify, vivo],
   );
 
   const updateCandidate = useCallback<DataState["updateCandidate"]>(
@@ -438,6 +519,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       const finalPatch: Partial<Candidate> = estandarizaCandidato(
         patch.status !== undefined ? { ...patch, stage_changed_at: new Date().toISOString() } : patch,
       );
+      const termina = vivo.escribe(id);
       setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, ...finalPatch } : c)));
       try {
         const { error } = await supabase.from("candidates").update(finalPatch).eq("id", id);
@@ -446,18 +528,25 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       } catch (e) {
         notify("Error: " + (e instanceof Error ? e.message : String(e)));
         return false;
+      } finally {
+        termina();
       }
     },
-    [supabase, notify],
+    [supabase, notify, vivo],
   );
 
   const deleteCandidate = useCallback<DataState["deleteCandidate"]>(
     async (id) => {
+      const termina = vivo.escribe(id);
       setCandidates((prev) => prev.filter((c) => c.id !== id));
-      const { error } = await supabase.from("candidates").delete().eq("id", id);
-      if (error) notify("Error: " + error.message);
+      try {
+        const { error } = await supabase.from("candidates").delete().eq("id", id);
+        if (error) notify("Error: " + error.message);
+      } finally {
+        termina();
+      }
     },
-    [supabase, notify],
+    [supabase, notify, vivo],
   );
 
   const toggleFavorite = useCallback<DataState["toggleFavorite"]>(
