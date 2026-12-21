@@ -74,6 +74,22 @@ export interface FilaDePosicion {
   heading: number | null; battery_pct: number | null; recorded_at: string;
 }
 
+/**
+ * Las formas de cuerpo que se aceptan (APK 15, GPS en lotes):
+ *  - `{ fixes: [...] }` — la de siempre: la APK 7-14 (un punto o una cola) y la APK 15 (un lote cada ~45 s);
+ *  - `[...]` — un arreglo pelado;
+ *  - `{ lat, lng, ... }` — un punto suelto.
+ * Todas terminan en UNA sola inserción.
+ */
+export function puntosDelCuerpo(body: unknown): unknown[] {
+  if (Array.isArray(body)) return body;
+  if (!body || typeof body !== "object") return [];
+  const fixes = (body as { fixes?: unknown }).fixes;
+  if (Array.isArray(fixes)) return fixes;
+  if (fixes === undefined && "lat" in body && "lng" in body) return [body];
+  return [];
+}
+
 /** Como mucho, posiciones por envío; la app manda lotes de 200. */
 export const MAX_POR_ENVIO = 500;
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -84,10 +100,11 @@ const num = (x: unknown): number | null => (typeof x === "number" && Number.isFi
  * días (una cola vieja que alguien encontró en un cajón no pinta un recorrido de la semana pasada).
  */
 export function filasDeIngesta(driverId: string, body: unknown, ahoraMs = Date.now()): FilaDePosicion[] {
-  const fixes = (body as { fixes?: unknown })?.fixes;
-  if (!Array.isArray(fixes)) return [];
+  const fixes = puntosDelCuerpo(body);
   const out: FilaDePosicion[] = [];
   for (const f of fixes.slice(0, MAX_POR_ENVIO)) {
+    // Un elemento que no es objeto (null, número…) se salta: antes reventaba fuera del try → 500 y la app reintentaba sin fin.
+    if (!f || typeof f !== "object" || Array.isArray(f)) continue;
     const o = f as Record<string, unknown>;
     const lat = num(o.lat), lng = num(o.lng);
     if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) continue;

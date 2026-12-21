@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.rdztilegroup.deliveries",
+      "sha256_cert_fingerprints": [
+        "A5:85:C9:E3:32:26:74:8B:30:A4:8F:DA:ED:16:34:5C:21:9E:6A:82:03:E5:AD:91:16:EA:3F:EA:D0:81:EB:FD",
+        "58:5D:33:06:FF:E8:3B:AD:01:5C:C9:3B:D4:69:3B:38:C4:57:5A:AD:41:31:5E:7F:AC:A2:42:AF:ED:C4:92:8F"
+      ]
+    }
+  }
+]
