@@ -54518,3 +54518,14 @@ Se guarda en `driver_day_bases` (166, ya existente): sin migración nueva. Supue
 **Ahora:** 11 migraciones (401–411), cada una partiendo de la definición VIVA de producción (consulta de sólo lectura, 2026-12-15), una por objeto para que no se pisen entre sí, con `set local lock_timeout = '5s'`, su línea de registro y ensayo con ROLLBACK correcto. 411 (planes de ruta con tienda limitada) quita lectura a 4 personas de oficina con tienda limitada: aplicarla sólo si el dueño lo decide.
 **Fuera del lote (necesitan cambio de app o decisión):** #12 crédito a vendedores, #14/#49/#50 aprobación de dispositivo en /api, #18 sesiones de Time Tracker, #22 candado de periodo firmado, #23 alcance por tienda del gerente de fichaje, #25 aprobación automática por cuenta, #60 columnas en transición del chofer, resto de #59 (quién avisa a quién), notas privadas de #24, assigned_driver_id (fondo de #26/#28/#31/#57).
 Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
+
+
+## D-NEXT · RR. HH.: los candidatos nuevos o cambiados se ven en vivo, sin recargar (2026-12-21, migración 431)
+
+**Pidió:** el dueño (aprobado): que lo nuevo de RR. HH. salga sin recargar.
+**Antes:** ninguna tabla de `recruiting` estaba en `supabase_realtime`; por eso el 2026-12-10 se quitaron sus once suscripciones, que no recibían nada. Esto revierte aquello SOLO para `candidates`.
+**Ahora:** la 431 publica `recruiting.candidates`. Del evento se usa solo el id: la fila se lee por `in(id, …)` (como D-564), una lectura por ráfaga de 250 ms, y se funde en la lista; nunca un `reloadAll`. Se descartó usar la fila del eco porque puede venir incompleta (TOAST, o más de 1 MB) y no pasa por el modo enseñanza. Una fila con un guardado en curso no se pisa: se relee al terminar (`src/lib/recruiting/candidatos-en-vivo.ts`).
+**Al volver a la ventana o reconectar:** una consulta de `id, updated_at` y solo las filas que difieran, como mucho cada 10 s. También cubre lo que ningún evento avisa: una fila que deja de ser visible para un gerente de tienda.
+**CV de Indeed:** `/api/indeed-bot/cv` escribe `resume_path` en la misma ficha, así que llega por el mismo camino.
+**Canal propio:** si la tabla no está publicada, el rechazo no debe tocar la suscripción de `profiles`. Sin la 431 todo sigue igual, más la puesta al día al volver.
+**Se acepta:** un DELETE no pasa por la RLS y le dice el uuid borrado (nada más) a cualquier usuario con sesión que se suscriba a mano. `contacts`, `attachments` (archivos extra subidos a mano) y `stage_history` siguen sin ir en vivo.
