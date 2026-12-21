@@ -111,9 +111,14 @@ describe("respuesta dentro de «Cambiar usuario»", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).suplantacion.en).toContain("Go back to your account");
   });
-  it("una sesión normal no puede usar esta ruta", async () => {
-    f.metodo = "password";
+  it("si no se puede comprobar al admin, no se manda", async () => {
+    f.entradas = [];
     expect((await manda(responde, { request_id: "s1", body: "hola" })).status).toBe(409);
+    expect(f.rpc).toEqual([]);
+  });
+  it("una sesión normal con una cookie vieja no escribe aquí: se le dice que use su sesión", async () => {
+    f.metodo = "password";
+    expect(await (await manda(responde, { request_id: "s1", body: "hola" })).json()).toEqual({ normal: true });
     expect(f.rpc).toEqual([]);
   });
 });

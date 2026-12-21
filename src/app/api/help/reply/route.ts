@@ -28,7 +28,9 @@ export async function POST(req: Request) {
   if (!cuerpo.ok || typeof b?.request_id !== "string") return NextResponse.json({ error: "A message is required." }, { status: 400 });
 
   const quien = await quienEscribeDeVerdad(auth);
-  if (quien.tipo !== "admin") {
+  // Comprobado que es la propia persona (una cookie vieja decía «viendo como»): que escriba con su sesión, como siempre.
+  if (quien.tipo === "normal") return NextResponse.json({ normal: true });
+  if (quien.tipo === "dudoso") {
     return NextResponse.json({ error: NO_SE_PUDO_COMPROBAR.en, suplantacion: NO_SE_PUDO_COMPROBAR }, { status: 409 });
   }
 

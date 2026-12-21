@@ -93,8 +93,8 @@ export async function respondeViendoComo(p: { requestId: string; body: string; l
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request_id: p.requestId, body: p.body }),
     });
-    if (res.ok) return { ok: true };
     const b = await res.json().catch(() => ({}));
+    if (res.ok) return (b as { normal?: boolean }).normal ? null : { ok: true };
     return { ok: false, error: textoDeSuplantacion(b, p.lang) ?? (es ? "No se pudo enviar — intente de nuevo." : "Couldn't send — please try again.") };
   } catch {
     return red;
