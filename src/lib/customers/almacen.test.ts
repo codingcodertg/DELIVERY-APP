@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { almacenDeLaBase, esSinPermiso, faltaLaTabla, PAGINA } from "./almacen";
+import { almacenDeLaBase, esSinPermiso, faltaLaTabla, PAGINA, VISTA_DE_CLIENTES } from "./almacen";
 
 /**
  * El almacén contra un cliente FALSO que responde lo que se le diga: lo que se mide es cómo se leen las respuestas de
@@ -7,13 +7,14 @@ import { almacenDeLaBase, esSinPermiso, faltaLaTabla, PAGINA } from "./almacen";
  */
 type Respuesta = { data: unknown; error: { code?: string; message: string } | null };
 
-function clienteFalso(paginas: Respuesta[], escritura: Respuesta) {
+function clienteFalso(paginas: Respuesta[], escritura: Respuesta, releida: Respuesta = { data: [], error: null }) {
   const llamadas: { tipo: string; args: unknown[] }[] = [];
   let pagina = 0;
   const cadena: Record<string, unknown> = {};
   const metodo = (tipo: string) => (...args: unknown[]) => { llamadas.push({ tipo, args }); return cadena; };
   Object.assign(cadena, {
     select: metodo("select"), order: metodo("order"), eq: metodo("eq"), update: metodo("update"), insert: metodo("insert"),
+    in: (...args: unknown[]) => { llamadas.push({ tipo: "in", args }); return Promise.resolve(releida); },
     range: (...args: unknown[]) => { llamadas.push({ tipo: "range", args }); return Promise.resolve(paginas[pagina++] ?? { data: [], error: null }); },
     maybeSingle: () => { llamadas.push({ tipo: "maybeSingle", args: [] }); return Promise.resolve(escritura); },
   });
@@ -32,7 +33,7 @@ describe("leer", () => {
     expect(r.ok && r.valor.length).toBe(1005);
     expect(r.ok && r.valor[1004].account).toBe("C1005");
     expect(llamadas.filter((l) => l.tipo === "range").map((l) => l.args)).toEqual([[0, 999], [1000, 1999]]);
-    expect(llamadas.filter((l) => l.tipo === "from").every((l) => l.args[0] === "customers")).toBe(true);
+    expect(llamadas.filter((l) => l.tipo === "from").every((l) => l.args[0] === VISTA_DE_CLIENTES)).toBe(true); // 432: por la vista
   });
   it("una página corta de entrada es la única", async () => {
     const { sb, llamadas } = clienteFalso([{ data: [fila(1)], error: null }], { data: null, error: null });
@@ -41,7 +42,9 @@ describe("leer", () => {
     expect(llamadas.filter((l) => l.tipo === "range")).toHaveLength(1);
   });
   it("sin la 180: sinTabla; otro error: su mensaje", async () => {
-    const sin = await almacenDeLaBase(clienteFalso([{ data: null, error: { code: "PGRST205", message: "no table" } }], { data: null, error: null }).sb).leer();
+    // Ni la vista de la 432 ni la tabla.
+    const falta = { data: null, error: { code: "PGRST205", message: "no table" } };
+    const sin = await almacenDeLaBase(clienteFalso([falta, falta], { data: null, error: null }).sb).leer();
     expect(sin).toMatchObject({ ok: false, sinTabla: true });
     const otro = await almacenDeLaBase(clienteFalso([{ data: null, error: { code: "57014", message: "canceled" } }], { data: null, error: null }).sb).leer();
     expect(otro).toMatchObject({ ok: false, sinTabla: false, error: "canceled" });
@@ -50,12 +53,15 @@ describe("leer", () => {
 
 describe("guardar y crear", () => {
   it("devuelven la fila como quedó en la base, tipada", async () => {
-    const { sb, llamadas } = clienteFalso([], { data: { id: "7", store: "BRO", account: "X", credit_limit: "10" }, error: null });
+    // 432: la escritura solo pide el id, y la fila (con su crédito) se relee por la vista.
+    const { sb, llamadas } = clienteFalso([], { data: { id: "7" }, error: null }, { data: [{ id: "7", store: "BRO", account: "X", credit_limit: "10" }], error: null });
     const r = await almacenDeLaBase(sb).guardar(7, { notes: "hola" });
     expect(r.ok && r.valor).toMatchObject({ id: 7, credit_limit: 10 });
     expect(llamadas.find((l) => l.tipo === "update")?.args).toEqual([{ notes: "hola" }]);
     expect(llamadas.find((l) => l.tipo === "eq")?.args).toEqual(["id", 7]);
-    expect(llamadas.some((l) => l.tipo === "select")).toBe(true);
+    expect(llamadas.find((l) => l.tipo === "select")?.args).toEqual(["id"]);
+    expect(llamadas.filter((l) => l.tipo === "from").map((l) => l.args[0])).toEqual(["customers", VISTA_DE_CLIENTES, "perfiles_publicos"].slice(0, llamadas.filter((l) => l.tipo === "from").length));
+    expect(llamadas.find((l) => l.tipo === "in")?.args).toEqual(["id", [7]]);
   });
   it("cero filas de vuelta NO es «guardado»: la política no dejó pasar el UPDATE", async () => {
     const r = await almacenDeLaBase(clienteFalso([], { data: null, error: null }).sb).guardar(7, { notes: "x" });
@@ -106,33 +112,5 @@ describe("la 189 · empresas y la cola", () => {
     expect(p).toMatchObject({ ok: false, sinPermiso: true });
     const sinTabla = await almacenDeLaBase(clienteFalso([{ data: null, error: { code: "PGRST205", message: "no table" } }], { data: null, error: null }).sb).sugerencias();
     expect(sinTabla).toMatchObject({ ok: false, sinTabla: true });
-  });
-  it("guardar sin la 189 (ni la 193) aplicada: se repite sin contacts y luego sin company_id en lo que pide de vuelta", async () => {
-    const llamadas: string[] = [];
-    let n = 0;
-    const cadena: Record<string, unknown> = {};
-    Object.assign(cadena, {
-      update: () => cadena, eq: () => cadena,
-      select: (cols: string) => { llamadas.push(cols); return cadena; },
-      maybeSingle: () => Promise.resolve(n++ < 6 ? { data: null, error: { code: "42703", message: "column customers.company_id does not exist" } } : { data: { id: 7, store: "BRO", account: "X" }, error: null }),
-    });
-    const r = await almacenDeLaBase({ from: () => cadena } as any).guardar(7, { notes: "x" });
-    expect(r.ok).toBe(true);
-    // D-683: primero sin rep_id (198); D-682: sin socials (197); D-672: sin las de la 195, luego sin contacts, y luego sin company_id.
-    // D-NEXT: y antes que nada, sin las de la 382 (rep2_id, rep2_store).
-    expect(llamadas).toHaveLength(7);
-    expect(llamadas[0]).toContain("rep2_id");
-    expect(llamadas.shift()).toContain("rep_id");
-    expect(llamadas[0]).not.toContain("rep2_id");
-    expect(llamadas[0]).toContain("rep_id");
-    expect(llamadas[1]).not.toContain("rep_id");
-    expect(llamadas[1]).toContain("socials");
-    expect(llamadas[2]).not.toContain("socials");
-    expect(llamadas[2]).toContain("tax_terms");
-    expect(llamadas[3]).not.toContain("tax_terms");
-    expect(llamadas[3]).toContain("contacts");
-    expect(llamadas[4]).toContain("company_id");
-    expect(llamadas[4]).not.toContain("contacts");
-    expect(llamadas[5]).not.toContain("company_id");
   });
 });

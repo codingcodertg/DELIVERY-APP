@@ -8,6 +8,7 @@ import { origenPublico } from "@/lib/avisos-cliente-envio";
 import { requireUser } from "@/lib/api-auth";
 import { asuntoDelCorreoDeSolicitud, enlaceDelAviso, AVISO_CLIENTE_NUEVA } from "@/lib/customers/avisos-de-solicitud";
 import { mensajeDeAltaPendiente, resumenDeSolicitud, solicitudDeLaBase } from "@/lib/customers/solicitud-de-cliente";
+import { COLUMNAS_DE_SOLICITUD, faltaLaTabla, VISTA_DE_SOLICITUDES } from "@/lib/customers/almacen";
 import { mensajeDeEdicionPendiente } from "@/lib/customers/edicion-como-solicitud";
 
 // ============================================================
@@ -32,7 +33,11 @@ export async function POST(req: Request) {
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "id required" }, { status: 400 });
 
   const erp = await createErpClient();
-  const { data: fila } = await erp.from("customer_requests").select("id, requested_by, stores, payload, status, created_at, decided_at, decision_note, created_ids, kind, customer_id, before, note").eq("id", id).maybeSingle();
+  // D-NEXT (432): por la vista (payload y before ya no se leen de la tabla con sesión); sin la 432, por la tabla.
+  const lee = (tabla: string) => erp.from(tabla).select(COLUMNAS_DE_SOLICITUD).eq("id", id).maybeSingle();
+  let leida = await lee(VISTA_DE_SOLICITUDES);
+  if (leida.error && faltaLaTabla(leida.error)) leida = await lee("customer_requests");
+  const fila = leida.data;
   if (!fila) return NextResponse.json({ error: "not found" }, { status: 404 });
   const s = solicitudDeLaBase(fila as unknown as Record<string, unknown>);
   if (s.requested_by !== auth.user.id) return NextResponse.json({ error: "not yours" }, { status: 403 });

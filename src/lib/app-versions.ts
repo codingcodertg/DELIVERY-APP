@@ -39,9 +39,9 @@ export const APP_VERSIONS = {
   surveys: "0.17.1",
   // Leads (migración 162): modulo nuevo, sin historial que continuar; 0.1.0 como Encuestas. La entrada la pone la
   // rama porque sin ella /leads no tiene sello de version; los siguientes numeros, el orquestador.
-  leads: "0.40.0",
+  leads: "0.40.1",
   // Clientes (D-569): la primera, como leads.
-  customers: "0.69.1",
+  customers: "0.70.0",
   // Security (D-811): la primera, como las demás apps nuevas.
   security: "0.35.0",
   // Operaciones de almacén (D-883, migración 247): la primera, como las demás apps nuevas. La entrada la pone la rama
@@ -61,4 +61,8 @@ export type AppKey = keyof typeof APP_VERSIONS;
  * para los cambios que tienen que llegar a los teléfonos de los choferes (el GPS de D-835). Se sube a mano solo cuando
  * hace falta; lo normal es la recarga suave. Una página con un formulario abierto espera hasta 3 minutos.
  */
-export const RECARGA_OBLIGATORIA: Partial<Record<AppKey, string>> = { deliveries: "1.532.0" };
+export const RECARGA_OBLIGATORIA: Partial<Record<AppKey, string>> = {
+  deliveries: "1.532.0",
+  // 432: tras esa migración, una página vieja de Clientes o de Leads ya no puede leer la columna de crédito y falla.
+  customers: "0.70.0", leads: "0.40.1",
+};

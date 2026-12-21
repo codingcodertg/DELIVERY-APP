@@ -80,6 +80,8 @@ function clienteFalso(respuestas: { data: unknown; error: { code?: string; messa
         const sel = { maybeSingle: siguiente, then: (ok: (x: unknown) => unknown, ko?: (e: unknown) => unknown) => siguiente().then(ok, ko) };
         return { select: () => sel };
       },
+      // 432: lo creado se relee por la vista; aquí la relectura falla y se devuelve lo que se mandó, con su id.
+      select: () => ({ in: () => Promise.resolve({ data: null, error: { code: "57014", message: "canceled" } }) }),
     }),
   } as any;
   return { sb, inserts };
