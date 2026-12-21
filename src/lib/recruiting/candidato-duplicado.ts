@@ -9,7 +9,7 @@ import { normalizeName } from "./utils";
 
 type ConDatos = { id: string; name: string | null; phone: string | null };
 
-/** Solo dígitos y los últimos 10 (quita el «1» de larga distancia): «+1 (956) 317-9574» = «9563179574». */
+/** Solo dígitos y los últimos 10 (quita el «1» de larga distancia): «+1 (956) 555-0125» = «9565550125». */
 export function digitosTel(p: string | null | undefined): string {
   const d = (p ?? "").replace(/\D/g, "");
   return d.length > 10 ? d.slice(-10) : d;

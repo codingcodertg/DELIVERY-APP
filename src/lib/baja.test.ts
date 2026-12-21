@@ -74,11 +74,11 @@ describe("los selectores de gente actual siguen filtrando", () => {
   });
 });
 
-describe("sinLosDeBaja (2026-12-14, Maximo Garza)", () => {
-  const users = [{ full_name: "Maximo Garza", left_at: "2026-12-12" }, { full_name: "Julio Jijon", left_at: null }, { full_name: "Ana", left_at: "2026-12-12" }, { full_name: "Ana", left_at: null }];
+describe("sinLosDeBaja (2026-12-14, Hugo Prueba)", () => {
+  const users = [{ full_name: "Hugo Prueba", left_at: "2026-12-12" }, { full_name: "Ines Prueba", left_at: null }, { full_name: "Ana", left_at: "2026-12-12" }, { full_name: "Ana", left_at: null }];
   it("quita las filas de quien está de baja; no al activo con el mismo nombre; no las futuras", () => {
-    const filas = [{ n: "Maximo Garza" }, { n: " julio jijon " }, { n: "Ana" }, { n: "Sin perfil" }];
-    expect(sinLosDeBaja(filas, (f) => f.n, users, "2026-12-14").map((f) => f.n)).toEqual([" julio jijon ", "Ana", "Sin perfil"]);
+    const filas = [{ n: "Hugo Prueba" }, { n: " ines prueba " }, { n: "Ana" }, { n: "Sin perfil" }];
+    expect(sinLosDeBaja(filas, (f) => f.n, users, "2026-12-14").map((f) => f.n)).toEqual([" ines prueba ", "Ana", "Sin perfil"]);
     expect(sinLosDeBaja(filas, (f) => f.n, users, "2026-12-11")).toHaveLength(4);
   });
 });

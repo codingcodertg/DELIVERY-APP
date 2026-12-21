@@ -9,16 +9,16 @@ import { telefonoEstandar } from "@/lib/recruiting/formato";
  * El sistema automáticamente lo hace».
  *
  * Medido en producción (2026-10-21, 379 órdenes con teléfono): 362 son un número de 10 dígitos escrito de mil formas
- * («956-340-5910» 192, «9563405910» 78, «956*340*5910» 72, «956 340-5910» 13…); unas 13 llevan dos números en el mismo
+ * («956-555-0100» 192, «9565550100» 78, «956*555*0100» 72, «956 555-0100» 13…); unas 13 llevan dos números en el mismo
  * campo y 5 tienen menos de 10 dígitos.
  *
- * Es el mismo formato que RR. HH. (`telefonoEstandar`, D-610): «(956) 340-5910».
+ * Es el mismo formato que RR. HH. (`telefonoEstandar`, D-610): «(956) 555-0100».
  */
 
 /**
  * Lo que se ve mientras se escribe: se quedan solo los dígitos (un «+1», puntos, asteriscos, letras… fuera), sin el 1
  * del país (ningún código de área empieza por 1), hasta 10, y con el formato ya puesto según se llenan:
- * «9» → «(9», «9563» → «(956) 3», «9563405» → «(956) 340-5», «9563405910» → «(956) 340-5910».
+ * «9» → «(9», «9565» → «(956) 5», «9565550» → «(956) 555-0», «9565550100» → «(956) 555-0100».
  * Borrar funciona sin trabarse: los símbolos solo aparecen cuando ya hay un dígito detrás.
  */
 export function telefonoAlEscribir(texto: string | null | undefined): string {
@@ -41,7 +41,7 @@ export const MOLDE_DEL_TELEFONO = "(___) ___-____";
 
 /**
  * Al guardar, venga de donde venga (el formulario, la importación, la cuenta guardada): un número de 10 dígitos (o 11
- * con el 1) queda «(956) 340-5910»; lo demás (dos números juntos de antes, uno corto) se guarda tal cual, sin perder
+ * con el 1) queda «(956) 555-0100»; lo demás (dos números juntos de antes, uno corto) se guarda tal cual, sin perder
  * nada. Vacío → `null`. Si la escritura no trae el teléfono, no se toca.
  */
 export function conTelefonoEstandar<T extends { delivery_phone?: string | null }>(o: T): T {

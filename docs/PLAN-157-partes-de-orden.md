@@ -108,7 +108,7 @@ y una orden `g` de 15 pallets más una `h` de 2, en un camión de 10:
 6. «Mi ruta» pinta la segunda carga como «Entregar otra carga de», **sin botón**: no se marca por separado.
 
 En producción (§7): hoy mismo, 2026-09-30, el borrador v1 del plan partió `FT197` (14 pallets, `RDZ Pharr`, camiones de 10)
-en `#a`/`#b`; solo `#a` tiene paradas (P5/D5 de Julio Jijon) y `writes` lleva **una** entrada para la orden
+en `#a`/`#b`; solo `#a` tiene paradas (P5/D5 de Ines Prueba) y `writes` lleva **una** entrada para la orden
 (`route_seq 4`, `pickup_seq 3.5`). Es exactamente el hueco que el dueño describe.
 
 ## 3 · Inventario de lecturas y escrituras
@@ -371,7 +371,7 @@ Con `begin read only … rollback` contra producción:
 - Órdenes pendientes con más de 10 pallets ahora mismo: **0**. Capacidades: `driver_capacity` = 10 en los cuatro choferes;
   `default_truck_capacity` nulo.
 - Planes de los últimos 14 días con partes: **el borrador v1 de hoy, 2026-09-30**: `f14f208d…` (`FT197`, 14 pallets contados,
-  `RDZ Pharr`) partida en `#a`/`#b`; solo `#a` tiene paradas (P5/D5, Julio Jijon); `writes` lleva una entrada
+  `RDZ Pharr`) partida en `#a`/`#b`; solo `#a` tiene paradas (P5/D5, Ines Prueba); `writes` lleva una entrada
   (`route_seq 4`, `pickup_seq 3.5`). La orden está hoy `delivered` con `assigned_driver` nulo.
 - `guard_delivery_stage` vigente: lleva la marca «145» y no la «151» (13.892 caracteres). Es la de la 145.
 - Realtime (`supabase_realtime`): `deliveries` y `order_events`. Una carga es una fila de `deliveries`: ya se escucha.

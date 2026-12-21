@@ -41,8 +41,8 @@ describe("Basic y JWT", () => {
 
 describe("teléfonos: 10 o más dígitos con separadores", () => {
   it("redacta un número con paréntesis y guiones", () => {
-    expect(limpiarTexto("llamar a (956) 340-5910 hoy", 200)).toBe("llamar a [teléfono] hoy");
-    expect(limpiarTexto("+1 956 340 5910", 200)).toBe("[teléfono]");
+    expect(limpiarTexto("llamar a (956) 555-0100 hoy", 200)).toBe("llamar a [teléfono] hoy");
+    expect(limpiarTexto("+1 956 555 0100", 200)).toBe("[teléfono]");
   });
 
   it("no toca fechas, versiones ni números cortos", () => {

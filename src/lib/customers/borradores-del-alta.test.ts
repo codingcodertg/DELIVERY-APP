@@ -10,7 +10,7 @@ import {
 } from "./borradores-del-alta";
 
 /**
- * D-857: Roberto Rodriguez Jr (admin), 2026-11-04, tras D-847: «show the list of the drafts separately so you can have
+ * D-857: Luis Ejemplo Jr (admin), 2026-11-04, tras D-847: «show the list of the drafts separately so you can have
  * many». Varios borradores por persona, en una lista aparte, en este navegador.
  */
 const memoria = () => {
@@ -187,7 +187,7 @@ describe("borradores del alta: nombre y resumen de la lista", () => {
     expect(resumenDelBorrador(borrador({ tiendas: ["MCA", "PHR", "WES"] }))).toBe("OMAR · RDZ McAllen +2");
   });
   it("sin nombre de contacto, su teléfono en la forma del hub o su correo en minúsculas; sin tiendas marcadas, la del formulario", () => {
-    expect(resumenDelBorrador(borrador({ contactos: [{ ...contactoVacio(), phones: ["9563405910"] }] }))).toBe("(956) 340-5910 · RDZ McAllen");
+    expect(resumenDelBorrador(borrador({ contactos: [{ ...contactoVacio(), phones: ["9565550100"] }] }))).toBe("(956) 555-0100 · RDZ McAllen");
     expect(resumenDelBorrador(borrador({ contactos: [{ ...contactoVacio(), emails: ["Omar@Acme.COM"] }], tiendas: [] }))).toBe("omar@acme.com · RDZ McAllen");
     expect(resumenDelBorrador(borrador({ contactos: [contactoVacio(), { ...contactoVacio(), name: "ANA" }] }))).toBe("ANA · RDZ McAllen");
     expect(resumenDelBorrador(borrador({ contactos: [], tiendas: [], form: { account: "X" } }))).toBe("");

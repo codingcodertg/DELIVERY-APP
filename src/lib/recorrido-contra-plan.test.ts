@@ -19,7 +19,7 @@ import type { MapLine } from "@/components/LeafletMap";
  * el driver en ese momento. Ahora quiero que la ruta que lleva el driver esté en otro color al de su ruta, para comparar si
  * de verdad está siguiendo la ruta que es».
  *
- * Producción a esa hora (solo lectura): Julio Jijon tenía UNA fila en vivo (la 1408, Moar Dr, Weslaco) y tres órdenes
+ * Producción a esa hora (solo lectura): Ines Prueba tenía UNA fila en vivo (la 1408, Moar Dr, Weslaco) y tres órdenes
  * cargadas a las 12:07 para la misma dirección (1102 W Expressway 83, Weslaco: 1388, 1406 y 1401). El mapa las pintaba como
  * pines con «🚚» —abiertos en abanico—, y al lado el camión en vivo: tres (o cuatro) camioncitos.
  */
@@ -41,7 +41,7 @@ describe("1 · un chofer, un camión: el de su posición más nueva", () => {
   it("`choferesEnVivo` tampoco devuelve dos camiones del mismo chofer", () => {
     const AHORA = new Date("2026-11-04T18:32:00Z").getTime();
     const fijo = (min: number, lat: number) => ({ id: String(lat), driver_id: "u-julio", lat, lng: -97.95, accuracy_m: 4, speed_mps: null, heading: null, battery_pct: null, recorded_at: new Date(AHORA - min * 60_000).toISOString(), created_at: "" }) as DriverLocation;
-    const vivos = choferesEnVivo([fijo(9, 26.17), fijo(0.5, 26.155), fijo(3, 26.16)], new Map([["u-julio", "Julio Jijon"]]), () => "teal", AHORA);
+    const vivos = choferesEnVivo([fijo(9, 26.17), fijo(0.5, 26.155), fijo(3, 26.16)], new Map([["u-julio", "Ines Prueba"]]), () => "teal", AHORA);
     expect(vivos).toHaveLength(1);
     expect(vivos[0].lat).toBe(26.155);
   });
@@ -57,7 +57,7 @@ describe("2 · las órdenes cargadas no se pintan como camiones", () => {
   // El día de Julio, reducido: tres órdenes para la misma dirección (una ya entregada, dos cargadas) y una pendiente.
   const W = { delivery_lat: 26.1736386, delivery_lng: -98.0014466, delivery_address: "1102 W Expressway 83, Weslaco" };
   const orden = (id: string, stage: string, seq: number, extra: Record<string, unknown> = {}) => ({
-    id, order_no: 1000 + seq, order_code: id, invoice_num: `INV-${id}`, stage, assigned_driver: "Julio Jijon", route_seq: seq,
+    id, order_no: 1000 + seq, order_code: id, invoice_num: `INV-${id}`, stage, assigned_driver: "Ines Prueba", route_seq: seq,
     store: "RDZ Pharr", delivery_date: "2026-11-04", ...W, ...extra,
   });
   const entregada = orden("1401", "delivered", 7, { pod_delivered_at: "2026-11-04T18:13:49Z" });
@@ -69,8 +69,8 @@ describe("2 · las órdenes cargadas no se pintan como camiones", () => {
   const enLaLista = [cargadaA, cargadaB, pendiente];
   const dia = (stops: O[]) => diaDeLaRuta(lecturaConLoHecho(stops, 12, null, hechas), stops, hechas, 12, null).paradas;
   const pts = puntosDeLasRutas<O>({
-    carriles: carrilesDelDia([{ id: "u-julio", full_name: "Julio Jijon" }], [], [pendiente], ["Julio Jijon"]),
-    porChofer: rutasPorChofer(enLaLista), delDia: [pendiente], hechas: new Map([["Julio Jijon", hechas]]),
+    carriles: carrilesDelDia([{ id: "u-julio", full_name: "Ines Prueba" }], [], [pendiente], ["Ines Prueba"]),
+    porChofer: rutasPorChofer(enLaLista), delDia: [pendiente], hechas: new Map([["Ines Prueba", hechas]]),
     pasaFiltro: () => true, soloUnChofer: false, enfocado: false, atenuada: () => false, colorDe: () => "teal", colorSinChofer: "gris",
     baseDe: () => ({ coords: [26.204, -98.168], direccion: "RDZ Pharr" }), paradasDe: (_k, s) => dia(s),
     coordsDeTienda: () => ({ lat: 26.204, lng: -98.168 }), t,
@@ -95,30 +95,30 @@ describe("3 · la ruta planeada y lo manejado, en estilos que no se confunden", 
   // Julio maneja seguido por la I-2 y luego se queda 20 min sin señal y reaparece a 3 millas: ese tramo, punteado.
   const julio = [f(0, 26.2, -98.2), f(1, 26.2, -98.19), f(2, 26.2, -98.18), f(25, 26.2, -98.13), f(26, 26.2, -98.12)];
   const plan: MapLine[] = [
-    { id: "plan:Julio Jijon", color: "teal", positions: [[26.2, -98.2], [26.2, -98.1]], offset: 0 },
+    { id: "plan:Ines Prueba", color: "teal", positions: [[26.2, -98.2], [26.2, -98.1]], offset: 0 },
     { id: "line:Ana#0", color: "azul", positions: [[26.1, -98.2], [26.1, -98.1]] },
     { id: "ret:Ana#0", color: "azul", positions: [[26.1, -98.1], [26.1, -98.2]], dashed: true },
     { id: "sel:abc", color: "morado", positions: [[1, 1], [2, 2]] },
   ];
 
   it("lo manejado: tinta oscura, fina, con borde blanco y por encima; el hueco sin GPS, punteado y gris (D-835)", () => {
-    const real = lineasDelRecorridoReal({ "Julio Jijon": julio });
+    const real = lineasDelRecorridoReal({ "Ines Prueba": julio });
     const solidas = real.filter((l) => !l.dashed), huecos = real.filter((l) => l.dashed);
     expect(solidas.length).toBe(2);
     for (const l of solidas) expect(l).toMatchObject({ color: COLOR_RECORRIDO_REAL, weight: ANCHO_RECORRIDO_REAL, borde: BORDE_RECORRIDO_REAL, encima: true });
     expect(huecos).toHaveLength(1);
     expect(huecos[0]).toMatchObject({ color: COLOR_HUECO, dashed: true, encima: true });
     expect(huecos[0].borde).toBeUndefined();
-    expect(real.every((l) => l.id.startsWith("real:Julio Jijon:seg"))).toBe(true);
+    expect(real.every((l) => l.id.startsWith("real:Ines Prueba:seg"))).toBe(true);
   });
   it("el filtro de chofer y la atenuación del Gestor valen también para lo manejado", () => {
-    expect(lineasDelRecorridoReal({ "Julio Jijon": julio, Ana: julio }, { pasaFiltro: (c) => c === "Ana" }).every((l) => l.id.startsWith("real:Ana:"))).toBe(true);
-    expect(lineasDelRecorridoReal({ "Julio Jijon": julio }, { atenuada: () => true }).every((l) => l.dimmed)).toBe(true);
+    expect(lineasDelRecorridoReal({ "Ines Prueba": julio, Ana: julio }, { pasaFiltro: (c) => c === "Ana" }).every((l) => l.id.startsWith("real:Ana:"))).toBe(true);
+    expect(lineasDelRecorridoReal({ "Ines Prueba": julio }, { atenuada: () => true }).every((l) => l.dimmed)).toBe(true);
   });
   it("la planeada sigue en el color del chofer, pero se ensancha solo si ese chofer tiene recorrido; la vuelta punteada y lo marcado, tal cual", () => {
-    const todas = planContraRecorrido(plan, lineasDelRecorridoReal({ "Julio Jijon": julio }));
+    const todas = planContraRecorrido(plan, lineasDelRecorridoReal({ "Ines Prueba": julio }));
     const de = (id: string) => todas.find((l) => l.id === id)!;
-    expect(de("plan:Julio Jijon")).toMatchObject({ color: "teal", weight: ANCHO_PLAN_CON_RECORRIDO });
+    expect(de("plan:Ines Prueba")).toMatchObject({ color: "teal", weight: ANCHO_PLAN_CON_RECORRIDO });
     expect(de("line:Ana#0").weight).toBeUndefined();
     expect(de("ret:Ana#0").weight).toBeUndefined();
     expect(de("sel:abc").weight).toBeUndefined();
@@ -132,7 +132,7 @@ describe("3 · la ruta planeada y lo manejado, en estilos que no se confunden", 
     expect(planContraRecorrido(plan, [])).toEqual(plan);
   });
   it("el chofer de una línea planeada, también de una carga «Julio·2»", () => {
-    expect(choferDeLaLineaPlaneada("plan:Julio Jijon")).toBe("Julio Jijon");
+    expect(choferDeLaLineaPlaneada("plan:Ines Prueba")).toBe("Ines Prueba");
     expect(choferDeLaLineaPlaneada("line:Ana#3")).toBe("Ana");
     expect(choferDeLaLineaPlaneada("real:Ana:seg0")).toBeNull();
     expect(choferDeLaLineaPlaneada("sel:x")).toBeNull();

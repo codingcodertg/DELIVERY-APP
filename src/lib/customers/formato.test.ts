@@ -12,20 +12,20 @@ describe("formato de un cliente (D-635)", () => {
     expect(nombreDeCliente(null)).toBe("");
     expect([...CAMPOS_EN_MAYUSCULAS]).toEqual(["account", "unified_account", "contact_name", "contact_title"]);
   });
-  it("el teléfono: los formatos medidos salen «(956) 340-5910»; dos números o un nombre se quedan como están", () => {
-    for (const t of ["956-572-6342", "956*572*6342", "956 572-6342", "9565726342", "+1 956.572.6342", "(956)572-6342"]) {
-      expect(telefonoDeCliente(t), t).toBe("(956) 572-6342");
+  it("el teléfono: los formatos medidos salen «(956) 555-0100»; dos números o un nombre se quedan como están", () => {
+    for (const t of ["956-555-0110", "956*555*0110", "956 555-0110", "9565550110", "+1 956.555.0110", "(956)555-0110"]) {
+      expect(telefonoDeCliente(t), t).toBe("(956) 555-0110");
     }
-    expect(telefonoDeCliente("956-708-0518 / 956-378-3332")).toBe("956-708-0518 / 956-378-3332");
-    expect(telefonoDeCliente("JOSE  LLORENTE")).toBe("JOSE LLORENTE");
+    expect(telefonoDeCliente("956-555-0118 / 956-555-0119")).toBe("956-555-0118 / 956-555-0119");
+    expect(telefonoDeCliente("ELENA  PRUEBA")).toBe("ELENA PRUEBA");
     expect(telefonoDeCliente("956-686-772")).toBe("956-686-772");
-    // Un número con texto no se toca: el texto dice a quién llamar (medido: «956-246-6915 - Viya, A/P»).
-    expect(telefonoDeCliente("956-246-6915 - Viya, A/P")).toBe("956-246-6915 - Viya, A/P");
-    expect(telefonoDeCliente("956-784-1118 - Denisse - owner 100%")).toBe("956-784-1118 - Denisse - owner 100%");
+    // Un número con texto no se toca: el texto dice a quién llamar (medido: «956-555-0114 - Viya, A/P»).
+    expect(telefonoDeCliente("956-555-0114 - Viya, A/P")).toBe("956-555-0114 - Viya, A/P");
+    expect(telefonoDeCliente("956-555-0123 - Denisse - owner 100%")).toBe("956-555-0123 - Denisse - owner 100%");
     expect(telefonoDeCliente("  ")).toBe("");
   });
   it("es el MISMO teléfono que RR. HH. y Entregas (la copia no se separa de `telefonoEstandar`)", () => {
-    const casos = ["956-572-6342", "19565726342", "29565726342", "956 572 634", "abc", "", " 956*789*2929 ", "1 (956) 340-5910 ext 2", "12345678901", "956-246-6915 - Viya, A/P", "956 340 5910 Ñ"];
+    const casos = ["956-555-0110", "19565550110", "29565726342", "956 572 634", "abc", "", " 956*555*0111 ", "1 (956) 555-0100 ext 2", "12345678901", "956-555-0114 - Viya, A/P", "956 555 0100 Ñ"];
     for (const t of casos) expect(telefonoDeCliente(t), t).toBe(telefonoEstandar(t));
   });
   it("el correo en minúsculas y recortado; varios separados por «;» siguen juntos", () => {
@@ -37,14 +37,14 @@ describe("formato de un cliente (D-635)", () => {
     expect(formatoDeCampo("unified_account", "acme")).toBe("ACME");
     expect(formatoDeCampo("contact_name", "jose")).toBe("JOSE");
     expect(formatoDeCampo("contact_title", "owner")).toBe("OWNER");
-    expect(formatoDeCampo("phone", "9563405910")).toBe("(956) 340-5910");
+    expect(formatoDeCampo("phone", "9565550100")).toBe("(956) 555-0100");
     expect(formatoDeCampo("email", "A@B.CO")).toBe("a@b.co");
     expect(formatoDeCampo("terms", " Net 30 ")).toBe("Net 30");
     expect(formatoDeCampo("notes", "hola Mundo")).toBe("hola Mundo");
   });
   it("estandarizaCliente devuelve solo lo que cambia; lo que ya está en formato o es null no sale", () => {
-    expect(estandarizaCliente({ account: "Acme", phone: "(956) 340-5910", email: null, contact_name: "JOSE" })).toEqual({ account: "ACME" });
-    expect(estandarizaCliente({ account: "ACME", phone: "956-340-5910", email: "A@B.co" })).toEqual({ phone: "(956) 340-5910", email: "a@b.co" });
+    expect(estandarizaCliente({ account: "Acme", phone: "(956) 555-0100", email: null, contact_name: "JOSE" })).toEqual({ account: "ACME" });
+    expect(estandarizaCliente({ account: "ACME", phone: "956-555-0100", email: "A@B.co" })).toEqual({ phone: "(956) 555-0100", email: "a@b.co" });
     expect(estandarizaCliente({ contact_title: "  " })).toEqual({ contact_title: null });
     expect(estandarizaCliente({})).toEqual({});
   });
@@ -59,9 +59,9 @@ describe("al guardar desde el cajón (parcheDe)", () => {
     expect(parche).toMatchObject({ store: "PHR", account: "ACME HOMES", unified_account: "ACME GROUP" });
   });
   it("si en formato es lo que ya había, no hay cambio; una fila vieja sin tocar tampoco cambia", () => {
-    const viejo = { ...base, store: "PHR", account: "ACME", phone: "(956) 340-5910" };
-    expect(parcheDe({ ...viejo, account: "acme", phone: "9563405910" }, viejo).parche).toEqual({});
-    const sinFormato = { ...base, store: "PHR", account: "Acme", phone: "956-340-5910" };
+    const viejo = { ...base, store: "PHR", account: "ACME", phone: "(956) 555-0100" };
+    expect(parcheDe({ ...viejo, account: "acme", phone: "9565550100" }, viejo).parche).toEqual({});
+    const sinFormato = { ...base, store: "PHR", account: "Acme", phone: "956-555-0100" };
     expect(parcheDe({ ...sinFormato }, sinFormato).parche).toEqual({});
     // Tocar otro campo no reescribe los que no se tocaron (no se reenvía lo leído).
     // (Los términos se guardan como su opción: «NET 30» → «Net 30», `terminos.ts`.)

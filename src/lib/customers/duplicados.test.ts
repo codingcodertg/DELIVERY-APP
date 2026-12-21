@@ -17,10 +17,10 @@ const fila = (c: Partial<F> & { id: number }): F => ({
 
 describe("normalizar", () => {
   it("quita la forma jurídica, los acentos, los puntos y los signos; & es «and»", () => {
-    expect(normalizaNombre("H & A RGV Construction Corporation")).toBe("h and a rgv construction");
-    expect(normalizaNombre("H&A RGV Construction Corp.")).toBe("h and a rgv construction");
+    expect(normalizaNombre("Demo  Builders B Corporation")).toBe("demo builders b");
+    expect(normalizaNombre("Demo Builders B")).toBe("demo builders b");
     expect(normalizaNombre("Zorro Construction, LLC")).toBe(normalizaNombre("ZORRO CONSTRUCTION LLC"));
-    expect(normalizaNombre("J MUÑIZ CONSTRUCTION")).toBe("j muniz construction");
+    expect(normalizaNombre("J DEMO BUILDERS L")).toBe("j demo builders l");
     expect(normalizaNombre("`4MA CONSTRUCTION L.L.C.")).toBe("4ma construction");
     expect(normalizaNombre("THE ACME COMPANY, INC")).toBe("acme");
     expect(normalizaNombre("Acme Co. Ltd")).toBe("acme");
@@ -36,7 +36,7 @@ describe("normalizar", () => {
     expect(claveDeNombre("+")).toBe("");
   });
   it("teléfonos: cada uno de 10 dígitos, sin el 1; dos en un campo; lo corto y lo repetido no cuentan", () => {
-    expect(telefonos("956-708-0518 / 956-378-3332")).toEqual(["9567080518", "9563783332"]);
+    expect(telefonos("956-555-0118 / 956-555-0119")).toEqual(["9565550118", "9565550119"]);
     expect(telefonos("1 (956) 555-0123")).toEqual(["9565550123"]);
     expect(telefonos("956-555-0123 - Ana - owner")).toEqual(["9565550123"]);
     expect(telefonos("956-686-772")).toEqual([]);

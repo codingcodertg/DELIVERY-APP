@@ -12,12 +12,12 @@ function brian(): EstadoActual {
   return {
     perfil: { id: "p-brian", role: "sales", store: "RDZ Edinburg", visible_stores: ["RDZ Edinburg"], module_access: ["deliveries"], permissions: null,
       recruiting_role: null, timetracker_role: null, erp_role: null, customers_role: null, warehouse_ops_role: null, left_at: null },
-    expediente: { id: "f-brian", profile_id: "p-brian", full_name: "Brian Galvan", email: null, phone: "(956) 530-6464", personal_phone: null,
+    expediente: { id: "f-brian", profile_id: "p-brian", full_name: "Ivan Prueba", email: null, phone: "(956) 555-0117", personal_phone: null,
       ringcentral_ext: null, department: "Ventas", job_title: "Sales Representative", store: "Edinburg", directory_group: null, date_left: null },
     clockin: { store_id: "s-edg", active: true }, timetracker: null, chofer: null, correoDeEntrada: "bgalvan@users.rdztilegroup.net",
   };
 }
-const RELEVO = { expedienteId: "f-mel", nombre: "Melissa Garza", correo: "salesrtg@rdztilegroup.net", ext: "613",
+const RELEVO = { expedienteId: "f-mel", nombre: "Lucia Prueba", correo: "salesrtg@rdztilegroup.net", ext: "613",
   activos: [{ id: "a-mail", kind: "email" as const, value: "salesrtg@rdztilegroup.net", ext: null, status: "pending_backup" }] };
 
 describe("perfiles de puesto", () => {
@@ -66,7 +66,7 @@ describe("planDeAlta", () => {
   });
   it("con relevo: correo, ext. 613, activo, teléfono personal y paso manual de respaldo", () => {
     const r = planDeAlta(brian(), { ...op, relevo: RELEVO, correoComoEntrada: true }) as PlanDeAlta;
-    expect(r.parches.expediente).toMatchObject({ email: "salesrtg@rdztilegroup.net", ringcentral_ext: "613", personal_phone: "(956) 530-6464", phone: null });
+    expect(r.parches.expediente).toMatchObject({ email: "salesrtg@rdztilegroup.net", ringcentral_ext: "613", personal_phone: "(956) 555-0117", phone: null });
     expect(r.parches.activos).toEqual([{ id: "a-mail", kind: "email", value: "salesrtg@rdztilegroup.net" }]);
     expect(r.parches.correoDeEntrada).toBe("salesrtg@rdztilegroup.net");
     const manuales = r.pasos.filter((p) => p.tipo === "manual").map((p) => p.clave);
@@ -128,7 +128,7 @@ describe("provisiona", () => {
   it("escribe cada pieza, deja los manuales como pendientes y anota el historial", async () => {
     const plan = planDeAlta(brian(), { ...op, relevo: RELEVO, correoComoEntrada: true }) as PlanDeAlta;
     const { db, llamadas } = baseFalsa();
-    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: "p-brian", full_name: "Brian Galvan" });
+    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: "p-brian", full_name: "Ivan Prueba" });
     expect(r.ok).toBe(true);
     expect(llamadas.map((l) => l.split(":")[0])).toEqual(["actualizaPerfil", "actualizaExpediente", "reasignaActivo", "correoDeEntrada", "historial"]);
     expect(r.pasos.filter((p) => p.manual).length).toBeGreaterThan(0);
@@ -136,7 +136,7 @@ describe("provisiona", () => {
   it("un paso que falla no tumba los demás y sale en la lista", async () => {
     const plan = planDeAlta(brian(), { ...op, relevo: RELEVO }) as PlanDeAlta;
     const { db } = baseFalsa({ actualizaExpediente: "boom" });
-    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: "p-brian", full_name: "Brian Galvan" });
+    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: "p-brian", full_name: "Ivan Prueba" });
     expect(r.ok).toBe(false);
     expect(r.pasos.find((p) => p.clave === "expediente")).toMatchObject({ ok: false, error: "boom" });
     expect(r.pasos.find((p) => p.clave === "perfil")?.ok).toBe(true);
@@ -145,11 +145,11 @@ describe("provisiona", () => {
     const e = brian(); e.perfil = null;
     const plan = planDeAlta(e, op) as PlanDeAlta;
     const { db, llamadas } = baseFalsa();
-    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: null, full_name: "Brian Galvan", cuenta: { username: "bgalvan" } });
+    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: null, full_name: "Ivan Prueba", cuenta: { username: "bgalvan" } });
     expect(r.profileId).toBe("p-new");
     expect(r.credenciales).toEqual({ signInWith: "bgalvan", password: "Tmp-123" });
     expect(llamadas[1]).toContain("enlazaExpediente");
-    const vacio = await provisiona(baseFalsa().db, plan, { fileId: "f-brian", profileId: null, full_name: "Brian Galvan" });
+    const vacio = await provisiona(baseFalsa().db, plan, { fileId: "f-brian", profileId: null, full_name: "Ivan Prueba" });
     expect(vacio.ok).toBe(false);
   });
 });

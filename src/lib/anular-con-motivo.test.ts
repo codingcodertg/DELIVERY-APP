@@ -372,7 +372,7 @@ describe("el motivo se ve", () => {
 describe("el vendedor anula SU orden pendiente o programada (D-656, 191)", () => {
   const persona = (id: string, role: UserRole, full_name: string) => ({ id, role, full_name }) as Profile;
   const users = [
-    persona("kevin", "sales", "Kevin Gonzalez"), persona("otro", "sales", "Otro Vendedor"),
+    persona("kevin", "sales", "Leo Ejemplo"), persona("otro", "sales", "Otro Vendedor"),
     persona("ger", "manager", "Gerente"), persona("ofi", "accounting", "Office"), persona("alm", "warehouse", "Almacén"),
     persona("adm", "admin", "Admin"),
   ];

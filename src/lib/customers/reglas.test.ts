@@ -229,7 +229,7 @@ describe("de la base y formato", () => {
   });
   it("tel: y mailto: solo cuando lo parecen (el Excel trae «0» y nombres en esas columnas)", () => {
     expect(telUrl("956 555-0101")).toBe("tel:9565550101");
-    expect(telUrl("JOSE LLORENTE")).toBeNull();
+    expect(telUrl("ELENA PRUEBA")).toBeNull();
     expect(telUrl("0")).toBeNull();
     expect(mailUrl("a@b.co")).toBe("mailto:a@b.co");
     expect(mailUrl("0")).toBeNull();

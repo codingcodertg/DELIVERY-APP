@@ -11,7 +11,7 @@ import type { Contacto } from "./formato";
 import type { Cliente } from "./reglas";
 
 /**
- * Solicitud de ayuda 3914768b (Roberto Rodriguez Jr, admin, 2026-11-04, captura de «New customer» con la segunda casilla
+ * Solicitud de ayuda 3914768b (Luis Ejemplo Jr, admin, 2026-11-04, captura de «New customer» con la segunda casilla
  * «Address» marcada): «address box should not repeat». La dirección del primer contacto es también la de la cuenta.
  */
 const uno = (c: Partial<Contacto>): Contacto => ({ name: null, title: null, phones: [], emails: [], note: null, ...c });

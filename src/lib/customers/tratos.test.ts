@@ -12,9 +12,9 @@ const SQL = readFileSync(join(process.cwd(), "supabase/migrations/245_historial_
 
 describe("claveDeCuenta (gemela de erp.clave_de_cuenta)", () => {
   it("quita mayúsculas, puntuación, acentos y sufijos de empresa", () => {
-    expect(claveDeCuenta("AIDEN JETT CONSTRUCTION, LLC")).toBe(claveDeCuenta("Aiden  Jett Construction"));
+    expect(claveDeCuenta("DEMO BUILDERS D, LLC")).toBe(claveDeCuenta("Demo  Builders D"));
     expect(claveDeCuenta("MatMar Construction LLC")).toBe(claveDeCuenta("MATMAR CONSTRUCTION LLC"));
-    expect(claveDeCuenta("Zuñiga Construction")).toBe("zuniga construction");
+    expect(claveDeCuenta("Demo Builders I")).toBe("demo builders i");
     expect(claveDeCuenta("Peña & Co.")).toBe("pena and");
     expect(claveDeCuenta("H&O HOMES INC.")).toBe("h and o homes");
   });
@@ -41,15 +41,15 @@ describe("claveDeTienda", () => {
 describe("clienteDeLaCuenta: solo lo exacto", () => {
   const f = (id: number, account: string, store: string, archived_at: string | null = null): FilaParaUnir => ({ id, account, store, archived_at });
   const filas = [
-    f(1418, "AIDEN JETT CONSTRUCTION, LLC", "PHR"), f(1419, "AIDEN JETT CONSTRUCTION, LLC", "MCA"),
+    f(1418, "DEMO BUILDERS D, LLC", "PHR"), f(1419, "DEMO BUILDERS D, LLC", "MCA"),
     f(2098, "LA CANTERA STONES", "EDG"),
-    f(2656, "VILLANUEVA CONSTRUCTION", "PHR"), f(2657, "VILLANUEVA CONSTRUCTION", "MCA"),
+    f(2656, "DEMO BUILDERS E", "PHR"), f(2657, "DEMO BUILDERS E", "MCA"),
     f(1884, "H&A RGV CONSTRUCTION", "BRO", "2026-01-01"),
     f(7, "DOBLE", "BRO"), f(8, "Doble LLC", "BRO"),
   ];
-  it("la de la misma tienda", () => expect(clienteDeLaCuenta(filas, "AIDEN JETT CONSTRUCTION", "RDZ Pharr")).toBe(1418));
+  it("la de la misma tienda", () => expect(clienteDeLaCuenta(filas, "DEMO BUILDERS D", "RDZ Pharr")).toBe(1418));
   it("sin fila en esa tienda, la única que hay", () => expect(clienteDeLaCuenta(filas, "La Cantera Stones", "RDZ Pharr")).toBe(2098));
-  it("sin fila en esa tienda y varias en otras: nada", () => expect(clienteDeLaCuenta(filas, "VILLANUEVA CONSTRUCTION", "RDZ Mission")).toBeNull());
+  it("sin fila en esa tienda y varias en otras: nada", () => expect(clienteDeLaCuenta(filas, "DEMO BUILDERS E", "RDZ Mission")).toBeNull());
   it("dos en la misma tienda: nada", () => expect(clienteDeLaCuenta(filas, "doble", "RDZ Brownsville")).toBeNull());
   it("archivada: nunca", () => expect(clienteDeLaCuenta(filas, "H&A RGV CONSTRUCTION", "RDZ Brownsville")).toBeNull());
   it("en blanco o sin parecido: nada", () => {

@@ -17,7 +17,7 @@ const FILA: FilaParaExportar = {
   birthday: "1990-04-02",
   date_hired: "2026-03-05",
   date_left: null,
-  phone: "9563405910",
+  phone: "9565550100",
   address: "Calle 1",
   ringcentral_ext: "204",
   department: "sales",
@@ -155,7 +155,7 @@ describe("valores", () => {
   });
 
   it("los teléfonos salen en la forma única del hub", () => {
-    expect(valorDe("Office phone (phone book)")).toBe("(956) 340-5910");
+    expect(valorDe("Office phone (phone book)")).toBe("(956) 555-0100");
     expect(valorDe("Personal phone (HR only)")).toBe("(956) 555-0123");
   });
 

@@ -8,7 +8,7 @@ describe("slugs de tarjeta", () => {
   });
 
   it("rechaza mayúsculas, guiones al borde o dobles, y símbolos", () => {
-    for (const s of ["Jose", "jose_perez", "-jose", "jose-", "jose--perez", "jose perez", "jose.perez", "josé"]) {
+    for (const s of ["Jose", "jose_perez", "-jose", "jose-", "jose--perez", "pilar prueba", "jose.perez", "josé"]) {
       expect([s, validaSlug(s)]).toEqual([s, { ok: false, motivo: "formato" }]);
     }
   });
@@ -34,7 +34,7 @@ describe("slugs de tarjeta", () => {
   });
 
   it("lo que propone del nombre es un slug válido, salvo que esté vacío o reservado", () => {
-    for (const n of ["Melecio Rodríguez", "Pablo Castilla", "Ana B. Ñúñez"]) {
+    for (const n of ["Melecio Rodríguez", "Pilar Ejemplo", "Ana B. Ñúñez"]) {
       expect(validaSlug(slugDesdeNombre(n))).toEqual({ ok: true });
     }
   });

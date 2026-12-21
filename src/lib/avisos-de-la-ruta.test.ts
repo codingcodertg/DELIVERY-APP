@@ -16,7 +16,7 @@ const pagina = leer("src/app/(app)/routes/page.tsx");
 describe("IconoDeAvisos", () => {
   const avisos = [
     { clave: "tarde", titulo: "2 parada(s) no llegarán a tiempo a su ventana", detalle: "#FW579 (Venta al mostrador)" },
-    { clave: "mismo_dia_otra_ruta", titulo: "⇄ Tr-FW583-a (Maximo Garza) y Tr-FW583-b (Julio Jijon) van el mismo día", detalle: null },
+    { clave: "mismo_dia_otra_ruta", titulo: "⇄ Tr-FW583-a (Hugo Prueba) y Tr-FW583-b (Ines Prueba) van el mismo día", detalle: null },
   ];
 
   it("sin avisos no pinta nada: el «⚠ N» sale solo cuando hay alguno", () => {
@@ -38,7 +38,7 @@ describe("IconoDeAvisos", () => {
     expect(h).toContain("data-aviso-de-ruta=\"tarde\"");
     expect(h).toContain("2 parada(s) no llegarán a tiempo a su ventana");
     expect(h).toContain("#FW579 (Venta al mostrador)");
-    expect(h).toContain("Tr-FW583-a (Maximo Garza) y Tr-FW583-b (Julio Jijon)");
+    expect(h).toContain("Tr-FW583-a (Hugo Prueba) y Tr-FW583-b (Ines Prueba)");
     expect(h.split("avisos-de-ruta-detalle").length - 1).toBe(1);
   });
 

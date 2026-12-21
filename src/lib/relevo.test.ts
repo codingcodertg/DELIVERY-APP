@@ -52,7 +52,7 @@ const intertienda = (over: Partial<Delivery> = {}): Delivery => mkDelivery({
   id: "madre", order_no: 1111, order_code: "FV111", order_type: "Intertienda", stage: "approved",
   store: "RDZ McAllen", pickup_name: "RDZ McAllen", pickup_address: "1 Main St, McAllen, TX",
   delivery_name: "RDZ Brownsville", delivery_address: "3 Boca Chica, Brownsville, TX", delivery_lat: 25.9, delivery_lng: -97.5, delivery_pin_source: "geocoded",
-  delivery_date: "2026-11-06", est_pallets: 6, delivery_fee: 40, assigned_driver: "Julio Jijon", route_seq: 2, pickup_seq: 1.5, po2: "PO-9", invoice_num: "170059",
+  delivery_date: "2026-11-06", est_pallets: 6, delivery_fee: 40, assigned_driver: "Ines Prueba", route_seq: 2, pickup_seq: 1.5, po2: "PO-9", invoice_num: "170059",
   ...over,
 });
 
@@ -240,7 +240,7 @@ describe("deshacer el relevo, mientras el paso b no haya salido", () => {
     expect(orderLabel(vuelta)).toBe("FV111");
     expect(esPasoDeRelevo(vuelta)).toBe(false);
     // Lo que era de la orden antes del relevo sigue ahí.
-    expect(vuelta).toMatchObject({ assigned_driver: "Julio Jijon", delivery_date: "2026-11-06", est_pallets: 6, delivery_fee: 40 });
+    expect(vuelta).toMatchObject({ assigned_driver: "Ines Prueba", delivery_date: "2026-11-06", est_pallets: 6, delivery_fee: 40 });
   });
 
   it("con el paso b ya recogido o entregado no se deshace", () => {
@@ -254,7 +254,7 @@ describe("deshacer el relevo, mientras el paso b no haya salido", () => {
   });
 
   it("con el paso a ya recogido, sí: sigue recogida con su chofer y va al destino final", () => {
-    const [a, b] = relevo({ a: { stage: "picked_up", assigned_driver: "Julio Jijon" } });
+    const [a, b] = relevo({ a: { stage: "picked_up", assigned_driver: "Ines Prueba" } });
     expect(sePuedeDeshacer([a, b])).toBe(true);
     const r = alDeshacer([a, b])!;
     expect(r.cambio.stage).toBeUndefined();
@@ -263,7 +263,7 @@ describe("deshacer el relevo, mientras el paso b no haya salido", () => {
   });
 
   it("con el paso a ENTREGADO en la tienda de relevo, la orden sale de ALLÍ: lista, sin chofer y sin marcas de entrega", () => {
-    const [a, b] = relevo({ a: { stage: "delivered", assigned_driver: "Julio Jijon", pod_delivered_at: "2026-11-06T16:00:00.000Z", delivered_address: TIENDAS[1].address, pickup_gps_at: "2026-11-06T15:00:00.000Z" } });
+    const [a, b] = relevo({ a: { stage: "delivered", assigned_driver: "Ines Prueba", pod_delivered_at: "2026-11-06T16:00:00.000Z", delivered_address: TIENDAS[1].address, pickup_gps_at: "2026-11-06T15:00:00.000Z" } });
     expect(sePuedeDeshacer([a, b])).toBe(true);
     const r = alDeshacer([a, b])!;
     expect(r.id).toBe("madre");
@@ -305,10 +305,10 @@ describe("el estado de la orden ENTERA: entregada solo cuando lo está el últim
       { delivery_id: "madre", kind: "picked_up", created_by: "u-julio", created_at: "2026-11-06T15:00:00.000Z" },
       { delivery_id: "madre", kind: "delivered", created_by: "u-julio", created_at: "2026-11-06T17:10:05.000Z" },
     ];
-    const nombre = (id: string | null) => (id === "u-julio" ? "Julio Jijon" : null);
+    const nombre = (id: string | null) => (id === "u-julio" ? "Ines Prueba" : null);
     const pasos = pasosParaVer(pasosDelRelevo([b, a], b), eventos, nombre);
     expect(pasos.map((p) => p.relay_step)).toEqual([1, 2]);
-    expect(pasos[0]).toMatchObject({ stage: "delivered", pickup_name: "RDZ McAllen", delivery_name: "RDZ Weslaco", picked_up_by: "Julio Jijon", picked_up_at: "2026-11-06T15:00:00.000Z", delivered_by: "Julio Jijon", delivered_at: "2026-11-06T17:10:00.000Z" });
+    expect(pasos[0]).toMatchObject({ stage: "delivered", pickup_name: "RDZ McAllen", delivery_name: "RDZ Weslaco", picked_up_by: "Ines Prueba", picked_up_at: "2026-11-06T15:00:00.000Z", delivered_by: "Ines Prueba", delivered_at: "2026-11-06T17:10:00.000Z" });
     expect(pasos[1]).toMatchObject({ stage: "ready", assigned_driver: "Max", pickup_name: "RDZ Weslaco", delivery_name: "RDZ Brownsville", picked_up_at: null, delivered_at: null });
   });
 
@@ -339,16 +339,16 @@ describe("los avisos al planificar", () => {
     const [a, b] = relevo({ b: { assigned_driver: "Max" } });
     const avisos = avisosDeRelevo([a, b]);
     expect(avisos.map((x) => x.tipo)).toEqual(["mismo_dia_otra_ruta"]);
-    expect(avisos[0].en).toContain("make sure Max reaches RDZ Weslaco after Julio Jijon drops it");
+    expect(avisos[0].en).toContain("make sure Max reaches RDZ Weslaco after Ines Prueba drops it");
     expect(avisos[0].ids).toEqual(["madre", "paso-b"]);
   });
 
   it("el mismo día con el mismo chofer: solo si la recogida del b va delante de la entrega del a", () => {
-    expect(avisosDeRelevo(relevo({ a: { route_seq: 3 }, b: { assigned_driver: "Julio Jijon", pickup_seq: 2.5, route_seq: 5 } })).map((x) => x.tipo)).toEqual(["mismo_chofer_al_reves"]);
-    expect(avisosDeRelevo(relevo({ a: { route_seq: 3 }, b: { assigned_driver: "Julio Jijon", pickup_seq: 3.5, route_seq: 5 } }))).toEqual([]);
+    expect(avisosDeRelevo(relevo({ a: { route_seq: 3 }, b: { assigned_driver: "Ines Prueba", pickup_seq: 2.5, route_seq: 5 } })).map((x) => x.tipo)).toEqual(["mismo_chofer_al_reves"]);
+    expect(avisosDeRelevo(relevo({ a: { route_seq: 3 }, b: { assigned_driver: "Ines Prueba", pickup_seq: 3.5, route_seq: 5 } }))).toEqual([]);
     // Sin puesto todavía en la lista (recién asignado): no se sabe, y se dice (medido en el demo: la lista provisional puso
     // la recogida del b delante de la del a).
-    expect(avisosDeRelevo(relevo({ b: { assigned_driver: "Julio Jijon" } })).map((x) => x.tipo)).toEqual(["mismo_chofer_sin_orden"]);
+    expect(avisosDeRelevo(relevo({ b: { assigned_driver: "Ines Prueba" } })).map((x) => x.tipo)).toEqual(["mismo_chofer_sin_orden"]);
   });
 
   it("nada que avisar: días distintos en orden, el b sin chofer, el a ya entregado, o sin relevos", () => {
@@ -383,8 +383,8 @@ describe("las cargas partidas siguen como estaban, y un paso de relevo no entra 
     expect(sePuedePartir(a, 10)).toBe(false);
     expect(sePuedePartir({ ...a, relay_step: null }, 10)).toBe(true);
     expect(sePuedenJuntar({ ...a, est_pallets: 2 }, { ...b, est_pallets: 2, stage: "approved" }, 10)).toBe(false);
-    expect(cargasAlGuardar({ ...a, assigned_driver: null }, { assigned_driver: "Julio Jijon" }, () => 10, "logistics")).toEqual([]);
-    expect(cargasAlGuardar({ ...a, assigned_driver: null, relay_step: null }, { assigned_driver: "Julio Jijon" }, () => 10, "logistics")).toEqual([10, 8]);
+    expect(cargasAlGuardar({ ...a, assigned_driver: null }, { assigned_driver: "Ines Prueba" }, () => 10, "logistics")).toEqual([]);
+    expect(cargasAlGuardar({ ...a, assigned_driver: null, relay_step: null }, { assigned_driver: "Ines Prueba" }, () => 10, "logistics")).toEqual([10, 8]);
   });
 });
 
@@ -395,7 +395,7 @@ const cliente = (over: Partial<Delivery> = {}): Delivery => mkDelivery({
   delivery_name: "Juan Pérez", delivery_address: "100 Ranch Rd, Sullivan City, TX", delivery_lat: 26.55, delivery_lng: -98.4, delivery_pin_source: "geocoded",
   delivery_phone: "+19565550101", customer_email: "juan@example.com", notify_pref: "both", customer_lang: "es",
   account: "Cuenta X", customer_type: "builder", delivery_notes: "Llamar antes de llegar",
-  delivery_date: "2026-11-16", est_pallets: 4, delivery_fee: 90, assigned_driver: "Julio Jijon", invoice_num: "170100",
+  delivery_date: "2026-11-16", est_pallets: 4, delivery_fee: 90, assigned_driver: "Ines Prueba", invoice_num: "170100",
   ...over,
 });
 

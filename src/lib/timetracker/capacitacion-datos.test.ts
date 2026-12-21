@@ -30,7 +30,7 @@ function proveedorReal() {
   const real = {
     ...espias,
     ready: true,
-    me: { id: "yo", fullName: "Everto Prado", role: "employee" },
+    me: { id: "yo", fullName: "Nora Prueba", role: "employee" },
     mySessions: [sesion("real-s")],
     myRequests: [{ id: "real-r", employeeUid: "yo", type: "add", payload: {}, status: "pending", resolvedAt: null, resolvedBy: null, createdAt: "x" }],
   } as unknown as DataState;

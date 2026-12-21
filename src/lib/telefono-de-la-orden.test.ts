@@ -15,15 +15,15 @@ describe("mientras se escribe", () => {
     expect(telefonoAlEscribir("956")).toBe("(956");
     expect(telefonoAlEscribir("9563")).toBe("(956) 3");
     expect(telefonoAlEscribir("956340")).toBe("(956) 340");
-    expect(telefonoAlEscribir("9563405")).toBe("(956) 340-5");
-    expect(telefonoAlEscribir("9563405910")).toBe("(956) 340-5910");
+    expect(telefonoAlEscribir("9565550")).toBe("(956) 555-0");
+    expect(telefonoAlEscribir("9565550100")).toBe("(956) 555-0100");
   });
 
   it("solo números: el «+1», los puntos, asteriscos, letras y espacios no entran; más de 10 no caben", () => {
-    expect(telefonoAlEscribir("+1 956.340.5910")).toBe("(956) 340-5910");
-    expect(telefonoAlEscribir("956*340*5910")).toBe("(956) 340-5910");
-    expect(telefonoAlEscribir("(956) 340-5910a")).toBe("(956) 340-5910");
-    expect(telefonoAlEscribir("(956) 340-59101")).toBe("(956) 340-5910");
+    expect(telefonoAlEscribir("+1 956.555.0100")).toBe("(956) 555-0100");
+    expect(telefonoAlEscribir("956*555*0100")).toBe("(956) 555-0100");
+    expect(telefonoAlEscribir("(956) 555-0100a")).toBe("(956) 555-0100");
+    expect(telefonoAlEscribir("(956) 555-01001")).toBe("(956) 555-0100");
     expect(telefonoAlEscribir("abc")).toBe("");
     expect(telefonoAlEscribir("+")).toBe("");
   });
@@ -41,11 +41,11 @@ describe("mientras se escribe", () => {
 
 describe("al ver y al guardar", () => {
   it("un número completo se ve y se guarda con formato; lo demás, tal cual", () => {
-    expect(telefonoParaVer("956*340*5910")).toBe("(956) 340-5910");
-    expect(telefonoParaVer("956-340-5910 / 956-555-1234")).toBe("956-340-5910 / 956-555-1234");
+    expect(telefonoParaVer("956*555*0100")).toBe("(956) 555-0100");
+    expect(telefonoParaVer("956-555-0100 / 956-555-1234")).toBe("956-555-0100 / 956-555-1234");
     expect(telefonoParaVer(null)).toBe("");
-    expect(conTelefonoEstandar({ delivery_phone: "1-956-340-5910", x: 1 })).toEqual({ delivery_phone: "(956) 340-5910", x: 1 });
-    expect(conTelefonoEstandar({ delivery_phone: "340-5910" })).toEqual({ delivery_phone: "340-5910" });
+    expect(conTelefonoEstandar({ delivery_phone: "1-956-555-0100", x: 1 })).toEqual({ delivery_phone: "(956) 555-0100", x: 1 });
+    expect(conTelefonoEstandar({ delivery_phone: "555-0100" })).toEqual({ delivery_phone: "555-0100" });
     expect(conTelefonoEstandar({ delivery_phone: "   " })).toEqual({ delivery_phone: null });
     const sinTelefono: { account: string; delivery_phone?: string | null } = { account: "Acme" };
     expect(conTelefonoEstandar(sinTelefono)).toBe(sinTelefono);
@@ -63,8 +63,8 @@ describe("puertas", () => {
 
   it("los dos proveedores guardan con el formato al crear y al editar", () => {
     const dp = leer("src/lib/data-provider.tsx");
-    expect(dp).toContain("async (dIn, opts) => {\n      // El teléfono, siempre «(956) 340-5910» al guardar, venga de donde venga (D-630).\n      const d = conTelefonoEstandar(dIn);");
-    expect(dp).toContain("async (id, patchCrudo, opts) => {\n      // El teléfono, siempre «(956) 340-5910» al guardar (D-630).\n      const patchIn = conTelefonoEstandar(patchCrudo);");
+    expect(dp).toContain("async (dIn, opts) => {\n      // El teléfono, siempre «(956) 555-0100» al guardar, venga de donde venga (D-630).\n      const d = conTelefonoEstandar(dIn);");
+    expect(dp).toContain("async (id, patchCrudo, opts) => {\n      // El teléfono, siempre «(956) 555-0100» al guardar (D-630).\n      const patchIn = conTelefonoEstandar(patchCrudo);");
     const local = leer("src/lib/local-data-provider.tsx");
     expect(local).toContain("const d = conTelefonoEstandar(dIn);");
     expect(local).toContain("const patch = conTelefonoEstandar(patchCrudo);");

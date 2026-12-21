@@ -46,17 +46,17 @@ describe("el modelo", () => {
 
 describe("el importador", () => {
   const fila = {
-    "Contractor Company Name": "Red Moon Buikders Llc", "Issued Date": "2026-08-12", "Permit #": "26-00061", "Type": "RNew", "Structure": "Single Family Dwelling",
+    "Contractor Company Name": "Demo Builders G Llc", "Issued Date": "2026-08-12", "Permit #": "26-00061", "Type": "RNew", "Structure": "Single Family Dwelling",
     "Total Sq Ft": 3459, "Value": 330000, "Jobsite Address": "907 Bette St.", "City or County": "Pharr", "Subdivision": "Arnold Grove", "Lot": "58&59", "Block": "unk",
-    "Contractor Address": "509 West Garrison Dr.", "Contractor City": "Pharr", "St": "TX", "Zip": 78577, "Contractor Phone": 9568219906, "Contractor Phone II": "",
+    "Contractor Address": "509 West Garrison Dr.", "Contractor City": "Pharr", "St": "TX", "Zip": 78577, "Contractor Phone": 9565550124, "Contractor Phone II": "",
     "Owner Name": "unk", "Owner Address": "unk", "Owner City": "unk", "Owner State": "unk", "Owner Zip": "unk", "Owner Phone": "unk", "Owner Phone II ": "",
   };
-  it("un permiso → un lead privado: PRIV + permiso, pool por ciudad, contratista en owner_*, teléfono «(956) 821-9906» (D-850), «unk» = nada", () => {
+  it("un permiso → un lead privado: PRIV + permiso, pool por ciudad, contratista en owner_*, teléfono «(956) 555-0124» (D-850), «unk» = nada", () => {
     const l = leadDeFila(fila, 0);
     expect(l).toMatchObject({
       tabs_project: "PRIV 26-00061", pool: "RDZ Pharr", source: "privado", category: "Sirve – usa piso", project_type: "Residential · new",
       project_name: "Single Family Dwelling", facility_name: "Arnold Grove · Lot 58&59", square_footage: 3459, estimated_cost: 330000,
-      registered_date: "2026-08-12", site_address: "907 Bette St.", site_city: "Pharr", owner_name: "Red Moon Buikders Llc", owner_phone: "(956) 821-9906",
+      registered_date: "2026-08-12", site_address: "907 Bette St.", site_city: "Pharr", owner_name: "Demo Builders G Llc", owner_phone: "(956) 555-0124",
       owner_city_state_zip: "Pharr, TX, 78577", tenant_name: null, tenant_phone: null, reason: "Permit 26-00061",
     });
     expect(leadDeFila(fila, 2).tabs_project).toBe("PRIV 26-00061-2");
@@ -72,12 +72,12 @@ describe("el importador", () => {
   it("el cruce: por teléfono (también los de los contactos) antes que por nombre; «Apellido, Nombre» = «Nombre Apellido»; LLC/Inc no cuentan", () => {
     expect(nombreClave("Red Moon Builders, LLC.")).toBe("red moon builders");
     const idx = indiceDeClientes([
-      { id: 1, store: "PHR", account: "RED MOON BUILDERS", unified_account: null, phone: null, contact_name: null, contacts: [{ name: "Ana", phones: ["(956) 821-9906"] }], archived_at: null },
-      { id: 2, store: "MCA", account: "LAURA GARZA", unified_account: null, phone: null, contact_name: null, contacts: [], archived_at: null },
+      { id: 1, store: "PHR", account: "RED MOON BUILDERS", unified_account: null, phone: null, contact_name: null, contacts: [{ name: "Ana", phones: ["(956) 555-0124"] }], archived_at: null },
+      { id: 2, store: "MCA", account: "BRUNO PRUEBA", unified_account: null, phone: null, contact_name: null, contacts: [], archived_at: null },
       { id: 3, store: "BRO", account: "ARCHIVADO LLC", unified_account: null, phone: "956-000-0000", contact_name: null, contacts: [], archived_at: "2026-01-01" },
     ]);
-    expect(cruza(leadDeFila(fila, 0), idx)).toEqual({ id: 1, nota: "Teléfono (956) 821-9906 = RED MOON BUILDERS (PHR)" });
-    expect(cruza(leadDeFila({ ...fila, "Contractor Company Name": "Garza, Laura", "Contractor Phone": "unk" }, 0), idx)).toEqual({ id: 2, nota: "Nombre «laura garza» = LAURA GARZA (MCA)" });
+    expect(cruza(leadDeFila(fila, 0), idx)).toEqual({ id: 1, nota: "Teléfono (956) 555-0124 = RED MOON BUILDERS (PHR)" });
+    expect(cruza(leadDeFila({ ...fila, "Contractor Company Name": "Prueba, Bruno", "Contractor Phone": "unk" }, 0), idx)).toEqual({ id: 2, nota: "Nombre «bruno prueba» = BRUNO PRUEBA (MCA)" });
     expect(cruza(leadDeFila({ ...fila, "Contractor Company Name": "Archivado Llc", "Contractor Phone": "956-000-0000" }, 0), idx)).toBeNull();
     expect(cruza(leadDeFila({ ...fila, "Contractor Company Name": "Nadie", "Contractor Phone": "unk" }, 0), idx)).toBeNull();
   });

@@ -57,7 +57,7 @@ describe("los contactos que estaban escritos juntos en las columnas de antes", (
   it("un número mal escrito (7 dígitos o más que no cuadran) sigue siendo un teléfono, tal cual; menos, no", () => {
     expect(de("956-555-12")).toEqual([uno({ phones: ["956-555-12"] })]);
     expect(de("956-555-0101 - Dora - owner 100%")).toEqual([uno({ name: "DORA", title: "OWNER 100%", phones: ["(956) 555-0101"] })]);
-    expect(de("JOSE LUNA")).toEqual([uno({ name: "JOSE LUNA" })]);
+    expect(de("LUIS MODELO")).toEqual([uno({ name: "LUIS MODELO" })]);
   });
   it("el correo: varios con «;» van al primero; un número escrito en el correo, a sus teléfonos; «Nombre <correo>» da el nombre", () => {
     expect(de("956-555-0303 - Leo", { email: "A@x.example; b@y.example" })).toEqual([uno({ name: "LEO", phones: ["(956) 555-0303"], emails: ["a@x.example", "b@y.example"] })]);

@@ -6,7 +6,7 @@ const NOW = Date.parse("2026-08-12T18:00:00Z");
 const minsAgo = (m: number) => new Date(NOW - m * 60000).toISOString();
 
 const users = [
-  { id: "d1", full_name: "Maximo Garza", role: "driver" },
+  { id: "d1", full_name: "Hugo Prueba", role: "driver" },
   { id: "d2", full_name: "Luis Perez", role: "driver" },
 ] as Profile[];
 
@@ -37,7 +37,7 @@ describe("trackingGaps", () => {
   it("flags a driver whose phone stopped reporting", () => {
     const gaps = trackingGaps(users, [shift("d1", 120)], [fix("d1", 40)], NOW);
     expect(gaps).toHaveLength(1);
-    expect(gaps[0].driver).toBe("Maximo Garza");
+    expect(gaps[0].driver).toBe("Hugo Prueba");
     expect(gaps[0].quietForMin).toBe(40);
   });
 
@@ -69,14 +69,14 @@ describe("trackingGaps", () => {
       [fix("d1", 20), fix("d2", 55)],
       NOW,
     );
-    expect(gaps.map((g) => g.driver)).toEqual(["Luis Perez", "Maximo Garza"]);
+    expect(gaps.map((g) => g.driver)).toEqual(["Luis Perez", "Hugo Prueba"]);
   });
 });
 
 describe("liveDriverNames", () => {
   it("marks a clocked-in driver who is reporting", () => {
     const live = liveDriverNames(users, [shift("d1", 60)], [fix("d1", 2)], NOW);
-    expect([...live]).toEqual(["Maximo Garza"]);
+    expect([...live]).toEqual(["Hugo Prueba"]);
   });
 
   it("drops a driver whose phone went quiet", () => {

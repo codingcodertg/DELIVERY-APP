@@ -57,7 +57,7 @@ export function normalizaNombre(s: string | null | undefined): string {
   return x.split(" ").filter((t) => t !== "" && !FORMA.has(t)).join(" ");
 }
 
-/** Los teléfonos de un campo (puede traer dos: «956-708-0518 / 956-378-3332»), como 10 dígitos. Sin el 1 de delante. */
+/** Los teléfonos de un campo (puede traer dos: «956-555-0118 / 956-555-0119»), como 10 dígitos. Sin el 1 de delante. */
 export function telefonos(s: string | null | undefined): string[] {
   const out = new Set<string>();
   for (const trozo of (s ?? "").split(/[/,;|]|\band\b|\bor\b|\by\b/i)) {

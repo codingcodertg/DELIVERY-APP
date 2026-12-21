@@ -13,7 +13,7 @@ const TIENDAS: NamedLocation[] = [
 ];
 
 const GENTE = [
-  u("1", "Patricia Hernández", "sales", "McAllen"),
+  u("1", "Pedro Ejemplo", "sales", "McAllen"),
   u("2", "Ana Ruiz", "driver", "McAllen"),
   u("3", "Beto Salinas", "warehouse", "Brownsville"),
   u("4", "Carla Vega", "admin", "McAllen"),
@@ -32,7 +32,7 @@ describe("el orden: tiendas como en Ajustes, y dentro por nombre", () => {
 
   it("dentro de cada tienda, por nombre", () => {
     expect(grupos[0].filas.map((f) => f.user.full_name)).toEqual([
-      "Ana Ruiz", "Carla Vega", "Patricia Hernández",
+      "Ana Ruiz", "Carla Vega", "Pedro Ejemplo",
     ]);
   });
 
@@ -82,7 +82,7 @@ describe("el buscador filtra antes de agrupar", () => {
   });
 
   it("no distingue mayúsculas y busca dentro del nombre", () => {
-    expect(totalFilas(agruparPorTienda(GENTE, TIENDAS, "HERNÁNDEZ".toLowerCase()))).toBe(1);
+    expect(totalFilas(agruparPorTienda(GENTE, TIENDAS, "EJEMPLO".toLowerCase()))).toBe(1);
     expect(totalFilas(agruparPorTienda(GENTE, TIENDAS, "a"))).toBeGreaterThan(1);
   });
 

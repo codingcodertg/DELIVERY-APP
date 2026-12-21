@@ -89,7 +89,7 @@ teléfonos están TODOS en ALL (medido, abajo). Los 9 que no casan son erratas (
 | CONTACT | 271 | 13 | `0`=255; 16 nombres reales | Sí, `contact_name` (el `0` es null) |
 | TITLE | 4 | 2 | OWNER ×3, «.» | Sí, `contact_title` (campo de la app, aunque hoy vacío) |
 | ADRESS | 0 | 0 | Vacía | Sí, `address` (campo de la app, aunque hoy vacío) |
-| Main Phone | 858 | 766 | `0`=63; 5 que no son teléfonos («JOSE LLORENTE», «CRR FRIEND», «956-686-772»…) | Sí, `phone`, tal cual |
+| Main Phone | 858 | 766 | `0`=63; 5 que no son teléfonos («ELENA PRUEBA», «CRR FRIEND», «956-686-772»…) | Sí, `phone`, tal cual |
 | Main Email | 746 | 511 | `0`=154; 7 `managementrft@rdztilegroup.net` (internos) | Sí, `email`, tal cual |
 | QB Credit Limit | 322 | 41 | 0=144; 10000=30; 6000=19; 5000=14; 20000=13… | Sí, `credit_limit` |
 | Terms | 791 | 15 | Due on receipt 392+43 · Net 30 165+77 · 25 Days 48 · Net 15 31+14 · NET 6 · net 7 · CASH · CREDIT · «45 days.» (mayúsculas mezcladas) | Sí, `terms`, tal cual |
@@ -117,7 +117,7 @@ Net 15 15…) · Rep (197: IM 143, RMC 13, CRR 13, EB. 11, JA 6…) · Credit Li
 
 **Qué se repite con ALL:** 205 de los 214 nombres están en ALL por ACCOUNT exacto; 0 más por UNIFIED; los **138
 teléfonos de la RHC están todos en ALL**. Los 9 que no casan: AAP DESIGN CONTRUCTION, BRN DEVELOPMENTS, EASY SOLUTIONS,
-GALLERY HOMES, KMR BUILDERS, PASO RESIDENCIAL, SEAL CONSTRUCTION, TLAPALERIA, WM BURNS CONSTRUCTION.
+GALLERY HOMES, DEMO BUILDERS O, PASO RESIDENCIAL, DEMO BUILDERS M, TLAPALERIA, DEMO BUILDERS F.
 **Lo que SOLO tiene la RHC:** el saldo (`Balance`), que es una foto del 17/10/2025 y envejece; y el vendedor `Rep` de
 RHC, que en ALL ya está como `Assigned Store Rep QB` (IM 143 en los dos). Por eso no se carga.
 

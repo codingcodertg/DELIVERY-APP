@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { descargable, hostsDeFotos, leeTarjetas, planDe } from "./importa-de-axen.mjs";
 
 const JSON_DE_PRUEBA = [
-  { slug: "jose-perez", full_name: "Jose Perez", role_es: "Marketing", role_en: "Marketing", store: "brownsville",
+  { slug: "jose-perez", full_name: "Pilar Prueba", role_es: "Marketing", role_en: "Marketing", store: "brownsville",
     phone: "+19568171588", whatsapp: "+19566172659", email: "jose@axen-growth.com",
     photo_url: "https://contratista.example.supabase.co/storage/v1/object/public/avatars/jose.png", cover_url: "" },
   { slug: "ana-x", full_name: "Ana X", store: "", photo_url: "http://contratista.example.supabase.co/a.jpg", cover_url: "" },

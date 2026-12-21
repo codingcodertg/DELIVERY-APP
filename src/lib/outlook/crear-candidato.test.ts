@@ -54,7 +54,7 @@ function dbFalsa(filas: Fila[]) {
 
 /** Solicitud de Indeed: el correo del relay (no identifica a nadie) salvo que el test diga otra cosa. */
 const solicitud = (p: Partial<CandidatoDeIndeed>): CandidatoDeIndeed => ({
-  name: "Johnathon Garza",
+  name: "Dario Ejemplo",
   email: "r7k2mx@indeedemail.com",
   correoEsRelay: true,
   phone: "9565550177",
@@ -69,7 +69,7 @@ const solicitud = (p: Partial<CandidatoDeIndeed>): CandidatoDeIndeed => ({
 
 /** Ficha existente: todos los campos del importador, vacíos salvo los que el test pone. */
 const ficha = (p: Partial<Fila> & { id: string }): Fila => ({
-  name: "Johnathon Garza",
+  name: "Dario Ejemplo",
   phone: null,
   email: null,
   role: null,
@@ -110,7 +110,7 @@ describe("crearCandidatoDesdeCorreo: el alta sobre una persona existente", () =>
   });
 
   it("coincidencia por TELÉFONO: llena solo los campos vacíos (puesto, ciudad, dónde vive, correo)", async () => {
-    const { db, escrituras } = dbFalsa([ficha({ id: "c2", name: "Johnathon Garza", phone: "956-555-0177", location: "Harlingen, TX" })]);
+    const { db, escrituras } = dbFalsa([ficha({ id: "c2", name: "Dario Ejemplo", phone: "956-555-0177", location: "Harlingen, TX" })]);
     const r = await crearCandidatoDesdeCorreo(db, solicitud({}), null);
     expect(r).toEqual({ resultado: "duplicate", candidateId: "c2", avisoCv: null, aviso: null });
     expect(escrituras).toEqual([
@@ -126,7 +126,7 @@ describe("crearCandidatoDesdeCorreo: el alta sobre una persona existente", () =>
     const { db, escrituras } = dbFalsa([ficha({ id: "c3", name: "J Garza", email: "johnathon.garza@example.com", location: "Harlingen, TX" })]);
     const r = await crearCandidatoDesdeCorreo(
       db,
-      solicitud({ name: "Johnathon Garza", phone: "", email: "johnathon.garza@example.com", correoEsRelay: false, location: "McAllen, TX" }),
+      solicitud({ name: "Dario Ejemplo", phone: "", email: "johnathon.garza@example.com", correoEsRelay: false, location: "McAllen, TX" }),
       null,
     );
     expect(r.resultado).toBe("duplicate");
@@ -140,6 +140,6 @@ describe("comoCoincide con nombre que choca (revisión de seguridad)", () => {
     expect(comoCoincide({ phone: "(956) 555-1234", name: "Maria Lopez" }, { phone: "9565551234", email: null, correoEsRelay: false, name: "Juan Perez" })).toBe("nombre");
   });
   it("mismo teléfono y mismo nombre (sin acentos ni mayúsculas) sí cuenta por teléfono", () => {
-    expect(comoCoincide({ phone: "(956) 555-1234", name: "José Pérez" }, { phone: "9565551234", email: null, correoEsRelay: false, name: "jose perez" })).toBe("telefono");
+    expect(comoCoincide({ phone: "(956) 555-1234", name: "Pílar Prueba" }, { phone: "9565551234", email: null, correoEsRelay: false, name: "pilar prueba" })).toBe("telefono");
   });
 });

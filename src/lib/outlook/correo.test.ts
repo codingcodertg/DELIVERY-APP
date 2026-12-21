@@ -22,7 +22,7 @@ const mensajeDeLista = {
     {
       id: "m1",
       internetMessageId: "<a@b>",
-      subject: "Johnathon Garza applied",
+      subject: "Dario Ejemplo applied",
       from: { emailAddress: { address: "NoReply@Indeed.com", name: "Indeed" } },
       replyTo: [],
       receivedDateTime: "2026-11-16T10:00:00Z",

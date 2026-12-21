@@ -97,12 +97,12 @@ describe("filaACliente", () => {
     for (const col of ["crm_type_store", "crm_type_group", "associated_with"]) expect(sql).toContain(`${col} = coalesce(excluded.${col}, erp.customers.${col})`);
     expect(sql).not.toMatch(/archived_at|archived_reason|\bnotes\b/);
   });
-  it("D-635: sale en el formato de la app: nombres en MAYUSCULAS con un espacio, telefono (956) 340-5910, correo en minusculas", () => {
-    const c = filaACliente({ store: "PHR", account: "Durga  properties ", unified_account: "Durga", contact_name: "jose  de la rosa", phone: "956*789*2929", email: " Ana@Acme.COM ", rep_qb: "im", terms: "Net 30" });
+  it("D-635: sale en el formato de la app: nombres en MAYUSCULAS con un espacio, telefono (956) 555-0100, correo en minusculas", () => {
+    const c = filaACliente({ store: "PHR", account: "Durga  properties ", unified_account: "Durga", contact_name: "vera  prueba modelo muestra", phone: "956*555*0111", email: " Ana@Acme.COM ", rep_qb: "im", terms: "Net 30" });
     expect(c.account).toBe("DURGA PROPERTIES");
     expect(c.unified_account).toBe("DURGA");
-    expect(c.contact_name).toBe("JOSE DE LA ROSA");
-    expect(c.phone).toBe("(956) 789-2929");
+    expect(c.contact_name).toBe("VERA PRUEBA MODELO MUESTRA");
+    expect(c.phone).toBe("(956) 555-0111");
     expect(c.email).toBe("ana@acme.com");
     // Lo que no tiene formato decidido se queda como viene.
     expect(c.rep_qb).toBe("im");
@@ -132,11 +132,11 @@ describe("la clave natural y la fusion", () => {
   });
   it("fusiona: la primera manda y la segunda rellena los huecos", () => {
     const a = filaACliente({ store: "BRO", account: "Paseo", rep_qb: "CRR", email: "a@b.co", phone: null });
-    const b = filaACliente({ store: "BRO", account: "PASEO", rep_qb: "XX", email: "otro@b.co", phone: "956 909-5665" });
+    const b = filaACliente({ store: "BRO", account: "PASEO", rep_qb: "XX", email: "otro@b.co", phone: "956 555-0115" });
     const f = fusiona(a, b);
     expect(f.rep_qb).toBe("CRR");
     expect(f.email).toBe("a@b.co");
-    expect(f.phone).toBe("(956) 909-5665");
+    expect(f.phone).toBe("(956) 555-0115");
   });
   it("preparar: dedupe por clave, cuenta fusionadas y saltadas, y agrupa por tienda y estado", () => {
     const p = preparar([

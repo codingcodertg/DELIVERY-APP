@@ -836,7 +836,7 @@ export function parcheDe(form: Record<string, string>, original: Record<string, 
       parche[campo.key] = n === "" ? null : n;
       continue;
     }
-    // D-635: lo que se guarda va en su formato (nombres en MAYÚSCULAS, teléfono «(956) 340-5910», correo en minúsculas).
+    // D-635: lo que se guarda va en su formato (nombres en MAYÚSCULAS, teléfono «(956) 555-0100», correo en minúsculas).
     // Si en formato es lo mismo que ya había, no hay cambio que guardar.
     const f = campo.key === "store" ? v.toUpperCase() : formatoDeCampo(campo.key, v);
     if (f === o) continue;

@@ -136,7 +136,7 @@ export function filaACliente(o) {
   }
   if (c.store !== null) c.store = c.store.toUpperCase();
   // D-635: el mismo formato que la app al guardar (nombres en MAYUSCULAS con un solo espacio, telefono
-  // «(956) 340-5910», correo en minusculas). Tambien hace que la clave natural de un Excel nuevo case con la fila ya
+  // «(956) 555-0100», correo en minusculas). Tambien hace que la clave natural de un Excel nuevo case con la fila ya
   // guardada en formato: «DURGA  PROPERTIES» y «DURGA PROPERTIES» son la misma.
   Object.assign(c, estandarizaCliente(c));
   // Los terminos como las tres opciones de la ficha (src/lib/customers/terminos.ts): «NET 30» -> «Net 30», «COD» ->

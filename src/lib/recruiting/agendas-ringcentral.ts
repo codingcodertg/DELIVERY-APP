@@ -3,7 +3,7 @@
 // de «Careers» y no en la suya: «osea yo solo quiero que el contacto me aparezca a mi tambien mas que todo en mi ring
 // central agenda».
 //
-// Medido el 2026-10-19: su RingCentral es OTRA cuenta (682192050, número principal 956-782-4603; él es la extensión 908) y
+// Medido el 2026-10-19: su RingCentral es OTRA cuenta (682192050, número principal 956-555-0102; él es la extensión 908) y
 // la app de RTG Hub es privada de la cuenta de «Careers» («Access to account [682192050] is prohibited for private
 // application»). Con una app creada por él en su cuenta y un JWT de su usuario, el token sale con `Contacts` y su agenda
 // se lee (0 contactos). Así que cada agenda extra es una app + un JWT propios, y van en UNA variable de entorno:

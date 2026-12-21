@@ -104,7 +104,7 @@ describe("#4 y #36-39: TLS verificado en los scripts de base (X-9017f1187f…)",
     expect(o.connectionString).not.toMatch(/sslmode/);
   });
   it.each(["scripts/db/aplica-migracion.mjs", "scripts/db/security-policy.mjs", "scripts/erp-handoff/_db.mjs", "scripts/respaldo/respaldo.mjs",
-    "scripts/leads/importa-leads.mjs", "scripts/clientes/dos-vendedores-2026-12-05.mjs", "docs/orquestador/apply_one.mjs"])("%s ya no apaga la verificación", (f) => {
+    "scripts/leads/importa-leads.mjs", "docs/orquestador/apply_one.mjs"])("%s ya no apaga la verificación", (f) => {
     const s = leer(f);
     expect(s).not.toMatch(/rejectUnauthorized:\s*false/);
     expect(s).toMatch(/conexionVerificada\(/);

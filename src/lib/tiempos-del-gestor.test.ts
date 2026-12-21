@@ -5,7 +5,7 @@ import { textoDeLaLlegada } from "./medida-de-ruta";
 import type { ParadaDeLaLista } from "./lista-unica";
 
 /* D-906 (2026-11-06) · Roberto (admin), en el Gestor de Rutas a las 09:25: «Something is off with the times». La ruta de
- * Ernesto Castillo decía «Base: salida 01:43» y sus paradas pendientes 02:04, 02:51, 03:11 … 07:18 —de madrugada—; lo ya
+ * Tomas Ejemplo decía «Base: salida 01:43» y sus paradas pendientes 02:04, 02:51, 03:11 … 07:18 —de madrugada—; lo ya
  * hecho, «prevista 14:52, real 08:55, −357 min». Ernesto había empezado por el final de su lista.
  *
  * Aquí va esa ruta con sus tiendas de verdad (las coordenadas de Ajustes) y las horas reales de ese día; los pines de los
@@ -112,7 +112,7 @@ describe("la captura de Roberto: Ernesto empezó por el final de su lista", () =
 });
 
 describe("la forma de la ruta: hacerla en orden no vuelve a medir; hacerla fuera de orden, sí", () => {
-  const firma = (ordenes: readonly Orden[]) => firmaDeLaForma(DIA, "Ernesto Castillo", ordenes, LISTA, "RDZ McAllen>RDZ McAllen");
+  const firma = (ordenes: readonly Orden[]) => firmaDeLaForma(DIA, "Tomas Ejemplo", ordenes, LISTA, "RDZ McAllen>RDZ McAllen");
   const nada = ORDENES.map((o) => ({ ...o, stage: "ready", pickup_gps_at: null, pod_delivered_at: null }));
   it("recoger en Edinburg y entregar la primera, en el orden de la lista: la misma forma (D-584)", () => {
     const enOrden = nada.map((o) => (["FW182", "FW183", "FW167", "FW186"].includes(o.id) ? { ...o, stage: o.id === "FW186" ? "delivered" : "picked_up", pickup_gps_at: A_LAS("08:30"), pod_delivered_at: o.id === "FW186" ? A_LAS("09:05") : null } : o));

@@ -33,7 +33,7 @@ describe("qué etapas ofrece la burbuja, rol por rol, medido contra el guard (17
   it("almacén en su tienda: adelante (comenzar, listo), un paso atrás con motivo y RECHAZAR con motivo (295); nunca anular, aprobar ni entregar", () => {
     expect(tabla("warehouse", true)).toEqual({
       draft: {}, pending: {}, rejected: {}, canceled: {},
-      // 295 (ayuda de Antonio Ruiz): rechaza lo que no puede preparar; vuelve a ventas.
+      // 295 (ayuda de Alba Prueba): rechaza lo que no puede preparar; vuelve a ventas.
       approved:   { fulfilling: "tarifa", ready: "tarifa_y_pallets", rejected: "motivo_rechazo" },
       fulfilling: { ready: "pallets", approved: "motivo_deshacer", rejected: "motivo_rechazo" },
       // «Recoger» (→ picked_up) se queda en la ficha: GPS, cargas partidas y chofer.

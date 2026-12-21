@@ -23,7 +23,7 @@ const ic = (over: Partial<Delivery> = {}): Delivery => mkDelivery({
   store: "RDZ Pharr", pickup_name: "RDZ McAllen", pickup_address: "1 Main St, McAllen, TX",
   delivery_name: "Ana Cliente", delivery_address: "55 Oak Rd, Edinburg, TX",
   delivery_date: "2026-11-20", est_pallets: 6, actual_pallets: 6, delivery_fee: 40,
-  assigned_driver: "Julio Jijon", route_seq: 2, pickup_seq: 1, invoice_num: "170099",
+  assigned_driver: "Ines Prueba", route_seq: 2, pickup_seq: 1, invoice_num: "170099",
   relay_step: null, order_suffix: null,
   ...over,
 } as Partial<Delivery>);

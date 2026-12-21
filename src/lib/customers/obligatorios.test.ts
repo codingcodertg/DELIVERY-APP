@@ -8,7 +8,7 @@ import { contactoVacio } from "./contactos";
 
 const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8").split("\r\n").join("\n");
 const sinComentarios = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const lleno = { ...contactoVacio(), name: "Omar", title: "Owner", phones: ["(956) 261-4318"], emails: ["omar@example.com"], address: "4301 W Business 83" };
+const lleno = { ...contactoVacio(), name: "Omar", title: "Owner", phones: ["(956) 555-0120"], emails: ["omar@example.com"], address: "4301 W Business 83" };
 
 describe("faltanEnElAlta", () => {
   it("con todo puesto, nada falta; ni en la solicitud ni en el alta directa", () => {

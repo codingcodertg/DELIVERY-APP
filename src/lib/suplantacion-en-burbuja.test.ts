@@ -18,7 +18,7 @@ import { IMPERSONACION_MINUTOS } from "@/lib/impersonation";
  */
 
 const leer = (r: string) => readFileSync(r, "utf8").split("\r\n").join("\n");
-const ernesto: Suplantacion = { como: "Ernesto Castillo", inicio: 1_000_000, cambiaContrasena: false, idioma: "en" };
+const ernesto: Suplantacion = { como: "Tomas Ejemplo", inicio: 1_000_000, cambiaContrasena: false, idioma: "en" };
 
 describe("cuándo es naranja", () => {
   it("naranja solo dentro de una suplantación; fuera, la burbuja de siempre", () => {
@@ -198,8 +198,8 @@ describe("el aspecto: naranja con tokens, el rojo encima, del alto de un dedo y 
 
 describe("la barra de arriba: el chip «viendo como» (24 nov)", () => {
   it("el chip dice «Viewing as …» en inglés y «Estás como …» en español, con el nombre", () => {
-    expect(textosDeLaBarra({ como: "Baudelio Sepeda", idioma: "en" }).chip).toBe("Viewing as Baudelio Sepeda");
-    expect(textosDeLaBarra({ como: "Baudelio Sepeda", idioma: "es" }).chip).toBe("Estás como Baudelio Sepeda");
+    expect(textosDeLaBarra({ como: "Clara Ejemplo", idioma: "en" }).chip).toBe("Viewing as Clara Ejemplo");
+    expect(textosDeLaBarra({ como: "Clara Ejemplo", idioma: "es" }).chip).toBe("Estás como Clara Ejemplo");
   });
 
   it("el botón «↩» dice «Back to my user» / «Volver a mi usuario», y «Going back…» mientras vuelve", () => {
