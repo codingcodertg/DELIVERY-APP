@@ -259,10 +259,19 @@
   let tituloIndeed = null;
   let puestoSeguro = false;
 
+  // 0.8.1: nonce del trabajo de la pestaña auxiliar (#rtg-aux.<nonce>; sessionStorage por si Indeed redirige y pierde
+  // el hash). Va en cada mensaje: el worker descarta los de un perfil anterior de la misma pestaña reutilizada.
+  const nonceAux = (() => {
+    try {
+      const n = N.nonceDeHash(location.hash);
+      if (n) { sessionStorage.setItem("__rtgAuxNonce", n); return n; }
+      return sessionStorage.getItem("__rtgAuxNonce") || null;
+    } catch { return null; }
+  })();
   const pideAlServicio = (msg) =>
     new Promise((r) => {
       try {
-        chrome.runtime.sendMessage(msg, (res) => r(chrome.runtime.lastError ? null : res));
+        chrome.runtime.sendMessage(nonceAux ? { ...msg, nonce: nonceAux } : msg, (res) => r(chrome.runtime.lastError ? null : res));
       } catch {
         r(null);
       }

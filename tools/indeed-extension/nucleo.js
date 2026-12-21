@@ -806,11 +806,26 @@
    * la guarda en sessionStorage (sobrevive a redirecciones del mismo origen) y finge visibilidad/foco solo ahí.
    */
   const MARCA_AUX = "rtg-aux";
-  function urlAuxiliar(url) {
+  function urlAuxiliar(url, nonce) {
     const u = String(url || "");
     if (!u) return u;
     const i = u.indexOf("#");
-    return i < 0 ? `${u}#${MARCA_AUX}` : `${u.slice(0, i)}#${MARCA_AUX}`;
+    const marca = nonce ? `${MARCA_AUX}.${nonce}` : MARCA_AUX;
+    return i < 0 ? `${u}#${marca}` : `${u.slice(0, i)}#${marca}`;
+  }
+  /** 0.8.1: el nonce del trabajo en el hash de la pestaña auxiliar (#rtg-aux.<nonce>) o null. */
+  function nonceDeHash(hash) {
+    const m = /^#?rtg-aux\.([A-Za-z0-9_-]{8,64})$/.exec(String(hash || ""));
+    return m ? m[1] : null;
+  }
+  /**
+   * 0.8.1: ¿este mensaje es del trabajo ACTUAL de la pestaña auxiliar? La pestaña se reutiliza entre perfiles, así que un
+   * mensaje tardío del perfil anterior no debe tomarse por el actual: pestaña, nonce y perfil de sender.url deben casar.
+   */
+  function auxMensajeValido(aux, tabId, nonce, senderUrl) {
+    if (!aux || typeof aux.tabId !== "number" || aux.tabId < 0 || aux.tabId !== tabId) return false;
+    if (!aux.nonce || nonce !== aux.nonce) return false;
+    return aterrizoEnPerfil(aux.perfil, senderUrl);
   }
   /**
    * 0.7.9: dónde va la ventanita del perfil (popup sin foco): esquina inferior derecha de la ventana del dueño, entera
@@ -1140,7 +1155,7 @@
     resumeKeyDeUrl, ocultaRuta, rutaSegura, clavesDeParametros, capturaValida,
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
-    perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil, urlAuxiliar, geometriaVentanaAux, tocaOtroIntento, MARCA_AUX,
+    perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil, urlAuxiliar, nonceDeHash, auxMensajeValido, geometriaVentanaAux, tocaOtroIntento, MARCA_AUX,
     descargaDeIndeed, descargaParaClave, descargaManual, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
     colaAgrega, colaSiguiente, colaProximo, colaMarcaCorriendo, colaReintentable, colaTermina, colaRepara, colaResumen, colaBadge, colaLineas,
     COLA_MAX_INTENTOS, COLA_BACKOFF_MS, COLA_ATASCO_MS,

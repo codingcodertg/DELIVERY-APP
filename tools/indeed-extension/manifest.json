@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RTG Hub · Indeed",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Envía a RTG Hub las solicitudes y mensajes de Indeed que abres. Al pulsar Enviar en Messages trae el perfil y el CV en una cola en segundo plano.",
   "icons": {
     "16": "icons/icon-16.png",

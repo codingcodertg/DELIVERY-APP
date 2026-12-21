@@ -201,6 +201,7 @@ async function correPerfil(trabajo) {
   ultimoFoco = null;
   let tabId = null;
   let alCerrar = null;
+  let alCambiarRef = null;
   const r = await new Promise((resolver) => {
     let hecho = false;
     const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 23 s" }), TIEMPO_AUX_MS);
@@ -210,16 +211,29 @@ async function correPerfil(trabajo) {
       hecho = true;
       clearTimeout(timer);
       chrome.tabs.onRemoved.removeListener(alCerrar);
+      if (alCambiarRef) chrome.tabs.onUpdated.removeListener(alCambiarRef);
       aux = null;
       resolver(x);
     }
     // aux se fija ANTES de navegar: el content script de la página nueva pregunta «auxiliar?» al cargar.
-    aux = { tabId: -1, perfil, externalId: trabajo.id, fin, hijas: [], foco: null };
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const destino = N.urlAuxiliar(perfil.url, nonce);
+    aux = { tabId: -1, perfil, externalId: trabajo.id, nonce, fin, hijas: [], foco: null };
     chrome.tabs.onRemoved.addListener(alCerrar);
-    ventanaAux(N.urlAuxiliar(perfil.url), (id) => {
-      tabId = id;
+    // aux.tabId se fija solo cuando la pestaña YA cargó la URL nueva (con este nonce): antes, nada de ella cuenta.
+    const alCambiar = (id, cambio, tab) => {
+      const u = (cambio && cambio.url) || (tab && tab.url) || "";
+      if (id !== tabId || !u.includes(nonce)) return;
+      chrome.tabs.onUpdated.removeListener(alCambiar);
       if (aux && aux.fin === fin) aux.tabId = id;
-    }).catch(() => fin({ result: "failed", error: "no se pudo abrir el perfil" }));
+    };
+    alCambiarRef = alCambiar;
+    chrome.tabs.onUpdated.addListener(alCambiar);
+    ventanaAux(destino, (id) => { tabId = id; })
+      .then(async () => {
+        const t = await chrome.tabs.get(tabId).catch(() => null);
+        if (t && t.url && t.url.includes(nonce)) alCambiar(tabId, null, t);
+      }).catch(() => fin({ result: "failed", error: "no se pudo abrir el perfil" }));
   });
   if (r.result === "saved" || r.result === "exists") return r;
   // 0.7.2: si no se guardó, el motivo lleva la versión y lo que vio chrome.downloads.
@@ -589,15 +603,16 @@ async function devuelveFoco() {
   if (typeof f.tabId === "number") await chrome.tabs.update(f.tabId, { active: true }).catch(() => {});
 }
 
-const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
+// 0.8.1: la pestaña auxiliar se reutiliza: además del id de pestaña, el nonce del trabajo y el perfil de sender.url.
+const esAux = (sender, msg) => !!(sender && sender.tab && N.auxMensajeValido(aux, sender.tab.id, msg && msg.nonce, sender.url || sender.tab.url || ""));
 
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg && msg.tipo === "auxiliar?") {
-    responder(esAux(sender) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId, version: VERSION } : { ok: false });
+    responder(esAux(sender, msg) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId, version: VERSION } : { ok: false });
     return false;
   }
   if (msg && msg.tipo === "auxiliarFin") {
-    if (esAux(sender)) {
+    if (esAux(sender, msg)) {
       const r = msg.resultado || {};
       aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 400) : null, perfil: r.perfil === true, via: typeof r.via === "string" ? r.via.slice(0, 40) : undefined });
     }
@@ -627,7 +642,7 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     return true;
   }
   // El CV de la pestaña auxiliar va SIEMPRE al externalId que guardó el worker, no al que diga la pestaña.
-  const idCv = msg && msg.tipo === "cv" && esAux(sender) ? aux.externalId : msg && msg.externalId;
+  const idCv = msg && msg.tipo === "cv" && esAux(sender, msg) ? aux.externalId : msg && msg.externalId;
   const trabajo =
     msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(idCv, msg.base64) : msg && msg.tipo === "perfilAuto" ? perfilAuto(msg, sender) : msg && msg.tipo === "colaEstado" ? estadoCola() : msg && msg.tipo === "colaLimpia" ? limpiaCola() : null;
   if (!trabajo) return false;

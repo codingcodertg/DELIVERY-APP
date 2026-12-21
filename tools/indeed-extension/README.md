@@ -119,6 +119,9 @@ pedía; y el resultado solo llegaba a la pestaña que lo pidió. Ahora:
   (`chrome.alarms` lo despierta cada minuto mientras haya pendientes).
 - **Estado**: número de pendientes en el icono de la extensión («!» en rojo si algo falló); en el panel, la lista de los
   últimos candidatos con ⏳ en cola / ⟳ bajando / ✓ guardado / ✗ motivo, y **Borrar terminados**.
+- 0.8.1: cada trabajo lleva un nonce en la URL auxiliar (`#rtg-aux.<nonce>`); el worker solo acepta mensajes de la
+  pestaña auxiliar con ese nonce y con el perfil correcto en su URL, así un mensaje tardío del perfil anterior nunca
+  pega un CV al candidato siguiente.
 - Permiso nuevo: `alarms` (no pide confirmación). Las funciones de la cola están en `nucleo.js` (`cola*`) con pruebas.
 
 ## Qué se envía

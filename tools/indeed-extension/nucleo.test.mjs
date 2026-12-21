@@ -681,3 +681,22 @@ test("cola: resumen, número del icono y líneas del panel", () => {
   assert.match(l[0], /Dani/);
   assert.match(l[3], /Ana: en cola/);
 });
+
+test("0.8.1 pestaña auxiliar reutilizada: solo vale el mensaje con el nonce del trabajo actual", () => {
+  const url = "https://resumes.indeed.com/resume/KEYNEW123456";
+  const perfil = N.perfilDeEnlace(url);
+  const aux = { tabId: 7, nonce: "aaaa1111bbbb2222", perfil };
+  const u = N.urlAuxiliar(url, aux.nonce);
+  assert.equal(N.nonceDeHash(new URL(u).hash), aux.nonce);
+  assert.equal(N.urlAuxiliar(url), url + "#" + N.MARCA_AUX);
+  assert.equal(N.auxMensajeValido(aux, 7, aux.nonce, u), true);
+  // nonce del perfil anterior (mensaje tardío) → rechazado
+  assert.equal(N.auxMensajeValido(aux, 7, "oldoldoldold0000", u), false);
+  assert.equal(N.auxMensajeValido(aux, 7, undefined, u), false);
+  // URL del perfil anterior aunque el nonce coincida → rechazado
+  assert.equal(N.auxMensajeValido(aux, 7, aux.nonce, "https://resumes.indeed.com/resume/KEYOLD654321"), false);
+  // otra pestaña o pestaña aún sin confirmar (tabId -1) → rechazado
+  assert.equal(N.auxMensajeValido(aux, 8, aux.nonce, u), false);
+  assert.equal(N.auxMensajeValido({ ...aux, tabId: -1 }, -1, aux.nonce, u), false);
+  assert.equal(N.auxMensajeValido(null, 7, aux.nonce, u), false);
+});
