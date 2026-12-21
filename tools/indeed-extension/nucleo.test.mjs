@@ -700,3 +700,33 @@ test("0.8.1 pestaña auxiliar reutilizada: solo vale el mensaje con el nonce del
   assert.equal(N.auxMensajeValido({ ...aux, tabId: -1 }, -1, aux.nonce, u), false);
   assert.equal(N.auxMensajeValido(null, 7, aux.nonce, u), false);
 });
+
+test("0.8.2 descargaEsDelArmado: solo «si» con prueba de que es del mismo perfil", () => {
+  const A = "https://resumes.indeed.com/resume/aaaaaa1111";
+  const B = "https://resumes.indeed.com/resume/bbbbbb2222";
+  const url = "https://resumes.indeed.com/rpc/download/x1";
+  const armado = N.perfilDelArmado("src-aaaaaa1111");
+  assert.equal(N.descargaEsDelArmado({ url, referrer: A }, armado), "si");
+  assert.equal(N.descargaEsDelArmado({ url, referrer: B }, armado), "otro");
+  assert.equal(N.descargaEsDelArmado({ url }, armado), "no-se-sabe", "sin página de origen");
+  assert.equal(N.descargaEsDelArmado({ url: "blob:https://resumes.indeed.com/1-2" }, armado), "no-se-sabe");
+  assert.equal(N.descargaEsDelArmado({ url: "https://x.indeed-cdn.com/r.pdf", referrer: "https://resumes.indeed.com/" }, armado), "no-se-sabe", "solo el origen");
+  assert.equal(N.descargaEsDelArmado({ url: B, referrer: A }, armado), "no-se-sabe", "página y archivo de personas distintas");
+  assert.equal(N.descargaEsDelArmado({ url: B }, armado), "otro");
+  assert.equal(N.descargaEsDelArmado({ url, referrer: "https://evil.com/resume/aaaaaa1111" }, armado), "no-se-sabe");
+  assert.equal(N.descargaEsDelArmado({ url, referrer: A }, null), "no-se-sabe");
+});
+
+test("0.8.2 perfilDelArmado: un id viejo de Messages solo vale con el enlace de su perfil; solicitudes por su id", () => {
+  assert.equal(N.perfilDelArmado("msg-zz11yy22"), null);
+  assert.equal(N.perfilDelArmado("msg-zz11yy22", "https://resumes.indeed.com/resume/aaaaaa1111?from=x"), "src-aaaaaa1111");
+  assert.equal(N.perfilDelArmado("msg-zz11yy22", "https://evil.com/resume/aaaaaa1111"), null);
+  assert.equal(N.perfilDelArmado("src-aaaaaa1111", "https://resumes.indeed.com/resume/bbbbbb2222"), "src-aaaaaa1111");
+  assert.equal(N.perfilDelArmado(null), null);
+  const vista = "https://employers.indeed.com/candidates/view?id=abc123def456";
+  const app = N.perfilDeEnlace(vista).externalId;
+  assert.equal(N.descargaEsDelArmado({ url: "https://employers.indeed.com/api/file", referrer: vista }, app), "si");
+  assert.equal(N.descargaEsDelArmado({ url: "https://employers.indeed.com/api/file", referrer: vista.replace("abc123", "zzz999") }, app), "otro");
+  assert.match(N.textoDescargaNoAdjuntada("otro"), /otro candidato.*Descargas/);
+  assert.match(N.textoDescargaNoAdjuntada("no-se-sabe"), /no pude comprobar.*Descargas/);
+});

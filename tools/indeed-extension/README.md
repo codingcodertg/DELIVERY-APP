@@ -165,4 +165,11 @@ Si Indeed abre el PDF en vez de descargarlo, la extensión también lo coge: pes
 ## 0.7.5: grabar la descarga manual y respaldo «lo adjunto solo»
 
 - **Grabar descarga manual** (panel): durante 30 s anota, sin datos personales, las peticiones de red de la página (método, host/ruta sin ids, nombres de parámetros, status, tipo), window.open, clics en enlaces con download, URL.createObjectURL (tipo y tamaño), cada elemento que se pulsa (tag, role, data-testid, aria-*, texto enmascarado), si aparece un segundo menú, y lo que ve chrome.downloads (host/ruta, mime, patrón del nombre). **Copiar grabación** lo copia. Si hay candidato (el último enviado desde esa pestaña o el perfil de Sourcing abierto) y baja un PDF, se adjunta.
-- Si el CV automático falla tras «Enviar», durante 60 s la descarga que haga el dueño con el botón de Indeed (https *.indeed.com o indeed-cdn, blob: o data:, cualquier nombre: *-profile.pdf, resume…) se valida por bytes, se sube a ese candidato y se borra el duplicado.
+- Si el CV automático falla tras «Enviar», durante 60 s la descarga que haga el dueño con el botón de Indeed (https *.indeed.com o indeed-cdn, blob: o data:, cualquier nombre: *-profile.pdf, resume…) se valida por bytes y, si es del perfil de ese candidato (ver 0.8.2), se sube y se borra el duplicado.
+
+## 0.8.2: el respaldo manual comprueba de quién es la descarga
+
+- En la ventana de 60 s (o 30 s al grabar) la descarga solo se adjunta si se comprueba que salió del perfil del candidato pendiente: la página desde la que se bajó (o la propia URL) lleva su identificador.
+- Si es del perfil de otra persona, o no se puede saber de quién es (por ejemplo, un `blob:` sin página de origen o un archivo de indeed-cdn), **no se adjunta ni se borra**: el panel lo dice y el archivo queda en Descargas para subirlo a mano en la ficha.
+- Si la ficha ya tenía CV, el archivo tampoco se borra.
+- Pruebas: `node --test tools/indeed-extension/nucleo.test.mjs tools/indeed-extension/background.test.mjs`.

@@ -354,6 +354,7 @@
   let grabaHasta = 0;
   let grabaInicio = 0;
   let ultimoExternalId = null; // el último candidato enviado desde esta pestaña
+  let ultimaUrlPerfil = null; // 0.8.2: el perfil de ese candidato (para comprobar de quién es una descarga manual)
 
   async function copiaTexto(texto, ok) {
     try {
@@ -403,9 +404,9 @@
     const ext = candidatoActual();
     anota(`[v${chrome.runtime.getManifest().version}] grabación en ${N.rutaSegura(location.href)} ?${N.clavesDeParametros(location.search)} · candidato: ${ext ? "sí" : "ninguno (solo se graba)"}`);
     document.dispatchEvent(new CustomEvent("rtg-grabar", { detail: GRABA_MS }));
-    const r = await pideAlServicio({ tipo: "armaManual", externalId: ext, ms: GRABA_MS, grabar: true });
+    const r = await pideAlServicio({ tipo: "armaManual", externalId: ext, url: ultimaUrlPerfil, ms: GRABA_MS, grabar: true });
     if (!r || !r.ok) anota("aviso: el worker no armó las descargas (recarga la extensión)");
-    muestraToast(`Grabando 30 s: pulsa ahora la descarga de Indeed como siempre.${ext ? " Si baja un PDF, lo adjunto a este candidato." : ""}`);
+    muestraToast(`Grabando 30 s: pulsa ahora la descarga de Indeed como siempre.${ext ? " Si baja un PDF del perfil de este candidato, se lo adjunto." : ""}`);
     const tick = setInterval(() => {
       const quedan = Math.ceil((grabaHasta - Date.now()) / 1000);
       if (quedan > 0) { panel.grabar.textContent = `Grabando… ${quedan} s`; return; }
@@ -472,21 +473,27 @@
     if (msg.tipo === "cvManual" && msg.resultado) {
       anota(`respaldo manual: ${N.textoDeCv(msg.resultado)}`);
       const ok = msg.resultado.result === "saved" || msg.resultado.result === "exists";
-      muestraToast(`${ok ? "" : "No se pudo adjuntar la descarga: "}${N.textoDeCv(msg.resultado)}${ok ? " · borré el duplicado de Descargas" : ""}`);
+      muestraToast(`${ok ? "" : "No se pudo adjuntar la descarga: "}${N.textoDeCv(msg.resultado)}${msg.resultado.result === "saved" ? " · borré el duplicado de Descargas" : " · el archivo sigue en Descargas"}`);
+    }
+    if (msg.tipo === "cvNoAdjuntado") {
+      const texto = N.textoDescargaNoAdjuntada(msg.motivo);
+      anota(`respaldo manual: ${texto}`);
+      muestraToast(texto);
     }
     return false;
   });
 
-  async function respaldoSiFallo(rc, externalId, texto) {
+  async function respaldoSiFallo(rc, externalId, texto, urlPerfil = null) {
     if (rc && (rc.result === "saved" || rc.result === "exists")) return;
-    if (await armaRespaldo(externalId)) {
-      muestraToast(`${texto}\n${rc && rc.pista ? PISTA_CV : N.textoDeCv(rc)}\n\nDescarga el CV con el botón de Indeed y lo adjunto solo (60 s).`);
+    if (await armaRespaldo(externalId, urlPerfil)) {
+      muestraToast(`${texto}\n${rc && rc.pista ? PISTA_CV : N.textoDeCv(rc)}\n\nAbre el perfil de este candidato y descarga el CV con el botón de Indeed (60 s): si compruebo que es suyo, lo adjunto solo. Si no, te aviso y queda en Descargas.`);
     }
   }
 
-  /** Tras un fallo del CV automático: 60 s en los que la descarga que haga el dueño se adjunta sola a este candidato. */
-  async function armaRespaldo(externalId) {
-    const r = await pideAlServicio({ tipo: "armaManual", externalId, ms: MANUAL_MS });
+  /** Tras un fallo del CV automático: 60 s en los que la descarga que haga el dueño se adjunta sola a este candidato
+   *  si el worker comprueba que es de su perfil (0.8.2). */
+  async function armaRespaldo(externalId, urlPerfil) {
+    const r = await pideAlServicio({ tipo: "armaManual", externalId, url: urlPerfil, ms: MANUAL_MS });
     return !!(r && r.ok);
   }
 
@@ -840,7 +847,7 @@
       muestraToast(`Enviando ${item.candidateName}…`);
       const res = await mandaAlServicio(item);
       // Lo que el hub ya respondió (creado, ya estaba, omitido o error del propio hub) se anota:
-      if (res.ok) ultimoExternalId = item.externalId;
+      if (res.ok) { ultimoExternalId = item.externalId; ultimaUrlPerfil = perfil ? perfil.url : null; }
       if (res.ok) await escribeStorage({ enviados: N.anotaEnviado(enviados, item.externalId, res.resultado && res.resultado.result) });
       const texto = N.textoDeResultado(res, item.candidateName);
       muestraPerfil(res.ok ? N.enlacePerfil(res.resultado) : null);
@@ -956,7 +963,7 @@
     if (msg.externalId === ultimoExternalId) {
       const texto = `${msg.nombre || "Candidato"}: ${N.textoDeCv(r)}`;
       muestraToast(texto);
-      respaldoSiFallo(r, msg.externalId, msg.nombre || "").catch(() => {});
+      respaldoSiFallo(r, msg.externalId, msg.nombre || "", msg.url).catch(() => {});
     }
     return false;
   });

@@ -952,6 +952,48 @@
   }
 
   /**
+   * 0.8.2: a qué candidato está armado el respaldo manual («src-<resumeKey>» o «app-<id>»), o null si no se sabe. Un id
+   * viejo de Messages (msg-…) no dice nada del perfil: entonces cuenta el enlace del perfil que se pidió para él.
+   */
+  function perfilDelArmado(externalId, urlPerfil) {
+    if (typeof externalId !== "string") return null;
+    if (/^(src|app)-/.test(externalId)) return externalId;
+    const p = perfilDeEnlace(urlPerfil);
+    return p ? p.externalId : null;
+  }
+
+  /**
+   * 0.8.2: de qué perfil salió una descarga, con el mismo formato, o null si no se puede saber: la página desde la que se
+   * bajó (referrer) o el resumeKey de la propia URL. Si las dos dicen personas distintas, null. Nunca se adivina por la
+   * hora, la pestaña ni el nombre del archivo.
+   */
+  function perfilDeLaDescarga(item) {
+    if (!item || typeof item !== "object") return null;
+    const ref = String(item.referrer || "");
+    const url = String(item.finalUrl || item.url || "");
+    const p = perfilDeEnlace(ref);
+    const claveRef = resumeKeyDeUrl(ref);
+    const claveUrl = resumeKeyDeUrl(url);
+    const deRef = p ? p.externalId : claveRef ? `src-${claveRef}` : null;
+    const deUrl = claveUrl ? `src-${claveUrl}` : null;
+    if (deRef && deUrl && deRef !== deUrl) return null;
+    return deRef || deUrl;
+  }
+
+  /** 0.8.2: ¿la descarga es del candidato armado? «si» solo con prueba; «otro» = es de otro perfil; «no-se-sabe». */
+  function descargaEsDelArmado(item, perfilArmado) {
+    const suyo = perfilDeLaDescarga(item);
+    if (!suyo || !perfilArmado) return "no-se-sabe";
+    return suyo === perfilArmado ? "si" : "otro";
+  }
+
+  /** 0.8.2: lo que se le dice al dueño cuando una descarga NO se adjunta. */
+  function textoDescargaNoAdjuntada(motivo) {
+    const porque = motivo === "otro" ? "es del perfil de otro candidato" : "no pude comprobar que sea de este candidato";
+    return `No adjunté la descarga: ${porque}. El archivo sigue en tu carpeta de Descargas; si es de este candidato, súbelo a mano en su ficha de RTG Hub.`;
+  }
+
+  /**
    * Descarga aceptada en la ventana manual (60 s tras un fallo, o mientras se graba): más amplia que descargaDeIndeed.
    *   - https de *.indeed.com o de un host indeed-cdn; blob: de un origen https de esos hosts; data: (cualquier referrer).
    * La validez real se mira por bytes (validaCvBytes) antes de subir.
@@ -1156,7 +1198,7 @@
     rutaDeCvIndeed, blobDeIndeed, puestoDeMensajeDeEmpresa, motivoDescarte, MAX_CV_EXTENSION, tipoPorFirma, validaCvBytes, eligeEnlaceCv, hayBotonCv, pistaDiagnostico, textoDeCv, aBase64, deBase64,
     hashCorto, idDeUrl, tipoDeUrl, mejorPuesto, claveDeTitulo, sugerirLlamada, instanteChicago, relojChicago, vacanteAplicada, externalIdDe, telefonoDeTexto, datosDeVacante, calificacionesDeTexto,
     perfilDeEnlace, eligePerfil, externalIdUnificado, aterrizoEnPerfil, urlAuxiliar, nonceDeHash, auxMensajeValido, geometriaVentanaAux, tocaOtroIntento, MARCA_AUX,
-    descargaDeIndeed, descargaParaClave, descargaManual, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
+    descargaDeIndeed, descargaParaClave, descargaManual, perfilDelArmado, perfilDeLaDescarga, descargaEsDelArmado, textoDescargaNoAdjuntada, patronNombre, lineaGrabaDescarga, enmascara, lineaRed, bytesDeDataUrl, lineaDescarga, eligeOpcionDescarga,
     colaAgrega, colaSiguiente, colaProximo, colaMarcaCorriendo, colaReintentable, colaTermina, colaRepara, colaResumen, colaBadge, colaLineas,
     COLA_MAX_INTENTOS, COLA_BACKOFF_MS, COLA_ATASCO_MS,
     HUB, enlacePerfil, pareceNombre, enlaceIndeed, yaEnviado, anotaEnviado, textoDeResultado, mensajePorEstado,

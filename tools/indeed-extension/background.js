@@ -264,7 +264,7 @@ function despierta() {
         const fin = await conCola((cola) => ({ cola: N.colaTermina(cola, sig.t.id, r, Date.now()) }));
         const t = fin.cola.find((x) => x.id === sig.t.id);
         // Aviso a la pestaña que lo pidió (si sigue abierta). Si navegó o se cerró, no pasa nada: queda en la cola.
-        if (t && (t.estado === "listo" || t.estado === "fallo")) avisaPestana(t.tabId, { tipo: "colaFin", externalId: t.id, nombre: t.nombre, resultado: { result: r.result, error: r.error || null, perfil: r.perfil === true, via: r.via } });
+        if (t && (t.estado === "listo" || t.estado === "fallo")) avisaPestana(t.tabId, { tipo: "colaFin", externalId: t.id, url: t.url, nombre: t.nombre, resultado: { result: r.result, error: r.error || null, perfil: r.perfil === true, via: r.via } });
       }
     } finally {
       corriendo = null;
@@ -446,11 +446,12 @@ if (chrome.downloads && chrome.downloads.onCreated) {
 
 // ---------------------------------------------------------------------------
 // 0.7.5: respaldo manual + grabación. «armaManual» (desde el panel) abre una ventana (60 s tras un fallo, 30 s al grabar)
-// en la que CUALQUIER descarga de Indeed (https *.indeed.com / indeed-cdn, blob: de esos orígenes, data:) se toma, se
-// valida por bytes, se sube al externalId del candidato de esa pestaña y se borra el duplicado de Descargas. Una sola
+// en la que se miran las descargas de Indeed (https *.indeed.com / indeed-cdn, blob: de esos orígenes, data:). Una sola
 // ventana a la vez (la última gana); solo la primera descarga válida cuenta.
+// 0.8.2: solo se adjunta la que se COMPRUEBA que es del candidato armado (mismo perfil; N.descargaEsDelArmado). La de
+// otro perfil o la que no dice de quién es no se sube ni se borra: se avisa y la ventana sigue abierta.
 // ---------------------------------------------------------------------------
-let armado = null; // { tabId, externalId, hasta, grabar, usado }
+let armado = null; // { tabId, externalId, perfil, hasta, grabar, usado }
 
 function avisaPestana(tabId, msg) {
   if (typeof tabId === "number") chrome.tabs.sendMessage(tabId, msg).catch(() => {});
@@ -485,6 +486,11 @@ function tomaManual(item) {
   if (!a || a.usado || Date.now() > a.hasta || !a.externalId) return false;
   const base = N.descargaManual(item);
   if (!base) return false;
+  const deQuien = N.descargaEsDelArmado(item, a.perfil);
+  if (deQuien !== "si") {
+    avisaPestana(a.tabId, { tipo: "cvNoAdjuntado", motivo: deQuien });
+    return false;
+  }
   a.usado = true;
   const d = { id: item.id, en: Date.now(), ...base, mismoPerfil: true, resultado: "procesando (descarga manual)" };
   descargas.push(d);
@@ -505,8 +511,9 @@ function tomaManual(item) {
     } finally {
       enProceso.delete(d.id);
     }
-    if (r.result === "saved" || r.result === "exists") quitaDescargaAuto(d.id);
-    else a.usado = false; // no era un CV válido: la ventana sigue abierta para la siguiente descarga
+    // «exists»: la ficha ya tenía CV y este no se guardó; el archivo del dueño no se borra.
+    if (r.result === "saved") quitaDescargaAuto(d.id);
+    else if (r.result !== "exists") a.usado = false; // no era un CV válido: la ventana sigue abierta para la siguiente descarga
     avisaPestana(a.tabId, { tipo: "cvManual", resultado: { ...r, perfil: !!d.perfilIndeed, via: `descarga manual ${d.nombre}` } });
   })();
   return true;
@@ -527,7 +534,7 @@ function armaManual(msg, sender) {
   if (typeof tabId !== "number") return { ok: false };
   const ext = typeof msg.externalId === "string" && /^[\x21-\x7e]{1,200}$/.test(msg.externalId) ? msg.externalId : null;
   const ms = Math.min(Math.max(Number(msg.ms) || 60000, 5000), 120000);
-  armado = { tabId, externalId: ext, hasta: Date.now() + ms, grabar: !!msg.grabar, usado: false };
+  armado = { tabId, externalId: ext, perfil: N.perfilDelArmado(ext, msg.url), hasta: Date.now() + ms, grabar: !!msg.grabar, usado: false };
   return { ok: true, hasta: armado.hasta, conCandidato: !!ext };
 }
 
