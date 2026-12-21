@@ -470,6 +470,8 @@
 
   /** Base del hub: la misma a la que manda background.js (host_permissions del manifest). */
   const HUB = "https://rtg-hub.vercel.app";
+  /** Orígenes del hub aceptados como base del enlace: el de siempre y el dominio iFloor (mismo despliegue). */
+  const HUBS = [HUB, "https://ifloor.work"];
 
   /**
    * Enlace «Abrir perfil en RTG Hub» para la ficha que devolvió el hub, o null. Solo un id con forma de id y solo hacia
@@ -480,7 +482,7 @@
     if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
     try {
       const b = new URL(base);
-      if (b.protocol !== "https:" || b.origin !== new URL(HUB).origin) return null;
+      if (b.protocol !== "https:" || !HUBS.includes(b.origin)) return null;
       const u = new URL("/recruiting", b.origin);
       u.searchParams.set("candidato", id);
       return u.toString();

@@ -224,6 +224,8 @@ test("enlace «Abrir perfil en RTG Hub»", () => {
   assert.equal(N.enlacePerfil({ candidateId: "x/../../evil" }), null);
   assert.equal(N.enlacePerfil({ candidateId: id }, "https://evil.example"), null);
   assert.equal(N.enlacePerfil({ candidateId: id }, "http://rtg-hub.vercel.app"), null);
+  assert.equal(N.enlacePerfil({ candidateId: id }, "https://ifloor.work/x"), `https://ifloor.work/recruiting?candidato=${id}`);
+  assert.equal(N.enlacePerfil({ candidateId: id }, "https://ifloor.work.evil.com"), null);
 });
 
 
