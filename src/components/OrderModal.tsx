@@ -487,7 +487,9 @@ export function OrderModal({
   const storeAutoApprove = !!settings.stores.find((s) => s.name === d.store)?.auto_approve
     || (apruebaSusOrdenes(me) && (isNew || existing?.created_by === me.id));
   // La cuenta manda sobre la tienda (D-292): marcada, la orden nace pendiente pase lo que pase.
-  const cuentaPideAprobacion = cuentaRequiereAprobacion(settings.accounts, d.account);
+  // Y cambiarla no salta el paso: quien no aprueba la manda a pendiente si la orden ERA de una cuenta marcada (437).
+  const cuentaPideAprobacion = cuentaRequiereAprobacion(settings.accounts, d.account)
+    || (!ordersLikeOfficeManager(me.role) && cuentaRequiereAprobacion(settings.accounts, existing?.account));
   // Belt and braces. The PO is now a REQUIRED field for Intertienda (the "po"
   // docRef rule), so submitting without one is refused before this is reached
   // and it should never fire. Kept because the alternative — if validation is
@@ -1304,7 +1306,13 @@ export function OrderModal({
       `La orden #${orderLabel(existing)} está marcada Entregada. ¿Cancelarla de todos modos? Vuelve a Recogida y se cancela enseguida (los dos pasos quedan en el historial).`,
     ), { danger: true, confirmLabel: t("Cancel order", "Cancelar orden") }))) { setBusy(false); return; }
     const vuelta = desdeEntregada ? await setStage(existing.id, "picked_up", t("↩ Undone to cancel: ", "↩ Deshecha para cancelar: ") + (note ?? "")) : true;
-    const ok = vuelta && await setStage(existing.id, to, note, extra);
+    let ok = vuelta && await setStage(existing.id, to, note, extra);
+    // 437: la base pide a la oficina (la orden salió de una cuenta marcada). Se ofrece mandarla a aprobación: no se queda atascada.
+    if (!ok && to === "approved" && esEnvioDeBorrador(existing.stage, to) && !ordersLikeOfficeManager(me.role)
+        && await confirmAction(t("It could not be approved. Send it to the office for approval instead?", "No se pudo aprobar. ¿Mandarla a la oficina para que la apruebe?"))) {
+      to = "pending";
+      ok = await setStage(existing.id, to, note, extra);
+    }
     if (desdeEntregada && vuelta && !ok) notify(t("It went back to Picked up but was not canceled — cancel it from there.", "Volvió a Recogida pero no se canceló — cancélala desde ahí."));
     if (ok && latePickupFix) void attachLateFix(existing.id, latePickupFix, "pickup");
     // Matriz 2026-12-07 (filas 6 y 8): enviar un borrador cuenta como «programar» y como guardar el envío.

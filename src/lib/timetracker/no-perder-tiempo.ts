@@ -155,6 +155,14 @@ export function trasFallo(p: Pendiente, ahoraMs: number): Pendiente {
  */
 export type FilaPendiente = { startMs: number; endMs: number; durationSeconds: number; payload: Record<string, unknown> };
 
+/** Nota que la base (436) pone a una fila cerrada que llegó tarde: se borra sola y su tramo queda como solicitud. */
+export const NOTA_A_SOLICITUD = "closed:a-solicitud";
+
+/** ¿La base convirtió este tramo en solicitud? O lo dice la nota, o devolvió la fila con el inicio movido hasta ahora. */
+export function tramoASolicitud(fila: { startMs?: number | null; liveNote?: string | null }, desdeMs: number): boolean {
+  return fila.liveNote === NOTA_A_SOLICITUD || Number(fila.startMs ?? desdeMs) - desdeMs > 15 * 60_000;
+}
+
 export const filasPendientesKey = (userId: string) => `tt_pending_rows_${userId}`;
 
 export function leerFilasPendientes(raw: string | null): FilaPendiente[] {
