@@ -41,7 +41,7 @@ export const APP_VERSIONS = {
   // rama porque sin ella /leads no tiene sello de version; los siguientes numeros, el orquestador.
   leads: "0.40.0",
   // Clientes (D-569): la primera, como leads.
-  customers: "0.69.0",
+  customers: "0.69.1",
   // Security (D-811): la primera, como las demás apps nuevas.
   security: "0.35.0",
   // Operaciones de almacén (D-883, migración 247): la primera, como las demás apps nuevas. La entrada la pone la rama

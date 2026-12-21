@@ -10,7 +10,7 @@ import { contactosDe, enEdicion, type ContactoEnEdicion } from "@/lib/customers/
 import { textoDeValor } from "@/lib/customers/edicion-como-solicitud";
 import { CAMPOS_EN_MAYUSCULAS } from "@/lib/customers/formato";
 import { redesDe, redesEnEdicion, type RedesEnEdicion } from "@/lib/customers/redes";
-import { avisoDeErrores, dondeEstaElError, etiquetaDeTienda, formDe, type Cliente } from "@/lib/customers/reglas";
+import { avisoDeErrores, dondeEstaElError, etiquetaDeTienda, formDe, veElCampo, type Cliente } from "@/lib/customers/reglas";
 import {
   accionesDeSolicitud, cambiosParaLaFicha, correccionesDelAdmin, cuentaPorEstado, estadosAVer, ETIQUETA_DE_ESTADO, filaDeSolicitud,
   filtraPorEstado, notaValida, payloadCorregido,
@@ -56,13 +56,14 @@ const enMayusculas = (k: string, v: string) => ((CAMPOS_EN_MAYUSCULAS as readonl
  * «Revisar» (con nota) o la corrige antes de aprobar. Vendedor y gerente ven las suyas, solo para leer.
  * Cada decisión la escribe la base con su función; aquí solo se pinta lo que vuelve.
  */
-export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, esAdmin, almacen, onDecidida, onClose, t }: {
+export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, esAdmin, esVendedor = false, almacen, onDecidida, onClose, t }: {
   /** D-867: la solicitud que abre el enlace de un aviso (`?solicitud=N`): se abre su tarjeta, en su pestaña. */
   inicial?: number | null;
   solicitudes: readonly SolicitudDeCliente[];
   /** La lista de clientes que ya se leyó: de ahí sale el valor de hoy de una edición. */
   clientes: readonly Cliente[];
   esAdmin: boolean;
+  esVendedor?: boolean;
   almacen: AlmacenDeClientes;
   /** Tras decidir o corregir: quien llama relee la lista de clientes y las solicitudes. */
   onDecidida: () => void;
@@ -119,6 +120,7 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
             s={s}
             actual={s.customer_id === null ? null : clientes.find((c) => c.id === s.customer_id) ?? null}
             esAdmin={esAdmin}
+            esVendedor={esVendedor}
             revision={revision}
             almacen={almacen}
             onVolver={() => setAbierta(null)}
@@ -161,10 +163,12 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
 }
 
 /** La tarjeta de una solicitud: todo lo pedido y, para el admin, las acciones y la corrección. */
-function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, onHecho, onFallo, t }: {
+function TarjetaDeSolicitud({ s, actual, esAdmin, esVendedor, revision, almacen, onVolver, onHecho, onFallo, t }: {
   s: SolicitudDeCliente;
   actual: Cliente | null;
   esAdmin: boolean;
+  /** D-728: el vendedor tampoco ve «Crédito y términos» en sus solicitudes. */
+  esVendedor: boolean;
   revision: boolean;
   almacen: AlmacenDeClientes;
   onVolver: () => void;
@@ -181,7 +185,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
   const fila = useMemo(() => filaDeSolicitud(s, actual), [s, actual]);
   const cambios = useMemo(() => cambiosParaLaFicha(s, actual), [s, actual]);
   const cuentaCambiada = cambios?.lista.find((c) => c.key === "account");
-  const corregidas = useMemo(() => correccionesDelAdmin(s), [s]);
+  const corregidas = useMemo(() => correccionesDelAdmin(s).filter((c) => veElCampo(c.key, { esVendedor, alta: false })), [s, esVendedor]);
   const [nota, setNota] = useState("");
   const [pideNota, setPideNota] = useState(false);
   const notaRef = useRef<HTMLTextAreaElement>(null);
@@ -311,7 +315,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
             <span className="font-semibold text-red-600">{t("Red", "Rojo")}</span>: {t("requested", "lo pedido")} · <span className="text-slate-400 line-through">{t("Gray", "Gris")}</span>: {t("what it was", "lo que había")} · {t("Black: unchanged", "Negro: sin cambio")}
             {cambios && cambios.lista.length === 0 && <> · {t("Nothing differs from the customer today.", "Nada distinto del cliente de hoy.")}</>}
           </p>
-          <TarjetasDeLaFicha cliente={fila} cambios={cambios ?? undefined} t={t} />
+          <TarjetasDeLaFicha cliente={fila} cambios={cambios ?? undefined} esVendedor={esVendedor} t={t} />
           {!actual && <p className="mt-2 text-xs text-slate-500">{t("The customer row is not in this list: gray is what the requester saw.", "La fila del cliente no está en esta lista: el gris es lo que vio quien pidió.")}</p>}
         </div>
       )}
@@ -348,6 +352,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, revision, almacen, onVolver, o
             redes={corrigiendo ? redes : undefined}
             onRedes={setRedes}
             vendedores={vendedores}
+            esVendedor={esVendedor}
             t={t}
           />
         </div>
