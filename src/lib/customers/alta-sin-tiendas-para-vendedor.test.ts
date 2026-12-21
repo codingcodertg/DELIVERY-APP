@@ -7,7 +7,7 @@ import { TIENDAS } from "./reglas";
 
 /**
  * D-797: quien pide el alta (vendedor, gerente: `altaComoSolicitud`) no elige tienda, va la suya (D-767). El dueño, con
- * captura del alta como Roberto Contreras: «quita esto de las stores porque ya automáticamente se va a poner la store de
+ * captura del alta como Mateo Ejemplo: «quita esto de las stores porque ya automáticamente se va a poner la store de
  * él, no need to see that». El admin sigue eligiendo; y sin tienda en el perfil, las casillas vuelven a salir.
  */
 const t = (_en: string, es: string) => es;

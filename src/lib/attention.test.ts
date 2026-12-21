@@ -21,7 +21,7 @@ describe("overdueUnassigned", () => {
   });
 
   it("ignores an overdue order that already has a driver", () => {
-    const d = mk({ stage: "ready", delivery_date: "2026-08-05", assigned_driver: "Maximo Garza" });
+    const d = mk({ stage: "ready", delivery_date: "2026-08-05", assigned_driver: "Hugo Prueba" });
     expect(overdueUnassigned([d], TODAY)).toHaveLength(0);
   });
 
@@ -119,7 +119,7 @@ describe("attentionItems", () => {
   });
 
   it("is empty on a healthy board", () => {
-    expect(attentionItems([mk({ stage: "ready", delivery_date: TODAY, assigned_driver: "Maximo Garza", delivery_lat: 25.9, delivery_lng: -97.5, delivery_fee: 95 })], TODAY)).toEqual([]);
+    expect(attentionItems([mk({ stage: "ready", delivery_date: TODAY, assigned_driver: "Hugo Prueba", delivery_lat: 25.9, delivery_lng: -97.5, delivery_fee: 95 })], TODAY)).toEqual([]);
   });
 });
 

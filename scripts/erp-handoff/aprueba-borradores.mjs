@@ -4,7 +4,7 @@
 //   node --env-file=.env.local scripts/erp-handoff/aprueba-borradores.mjs            # en seco: solo cuenta
 //   node --env-file=.env.local scripts/erp-handoff/aprueba-borradores.mjs --ensayo   # escribe y hace ROLLBACK
 //   node --env-file=.env.local scripts/erp-handoff/aprueba-borradores.mjs --escribe  # de verdad (COMMIT)
-//   --actor=<uuid>   otro admin del ERP como firmante (por defecto, ANDRES UGARTE)
+//   --actor=<uuid>   admin del ERP que firma (obligatorio, o la variable ERP_ACTOR_ID)
 //
 // Mecanismo (el de la app, no UPDATEs crudos): por cada solicitud, erp.decide_request(id, true, nota)
 // —cierra la solicitud: status='approved', decided_by=auth.uid()— y, si el producto sigue en borrador,

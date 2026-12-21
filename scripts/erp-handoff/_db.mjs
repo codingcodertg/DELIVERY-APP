@@ -17,11 +17,11 @@ export async function actuaComo(c, userId) {
   await c.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
 }
 
-/** Id del perfil del admin que firma (por defecto ANDRES UGARTE; --actor=<uuid> lo cambia). */
+/** Id del perfil del admin que firma: --actor=<uuid> o, si no, la variable ERP_ACTOR_ID. Sin ninguno, se para. */
 export async function adminActor(c, flagUuid) {
-  const r = flagUuid
-    ? await c.query("select id, full_name, erp_role from public.profiles where id = $1", [flagUuid])
-    : await c.query("select id, full_name, erp_role from public.profiles where full_name ilike '%ugarte%' and erp_role = 'admin' order by full_name limit 2");
+  const id = flagUuid || process.env.ERP_ACTOR_ID;
+  if (!id) throw new Error("Falta el firmante: --actor=<uuid> o ERP_ACTOR_ID (perfil con erp_role = 'admin')");
+  const r = await c.query("select id, full_name, erp_role from public.profiles where id = $1", [id]);
   if (r.rows.length !== 1) throw new Error(`Actor no único/no hallado: ${JSON.stringify(r.rows)}`);
   if (r.rows[0].erp_role !== "admin") throw new Error(`El actor ${r.rows[0].full_name} no es admin del ERP`);
   return r.rows[0];

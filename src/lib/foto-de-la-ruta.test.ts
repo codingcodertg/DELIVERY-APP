@@ -42,7 +42,7 @@ describe("qué va en la foto de UNA ruta", () => {
 });
 
 describe("D-678: la ruta sin orden guardado sale numerada como su tabla", () => {
-  // Maximo Garza, 2026-10-26: una orden, `route_seq` vacío. El Gestor la pinta como un punto sin número y sin su recogida.
+  // Hugo Prueba, 2026-10-26: una orden, `route_seq` vacío. El Gestor la pinta como un punto sin número y sin su recogida.
   const parada = (numero: number, tipo: "P" | "D", ordenes: string[], lugar: string | null, etiquetas = [`${tipo}1`]): ParadaFisica =>
     ({ numero, tipo, filas: [], etiquetas, ordenes, lugar });
   const paradas = [parada(1, "P", ["o1"], "RDZ Brownsville"), parada(2, "D", ["o1"], null)];
@@ -84,7 +84,7 @@ describe("la lista y el fichero", () => {
       [3, "#9", "—", "—", "—"],
     ]);
     expect(palletsDeLaFoto([d({ actual_pallets: 7, est_pallets: 5 }), d({ est_pallets: 3 }), d({})])).toBe(10);
-    // D-678: la ruta de Ernesto Castillo del 2026-10-26 daba «12.399999999999999 pallets».
+    // D-678: la ruta de Tomas Ejemplo del 2026-10-26 daba «12.399999999999999 pallets».
     const ernesto = [2, 3, 2, 3, 1, 0.2, 0.25, 0.5, 0.25, 0.2].map((est_pallets) => d({ est_pallets }));
     expect(ernesto.reduce((n, x) => n + (x.est_pallets as number), 0)).not.toBe(12.4);
     expect(palletsDeLaFoto(ernesto)).toBe(12.4);

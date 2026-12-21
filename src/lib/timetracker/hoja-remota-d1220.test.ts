@@ -17,7 +17,7 @@ const semana = ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11
 describe("D-1220 · la hoja del remoto se pinta con sus entradas", () => {
   it("una pastilla por entrada → salida, sin columnas de comida", () => {
     const dias = turnosPorDia(sesionesComoFichajes("u", ses));
-    const html = (renderToStaticMarkup(createElement(PrefsProvider, null, createElement(HojaSemanal, { bloques: [{ id: "u", nombre: "ANDRES UGARTE", semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias, remoto: true }] })))).replace(/[  ]/g, " ");
+    const html = (renderToStaticMarkup(createElement(PrefsProvider, null, createElement(HojaSemanal, { bloques: [{ id: "u", nombre: "DIEGO PRUEBA", semana, hoja: hojaDeLaSemana(dias, semana, OT_WEEKLY_MIN), dias, remoto: true }] })))).replace(/[  ]/g, " ");
     expect((html.match(/tt-hoja-pastilla"/g) ?? []).length).toBe(6);
     // La hora exacta depende del ICU de la máquina (CI la escribe distinto): se mira la forma «h:mm … → h:mm …».
     expect(html).toMatch(/\d{1,2}:22\W{0,3}[AP]M → \d{1,2}:06\W{0,3}[AP]M/);

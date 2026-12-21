@@ -89,8 +89,8 @@ esos. Inter en el cuerpo y Archivo en títulos, sin fuentes ni tamaños nuevos s
 `table.orders tbl-resize` dentro de `.tbl-scroll.tbl-fit.tbl-caja`, la etapa como pastilla `.sema`, y Excel/CSV con
 lo que se ve (`src/lib/export-tabla.ts`). Ancho fluido. Una tabla con su propio `<th onClick>` de ordenar es **must**.
 
-**R6 · Formato de datos** (CLAUDE.md, regla permanente). Teléfono: UNA forma en todo el hub, `(956) 340-5910` (D-850,
-el dueño: «usa el formato (956) 340-5910 en todo»), y UN ayudante, `telefonoEstandar` (`src/lib/recruiting/formato.ts`),
+**R6 · Formato de datos** (CLAUDE.md, regla permanente). Teléfono: UNA forma en todo el hub, `(956) 555-0100` (D-850,
+el dueño: «usa el formato (956) 555-0100 en todo»), y UN ayudante, `telefonoEstandar` (`src/lib/recruiting/formato.ts`),
 en todas las apps; nunca un regex nuevo ni otra forma. Sus envoltorios valen porque delegan en él: `telefonoDeFicha`
 (RR. HH., vacío → `null`), `telefonoParaVer` / `conTelefonoEstandar` (Entregas), y `telefonoAlEscribir`
 (`src/lib/telefono-de-la-orden.ts`, el campo que se formatea al teclear). Las copias sin imports (`telefonoDeCliente`,

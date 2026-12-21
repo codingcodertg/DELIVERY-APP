@@ -191,7 +191,7 @@ describe("awaitingDriver", () => {
   });
 
   it("does not count an order that already has a driver", () => {
-    expect(awaitingDriver({ assigned_driver: "Maximo Garza", stage: "ready" })).toBe(false);
+    expect(awaitingDriver({ assigned_driver: "Hugo Prueba", stage: "ready" })).toBe(false);
   });
 
   it("treats a missing stage as not waiting, rather than guessing", () => {

@@ -29,7 +29,7 @@ const burbuja = leer("src/components/BotonGeneral.tsx");
 const sup = leer("src/components/SuplantacionEnBurbuja.tsx");
 
 const ernesto = (o: Partial<Suplantacion> = {}): Suplantacion =>
-  ({ como: "Ernesto Castillo", inicio: Date.now(), cambiaContrasena: false, idioma: "en", ...o });
+  ({ como: "Tomas Ejemplo", inicio: Date.now(), cambiaContrasena: false, idioma: "en", ...o });
 const pinta = (o: Partial<Suplantacion> = {}, volviendo = false) =>
   renderToStaticMarkup(createElement("div", null,
     createElement(EtiquetaDeSuplantacion, { suplantacion: ernesto(o) }),
@@ -60,7 +60,7 @@ describe("la burbuja naranja y el botón rojo, pintados en los dos idiomas", () 
   it("en inglés, todo en inglés: nada en español", () => {
     const html = pinta({ idioma: "en" });
     for (const s of INGLES) expect(html, s).toContain(s.replace("'", "&#x27;"));
-    expect(html).toContain("Ernesto Castillo");
+    expect(html).toContain("Tomas Ejemplo");
     for (const s of ESPANOL) expect(html, s).not.toContain(s);
   });
 
@@ -107,7 +107,7 @@ describe("el botón de vista: «Vista móvil» fuera del marco, «Vista de escri
 });
 
 describe("el panel de «Cambiar usuario» que se abre desde el aviso habla el idioma del aviso", () => {
-  const ernesto = { id: "u1", full_name: "Ernesto Castillo", role: "driver", store: null } as unknown as Profile;
+  const ernesto = { id: "u1", full_name: "Tomas Ejemplo", role: "driver", store: null } as unknown as Profile;
   const panel = (lang: Idioma) =>
     renderToStaticMarkup(createElement(PrefsConIdioma, { lang } as Parameters<typeof PrefsConIdioma>[0],
       createElement(ConfirmProvider, null,
@@ -159,7 +159,7 @@ vi.mock("@/lib/supabase/server", () => ({
         eq: (_c: string, id: string) => ({
           maybeSingle: async () => {
             f.pedidos.push(`${id}:${cols}`);
-            return { data: { full_name: id === "chofer-1" ? "Ernesto Castillo" : "El admin", role: id === "chofer-1" ? "driver" : "admin", language: f.idiomas[id] ?? null }, error: null };
+            return { data: { full_name: id === "chofer-1" ? "Tomas Ejemplo" : "El admin", role: id === "chofer-1" ? "driver" : "admin", language: f.idiomas[id] ?? null }, error: null };
           },
         }),
       }),
@@ -181,7 +181,7 @@ describe("GET /api/impersonate/state: el idioma del aviso", () => {
   it("dentro de una suplantación, el idioma del admin de la cookie, aunque la persona tenga otro", async () => {
     f.cookie = empaquetar({ refresh: "rt", adminId: "admin-1", comoId: "chofer-1", inicio: Date.now() });
     f.idiomas = { "admin-1": "en", "chofer-1": "es" };
-    expect(await pide()).toMatchObject({ como: "Ernesto Castillo", idioma: "en" });
+    expect(await pide()).toMatchObject({ como: "Tomas Ejemplo", idioma: "en" });
     expect(f.pedidos).toContain("admin-1:language");
     f.idiomas = { "admin-1": "es", "chofer-1": "en" };
     expect((await pide()).idioma).toBe("es");

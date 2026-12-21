@@ -1,5 +1,5 @@
 // Barrido de una vez: pone en formato estándar (D-635) los clientes YA guardados en erp.customers — nombres en
-// MAYÚSCULAS con un solo espacio (cuenta, cuenta unificada, contacto, cargo), teléfono «(956) 340-5910» y correo en
+// MAYÚSCULAS con un solo espacio (cuenta, cuenta unificada, contacto, cargo), teléfono «(956) 555-0100» y correo en
 // minúsculas. El dueño, 2026-10-21: «en customer haz lo mismo de estandarizar: nombre todos caps, los teléfonos en el
 // formato que te dije». Lo nuevo ya sale así: el cajón guarda en formato (`parcheDe`) y el importador también.
 //

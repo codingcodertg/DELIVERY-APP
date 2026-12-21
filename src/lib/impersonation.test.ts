@@ -94,9 +94,9 @@ describe("el rastro", () => {
   });
 
   it("el detalle dice como quién, y la ip cuando la hay", () => {
-    expect(detalleDelRastro({ comoNombre: "Patricia Hernández" })).toBe("como Patricia Hernández");
-    expect(detalleDelRastro({ comoNombre: "Patricia Hernández", desdeIp: "1.2.3.4" }))
-      .toBe("como Patricia Hernández · desde 1.2.3.4");
+    expect(detalleDelRastro({ comoNombre: "Pedro Ejemplo" })).toBe("como Pedro Ejemplo");
+    expect(detalleDelRastro({ comoNombre: "Pedro Ejemplo", desdeIp: "1.2.3.4" }))
+      .toBe("como Pedro Ejemplo · desde 1.2.3.4");
     expect(detalleDelRastro({ comoNombre: "X", desdeIp: "   " })).toBe("como X");
   });
 });

@@ -5,16 +5,16 @@ import { CLIENTES_DEMO } from "./demo";
 
 const en = (a: string) => a;
 const es = (_a: string, b: string) => b;
-const nombres = new Map([["u-mr", "Melecio Rodriguez"], ["u-kg", "Karla Garza"]]);
+const nombres = new Map([["u-mr", "Diego Ejemplo"], ["u-kg", "Karla Garza"]]);
 
 describe("repLabel: nombre completo del vendedor QB", () => {
   it("con rep_id conocido, el nombre completo", () => {
     expect(repLabel({ rep_id: "u-kg", rep_store: "KG" }, nombres, en)).toBe("Karla Garza");
   });
   it("MR-PRE lleva la etiqueta, en los dos idiomas", () => {
-    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE" }, nombres, en)).toBe("Melecio Rodriguez · Pre-existing");
-    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE" }, nombres, es)).toBe("Melecio Rodriguez · Preexistente");
-    expect(repLabel({ rep_id: "u-mr", rep_store: "MR" }, nombres, en)).toBe("Melecio Rodriguez");
+    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE" }, nombres, en)).toBe("Diego Ejemplo · Pre-existing");
+    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE" }, nombres, es)).toBe("Diego Ejemplo · Preexistente");
+    expect(repLabel({ rep_id: "u-mr", rep_store: "MR" }, nombres, en)).toBe("Diego Ejemplo");
     expect(esPreexistente(" mr-pre ")).toBe(true);
   });
   it("sin rep_id, o con perfil no cargado, las iniciales", () => {
@@ -24,13 +24,13 @@ describe("repLabel: nombre completo del vendedor QB", () => {
     expect(repLabel({ rep_id: null, rep_store: null }, nombres, en)).toBeNull();
   });
   it("sin mapa, usa rep_name", () => {
-    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE", rep_name: "Melecio Rodriguez" }, null, es)).toBe("Melecio Rodriguez · Preexistente");
+    expect(repLabel({ rep_id: "u-mr", rep_store: "MR-PRE", rep_name: "Diego Ejemplo" }, null, es)).toBe("Diego Ejemplo · Preexistente");
   });
   it("D-NEXT: el vendedor de comisión (rep_id) lleva el nombre y «Pre-existing»; sin rep_id, sin asignar aunque haya iniciales viejas", () => {
-    const c: Cliente = { ...CLIENTES_DEMO[0], rep_id: "u-mr", rep_name: "Melecio Rodriguez", rep_store: "MR-PRE" };
-    expect(valorDeColumna(c, "rep_id")).toBe("Melecio Rodriguez · Pre-existing");
-    expect(celda(c, "rep_id", es)).toBe("Melecio Rodriguez · Preexistente");
-    expect(textoDeCampo(c, CAMPOS.find((x) => x.key === "rep_id")!, es)).toBe("Melecio Rodriguez · Preexistente");
+    const c: Cliente = { ...CLIENTES_DEMO[0], rep_id: "u-mr", rep_name: "Diego Ejemplo", rep_store: "MR-PRE" };
+    expect(valorDeColumna(c, "rep_id")).toBe("Diego Ejemplo · Pre-existing");
+    expect(celda(c, "rep_id", es)).toBe("Diego Ejemplo · Preexistente");
+    expect(textoDeCampo(c, CAMPOS.find((x) => x.key === "rep_id")!, es)).toBe("Diego Ejemplo · Preexistente");
     const viejo = { ...c, rep_id: null, rep_name: null, rep_store: "IM" };
     expect(celda(viejo, "rep_id", en)).toBe("Unassigned");
     expect(textoDeCampo(viejo, CAMPOS.find((x) => x.key === "rep_id")!, en)).toBe("Unassigned");

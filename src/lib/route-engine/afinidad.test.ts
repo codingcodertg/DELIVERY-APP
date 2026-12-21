@@ -13,25 +13,25 @@ const ant = (chofer: string, fecha: string, tienda: string, extra: Partial<Antec
 
 describe("aprendeAfinidad", () => {
   const historia = [
-    ...Array.from({ length: 8 }, (_, i) => ant("Julio Jijon", `2026-10-${String(10 + i).padStart(2, "0")}`, "RDZ Pharr")),
-    ...Array.from({ length: 8 }, (_, i) => ant("Maximo Garza", `2026-10-${String(10 + i).padStart(2, "0")}`, "RDZ Brownsville")),
-    ant("Maximo Garza", "2026-10-20", "RDZ Pharr", { cuenta: "Cliente Raro" }), ant("Maximo Garza", "2026-10-21", "RDZ Pharr", { cuenta: "Cliente Raro" }),
+    ...Array.from({ length: 8 }, (_, i) => ant("Ines Prueba", `2026-10-${String(10 + i).padStart(2, "0")}`, "RDZ Pharr")),
+    ...Array.from({ length: 8 }, (_, i) => ant("Hugo Prueba", `2026-10-${String(10 + i).padStart(2, "0")}`, "RDZ Brownsville")),
+    ant("Hugo Prueba", "2026-10-20", "RDZ Pharr", { cuenta: "Cliente Raro" }), ant("Hugo Prueba", "2026-10-21", "RDZ Pharr", { cuenta: "Cliente Raro" }),
   ];
-  const choferes = ["Julio Jijon", "Maximo Garza", "Ernesto Castillo"];
+  const choferes = ["Ines Prueba", "Hugo Prueba", "Tomas Ejemplo"];
   it("quien sale siempre de una tienda tiene la afinidad alta con ella; suman 1; sin mayúsculas ni espacios", () => {
     const af = aprendeAfinidad(historia, choferes, "2026-11-01", { pesoSitio: 0 });
     const a = af({ tienda: " rdz pharr " })!;
-    expect(a[claveDeChofer("Julio Jijon")]).toBeGreaterThan(a[claveDeChofer("Maximo Garza")]);
-    expect(a[claveDeChofer("Julio Jijon")]).toBeGreaterThan(0.6);
+    expect(a[claveDeChofer("Ines Prueba")]).toBeGreaterThan(a[claveDeChofer("Hugo Prueba")]);
+    expect(a[claveDeChofer("Ines Prueba")]).toBeGreaterThan(0.6);
     expect(Object.values(a).reduce((x, y) => x + y, 0)).toBeCloseTo(1, 6);
     // Ernesto no tiene historia: solo el suavizado, ni cero ni preferido.
-    expect(a[claveDeChofer("Ernesto Castillo")]).toBeGreaterThan(0);
-    expect(a[claveDeChofer("Ernesto Castillo")]).toBeLessThan(0.2);
+    expect(a[claveDeChofer("Tomas Ejemplo")]).toBeGreaterThan(0);
+    expect(a[claveDeChofer("Tomas Ejemplo")]).toBeLessThan(0.2);
   });
   it("el cliente que siempre lleva uno pesa: Cliente Raro sale de Pharr pero lo lleva Maximo", () => {
     const af = aprendeAfinidad(historia, choferes, "2026-11-01", { pesoSitio: 0, pesoCuenta: 1.5 });
     const conCliente = af({ tienda: "RDZ Pharr", cuenta: "cliente raro" })!, sinCliente = af({ tienda: "RDZ Pharr" })!;
-    expect(conCliente["maximo garza"]).toBeGreaterThan(sinCliente["maximo garza"]);
+    expect(conCliente["hugo prueba"]).toBeGreaterThan(sinCliente["hugo prueba"]);
   });
   it("solo aprende de días ANTERIORES al que se planifica; sin historia, nada", () => {
     expect(aprendeAfinidad(historia, choferes, "2026-10-01")({ tienda: "RDZ Pharr" })).toBeNull();
@@ -44,8 +44,8 @@ describe("aprendeAfinidad", () => {
 
 describe("el motor paga por llevar lo que no es de uno", () => {
   it("cuesta (1 − afinidad); sin afinidad, nada; el peso entra en el total", () => {
-    expect(desconocidoMil({ nombre: "Julio Jijon" }, { afinidad: { "julio jijon": 0.8, "maximo garza": 0.2 } })).toBe(200);
-    expect(desconocidoMil({ nombre: "Maximo Garza" }, { afinidad: null })).toBe(0);
+    expect(desconocidoMil({ nombre: "Ines Prueba" }, { afinidad: { "ines prueba": 0.8, "hugo prueba": 0.2 } })).toBe(200);
+    expect(desconocidoMil({ nombre: "Hugo Prueba" }, { afinidad: null })).toBe(0);
     const base = { builder: 0, manejoMin: 0, millas: 0, tardeMin: 0, balanceMin: 0 };
     expect(costeTotal({ ...base, historiaMil: 1000 }, { ...PARAMETROS_POR_DEFECTO.pesos, historia: 60 })).toBe(costeTotal({ ...base, manejoMin: 60 }, PARAMETROS_POR_DEFECTO.pesos));
   });

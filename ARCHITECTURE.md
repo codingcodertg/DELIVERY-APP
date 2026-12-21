@@ -669,7 +669,7 @@ client and a Windows Electron desktop client.
   screenshot files (814 MB) — now lives in `timetracker.*` and its Storage bucket. Only 3 real
   people existed in the old roster (a 4th was an already-deleted test account with zero rows
   anywhere, safely skipped); 2 already had deliveries accounts and just got `timetracker_role`
-  granted, 1 (Nick Huerta) got a new deliveries account scoped to `module_access: ['timetracker']`
+  granted, 1 (Saul Prueba) got a new deliveries account scoped to `module_access: ['timetracker']`
   only, per explicit instruction that a timetracker-only person should get nothing else. A real
   RLS bug was caught before any file was copied: migrated `screenshots.path` initially kept the
   OLD employee id as its folder prefix, which `storage.objects`' owner-read policy checks against

@@ -25,11 +25,11 @@ describe("puedeCorregirPallets", () => {
 describe("correccionDePallets", () => {
   const pedido = { actual_pallets: 5, est_pallets: 6, order_code: "FY171", order_no: 2031 };
   it("el caso de Roberto: 5 → 10, solo el real", () => {
-    const c = correccionDePallets(pedido, "10", "otra factura 172951", "Baudelio Sepeda")!;
+    const c = correccionDePallets(pedido, "10", "otra factura 172951", "Clara Ejemplo")!;
     expect(c.parche).toEqual({ actual_pallets: 10 });
     expect(c.antes).toBe(5);
-    expect(c.aviso.en).toBe("Baudelio Sepeda changed the pallets on FY171: 5 → 10 — otra factura 172951. Check the route and the truck.");
-    expect(c.aviso.es).toBe("Baudelio Sepeda cambió los pallets de FY171: 5 → 10 — otra factura 172951. Revisa la ruta y el camión.");
+    expect(c.aviso.en).toBe("Clara Ejemplo changed the pallets on FY171: 5 → 10 — otra factura 172951. Check the route and the truck.");
+    expect(c.aviso.es).toBe("Clara Ejemplo cambió los pallets de FY171: 5 → 10 — otra factura 172951. Revisa la ruta y el camión.");
   });
   it("sin motivo no pone el guion", () => {
     expect(correccionDePallets(pedido, "8", "  ", "W")!.aviso.en).toBe("W changed the pallets on FY171: 5 → 8. Check the route and the truck.");
@@ -51,10 +51,10 @@ describe("correccionDePallets", () => {
 describe("avisosDeCorreccion", () => {
   const u = (id: string, role: UserRole, full_name = id, left_at: string | null = null) => ({ id, role, full_name, left_at }) as Profile;
   const sup = (id: string) => ({ ...u(id, "warehouse"), permissions: ["warehouse_ops_supervisor"] }) as Profile;
-  const users = [u("l1", "logistics"), u("l2", "logistics", "l2", "2020-01-01"), sup("w1"), u("w2", "warehouse"), u("d1", "driver", "Julio Jijon"), u("d2", "driver", "Otro"), u("a1", "admin")];
+  const users = [u("l1", "logistics"), u("l2", "logistics", "l2", "2020-01-01"), sup("w1"), u("w2", "warehouse"), u("d1", "driver", "Ines Prueba"), u("d2", "driver", "Otro"), u("a1", "admin")];
   const m = { en: "m", es: "m-es" };
   it("logística activa; ya no el chofer asignado (matriz 2026-12-07); no a quien corrige (almacén)", () => {
-    const s = avisosDeCorreccion({ pedido: { id: "x", order_no: 7, assigned_driver: "Julio Jijon" }, users, yoId: "w1", mensaje: m });
+    const s = avisosDeCorreccion({ pedido: { id: "x", order_no: 7, assigned_driver: "Ines Prueba" }, users, yoId: "w1", mensaje: m });
     expect(s.map((n) => n.user_id).sort()).toEqual(["l1"]);
     expect(s.every((n) => n.kind === "pallets_corrected" && n.delivery_id === "x" && n.order_no === 7 && n.message === "m" && n.message_es === "m-es")).toBe(true);
   });

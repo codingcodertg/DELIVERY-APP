@@ -4,7 +4,7 @@ import { condicionesDe, cumpleCondicion, filtraFilas, filtroDeCondiciones, numer
 import { cuentaDeVotos, votosDelProducto, type DecisionConAutor } from "./votos";
 
 /**
- * D-840 (Roberto Rodriguez Jr, admin, en Promos): «allow me to filter like excel (greater than 100 for example, less
+ * D-840 (Luis Ejemplo Jr, admin, en Promos): «allow me to filter like excel (greater than 100 for example, less
  * than 50, etc)» y «would like to be able to click and see who voted what».
  */
 const leer = (r: string) => readFileSync(r, "utf8").split("\r\n").join("\n");

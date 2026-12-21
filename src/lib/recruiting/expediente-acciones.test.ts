@@ -261,7 +261,7 @@ describe("＋ Agregar empleado", () => {
   });
 });
 
-describe("teléfonos con la forma única del hub (D-850: «(956) 340-5910»; antes 956-xxx-xxxx, D-432)", () => {
+describe("teléfonos con la forma única del hub (D-850: «(956) 555-0100»; antes 956-xxx-xxxx, D-432)", () => {
   it("un número de EE. UU. completo se guarda «(956) 555-0123», venga como venga (también el 956-xxx-xxxx de antes)", () => {
     expect(telefonoDeFicha("(956) 555-0123")).toBe("(956) 555-0123");
     expect(telefonoDeFicha("9565550123")).toBe("(956) 555-0123");

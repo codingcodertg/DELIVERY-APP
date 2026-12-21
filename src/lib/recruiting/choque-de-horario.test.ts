@@ -17,11 +17,11 @@ const entrevista = { date: "2026-10-20T15:00:00Z" } as unknown as Candidate["int
 
 describe("choque de horario al agendar (D-632)", () => {
   it("el caso medido en producción: dos presenciales a la misma hora en Pharr → aviso con el nombre de la otra", () => {
-    const yaAgendada = cand({ id: "karina", name: "Karina Tijerina", inperson_date: A_LAS_330 });
-    const ch = choquesDeHorario([yaAgendada, cand({ id: "cristy", name: "Cristy Caballero" })], { id: "cristy", tipo: "presencial", iso: A_LAS_330 }, terminales);
-    expect(ch).toEqual([{ id: "karina", nombre: "Karina Tijerina", cuando: A_LAS_330, lugar: "Pharr" }]);
-    expect(avisoDeChoque(ch, "presencial", "es")).toBe("⚠️ Ya hay Karina Tijerina agendado a esa hora (3:30 p.m. · Pharr). ¿Agendar de todos modos?");
-    expect(avisoDeChoque(ch, "presencial", "en")).toBe("⚠️ Karina Tijerina is already scheduled at that time (3:30 PM · Pharr). Schedule anyway?");
+    const yaAgendada = cand({ id: "karina", name: "Ines Ejemplo", inperson_date: A_LAS_330 });
+    const ch = choquesDeHorario([yaAgendada, cand({ id: "cristy", name: "Nora Ejemplo" })], { id: "cristy", tipo: "presencial", iso: A_LAS_330 }, terminales);
+    expect(ch).toEqual([{ id: "karina", nombre: "Ines Ejemplo", cuando: A_LAS_330, lugar: "Pharr" }]);
+    expect(avisoDeChoque(ch, "presencial", "es")).toBe("⚠️ Ya hay Ines Ejemplo agendado a esa hora (3:30 p.m. · Pharr). ¿Agendar de todos modos?");
+    expect(avisoDeChoque(ch, "presencial", "en")).toBe("⚠️ Ines Ejemplo is already scheduled at that time (3:30 PM · Pharr). Schedule anyway?");
   });
 
   it("la ventana es de 30 minutos, sin incluir el borde: 15 min choca, 29 choca, 30 no, por delante y por detrás", () => {
@@ -81,11 +81,11 @@ describe("choque de horario al agendar (D-632)", () => {
   });
 });
 
-// D-667: el caso del dueño, 2026-10-24: Jorge Galvan agendado a las 11:30 y «Ahorita» a las 11:35 → sin aviso.
+// D-667: el caso del dueño, 2026-10-24: Dario Prueba agendado a las 11:30 y «Ahorita» a las 11:35 → sin aviso.
 describe("una llamada para ahora mismo no avisa (D-667)", () => {
   const A_LAS_1130 = "2026-10-24T16:30:00.000Z"; // 11:30 a.m. en Brownsville (CDT)
   const a = (n: number) => Date.parse(A_LAS_1130) + n * 60_000;
-  const jorge = cand({ id: "jorge", name: "Jorge Galvan", phone_date: A_LAS_1130 });
+  const jorge = cand({ id: "jorge", name: "Dario Prueba", phone_date: A_LAS_1130 });
   const llamada = (iso: number, ahora?: number) => ({ id: null, tipo: "llamada" as const, iso: new Date(iso).toISOString(), reclutador: "andres", ahora });
   it("«Ahorita» a las 11:35, con Jorge a las 11:30: no avisa; aunque se guarde unos minutos después, tampoco", () => {
     expect(choquesDeHorario([jorge], llamada(a(5), a(5)), terminales)).toEqual([]);

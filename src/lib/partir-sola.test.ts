@@ -8,24 +8,24 @@ import { capacidadDelChofer } from "./agregar-material-avisos";
 import type { Stage } from "./types";
 
 /**
- * Una orden que no cabe en el camión se parte SOLA al guardarla (D-640). Roberto Rodriguez Jr, 2026-10-22, desde el
+ * Una orden que no cabe en el camión se parte SOLA al guardarla (D-640). Luis Ejemplo Jr, 2026-10-22, desde el
  * Gestor: «When its over 10 pallets system needs to automatically split it into 2 trips».
  *
  * Primero la causa, medida: FV168 (18 pallets, «Truck capacity» 10) se asignó con «Asignar a…» (D-474; su historial en
- * producción dice «Assigned to Ernesto Castillo by “Assign to…” (engine)»). Ese motor parte en cargas VIRTUALES y
+ * producción dice «Assigned to Tomas Ejemplo by “Assign to…” (engine)»). Ese motor parte en cargas VIRTUALES y
  * `paradasSinPartes` las junta en UNA recogida y UNA entrega antes de escribir: una fila, un viaje de 18.
  */
 
 const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8").replace(/\r\n/g, "\n");
 // Los choferes de Ajustes como en producción (2026-10-22): los cuatro en 10, sin capacidad de flota.
-const ajustes = { driver_capacity: { "Ernesto Castillo": 10, Steven: 10 }, default_truck_capacity: null } as unknown as Parameters<typeof capacidadDelChofer>[1];
+const ajustes = { driver_capacity: { "Tomas Ejemplo": 10, Steven: 10 }, default_truck_capacity: null } as unknown as Parameters<typeof capacidadDelChofer>[1];
 const capacidad = (c: string) => capacidadDelChofer(c, ajustes);
 const fv168 = (extra: Partial<OrdenAlGuardar> = {}): OrdenAlGuardar => ({ assigned_driver: null, stage: "ready", est_pallets: 18, actual_pallets: 18, ...extra });
 
 describe("HOY (medido): «Asignar a…» junta las cargas del motor en una sola parada", () => {
   it("el motor parte 18 en un camión de 10 en dos cargas, y `paradasSinPartes` las vuelve UNA P y UNA D", () => {
     const o: OrdenEntrada = { id: "fv168", codigo: "FV168", entrada: "2026-10-21 1521", origen: "0,0", destino: "1,0", pallets: 18, ventana: null, servicioRecogidaMin: 5, servicioEntregaMin: 10 };
-    const c: ChoferEntrada = { id: "e", nombre: "Ernesto Castillo", base: "0,0", capacidad: 10, entrada: 480, salida: 1050, vuelveABase: true };
+    const c: ChoferEntrada = { id: "e", nombre: "Tomas Ejemplo", base: "0,0", capacidad: 10, entrada: 480, salida: 1050, vuelveABase: true };
     const { partes } = parteOrdenesGrandes([o], [c]);
     expect(partes.fv168).toEqual(["fv168#a", "fv168#b"]);
     const paradas = partes.fv168.flatMap((id) => [{ orden: id, tipo: "P" as const }, { orden: id, tipo: "D" as const }]);
@@ -58,7 +58,7 @@ describe("en cuántas cargas: llena camiones y la última lleva el resto (la reg
 
 describe("cuándo se parte sola: el guardado que deja la orden más grande que el camión de su chofer", () => {
   it("FV168: darle chofer a 18 pallets con camión de 10 → 10 + 8, y a `partir_carga` se le piden 8", () => {
-    const cargas = cargasAlGuardar(fv168(), { assigned_driver: "Ernesto Castillo" }, capacidad, "admin");
+    const cargas = cargasAlGuardar(fv168(), { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin");
     expect(cargas).toEqual([10, 8]);
     expect(restosParaPartir(cargas.map((pallets) => ({ pallets })))).toEqual([8]);
   });
@@ -69,34 +69,34 @@ describe("cuándo se parte sola: el guardado que deja la orden más grande que e
   });
   it("la capacidad es la del chofer NUEVO: a uno de 20 no se parte, al de 10 sí", () => {
     const grande = (c: string) => (c === "Grande" ? 20 : 10);
-    expect(cargasAlGuardar(fv168({ assigned_driver: "Ernesto Castillo" }), { assigned_driver: "Grande" }, grande, "admin")).toEqual([]);
-    expect(cargasAlGuardar(fv168({ assigned_driver: "Grande" }), { assigned_driver: "Ernesto Castillo" }, grande, "admin")).toEqual([10, 8]);
+    expect(cargasAlGuardar(fv168({ assigned_driver: "Tomas Ejemplo" }), { assigned_driver: "Grande" }, grande, "admin")).toEqual([]);
+    expect(cargasAlGuardar(fv168({ assigned_driver: "Grande" }), { assigned_driver: "Tomas Ejemplo" }, grande, "admin")).toEqual([10, 8]);
   });
   it("subirle los pallets a una ya asignada también la parte; dejar los mismos, no", () => {
-    const asignada = fv168({ assigned_driver: "Ernesto Castillo", est_pallets: 8, actual_pallets: null });
+    const asignada = fv168({ assigned_driver: "Tomas Ejemplo", est_pallets: 8, actual_pallets: null });
     expect(cargasAlGuardar(asignada, { est_pallets: 18 }, capacidad, "manager")).toEqual([10, 8]);
     expect(cargasAlGuardar(asignada, { actual_pallets: 12 }, capacidad, "manager")).toEqual([10, 2]);
-    const yaGrande = fv168({ assigned_driver: "Ernesto Castillo" });
+    const yaGrande = fv168({ assigned_driver: "Tomas Ejemplo" });
     expect(cargasAlGuardar(yaGrande, { actual_pallets: 18 }, capacidad, "admin")).toEqual([]);
   });
   it("un guardado que no le da chofer ni le cambia pallets no parte nada, aunque ya estuviera de más (queda el ✂)", () => {
-    const yaGrande = fv168({ assigned_driver: "Ernesto Castillo" });
+    const yaGrande = fv168({ assigned_driver: "Tomas Ejemplo" });
     expect(cargasAlGuardar(yaGrande, { invoice_num: "147147" } as Partial<OrdenAlGuardar>, capacidad, "admin")).toEqual([]);
-    expect(cargasAlGuardar(yaGrande, { assigned_driver: "Ernesto Castillo" }, capacidad, "admin")).toEqual([]);
-    expect(cargasAlGuardar(yaGrande, { assigned_driver: " Ernesto Castillo " }, capacidad, "admin")).toEqual([]);
+    expect(cargasAlGuardar(yaGrande, { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin")).toEqual([]);
+    expect(cargasAlGuardar(yaGrande, { assigned_driver: " Tomas Ejemplo " }, capacidad, "admin")).toEqual([]);
   });
   it("quitarle el chofer, o que quepa, no parte", () => {
-    expect(cargasAlGuardar(fv168({ assigned_driver: "Ernesto Castillo" }), { assigned_driver: null }, capacidad, "admin")).toEqual([]);
-    expect(cargasAlGuardar(fv168({ est_pallets: 10, actual_pallets: 10 }), { assigned_driver: "Ernesto Castillo" }, capacidad, "admin")).toEqual([]);
+    expect(cargasAlGuardar(fv168({ assigned_driver: "Tomas Ejemplo" }), { assigned_driver: null }, capacidad, "admin")).toEqual([]);
+    expect(cargasAlGuardar(fv168({ est_pallets: 10, actual_pallets: 10 }), { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin")).toEqual([]);
   });
   it("solo pendiente de ruta: lo recogido o entregado va entero (es lo que pasó)", () => {
-    for (const stage of ["pending", "approved", "fulfilling", "ready"] as Stage[]) expect(cargasAlGuardar(fv168({ stage }), { assigned_driver: "Ernesto Castillo" }, capacidad, "admin")).toEqual([10, 8]);
-    for (const stage of ["picked_up", "delivered", "draft", "canceled"] as Stage[]) expect(cargasAlGuardar(fv168({ stage }), { assigned_driver: "Ernesto Castillo" }, capacidad, "admin")).toEqual([]);
+    for (const stage of ["pending", "approved", "fulfilling", "ready"] as Stage[]) expect(cargasAlGuardar(fv168({ stage }), { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin")).toEqual([10, 8]);
+    for (const stage of ["picked_up", "delivered", "draft", "canceled"] as Stage[]) expect(cargasAlGuardar(fv168({ stage }), { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin")).toEqual([]);
   });
   it("solo si quien guarda puede partir (el espejo de `puede_partir_cargas`): ventas, almacén y el chofer no", () => {
     expect([...ROLES_QUE_PARTEN].sort()).toEqual(["accounting", "admin", "logistics", "manager"]);
-    for (const rol of ["sales", "warehouse", "driver", null]) expect(cargasAlGuardar(fv168(), { assigned_driver: "Ernesto Castillo" }, capacidad, rol)).toEqual([]);
-    expect(cargasAlGuardar(undefined, { assigned_driver: "Ernesto Castillo" }, capacidad, "admin")).toEqual([]);
+    for (const rol of ["sales", "warehouse", "driver", null]) expect(cargasAlGuardar(fv168(), { assigned_driver: "Tomas Ejemplo" }, capacidad, rol)).toEqual([]);
+    expect(cargasAlGuardar(undefined, { assigned_driver: "Tomas Ejemplo" }, capacidad, "admin")).toEqual([]);
   });
   it("la lista de roles es la de la 157", () => {
     expect(leer("supabase/migrations/157_partes_de_orden.sql")).toContain("public.current_user_role() in ('admin', 'logistics', 'manager', 'accounting')");
@@ -117,10 +117,10 @@ describe("partir en cadena y el aviso", () => {
     expect(await parteEnCadena(partir, "m", [])).toEqual([]);
   });
   it("dice en cuántos viajes y cuánto lleva cada uno; si no se pudo, que no cabe y que queda el ✂", () => {
-    const bien = avisoDePartirSola({ orden: "FV168", chofer: "Ernesto Castillo", capacidad: 10, cargas: [10, 8], nacidas: 1 });
-    expect(bien.en).toContain("#FV168 didn't fit in Ernesto Castillo's truck (18 of 10 pallets): split into 2 trips, 10 + 8.");
-    expect(bien.es).toContain("#FV168 no cabía en el camión de Ernesto Castillo (18 de 10 pallets): partida en 2 viajes, 10 + 8.");
-    const mal = avisoDePartirSola({ orden: "FV168", chofer: "Ernesto Castillo", capacidad: 10, cargas: [10, 10, 5], nacidas: 1 });
+    const bien = avisoDePartirSola({ orden: "FV168", chofer: "Tomas Ejemplo", capacidad: 10, cargas: [10, 8], nacidas: 1 });
+    expect(bien.en).toContain("#FV168 didn't fit in Tomas Ejemplo's truck (18 of 10 pallets): split into 2 trips, 10 + 8.");
+    expect(bien.es).toContain("#FV168 no cabía en el camión de Tomas Ejemplo (18 de 10 pallets): partida en 2 viajes, 10 + 8.");
+    const mal = avisoDePartirSola({ orden: "FV168", chofer: "Tomas Ejemplo", capacidad: 10, cargas: [10, 10, 5], nacidas: 1 });
     expect(mal.en).toContain("could not be split automatically: use ✂ in Routes.");
     expect(mal.es).toContain("no se pudo partir sola");
   });

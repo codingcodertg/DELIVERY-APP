@@ -36,7 +36,7 @@ describe("periodos", () => {
 describe("normalizaNombre: para emparejar el nombre de RingCentral con el de la app", () => {
   it("sin acentos, sin mayúsculas y con los espacios juntos", () => {
     expect(normalizaNombre("  Ana   Demó ")).toBe("ana demo");
-    expect(normalizaNombre("JOSÉ  Pérez")).toBe("jose perez");
+    expect(normalizaNombre("PÍLAR  Prueba")).toBe("pilar prueba");
   });
   it("vacío es null", () => {
     expect(normalizaNombre("  ")).toBeNull();

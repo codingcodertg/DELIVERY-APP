@@ -67,7 +67,7 @@ test("bandeja nueva de Indeed: id en ?id=, en el hash o en la ruta; tipo por la 
 });
 
 test("encabezado «Applied to <puesto> in <ciudad>»", () => {
-  assert.deepEqual(N.vacanteAplicada("Korin Corral\nApplied to Inventory and Warehouse Coordinator in McAllen, TX\nView resume"), {
+  assert.deepEqual(N.vacanteAplicada("Raul Prueba\nApplied to Inventory and Warehouse Coordinator in McAllen, TX\nView resume"), {
     puesto: "Inventory and Warehouse Coordinator",
     ubicacion: "McAllen, TX",
   });
@@ -549,7 +549,7 @@ test("0.7.5 descargaManual acepta los nombres y URLs reales de Indeed", () => {
 test("0.7.5 patronNombre y lineaGrabaDescarga no llevan el nombre del candidato", () => {
   assert.equal(N.patronNombre("Jose-Salas-profile.pdf"), "*-profile.pdf");
   assert.equal(N.patronNombre("resume (1).pdf"), "resume*.pdf");
-  assert.equal(N.patronNombre("Jose Salas Resume.docx"), "*resume*.docx");
+  assert.equal(N.patronNombre("Leo Prueba Resume.docx"), "*resume*.docx");
   assert.equal(N.patronNombre("Jose.pdf"), "*.pdf");
   const l = N.lineaGrabaDescarga({ url: "https://resumes.indeed.com/download/Ab12345678?token=SECRETO", filename: "Jose-Salas-profile.pdf", mime: "application/pdf", referrer: "https://resumes.indeed.com/resume/abcdef1234?x=1" });
   assert.ok(!/Jose|Salas|SECRETO|abcdef1234/.test(l), l);
@@ -557,7 +557,7 @@ test("0.7.5 patronNombre y lineaGrabaDescarga no llevan el nombre del candidato"
 });
 
 test("0.7.5 enmascara y lineaRed quitan datos personales y valores", () => {
-  assert.equal(N.enmascara("Jose Salas jose@mail.com (956) 555-1234", ["Jose Salas"]), "[nombre] [nombre] [correo] (#");
+  assert.equal(N.enmascara("Leo Prueba jose@mail.com (956) 555-1234", ["Leo Prueba"]), "[nombre] [nombre] [correo] (#");
   const r = N.lineaRed({ via: "fetch", metodo: "post", url: "https://resumes.indeed.com/api/resume/abcdef1234/pdf?id=999&name=Jose", status: 200, tipo: "application/pdf; charset=x" });
   assert.equal(r, "fetch POST resumes.indeed.com/api/resume/:id/pdf ?id,name → 200 application/pdf");
 });

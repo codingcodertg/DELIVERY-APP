@@ -22,8 +22,8 @@ describe("agendasExtraDesde: la variable, validada", () => {
     expect(agendasExtraDesde(JSON.stringify([{ ...andres, jwt: "  " }]))).toEqual([]);
   });
   it("la traza dice en qué agendas quedó; sin agendas, solo el nombre", () => {
-    expect(notaDelGuardado("Andres Ugarte WA BRO", ["Careers", "Andrés"])).toBe("Andres Ugarte WA BRO · Careers, Andrés");
-    expect(notaDelGuardado("Andres Ugarte WA BRO", [])).toBe("Andres Ugarte WA BRO");
+    expect(notaDelGuardado("Diego Prueba WA BRO", ["Careers", "Andrés"])).toBe("Diego Prueba WA BRO · Careers, Andrés");
+    expect(notaDelGuardado("Diego Prueba WA BRO", [])).toBe("Diego Prueba WA BRO");
     expect(AGENDA_DEL_SERVIDOR).toBe("Careers");
   });
 });

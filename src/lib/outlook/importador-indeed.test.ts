@@ -47,9 +47,9 @@ const correoSolicitudCompleta: CorreoDeIndeed = {
   replyTo: ["r7k2mx@indeedemail.com"],
   cuerpo: [
     "<html><body>",
-    "<p>Johnathon Garza applied to the Inventory and Warehouse Coordinator position posted on Indeed.</p>",
+    "<p>Dario Ejemplo applied to the Inventory and Warehouse Coordinator position posted on Indeed.</p>",
     "<p>Resume attached (if one was provided).</p>",
-    "<p>Name: Johnathon Garza</p>",
+    "<p>Name: Dario Ejemplo</p>",
     "<p>Email: johnathon.garza@example.com</p>",
     "<p>Phone: (956) 555-0177</p>",
     "<p>Location: Harlingen, TX</p>",
@@ -63,7 +63,7 @@ const correoSolicitudSinEtiquetas: CorreoDeIndeed = {
   subject: "[Action required] New application for Driver, McAllen, TX",
   from: "Indeed <noreply@indeed.com>",
   replyTo: ["p4t7wz@indeedemail.com"],
-  cuerpo: "<html><body><p>Johnathon Garza applied to the Driver position posted on Indeed. Call 956-555-0188 to schedule.</p></body></html>",
+  cuerpo: "<html><body><p>Dario Ejemplo applied to the Driver position posted on Indeed. Call 956-555-0188 to schedule.</p></body></html>",
 };
 
 describe("asunto: puesto y ciudad de cada forma", () => {
@@ -132,7 +132,7 @@ describe("forma B («New application»): solicitud", () => {
     if (!r.ok) return;
     expect(r.candidato).toEqual(
       expect.objectContaining({
-        name: "Johnathon Garza",
+        name: "Dario Ejemplo",
         email: "johnathon.garza@example.com",
         correoEsRelay: false,
         phone: "9565550177",
@@ -149,7 +149,7 @@ describe("forma B («New application»): solicitud", () => {
     if (!r.ok) return;
     expect(r.candidato).toEqual(
       expect.objectContaining({
-        name: "Johnathon Garza",
+        name: "Dario Ejemplo",
         phone: "9565550188",
         role: "Driver",
         location: "McAllen, TX",

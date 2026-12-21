@@ -10,7 +10,7 @@ const BASE = "https://proyecto.supabase.co";
 
 const fila: FilaPublica = {
   slug: "jose-perez",
-  full_name: "  Jose Perez ",
+  full_name: "  Pilar Prueba ",
   role_es: "Marketing",
   role_en: "",
   store: "brownsville",
@@ -25,7 +25,7 @@ describe("la tarjeta pública", () => {
   it("pasa la fila de la base a lo que pinta, con la foto en la URL pública", () => {
     const t = tarjetaPublicaDesdeFila(fila, BASE);
     expect(t).toMatchObject({
-      slug: "jose-perez", nombre: "Jose Perez", rolEs: "Marketing", rolEn: "Marketing", tienda: "brownsville",
+      slug: "jose-perez", nombre: "Pilar Prueba", rolEs: "Marketing", rolEn: "Marketing", tienda: "brownsville",
       telefono: "+19568171588", celular: "+19566172659", correo: "jose@axen-growth.com", portadaUrl: null,
     });
     expect(t.fotoUrl).toBe(`${BASE}/storage/v1/object/public/business-cards/${fila.photo_path}`);
@@ -47,9 +47,9 @@ describe("la tarjeta pública", () => {
   });
 
   it("las iniciales y el primer nombre", () => {
-    expect(iniciales("Jose Perez")).toBe("JP");
+    expect(iniciales("Pilar Prueba")).toBe("PP");
     expect(iniciales("Ana")).toBe("A");
-    expect(primerNombre("  Roberto Contreras ")).toBe("Roberto");
+    expect(primerNombre("  Mateo Ejemplo ")).toBe("Mateo");
   });
 
   it("el mensaje de WhatsApp toma el idioma y el primer nombre", () => {

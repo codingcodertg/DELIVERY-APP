@@ -9,8 +9,8 @@ import { puedeBorrarMerma } from "./etapas";
 describe("búsqueda de la tabla de merma", () => {
   it("sin acentos ni mayúsculas, y cada palabra en algún campo", () => {
     expect(normalizaBusqueda("  Marmól  FORLI ")).toBe("marmol forli");
-    expect(coincideBusqueda(["MARMOL FORLI SAND (M) 24X24", "Baudelio Sepeda"], "forli baudelio")).toBe(true);
-    expect(coincideBusqueda(["MARMOL FORLI SAND (M) 24X24", "Baudelio Sepeda"], "forli rosa")).toBe(false);
+    expect(coincideBusqueda(["MARMOL FORLI SAND (M) 24X24", "Clara Ejemplo"], "forli clara")).toBe(true);
+    expect(coincideBusqueda(["MARMOL FORLI SAND (M) 24X24", "Clara Ejemplo"], "forli rosa")).toBe(false);
     expect(coincideBusqueda(["Devolución de cliente"], "devolucion")).toBe(true);
     expect(coincideBusqueda(["x"], "   ")).toBe(true);
   });

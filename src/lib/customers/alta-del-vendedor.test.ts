@@ -34,7 +34,7 @@ function erroresDelAlta(form: Record<string, string>, contactos: ContactoEnEdici
 
 /** El alta del vendedor como sale de la ficha: su tienda y él como vendedor (D-740/D-767), y lo que está en rojo, lleno. */
 const formDelVendedor = { ...formDe(null), rep_id: "vendedor-1", store: "MCA", account: "TEST VENDEDOR TILE" };
-const contactoLleno: ContactoEnEdicion[] = [{ ...enEdicion([])[0], name: "Omar Garza", title: "Owner", phones: ["(956) 261-4318"], emails: [""] }];
+const contactoLleno: ContactoEnEdicion[] = [{ ...enEdicion([])[0], name: "Omar Garza", title: "Owner", phones: ["(956) 555-0120"], emails: [""] }];
 
 describe("el alta del vendedor se puede mandar", () => {
   it("con todo lo rojo lleno, no queda ningún error (antes: «terms», en una tarjeta que el vendedor no ve)", () => {

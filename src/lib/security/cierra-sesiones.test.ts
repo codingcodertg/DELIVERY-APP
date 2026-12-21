@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 /**
- * D-828: cerrar todas las sesiones de una persona. El dueño, tras la baja de Melissa Garza (23 sesiones vivas con la
+ * D-828: cerrar todas las sesiones de una persona. El dueño, tras la baja de Lucia Prueba (23 sesiones vivas con la
  * cuenta apagada): la baja las cierra sola y el admin tiene un botón en Security.
  */
 const leer = (r: string) => readFileSync(r, "utf8").split("\r\n").join("\n");

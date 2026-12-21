@@ -8,7 +8,7 @@ import {
 } from "./borrador-del-alta";
 
 /**
- * Solicitud de ayuda 3914768b (Roberto Rodriguez Jr, admin, 2026-11-04, captura de «New customer» con el hueco junto a
+ * Solicitud de ayuda 3914768b (Luis Ejemplo Jr, admin, 2026-11-04, captura de «New customer» con el hueco junto a
  * «Cancel» marcado): «need a save draft». El alta se guarda a medias en el navegador, por persona.
  */
 const memoria = () => {

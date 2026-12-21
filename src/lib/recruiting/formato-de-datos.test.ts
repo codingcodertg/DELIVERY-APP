@@ -10,12 +10,12 @@ describe("formato de los datos del expediente", () => {
     expect(correoDeFicha(null)).toBeNull();
   });
   it("el nombre todo en mayúsculas o todo en minúsculas sale con mayúscula inicial; el mezclado se respeta", () => {
-    expect(nombreDeFicha("JULIO JIJON")).toBe("Julio Jijon");
+    expect(nombreDeFicha("INES PRUEBA")).toBe("Ines Prueba");
     expect(nombreDeFicha("  maría   de la garza ")).toBe("María De La Garza");
     expect(nombreDeFicha("RODRÍGUEZ-PÉREZ")).toBe("Rodríguez-Pérez");
     expect(nombreDeFicha("o'brien")).toBe("O'Brien");
     expect(nombreDeFicha("Patricia McAllen")).toBe("Patricia McAllen");
-    expect(nombreDeFicha("Roberto Rodriguez Jr")).toBe("Roberto Rodriguez Jr");
+    expect(nombreDeFicha("Luis Ejemplo Jr")).toBe("Luis Ejemplo Jr");
     expect(nombreDeFicha("   ")).toBe("");
   });
   it("el teléfono va en la forma única del hub (D-850, antes D-432)", () => {

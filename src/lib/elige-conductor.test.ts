@@ -8,11 +8,11 @@ import { eleccionVigente, opcionesDeConductor, type RutaAsignable } from "./elig
 const RUTAS: RutaAsignable[] = [
   { clave: "Diego Driver", etiqueta: "Diego Driver", esRuta: false },
   { clave: "Carlos R.", etiqueta: "Carlos R.", esRuta: false },
-  { clave: "Maximo Garza", etiqueta: "Maximo Garza", esRuta: false },
+  { clave: "Hugo Prueba", etiqueta: "Hugo Prueba", esRuta: false },
   { clave: "Route 1", etiqueta: "Route 1", esRuta: true },
 ];
-const PARADAS: Record<string, number> = { "Diego Driver": 4, "Carlos R.": 2, "Maximo Garza": 0, "Route 1": 1 };
-const PALLETS: Record<string, number> = { "Diego Driver": 7.5, "Carlos R.": 3, "Maximo Garza": 0, "Route 1": 1 };
+const PARADAS: Record<string, number> = { "Diego Driver": 4, "Carlos R.": 2, "Hugo Prueba": 0, "Route 1": 1 };
+const PALLETS: Record<string, number> = { "Diego Driver": 7.5, "Carlos R.": 3, "Hugo Prueba": 0, "Route 1": 1 };
 const opciones = (filtro = "", noDisponibles: string[] = []) => opcionesDeConductor({
   rutas: RUTAS,
   paradasDe: (k) => PARADAS[k] ?? 0,
@@ -25,14 +25,14 @@ const opciones = (filtro = "", noDisponibles: string[] = []) => opcionesDeConduc
 describe("las opciones del recuadro", () => {
   it("salen todos los choferes y rutas, en el orden del panel, cada uno con SUS paradas y SUS pallets/capacidad", () => {
     const o = opciones();
-    expect(o.map((x) => x.clave)).toEqual(["Diego Driver", "Carlos R.", "Maximo Garza", "Route 1"]);
+    expect(o.map((x) => x.clave)).toEqual(["Diego Driver", "Carlos R.", "Hugo Prueba", "Route 1"]);
     expect(o.map((x) => [x.paradas, x.pallets, x.capacidad])).toEqual([[4, 7.5, 26], [2, 3, 12], [0, 0, 26], [1, 1, 26]]);
     expect(o.map((x) => x.esRuta)).toEqual([false, false, false, true]);
     expect(o.some((x) => x.delFiltro)).toBe(false);
   });
   it("con filtro de chofer salen TODOS igual, pero el del filtro va primero y marcado", () => {
-    const o = opciones("Maximo Garza");
-    expect(o.map((x) => x.clave)).toEqual(["Maximo Garza", "Diego Driver", "Carlos R.", "Route 1"]);
+    const o = opciones("Hugo Prueba");
+    expect(o.map((x) => x.clave)).toEqual(["Hugo Prueba", "Diego Driver", "Carlos R.", "Route 1"]);
     expect(o.map((x) => x.delFiltro)).toEqual([true, false, false, false]);
   });
   it("el que no está disponible ese día sale, marcado (asignarle a mano es decisión de quien asigna)", () => {

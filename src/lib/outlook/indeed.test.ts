@@ -40,12 +40,12 @@ const fixtureMensajeReal: CorreoDeIndeed = {
 const fixtureSolicitudReal: CorreoDeIndeed = {
   recibido: "2026-11-13T14:05:00Z",
   dominioBuzon: "rtgcorp.example",
-  subject: "Johnathon Garza applied",
+  subject: "Dario Ejemplo applied",
   from: "Indeed <noreply@indeed.com>",
   replyTo: ["r7k2mx@indeedemail.com"],
   cuerpo:
     '<html><body><img alt="Indeed For Employers"/>' +
-    '<h2><a href="https://www.indeed.com/applications/johnathon">Johnathon Garza</a> applied</h2>' +
+    '<h2><a href="https://www.indeed.com/applications/johnathon">Dario Ejemplo</a> applied</h2>' +
     "<p>Inventory and Warehouse Coordinator &bull; McAllen, TX</p>" +
     "<p>Qualifications</p>" +
     "<p>Forklift &middot; US work authorization &middot; Spanish &middot; Driver's License &middot; Computer operation &middot; English</p>" +
@@ -253,7 +253,7 @@ describe("solicitud REAL (captura del dueño): «<Nombre> applied»", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const c = r.candidato;
-    expect(c.name).toBe("Johnathon Garza");
+    expect(c.name).toBe("Dario Ejemplo");
     expect(c.role).toBe("Inventory and Warehouse Coordinator");
     expect(c.location).toBe("McAllen, TX");
     expect(c.home_location).toBeNull();

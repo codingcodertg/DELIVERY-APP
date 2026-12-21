@@ -794,7 +794,7 @@ export function tienePuesto(actual: string | null | undefined, puesto: string): 
 /**
  * El dueño, 2026-10-28: «Emails: always lowercase. Names: proper capitalization (First Last), never all caps or all
  * lowercase … Normalize data on input/save so everything stored and displayed follows the same format». Los teléfonos
- * ya tenían su forma (`telefonoDeFicha`, hoy «(956) 340-5910», D-850).
+ * ya tenían su forma (`telefonoDeFicha`, hoy «(956) 555-0100», D-850).
  */
 
 /** Un correo: recortado y en minúsculas; vacío ⇒ null. */

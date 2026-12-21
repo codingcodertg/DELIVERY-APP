@@ -134,7 +134,7 @@ describe("el menú, en las fichas de todos los días", () => {
   });
 
   it("ventas cancela SU orden programada (el FV216 de Kevin, D-656); la de otro vendedor, no; y preparando, tampoco", () => {
-    const kevin = { id: "kevin", role: "sales" as UserRole, full_name: "Kevin Gonzalez", permissions: null };
+    const kevin = { id: "kevin", role: "sales" as UserRole, full_name: "Leo Ejemplo", permissions: null };
     const ficha = (stage: Stage, created_by: string, assigned_sales_rep: string | null) => menu(entrada("sales", stage, {
       yo: kevin, pedido: { stage, created_by, assigned_sales_rep, assigned_driver: null, store: "Pharr" },
     }));

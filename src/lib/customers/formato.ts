@@ -1,10 +1,10 @@
 /* ---- Formato estándar de un cliente (D-635, 2026-10-21) ----
  * El dueño: «en customer haz lo mismo de estandarizar: nombre todos caps, los teléfonos en el formato que te dije».
- * Lo mismo que RR. HH. (D-610) y la orden de Entregas (D-630): el teléfono «(956) 340-5910» y el correo en minúsculas.
+ * Lo mismo que RR. HH. (D-610) y la orden de Entregas (D-630): el teléfono «(956) 555-0100» y el correo en minúsculas.
  * Los nombres van en MAYÚSCULAS (no «Nombre Propio» como en RR. HH.): así está ya casi toda la lista del Excel.
  *
- * Medido en producción (2026-10-21, 1.190 filas vivas): 708 de 762 teléfonos con otro formato («956-572-6342»,
- * «956*789*2929», «956 367-2273»…); 38 cuentas no van en mayúsculas («Villarreal Homes», «CITY OF McALLEN.») y 13
+ * Medido en producción (2026-10-21, 1.190 filas vivas): 708 de 762 teléfonos con otro formato («956-555-0110»,
+ * «956*555*0111», «956 555-0112»…); 38 cuentas no van en mayúsculas («Villarreal Homes», «CITY OF McALLEN.») y 13
  * llevan espacios de más («DURGA  PROPERTIES»); 145 correos con mayúsculas.
  *
  * Sin imports a propósito: lo cargan tal cual `scripts/estandariza-clientes.mts` y `scripts/importa-clientes.mjs` con
@@ -18,8 +18,8 @@ export const CAMPOS_EN_MAYUSCULAS = ["account", "unified_account", "contact_name
 /** «Villarreal  homes » → «VILLARREAL HOMES». */
 export const nombreDeCliente = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim().toUpperCase();
 
-/** «(956) 340-5910» con 10 dígitos (o 11 empezando por 1, el país); otra cosa (dos números, un nombre) se deja tal cual, limpia.
- * Con letras tampoco se toca (D-635): «956-246-6915 - Viya, A/P» lleva a quién llamar, y quitarlo lo perdería. */
+/** «(956) 555-0100» con 10 dígitos (o 11 empezando por 1, el país); otra cosa (dos números, un nombre) se deja tal cual, limpia.
+ * Con letras tampoco se toca (D-635): «956-555-0114 - Viya, A/P» lleva a quién llamar, y quitarlo lo perdería. */
 export function telefonoDeCliente(t: string | null | undefined): string {
   const limpio = (t ?? "").trim();
   if (!limpio) return "";
@@ -88,7 +88,7 @@ const PALABRAS_DE_CARGO = new Set([
 ]);
 /** Desde una de estas (detrás de un nombre), lo que sigue es una nota: «Luis Waldo for POs». */
 const EMPIEZA_NOTA = new Set(["FOR", "PARA", "SOLO", "ONLY", "NO", "NOT", "DONT", "LE", "CALL"]);
-/** Un «nombre» que solo es esto es una nota: «956-592-4346-NO». */
+/** Un «nombre» que solo es esto es una nota: «956-555-0121-NO». */
 const SOLO_NOTA = new Set(["NO", "SI", "SÍ", "YES", "N/A"]);
 /** «Roberto, Jr.»: detrás de una coma, sigue siendo su nombre. */
 const SUFIJOS = new Set(["JR", "JR.", "SR", "SR.", "II", "III"]);
@@ -127,7 +127,7 @@ function nombreYCargo(texto: string): { name: string | null; title: string | nul
 
 /**
  * Los números de un trozo: 10 dígitos (u 11 con el 1) es un número; 20 o 30 seguidos, dos o tres. 7 dígitos detrás de un
- * número completo llevan su código de área («956-292-0955 - 655-2802»); 4 solos cambian sus 4 últimos («…9756 and
+ * número completo llevan su código de área («956-555-0122 - 655-2802»); 4 solos cambian sus 4 últimos («…9756 and
  * 9750»). Con 7 o más dígitos que no cuadran, sigue siendo un teléfono, tal cual; con menos, no es un número y se queda
  * en el texto (el «100%» de un cargo).
  */
@@ -224,7 +224,7 @@ export function contactosDeLosCampos(f: { contact_name?: string | null; contact_
 }
 
 /**
- * Una lista de contactos en su formato: nombre y cargo en MAYÚSCULAS, teléfonos «(956) 340-5910», correos en minúsculas,
+ * Una lista de contactos en su formato: nombre y cargo en MAYÚSCULAS, teléfonos «(956) 555-0100», correos en minúsculas,
  * sin repetidos ni vacíos; la nota, recortada; fuera los contactos que se quedan sin nada. Acepta lo que venga de la base
  * (un jsonb que pudo escribir cualquiera): lo que no tiene la forma se ignora.
  */

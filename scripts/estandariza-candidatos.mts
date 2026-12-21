@@ -1,4 +1,4 @@
-// Barrido de una vez: pone en formato estándar (D-610) los candidatos YA guardados — teléfono «(956) 340-5910», nombre
+// Barrido de una vez: pone en formato estándar (D-610) los candidatos YA guardados — teléfono «(956) 555-0100», nombre
 // con mayúsculas iniciales, correo en minúsculas, y lo mismo en los teléfonos y correos extra. El dueño, 2026-10-21:
 // «acuérdate lo que te pedí de estandarizar currículums, números de teléfono, entonces todos los pasados también
 // arréglalos». Los nuevos ya salen así desde D-610 (el proveedor de RR. HH. estandariza en el alta y en la edición).

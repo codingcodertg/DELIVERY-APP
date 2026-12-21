@@ -55,7 +55,7 @@ const fecha = (s) => {
 const telefono = (s) => {
   const v = limpio(s); if (!v || /[a-z?]/i.test(v)) return null;
   const d = v.replace(/\D/g, ""); const diez = d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
-  // D-850: la forma única del hub, «(956) 340-5910» (`telefonoEstandar`); copia porque este guion corre con node.
+  // D-850: la forma única del hub, «(956) 555-0100» (`telefonoEstandar`); copia porque este guion corre con node.
   return diez.length === 10 ? `(${diez.slice(0, 3)}) ${diez.slice(3, 6)}-${diez.slice(6)}` : v;
 };
 const onePw = (s) => ({ yes: "yes", no: "no", maybe: "maybe" })[limpio(s).toLowerCase()] ?? null;

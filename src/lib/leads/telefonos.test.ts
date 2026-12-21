@@ -68,32 +68,32 @@ describe("qué teléfono se enseña: el de mano manda sobre el del Excel", () =>
 
 describe("el mismo contratista: nombre normalizado y la misma fuente", () => {
   it("quita acentos, puntuación y las siglas de empresa", () => {
-    expect(clavesDeContratista("Tomas Management Solutions, LLC")).toEqual(["tomas management solutions"]);
-    expect(clavesDeContratista("TOMÁS  Management-Solutions Inc.")).toEqual(["tomas management solutions"]);
+    expect(clavesDeContratista("Demo Builders C, LLC")).toEqual(["demo builders c"]);
+    expect(clavesDeContratista("DEMÓ  Builders-C Inc.")).toEqual(["demo builders c"]);
     expect(clavesDeContratista("The Smith & Sons Co.")).toEqual(["smith sons"]);
   });
   it("con coma, cuenta también «Nombre Apellido»", () => {
-    expect(clavesDeContratista("Ochoa, Albert")).toEqual(["ochoa albert", "albert ochoa"]);
+    expect(clavesDeContratista("Prueba, Rosa")).toEqual(["prueba rosa", "rosa prueba"]);
   });
   it("un nombre de menos de 4 letras no cuenta", () => {
     expect(clavesDeContratista("LLC")).toEqual([]);
     expect(clavesDeContratista(null)).toEqual([]);
   });
   it("sugiere el teléfono de otro permiso del mismo contratista, de mano antes que del Excel", () => {
-    const a = lead({ id: "a", owner_name: "Tomas Management Solutions LLC", owner_phone: "(956) 555-0100", imported_at: "2026-11-01" });
-    const b = lead({ id: "b", owner_name: "Tomas Management Solutions, LLC.", owner_phone: null, owner_phone_manual: null });
-    const c = lead({ id: "c", owner_name: "Tomas Management Solutions", owner_phone: "(956) 555-0900", owner_phone_manual: "(956) 555-0999", last_at: "2026-11-02" });
+    const a = lead({ id: "a", owner_name: "Demo Builders C LLC", owner_phone: "(956) 555-0100", imported_at: "2026-11-01" });
+    const b = lead({ id: "b", owner_name: "Demo Builders C, LLC.", owner_phone: null, owner_phone_manual: null });
+    const c = lead({ id: "c", owner_name: "Demo Builders C", owner_phone: "(956) 555-0900", owner_phone_manual: "(956) 555-0999", last_at: "2026-11-02" });
     const s = sugerenciaDeTelefono(b, [a, b, c], new Map());
-    expect(s).toEqual({ telefono: "(956) 555-0999", origen: { tipo: "permiso", tabs: "C", nombre: "Tomas Management Solutions" } });
+    expect(s).toEqual({ telefono: "(956) 555-0999", origen: { tipo: "permiso", tabs: "C", nombre: "Demo Builders C" } });
   });
   it("NO cruza entre fuentes (tdlr y privado son mundos aparte)", () => {
-    const a = lead({ id: "a", source: "tdlr", owner_name: "Tomas Management Solutions", owner_phone: "(956) 555-0100" });
-    const b = lead({ id: "b", source: "privado", owner_name: "Tomas Management Solutions", owner_phone: null });
+    const a = lead({ id: "a", source: "tdlr", owner_name: "Demo Builders C", owner_phone: "(956) 555-0100" });
+    const b = lead({ id: "b", source: "privado", owner_name: "Demo Builders C", owner_phone: null });
     expect(sugerenciaDeTelefono(b, [a, b], new Map())).toBeNull();
   });
   it("no sugiere de un lead archivado, ni de sí mismo, ni si el lead ya tiene teléfono", () => {
-    const archivado = lead({ id: "x", status: "archived", owner_name: "Tomas Management Solutions", owner_phone: "(956) 555-0100" });
-    const b = lead({ id: "b", owner_name: "Tomas Management Solutions", owner_phone: null });
+    const archivado = lead({ id: "x", status: "archived", owner_name: "Demo Builders C", owner_phone: "(956) 555-0100" });
+    const b = lead({ id: "b", owner_name: "Demo Builders C", owner_phone: null });
     expect(sugerenciaDeTelefono(b, [archivado, b], new Map())).toBeNull();
     expect(sugerenciaDeTelefono({ ...b, owner_phone: "(956) 555-0100" }, [{ ...b, owner_phone: "(956) 555-0100" }], new Map())).toBeNull();
   });
@@ -133,9 +133,9 @@ describe("buscar un número", () => {
 
 describe("el enlace de búsqueda de un teléfono", () => {
   it("contratista + ciudad + «phone», codificado, en Google sin API", () => {
-    const url = enlaceDeBusqueda({ owner_name: "Tomas Management Solutions LLC", tenant_name: null, site_city: "Pharr" });
-    expect(url).toBe("https://www.google.com/search?q=" + encodeURIComponent("Tomas Management Solutions LLC Pharr phone"));
-    expect(url).toContain("q=Tomas%20Management");
+    const url = enlaceDeBusqueda({ owner_name: "Demo Builders C LLC", tenant_name: null, site_city: "Pharr" });
+    expect(url).toBe("https://www.google.com/search?q=" + encodeURIComponent("Demo Builders C LLC Pharr phone"));
+    expect(url).toContain("q=Demo%20Builders");
   });
   it("sin nombre de contratista no hay enlace", () => {
     expect(enlaceDeBusqueda({ owner_name: null, tenant_name: null, site_city: "Pharr" })).toBeNull();

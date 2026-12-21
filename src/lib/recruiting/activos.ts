@@ -4,7 +4,7 @@
  */
 // Sin importar `telefonoEstandar` (recruiting/formato.ts): el guion de una vez (scripts/carga-activos-de-empresa.mjs)
 // importa ESTE fichero con node, que no resuelve importaciones de .ts sin extensión. Es una COPIA de la forma única del hub,
-// «(956) 340-5910» (D-850), y la prueba de activos exige que dé lo mismo que `telefonoEstandar` y que `telefonoDeFicha`.
+// «(956) 555-0100» (D-850), y la prueba de activos exige que dé lo mismo que `telefonoEstandar` y que `telefonoDeFicha`.
 function telefonoDeActivo(raw: string | null | undefined): string | null {
   const limpio = (raw ?? "").trim();
   if (!limpio) return null;

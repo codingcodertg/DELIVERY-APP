@@ -2,7 +2,7 @@
   "id": "T-0081",
   "fecha": "2026-09-19",
   "resumen": "Un vendedor pidió poder añadir facturas y pallets a un envío ya agendado, sin editar el resto de la orden.",
-  "texto_original": "Subject: Help request from Everto Prado (Salesperson) Aveces agendo un Delivery pero luego el cliente me solicita mas material. Para enviarlo con el mismo envio quiero que agregues la opcion de \"editar\" pero no voy a poder editar sino que voy a poder agregar mas facturas e incrementar # de Pallets",
+  "texto_original": "Subject: Help request from Nora Prueba (Salesperson) Aveces agendo un Delivery pero luego el cliente me solicita mas material. Para enviarlo con el mismo envio quiero que agregues la opcion de \"editar\" pero no voy a poder editar sino que voy a poder agregar mas facturas e incrementar # de Pallets",
   "lo_hizo_claude": "Si",
   "estado": "En revisión – desplegado",
   "padre": null,

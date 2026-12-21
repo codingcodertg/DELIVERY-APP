@@ -12,7 +12,7 @@ const tiendas = [
   { name: "RDZ McAllen", auto_approve: false },
 ];
 const vendedor = { role: "sales" as UserRole, permissions: ["leads_private_pool"] };
-const base = { yo: vendedor, cuenta: "ANH CONSTRUCTION LLC", tiendas, cuentas: [], motivos: [] };
+const base = { yo: vendedor, cuenta: "DEMO BUILDERS N LLC", tiendas, cuentas: [], motivos: [] };
 
 describe("Customer Invoice del formulario nuevo: misma regla que «Crear» de la ficha de siempre", () => {
   it("vendedor en tienda que aprueba sola, sin motivos: nace aprobada (era el bug: iba a PEND APPR)", () => {
@@ -26,7 +26,7 @@ describe("Customer Invoice del formulario nuevo: misma regla que «Crear» de la
     expect(etapaDelFormularioNuevo({ ...base, tienda: "" })).toBe("pending");
   });
   it("cuenta marcada «siempre con aprobación»: pendiente aunque la tienda apruebe", () => {
-    expect(etapaDelFormularioNuevo({ ...base, tienda: "RDZ Pharr", cuentas: [{ name: "ANH Construction LLC", requires_approval: true } as never] })).toBe("pending");
+    expect(etapaDelFormularioNuevo({ ...base, tienda: "RDZ Pharr", cuentas: [{ name: "Demo Builders N LLC", requires_approval: true } as never] })).toBe("pending");
   });
   it("pasada la hora de corte para hoy: pendiente (caso #2302)", () => {
     const motivos = motivosDeAprobacion({ delivery_date: "2026-12-14", delivery_windows: "0830-1730", store: "RDZ Pharr" }, new Date("2026-12-14T23:16:32Z"), null, reglasDeAprobacion(null));

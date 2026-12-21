@@ -6,14 +6,14 @@ import {
 } from "./contacto-ringcentral";
 
 // D-591 · «cuando le pongo mandar texto o llamar, puedes automaticamente guardar ese contacto en ring central, y ponerle
-// el nombre iniciales del puesto y tienda como decir Andres Ugarte WA BRO warehouse associate brownville» (2026-10-19).
+// el nombre iniciales del puesto y tienda como decir Diego Prueba WA BRO warehouse associate brownville» (2026-10-19).
 
 const leer = (p: string) => readFileSync(p, "utf8").split("\r\n").join("\n");
-const andres = { id: "c1", name: " Andres  Ugarte ", phone: "(956) 555-0101", role: "Warehouse Associate", location: "Brownsville" };
+const andres = { id: "c1", name: " Diego  Prueba ", phone: "(956) 555-0101", role: "Warehouse Associate", location: "Brownsville" };
 
 describe("el nombre del contacto: nombre + iniciales del puesto + código de la tienda", () => {
-  it("«Andres Ugarte WA BRO», el ejemplo del dueño; el sufijo va en el apellido", () => {
-    expect(nombreParaRingCentral(andres)).toEqual({ firstName: "Andres", lastName: "Ugarte WA BRO", display: "Andres Ugarte WA BRO" });
+  it("«Diego Prueba WA BRO», el ejemplo del dueño; el sufijo va en el apellido", () => {
+    expect(nombreParaRingCentral(andres)).toEqual({ firstName: "Diego", lastName: "Prueba WA BRO", display: "Diego Prueba WA BRO" });
   });
   it("sin apellido el sufijo va solo; sin puesto ni tienda, solo el nombre; dos apellidos se quedan", () => {
     expect(nombreParaRingCentral({ name: "Andres", role: "Sales", location: "McAllen" })).toEqual({ firstName: "Andres", lastName: "S MCA", display: "Andres S MCA" });
@@ -44,7 +44,7 @@ describe("el teléfono y el cuerpo", () => {
   });
   it("el cuerpo lleva nombre con sufijo, móvil, cargo, empresa y de dónde salió; sin teléfono válido, null", () => {
     expect(cuerpoDelContacto(andres)).toEqual({
-      firstName: "Andres", lastName: "Ugarte WA BRO", mobilePhone: "+19565550101",
+      firstName: "Diego", lastName: "Prueba WA BRO", mobilePhone: "+19565550101",
       jobTitle: "Warehouse Associate", company: "Brownsville", notes: "RTG Hub · candidato c1",
     });
     expect(cuerpoDelContacto({ ...andres, phone: "123" })).toBeNull();
@@ -65,7 +65,7 @@ describe("cuándo se guarda y la traza", () => {
     expect(TIPOS_QUE_GUARDAN.has("Note")).toBe(false);
     expect(yaGuardadoEnRingCentral([{ type: "SMS", result: "sent" }])).toBe(false);
     expect(yaGuardadoEnRingCentral([{ type: "RingCentral", result: "saved" }])).toBe(true);
-    expect(contactoDelGuardado("Andres Ugarte WA BRO")).toEqual({ type: "RingCentral", result: "saved", note: "Andres Ugarte WA BRO" });
+    expect(contactoDelGuardado("Diego Prueba WA BRO")).toEqual({ type: "RingCentral", result: "saved", note: "Diego Prueba WA BRO" });
   });
   it("el proveedor lo dispara desde `addContact` sin esperar, y deja la traza con lo que contestó el servidor", () => {
     const prov = leer("src/lib/recruiting-data-provider.tsx");

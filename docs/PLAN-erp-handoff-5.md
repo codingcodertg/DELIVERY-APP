@@ -19,7 +19,7 @@ decisiones de `HANDOFF-erp.md` §5. Scripts en `scripts/erp-handoff/`; cada uno 
 | Nombres crudos de proveedor | **no están en ningún campo nuestro** (`products` no tiene `vendor_name`; `vendors.aliases` es `null` en las 106 filas). De los 12 del traspaso solo 7 se nombran en el texto: MARSHALLTOWN, FORTAN STONE, ENERGIEKER, TEXRITE/Texrite → **no existen**; DALTILE → `3:DALTILE DISTRIBUTION, INC`; T-2000 → `5:TILES 2000 USA, LLC` |
 | «UNIFIED DESC» (renombres) | no vive en ningún campo nuestro: el `name` del borrador es el de la hoja, pero el de los 6.529 publicados es el del ERP. **Hace falta `renames.csv`** |
 | `AMC100DUP` | producto 7120 (`draft`, req 13), misma categoría 60 y proveedor 77 que `AMC100` (1722, publicado). **Cumpliría la regla «cat + proveedor» y se publicaría**: el script lo excluye por SKU |
-| Admin firmante | `ANDRES UGARTE` = `acf43ad5-a937-419b-980c-ef57d45b67c6` (`erp_role='admin'`). Ojo: hay otro perfil «Andres Ugarte» (`69d1…`) sin `erp_role` |
+| Admin firmante | `DIEGO PRUEBA` = `acf43ad5-a937-419b-980c-ef57d45b67c6` (`erp_role='admin'`). Ojo: hay otro perfil «Diego Prueba» (`69d1…`) sin `erp_role` |
 | Triggers `erp` | 13 (los 12 de la 174 + `customers_touch`); `audit_products` y `audit_product_requests` son `AFTER INSERT OR DELETE OR UPDATE` |
 
 Resultado en seco de `aprueba-borradores.mjs`: **197 elegibles** (198 − AMC100DUP), **273 quedan para revisión**

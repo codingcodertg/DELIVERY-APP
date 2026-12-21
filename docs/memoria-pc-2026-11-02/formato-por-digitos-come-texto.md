@@ -8,7 +8,7 @@ metadata:
   modified: 2026-10-22T03:43:05.284Z
 ---
 
-`telefonoEstandar` contaba dígitos: «956-246-6915 - Viya, A/P» tiene 10 y salía «(956) 246-6915»; el «Viya, A/P» se perdía. Lo vi en los ejemplos que imprime el barrido en modo «ver» de clientes (D-635, 2026-10-21): 106 filas con nombre o nota pegados. Desde D-635, un teléfono con letras no se toca.
+`telefonoEstandar` contaba dígitos: «956-555-0114 - Viya, A/P» tiene 10 y salía «(956) 555-0114»; el «Viya, A/P» se perdía. Lo vi en los ejemplos que imprime el barrido en modo «ver» de clientes (D-635, 2026-10-21): 106 filas con nombre o nota pegados. Desde D-635, un teléfono con letras no se toca.
 
 **Why:** dos barridos ya habían corrido con esa función (candidatos y órdenes). No perdieron nada solo porque sus datos no tenían letras, y eso lo comprobé en los respaldos después, no antes.
 

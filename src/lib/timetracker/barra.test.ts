@@ -200,7 +200,7 @@ describe("la barra lo usa (se lee el código que se ejecuta)", () => {
   });
 });
 
-// D-528, segunda y tercera parte. El dueño, el 2026-10-11, mirando la barra de Carlos Fuentes (empleado) en la vista
+// D-528, segunda y tercera parte. El dueño, el 2026-10-11, mirando la barra de Ciro Ejemplo (empleado) en la vista
 // móvil: «those 3 things should be in the same row make it fit» y «besited timetracker rtg house notifications and just
 // CF bubble in the same row make it efficiently». En el teléfono la barra pasa de cuatro filas a dos.
 
@@ -275,11 +275,11 @@ describe("en el teléfono, arriba: el nombre de la app, la casa, la campana y so
     // `children` va en las props porque en `MenuDeCuenta` es una FUNCIÓN obligatoria (recibe `cerrar`), no nodos que
     // `createElement` acepte como tercer argumento.
     // eslint-disable-next-line react/no-children-prop
-    const html = renderToStaticMarkup(createElement(MenuDeCuenta, { nombre: "Carlos Fuentes", children: () => null }));
-    expect(html).toContain('<span class="menu-cuenta-nombre">Carlos Fuentes</span>');
+    const html = renderToStaticMarkup(createElement(MenuDeCuenta, { nombre: "Ciro Ejemplo", children: () => null }));
+    expect(html).toContain('<span class="menu-cuenta-nombre">Ciro Ejemplo</span>');
     expect(html).toContain('<span aria-hidden="true" class="menu-cuenta-flecha">▾</span>');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain(">CF</span>");
+    expect(html).toContain(">CE</span>");
   });
 
   it("el panel de la campana: en el escritorio cuelga de la campana, como antes; en el teléfono, a lo ancho de la cabecera", () => {

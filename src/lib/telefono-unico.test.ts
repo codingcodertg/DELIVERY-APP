@@ -9,23 +9,23 @@ import { conTelefonoEstandar, telefonoParaVer } from "./telefono-de-la-orden";
 import { telefonoLimpio } from "./estimator/modelo";
 
 /*
- * D-850 · El dueño: «usa el formato (956) 340-5910 en todo». Un solo formato y un solo ayudante, `telefonoEstandar`.
- * Hasta aquí RR. HH. guardaba «956-555-0123» (D-432, `telefonoDeFicha`) y Entregas/Clientes/candidatos «(956) 340-5910»
+ * D-850 · El dueño: «usa el formato (956) 555-0100 en todo». Un solo formato y un solo ayudante, `telefonoEstandar`.
+ * Hasta aquí RR. HH. guardaba «956-555-0123» (D-432, `telefonoDeFicha`) y Entregas/Clientes/candidatos «(956) 555-0100»
  * (D-610/D-630): dos formas para lo mismo, según la app. Estas pruebas fijan que todos los ayudantes dan lo mismo, y que
  * nadie vuelve a escribir otro.
  */
 
 const CASOS = [
-  "956-555-0123", "9565550123", "(956) 555-0123", "+1 956.555.0123", "1-956-555-0123", "956 555 0123", "956)735-4681",
-  "956*340*5910", "  956  340  5910 ",
+  "956-555-0123", "9565550123", "(956) 555-0123", "+1 956.555.0123", "1-956-555-0123", "956 555 0123", "956)555-0103",
+  "956*555*0100", "  956  340  5910 ",
   // Lo que no es un número completo se deja, sin perder nada: corto, largo, dos números, y con texto o extensión.
-  "555-0123", "95655501234", "9565550123, 9565550124", "956-555-0123 ext. 12", "956 555 0123 ext 12", "956-246-6915 - Viya, A/P",
+  "555-0123", "95655501234", "9565550123, 9565550124", "956-555-0123 ext. 12", "956 555 0123 ext 12", "956-555-0114 - Viya, A/P",
 ];
 
 describe("un solo formato de teléfono en todo el hub (D-850)", () => {
-  it("la forma es «(956) 340-5910», venga como venga, y la extensión escrita al lado no se pierde", () => {
-    expect(telefonoEstandar("956-340-5910")).toBe("(956) 340-5910");
-    expect(telefonoEstandar("+19563405910")).toBe("(956) 340-5910");
+  it("la forma es «(956) 555-0100», venga como venga, y la extensión escrita al lado no se pierde", () => {
+    expect(telefonoEstandar("956-555-0100")).toBe("(956) 555-0100");
+    expect(telefonoEstandar("+19565550100")).toBe("(956) 555-0100");
     expect(telefonoEstandar("956-555-0123 ext. 12")).toBe("956-555-0123 ext. 12");
     expect(telefonoEstandar("")).toBe("");
     expect(telefonoEstandar(null)).toBe("");
@@ -75,7 +75,7 @@ describe("barrido: no queda otro formateador de teléfonos", () => {
     expect(con).toEqual([]);
   });
 
-  it("la forma «(956) 340-5910» solo se arma en el ayudante y en sus copias para node, cada una con su prueba", () => {
+  it("la forma «(956) 555-0100» solo se arma en el ayudante y en sus copias para node, cada una con su prueba", () => {
     const nueva = /\(\$\{\s*\w+\.slice\(0,\s*3\)\s*\}\)\s\$\{\s*\w+\.slice\(3,\s*6\)\s*\}-/;
     const con = TODOS.filter((p) => nueva.test(readFileSync(p, "utf8"))).map(rel).sort();
     expect(con).toEqual([

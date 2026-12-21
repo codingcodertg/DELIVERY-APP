@@ -194,7 +194,7 @@ describe("dirección y mapa cortos en el SMS (D-971)", () => {
     expect(enlacesDeMapa("  ")).toBe("");
   });
   it("el texto de la tienda con esa dirección queda por debajo de 560 caracteres (la misma cita con la dirección larga pasaba de 700) y lleva la dirección corta", () => {
-    const t = textoConfirmacionPresencial(cand, { ...cita, lugar: "Pharr" }, "ANDRES UGARTE", "es", [{ name: "RDZ Pharr", address: geocodificada }], null, ahora);
+    const t = textoConfirmacionPresencial(cand, { ...cita, lugar: "Pharr" }, "DIEGO PRUEBA", "es", [{ name: "RDZ Pharr", address: geocodificada }], null, ahora);
     expect(t).toContain("Rodriguez Tile Group\n1120 East Expressway 83, Pharr, TX 78577\nGoogle Maps: https://maps.google.com/?q=");
     expect(t).not.toContain("Hidalgo County");
     expect(t.length).toBeLessThan(560);

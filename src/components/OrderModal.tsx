@@ -3052,7 +3052,7 @@ export function OrderModal({
                 t={t}
               />
               <Txt label={t("Contact name", "Nombre de Contacto")} val={d.contact} on={(v) => set("contact", v)} disabled={!salesFields} invalid={missingSet.has("contact")} />
-              {/* Solo números: el formato «(956) 340-5910» se pone solo según se escribe (D-630). */}
+              {/* Solo números: el formato «(956) 555-0100» se pone solo según se escribe (D-630). */}
               <Txt label={t("Phone number", "Número de teléfono")} val={telefonoParaVer(d.delivery_phone)} on={(v) => set("delivery_phone", telefonoAlEscribir(v))} disabled={!salesFields} invalid={missingSet.has("delivery_phone")}
                 type="tel" inputMode="numeric" placeholder={MOLDE_DEL_TELEFONO} />
             </div>

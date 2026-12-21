@@ -287,12 +287,12 @@ describe("las fotos de visita se ven donde el admin revisa el día: Auditoría �
     employee_id: "u1", label: "Sr. Pérez", note: null, address: "1420 N 10th St, McAllen", photo_path: "c1/u1/2.jpg",
     arrived_at: "2026-10-01T16:00:00.000Z", latitude: 26.3, longitude: -98.2, ...p,
   });
-  const base = { punches: [], excs: [], sites: [sitio], entradas: [], nombre: new Map([["u1", "Everto Prado"]]) };
+  const base = { punches: [], excs: [], sites: [sitio], entradas: [], nombre: new Map([["u1", "Nora Prueba"]]) };
 
   it("una parada con foto sale como foto de visita, con quién, cuándo, dónde y a quién visitó", () => {
     const [f] = armarFotos({ ...base, stops: [parada()] });
     expect(f).toMatchObject({
-      path: "c1/u1/2.jpg", who: "Everto Prado", at: "2026-10-01T16:00:00.000Z", kind: "stop",
+      path: "c1/u1/2.jpg", who: "Nora Prueba", at: "2026-10-01T16:00:00.000Z", kind: "stop",
       offSite: null, note: "Sr. Pérez · 1420 N 10th St, McAllen", lat: 26.3, lng: -98.2, siteName: "Pharr", siteId: "s1",
     });
     expect(f.distanceM).toBeGreaterThan(1000);

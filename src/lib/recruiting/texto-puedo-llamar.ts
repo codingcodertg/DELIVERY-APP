@@ -108,7 +108,7 @@ export function estadoDelBoton(contactos: Contact[], candidateId: string, lang: 
 }
 
 /** El teléfono en la fila de la lista (pedido del dueño, misma D-581): el número en la forma única del hub,
- * «(956) 340-5910» (D-850; lo que no es un número completo, tal cual lo escribieron), enlazado a RingCentral como el «📞 Llamar» de la ficha. Sin dígitos no se pinta nada. */
+ * «(956) 555-0100» (D-850; lo que no es un número completo, tal cual lo escribieron), enlazado a RingCentral como el «📞 Llamar» de la ficha. Sin dígitos no se pinta nada. */
 export function telefonoEnLaFila(phone: string | null): { texto: string; href: string } | null {
   if (!telClean(phone)) return null;
   return { texto: telefonoEstandar(phone), href: rcCall(phone) };
