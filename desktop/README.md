@@ -42,8 +42,9 @@ Se abre la ventana contra el sitio en producción. Si no hay sesión, aparece el
 
 Si el sitio dijo que la sesión es de un admin (`/api/escritorio/captura`), el siguiente arranque abre con una barra de
 pestañas arriba: Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1..9, arrastrar para reordenar, máximo 6. La primera
-(principal) no se cierra y es la única con avisos, sonido y notificaciones; las de fondo se descargan a los 5 min y se
-recargan al volver. Las URLs se guardan en `pestanas.json`. Se apagan con ⏻ en la barra y se encienden con
+(principal) no se cierra y es la única con avisos, sonido y notificaciones. **Las de fondo siguen vivas (1.7.4)**: no se
+descargan ni se frenan sus temporizadores, así que al volver están como se dejaron. Solo si a la PC le queda menos de 1 GB
+de memoria libre se descarga la que lleve más tiempo sin usarse (una hora o más), de una en una. Las URLs se guardan en `pestanas.json`. Se apagan con ⏻ en la barra y se encienden con
 Ctrl+Shift+T. Sin admin, la app es la de siempre (sin barra y sin preload). La lógica está en `pestanas.js`.
 
 Para probar en local sin tocar la app instalada: `RTG_USERDATA=<carpeta> RTG_SITIO=http://localhost:3000 npm start`

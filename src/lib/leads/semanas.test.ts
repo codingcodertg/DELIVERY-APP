@@ -80,24 +80,17 @@ describe("etiquetas", () => {
 
 describe("semanaInicial", () => {
   const dos = [{ numero: 1 }, { numero: 2 }];
-  it("sin elección, la semana más nueva", () => {
-    expect(semanaInicial(null, dos)).toBe(2);
+  it("sin elección, todas las semanas (ayuda de3af73f)", () => {
+    expect(semanaInicial(null, dos)).toBe("todas");
   });
   it("respeta la elección guardada: una semana o todas", () => {
     expect(semanaInicial("1", dos)).toBe(1);
+    expect(semanaInicial("2", dos)).toBe(2);
     expect(semanaInicial("todas", dos)).toBe("todas");
   });
-  it("una semana guardada que ya no existe cae a la más nueva", () => {
-    expect(semanaInicial("7", dos)).toBe(2);
-    expect(semanaInicial("", dos)).toBe(2);
-  });
-  it("sin elección, la más nueva que trae leads de mi tienda; si ninguna, la más nueva", () => {
-    const tres = [{ numero: 1 }, { numero: 2 }, { numero: 3 }];
-    expect(semanaInicial(null, tres, new Set([1, 2]))).toBe(2);
-    expect(semanaInicial(null, tres, new Set([1]))).toBe(1);
-    expect(semanaInicial(null, tres, new Set())).toBe(3);
-    expect(semanaInicial("3", tres, new Set([1]))).toBe(3);
-    expect(semanaInicial("todas", tres, new Set([1]))).toBe("todas");
+  it("una semana guardada que ya no existe, o vacía, cae a todas", () => {
+    expect(semanaInicial("7", dos)).toBe("todas");
+    expect(semanaInicial("", dos)).toBe("todas");
   });
   it("sin semanas, todas", () => {
     expect(semanaInicial(null, [])).toBe("todas");

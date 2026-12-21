@@ -11,6 +11,10 @@ import { requireUser } from "@/lib/api-auth";
 import { limita, respuesta429 } from "@/lib/rate-limit";
 import { limpiaDispositivo, limpiaUbicacion, nombreDeRuta, textoDelDispositivo } from "@/lib/ayuda-ubicacion";
 import { faltaLaColumna } from "@/lib/help-requests";
+import { NO_SE_PUDO_COMPROBAR, conViendoComo } from "@/lib/admin-detras";
+import { quienEscribeDeVerdad } from "@/lib/admin-detras-servidor";
+import { roleLabel as etiquetaDelRol } from "@/lib/constants";
+import { LIMITE_DE_UBICACION } from "@/lib/ayuda-ubicacion";
 
 // ============================================================
 // In-app Help button (#help) — emails a support request to the address an
@@ -116,6 +120,21 @@ export async function POST(req: Request) {
     page: corta(body.page, 300), appVersion: corta(body.appVersion, 40), lang: corta(body.lang, 16),
   };
 
+  // Un admin dentro de «Cambiar usuario» (ayuda 99f9d90f): la sesión es la de la otra persona, pero la solicitud es SUYA.
+  // Quién es lo comprueba el servidor (`quienEscribeDeVerdad`); lo que mande el navegador no cuenta. Si no se puede
+  // comprobar no se guarda a nombre de nadie: mejor decirlo que dejar a la otra persona con una solicitud que no hizo.
+  const quien = await quienEscribeDeVerdad(auth);
+  if (quien.tipo === "dudoso") {
+    return NextResponse.json({ error: NO_SE_PUDO_COMPROBAR.en, suplantacion: NO_SE_PUDO_COMPROBAR }, { status: 409 });
+  }
+  const admin = quien.tipo === "admin" ? quien : null;
+  if (admin) {
+    body = {
+      ...body, senderName: admin.nombre ?? undefined, senderEmail: admin.correo ?? undefined,
+      role: etiquetaDelRol("admin", body.lang === "es" ? "es" : "en"),
+    };
+  }
+
   // El destino lo decide el servidor, no el navegador (D-530): ver `destinoDeAyuda`.
   const to = destinoDeAyuda((await ajustesDeAyuda())?.help_email);
   const senderEmail = (body.senderEmail || "").trim();
@@ -128,6 +147,17 @@ export async function POST(req: Request) {
   // aquí se firma con la llave de servicio, que se salta RLS.
   const pedidos = (body.archivos ?? []).slice(0, LIMITES_DE_ADJUNTOS.maxFicheros);
   const mios = pedidos.filter((a) => esMiRuta((a.path || "").trim(), auth.user.id));
+  // Lo subido dentro de «Cambiar usuario» cayó en la carpeta de la otra persona: pasa a la del admin, que es de quien es
+  // la solicitud. Si un fichero no se puede mover se queda donde está (el admin lee todo el cubo) y la solicitud sale igual.
+  if (admin && mios.length) {
+    const cubo = createAdminClient().storage.from(CUBO_DE_ADJUNTOS);
+    for (const a of mios) {
+      const de = (a.path || "").trim();
+      const a2 = `${admin.id}${de.slice(auth.user.id.length)}`;
+      const { error } = await cubo.move(de, a2).catch((e: unknown) => ({ error: e }));
+      if (!error) a.path = a2;
+    }
+  }
   const adjuntos: { nombre: string; url: string | null }[] = [];
   if (mios.length) {
     const almacen = createAdminClient().storage.from(CUBO_DE_ADJUNTOS);
@@ -149,15 +179,18 @@ export async function POST(req: Request) {
   // se acota. Si no llega (una pestaña abierta desde antes del despliegue), se deduce de la ruta: nunca una ruta cruda.
   const pagina = body.page?.trim() || null;
   const deLaRuta = pagina ? nombreDeRuta(pagina) : null;
-  const ubicacionEn = limpiaUbicacion(body.ubicacion?.en) ?? deLaRuta?.en ?? null;
-  const ubicacionEs = limpiaUbicacion(body.ubicacion?.es) ?? deLaRuta?.es ?? null;
+  const enDonde = limpiaUbicacion(body.ubicacion?.en) ?? deLaRuta?.en ?? null;
+  const esDonde = limpiaUbicacion(body.ubicacion?.es) ?? deLaRuta?.es ?? null;
+  // La ubicación sigue diciendo en quién estaba el admin, también si el navegador no lo mandó.
+  const ubicacionEn = admin ? conViendoComo(enDonde, admin.como, "en", LIMITE_DE_UBICACION) : enDonde;
+  const ubicacionEs = admin ? conViendoComo(esDonde, admin.como, "es", LIMITE_DE_UBICACION) : esDonde;
   const dispositivo = limpiaDispositivo(body.dispositivo);
 
   // Se guarda antes de intentar el correo (D-285). Si la llamada a Resend revienta o tarda, la
   // solicitud ya está en el historial que el admin ve en el hub; el resultado del envío se anota
   // justo después, sobre esta misma fila.
   const filaBase = {
-    user_id: auth.user.id,
+    user_id: admin?.id ?? auth.user.id,
     sender_name: body.senderName?.trim() || null,
     sender_email: senderEmail || null,
     role_label: body.role?.trim() || null,
@@ -168,7 +201,8 @@ export async function POST(req: Request) {
     files: mios.map((a) => ({ path: (a.path || "").trim(), nombre: (a.nombre || "").trim().slice(0, 200) })),
     email_to: to,
   };
-  const guarda = (f: Record<string, unknown>) => auth.supabase.from("help_requests").insert(f).select("id").maybeSingle();
+  // Con la sesión de siempre. A nombre del admin va con la llave de servicio: la política solo deja `user_id = auth.uid()`.
+  const guarda = (f: Record<string, unknown>) => (admin ? createAdminClient() : auth.supabase).from("help_requests").insert(f).select("id").maybeSingle();
   let { data: fila, error: errorAlGuardar } = await guarda({ ...filaBase, location_en: ubicacionEn, location_es: ubicacionEs, device: dispositivo });
   // La 258 (las tres columnas) se aplica aparte del despliegue. Mientras no esté, la solicitud se guarda como antes:
   // perder la ubicación en la fila es mucho menos que perder la solicitud. El correo la lleva igual.
@@ -225,7 +259,7 @@ export async function POST(req: Request) {
     // can tell the user their request was recorded but email isn't live. La solicitud SÍ queda
     // guardada, y el historial dice que no salió correo.
     await anotaElEnvio(false, "email provider not configured");
-    return NextResponse.json({ ok: false, dryRun: true, reason: "email provider not configured", to });
+    return NextResponse.json({ ok: false, dryRun: true, reason: "email provider not configured", to, comoAdmin: !!admin });
   }
 
   try {
@@ -247,7 +281,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `email send failed (${res.status})`, detail }, { status: 502 });
     }
     await anotaElEnvio(true);
-    return NextResponse.json({ ok: true, to });
+    return NextResponse.json({ ok: true, to, comoAdmin: !!admin });
   } catch (e) {
     await anotaElEnvio(false, (e as Error).message);
     return errorAlCliente("help", e, 500, "Could not send the request.");

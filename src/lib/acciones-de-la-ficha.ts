@@ -6,6 +6,7 @@ import { puedeAgregarMaterial } from "@/lib/agregar-material";
 import { esSuyaParaAnular } from "@/lib/ordenes-visibles";
 import { puedeDejarEnTienda } from "@/lib/leave-at-store";
 import { puedeEntregarSinRecoger, puedeRecogerSinListo, type DeshacerRecogida } from "@/lib/recogida-del-chofer";
+import { puedeRestaurar } from "@/lib/restaurar-orden";
 import type { AlcanceDeEdicion } from "@/lib/edicion-de-ventas";
 import type { Delivery, Profile, Stage } from "@/lib/types";
 
@@ -31,6 +32,8 @@ export type IdDeAccion =
   // Las que pueden ser la principal: el paso que hace avanzar la orden.
   | "enviar" | "reenviar" | "aprobar" | "comenzar" | "marcar_listo" | "recoger" | "recoger_sin_listo" | "recibir" | "marcar_entregado"
   // Las del menú.
+  // Solo admin, en una anulada (D-NEXT): la devuelve a su etapa, sin chofer.
+  | "restaurar"
   | "editar" | "agregar_material" | "iniciar_viaje" | "llegue" | "dejar_en_tienda" | "desbloquear"
   | "entregar_ya" | "entregar_sin_recoger" | "deshacer" | "deshacer_recogida" | "reentrega" | "imprimir" | "politica" | "duplicar"
   // Faltas de ventas (rama kpi-ventas): «⚠ Reportar» una falta del vendedor. Solo si la ficha pasa `reportaFalta`.
@@ -141,6 +144,8 @@ export const MOTIVO_OCUPADO: Texto = {
  *   | `picked_up` | almacén de la tienda que la recibe (D-409)       | Recibir                      |
  *   | `picked_up` | chofer, almacén, admin                           | Marcar entregado             |
  *
+ *   | `canceled`  | admin                                            | Restaurar orden              |
+ *
  * Quien no tiene ninguno de esos botones en esa etapa (ventas en una pendiente, cualquiera en una entregada
  * o anulada) no tiene principal: todo va al menú. Menos botones fuera es lo que pidió el dueño.
  *
@@ -149,6 +154,8 @@ export const MOTIVO_OCUPADO: Texto = {
 export const ORDEN_DE_PRINCIPAL: readonly IdDeAccion[] = [
   // D-527: «Recoger de todos modos…» es la principal del CHOFER en `approved`/`fulfilling` (su orden): la única que tiene.
   "enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado",
+  // En una anulada, a un admin le queda un solo paso: traerla de vuelta. Va fuera del menú, a la vista.
+  "restaurar",
 ];
 
 /** Orden del menú: lo de su etapa primero, luego lo que se usa de vez en cuando, y lo destructivo al final. */
@@ -192,6 +199,11 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
   if (!esChofer) hay.push({ id: "imprimir", texto: { en: "🖨 Slip", es: "🖨 Comprobante" }, estilo: "btn-ghost" });
   // «Política de entrega» (Roberto, 2026-12-02): la hoja que el cliente firma para la entrega adentro de la propiedad.
   if (!esChofer) hay.push({ id: "politica", texto: { en: "🖨 Print delivery policy", es: "🖨 Imprimir política de entrega" }, estilo: "btn-ghost" });
+
+  if (puedeRestaurar(yo.role, stage)) {
+    hay.push({ id: "restaurar", texto: { en: "↩ Restore order", es: "↩ Restaurar orden" }, estilo: "btn-primary",
+      titulo: { en: "Bring it back from Canceled, unassigned", es: "Traerla de vuelta de Anulada, sin asignar" } });
+  }
 
   // «Editar» dice lo único que va a poder tocar (D-480): el formulario, o solo la fecha.
   if (e.edicion !== "nada") {

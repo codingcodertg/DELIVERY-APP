@@ -212,6 +212,7 @@ vi.mock("@/lib/api-auth", () => ({
     ok: true,
     user: { id: "usuario-1", email: "ana@empresa.test" },
     supabase: {
+            auth: { getSession: async () => ({ data: { session: null } }) },
       from: () => ({
         insert: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: "3f2a9c1e-7b44-4d0a-9e21-0c5d8a6b1f00" }, error: null }) }) }),
       }),

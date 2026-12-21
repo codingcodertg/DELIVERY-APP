@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { clienteDelHub as createClient } from "@/lib/home/cliente-del-hub";
 import { CUBO_DE_ADJUNTOS, LIMITES_DE_ADJUNTOS, mensajeDeAdjunto, validaAdjuntos } from "@/lib/help-attachments";
-import { subeAdjuntosDeAyuda } from "@/lib/help-send";
+import { respondeViendoComo, subeAdjuntosDeAyuda } from "@/lib/help-send";
 import type { SolicitudDeAyuda } from "@/lib/help-requests";
 import {
   cuerpoDelMensaje, hiloCompleto, ladoDelAutor, LIMITE_DEL_MENSAJE, participaEnElHilo, puedeAdjuntar,
@@ -95,6 +95,19 @@ export function HiloDeAyuda({ solicitud, yo, onEnviado, soloLectura }: {
     if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true") { setError(t("Not available in the demo.", "No disponible en el demo.")); return; }
     setEnviando(true);
     setError(null);
+    // Un admin dentro de «Cambiar usuario» contesta como ADMIN, no como la persona (ayuda 99f9d90f): va por el servidor.
+    const viendoComo = await respondeViendoComo({ requestId: solicitud.id, body: cuerpo.body, lang });
+    if (viendoComo) {
+      setEnviando(false);
+      if (!viendoComo.ok) { setError(viendoComo.error); return; }
+      setEscrito("");
+      // Los adjuntos no van por aquí: solo adjunta quien abrió la solicitud (`puedeAdjuntar`).
+      if (ficheros.length) setError(t("Sent as admin, without the files: only the person who opened the request can attach.", "Enviado como admin, sin los archivos: solo adjunta quien abrió la solicitud."));
+      setFicheros([]);
+      onEnviado?.({ reabierta: false });
+      await cargar();
+      return;
+    }
     const adjunta = puedeAdjuntar(yo.id, solicitud);
     const subida = adjunta ? await subeAdjuntosDeAyuda(yo.id, ficheros) : { subidos: [] };
     if ("fallo" in subida) {

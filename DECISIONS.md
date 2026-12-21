@@ -54527,3 +54527,53 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Se descartó:** vaciar los campos en el navegador (es lo que había); solo RLS (filtra filas, no columnas); una tabla aparte para el crédito (habría que reescribir juntar, aprobar y el historial); impedir al admin poner términos al corregir un alta de vendedor.
 **Orden obligado:** publicar el cliente → avisar de recargar (Clientes y Leads no montan `AppUpdateBanner`: una pestaña vieja no se recarga sola) → respaldo → aplicar la 432 fuera de horario. Al revés, Clientes falla para TODOS los roles.
 **Consecuencia aceptada:** la lectura de `erp.customers` y `erp.customer_requests` queda por columna: una columna nueva necesita su `grant select (columna)` y añadirse a la vista. **No cubre** texto libre (notas) ni archivos.
+
+## D-NEXT · Volver a una pestaña ya no la recarga: escritorio 1.7.4 y aviso de versión nueva (2026-12-21)
+
+**Pidió:** el dueño: en iFloor de escritorio, al rato, volver a una pestaña hacía que cargara otra vez, como si perdiera la conexión.
+**Qué lo causaba:**
+1. **La app cerraba la pestaña a propósito** (1.7.0–1.7.3): una pestaña de fondo sin usar 5 minutos se descargaba para no dejar conexiones con Supabase, y al volver se cargaba de cero. Es la causa principal.
+2. **El aviso de versión nueva recargaba al volver** (D-563): pasar de oculta a visible era un «momento seguro» para la recarga automática.
+3. Los temporizadores de una pestaña de fondo se frenan (Chromium la da por oculta): medido, un latido de 25 s como el del canal en vivo salía cada 60 s.
+**Ahora:**
+- **Escritorio 1.7.4:** las pestañas de fondo siguen vivas. Solo si a la PC le queda menos de 1 GB de memoria libre se descarga la más olvidada (una hora o más sin usar), de una en una; la principal, la activa y la que lleva el cronómetro, nunca. El freno de temporizadores se quita con interruptores de Chromium, solo en modo pestañas. **Se descartó** `backgroundThrottling: false`: deja `document.hidden` siempre en falso, y con eso se callaría el aviso de descanso del fichaje y las consultas que hoy paran con la pestaña oculta correrían en las seis a la vez.
+- **Web (reemplaza en parte D-563):** volver a la pestaña ya no recarga; sale la barra azul con «Actualizar». La recarga suave se hace al navegar dentro de la app. Sin tocar nada, la página se recarga sola únicamente si está a la vista, lleva 8 h con versión vieja y 4 h sin que nadie la toque (antes 1 h y 2 min): así una pantalla fija no se queda vieja para siempre. Lo que no puede esperar va por `RECARGA_OBLIGATORIA`, que no cambia.
+**Consecuencia aceptada:** hasta seis pestañas de un admin mantienen su conexión en vivo con Supabase, y quien ni navega ni pulsa «Actualizar» sigue con la versión anterior: también el teléfono de un chofer, que antes se actualizaba al encender la pantalla. Un arreglo que tenga que llegarle ya va por `RECARGA_OBLIGATORIA`.
+
+
+## D-NEXT · RR. HH.: los candidatos nuevos o cambiados se ven en vivo, sin recargar (2026-12-21, migración 431)
+
+**Pidió:** el dueño (aprobado): que lo nuevo de RR. HH. salga sin recargar.
+**Antes:** ninguna tabla de `recruiting` estaba en `supabase_realtime`; por eso el 2026-12-10 se quitaron sus once suscripciones, que no recibían nada. Esto revierte aquello SOLO para `candidates`.
+**Ahora:** la 431 publica `recruiting.candidates`. Del evento se usa solo el id: la fila se lee por `in(id, …)` (como D-564), una lectura por ráfaga de 250 ms, y se funde en la lista; nunca un `reloadAll`. Se descartó usar la fila del eco porque puede venir incompleta (TOAST, o más de 1 MB) y no pasa por el modo enseñanza. Una fila con un guardado en curso no se pisa: se relee al terminar (`src/lib/recruiting/candidatos-en-vivo.ts`).
+**Al volver a la ventana o reconectar:** una consulta de `id, updated_at` y solo las filas que difieran, como mucho cada 10 s. También cubre lo que ningún evento avisa: una fila que deja de ser visible para un gerente de tienda.
+**CV de Indeed:** `/api/indeed-bot/cv` escribe `resume_path` en la misma ficha, así que llega por el mismo camino.
+**Canal propio:** si la tabla no está publicada, el rechazo no debe tocar la suscripción de `profiles`. Sin la 431 todo sigue igual, más la puesta al día al volver.
+**Se acepta:** un DELETE no pasa por la RLS y le dice el uuid borrado (nada más) a cualquier usuario con sesión que se suscriba a mano. `contacts`, `attachments` (archivos extra subidos a mano) y `stage_history` siguen sin ir en vivo.
+
+## D-NEXT · Leads: el selector de semanas entra en «Todas las semanas» para todos (2026-12-21, Leads 0.41.0)
+
+**Pidió:** una persona del equipo, desde Ayuda: «Make the default All weeks for all users». El dueño lo aprobó.
+**Antes:** sin elección guardada se abría la semana más nueva con leads de mi tienda (PR #1241, que cambió el D-1072).
+**Ahora:** sin elección guardada, todas. Quien eligió una semana la conserva (se guarda por persona, en ese navegador); si esa semana ya no existe, todas. La app nunca guardó una semana sin que la persona la eligiera: no hay nada que limpiar.
+**Se acepta:** los contadores del STXP suben, porque cuentan todas las semanas. El GOV nunca se filtró por semana y no cambia.
+
+
+## D-NEXT · Ayuda: lo que un admin manda dentro de «Cambiar usuario» es del admin (2026-12-21, migración 433)
+
+**Pidió:** desde Ayuda, aprobado por el dueño: «if admin is using other users to make tests and sends help request, consider it as admin request not the users request».
+**Antes:** «Cambiar usuario» (D-243) cambia la sesión, así que la solicitud se guardaba a nombre de la otra persona, salía en sus solicitudes y la respuesta le sonaba a ella.
+**Ahora:** la solicitud se guarda a nombre del admin (id, nombre, correo y rol, leídos de la base), con «Change user: viewing as X» en la ubicación. Quién es el admin no lo dice el navegador ni la cookie de retorno, que no va firmada: lo dice la fila `impersonation_start` que escribió el servidor a la misma hora en que nació la sesión (hora que firma Supabase en el token), con un autor que hoy es admin (`src/lib/admin-detras.ts`). Si parece «Cambiar usuario» y no se puede comprobar, no se guarda nada y se dice.
+**Respuestas en un hilo:** van por `/api/help/reply` a nombre del admin y sin aviso a la persona. Necesitan la 433; sin ella no se mandan y se le dice al admin que vuelva a su cuenta. Se descartó insertar y borrar luego el aviso: el del teléfono ya habría salido.
+**Se acepta:** las solicitudes de antes no se tocan. La respuesta se ve en el hilo de la persona, firmada por el admin. Abrir un hilo «como X» lo sigue marcando leído para X.
+
+
+## D-NEXT · Entregas: un admin puede restaurar una orden anulada (2026-12-21, Entregas 1.685.0, migración 434)
+
+**Pidió:** un admin, aprobado por el dueño, que añadió: «déjala unassigned».
+**Antes:** Anulada era el final: la única salida era «Override status» en bloque, que no quita el chofer ni mira las órdenes ligadas.
+**Ahora:** «↩ Restaurar orden» en la ficha, solo admin y solo en una anulada, con confirmación en la página. Vuelve a la etapa que tenía: Programada (también si ya se preparaba o iba en camino), Pendiente, Rechazada o Borrador según su historial; sin historial, Programada si tenía aprobación y Pendiente si no. Siempre sin chofer, ruta ni carga. Conserva la fecha; si ya pasó, pide otra con las reglas de siempre.
+**Órdenes ligadas:** no se restaura una juntada con otra; un paso de relevo cuyo paso anterior sigue anulado, o cuyo siguiente ya salió; una orden de venta sin su factura viva y esperando; un regreso o reentrega cuya original no está o que ya tiene otra abierta. La factura cuyo material no ha llegado vuelve a Pendiente de material, sin fecha. Una carga de una orden partida vuelve con un aviso.
+**Avisos:** Programada, al almacén; Pendiente, a quien aprueba; siempre a su vendedor. Nunca a quien la restaura.
+**La 434:** la base no deja vaciar el motivo de una anulación (122). Sin la 434 la orden vuelve igual y el motivo viejo queda guardado, sin enseñarse. Con ella se vacía; el historial conserva los dos eventos.
+**Se acepta:** «Override status» sigue saltándose todo esto.
