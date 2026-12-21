@@ -125,6 +125,13 @@ export function mensajeDelGuard(mensaje: string | null | undefined, lang: "en" |
   // entregado. Lo dice `mensajeDelRelevo`; pasa por aquí para que valga al escribir la etapa Y al vaciar la cola sin red.
   const delRelevo = mensajeDelRelevo(mensaje, lang);
   if (delRelevo) return delRelevo;
+  // 437: la base no deja que ventas o el chofer aprueben, ni partir una orden que no existe o no está aprobada.
+  if (/^(sales|driver) cannot move an order from (draft|pending|rejected) to approved/.test(mensaje ?? "")) {
+    return lang === "es" ? "Esta orden necesita la aprobación de la oficina" : "This order needs office approval";
+  }
+  if (/A split load needs its original order/.test(mensaje ?? "")) {
+    return lang === "es" ? "No se pudo partir: la orden original no está aprobada o ya no la tienes a la vista" : "Couldn't split it: the original order isn't approved or you can no longer see it";
+  }
   if (!/cannot move an order from (approved|fulfilling) to picked_up/.test(mensaje ?? "")) return null;
   return lang === "es"
     ? "Aún no disponible: falta una actualización del sistema — avisa a la oficina"

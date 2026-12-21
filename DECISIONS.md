@@ -54578,6 +54578,21 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **La 434:** la base no deja vaciar el motivo de una anulación (122). Sin la 434 la orden vuelve igual y el motivo viejo queda guardado, sin enseñarse. Con ella se vacía; el historial conserva los dos eventos.
 **Se acepta:** «Override status» sigue saltándose todo esto.
 
+## D-NEXT · Time Tracker: las horas del empleado se fichan en vivo y un periodo firmado no se reescribe (2026-12-21, Time Tracker 1.50.0, migración 436, SIN APLICAR)
+
+**Ahora, en la base:** el empleado solo arranca, late, pausa y para su cronómetro. No mete horas a mano, no mueve inicio, día ni proyecto y no alarga una sesión ya parada: eso va por Solicitudes. La que cerró el servidor se retoma con su tiempo si arrancó hace menos de 10 h; cualquier otra se puede reabrir, pero lo que estuvo parada no cuenta. Lo decide una tabla que el cliente no escribe, no la nota de la sesión. El admin de Time Tracker sigue igual.
+**Sin conexión:** un tramo que llega con más de 15 minutos de retraso ya no cuenta solo: entra como solicitud pendiente y lo aprueba un admin. El reloj sigue desde ese momento y la pantalla lo dice.
+**Periodo firmado:** nadie cambia turnos ni comidas, tampoco el dueño, hasta reabrirlo. Fichar en vivo se permite siempre, porque se puede firmar con la semana en curso: entrada, salida y comida de un turno abierto de menos de 24 h. La comida es siempre de un turno propio y no cambia de turno.
+**Se acepta:** un cronómetro en marcha se sigue creyendo: la base sabe cuándo empezó, no si se trabajó. La lista de aprobaciones por hoja sigue protegida solo por la app.
+**Orden:** indistinto; con el cliente viejo funciona, sin el aviso.
+
+## D-NEXT · Entregas: nadie se salta la aprobación cambiando la cuenta ni creando una carga suelta (2026-12-21, Entregas 1.686.0, migración 437, SIN APLICAR)
+
+**Cuenta:** una orden que salió de una cuenta «siempre con aprobación» la aprueba la oficina aunque ventas o el chofer le cambien la cuenta, en una escritura o en dos. Si la oficina corrige la cuenta, vuelve la regla normal.
+**Cargas con letra:** almacén, chofer y logística solo parten una orden que existe, que ven, de la misma cuenta y tienda, y ya aprobada (o pendiente, si la carga nace pendiente). La reentrega aprobada exige una original que ya salió y la misma cuenta. Oficina y gerente, igual.
+**Se acepta:** quien se equivoca de cuenta marcada en un borrador y la corrige, pasa por la oficina. Escribir otra cuenta desde el principio no lo detecta la base.
+**Orden:** mejor el cliente primero.
+
 ## D-NEXT · Endurecimiento: Posada, enlaces de CV, marca de QuickBooks y scripts de un solo uso (2026-12-21, RR. HH. 0.116.2, Entregas 1.685.1, migración 435 sin aplicar)
 
 **Pidió:** el dueño aprobó una tanda de ajustes de seguridad menores.
@@ -54598,3 +54613,14 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Privacidad:** un chofer sigue sin poder leer las órdenes de otro (la RLS no cambia; sin migración). `/api/driver-derby` calcula con la llave de servicio después de comprobar sesión y rol, y solo saca nombre, puntaje, nivel y puesto. Los tres porcentajes de los demás no viajan al teléfono de un chofer.
 **Coste:** calcularlo tarda unos 25 s por el GPS. Se guarda 10 minutos para todos (una hora el mes pasado): al caducar se enseña lo guardado, con su hora, y se recalcula detrás. Si el GPS no se puede leer no hay número a medias, como en /driver-kpis.
 **Se acepta:** puede ir unos minutos por detrás de /driver-kpis; la hora está escrita. El mes pasado puede variar si el rastro del teléfono (~30 días) ya se borró, igual que en /driver-kpis.
+
+## D-NEXT · Clientes: el vendedor que cambia de tienda tiene 30 días para llevarse sus cuentas (2026-12-21, Clientes 0.71.0, migración 438 sin aplicar)
+
+**Pidió:** un admin, desde Ayuda, aprobado por el dueño: «if a sales rep relocated to another store, they have 30 days to add those accounts to their new store before they lose visibility. Show a day countdown when they open the account».
+**Antes:** el vendedor veía los suyos de cualquier tienda para siempre. Al cambiarlo de tienda solo perdía los sin vendedor de la anterior.
+**Ahora:** la base apunta el traslado al cambiar la tienda del perfil. Durante 30 días de Texas sigue viendo sus cuentas de la tienda anterior; después dejan de salirle. No se borra nada ni se le quita la asignación: admin, gerente y oficina ven lo mismo que antes.
+**En pantalla:** al abrir la cuenta, los días que quedan y el botón de «Pedir otra tienda» con la suya ya elegida; pedida, «esperando al admin». En la lista, una marca pequeña. Si la empresa ya está en su tienda nueva, se le dice que no la pierde.
+**Decidido aquí:** una solicitud abierta (pendiente o en revisión) el día 30 mantiene la cuenta a la vista hasta que se decida. Volver a la tienda de antes cancela; si vuelve dentro de los 30 días, tampoco se abre la cuenta inversa. Lo que se le asigne en la tienda anterior después de mudarse no caduca. «Tiendas que ve» no cuenta, como en el resto de Clientes. Una cuenta creada por él se trata como suya. «Asignada después» es solo un cambio real de la fila que le pone como vendedor (historial escrito por el disparador de la tabla, con otro vendedor antes); una solicitud suya o una corrección del admin no cuentan. Mission no tiene clientes propios y comparte los de McAllen: pasar de McAllen a Mission no abre la cuenta, y quien llega a Mission desde otra tienda pide la cuenta en McAllen.
+**Sin efecto hacia atrás:** no hay ningún traslado comprobable en el registro de seguridad, así que hoy no afecta a nadie. Las cuentas que alguien lleva en otra tienda sin un traslado apuntado no caducan.
+**Rendimiento:** la excepción va dentro de las dos políticas de lectura y no en una tercera: con una tercera la regla se calculaba dos veces por fila y la lista tardaba el doble.
+**Se acepta:** el formulario de orden, el cruce de Leads y las asociaciones dejan de ofrecer la cuenta el día 30 aunque haya una solicitud abierta. Quitar la tienda y poner otra en dos pasos no cuenta como traslado.

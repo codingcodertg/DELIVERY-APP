@@ -5,9 +5,11 @@ import { usePrefs } from "@/lib/prefs";
 import { Badge } from "@/components/erp/ui/badge";
 import { estadoClase, estadoLabel, estaArchivado, fecha, mailUrl, motivoLabel, nombreDeTienda, telUrl, type Cliente } from "@/lib/customers/reglas";
 import { TarjetasDeLaFicha } from "../FichaDeCliente";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/erp/supabase/client";
 import { almacenDeLaBase } from "@/lib/customers/almacen";
+import type { ClienteDelTraslado } from "@/lib/customers/traslado";
+import { AvisoDeTraslado } from "../AvisoDeTraslado";
 import { HistorialDeTratos } from "../HistorialDeTratos";
 import { HistorialDelCliente } from "../HistorialDelCliente";
 import { AsociacionesDelCliente } from "../AsociacionesDelCliente";
@@ -24,6 +26,14 @@ export function FichaCompleta({ cliente: c, hermanas = [], puedeEditar = false, 
   const mail = mailUrl(c.email);
   // D-874 (245): los dos historiales, como en la ventana; se leen con la sesión de quien mira.
   const almacen = useMemo(() => almacenDeLaBase(createClient()), []);
+  // D-NEXT (438): la cuenta atrás de una cuenta de la tienda de la que el vendedor se fue, como en la ventana.
+  const [traslado, setTraslado] = useState<ClienteDelTraslado | null>(null);
+  const cargaTraslado = useCallback(async () => {
+    if (!esVendedor) return;
+    const r = await almacen.clientesDelTraslado?.();
+    if (r?.ok) setTraslado(r.valor.get(c.id) ?? null);
+  }, [almacen, esVendedor, c.id]);
+  useEffect(() => { void cargaTraslado(); }, [cargaTraslado]);
   return (
     <main className="mx-auto max-w-screen-2xl px-4 py-6">
       <Link href="/customers" className="text-sm text-clay-600 hover:underline">{t("← Customers", "← Clientes")}</Link>
@@ -71,6 +81,8 @@ export function FichaCompleta({ cliente: c, hermanas = [], puedeEditar = false, 
           ))}
         </nav>
       )}
+
+      {traslado && <div className="mt-3"><AvisoDeTraslado dato={traslado} cliente={c} hermanas={hermanas} almacen={almacen} onPedida={() => void cargaTraslado()} t={t} /></div>}
 
       {(tel || mail) && (
         <div className="mt-2 flex flex-wrap gap-3 text-sm">

@@ -27,6 +27,8 @@ import { FichaEnVentana, selCls } from "./FichaDeCliente";
 import { PedirVendedor } from "./PedirVendedor";
 import { AjusteDeTiendas } from "./AjusteDeTiendas";
 import { veLaFila } from "@/lib/customers/visibilidad";
+import { MarcaDelTraslado } from "./AvisoDeTraslado";
+import { marcaDeLaEmpresa, trasladoDeLaDemo, type ClienteDelTraslado } from "@/lib/customers/traslado";
 import { SolicitudesDeCliente } from "./SolicitudesDeCliente";
 import { BorradoresDelAlta } from "./BorradoresDelAlta";
 import { borraBorrador, claveDeLosBorradores, leeBorradores, type BorradorGuardado } from "@/lib/customers/borradores-del-alta";
@@ -68,7 +70,7 @@ type Ficha = { tipo: "ver"; cliente: Cliente; editar?: boolean } | { tipo: "nuev
 // D-728: `esAdmin` es «puede asignar vendedores» (admin y gerente, `puedeAsignarVendedores`); `esVendedor` esconde tarjetas de la ficha.
 // D-742: `puedePedirVendedor` es el gerente: no asigna, lo pide al admin; y ve solo su tienda, sin pastillas de tiendas.
 // D-743 (216): `altaComoSolicitud` (vendedor, gerente): el alta se manda como solicitud y la aprueba el admin.
-export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = false, puedeDecidirSolicitudes = false, puedeArchivar = false, esVendedor = false, veNotas = false, puedePedirVendedor = false, altaComoSolicitud = false, edicionComoSolicitud = false, userId, miTienda = null, demoTiendasQueVenTodo }: { demo: boolean; puedeEditar: boolean; /** D-800 (226): la oficina pide altas sin editar. */ puedeDarDeAlta?: boolean; esAdmin?: boolean; /** D-865: decide solicitudes de cliente el admin del hub o el admin de Clientes (`rolEnClientes` → "admin", 241); no el gerente. */ puedeDecidirSolicitudes?: boolean; /** D-778: archiva solo el admin. */ puedeArchivar?: boolean; esVendedor?: boolean; /** D-NEXT (428): ve las notas internas (oficina y admins). */ veNotas?: boolean; puedePedirVendedor?: boolean; altaComoSolicitud?: boolean; /** D-780 (221): la edición del vendedor y del gerente es una solicitud que revisa el admin. */ edicionComoSolicitud?: boolean; userId: string; /** D-767: la tienda de quien mira (`profiles.store`): el alta la deja marcada. */ miTienda?: string | null; /** D-NEXT (385): solo la demo local de un vendedor (`?como=`): filtra como la base. */ demoTiendasQueVenTodo?: readonly string[] }) {
+export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = false, puedeDecidirSolicitudes = false, puedeArchivar = false, esVendedor = false, veNotas = false, puedePedirVendedor = false, altaComoSolicitud = false, edicionComoSolicitud = false, userId, miTienda = null, demoTiendasQueVenTodo, demoTraslado }: { demo: boolean; puedeEditar: boolean; /** D-800 (226): la oficina pide altas sin editar. */ puedeDarDeAlta?: boolean; esAdmin?: boolean; /** D-865: decide solicitudes de cliente el admin del hub o el admin de Clientes (`rolEnClientes` → "admin", 241); no el gerente. */ puedeDecidirSolicitudes?: boolean; /** D-778: archiva solo el admin. */ puedeArchivar?: boolean; esVendedor?: boolean; /** D-NEXT (428): ve las notas internas (oficina y admins). */ veNotas?: boolean; puedePedirVendedor?: boolean; altaComoSolicitud?: boolean; /** D-780 (221): la edición del vendedor y del gerente es una solicitud que revisa el admin. */ edicionComoSolicitud?: boolean; userId: string; /** D-767: la tienda de quien mira (`profiles.store`): el alta la deja marcada. */ miTienda?: string | null; /** D-NEXT (385): solo la demo local de un vendedor (`?como=`): filtra como la base. */ demoTiendasQueVenTodo?: readonly string[]; /** D-NEXT (438): solo la demo: de qué tienda se fue y cuántos días le quedan. */ demoTraslado?: { tienda: string; dias: number } }) {
   const { t, lang } = usePrefs();
   const almacen: AlmacenDeClientes = useMemo(() => (demo ? almacenDemo() : almacenDeLaBase(createClient())), [demo]);
 
@@ -107,9 +109,9 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
     const r = await almacen.leer();
     if (!r.ok) { setEstado(r.sinTabla ? { tipo: "sinTabla" } : { tipo: "error", texto: mensajeDeErrorAlCargar(r.error) }); return; }
     // D-NEXT (385): en la demo de un vendedor, la lista que le daría la base (en la base real lo hace la RLS).
-    setLista(demo && esVendedor ? r.valor.filter((c) => veLaFila({ store: c.store, rep_id: c.rep_id ?? null, rep2_id: c.rep2_id ?? null, created_by: c.created_by ?? null }, { id: userId, role: "sales", store: miTienda, tiendasQueVenTodo: demoTiendasQueVenTodo ?? [] })) : r.valor);
+    setLista(demo && esVendedor ? r.valor.filter((c) => veLaFila({ store: c.store, rep_id: c.rep_id ?? null, rep2_id: c.rep2_id ?? null, created_by: c.created_by ?? null }, { id: userId, role: "sales", store: miTienda, tiendasQueVenTodo: demoTiendasQueVenTodo ?? [], tiendasVencidas: demoTraslado && demoTraslado.dias <= 0 ? [demoTraslado.tienda] : [] })) : r.valor);
     setEstado({ tipo: "listo" });
-  }, [almacen, demo, esVendedor, userId, miTienda, demoTiendasQueVenTodo]);
+  }, [almacen, demo, esVendedor, userId, miTienda, demoTiendasQueVenTodo, demoTraslado]);
   useEffect(() => { void cargar(); }, [cargar]);
   // La vista de entrada (`vista-por-defecto`): quien no es admin entra viendo SUS clientes, con el filtro de la columna
   // «Vendedor de comisión» puesto. Se pone UNA vez, al llegar la lista; después manda lo que la persona haga.
@@ -131,6 +133,20 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
     if (r.ok) setSolicitudes(r.valor);
   }, [almacen, esAdmin, altaComoSolicitud, edicionComoSolicitud]);
   useEffect(() => { void cargaSolicitudes(); }, [cargaSolicitudes]);
+  // D-NEXT (438): las cuentas de la tienda de la que se fue, con sus días. Sin la 438 no hay ninguna y nada cambia.
+  const [traslado, setTraslado] = useState<ReadonlyMap<number, ClienteDelTraslado>>(() => new Map());
+  const cargaTraslado = useCallback(async () => {
+    if (!esVendedor) return;
+    if (demo) {
+      if (!demoTraslado) return;
+      const [l, s] = await Promise.all([almacen.leer(), almacen.solicitudes()]);
+      if (l.ok && s.ok) setTraslado(trasladoDeLaDemo(l.valor, s.valor, { id: userId, store: miTienda }, demoTraslado));
+      return;
+    }
+    const r = await almacen.clientesDelTraslado?.();
+    if (r?.ok) setTraslado(r.valor);
+  }, [almacen, demo, demoTraslado, esVendedor, userId, miTienda]);
+  useEffect(() => { void cargaTraslado(); }, [cargaTraslado]);
   // `?solicitudes=1` abre el panel; `?solicitud=N` (el enlace de un aviso de la campana, D-867) lo abre con esa
   // solicitud ya abierta. Con `useSearchParams`: pulsar un aviso estando ya en Clientes también lo abre.
   const params = useSearchParams();
@@ -194,6 +210,8 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
     }, RETARDO_DE_BUSQUEDA_MS);
     return () => { vivo = false; clearTimeout(h); };
   }, [filtro.busca, vistaAcotada, almacen]);
+  // Lo que solo llegó por la búsqueda viene con pocas columnas: no se abre, aunque diga ser suyo (438: la cuenta ya vencida).
+  const enLista = useMemo(() => new Set(lista.map((c) => c.id)), [lista]);
   const listaConEncontrados = useMemo(() => conLosEncontrados(lista, encontrados), [lista, encontrados]);
 
   // «✏️ Editar» de la página del cliente (D-648) llega con `?editar=<id>`: al cargar la lista se abre la ventana de ese
@@ -581,7 +599,8 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
               )}
               {visibles.slice(0, filasQueSePintan(cuantos, visibles.length)).map(({ clave, filas, principal: c }) => {
                 // D-740: el vendedor abre solo los suyos; los demás se ven y no se abren.
-                const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda, sinVendedorDeOtras });
+                const abrible = puedeAbrirCliente(c, { esVendedor, userId, miTienda, sinVendedorDeOtras }) && (!esVendedor || enLista.has(c.id));
+                const marca = traslado.size ? marcaDeLaEmpresa(filas, traslado) : null;
                 return (
                 <tr
                   key={clave}
@@ -589,7 +608,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
                   className={cn("border-t border-slate-100", abrible ? "cursor-pointer hover:bg-clay-50" : "cursor-not-allowed text-slate-500", estaArchivado(c) && "opacity-60")}
                   data-archivado={estaArchivado(c) ? "1" : undefined}
                   data-no-se-abre={abrible ? undefined : "1"}
-                  title={abrible ? undefined : t("Another rep's customer: it can't be opened", "Cliente de otro vendedor: no se abre")}
+                  title={abrible ? undefined : c.rep_id === userId ? t("From your previous store: it can't be opened anymore", "De tu tienda anterior: ya no se abre") : t("Another rep's customer: it can't be opened", "Cliente de otro vendedor: no se abre")}
                 >
                   {colsVisibles.map((col) => (
                     <td key={col.key} className={cn("px-3 py-2", col.key === "account" && "font-medium text-slate-900", (col.key === "credit_limit" || col.key === "euler_limit" || col.key === "store_count") && "text-right tabular-nums")}
@@ -608,6 +627,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
                               <Badge className="border-slate-200 bg-slate-100 text-slate-500">{t("Archived", "Archivado")} · {motivoLabel(c.archived_reason, t)}</Badge>
                             </>
                           ) : c.account}
+                          {marca && <MarcaDelTraslado marca={marca} t={t} />}
                           {/* Sin enlace «ficha» (D-654): el clic en la fila ya abre la ficha completa, en su ventana. */}
                         </span>
                       ) : col.key === "store" ? (
@@ -719,6 +739,8 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
           lang={lang}
           onSolicitado={(s) => { setFicha(null); setAvisoDeSolicitud(t(`Request #${s.id} sent to the admin ✓ You'll see it under Requests.`, `Solicitud #${s.id} enviada al admin ✓ La verás en «Solicitudes».`)); void cargaSolicitudes(); }}
           almacen={almacen}
+          traslado={ficha.tipo === "ver" ? traslado.get(ficha.cliente.id) ?? null : null}
+          onTiendaPedida={() => { void cargaSolicitudes(); void cargaTraslado(); }}
           onClose={() => setFicha(null)}
           onGuardado={alGuardar}
           editarAlAbrir={ficha.tipo === "ver" && ficha.editar === true}
