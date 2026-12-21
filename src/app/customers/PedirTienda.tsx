@@ -15,10 +15,10 @@ type T = (en: string, es: string) => string;
  * ella. D-NEXT (429, caso Everto/Nick 2026-12-19): ya no va como solicitud de ayuda: es una solicitud de cliente de clase
  * 'tienda' que sale en «Solicitudes de cliente» para quien revisa; aprobarla copia la fila a esa tienda.
  */
-export function PedirTienda({ cliente, hermanas, almacen, onClose, t }: { cliente: Cliente; /** Las filas de la empresa, una por tienda. */ hermanas: readonly Cliente[]; almacen: AlmacenDeClientes; onClose: () => void; t: T }) {
+export function PedirTienda({ cliente, hermanas, almacen, tiendaInicial = null, onPedida, onClose, t }: { cliente: Cliente; /** Las filas de la empresa, una por tienda. */ hermanas: readonly Cliente[]; almacen: AlmacenDeClientes; /** D-NEXT (438): la tienda ya elegida (la nueva del vendedor que se mudó). */ tiendaInicial?: string | null; /** Se mandó la solicitud. */ onPedida?: () => void; onClose: () => void; t: T }) {
   const yaEsta = new Set((hermanas.length ? hermanas : [cliente]).map((h) => h.store));
   const opciones = TIENDAS.filter((x) => !yaEsta.has(x.code));
-  const [tienda, setTienda] = useState(opciones[0]?.code ?? "");
+  const [tienda, setTienda] = useState((opciones.find((x) => x.code === tiendaInicial) ?? opciones[0])?.code ?? "");
   const [modo, setModo] = useState<"agregar" | "cambiar">("agregar");
   const [nota, setNota] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -34,6 +34,7 @@ export function PedirTienda({ cliente, hermanas, almacen, onClose, t }: { client
     setOcupado(false);
     if (r.ok) {
       setAviso({ ok: true, texto: t("Request sent ✓ It is under Customer requests until it is approved.", "Solicitud enviada ✓ Queda en «Solicitudes de cliente» hasta que la aprueben.") });
+      onPedida?.();
       return;
     }
     setAviso({ ok: false, texto: t("Could not send the request: ", "No se pudo mandar la solicitud: ") + mensajeDeError(r.error) });

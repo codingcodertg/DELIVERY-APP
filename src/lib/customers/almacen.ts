@@ -11,6 +11,7 @@ import { cuerpoDeEdicion, historialDeLaBase, nombraVendedores, vendedoresDelHist
 import { leeTratos, type TratosLeidos } from "./tratos-de-la-base";
 import { asociadoDeLaBase, pendienteDeLaBase, resultadoDeLaBase, type Asociado, type AsociacionPendiente, type EmpresaParaAsociar, type ResultadoDePropuesta } from "./asociaciones";
 import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores";
+import { trasladoDeLaBase, type ClienteDelTraslado } from "./traslado";
 import { COLUMNAS_DE_NOTA, notaDeLaBase, type NotaInterna } from "./notas-internas";
 
 /**
@@ -110,6 +111,8 @@ export interface AlmacenDeClientes {
   asociacionesPendientes?(companyId: string): Promise<Res<AsociacionPendiente[]>>;
   /** D-886 (250): el admin aprueba una solicitud de asociación (la aplica). Rechazar es `rechazarSolicitud`. */
   aprobarAsociacion?(id: number, nota: string): Promise<Res<null>>;
+  /** D-NEXT (438): mis cuentas de la tienda de la que me fui, con los días que quedan. Sin la 438, `sinTabla`. */
+  clientesDelTraslado?(): Promise<Res<Map<number, ClienteDelTraslado>>>;
   /** D-NEXT (427): las notas internas de una fila (`erp.customer_notes`), con el nombre de quien escribió. Sin la 427, `sinTabla`. */
   notas?(clienteId: number): Promise<Res<NotaInterna[]>>;
   /** D-NEXT (427): agrega una nota; autor y fecha los pone la base. */
@@ -410,6 +413,11 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       const { data, error } = await sb.rpc("tiendas_de_clientes");
       if (error) return { ...fallo(error), sinTabla: error.code === "PGRST202" || error.code === "42883" };
       return { ok: true, valor: ((data ?? []) as Record<string, unknown>[]).map((f) => ({ id: String(f.id), name: String(f.name ?? f.id), reps_see_all_customers: f.reps_see_all_customers === true, reps_see_unassigned_from: Array.isArray(f.reps_see_unassigned_from) ? (f.reps_see_unassigned_from as unknown[]).map(String) : [] })) };
+    },
+    async clientesDelTraslado() {
+      const { data, error } = await sb.rpc("mis_clientes_del_traslado");
+      if (error) return { ...fallo(error), sinTabla: error.code === "PGRST202" || error.code === "42883" };
+      return { ok: true, valor: trasladoDeLaBase((data ?? []) as Record<string, unknown>[]) };
     },
     async fijaRepsVenTodo(tienda, valor) {
       const { error } = await sb.rpc("fija_reps_ven_todos_los_clientes", { p_store: tienda, p_valor: valor });
