@@ -61,17 +61,29 @@ describe("desktop: una actualización que no se instala no hace bucle", () => {
     expect(m.alArrancar(null, "1.6.6", "líneas\nsin formato").fallo).toBe(false);
     expect(m.puedeInstalar(undefined, "1.6.7")).toBe(true);
   });
-  it("el aviso dice Smart App Control y Microsoft Store, en español y en inglés", () => {
-    const es = m.avisoBloqueo("1.7.2", "es-MX");
+  it("sin ficha en la Store: ni botón ni consejo de la Store; solo el instalador oficial y cerrar", () => {
+    for (const idioma of ["es-MX", "en-US"]) {
+      const a = m.avisoBloqueo("1.7.2", idioma);
+      expect(a.acciones).toEqual(["instalador", "cerrar"]);
+      expect(a.buttons).toHaveLength(2);
+      expect(a.message).toContain("Smart App Control");
+      expect(JSON.stringify(a)).not.toContain("Store");
+    }
+  });
+  it("con ficha en la Store, el aviso dice Smart App Control y Microsoft Store, en español y en inglés", () => {
+    const es = m.avisoBloqueo("1.7.2", "es-MX", true);
+    expect(es.acciones).toEqual(["tienda", "instalador", "cerrar"]);
     expect(es.message).toBe("Windows bloqueó la actualización (Smart App Control). Instala iFloor desde la Microsoft Store.");
     expect(es.buttons).toHaveLength(3);
-    const en = m.avisoBloqueo("1.7.2", "en-US");
+    const en = m.avisoBloqueo("1.7.2", "en-US", true);
     expect(en.message).toContain("Smart App Control");
     expect(en.message).toContain("Microsoft Store");
     expect(en.buttons).toHaveLength(3);
   });
-  it("el enlace de la Store: búsqueda mientras no haya ID; la ficha con ID", () => {
-    expect(tienda.enlaceTienda("")).toBe("ms-windows-store://search/?query=iFloor");
+  it("el enlace de la Store: ninguno mientras no haya ID (nunca una búsqueda por nombre); la ficha con ID", () => {
+    expect(tienda.STORE_PRODUCT_ID).toBe("");
+    expect(tienda.enlaceTienda()).toBeNull();
+    expect(tienda.enlaceTienda("iFloor")).toBeNull();
     expect(tienda.enlaceTienda("9NBLGGH4R32N")).toBe("ms-windows-store://pdp/?productid=9NBLGGH4R32N");
     expect(tienda.INSTALADOR_MANUAL).toBe("https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe");
   });
@@ -81,7 +93,7 @@ describe("desktop: una actualización que no se instala no hace bucle", () => {
     expect(main).toContain("autoUpdater.autoInstallOnAppQuit = false");
     expect(main).toContain("intentos.alArrancar(leeJson(INTENTOS()), app.getVersion(), logTexto)");
     expect(main).toContain("avisaBloqueo(info.version)");
-    expect(main).toContain("shell.openExternal(enlaceTienda())");
+    expect(main).toContain('if (acciones[response] === "tienda" && tienda) shell.openExternal(tienda)');
     expect(main).toContain("shell.openExternal(INSTALADOR_MANUAL)");
     // todo el actualizador vive dentro de «if (!TIENDA)»: la build de la Store no cambia
     expect(main.indexOf("if (!TIENDA) {")).toBeLessThan(main.indexOf("avisaBloqueo"));

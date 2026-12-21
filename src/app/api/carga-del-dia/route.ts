@@ -1,21 +1,23 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireDeliveries } from "@/lib/api-auth";
 import { errorAlCliente } from "@/lib/api-error";
+import { limita, respuesta429 } from "@/lib/rate-limit";
 import { masDias } from "@/lib/cupo-del-dia";
 import { horasDeVariosDias, type FilaParaHoras } from "@/lib/dia-lleno-en-horas";
 
 /**
  * Horas de ruta por día de una tienda (aviso «día lleno», `dia-lleno-en-horas.ts`). Con la llave de servicio como
- * `cupo-de-la-manana`: ventas solo ve SUS órdenes (RLS) y contado en el navegador el día nunca se llenaría. Exige sesión,
- * lee solo las columnas del cálculo y devuelve números, no órdenes. Un solo pedido por tienda y rango (hasta 21 días).
+ * `cupo-de-la-manana`: ventas solo ve SUS órdenes (RLS) y contado en el navegador el día nunca se llenaría. Exige el
+ * módulo de Entregas y tiene límite por persona (el navegador ya guarda cada respuesta un minuto), lee solo las columnas del cálculo y devuelve números, no órdenes. Un solo pedido por tienda y rango (hasta 21 días).
  */
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const auth = await requireDeliveries();
+  if (!auth.ok) return auth.response;
+  const lim = await limita(req, { clave: "carga-del-dia", max: 60, ventanaSeg: 60, usuario: auth.user.id });
+  if (!lim.ok) return respuesta429(lim.reset);
   const url = new URL(req.url);
   const desde = url.searchParams.get("desde") ?? "";
   const tienda = (url.searchParams.get("tienda") ?? "").slice(0, 120);

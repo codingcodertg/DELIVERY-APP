@@ -2,6 +2,11 @@
 // Decide cómo se enseña un archivo según su nombre: PDF en un marco, imagen en <img>,
 // y lo demás (docx, xlsx…) con un aviso y botón Descargar, porque el navegador no lo pinta.
 
+/** Cuánto vive el enlace firmado de un CV o adjunto. Corto: quien lo reciba copiado lo abre sin sesión. */
+export const SEGUNDOS_DEL_ENLACE = 180;
+/** Con el visor abierto, el enlace de «Descargar» se vuelve a firmar antes de que venza. */
+export const REFIRMA_CADA_MS = 120_000;
+
 export type TipoDeVisor = "pdf" | "imagen" | "otro";
 
 const IMAGENES = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];

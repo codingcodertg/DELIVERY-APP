@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, type CSSProperties } from "react";
-import { tipoDeVisor, urlDeDescarga } from "@/lib/visor-de-archivos";
+import { useEffect, useState, type CSSProperties } from "react";
+import { REFIRMA_CADA_MS, tipoDeVisor, urlDeDescarga } from "@/lib/visor-de-archivos";
 
 // Abre un archivo (PDF, imagen u otro) encima de la ficha, sin salir de la app
 // (regla «Abrir en tarjeta»). Casi pantalla completa en escritorio; pantalla completa en el teléfono.
 // Colores con los tokens del módulo (var(--x, respaldo)), como pide el guardián de colores a pelo.
 
-export interface ArchivoEnVisor { url: string; nombre: string }
+/** `refirmar`: un enlace nuevo para el mismo archivo (los firmados duran poco); null si no se pudo. */
+export interface ArchivoEnVisor { url: string; nombre: string; refirmar?: () => Promise<string | null> }
 
 const CSS = `.visor-archivo{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center}
 .visor-archivo-caja{width:min(1200px,94vw);height:92vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
@@ -28,8 +29,23 @@ export function VisorDeArchivo({ archivo, onClose, t }: {
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
 
+  // El enlace de «Descargar» se mantiene vigente mientras el visor está abierto, y al volver a la ventana (los timers se
+  // paran con el equipo dormido). Solo ese: lo que ya se ve no se recarga (el PDF perdería la página).
+  const [fresco, setFresco] = useState<{ de: ArchivoEnVisor; url: string } | null>(null);
+  useEffect(() => {
+    const { refirmar } = archivo;
+    if (!refirmar) return;
+    let vivo = true;
+    const firma = () => { void refirmar().then((url) => { if (vivo && url) setFresco({ de: archivo, url }); }).catch(() => undefined); };
+    const alVolver = () => { if (document.visibilityState === "visible") firma(); };
+    const id = setInterval(firma, REFIRMA_CADA_MS);
+    document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("focus", alVolver);
+    return () => { vivo = false; clearInterval(id); document.removeEventListener("visibilitychange", alVolver); window.removeEventListener("focus", alVolver); };
+  }, [archivo]);
+
   const tipo = tipoDeVisor(archivo.nombre);
-  const descarga = urlDeDescarga(archivo.url, archivo.nombre);
+  const descarga = urlDeDescarga(fresco?.de === archivo ? fresco.url : archivo.url, archivo.nombre);
   const boton: CSSProperties = { border: "1px solid var(--visor-borde, rgba(255,255,255,.4))", background: "var(--visor-boton, rgba(255,255,255,.1))", color: SOBRE_MARINO };
 
   return (

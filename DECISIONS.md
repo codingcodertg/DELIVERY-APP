@@ -54577,3 +54577,14 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Avisos:** Programada, al almacén; Pendiente, a quien aprueba; siempre a su vendedor. Nunca a quien la restaura.
 **La 434:** la base no deja vaciar el motivo de una anulación (122). Sin la 434 la orden vuelve igual y el motivo viejo queda guardado, sin enseñarse. Con ella se vacía; el historial conserva los dos eventos.
 **Se acepta:** «Override status» sigue saltándose todo esto.
+
+## D-NEXT · Endurecimiento: Posada, enlaces de CV, marca de QuickBooks y scripts de un solo uso (2026-12-21, RR. HH. 0.116.2, Entregas 1.685.1, migración 435 sin aplicar)
+
+**Pidió:** el dueño aprobó una tanda de ajustes de seguridad menores.
+**Posada:** `/api/posada/rsvp` cierra a medianoche de Texas del 22 al 23 de diciembre, con aviso propio en el formulario. Topes contados en la tabla (400 en total, 120 cada 10 minutos, 100 por conexión), así no dependen del limitador, que deja pasar si falla; si no se pueden contar, no se guarda. La huella de la IP usa una llave del servidor.
+**CV y adjuntos:** el enlace firmado vive 3 minutos en vez de 10. El visor vuelve a firmar el de «Descargar» mientras está abierto; no recarga lo que ya se ve, para no perder la página del PDF.
+**QuickBooks (435):** la oficina marca solo las solicitudes de sus tiendas o las suyas. No se exige «que la vea»: por RLS la oficina solo lee las que pidió ella y se quedaría sin marcar ninguna. Admin y admin de Clientes, igual que antes.
+**Escritorio:** sin ID de producto no se ofrece la Microsoft Store; solo el instalador oficial. No se publicó versión nueva.
+**«Día lleno»:** `/api/carga-del-dia` exige el módulo de Entregas y admite 60 llamadas por minuto y persona.
+**Scripts:** los de un solo uso van en `scripts/de-una-vez/` o con la fecha al final del nombre, y git los ignora: el repo es público. `docs/orquestador/apply_one.mjs` comprueba el certificado de la base.
+**Se acepta:** si alguien llena la lista de la Posada, el resto ve «avísale a tu gerente» hasta que un admin borre filas.
