@@ -102,6 +102,28 @@ Al pulsar **Enviar a RTG Hub** en una conversación de Messages (y solo entonces
 5. Sin enlace de perfil en la cabecera, todo sigue como en 0.5.5. «Copiar diagnóstico» incluye la línea «Perfil enlazado
    en la cabecera (Messages)» (solo tipo, host y ruta con ids ocultos).
 
+## 0.8.0: cola del perfil/CV en segundo plano
+
+Antes, al pulsar **Enviar** en Messages, el service worker abría el perfil y el panel esperaba la respuesta; si mientras
+tanto enviabas al siguiente candidato, la extensión lo rechazaba («ya hay otro perfil abriéndose») y su CV nunca se
+pedía; y el resultado solo llegaba a la pestaña que lo pidió. Ahora:
+
+- **Enviar** solo pone el perfil en una **cola** (`chrome.storage.local`, clave `colaCv`) y el panel dice «CV en cola (n);
+  puedes pasar al siguiente candidato». Navegar, cambiar de conversación o cerrar la pestaña de Indeed no cancela nada.
+- El service worker procesa la cola **de uno en uno** en **una sola** ventanita auxiliar sin foco (la misma se reutiliza
+  para cada perfil y se cierra cuando la cola queda vacía). Nunca le quita el foco a tu pestaña.
+- **Sin duplicados**: el mismo candidato (externalId) no entra dos veces; si su CV ya se guardó (o la ficha ya tenía),
+  no se vuelve a pedir.
+- **Reintentos**: si falla (tiempo agotado, Indeed lento, sin conexión), se reintenta a los 30 s y 60 s (3 intentos en
+  total). Un perfil atascado se corta a los 23 s y no bloquea a los demás. Si el worker se reinicia, la cola sigue sola
+  (`chrome.alarms` lo despierta cada minuto mientras haya pendientes).
+- **Estado**: número de pendientes en el icono de la extensión («!» en rojo si algo falló); en el panel, la lista de los
+  últimos candidatos con ⏳ en cola / ⟳ bajando / ✓ guardado / ✗ motivo, y **Borrar terminados**.
+- 0.8.1: cada trabajo lleva un nonce en la URL auxiliar (`#rtg-aux.<nonce>`); el worker solo acepta mensajes de la
+  pestaña auxiliar con ese nonce y con el perfil correcto en su URL, así un mensaje tardío del perfil anterior nunca
+  pega un CV al candidato siguiente.
+- Permiso nuevo: `alarms` (no pide confirmación). Las funciones de la cola están en `nucleo.js` (`cola*`) con pruebas.
+
 ## Qué se envía
 
 Del detalle abierto: tipo (mensaje o solicitud), nombre, puesto, ubicación, teléfono si aparece, calificaciones, enlaces
@@ -143,4 +165,11 @@ Si Indeed abre el PDF en vez de descargarlo, la extensión también lo coge: pes
 ## 0.7.5: grabar la descarga manual y respaldo «lo adjunto solo»
 
 - **Grabar descarga manual** (panel): durante 30 s anota, sin datos personales, las peticiones de red de la página (método, host/ruta sin ids, nombres de parámetros, status, tipo), window.open, clics en enlaces con download, URL.createObjectURL (tipo y tamaño), cada elemento que se pulsa (tag, role, data-testid, aria-*, texto enmascarado), si aparece un segundo menú, y lo que ve chrome.downloads (host/ruta, mime, patrón del nombre). **Copiar grabación** lo copia. Si hay candidato (el último enviado desde esa pestaña o el perfil de Sourcing abierto) y baja un PDF, se adjunta.
-- Si el CV automático falla tras «Enviar», durante 60 s la descarga que haga el dueño con el botón de Indeed (https *.indeed.com o indeed-cdn, blob: o data:, cualquier nombre: *-profile.pdf, resume…) se valida por bytes, se sube a ese candidato y se borra el duplicado.
+- Si el CV automático falla tras «Enviar», durante 60 s la descarga que haga el dueño con el botón de Indeed (https *.indeed.com o indeed-cdn, blob: o data:, cualquier nombre: *-profile.pdf, resume…) se valida por bytes y, si es del perfil de ese candidato (ver 0.8.2), se sube y se borra el duplicado.
+
+## 0.8.2: el respaldo manual comprueba de quién es la descarga
+
+- En la ventana de 60 s (o 30 s al grabar) la descarga solo se adjunta si se comprueba que salió del perfil del candidato pendiente: la página desde la que se bajó (o la propia URL) lleva su identificador.
+- Si es del perfil de otra persona, o no se puede saber de quién es (por ejemplo, un `blob:` sin página de origen o un archivo de indeed-cdn), **no se adjunta ni se borra**: el panel lo dice y el archivo queda en Descargas para subirlo a mano en la ficha.
+- Si la ficha ya tenía CV, el archivo tampoco se borra.
+- Pruebas: `node --test tools/indeed-extension/nucleo.test.mjs tools/indeed-extension/background.test.mjs`.

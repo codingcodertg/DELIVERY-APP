@@ -112,54 +112,194 @@ async function enviarCv(externalId, base64) {
 const TIEMPO_AUX_MS = 23000;
 let aux = null; // { tabId, perfil, externalId, fin(resultado) }
 
-async function perfilAuto(msg) {
+// ---------------------------------------------------------------------------
+// 0.8.0: COLA. Antes «perfilAuto» corría ligado al mensaje de la pestaña de Messages y rechazaba un segundo candidato
+// («ya hay otro perfil abriéndose») mientras el primero seguía: al pasar rápido al siguiente, su CV no se pedía nunca, y
+// el resultado solo llegaba a la pestaña que lo pidió (si navegaba o se cerraba, se perdía). Ahora:
+//   - «perfilAuto» solo ENCOLA (chrome.storage.local, sobrevive a reinicios del worker) y responde al momento.
+//   - Un único corredor procesa la cola de uno en uno en UNA ventanita auxiliar sin foco que se reutiliza (se navega su
+//     pestaña al siguiente perfil) y se cierra cuando la cola queda vacía.
+//   - Reintentos con espera creciente, tope por trabajo, vigilante con chrome.alarms (despierta al worker).
+//   - Número en el icono (pendientes) y aviso a la pestaña que lo pidió, si sigue abierta. Nada de esa pestaña cancela.
+// ---------------------------------------------------------------------------
+const CLAVE_COLA = "colaCv";
+let candadoCola = Promise.resolve();
+/** Lee-modifica-escribe la cola en serie (varios mensajes a la vez no se pisan). fn(cola) => { cola, ...extra }. */
+function conCola(fn) {
+  const p = candadoCola.then(async () => {
+    const { [CLAVE_COLA]: cola = [] } = await chrome.storage.local.get(CLAVE_COLA).catch(() => ({}));
+    const r = await fn(Array.isArray(cola) ? cola : []);
+    if (r && r.cola) {
+      await chrome.storage.local.set({ [CLAVE_COLA]: r.cola }).catch(() => {});
+      pintaBadge(r.cola);
+    }
+    return r;
+  });
+  candadoCola = p.catch(() => {});
+  return p;
+}
+
+function pintaBadge(cola) {
+  if (!chrome.action) return;
+  const b = N.colaBadge(cola);
+  chrome.action.setBadgeText({ text: b.texto }).catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ color: b.color }).catch(() => {});
+  const r = N.colaResumen(cola);
+  chrome.action.setTitle({ title: `RTG Hub · Indeed — CV en cola: ${r.pendientes + r.corriendo} · guardados: ${r.listos} · fallaron: ${r.fallos}` }).catch(() => {});
+}
+
+async function perfilAuto(msg, sender) {
   const perfil = N.perfilDeEnlace(msg && msg.url);
   if (!perfil) return { result: "failed", error: "el enlace del perfil no es de Indeed" };
   if (typeof msg.externalId !== "string" || !/^[\x21-\x7e]{1,200}$/.test(msg.externalId)) return { result: "failed", error: "datos no válidos" };
-  // Una a la vez, también si el worker se reinició con una auxiliar abierta (chrome.storage.session).
-  const { auxHasta = 0 } = await chrome.storage.session.get("auxHasta").catch(() => ({}));
-  if (aux || auxHasta > Date.now()) return { result: "failed", error: "ya hay otro perfil abriéndose; espera unos segundos" };
-  await chrome.storage.session.set({ auxHasta: Date.now() + TIEMPO_AUX_MS + 5000 }).catch(() => {});
-  let tabId = null;
-  let winId = null;
-  try {
-    const desde = Date.now();
-    hijasVistas = [];
-    ultimoFoco = null;
-    // 0.7.9: en una pestaña de fondo Chrome no deja que Indeed baje el PDF (0.7.7/0.7.8). Ahora va en una ventanita
-    // aparte SIN foco en la esquina de la ventana del dueño (visible para Chrome, sin cambiarle la pestaña).
-    const orig = await chrome.windows.getLastFocused().catch(() => null);
-    const g = N.geometriaVentanaAux(orig);
-    const win = await chrome.windows.create({ url: N.urlAuxiliar(perfil.url), type: "popup", focused: false, ...g });
-    winId = win.id;
-    if (orig && typeof orig.id === "number") chrome.windows.update(orig.id, { focused: true }).catch(() => {});
-    tabId = win.tabs && win.tabs[0] ? win.tabs[0].id : (await chrome.tabs.query({ windowId: winId }))[0].id;
-    const r = await new Promise((resolver) => {
-      const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 23 s" }), TIEMPO_AUX_MS);
-      const alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la pestaña del perfil" }); };
-      function fin(r) {
-        clearTimeout(timer);
-        chrome.tabs.onRemoved.removeListener(alCerrar);
-        aux = null;
-        resolver(r);
-      }
-      chrome.tabs.onRemoved.addListener(alCerrar);
-      aux = { tabId, perfil, externalId: msg.externalId, fin, hijas: [], foco: null };
-    });
-    // 0.7.2: si no se guardó, el motivo lleva la versión y lo que vio chrome.downloads (antes se perdía).
-    if (r.result === "saved" || r.result === "exists") return r;
-    const vio = `${N.resumenDescargasAux(descargas, perfil.clave, desde)}${hijasVistas.length ? ` · pestañas nuevas: ${hijasVistas.join("; ")}` : " · Indeed no abrió pestañas nuevas"}`;
-    const base = r.error || "sin motivo";
-    return { ...r, error: `${base.startsWith("[v") ? base : `[v${VERSION}] ${base}`} · ${vio}`.slice(0, 700) };
-  } catch {
-    aux = null;
-    return { result: "failed", error: "no se pudo abrir el perfil" };
-  } finally {
-    await devuelveFoco();
-    if (winId !== null) chrome.windows.remove(winId).catch(() => {});
-    else if (tabId !== null) chrome.tabs.remove(tabId).catch(() => {});
-    await chrome.storage.session.remove("auxHasta").catch(() => {});
+  const tabId = sender && sender.tab ? sender.tab.id : null;
+  const r = await conCola((cola) => N.colaAgrega(cola, { id: msg.externalId, url: perfil.url, nombre: msg.nombre, tabId }, Date.now()));
+  despierta();
+  const pos = r.cola.filter((t) => t.estado === "pendiente" || t.estado === "corriendo").length;
+  return { result: "queued", estado: r.estado, enCola: pos };
+}
+
+// --- ventana auxiliar reutilizada --------------------------------------------------------------------------------------
+async function ventanaAux(url, alTab) {
+  const { auxVentana } = await chrome.storage.session.get("auxVentana").catch(() => ({}));
+  if (auxVentana && typeof auxVentana.tabId === "number") {
+    const tab = await chrome.tabs.get(auxVentana.tabId).catch(() => null);
+    if (tab && tab.windowId === auxVentana.winId) {
+      // Misma URL (reintento): un cambio solo de hash no recarga la página; se fuerza la recarga.
+      const igual = tab.url && tab.url.split("#")[0] === url.split("#")[0];
+      alTab(tab.id);
+      await chrome.tabs.update(tab.id, { url });
+      if (igual) await chrome.tabs.reload(tab.id).catch(() => {});
+      return auxVentana;
+    }
   }
+  // 0.7.9: en una pestaña de fondo Chrome no deja que Indeed baje el PDF; va en una ventanita aparte SIN foco en la
+  // esquina de la ventana del dueño (visible para Chrome, sin cambiarle la pestaña). Se crea una vez y se reutiliza.
+  const orig = await chrome.windows.getLastFocused().catch(() => null);
+  const g = N.geometriaVentanaAux(orig);
+  const win = await chrome.windows.create({ url, type: "popup", focused: false, ...g });
+  if (orig && typeof orig.id === "number" && orig.focused) chrome.windows.update(orig.id, { focused: true }).catch(() => {});
+  const tabId = win.tabs && win.tabs[0] ? win.tabs[0].id : (await chrome.tabs.query({ windowId: win.id }))[0].id;
+  alTab(tabId);
+  const v = { winId: win.id, tabId };
+  await chrome.storage.session.set({ auxVentana: v }).catch(() => {});
+  return v;
+}
+
+async function cierraVentanaAux() {
+  const { auxVentana } = await chrome.storage.session.get("auxVentana").catch(() => ({}));
+  await chrome.storage.session.remove("auxVentana").catch(() => {});
+  if (auxVentana && typeof auxVentana.winId === "number") await chrome.windows.remove(auxVentana.winId).catch(() => {});
+}
+
+/** Un trabajo de la cola: abre el perfil en la ventana auxiliar y espera el CV (tope TIEMPO_AUX_MS). Nunca lanza. */
+async function correPerfil(trabajo) {
+  const perfil = N.perfilDeEnlace(trabajo.url);
+  if (!perfil) return { result: "failed", error: "el enlace del perfil no es de Indeed" };
+  const desde = Date.now();
+  hijasVistas = [];
+  ultimoFoco = null;
+  let tabId = null;
+  let alCerrar = null;
+  let alCambiarRef = null;
+  const r = await new Promise((resolver) => {
+    let hecho = false;
+    const timer = setTimeout(() => fin({ result: "failed", error: "el perfil no dio el CV en 23 s" }), TIEMPO_AUX_MS);
+    alCerrar = (id) => { if (id === tabId) fin({ result: "failed", error: "se cerró la ventana del perfil" }); };
+    function fin(x) {
+      if (hecho) return;
+      hecho = true;
+      clearTimeout(timer);
+      chrome.tabs.onRemoved.removeListener(alCerrar);
+      if (alCambiarRef) chrome.tabs.onUpdated.removeListener(alCambiarRef);
+      aux = null;
+      resolver(x);
+    }
+    // aux se fija ANTES de navegar: el content script de la página nueva pregunta «auxiliar?» al cargar.
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const destino = N.urlAuxiliar(perfil.url, nonce);
+    aux = { tabId: -1, perfil, externalId: trabajo.id, nonce, fin, hijas: [], foco: null };
+    chrome.tabs.onRemoved.addListener(alCerrar);
+    // aux.tabId se fija solo cuando la pestaña YA cargó la URL nueva (con este nonce): antes, nada de ella cuenta.
+    const alCambiar = (id, cambio, tab) => {
+      const u = (cambio && cambio.url) || (tab && tab.url) || "";
+      if (id !== tabId || !u.includes(nonce)) return;
+      chrome.tabs.onUpdated.removeListener(alCambiar);
+      if (aux && aux.fin === fin) aux.tabId = id;
+    };
+    alCambiarRef = alCambiar;
+    chrome.tabs.onUpdated.addListener(alCambiar);
+    ventanaAux(destino, (id) => { tabId = id; })
+      .then(async () => {
+        const t = await chrome.tabs.get(tabId).catch(() => null);
+        if (t && t.url && t.url.includes(nonce)) alCambiar(tabId, null, t);
+      }).catch(() => fin({ result: "failed", error: "no se pudo abrir el perfil" }));
+  });
+  if (r.result === "saved" || r.result === "exists") return r;
+  // 0.7.2: si no se guardó, el motivo lleva la versión y lo que vio chrome.downloads.
+  const vio = `${N.resumenDescargasAux(descargas, perfil.clave, desde)}${hijasVistas.length ? ` · pestañas nuevas: ${hijasVistas.join("; ")}` : " · Indeed no abrió pestañas nuevas"}`;
+  const base = r.error || "sin motivo";
+  return { ...r, error: `${base.startsWith("[v") ? base : `[v${VERSION}] ${base}`} · ${vio}`.slice(0, 700) };
+}
+
+let corriendo = null; // id del trabajo que ESTE worker está corriendo
+let bucle = null;
+
+/** Arranca el corredor si no está ya. Procesa hasta que no quede nada listo para correr. */
+function despierta() {
+  if (bucle) return bucle;
+  bucle = (async () => {
+    try {
+      await conCola((cola) => ({ cola: N.colaRepara(cola, Date.now(), corriendo) }));
+      for (;;) {
+        const sig = await conCola((cola) => {
+          const t = N.colaSiguiente(cola, Date.now());
+          return t ? { cola: N.colaMarcaCorriendo(cola, t.id, Date.now()), t } : { t: null };
+        });
+        if (!sig.t) break;
+        corriendo = sig.t.id;
+        let r;
+        try { r = await correPerfil(sig.t); } catch (e) { r = { result: "failed", error: String((e && e.message) || e).slice(0, 150) }; }
+        corriendo = null;
+        const fin = await conCola((cola) => ({ cola: N.colaTermina(cola, sig.t.id, r, Date.now()) }));
+        const t = fin.cola.find((x) => x.id === sig.t.id);
+        // Aviso a la pestaña que lo pidió (si sigue abierta). Si navegó o se cerró, no pasa nada: queda en la cola.
+        if (t && (t.estado === "listo" || t.estado === "fallo")) avisaPestana(t.tabId, { tipo: "colaFin", externalId: t.id, url: t.url, nombre: t.nombre, resultado: { result: r.result, error: r.error || null, perfil: r.perfil === true, via: r.via } });
+      }
+    } finally {
+      corriendo = null;
+      bucle = null;
+      const { [CLAVE_COLA]: cola = [] } = await chrome.storage.local.get(CLAVE_COLA).catch(() => ({}));
+      const prox = N.colaProximo(cola);
+      // Sin nada corriendo ahora: la ventana auxiliar se cierra (se vuelve a abrir para el próximo reintento).
+      await cierraVentanaAux();
+      if (prox !== null && chrome.alarms) chrome.alarms.create("colaCv", { when: Math.max(prox, Date.now() + 1000) });
+    }
+  })();
+  return bucle;
+}
+
+if (chrome.alarms) {
+  // Vigilante: despierta al worker cada minuto mientras haya cola (y en la hora del próximo reintento).
+  chrome.alarms.create("colaVigia", { periodInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((a) => {
+    if (a.name === "colaCv" || a.name === "colaVigia") despierta();
+  });
+}
+// Al arrancar el worker (también tras un reinicio): repara la cola y sigue donde iba.
+chrome.storage.local.get(CLAVE_COLA).then(({ [CLAVE_COLA]: cola = [] }) => {
+  pintaBadge(cola);
+  if (cola.some((t) => t.estado === "pendiente" || t.estado === "corriendo")) despierta();
+}, () => {});
+
+async function estadoCola() {
+  const { [CLAVE_COLA]: cola = [] } = await chrome.storage.local.get(CLAVE_COLA).catch(() => ({}));
+  return { ok: true, resumen: N.colaResumen(cola), lineas: N.colaLineas(cola) };
+}
+
+async function limpiaCola() {
+  await conCola((cola) => ({ cola: cola.filter((t) => t.estado === "pendiente" || t.estado === "corriendo") }));
+  return estadoCola();
 }
 
 // ---------------------------------------------------------------------------
@@ -306,11 +446,12 @@ if (chrome.downloads && chrome.downloads.onCreated) {
 
 // ---------------------------------------------------------------------------
 // 0.7.5: respaldo manual + grabación. «armaManual» (desde el panel) abre una ventana (60 s tras un fallo, 30 s al grabar)
-// en la que CUALQUIER descarga de Indeed (https *.indeed.com / indeed-cdn, blob: de esos orígenes, data:) se toma, se
-// valida por bytes, se sube al externalId del candidato de esa pestaña y se borra el duplicado de Descargas. Una sola
+// en la que se miran las descargas de Indeed (https *.indeed.com / indeed-cdn, blob: de esos orígenes, data:). Una sola
 // ventana a la vez (la última gana); solo la primera descarga válida cuenta.
+// 0.8.2: solo se adjunta la que se COMPRUEBA que es del candidato armado (mismo perfil; N.descargaEsDelArmado). La de
+// otro perfil o la que no dice de quién es no se sube ni se borra: se avisa y la ventana sigue abierta.
 // ---------------------------------------------------------------------------
-let armado = null; // { tabId, externalId, hasta, grabar, usado }
+let armado = null; // { tabId, externalId, perfil, hasta, grabar, usado }
 
 function avisaPestana(tabId, msg) {
   if (typeof tabId === "number") chrome.tabs.sendMessage(tabId, msg).catch(() => {});
@@ -345,6 +486,11 @@ function tomaManual(item) {
   if (!a || a.usado || Date.now() > a.hasta || !a.externalId) return false;
   const base = N.descargaManual(item);
   if (!base) return false;
+  const deQuien = N.descargaEsDelArmado(item, a.perfil);
+  if (deQuien !== "si") {
+    avisaPestana(a.tabId, { tipo: "cvNoAdjuntado", motivo: deQuien });
+    return false;
+  }
   a.usado = true;
   const d = { id: item.id, en: Date.now(), ...base, mismoPerfil: true, resultado: "procesando (descarga manual)" };
   descargas.push(d);
@@ -365,8 +511,9 @@ function tomaManual(item) {
     } finally {
       enProceso.delete(d.id);
     }
-    if (r.result === "saved" || r.result === "exists") quitaDescargaAuto(d.id);
-    else a.usado = false; // no era un CV válido: la ventana sigue abierta para la siguiente descarga
+    // «exists»: la ficha ya tenía CV y este no se guardó; el archivo del dueño no se borra.
+    if (r.result === "saved") quitaDescargaAuto(d.id);
+    else if (r.result !== "exists") a.usado = false; // no era un CV válido: la ventana sigue abierta para la siguiente descarga
     avisaPestana(a.tabId, { tipo: "cvManual", resultado: { ...r, perfil: !!d.perfilIndeed, via: `descarga manual ${d.nombre}` } });
   })();
   return true;
@@ -387,7 +534,7 @@ function armaManual(msg, sender) {
   if (typeof tabId !== "number") return { ok: false };
   const ext = typeof msg.externalId === "string" && /^[\x21-\x7e]{1,200}$/.test(msg.externalId) ? msg.externalId : null;
   const ms = Math.min(Math.max(Number(msg.ms) || 60000, 5000), 120000);
-  armado = { tabId, externalId: ext, hasta: Date.now() + ms, grabar: !!msg.grabar, usado: false };
+  armado = { tabId, externalId: ext, perfil: N.perfilDelArmado(ext, msg.url), hasta: Date.now() + ms, grabar: !!msg.grabar, usado: false };
   return { ok: true, hasta: armado.hasta, conCandidato: !!ext };
 }
 
@@ -463,15 +610,16 @@ async function devuelveFoco() {
   if (typeof f.tabId === "number") await chrome.tabs.update(f.tabId, { active: true }).catch(() => {});
 }
 
-const esAux = (sender) => !!(aux && sender && sender.tab && sender.tab.id === aux.tabId);
+// 0.8.1: la pestaña auxiliar se reutiliza: además del id de pestaña, el nonce del trabajo y el perfil de sender.url.
+const esAux = (sender, msg) => !!(sender && sender.tab && N.auxMensajeValido(aux, sender.tab.id, msg && msg.nonce, sender.url || sender.tab.url || ""));
 
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg && msg.tipo === "auxiliar?") {
-    responder(esAux(sender) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId, version: VERSION } : { ok: false });
+    responder(esAux(sender, msg) ? { ok: true, perfil: aux.perfil, externalId: aux.externalId, version: VERSION } : { ok: false });
     return false;
   }
   if (msg && msg.tipo === "auxiliarFin") {
-    if (esAux(sender)) {
+    if (esAux(sender, msg)) {
       const r = msg.resultado || {};
       aux.fin({ result: typeof r.result === "string" ? r.result : "failed", error: typeof r.error === "string" ? r.error.slice(0, 400) : null, perfil: r.perfil === true, via: typeof r.via === "string" ? r.via.slice(0, 40) : undefined });
     }
@@ -501,9 +649,9 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     return true;
   }
   // El CV de la pestaña auxiliar va SIEMPRE al externalId que guardó el worker, no al que diga la pestaña.
-  const idCv = msg && msg.tipo === "cv" && esAux(sender) ? aux.externalId : msg && msg.externalId;
+  const idCv = msg && msg.tipo === "cv" && esAux(sender, msg) ? aux.externalId : msg && msg.externalId;
   const trabajo =
-    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(idCv, msg.base64) : msg && msg.tipo === "perfilAuto" ? perfilAuto(msg) : null;
+    msg && msg.tipo === "enviar" ? enviar(msg.item) : msg && msg.tipo === "probar" ? probar() : msg && msg.tipo === "puestos" ? puestos() : msg && msg.tipo === "cv" ? enviarCv(idCv, msg.base64) : msg && msg.tipo === "perfilAuto" ? perfilAuto(msg, sender) : msg && msg.tipo === "colaEstado" ? estadoCola() : msg && msg.tipo === "colaLimpia" ? limpiaCola() : null;
   if (!trabajo) return false;
   trabajo.then(responder, () => responder({ ok: false, error: "Error interno de la extensión." }));
   return true;

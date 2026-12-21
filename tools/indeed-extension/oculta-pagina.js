@@ -8,7 +8,7 @@
   try {
     const MARCA = "rtg-aux";
     let es = false;
-    try { es = location.hash === "#" + MARCA || sessionStorage.getItem("__rtgAux") === "1"; } catch { /* nada */ }
+    try { es = (location.hash === "#" + MARCA || location.hash.startsWith("#" + MARCA + ".")) || sessionStorage.getItem("__rtgAux") === "1"; } catch { /* nada */ }
     if (!es) return;
     try { sessionStorage.setItem("__rtgAux", "1"); } catch { /* nada */ }
     const def = (obj, prop, valor) => { try { Object.defineProperty(obj, prop, { configurable: true, get: () => valor }); } catch { /* nada */ } };
