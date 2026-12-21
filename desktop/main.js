@@ -48,6 +48,7 @@ if (DEV.RTG_USERDATA) app.setPath("userData", DEV.RTG_USERDATA);
 const DEV_ADMIN = DEV.RTG_PESTANAS === "1";
 const path = require("node:path");
 const fs = require("node:fs");
+const os = require("node:os");
 const { crearConfianza } = require("./origenes.js");
 const { esProtegidaPara, esCookieDeSesion } = require("./protegidas.js");
 // La actualización automática (D-811): `electron-updater` pregunta a nuestro sitio (`/api/desktop-update/latest.yml`)
@@ -81,6 +82,18 @@ const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } 
 const escribeJson = (f, v) => { try { fs.writeFileSync(f, JSON.stringify(v)); } catch { /* nunca rompe la app */ } };
 const leePestanas = () => leeJson(PESTANAS()) || {};
 const escribePestanas = (v) => escribeJson(PESTANAS(), v);
+
+// 1.7.4: las pestañas de fondo no se frenan. Una vista descolgada es, para Chromium, una página oculta: sus temporizadores
+// pasan a 1 por segundo y, al rato, a 1 por minuto (medido: un latido de 25 s salía cada 60 s, y el canal en vivo de
+// Supabase necesita ese latido). Se quita ese freno con los interruptores de Chromium y NO con `backgroundThrottling: false`:
+// medido en Electron 33, esa opción deja `document.hidden` en false para siempre, y de él dependen el aviso de descanso
+// del fichaje y las consultas periódicas que callan con la pestaña oculta (gastarían Supabase en las seis a la vez).
+// Solo en modo pestañas; tiene que ir antes de `ready`.
+if (DEV_ADMIN || modoAlArrancar(leePestanas())) {
+  app.commandLine.appendSwitch("disable-background-timer-throttling");
+  app.commandLine.appendSwitch("disable-renderer-backgrounding");
+  app.commandLine.appendSwitch("disable-features", "IntensiveWakeUpThrottling");
+}
 
 /**
  * El id de ESTA instalación en ESTA máquina (D-811): sha256 del MachineGuid de Windows más una sal propia. Va en la
@@ -679,10 +692,11 @@ function crearVentana() {
     win.on("restore", coloca);
     win.webContents.on("did-finish-load", pinta);
     win.on("focus", () => { const v = vistas.get(estado.activa); if (v && !v.webContents.isDestroyed()) v.webContents.focus(); });
-    // Pestañas de fondo: dormir (descargar) las que llevan DORMIR_MS sin usarse. Se mira cada minuto.
+    // Las pestañas de fondo siguen vivas (1.7.4). Solo si a la PC le falta memoria se duerme (descarga) la más olvidada;
+    // ver pestanas.js → aDormir. Se mira cada minuto.
     const sueno = setInterval(() => {
       if (plegado) return;
-      const ids = aDormir(estado, Date.now());
+      const ids = aDormir(estado, Date.now(), os.freemem() / 1048576);
       if (!ids.length) return;
       // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir.
       Promise.all(ids.map((id) => {

@@ -54518,3 +54518,16 @@ Se guarda en `driver_day_bases` (166, ya existente): sin migración nueva. Supue
 **Ahora:** 11 migraciones (401–411), cada una partiendo de la definición VIVA de producción (consulta de sólo lectura, 2026-12-15), una por objeto para que no se pisen entre sí, con `set local lock_timeout = '5s'`, su línea de registro y ensayo con ROLLBACK correcto. 411 (planes de ruta con tienda limitada) quita lectura a 4 personas de oficina con tienda limitada: aplicarla sólo si el dueño lo decide.
 **Fuera del lote (necesitan cambio de app o decisión):** #12 crédito a vendedores, #14/#49/#50 aprobación de dispositivo en /api, #18 sesiones de Time Tracker, #22 candado de periodo firmado, #23 alcance por tienda del gerente de fichaje, #25 aprobación automática por cuenta, #60 columnas en transición del chofer, resto de #59 (quién avisa a quién), notas privadas de #24, assigned_driver_id (fondo de #26/#28/#31/#57).
 Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
+
+
+## D-NEXT · Volver a una pestaña ya no la recarga: escritorio 1.7.4 y aviso de versión nueva (2026-12-21)
+
+**Pidió:** el dueño: en iFloor de escritorio, al rato, volver a una pestaña hacía que cargara otra vez, como si perdiera la conexión.
+**Qué lo causaba:**
+1. **La app cerraba la pestaña a propósito** (1.7.0–1.7.3): una pestaña de fondo sin usar 5 minutos se descargaba para no dejar conexiones con Supabase, y al volver se cargaba de cero. Es la causa principal.
+2. **El aviso de versión nueva recargaba al volver** (D-563): pasar de oculta a visible era un «momento seguro» para la recarga automática.
+3. Los temporizadores de una pestaña de fondo se frenan (Chromium la da por oculta): medido, un latido de 25 s como el del canal en vivo salía cada 60 s.
+**Ahora:**
+- **Escritorio 1.7.4:** las pestañas de fondo siguen vivas. Solo si a la PC le queda menos de 1 GB de memoria libre se descarga la más olvidada (una hora o más sin usar), de una en una; la principal, la activa y la que lleva el cronómetro, nunca. El freno de temporizadores se quita con interruptores de Chromium, solo en modo pestañas. **Se descartó** `backgroundThrottling: false`: deja `document.hidden` siempre en falso, y con eso se callaría el aviso de descanso del fichaje y las consultas que hoy paran con la pestaña oculta correrían en las seis a la vez.
+- **Web (reemplaza en parte D-563):** volver a la pestaña ya no recarga; sale la barra azul con «Actualizar». La recarga suave se hace al navegar dentro de la app. Sin tocar nada, la página se recarga sola únicamente si está a la vista, lleva 8 h con versión vieja y 4 h sin que nadie la toque (antes 1 h y 2 min): así una pantalla fija no se queda vieja para siempre. Lo que no puede esperar va por `RECARGA_OBLIGATORIA`, que no cambia.
+**Consecuencia aceptada:** hasta seis pestañas de un admin mantienen su conexión en vivo con Supabase, y alguien que ni navega ni pulsa «Actualizar» puede seguir más horas con la versión anterior.

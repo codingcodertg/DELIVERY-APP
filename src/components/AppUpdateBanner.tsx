@@ -40,8 +40,9 @@ import {
 // shows at once with an "Update" button, and the page reloads by itself only
 // after a random delay (0–5 min, so thousands of clients don't hit Supabase in
 // the same second — measured 2026-10-15) AND at a moment that is already a page
-// change for the person: a route navigation, or the tab coming back from hidden.
-// A page left visible and untouched gets there through an idle fallback. Never
+// change for the person: a route navigation. Coming back to the tab never reloads
+// (D-NEXT, 2026-12-21): it only shows the bar. A page left on screen untouched for
+// half a workday gets there through an idle fallback. Never
 // while something is half-finished on screen (safeToReload) — reloading through
 // a signature or a half-typed form would throw away exactly the work that is
 // most annoying to redo at a customer's door. The rule itself is the pure
@@ -139,22 +140,20 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
       reloadNow();
     };
     attemptRef.current = attempt;
-    // Only the hidden → visible transition: plain window focus fires every time
-    // someone clicks back into the browser, which is not a page change for them.
-    const onVisible = () => { if (document.visibilityState === "visible") setTimeout(() => attempt("visible"), 250); };
+    // Coming back to the tab is NOT a reason to reload: it counts as activity, so the idle
+    // fallback cannot fire right as someone returns to a page left hidden for hours.
     const onInput = () => { lastInputRef.current = Date.now(); };
     const tick = setInterval(() => attempt("idle"), 60_000);
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", onInput);
     for (const ev of INPUT_EVENTS) window.addEventListener(ev, onInput, { passive: true });
     return () => {
       attemptRef.current = null;
       clearInterval(tick);
-      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("visibilitychange", onInput);
       for (const ev of INPUT_EVENTS) window.removeEventListener(ev, onInput);
     };
   }, [webStale, detectedAt, served]);
 
-  // A route navigation is a page change the person asked for: the safe moment.
   // D-836: recarga obligatoria. Ya, salvo que haya un formulario o una ventana abierta; eso espera 3 minutos como mucho.
   useEffect(() => {
     if (!forzada || !served) return;
@@ -169,6 +168,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
     return () => clearInterval(id);
   }, [forzada, served]);
 
+  // A route navigation is a page change the person asked for: the safe moment.
   useEffect(() => {
     if (prevPathRef.current === pathname) return;
     prevPathRef.current = pathname;

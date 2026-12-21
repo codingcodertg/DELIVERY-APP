@@ -72,18 +72,37 @@ describe("estado de pestañas", () => {
     expect(P.mover(e, ids[1], 99).pestanas.map((p: { id: number }) => p.id)).toEqual([ids[0], ids[2], ids[3], ids[4], ids[5], ids[1]]);
   });
 
-  it("duerme solo las de fondo sin usar 5 min; nunca la principal ni la activa", () => {
+  it("1.7.4: con memoria libre, una pestaña de fondo no se duerme nunca, lleve lo que lleve sin usarse", () => {
+    const e = llena();
+    for (const ms of [5 * 60_000, P.DORMIR_MS, 24 * 60 * 60_000]) {
+      expect(P.aDormir(e, ms, 16_000)).toEqual([]);
+      expect(P.aDormir(e, ms, P.MEMORIA_MINIMA_MB)).toEqual([]);
+    }
+    expect(P.aDormir(e, 24 * 60 * 60_000, undefined)).toEqual([]);   // sin medida de memoria, no se duerme
+    expect(P.aDormir(e, 24 * 60 * 60_000, NaN)).toEqual([]);
+  });
+
+  it("sin memoria libre: una sola, la más olvidada, tras una hora; nunca la principal ni la activa", () => {
+    const poca = P.MEMORIA_MINIMA_MB - 1;
     let e = P.crear(INICIO);
-    e = P.nueva(e, INICIO + "?a", { ahora: 0 }).estado;
-    e = P.nueva(e, INICIO + "?b", { ahora: 0, activar: true }).estado;
-    const [pr, a, b] = e.pestanas;
-    expect(P.aDormir(e, P.DORMIR_MS - 1)).toEqual([]);
-    expect(P.aDormir(e, P.DORMIR_MS)).toEqual([a.id]);
-    expect(P.aDormir(e, P.DORMIR_MS)).not.toContain(pr.id);
-    expect(P.aDormir(e, P.DORMIR_MS)).not.toContain(b.id);
+    e = P.nueva(e, INICIO + "?a", { ahora: 20 }).estado;
+    e = P.nueva(e, INICIO + "?b", { ahora: 10 }).estado;
+    e = P.nueva(e, INICIO + "?c", { ahora: 0, activar: true }).estado;
+    const [, a, b] = e.pestanas;
+    expect(P.DORMIR_MS).toBe(60 * 60_000);
+    expect(P.aDormir(e, P.DORMIR_MS - 1, poca)).toEqual([]);
+    expect(P.aDormir(e, P.DORMIR_MS + 20, poca)).toEqual([b.id]);
+    e = P.actualiza(e, b.id, { dormida: true });
+    expect(P.aDormir(e, P.DORMIR_MS + 20, poca)).toEqual([a.id]);
     e = P.actualiza(e, a.id, { dormida: true });
-    expect(P.aDormir(e, 10 * P.DORMIR_MS)).toEqual([]);
+    expect(P.aDormir(e, 10 * P.DORMIR_MS, poca)).toEqual([]);
     expect(P.activar(e, a.id, 5).pestanas[1]).toMatchObject({ dormida: false, ultimaVez: 5 });
+  });
+
+  it("main.js le pasa la memoria libre de verdad y respeta el cronómetro", () => {
+    const main = readFileSync("desktop/main.js", "utf8");
+    expect(main).toContain("aDormir(estado, Date.now(), os.freemem() / 1048576)");
+    expect(main).toContain("!!window.__rtgSanarEscucha");
   });
 });
 
@@ -139,10 +158,10 @@ describe("reglas sueltas", () => {
     expect(P.tituloDePestana("")).toBe("RTG Hub");
   });
 
-  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.3", () => {
+  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.4", () => {
     const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
     for (const f of ["pestanas.js", "pestanas-preload.js", "pestanas-barra.html"]) expect(pkg.build.files).toContain(f);
-    expect(pkg.version).toBe("1.7.3");
+    expect(pkg.version).toBe("1.7.4");
   });
 
   it("el origen de confianza se aprende de INICIO, no de la URL guardada de la principal", () => {
