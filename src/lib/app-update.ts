@@ -35,6 +35,15 @@ export function installedApkVersion(userAgent: string | null | undefined): numbe
 }
 
 /**
+ * APK 17: installed from Google Play. The shell appends " RDZPlay" to the user agent when the installer is the Play
+ * Store (MainActivity.marcaSiVieneDePlay). Play delivers those updates, and its policy forbids offering another APK,
+ * so such a phone never gets the "download the new APK" prompt. A sideloaded install has no tag and keeps it.
+ */
+export function installedFromPlay(userAgent: string | null | undefined): boolean {
+  return /\bRDZPlay\b/.test(userAgent ?? "");
+}
+
+/**
  * Should this device be offered an update?
  *
  * Only inside the APK, and only when the published build is genuinely newer.
@@ -47,7 +56,7 @@ export function updateAvailable(
   latest: number = LATEST_APK_VERSION_CODE,
 ): boolean {
   const installed = installedApkVersion(userAgent);
-  return installed != null && installed < latest;
+  return installed != null && installed < latest && !installedFromPlay(userAgent);
 }
 
 // ---- Web version, for pages that are already running ------------------------

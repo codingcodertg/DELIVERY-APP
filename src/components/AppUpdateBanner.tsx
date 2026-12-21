@@ -7,6 +7,7 @@ import { APP_VERSIONS, type AppKey } from "@/lib/app-versions";
 import {
   APK_DOWNLOAD_URL,
   installedApkVersion,
+  installedFromPlay,
   markSoftReload,
   recargaObligatoria,
   ESPERA_MAXIMA_OBLIGATORIA_MS,
@@ -94,7 +95,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
       // it's only ever relevant on the deliveries banner.
       if (app === "deliveries") {
         const installed = installedApkVersion(navigator.userAgent);
-        setApkStale(installed != null && typeof info.apk === "number" && installed < info.apk);
+        setApkStale(installed != null && typeof info.apk === "number" && installed < info.apk && !installedFromPlay(navigator.userAgent));
       }
     } catch {
       // Offline, or the deploy is mid-flight. Silence is right: a driver in a

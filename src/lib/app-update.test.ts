@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  installedApkVersion, pickSoftReloadJitter, safeToReload, shouldSoftReload, updateAvailable, webUpdateAvailable,
+  installedApkVersion, installedFromPlay, pickSoftReloadJitter, safeToReload, shouldSoftReload, updateAvailable, webUpdateAvailable,
   SOFT_RELOAD_FALLBACK_MS, SOFT_RELOAD_IDLE_MS, SOFT_RELOAD_JITTER_MAX_MS, type SoftReloadInput,
 } from "./app-update";
 
@@ -34,6 +34,13 @@ describe("updateAvailable", () => {
 
   it("never prompts a browser — there is nothing to install", () => {
     expect(updateAvailable(CHROME, 99)).toBe(false);
+  });
+
+  it("never prompts a Play install: Play delivers its updates (APK 17)", () => {
+    expect(installedFromPlay(`${APK(17)} RDZPlay`)).toBe(true);
+    expect(installedFromPlay(APK(17))).toBe(false);
+    expect(updateAvailable(`${APK(1)} RDZPlay`, 2)).toBe(false);
+    expect(updateAvailable(APK(1), 2)).toBe(true);   // sideload keeps the prompt
   });
 
   it("does not tell a newer test build to downgrade", () => {
@@ -210,8 +217,13 @@ describe("D-638: el APK publicado, el aviso y la cáscara dicen el mismo número
     const gradle = readFileSync("mobile/android/app/build.gradle", "utf8");
     const config = readFileSync("mobile/capacitor.config.ts", "utf8");
     const manifiesto = readFileSync("mobile/android/app/src/main/AndroidManifest.xml", "utf8");
-    expect(Number(/versionCode (\d+)/.exec(gradle)?.[1])).toBe(LATEST_APK_VERSION_CODE);
-    expect(Number(/appendUserAgent: "RDZDeliveries\/(\d+)"/.exec(config)?.[1])).toBe(LATEST_APK_VERSION_CODE);
+    // La cáscara y su versionCode dicen SIEMPRE lo mismo. La APK compilada puede ir ADELANTE de la publicada (APK 15/16 se
+    // compila y se prueba en teléfonos antes de subirla); el aviso se sube a ese número solo al publicarla.
+    const versionCode = Number(/versionCode (\d+)/.exec(gradle)?.[1]);
+    expect(Number(/appendUserAgent: "RDZDeliveries\/(\d+)"/.exec(config)?.[1])).toBe(versionCode);
+    expect(versionCode).toBeGreaterThanOrEqual(LATEST_APK_VERSION_CODE);
+    // 15 y 16 se compilaron pero no se publicaron como APK; 17 es la de Play. Hasta 3 por delante.
+    expect(versionCode - LATEST_APK_VERSION_CODE).toBeLessThanOrEqual(3);
     expect(LATEST_APK_VERSION_CODE).toBeGreaterThanOrEqual(6);
     // La cámara de varias fotos (D-637) usa getUserMedia: sin el permiso declarado, Android lo niega sin preguntar.
     expect(manifiesto).toContain('<uses-permission android:name="android.permission.CAMERA" />');
