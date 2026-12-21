@@ -16,10 +16,26 @@ const guard = (sql: string) => {
 describe("436: horas en vivo y periodo firmado", () => {
   it("no pide el candado que frena las lecturas", () => {
     const sinComentarios = m436.replace(/^\s*--.*$/gm, "");
-    expect(sinComentarios).not.toMatch(/drop trigger|alter table|disable trigger|alter role|alter database/i);
+    expect(sinComentarios).not.toMatch(/drop trigger|alter table (?!timetracker\.sesion_tope )|disable trigger|alter role|alter database/i);
   });
   it("deja fuera al admin, a la service key y a los trabajos sin usuario", () => {
-    expect(m436).toContain("coalesce(auth.role(), '') in ('', 'service_role') or public.is_timetracker_admin()");
+    expect(m436).toContain("if coalesce(auth.role(), '') in ('', 'service_role') then");
+    expect(m436).toContain("if public.is_timetracker_admin() then return NEW; end if;");
+  });
+  it("reabrir no depende de `live_note`, que la escribe el cliente, sino de una tabla que no puede tocar", () => {
+    const f = m436.slice(m436.indexOf("select * into tope"), m436.indexOf("return NEW;\nend $fn$;", m436.indexOf("select * into tope")));
+    expect(f).toContain("coalesce(tope.por_servidor, false) and OLD.start_ms > ahora - 36000000");
+    expect(f).not.toMatch(/live_note (in|=)|coalesce\(OLD\.live_note/);
+    expect(m436).toContain("revoke all on timetracker.sesion_tope from public, anon, authenticated;");
+  });
+  it("lo que pasó con la sesión parada no cuenta al reabrirla", () => {
+    expect(m436).toContain("least(NEW.duration_seconds, tope.dur_base + ((ahora - tope.desde_ms) / 1000)::int)");
+  });
+  it("la comida es de un turno de la misma persona, no cambia de turno y no termina antes de empezar", () => {
+    for (const s of ["A lunch belongs to a shift of the same person", "A lunch stays with its own shift", "A lunch needs its shift", "A lunch cannot end before it starts"]) {
+      expect(m436).toContain(s);
+    }
+    expect(m436).toContain("turno.clock_out_at is null and turno.clock_in_at > now() - interval '24 hours'");
   });
   it("no responde 42501: el cliente lo leería como sesión caducada", () => {
     expect(m436).not.toContain("errcode");
@@ -55,6 +71,9 @@ describe("437: nadie se salta la aprobación", () => {
   });
   it("la carga con letra exige su orden original", () => {
     expect(m437).toContain("where o.order_no = NEW.order_no and o.id <> NEW.id");
+  });
+  it("la reentrega aprobada hereda la cuenta de una original que ya salió", () => {
+    expect(m437).toContain("where o.id = NEW.redelivery_of and o.stage in ('picked_up','delivered')");
   });
   it("los rechazos se leen en su idioma", () => {
     expect(mensajeDelGuard("sales cannot move an order from pending to approved", "es")).toBe("Esta orden necesita la aprobación de la oficina");

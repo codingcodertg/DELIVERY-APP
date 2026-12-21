@@ -5,7 +5,7 @@
 --   1. Una orden de una cuenta «siempre con aprobacion» no se aprueba sola porque ventas o un chofer le cambien la cuenta, ni en
 --      la misma escritura ni en dos pasos. La aprueba la oficina, como siempre.
 --   2. Almacen, chofer y logistica solo crean una carga con letra de una orden que existe, que ven, de la misma cuenta y tienda, y
---      ya aprobada (o pendiente, si la carga nace pendiente).
+--      ya aprobada (o pendiente, si la carga nace pendiente). La reentrega aprobada, de una original que ya salio y misma cuenta.
 -- No cambia nada de particiones, relevos, regresos, reentregas, tiendas que aprueban solas, el permiso de la 388 ni restaurar.
 --
 -- Orden: mejor el cliente primero (la pantalla ya la manda a pendiente); al reves tambien vale, con un aviso de la base.
@@ -278,7 +278,7 @@ begin
                   or (new_stage = 'pending' and o.stage = 'pending' and r <> 'warehouse')) -- 437
              and (r <> 'driver' or o.created_by = auth.uid() -- 437
                   or o.assigned_driver = (select p.full_name from public.profiles p where p.id = auth.uid())) -- 437
-             and (public.tiendas_visibles() is null or btrim(coalesce(o.store, '')) = '' -- 437
+             and (public.tiendas_visibles() is null or o.created_by = auth.uid() or btrim(coalesce(o.store, '')) = '' -- 437
                   or lower(btrim(o.store)) = any (public.tiendas_visibles()) -- 437
                   or lower(btrim(coalesce(o.pickup_name, ''))) = any (public.tiendas_visibles()) -- 437
                   or lower(btrim(coalesce(o.delivery_name, ''))) = any (public.tiendas_visibles()))) then -- 437
@@ -296,6 +296,13 @@ begin
                             or o.assigned_driver = (select p.full_name from public.profiles p where p.id = auth.uid()))) then -- 409
         raise exception 'A re-delivery must point to an existing order you can act on'; -- 409
       end if; -- 409
+      -- 437: y la reentrega que nace aprobada hereda esa aprobacion: la original ya salio y es de la misma cuenta.
+      if r in ('warehouse','driver') and new_stage = 'approved' and not exists ( -- 437
+        select 1 from public.deliveries o where o.id = NEW.redelivery_of and o.stage in ('picked_up','delivered') -- 437
+           and lower(btrim(coalesce(o.account, ''))) = lower(btrim(coalesce(NEW.account, ''))) -- 437
+           and o.is_training is not distinct from NEW.is_training) then -- 437
+        raise exception 'A re-delivery keeps the account of an order that already went out'; -- 437
+      end if; -- 437
       if r in ('warehouse','manager','accounting','driver') and new_stage in ('approved','pending') then return NEW; end if;
       raise exception 'Not allowed to log this re-delivery';
     end if;
@@ -641,4 +648,4 @@ end $chk$;
 
 -- @ledger-below
 insert into public.schema_migrations (name, checksum)
-  values ('437_nadie_se_salta_la_aprobacion.sql', '85aa5c40ee949eff261540d011ff402393740a40f052488591a82374e34b5688') on conflict (name) do nothing;
+  values ('437_nadie_se_salta_la_aprobacion.sql', '2616b93e02b4ce315285ea8f7475075c15fc8e2fab4436dabac4ef4e56d36fad') on conflict (name) do nothing;

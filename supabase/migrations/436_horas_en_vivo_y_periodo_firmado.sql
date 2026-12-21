@@ -18,9 +18,20 @@
 --   drop trigger if exists zz_periodo_firmado on clockin.exceptions;
 --   drop function if exists timetracker.guard_horas_del_empleado(), timetracker.quita_la_pasada_a_solicitud(),
 --     clockin.guard_periodo_firmado(), clockin.periodo_firmado(uuid, timestamptz);
+--   drop table if exists timetracker.sesion_tope;
 --   y borrar la fila del registro. Las solicitudes creadas se quedan: son horas por revisar.
 
 set local lock_timeout = '3s';
+
+-- Lo que la base sabe de una sesion y el cliente no puede escribir: si la cerro el servidor, y desde cuando y con cuanto se reabrio.
+create table if not exists timetracker.sesion_tope (
+  session_id   uuid primary key references timetracker.sessions(id) on delete cascade,
+  por_servidor boolean not null default false,
+  dur_base     integer,
+  desde_ms     bigint
+);
+alter table timetracker.sesion_tope enable row level security;
+revoke all on timetracker.sesion_tope from public, anon, authenticated;
 
 create or replace function timetracker.guard_horas_del_empleado() returns trigger
 language plpgsql security definer set search_path to 'public' as $fn$
@@ -28,11 +39,19 @@ declare
   ahora   bigint := floor(extract(epoch from clock_timestamp()) * 1000);
   tz      constant text := 'America/Chicago';
   neto    integer;
-  abierta boolean;
   desde   timestamp;
+  tope    timetracker.sesion_tope%rowtype;
 begin
   -- Los rechazos van sin codigo 42501: el cliente lo lee como sesion caducada y pediria volver a entrar.
-  if coalesce(auth.role(), '') in ('', 'service_role') or public.is_timetracker_admin() then return NEW; end if;
+  if coalesce(auth.role(), '') in ('', 'service_role') then
+    -- La cerro el SERVIDOR (cron de huerfanas, pg_cron). Se apunta aqui, donde el cliente no escribe: `live_note` es suya.
+    if TG_OP = 'UPDATE' and OLD.is_live and not coalesce(NEW.is_live, false) then
+      insert into timetracker.sesion_tope (session_id, por_servidor) values (OLD.id, true)
+        on conflict (session_id) do update set por_servidor = true;
+    end if;
+    return NEW;
+  end if;
+  if public.is_timetracker_admin() then return NEW; end if;
 
   if TG_OP = 'INSERT' then
     if coalesce(NEW.manual, false) or NEW.payroll_id is not null or NEW.start_ms is null
@@ -40,6 +59,7 @@ begin
       raise exception 'Hours are not added by hand: send a request for approval';
     end if;
     NEW.created_at := now();
+    if NEW.live_note like 'closed:%' then NEW.live_note := null; end if;
     NEW.start_ms := least(NEW.start_ms, ahora);
     NEW.end_ms := greatest(NEW.start_ms, least(coalesce(NEW.end_ms, NEW.start_ms), ahora));
     neto := least(greatest(coalesce(NEW.duration_seconds, 0), 0), ((NEW.end_ms - NEW.start_ms) / 1000)::int);
@@ -81,30 +101,39 @@ begin
      or NEW.assignment_id is distinct from OLD.assignment_id then
     raise exception 'This change needs approval: send a request';
   end if;
-  if NEW.live_note = 'closed:cron' and OLD.live_note is distinct from 'closed:cron' then NEW.live_note := null; end if;
+  -- La nota la escribe el cliente: nada de lo que sigue decide por ella. Solo se cuida lo que otros leen.
+  if not coalesce(OLD.is_live, false) and not coalesce(NEW.is_live, false) then NEW.live_note := OLD.live_note;
+  elsif NEW.live_note = 'closed:cron' then NEW.live_note := null; end if;
   if NEW.end_ms is not distinct from OLD.end_ms and NEW.duration_seconds is not distinct from OLD.duration_seconds
      and (NEW.is_live is not distinct from OLD.is_live or not coalesce(NEW.is_live, false)) then return NEW; end if;
 
+  select * into tope from timetracker.sesion_tope t where t.session_id = OLD.id;
   if not coalesce(OLD.is_live, false) then
-    -- Cerrada sola (cron, pagina recargada, salto de latido) y de hoy: el cronometro la retoma o termina su Stop.
-    abierta := OLD.start_ms > ahora - 86400000 and coalesce(OLD.live_note, '') in ('closed:cron', 'closed:orphan-page', 'closed:guard');
-    if not abierta then
-      if not coalesce(NEW.is_live, false)
-         and coalesce(NEW.end_ms, 0) <= coalesce(OLD.end_ms, 0) + 300000
-         and coalesce(NEW.duration_seconds, 0) <= coalesce(OLD.duration_seconds, 0) + 300
-         and OLD.start_ms > ahora - 86400000 then
-        -- Un Stop repetido o que llega unos minutos despues: no suma nada, pero tampoco es un error.
-        NEW.end_ms := least(NEW.end_ms, OLD.end_ms);
-        NEW.duration_seconds := least(NEW.duration_seconds, OLD.duration_seconds);
-      else
-        raise exception 'This session is already closed: send a request to change it';
-      end if;
+    if coalesce(tope.por_servidor, false) and OLD.start_ms > ahora - 36000000 then
+      -- La cerro el servidor y arranco hace menos de 10 h (el tope del cronometro web): se retoma con su tiempo, UNA vez.
+      update timetracker.sesion_tope t set por_servidor = false where t.session_id = OLD.id;
+    elsif coalesce(NEW.is_live, false) and OLD.start_ms > ahora - 86400000 and OLD.live_note is distinct from 'closed:cap10h' then
+      -- Cualquier otra se puede volver a poner en marcha, pero lo que paso mientras estuvo parada NO cuenta.
+      tope.dur_base := coalesce(OLD.duration_seconds, 0); tope.desde_ms := ahora;
+      insert into timetracker.sesion_tope (session_id, dur_base, desde_ms) values (OLD.id, tope.dur_base, ahora)
+        on conflict (session_id) do update set dur_base = excluded.dur_base, desde_ms = excluded.desde_ms, por_servidor = false;
+    elsif not coalesce(NEW.is_live, false) and OLD.start_ms > ahora - 86400000
+          and coalesce(NEW.end_ms, 0) <= coalesce(OLD.end_ms, 0) + 300000
+          and coalesce(NEW.duration_seconds, 0) <= coalesce(OLD.duration_seconds, 0) + 300 then
+      -- Un Stop repetido o que llega unos minutos despues: no suma nada, pero tampoco es un error.
+      NEW.end_ms := least(NEW.end_ms, OLD.end_ms);
+      NEW.duration_seconds := least(NEW.duration_seconds, OLD.duration_seconds);
+    else
+      raise exception 'This session is already closed: send a request to change it';
     end if;
   end if;
   -- Un aparato con el reloj atrasado manda un fin anterior al inicio de la fila: se usa lo que dice que lleva contado.
   if coalesce(NEW.end_ms, OLD.end_ms) < OLD.start_ms then NEW.end_ms := OLD.start_ms + greatest(coalesce(NEW.duration_seconds, 0), 0)::bigint * 1000; end if;
   NEW.end_ms := greatest(OLD.start_ms, least(coalesce(NEW.end_ms, OLD.end_ms), ahora));
   NEW.duration_seconds := least(greatest(coalesce(NEW.duration_seconds, 0), 0), ((NEW.end_ms - OLD.start_ms) / 1000)::int);
+  if tope.dur_base is not null then -- reabierta: lo que llevaba mas lo corrido desde que se reabrio
+    NEW.duration_seconds := least(NEW.duration_seconds, tope.dur_base + ((ahora - tope.desde_ms) / 1000)::int);
+  end if;
   return NEW;
 end $fn$;
 
@@ -127,15 +156,21 @@ $fn$;
 create or replace function clockin.guard_periodo_firmado() returns trigger
 language plpgsql security definer set search_path to 'public' as $fn$
 declare
-  t_old timestamptz;
-  t_new timestamptz;
-  c_old uuid;
-  c_new uuid;
+  cerrado constant text := 'This pay period is signed off and locked. Ask the owner to reopen it.';
+  desde   constant timestamptz := now() - interval '10 minutes';
+  hasta   constant timestamptz := now() + interval '1 minute';
+  gerente boolean;
+  t_old   timestamptz;
+  t_new   timestamptz;
+  c_old   uuid;
+  c_new   uuid;
+  turno   clockin.time_entries%rowtype;
 begin
   if coalesce(auth.role(), '') in ('', 'service_role') then
     if TG_OP = 'DELETE' then return OLD; end if;
     return NEW;
   end if;
+  gerente := clockin.auth_is_manager();
 
   if TG_TABLE_NAME = 'time_entries' then
     if TG_OP = 'UPDATE' then
@@ -143,13 +178,14 @@ begin
          and NEW.lunch_minutes is not distinct from OLD.lunch_minutes and NEW.employee_id = OLD.employee_id
          and NEW.company_id = OLD.company_id
          and (NEW.status is not distinct from OLD.status or 'void' not in (NEW.status::text, OLD.status::text)) then return NEW; end if;
-      -- Salida en vivo de un turno abierto.
-      if OLD.clock_out_at is null and NEW.clock_out_at between now() - interval '10 minutes' and now() + interval '1 minute'
+      -- Salida en vivo de un turno abierto y reciente (uno olvidado de otra semana no entra por aqui).
+      if OLD.clock_out_at is null and OLD.clock_in_at > now() - interval '24 hours' and NEW.clock_out_at between desde and hasta
          and NEW.clock_in_at = OLD.clock_in_at and NEW.lunch_minutes is not distinct from OLD.lunch_minutes
          and NEW.employee_id = OLD.employee_id and NEW.company_id = OLD.company_id and NEW.status::text <> 'void' then return NEW; end if;
     elsif TG_OP = 'INSERT' then
+      if not gerente and coalesce(NEW.lunch_minutes, 0) <> 0 then raise exception 'Lunch minutes are not set when clocking in'; end if;
       -- Entrada en vivo.
-      if NEW.clock_out_at is null and NEW.clock_in_at between now() - interval '10 minutes' and now() + interval '1 minute' then return NEW; end if;
+      if NEW.clock_out_at is null and NEW.clock_in_at between desde and hasta and coalesce(NEW.lunch_minutes, 0) = 0 then return NEW; end if;
     end if;
     if TG_OP <> 'INSERT' then t_old := OLD.clock_in_at; c_old := OLD.company_id; end if;
     if TG_OP <> 'DELETE' then t_new := NEW.clock_in_at; c_new := NEW.company_id; end if;
@@ -159,29 +195,45 @@ begin
       if NEW.reason is not distinct from OLD.reason and NEW.left_at is not distinct from OLD.left_at
          and NEW.returned_at is not distinct from OLD.returned_at and NEW.time_entry_id is not distinct from OLD.time_entry_id
          and NEW.employee_id = OLD.employee_id and NEW.company_id = OLD.company_id then return NEW; end if;
-      -- Volver de la comida, en vivo.
-      if OLD.returned_at is null and NEW.returned_at between now() - interval '10 minutes' and now() + interval '1 minute'
-         and NEW.reason is not distinct from OLD.reason and NEW.left_at is not distinct from OLD.left_at
-         and NEW.time_entry_id is not distinct from OLD.time_entry_id and NEW.employee_id = OLD.employee_id
-         and NEW.company_id = OLD.company_id then return NEW; end if;
-    elsif TG_OP = 'INSERT' then
-      -- Salir a comer, en vivo.
-      if NEW.returned_at is null and coalesce(NEW.left_at, now()) between now() - interval '10 minutes' and now() + interval '1 minute' then return NEW; end if;
+      if 'lunch' in (coalesce(OLD.reason::text, ''), coalesce(NEW.reason::text, '')) and NEW.time_entry_id is distinct from OLD.time_entry_id then
+        raise exception 'A lunch stays with its own shift';
+      end if;
+    end if;
+    if TG_OP <> 'DELETE' and NEW.reason::text = 'lunch' then
+      -- La comida es de un turno de la MISMA persona. Sin turno no descuenta nada: solo un encargado puede dejarla asi.
+      if NEW.time_entry_id is null then
+        if not gerente then raise exception 'A lunch needs its shift'; end if;
+      else
+        select * into turno from clockin.time_entries e where e.id = NEW.time_entry_id;
+        if turno.id is null or turno.employee_id <> NEW.employee_id or turno.company_id <> NEW.company_id then
+          raise exception 'A lunch belongs to a shift of the same person';
+        end if;
+      end if;
+      if NEW.returned_at < NEW.left_at then raise exception 'A lunch cannot end before it starts'; end if;
+      if not gerente and (case when TG_OP = 'INSERT' then NEW.returned_at is not null or turno.clock_out_at is not null
+                                    or NEW.left_at is null or NEW.left_at not between desde and hasta
+                               else NEW.returned_at not between desde and hasta end) then
+        raise exception 'Lunch is punched live: ask your manager to correct it';
+      end if;
+      -- Comida en vivo (salir o volver) de un turno abierto y reciente: vale aunque la semana en curso ya este firmada. Un turno
+      -- abierto todavia no tiene horas, asi que no cambia nada de lo firmado; uno ya cerrado, si, y sigue abajo.
+      if turno.id is not null and turno.clock_out_at is null and turno.clock_in_at > now() - interval '24 hours'
+         and (case when TG_OP = 'INSERT' then NEW.returned_at is null and NEW.left_at between desde and hasta
+                   else OLD.reason::text = 'lunch' and OLD.returned_at is null and NEW.returned_at between desde and hasta
+                        and NEW.left_at is not distinct from OLD.left_at and NEW.employee_id = OLD.employee_id
+                        and NEW.company_id = OLD.company_id end) then return NEW; end if;
+      c_new := NEW.company_id;
+      t_new := coalesce(turno.clock_in_at, NEW.left_at, NEW.created_at);
     end if;
     if TG_OP <> 'INSERT' and OLD.reason::text = 'lunch' then
       c_old := OLD.company_id;
       select e.clock_in_at into t_old from clockin.time_entries e where e.id = OLD.time_entry_id;
       t_old := coalesce(t_old, OLD.left_at, OLD.created_at);
     end if;
-    if TG_OP <> 'DELETE' and NEW.reason::text = 'lunch' then
-      c_new := NEW.company_id;
-      select e.clock_in_at into t_new from clockin.time_entries e where e.id = NEW.time_entry_id;
-      t_new := coalesce(t_new, NEW.left_at, NEW.created_at);
-    end if;
   end if;
 
   if (t_old is not null and clockin.periodo_firmado(c_old, t_old)) or (t_new is not null and clockin.periodo_firmado(c_new, t_new)) then
-    raise exception 'This pay period is signed off and locked. Ask the owner to reopen it.';
+    raise exception '%', cerrado;
   end if;
   if TG_OP = 'DELETE' then return OLD; end if;
   return NEW;
@@ -210,8 +262,11 @@ begin
   if has_function_privilege('authenticated', 'clockin.periodo_firmado(uuid, timestamptz)', 'execute') then
     raise exception '436: periodo_firmado no debe ser llamable por usuarios';
   end if;
+  if has_table_privilege('authenticated', 'timetracker.sesion_tope', 'select, insert, update, delete') then
+    raise exception '436: sesion_tope no debe ser accesible';
+  end if;
 end $chk$;
 
 -- @ledger-below
 insert into public.schema_migrations (name, checksum)
-  values ('436_horas_en_vivo_y_periodo_firmado.sql', 'c99461441ba5f7a267ccddf416513f8acb6ef6828906e4291a1f48f83320cf84') on conflict (name) do nothing;
+  values ('436_horas_en_vivo_y_periodo_firmado.sql', '3eab361ac912966d40e9f9820a6549998e39e6ea44e0d00d7667792c700c0cc0') on conflict (name) do nothing;

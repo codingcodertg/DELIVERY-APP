@@ -54580,15 +54580,15 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 
 ## D-NEXT · Time Tracker: las horas del empleado se fichan en vivo y un periodo firmado no se reescribe (2026-12-21, Time Tracker 1.50.0, migración 436, SIN APLICAR)
 
-**Ahora, en la base:** el empleado solo arranca, late, pausa y para su cronómetro. No mete horas a mano, no mueve inicio, día ni proyecto y no alarga una sesión ya parada: eso va por Solicitudes. La que cerró sola (cron, recarga) se retoma el mismo día, como antes. El admin de Time Tracker sigue igual.
+**Ahora, en la base:** el empleado solo arranca, late, pausa y para su cronómetro. No mete horas a mano, no mueve inicio, día ni proyecto y no alarga una sesión ya parada: eso va por Solicitudes. La que cerró el servidor se retoma con su tiempo si arrancó hace menos de 10 h; cualquier otra se puede reabrir, pero lo que estuvo parada no cuenta. Lo decide una tabla que el cliente no escribe, no la nota de la sesión. El admin de Time Tracker sigue igual.
 **Sin conexión:** un tramo que llega con más de 15 minutos de retraso ya no cuenta solo: entra como solicitud pendiente y lo aprueba un admin. El reloj sigue desde ese momento y la pantalla lo dice.
-**Periodo firmado:** nadie cambia turnos ni comidas, tampoco el dueño, hasta reabrirlo. Fichar en vivo se permite siempre, porque se puede firmar con la semana en curso.
+**Periodo firmado:** nadie cambia turnos ni comidas, tampoco el dueño, hasta reabrirlo. Fichar en vivo se permite siempre, porque se puede firmar con la semana en curso: entrada, salida y comida de un turno abierto de menos de 24 h. La comida es siempre de un turno propio y no cambia de turno.
 **Se acepta:** un cronómetro en marcha se sigue creyendo: la base sabe cuándo empezó, no si se trabajó. La lista de aprobaciones por hoja sigue protegida solo por la app.
 **Orden:** indistinto; con el cliente viejo funciona, sin el aviso.
 
 ## D-NEXT · Entregas: nadie se salta la aprobación cambiando la cuenta ni creando una carga suelta (2026-12-21, Entregas 1.686.0, migración 437, SIN APLICAR)
 
 **Cuenta:** una orden que salió de una cuenta «siempre con aprobación» la aprueba la oficina aunque ventas o el chofer le cambien la cuenta, en una escritura o en dos. Si la oficina corrige la cuenta, vuelve la regla normal.
-**Cargas con letra:** almacén, chofer y logística solo parten una orden que existe, que ven, de la misma cuenta y tienda, y ya aprobada (o pendiente, si la carga nace pendiente). Oficina y gerente, igual.
+**Cargas con letra:** almacén, chofer y logística solo parten una orden que existe, que ven, de la misma cuenta y tienda, y ya aprobada (o pendiente, si la carga nace pendiente). La reentrega aprobada exige una original que ya salió y la misma cuenta. Oficina y gerente, igual.
 **Se acepta:** quien se equivoca de cuenta marcada en un borrador y la corrige, pasa por la oficina. Escribir otra cuenta desde el principio no lo detecta la base.
 **Orden:** mejor el cliente primero.
