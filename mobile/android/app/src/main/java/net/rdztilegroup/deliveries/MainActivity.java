@@ -25,6 +25,32 @@ public class MainActivity extends BridgeActivity {
         // the gallery with a hint instead of doing nothing). Still in onCreate, so its launchers register before onStart.
         getBridge().getWebView().setWebChromeClient(new CamaraDelFormulario(getBridge()));
         bordeABorde();
+        marcaSiVieneDePlay();
+    }
+
+    /**
+     * APK 17: instalada desde Google Play, las actualizaciones las da Play (y su política prohíbe que la app ofrezca
+     * descargar otro APK). Se añade " RDZPlay" al user agent; la web (app-update.ts) no muestra el aviso de APK nuevo.
+     * Una instalación a mano (sideload) no lleva la marca y sigue viendo el aviso como siempre. Desde KitKat, cambiar el
+     * user agent mientras carga la primera página la vuelve a cargar con el nuevo, así que la marca llega desde el inicio.
+     */
+    private void marcaSiVieneDePlay() {
+        if (!"com.android.vending".equals(instaladorDeLaApp())) return;
+        android.webkit.WebSettings ajustes = getBridge().getWebView().getSettings();
+        String ua = ajustes.getUserAgentString();
+        if (ua != null && !ua.contains("RDZPlay")) ajustes.setUserAgentString(ua + " RDZPlay");
+    }
+
+    @SuppressWarnings("deprecation")
+    private String instaladorDeLaApp() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                return getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName();
+            }
+            return getPackageManager().getInstallerPackageName(getPackageName());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**
