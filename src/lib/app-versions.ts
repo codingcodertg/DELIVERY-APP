@@ -61,8 +61,4 @@ export type AppKey = keyof typeof APP_VERSIONS;
  * para los cambios que tienen que llegar a los teléfonos de los choferes (el GPS de D-835). Se sube a mano solo cuando
  * hace falta; lo normal es la recarga suave. Una página con un formulario abierto espera hasta 3 minutos.
  */
-export const RECARGA_OBLIGATORIA: Partial<Record<AppKey, string>> = {
-  deliveries: "1.532.0",
-  // 432: tras esa migración, una página vieja de Clientes o de Leads ya no puede leer la columna de crédito y falla.
-  customers: "0.70.0", leads: "0.40.1",
-};
+export const RECARGA_OBLIGATORIA: Partial<Record<AppKey, string>> = { deliveries: "1.532.0" };

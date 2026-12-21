@@ -1,9 +1,10 @@
 -- 432: Clientes — el crédito y los términos no le llegan al vendedor desde la base (D-NEXT, 2026-12-21).
 --
 -- ESCRITA Y ENSAYADA, SIN APLICAR: el dueño la quiere ver antes. Orden: PRIMERO se publica el cliente que lee por las
--- vistas (Clientes 0.70.0 y Leads 0.40.1, que sin esta migración leen como antes), se deja que las pestañas abiertas se
--- recarguen, se hace respaldo y DESPUÉS se aplica esto. Una página vieja, aplicada la 432, falla con 42501 al leer
--- Clientes o la tarjeta de cliente de Leads, sea cual sea el rol, hasta que se recargue.
+-- vistas (Clientes 0.70.0 y Leads 0.40.1, que sin esta migración leen como antes), se hace respaldo y DESPUÉS se aplica
+-- esto, fuera de horario. Clientes y Leads NO se recargan solos (no montan AppUpdateBanner): una página abierta desde antes
+-- de publicar falla con 42501 al leer Clientes o la tarjeta de cliente de Leads, sea cual sea el rol, hasta que se recargue
+-- a mano (F5). Avisar al equipo.
 --
 -- EL HUECO. La pantalla esconde «Crédito y términos» al vendedor (D-728, PR #1247), pero la base se los mandaba: la RLS
 -- filtra FILAS, no columnas, y todos entran con el mismo rol de Postgres (authenticated).
@@ -243,4 +244,4 @@ end $chk$;
 notify pgrst, 'reload schema';
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('432_clientes_credito_no_llega_al_vendedor.sql', 'a85933c3a8728f53b74d2e7df79f06a8a81b869efdb931f1a205fc1b715a7494') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('432_clientes_credito_no_llega_al_vendedor.sql', '9158c33e351e531854b219534aba1e5e75bccefb39f0d8cd5c965f5049f28745') on conflict (name) do nothing;
