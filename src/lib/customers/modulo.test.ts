@@ -297,7 +297,7 @@ describe("la ficha completa (/customers/[id]) y el orden de columnas por persona
     expect(readdirSync("src/app/customers")).toContain("layout.tsx");
     expect(readdirSync("src/app/customers/[id]")).toEqual(expect.arrayContaining(["page.tsx", "FichaCompleta.tsx"]));
     expect(pagina).toContain('import { createClient as createErpClient } from "@/lib/erp/supabase/server";');
-    expect(pagina).toContain('erp.from("customers").select(cols).eq("id", n).maybeSingle()');
+    expect(pagina).toContain('leeFichas((tabla, cols) => erp.from(tabla).select(cols).eq("id", n).maybeSingle())');
     expect(pagina).toContain("if (!data) notFound();");
     expect(pagina).toContain("if (!Number.isInteger(n) || n <= 0) notFound();");
     expect(pagina).not.toMatch(/service_role|SUPABASE_SERVICE/i);
@@ -456,6 +456,6 @@ describe("la 189 · empresas, juntar y la cola", () => {
     expect(cola).toContain("paresParaDecidir(sugs, lista)");
     expect(readdirSync("src/app/customers/juntar")).toEqual(expect.arrayContaining(["page.tsx", "DecidirJuntar.tsx"]));
     const pagina = leer("src/app/customers/[id]/page.tsx");
-    expect(pagina).toContain('erp.from("customers").select(cols).eq("company_id", cliente.company_id!)');
+    expect(pagina).toContain('leeFichas((tabla, cols) => erp.from(tabla).select(cols).eq("company_id", cliente.company_id!)');
   });
 });

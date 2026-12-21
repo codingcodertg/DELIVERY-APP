@@ -54520,6 +54520,14 @@ Se guarda en `driver_day_bases` (166, ya existente): sin migración nueva. Supue
 Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 
 
+## D-NEXT · El crédito y los términos no le llegan al vendedor desde la base (2026-12-21) — migración 432, SIN APLICAR
+
+**Pidió:** el dueño («everto is seeing credit and terms sales rep should not see that in customers»). **Antes:** D-728 y #1247 los escondían en pantalla, pero la base los mandaba igual al navegador (hallazgo #12 de la auditoría 2026-12-14). La tarjeta de cliente de **Leads** además se los enseñaba.
+**Ahora:** `terms`, `credit_limit`, `euler_limit`, `account_no` y `tax_terms` solo los reciben admin, admin de Clientes (`customers_role`, 241), gerente y oficina (`erp.ve_credito_de_clientes`). La app lee por `erp.customers_ficha` y `erp.customer_requests_ficha`; en las tablas, `authenticated` pierde la lectura de esas columnas y de las jsonb de las solicitudes. El historial de cambios, entero, deja de llegar al vendedor (la pantalla ya no se lo daba). Una solicitud de vendedor no puede traer crédito: la base se lo quita, así que aprobarla no pisa nada.
+**Se descartó:** vaciar los campos en el navegador (es lo que había); solo RLS (filtra filas, no columnas); una tabla aparte para el crédito (habría que reescribir juntar, aprobar y el historial); impedir al admin poner términos al corregir un alta de vendedor.
+**Orden obligado:** publicar el cliente → avisar de recargar (Clientes y Leads no montan `AppUpdateBanner`: una pestaña vieja no se recarga sola) → respaldo → aplicar la 432 fuera de horario. Al revés, Clientes falla para TODOS los roles.
+**Consecuencia aceptada:** la lectura de `erp.customers` y `erp.customer_requests` queda por columna: una columna nueva necesita su `grant select (columna)` y añadirse a la vista. **No cubre** texto libre (notas) ni archivos.
+
 ## D-NEXT · Volver a una pestaña ya no la recarga: escritorio 1.7.4 y aviso de versión nueva (2026-12-21)
 
 **Pidió:** el dueño: en iFloor de escritorio, al rato, volver a una pestaña hacía que cargara otra vez, como si perdiera la conexión.

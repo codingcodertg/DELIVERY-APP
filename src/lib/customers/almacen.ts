@@ -182,6 +182,23 @@ export async function leeConRespaldo<T>(consulta: (columnas: string) => PromiseL
   return r;
 }
 
+/**
+ * D-NEXT (432): la vista de lectura de los clientes. Trae las mismas columnas que `erp.customers`, pero las de «Crédito y
+ * términos» (`terms`, `credit_limit`, `euler_limit`, `account_no`, `tax_terms`) llegan en null a quien no puede verlas
+ * (el vendedor). En la tabla esas cinco ya no se pueden leer con sesión, así que TODA lectura de fichas pasa por aquí y
+ * una escritura solo pide de vuelta el `id`.
+ */
+export const VISTA_DE_CLIENTES = "customers_ficha";
+/** D-NEXT (432): las solicitudes, sin las claves de crédito dentro de `payload` / `before` / `payload_original` para el vendedor. */
+export const VISTA_DE_SOLICITUDES = "customer_requests_ficha";
+
+/** Lee fichas por la vista de la 432; sin ella (el código llega antes que la migración), por la tabla, como antes. */
+export async function leeFichas<T>(consulta: (tabla: string, columnas: string) => PromiseLike<{ data: T; error: { code?: string | null; message: string } | null }>) {
+  const r = await consulta(VISTA_DE_CLIENTES, COLUMNAS);
+  if (!(r.error && faltaLaTabla(r.error))) return r;
+  return leeConRespaldo((cols) => consulta("customers", cols));
+}
+
 /** Las columnas de una solicitud de cliente (216) y, desde la 221, su clase, la fila, lo que había y la nota. */
 export const COLUMNAS_DE_SOLICITUD_216 = "id, requested_by, stores, payload, status, created_at, decided_at, decision_note, created_ids";
 export const COLUMNAS_DE_SOLICITUD = COLUMNAS_DE_SOLICITUD_216 + ", kind, customer_id, before, note";
@@ -189,6 +206,8 @@ export const COLUMNAS_DE_SOLICITUD = COLUMNAS_DE_SOLICITUD_216 + ", kind, custom
 export const COLUMNAS_DE_SOLICITUD_242 = COLUMNAS_DE_SOLICITUD + ", review_note, reviewed_at, payload_original, corrected_at";
 /** D-NEXT (429): la marca «capturada en QuickBooks». */
 export const COLUMNAS_DE_SOLICITUD_429 = COLUMNAS_DE_SOLICITUD_242 + ", qb_entered_at, qb_entered_by";
+/** D-NEXT (432): lo que una solicitud recién escrita devuelve: sin las tres jsonb, que con sesión solo se leen por la vista. */
+export const COLUMNAS_AL_PEDIR = "id, requested_by, stores, status, created_at, decided_at, decision_note, created_ids, kind, customer_id, note";
 /** Las columnas del historial (221). */
 export const COLUMNAS_DE_HISTORIAL = "id, customer_id, at, by, kind, before, after, note, request_id, requested_by, decision_note";
 
@@ -225,11 +244,30 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       for (const n of notas) n.created_by_name = n.created_by ? nombre.get(n.created_by) ?? null : null;
     } catch { /* sin nombres */ }
   };
+  /** D-NEXT (432): las filas recién escritas, releídas por la vista (la tabla ya no devuelve crédito a nadie con sesión). */
+  const relee = async (ids: readonly number[]) => {
+    const { data, error } = await leeFichas((tabla, cols) => sb.from(tabla).select(cols).in("id", ids as number[]));
+    const filas = new Map(((data ?? []) as unknown as Record<string, unknown>[]).map(clienteDeLaBase).map((c) => [c.id, c]));
+    return { filas, error };
+  };
+  /** Lo creado ya está en la base: si releerlo falla, se devuelve con lo que se mandó y su id (decir «falló» haría crearlo dos veces). */
+  const creadas = async (mandadas: readonly Parche[], devueltas: readonly { id: unknown }[]): Promise<Cliente[]> => {
+    const ids = devueltas.map((d) => Number(d.id));
+    const { filas } = await relee(ids);
+    return ids.map((id, i) => filas.get(id) ?? clienteDeLaBase({ ...(mandadas[i] as Record<string, unknown>), id }));
+  };
+  /** Escribe una solicitud. Lo pedido ya se sabe (es lo que se manda): de vuelta solo lo que pone la base. */
+  const pide = async (cuerpo: Record<string, unknown>): Promise<Res<SolicitudDeCliente>> => {
+    const { data, error } = await sb.from("customer_requests").insert(cuerpo).select(COLUMNAS_AL_PEDIR).maybeSingle();
+    if (error) return fallo(error);
+    if (!data) return sinFila();
+    return { ok: true, valor: solicitudDeLaBase({ ...cuerpo, ...(data as unknown as Record<string, unknown>) }) };
+  };
   const almacen: AlmacenDeClientes = {
     async leer() {
       const todos: Cliente[] = [];
       for (let p = 0; p < MAX_PAGINAS; p++) {
-        const { data, error } = await leeConRespaldo((cols) => sb.from("customers").select(cols).order("account").order("id").range(p * PAGINA, (p + 1) * PAGINA - 1));
+        const { data, error } = await leeFichas((tabla, cols) => sb.from(tabla).select(cols).order("account").order("id").range(p * PAGINA, (p + 1) * PAGINA - 1));
         if (error) return fallo(error);
         for (const f of data ?? []) todos.push(clienteDeLaBase(f as unknown as Record<string, unknown>));
         if ((data ?? []).length < PAGINA) break;
@@ -242,17 +280,16 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       return { ok: true, valor: await conNombres(((data ?? []) as Record<string, unknown>[]).map(clienteDeBusqueda)) };
     },
     async solicitarAlta(parche, tiendas) {
-      const { data, error } = await sb.from("customer_requests").insert(cuerpoDeSolicitud(parche, tiendas)).select(COLUMNAS_DE_SOLICITUD).maybeSingle();
-      if (error) return fallo(error);
-      if (!data) return sinFila();
-      return { ok: true, valor: solicitudDeLaBase(data as unknown as Record<string, unknown>) };
+      return pide(cuerpoDeSolicitud(parche, tiendas));
     },
     async solicitudes() {
       // Sin la 221 (el código llega antes que la migración), las columnas de la 216.
-      const consulta = (cols: string) => sb.from("customer_requests").select(cols).order("status").order("created_at", { ascending: false }).range(0, 499);
+      const consulta = (cols: string, tabla = "customer_requests") => sb.from(tabla).select(cols).order("status").order("created_at", { ascending: false }).range(0, 499);
       // Y sin la 242, sin sus columnas.
       // Y sin la 429, sin la marca de QuickBooks.
-      let r = await consulta(COLUMNAS_DE_SOLICITUD_429);
+      // D-NEXT (432): por la vista; sin la 432, por la tabla.
+      let r = await consulta(COLUMNAS_DE_SOLICITUD_429, VISTA_DE_SOLICITUDES);
+      if (r.error && faltaLaTabla(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_429);
       if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_242);
       if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD);
       if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_216);
@@ -282,7 +319,9 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     },
     async revisionDeSolicitudes() {
       // Sin la 242 la columna no existe (42703): ni «Revisar» ni corregir. Cualquier otro fallo, tampoco: mejor esconder.
-      const { error } = await sb.from("customer_requests").select("id, review_note, payload_original").range(0, 0);
+      const mira = (tabla: string) => sb.from(tabla).select("id, review_note, payload_original").range(0, 0);
+      let { error } = await mira(VISTA_DE_SOLICITUDES);
+      if (error && faltaLaTabla(error)) ({ error } = await mira("customer_requests"));
       return !error;
     },
     async revisarSolicitud(id, nota) {
@@ -296,16 +335,10 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       return { ok: true, valor: null };
     },
     async solicitarEdicion(cliente, parche, nota) {
-      const { data, error } = await sb.from("customer_requests").insert(cuerpoDeEdicion(cliente, parche, nota)).select(COLUMNAS_DE_SOLICITUD).maybeSingle();
-      if (error) return fallo(error);
-      if (!data) return sinFila();
-      return { ok: true, valor: solicitudDeLaBase(data as unknown as Record<string, unknown>) };
+      return pide(cuerpoDeEdicion(cliente, parche, nota));
     },
     async solicitarTienda(cliente, tienda, modo, nota) {
-      const { data, error } = await sb.from("customer_requests").insert(cuerpoDePeticionDeTienda(cliente, tienda, modo, nota)).select(COLUMNAS_DE_SOLICITUD).maybeSingle();
-      if (error) return fallo(error);
-      if (!data) return sinFila();
-      return { ok: true, valor: solicitudDeLaBase(data as unknown as Record<string, unknown>) };
+      return pide(cuerpoDePeticionDeTienda(cliente, tienda, modo, nota));
     },
     async marcarCapturadaEnQb(id, valor) {
       const { error } = await sb.rpc("marca_capturada_en_qb", { p_id: id, p_valor: valor });
@@ -404,7 +437,7 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       return { ok: true, valor: null };
     },
     async filasDeEmpresa(companyId) {
-      const { data, error } = await leeConRespaldo((cols) => sb.from("customers").select(cols).eq("company_id", companyId).order("id"));
+      const { data, error } = await leeFichas((tabla, cols) => sb.from(tabla).select(cols).eq("company_id", companyId).order("id"));
       if (error) return fallo(error);
       return { ok: true, valor: await conNombres(((data ?? []) as unknown as Record<string, unknown>[]).map(clienteDeLaBase)) };
     },
@@ -412,16 +445,20 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       try { return { ok: true, valor: await leeTratos(sb, cliente) }; } catch (e) { return fallo({ message: e instanceof Error ? e.message : String(e) }); }
     },
     async guardar(id, parche) {
-      const { data, error } = await leeConRespaldo((cols) => sb.from("customers").update(parche).eq("id", id).select(cols).maybeSingle());
+      // D-NEXT (432): la escritura solo pide el id; la fila entera (con crédito, si quien mira lo ve) se relee por la vista.
+      const { data, error } = await sb.from("customers").update(parche).eq("id", id).select("id").maybeSingle();
       if (error) return fallo(error);
       if (!data) return sinFila();
-      return { ok: true, valor: (await conNombres([clienteDeLaBase(data as unknown as Record<string, unknown>)]))[0] };
+      const r = await relee([id]);
+      if (r.error) return fallo(r.error);
+      const fila = r.filas.get(id);
+      return fila ? { ok: true, valor: (await conNombres([fila]))[0] } : sinFila();
     },
     async crear(fila) {
-      const { data, error } = await leeConRespaldo((cols) => sb.from("customers").insert(fila).select(cols).maybeSingle());
+      const { data, error } = await sb.from("customers").insert(fila).select("id").maybeSingle();
       if (error) return fallo(error);
       if (!data) return sinFila();
-      return { ok: true, valor: (await conNombres([clienteDeLaBase(data as unknown as Record<string, unknown>)]))[0] };
+      return { ok: true, valor: (await conNombres(await creadas([fila], [data as { id: unknown }])))[0] };
     },
     async asignarVendedor(ids, repId) { return almacen.guardarVarios(ids, { rep_id: repId }); },
     async guardarVarios(ids, parche) {
@@ -453,13 +490,13 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     // sola sentencia: todo o nada), y entonces se repite una por una para saber cuál choca y crear las demás.
     async crearVarias(filas) {
       if (filas.length === 0) return { ok: false, sinTabla: false, sinPermiso: false, duplicado: false, error: "no store chosen" };
-      const { data, error } = await leeConRespaldo((cols) => sb.from("customers").insert(filas).select(cols));
+      const { data, error } = await sb.from("customers").insert(filas).select("id");
       if (error) {
         if (esDuplicado(error) && filas.length > 1) return creaUnaPorUna(filas, (f) => almacen.crear(f));
         return fallo(error);
       }
-      const creados = await conNombres(((data ?? []) as unknown as Record<string, unknown>[]).map(clienteDeLaBase));
-      if (creados.length === 0) return sinFila();
+      if (!data?.length) return sinFila();
+      const creados = await conNombres(await creadas(filas, data as { id: unknown }[]));
       return { ok: true, valor: { creados, noCreadas: [] } };
     },
     async sugerencias() {
