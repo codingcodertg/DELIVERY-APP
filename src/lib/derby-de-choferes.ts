@@ -21,7 +21,7 @@ import { desgloseDelChofer, type DesgloseDelChofer } from "./puntaje-de-choferes
 import { diasLibresPorChofer } from "./dias-libres-de-choferes";
 import type { AusenciaDeChofer } from "./cupo-del-dia";
 import { diaEnTexas } from "./almacen-ops/fecha-del-dano";
-import { NIVELES_DE_SCORING, puntajeDeScoring, PUNTAJE_MAXIMO } from "./metas-de-choferes";
+import { NIVELES_DE_SCORING, nivelDeScoring, puntajeDeScoring, PUNTAJE_MAXIMO } from "./metas-de-choferes";
 import { shiftDateISO } from "./utils";
 
 // ---- El rango
@@ -99,14 +99,13 @@ export function carrilesPara(cifras: readonly CifraDelDerby[], quien: { id: stri
     return {
       nombre: c.nombre,
       puntaje: c.puntaje,
-      nivel: c.puntaje == null ? null : nivelDe(c.puntaje),
+      nivel: nivelDeScoring(c.puntaje)?.desde ?? null,
       puesto: c.puntaje == null ? null : 1 + orden.filter((o) => o.puntaje != null && o.puntaje > c.puntaje!).length,
       propio,
       detalle: propio || quien.veTodos ? { usoPct: c.usoPct, precisionPct: c.precisionPct, eficienciaPct: c.eficienciaPct } : null,
     };
   });
 }
-const nivelDe = (p: number) => [...NIVELES_DE_SCORING].reverse().find((n) => p >= n.desde)?.desde ?? 0;
 
 export interface RespuestaDelDerby {
   ok: true;
