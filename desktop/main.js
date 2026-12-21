@@ -779,22 +779,23 @@ function crearVentana() {
   // 1.6.8: el bucle «se cierra para instalar → vuelve a abrir igual → vuelve a pedir instalar» (ver
   // intentos-actualizacion.js). Si el intento anterior no subió la versión (marcador propio o, si falta, el registro),
   // cuenta como fallo. 1.7.2: con UN fallo esa versión queda bloqueada (Smart App Control la bloquea siempre): ni se
-  // pregunta ni se instala al cerrar, y se avisa de instalar desde la Microsoft Store.
+  // pregunta ni se instala al cerrar, y se avisa (instalador oficial; la Microsoft Store solo si hay ID de producto).
   let logTexto = "";
   try { logTexto = fs.readFileSync(registro, "utf8"); } catch { /* sin registro */ }
   const revisado = intentos.alArrancar(leeJson(INTENTOS()), app.getVersion(), logTexto);
   escribeJson(INTENTOS(), revisado.estado);
-  if (revisado.fallo) anota(`la instalación de ${revisado.estado.version} no se completó (fallo ${revisado.estado.fallos})${revisado.bloqueada ? "; bloqueada: se avisa de la Microsoft Store" : ""}`);
+  if (revisado.fallo) anota(`la instalación de ${revisado.estado.version} no se completó (fallo ${revisado.estado.fallos})${revisado.bloqueada ? "; bloqueada: se avisa" : ""}`);
   const enPausa = (version) => !intentos.puedeInstalar(leeJson(INTENTOS()), version);
   let avisado = null;   // versión bloqueada de la que ya se avisó en esta sesión
   const avisaBloqueo = (version) => {
     if (avisado === version || win.isDestroyed()) return;
     avisado = version;
-    anota(`${version}: aviso de bloqueo de Windows (Microsoft Store / instalador manual)`);
-    const t = intentos.avisoBloqueo(version, app.getLocale());
-    dialog.showMessageBox(win, { type: "warning", ...t, defaultId: 0, cancelId: 2 }).then(({ response }) => {
-      if (response === 0) shell.openExternal(enlaceTienda()).catch(() => undefined);
-      else if (response === 1) shell.openExternal(INSTALADOR_MANUAL).catch(() => undefined);
+    anota(`${version}: aviso de bloqueo de Windows (${enlaceTienda() ? "Microsoft Store / " : ""}instalador manual)`);
+    const tienda = enlaceTienda();   // null sin ID de producto: entonces no se ofrece la Store
+    const { acciones, ...t } = intentos.avisoBloqueo(version, app.getLocale(), !!tienda);
+    dialog.showMessageBox(win, { type: "warning", ...t, defaultId: 0, cancelId: acciones.indexOf("cerrar") }).then(({ response }) => {
+      if (acciones[response] === "tienda" && tienda) shell.openExternal(tienda).catch(() => undefined);
+      else if (acciones[response] === "instalador") shell.openExternal(INSTALADOR_MANUAL).catch(() => undefined);
     });
   };
   let bajada = null;   // versión ya descargada y lista

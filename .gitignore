@@ -49,3 +49,9 @@ tracker/informe.html
 # Commitearla meteria la anon key en git y, el dia que la roten, quedaria una pagina que
 # no entra y nadie sabe por que.
 public/tracker.html
+
+# Scripts de un solo uso (arreglar un dato, dar un permiso…): suelen llevar nombres de clientes o empleados y este repo es
+# PUBLICO. Van en scripts/de-una-vez/ (o con la fecha al final del nombre, como nombre-2026-12-21.mjs) y no se suben.
+# Una herramienta que se vuelve a usar va en scripts/ sin fecha y sin datos reales dentro.
+/scripts/de-una-vez/
+/scripts/**/*-20[0-9][0-9]-[01][0-9]-[0-3][0-9].*

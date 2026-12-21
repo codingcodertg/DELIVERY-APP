@@ -34,19 +34,20 @@ function identidadDeTienda(env = {}, archivo = path.join(__dirname, "store-ident
 
 /**
  * El ID de producto de iFloor en la Microsoft Store (Partner Center → la app → Product identity → Store ID, p. ej.
- * "9NXXXXXXXXXX"). Vacío mientras no lo haya: entonces se abre la búsqueda de «iFloor» en la Store.
+ * "9NXXXXXXXXXX"). Vacío mientras no lo haya: entonces NO se ofrece la Store (una búsqueda por nombre podría enseñar la
+ * app de otro), solo el instalador oficial.
  */
 const STORE_PRODUCT_ID = "";
 
 /** El instalador a mano (GitHub Releases, link fijo a la última versión). */
 const INSTALADOR_MANUAL = "https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe";
 
-/** El enlace que abre iFloor en la Store (la ficha si hay ID; si no, la búsqueda). */
+/** El enlace a la ficha de iFloor en la Store, o null si aún no hay ID: nunca una búsqueda por nombre. */
 function enlaceTienda(id = STORE_PRODUCT_ID) {
   const limpio = String(id || "").trim();
   return /^[A-Za-z0-9]{12}$/.test(limpio)
     ? `ms-windows-store://pdp/?productid=${limpio}`
-    : "ms-windows-store://search/?query=iFloor";
+    : null;
 }
 
 module.exports = { esTienda, identidadDeTienda, enlaceTienda, STORE_PRODUCT_ID, INSTALADOR_MANUAL };
