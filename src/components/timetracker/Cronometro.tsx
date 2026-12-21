@@ -40,7 +40,7 @@ import { avisoDeSistema, sonarAlarma } from "@/lib/timetracker/alarma";
 import { accionDeEnergia, suenoEntreTicks, umbralSuenoAutoparoMs } from "@/lib/timetracker/pausa-de-energia";
 import {
   filasPendientesKey, inicioDeContinuacion, inicioSinSolape, leerFilasPendientes, nuevoPendiente, planTrasLatido,
-  pendienteConSueno, tocaReintentarPendiente, trasFallo, type FilaPendiente, type Pendiente,
+  pendienteConSueno, tocaReintentarPendiente, tramoASolicitud, trasFallo, type FilaPendiente, type Pendiente,
 } from "@/lib/timetracker/no-perder-tiempo";
 import {
   conTope, estadoVivoAplica, estadoVivoKey, LATIDO_TIMEOUT_MS, parcheDeAlcance, parseEstadoVivo, RACHA_LIMPIA, registrarExito,
@@ -1677,6 +1677,15 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         liveNote: "active",
       });
       pendienteRef.current = null;
+      // 436: llegó demasiado tarde. Lo de antes quedó como solicitud y la fila arranca ahora: el reloj, también.
+      if (tramoASolicitud(row, desde)) {
+        startMsRef.current = Number(row.startMs);
+        lunchRef.current = 0; brkRef.current = 0; idleRef.current = 0; activeSecondsRef.current = 0; keystrokesRef.current = 0; clicksRef.current = 0;
+        inact().reiniciar(Date.now(), 0, startMsRef.current);
+        if (onBreakRef.current) inact().descanso(true, startMsRef.current);
+        breakEventsRef.current = onBreakRef.current ? [{ kind: onBreakRef.current, start: startMsRef.current, end: null }] : [];
+        notify(t("track.sentForApproval"));
+      }
       const parar = pararTrasInsertRef.current;
       if (parar || stoppedRef.current) {
         // Se pulsó Stop con el INSERT en vuelo: la fila existe, se cierra con lo contado.
@@ -1685,13 +1694,14 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         return;
       }
       sessionIdRef.current = row.id;
-      try { localStorage.setItem(LS_LIVE, JSON.stringify({ id: row.id, startMs: desde, source: base.source })); } catch { /* ignore */ }
+      try { localStorage.setItem(LS_LIVE, JSON.stringify({ id: row.id, startMs: startMsRef.current, source: base.source })); } catch { /* ignore */ }
       ultimoGuardadoRef.current = Date.now();
-      guardadoHastaRef.current = fin;
-      guardadoNetoRef.current = netSeconds(el, fin);
+      const aSolicitud = tramoASolicitud(row, desde);
+      guardadoHastaRef.current = aSolicitud ? Number(row.startMs) : fin;
+      guardadoNetoRef.current = aSolicitud ? 0 : netSeconds(el, fin);
       limpiarSinGuardar();
       arrancarEscritorio(row.id);
-      notify(t("track.savingAgain"));
+      if (!aSolicitud) notify(t("track.savingAgain"));
       if (sueno) {
         pausaDeEnergiaRef.current = null;
         reiniciarContinuidad();
@@ -1751,10 +1761,11 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         const recorte = Math.floor((desde - f.startMs) / 1000);
         if (esSesionCorta(f.durationSeconds - recorte)) continue; // menos de 1 minuto: no se guarda (2026-12-16)
         try {
-          await startSession({
+          const fila = await startSession({
             ...(f.payload as Partial<Session>),
             startMs: desde, endMs: f.endMs, durationSeconds: Math.max(0, f.durationSeconds - recorte), isLive: false, liveNote: null,
           });
+          if (tramoASolicitud(fila, desde)) notify(t("track.sentForApproval"));
         } catch (e) {
           if (isOverlapError(e)) quedan.push({ ...f, startMs: Math.min(f.endMs, desde + 60_000) });
           else quedan.push(f);
