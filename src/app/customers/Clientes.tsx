@@ -738,7 +738,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
         />
       )}
       {verSolicitudes && (
-        <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} />
+        <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} esVendedor={esVendedor} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} />
       )}
       {verAjusteDeTiendas && <AjusteDeTiendas almacen={almacen} onClose={() => setVerAjusteDeTiendas(false)} t={t} />}
       {pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} paraMi={esVendedor && !puedePedirVendedor} onClose={() => setPidiendo(null)} t={t} />}
