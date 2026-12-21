@@ -130,7 +130,7 @@ vi.mock("@/lib/api-auth", () => ({
   requireUser: async () => ({
     ok: true,
     user: { id: "usuario-1", email: "ana@empresa.test" },
-    supabase: { from: (tabla: string) => { falso.tablaDondeGuardo = tabla; return { insert: insertFalso }; } },
+    supabase: { auth: { getSession: async () => ({ data: { session: null } }) }, from: (tabla: string) => { falso.tablaDondeGuardo = tabla; return { insert: insertFalso }; } },
   }),
 }));
 

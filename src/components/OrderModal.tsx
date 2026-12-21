@@ -81,6 +81,7 @@ import { SignaturePad } from "@/components/SignaturePad";
 import { MapView, type StoreMarker } from "@/components/MapView";
 import { mapaDeLaOrden } from "@/lib/orden-en-el-mapa";
 import { LeaveAtStore } from "@/components/LeaveAtStore";
+import { RestaurarOrden } from "@/components/RestaurarOrden";
 import { MenuDeAcciones } from "@/components/MenuDeAcciones";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
 import { ReportarFalta } from "@/components/ReportarFalta";
@@ -361,6 +362,7 @@ export function OrderModal({
   const [showCorregirPallets, setShowCorregirPallets] = useState(false);
   // Faltas de ventas (kpi-ventas): el diálogo «⚠ Reportar».
   const [showFalta, setShowFalta] = useState(false);
+  const [showRestaurar, setShowRestaurar] = useState(false);
   const [matFactura, setMatFactura] = useState("");
   const [matPallets, setMatPallets] = useState("");
   // El plan PUBLICADO del día de la orden, solo con el diálogo abierto (D-342). Es la lectura que ya hace el
@@ -2167,6 +2169,7 @@ export function OrderModal({
       onDelete={() => void remove()}
       reportaFalta={!teaching && puedeReportarFalta(me)}
       onReportarFalta={() => setShowFalta(true)}
+      onRestaurar={() => setShowRestaurar(true)}
     />
   ) : null;
 
@@ -3850,6 +3853,9 @@ export function OrderModal({
 
         Dos campos y una sola escritura. NO es «editar la orden»: la dirección, la fecha y la tarifa
         no se tocan, y el guard de la 138 lo hace cumplir aunque alguien llegue por otro camino. */}
+    {showRestaurar && existing && (
+      <RestaurarOrden pedido={existing} rol={me.role} lang={lang} t={t} onClose={() => setShowRestaurar(false)} />
+    )}
     {showFalta && existing && (
       <ReportarFalta pedido={existing} users={users} onClose={() => setShowFalta(false)} onSaved={(m) => notify(m)} />
     )}
@@ -4114,7 +4120,7 @@ function StageActions({
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
   deshaceAqui, deshacerRecogida: deshacerLaRecogida, onDeshacerRecogida, sinListo,
   borraAqui, motivoDeSaltoAbierto, onEntregarYa, onDeshacer, reentregaAbierta, onReentrega, onDuplicate, onDelete,
-  reportaFalta, onReportarFalta,
+  reportaFalta, onReportarFalta, onRestaurar,
 }: {
   me: Profile; stage: Stage; busy: boolean;
   /** El pedido, para las acciones que necesitan sus datos y no solo su etapa. */
@@ -4161,6 +4167,8 @@ function StageActions({
   onDuplicate: () => void; onDelete: () => void;
   /** «⚠ Reportar» una falta del vendedor (kpi-ventas). */
   reportaFalta: boolean; onReportarFalta: () => void;
+  /** «↩ Restaurar orden» (admin, en una anulada): abre su confirmación. */
+  onRestaurar: () => void;
 }) {
   const { t } = usePrefs();
   // «Dejar en tienda» (D-224) se abre desde el menú; su formulario se pinta aquí, en el sitio de su botón de antes.
@@ -4202,6 +4210,7 @@ function StageActions({
     politica: onPrintPolicy,
     duplicar: onDuplicate,
     reportar_falta: onReportarFalta,
+    restaurar: onRestaurar,
     rechazar: () => setShowReject(true),
     anular: () => setShowCancel(true),
     eliminar: onDelete,

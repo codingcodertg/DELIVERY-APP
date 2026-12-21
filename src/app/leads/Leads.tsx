@@ -179,24 +179,13 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
     setPestana(p);
     limpiaFiltros();
   };
-  // El STXP Pool se parte por semanas (un import = una semana, ver semanas.ts). Se enseña la más nueva, salvo que la
-  // persona haya elegido otra: esa elección se recuerda por persona en este navegador.
+  // El STXP Pool se parte por semanas (un import = una semana, ver semanas.ts). Se enseñan TODAS, salvo que la
+  // persona haya elegido una semana: esa elección se recuerda por persona en este navegador.
   const yoId = yo?.id ?? null;
   const semanasSTXP = useMemo(() => semanasDelPool(leads), [leads]);
   const [semanaGuardada, setSemanaGuardada] = useState<string | null>(null);
   useEffect(() => { setSemanaGuardada(yoId ? leeSemanaSTXP(yoId) : null); }, [yoId]);
-  // Las semanas que traen leads del pool de MI tienda: sin elección se abre la más nueva de esas.
-  const miTienda = yo?.store ?? null;
-  const semanasDeMiTienda = useMemo(() => {
-    const s = new Set<number>();
-    for (const l of privados) {
-      if (l.pool !== miTienda) continue;
-      const n = semanasSTXP.semanaDeLead.get(l.id);
-      if (n !== undefined) s.add(n);
-    }
-    return s;
-  }, [privados, miTienda, semanasSTXP]);
-  const semanaActiva = semanaInicial(semanaGuardada, semanasSTXP.semanas, miTienda ? semanasDeMiTienda : undefined);
+  const semanaActiva = semanaInicial(semanaGuardada, semanasSTXP.semanas);
   const eligeSemana = (valor: string) => {
     setSemanaGuardada(valor);
     if (yoId) guardaSemanaSTXP(yoId, valor);

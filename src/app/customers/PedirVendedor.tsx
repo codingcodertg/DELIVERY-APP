@@ -46,7 +46,7 @@ export function PedirVendedor({ cliente, vendedores, paraMi = false, onClose, t 
       setAviso({ ok: true, texto: t("Sent to the admin ✓ They will see it under Help requests in the hub.", "Enviada al admin ✓ La verá en «Solicitudes de ayuda» del hub.") });
       return;
     }
-    setAviso({ ok: false, texto: t("Could not send the request. Try again.", "No se pudo mandar la solicitud. Inténtalo otra vez.") });
+    setAviso({ ok: false, texto: (r.tipo === "fallo" && r.mensaje) || t("Could not send the request. Try again.", "No se pudo mandar la solicitud. Inténtalo otra vez.") });
   };
 
   return (
