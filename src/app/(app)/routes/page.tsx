@@ -159,11 +159,13 @@ import { destinoBajoElPuntero, superaElUmbral, type DestinoDelPuntero, type Moti
 import { CerrarAviso } from "@/components/CerrarAviso";
 import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
+import { rutaDetrasDeLaSuya } from "@/lib/gestor/ruta-a-un-chofer";
+import { sueltaEnElNombre } from "@/lib/gestor/soltar-en-el-nombre";
 import { costeConElChofer, MAXIMO_PARA_EL_COSTE, textoDelCoste, type CosteEnPantalla } from "@/lib/gestor/coste-en-el-recuadro";
 import { notaEnPalabras } from "@/lib/gestor/reglas-en-palabras";
 import { paradasTarde } from "@/lib/gestor/tarde-en-la-ruta";
 import { deshaceEsteOptimizar, resultadoEnLaTarjeta, type ResultadoEnLaTarjeta } from "@/lib/gestor/resultado-de-optimizar";
-import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
+import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, loteParaReintentar, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
 import { huellaDeLaRuta, rutasAOptimizar, type CambioDeAsignacion } from "@/lib/auto-optimizar";
 import { planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Salto } from "@/lib/gestor/deshacer-asignacion";
 
@@ -181,7 +183,7 @@ import { cambiosDeEtas, claveDeEta, claveDelPlan, desvio, filasNuevasDeEtas, hec
 import { minutosReales } from "@/lib/salida-de-la-medida";
 import { textoDelEstadoDelPlan, type EstadoDelPlan } from "@/lib/route-plan/estado-del-plan";
 import {
-  cabeEnElPuesto, cambiosDeLaLista, cuentaDePallets, escrituraDeLaLista, gruposDeMismoLugar as gruposDeMismoLugarSinDestino, listaConEntregasEn, listaConOrdenesEn, llevaEnLaLista, mueveEnLaLista, numeroDePallets,
+  cambiosDeLaLista, cuentaDePallets, escrituraDeLaLista, gruposDeMismoLugar as gruposDeMismoLugarSinDestino, listaConEntregasEn, listaConOrdenesEn, llevaEnLaLista, mueveEnLaLista, numeroDePallets,
   textoDeLaCuenta, textoDelExceso, tiendaDeRecogida, tienePosicionDeRecogida, type FilaDeCuenta, type ParadaDeLaLista,
 } from "@/lib/lista-unica";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
@@ -2030,7 +2032,7 @@ export default function RoutesPage() {
     const filas = (d: Delivery): ParadaDeLaLista[] => [
       ...(estaEnElCamion(d.stage) ? [] : [{ tipo: "P" as const, ordenes: [d.id], tienda: tiendaDeRecogida(d) }]), { tipo: "D" as const, orden: d.id },
     ];
-    return { ruta: entrada(lista, quedan), nuevas: nuevas.map((d) => ({ id: d.id, filas: entrada(filas(d), [d]) })) };
+    return { ruta: entrada(lista, quedan), nuevas: nuevas.map((d) => ({ id: d.id, filas: entrada(filas(d), [d]) })), conLaLista: (l: readonly ParadaDeLaLista[]) => entrada(l, [...quedan, ...nuevas]) };
   };
   const nombreDeLaOrden = (id: string) => { const d = deliveriesRef.current.find((x) => x.id === id); return d ? orderLabel(d) : id.slice(0, 6); };
 
@@ -2164,7 +2166,14 @@ export default function RoutesPage() {
   const reintentaAuto = (laneKey: string) => {
     clearTimeout(reintentosAuto.current.get(laneKey));
     reintentosAuto.current.delete(laneKey);
-    const ult = ultimoLoteAuto.current.get(laneKey) ?? { ordenes: (byDriver.get(laneKey) ?? []).map((d) => d.id), colocadas: [] };
+    // Sin último lote (se recargó la página, o falló en otro equipo) solo se colocan las que aún no tienen puesto: con TODAS,
+    // como antes, la ruta entera se volvía a acomodar (D-1201).
+    const ult = loteParaReintentar(ultimoLoteAuto.current.get(laneKey), byDriver.get(laneKey) ?? []);
+    if (!ult) {
+      notify(t(`Nothing to place on ${laneLabel(laneKey)}: every stop already has its spot, and retrying doesn't move them. To rearrange the route, press Optimize.`,
+        `No hay nada que colocar en ${laneLabel(laneKey)}: cada parada ya tiene su puesto y reintentar no las mueve. Para reacomodar la ruta, pulse Optimizar.`), { ms: 8000 });
+      return;
+    }
     void autoRef.current?.(laneKey, ult.ordenes, ult.colocadas, 0);
   };
 
@@ -2246,14 +2255,18 @@ export default function RoutesPage() {
     if (!driver) return;
     const stops = byDriver.get(bucket) ?? [];
     const suyas = byDriver.get(driver) ?? [];
-    const lista = [...lecturaDe(driver, suyas).paradas, ...lecturaDe(bucket, stops).paradas];
-    const cambios = stops.map((d) => cambioDeAsignacion(d.id, driver));
-    for (const d of stops) {
-      await updateDelivery(d.id, { assigned_driver: driver, load_no: null });
-      addNote(d.id, `Route "${bucket}" assigned to ${driver}, after their own stops`);
+    const lista = rutaDetrasDeLaSuya(lecturaDe(driver, suyas).paradas, lecturaDe(bucket, stops).paradas);
+    // Se guarda lo que se dice: detrás de las suyas y en su orden. Nada las vuelve a colocar (antes sí, 700 ms después), y la
+    // ruta temporal no se quita si algo no se guardó.
+    const sueltas = lasQueSueltanLaMarca(stops.map((d) => cambioDeAsignacion(d.id, driver)));
+    if (sueltas.length) await fijaParadas(sueltas, false).catch(() => false);
+    if (!(await guardaLaLista(driver, [...suyas, ...stops], lista, { en: `Route ${bucket} → ${driver}`, es: `Ruta ${bucket} → ${driver}` }, stops))) {
+      if (sueltas.length) await fijaParadas(sueltas, true).catch(() => false);
+      return;
     }
-    await guardaLaLista(driver, [...suyas, ...stops], lista, { en: `Route ${bucket} → ${driver}`, es: `Ruta ${bucket} → ${driver}` });
-    trasAsignar(cambios);
+    if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
+    cierraSinRecolocar(driver, huellaDeLaRutaCon(driver, lista, [...suyas, ...stops]));
+    for (const d of stops) addNote(d.id, `Route "${bucket}" assigned to ${driver}, after their own stops`);
     removeBucket(bucket);
     notify(t(`Route "${bucket}" (${stops.length} stop(s)) → ${driver}, after their own stops`, `Ruta "${bucket}" (${stops.length} parada(s)) → ${driver}, detrás de sus paradas`));
   };
@@ -3086,19 +3099,13 @@ export default function RoutesPage() {
       </span>
     );
   };
-  /** ¿Cabe una orden de `pallets` metida en el puesto `puesto` de la lista, recogida justo delante de su entrega? La
-   *  carga a bordo en ese punto más la suya, contra la capacidad (D-443). Para «📍 Mejor lugar». */
-  const admiteEnLaLista = (lista: readonly ParadaDeLaLista[], stops: readonly Delivery[], capacidad: number) => {
-    const cambios = cambiosDeLaLista(lista, stops);
-    return (puesto: number, pallets: number) => cabeEnElPuesto(lista, cambios, puesto, pallets, capacidad);
-  };
   const rutasDelGantt: RutaDelGantt[] = lanes.map((l) => {
     const stops = byDriver.get(l.key) ?? [];
     const capacidad = capacityFor(driverOf(l.key));
     const lista = lecturaDe(l.key, stops).paradas;
     return {
       clave: l.key, viajes: [entregasDeLaLista(lista, stops).map(aParadaDelGantt)], manual: true,
-      capacidad, admite: admiteEnLaLista(lista, stops, capacidad), bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key), fin: finParaEstimar(l.key), inicioMin: inicioDe(l.key),
+      capacidad, bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key), inicioMin: inicioDe(l.key),
     };
   });
   // Una fila por ruta; cuáles se PINTAN lo decide `filasDelHorario`, abajo. `rutasDelGantt` sigue teniendo todas: el plan de
@@ -3788,7 +3795,56 @@ export default function RoutesPage() {
   // «📍 Mejor lugar»); la vista previa mientras se arrastra es ese mismo plan, sin escribir. D-443: el orden nuevo de las
   // ENTREGAS lo decide `planDeSoltar`; dónde va cada recogida, `listaConEntregasEn` (cada una sigue pegada a la entrega que
   // tenía delante, y la de la orden que llega, justo antes de su entrega). Las dos cosas van en la foto de deshacer.
-  const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN);
+  // Sobre el NOMBRE de un chofer, el puesto lo elige la cuenta de «Asignar» y «📍 Mejor lugar» (`sueltaEnElNombre`): recogida y
+  // entrega. Se guarda lo último calculado: la vista previa la pide en cada movimiento del puntero.
+  const porNombreRef = useRef<{ clave: string; de: unknown; r: ReturnType<typeof sueltaEnElNombre> } | null>(null);
+  const puestoPorNombre = (movida: string, laneKey: string): ReturnType<typeof sueltaEnElNombre> => {
+    const clave = `${movida}|${laneKey}`;
+    if (porNombreRef.current?.clave === clave && porNombreRef.current.de === byDriver) return porNombreRef.current.r;
+    const d = dayOrders.find((x) => x.id === movida);
+    const desde = d ? orderLaneKey(d) : null;
+    if (!d || !desde) return { ok: false, motivo: "no_esta" };
+    const { ruta, nuevas, conLaLista } = paraMeterEnLaRuta(laneKey, [d]);
+    const sale = desde === laneKey ? null : paraMeterEnLaRuta(desde, [d]);
+    const r = sueltaEnElNombre({
+      movida, ruta, nueva: nuevas[0], conLaLista,
+      listaDeAhora: sale ? null : lecturaDe(laneKey, byDriver.get(laneKey) ?? []).paradas,
+      origen: sale && { antes: sale.conLaLista(lecturaDe(desde, byDriver.get(desde) ?? []).paradas), despues: sale.ruta },
+    });
+    porNombreRef.current = { clave, de: byDriver, r };
+    return r;
+  };
+  const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN, () => puestoPorNombre(movida, destino.ruta));
+  /** Soltada sobre el nombre: se escribe la lista que enseñó la vista previa, por `guardaLaLista` (una anotación, con las dos
+   *  rutas). Como «📍 Mejor lugar», no queda fijada 📌 —el puesto no lo eligió una persona— y nada la vuelve a colocar. */
+  const guardaPorNombre = async (d: Delivery, origen: string, laneKey: string, previa: { en: string; es: string }) => {
+    const r = puestoPorNombre(d.id, laneKey);
+    if (!r.ok) return;
+    const { paradas: lista, colocadas, alFinal } = r.colocacion;
+    const cruza = origen !== laneKey;
+    const suyas = byDriver.get(laneKey) ?? [];
+    const todas = cruza ? [...suyas, d] : suyas;
+    const cambio = cambioDeAsignacion(d.id, laneKey);
+    const sueltas = lasQueSueltanLaMarca([cambio]);
+    setMoviendo(true);
+    try {
+      if (sueltas.length) await fijaParadas(sueltas, false).catch(() => false);
+      if (!(await guardaLaLista(laneKey, todas, lista, { en: `#${orderLabel(d)} → ${laneLabel(laneKey)}`, es: `#${orderLabel(d)} → ${laneLabel(laneKey)}` }, cruza ? [d] : []))) {
+        if (sueltas.length) await fijaParadas(sueltas, true).catch(() => false);
+        return;
+      }
+      if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
+      cierraSinRecolocar(laneKey, huellaDeLaRutaCon(laneKey, lista, todas));
+      const aviso = colocadas[0]
+        ? avisoDelPar({ id: d.id, ruta: laneLabel(laneKey), tienda: tiendaDeRecogida(d), r: colocadas[0].r, paradas: lista, nombre: nombreDeLaOrden })
+        : { en: `#${orderLabel(d)} → ${laneLabel(laneKey)}, at the end: ${notaEnPalabras(alFinal[0]?.claves.join(", ") ?? "", "en")}.`, es: `#${orderLabel(d)} → ${laneLabel(laneKey)}, al final: ${notaEnPalabras(alFinal[0]?.claves.join(", ") ?? "", "es")}.` };
+      const total = cruza ? { en: ` With ${laneLabel(origen)}'s route: ${previa.en}.`, es: ` Con la ruta de ${laneLabel(origen)}: ${previa.es}.` } : { en: "", es: "" };
+      addNote(d.id, `Timeline, Best fit: ${aviso.en}${total.en}`);
+      notify(t(aviso.en + total.en, aviso.es + total.es));
+    } finally {
+      setMoviendo(false);
+    }
+  };
   const sueltaEnLaLinea = async (movida: string, destino: Destino) => {
     if (avisaSiOptimiza() || avisaSiGuarda()) return;
     const plan = previaDeSoltar(movida, destino);
@@ -3798,6 +3854,7 @@ export default function RoutesPage() {
     }
     const d = dayOrders.find((x) => x.id === movida);
     if (!d) return;
+    if (destino.tipo === "nombre") { await guardaPorNombre(d, plan.origen, plan.destino, textoDePrevia(plan.previa, nombreDeLaOrden)); return; }
     const suyas = byDriver.get(plan.destino) ?? [];
     const conLaMovida = suyas.some((x) => x.id === movida) ? suyas : [...suyas, d];
     const lista = listaConEntregasEn(lecturaDe(plan.destino, suyas).paradas, plan.ids, conLaMovida);
@@ -3819,8 +3876,8 @@ export default function RoutesPage() {
       const previa = textoDePrevia(plan.previa, nombre);
       const cambio = plan.origen !== plan.destino ? ` (from ${laneLabel(plan.origen)})` : "";
       const cambioEs = plan.origen !== plan.destino ? ` (desde ${laneLabel(plan.origen)})` : "";
-      const en = `#${orderLabel(d)} → ${laneLabel(plan.destino)}${cambio}, stop ${plan.puesto + 1} of ${plan.totalDelViaje}${plan.porNombre ? " (Best fit)" : ""}: ${previa.en} (straight-line estimate)`;
-      const es = `#${orderLabel(d)} → ${laneLabel(plan.destino)}${cambioEs}, parada ${plan.puesto + 1} de ${plan.totalDelViaje}${plan.porNombre ? " (Mejor lugar)" : ""}: ${previa.es} (estimación en línea recta)`;
+      const en = `#${orderLabel(d)} → ${laneLabel(plan.destino)}${cambio}, stop ${plan.puesto + 1} of ${plan.totalDelViaje}: ${previa.en} (straight-line estimate)`;
+      const es = `#${orderLabel(d)} → ${laneLabel(plan.destino)}${cambioEs}, parada ${plan.puesto + 1} de ${plan.totalDelViaje}: ${previa.es} (estimación en línea recta)`;
       addNote(movida, `Timeline: ${en}`);
       notify(t(en, es));
       await anotaMovimiento({ en: `#${orderLabel(d)} → ${laneLabel(plan.destino)}`, es: `#${orderLabel(d)} → ${laneLabel(plan.destino)}` },

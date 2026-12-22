@@ -351,10 +351,10 @@ describe("6 · la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     // **Puesto al día por D-NEXT**: «Mejor lugar» y «Asignar» miran recogida y entrega (`paraMeterEnLaRuta`), con el mismo fin.
     expect(trozo("const paraMeterEnLaRuta = (", "const nombreDeLaOrden = ")).toContain("fin: arranque && fin === undefined ? base : fin,");
     expect(trozo("const paraMeterEnLaRuta = (", "const nombreDeLaOrden = ")).toContain("const fin = finParaEstimar(laneKey);");
-    expect(pagina).toContain("base: baseDeLaRuta(l.key), fin: finParaEstimar(l.key),");
     expect(trozo("const diaParaElMotor = useMemo(() => {", "const choferesDelReparto")).toContain("basesDelDia: basesDelDia.bases,");
     expect(pagina).toContain("finDe: (clave) => { const tienda = tiendaFinDe(clave), fin = finDeLaRuta(clave); return tienda && fin ? { coords: [fin.lat, fin.lng], direccion: tienda.name } : null; },");
-    expect(plano(leer("src/lib/arrastre-de-paradas.ts"))).toContain("mejorLugar({ viajes: sin, nueva: laMovida, base: dest.base, fin: dest.fin,");
+    // Soltar sobre el nombre en el horario usa esa misma cuenta (D-NEXT), así que su fin es el de arriba.
+    expect(trozo("const puestoPorNombre = (", "const previaDeSoltar = ")).toContain("paraMeterEnLaRuta(laneKey, [d])");
   });
   it("el panel sigue SIN «Sale de · Termina en» (D-1142); la salida de UN día vuelve, pequeña, en la fila «Base: salida» (D-NEXT, opción C)", () => {
     expect(pagina).not.toContain("BaseDelDiaDelChofer");
