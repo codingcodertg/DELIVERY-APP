@@ -35,7 +35,7 @@ describe("la auto-optimización al asignar (348) en el Gestor", () => {
       ["  const assignRouteToDriver = async (bucket: string, driver: string) => {", ["  // Delete a whole route/load"]],
       ["  const clearLane = async (laneKey: string) => {", ["  // Friendly", "  const sueltaParadaYa"]],
       ["  const colocaEnElMejorLugar = async (laneKey: string) => {", ["  // ---- «Asignar a…» varios choferes (D-474)"]],
-      ["  const reparte = async () => {", ["  const sueltaEnLaLinea"]],
+      ["  const guardaElReparto = async (r: Reparto): Promise<boolean> => {", []],
       ["  const mueveParadaYa = async (laneKey: string, indice: number, dir: -1 | 1) => {", ["  /** «Pasar a…» (D-443"]],
       ["  const sueltaParadaYa = async (rutaDeOrigen: string, claveOrigen: string, destino: string, claveDestino: string | null) => {", ["  /** Las flechas, cuando les toca en la fila"]],
       ["  const aParadaYa = async (laneKey: string, clave: string, numero: number, entera: boolean) => {", ["  const traeEntregaYa"]],
@@ -46,6 +46,16 @@ describe("la auto-optimización al asignar (348) en el Gestor", () => {
       const cuerpo = cuerpoDe(cabecera, hasta);
       expect(/trasAsignar\(|fijaLasMovidas\(|fijaParadas\(/.test(cuerpo), `el gesto no llama a trasAsignar ni fija: ${cabecera}`).toBe(true);
     }
+  });
+
+  it("«Asignar a…» varios guarda lo confirmado y nada lo vuelve a colocar (ni al reintentar)", () => {
+    const reparte = cuerpoDe("  const reparte = async () => {", ["  /** La sección de"]);
+    const guarda = cuerpoDe("  const guardaElReparto = async (r: Reparto): Promise<boolean> => {");
+    expect(reparte).toContain("await guardaElReparto(r)");
+    for (const c of [reparte, guarda]) expect(c).not.toContain("trasAsignar(");
+    expect(guarda).toContain("for (const o of ordenadas) cierraSinRecolocar(o.ruta, o.huella);");
+    // El 📌 se suelta antes de sellar el historial: si no, deshacer vería un cambio ajeno.
+    expect(guarda.indexOf("await fijaParadas(sueltas, false)")).toBeLessThan(guarda.indexOf("await anotaMovimiento("));
   });
 
   it("trasAsignar sale al momento sin hayAutoOptimizar (la base sin la 348 no hace nada)", () => {

@@ -318,6 +318,19 @@ export interface Movimiento {
   despues: Foto;
   /** `updated_at` de cada parada justo después de escribir (`null` si no se pudo leer). */
   sellos: Record<string, string> | null;
+  /** Solo en una asignación: se vuelve orden por orden (`gestor/deshacer-asignacion`). */
+  asignacion?: DatosDeAsignacion;
+  /** Las órdenes a las que este movimiento quitó el 📌 (348): al deshacer lo recuperan. */
+  sueltas?: readonly string[];
+}
+/** Lo que hay que saber de cada orden de una asignación, además de su puesto. */
+export interface MarcaDeOrden { fijadaAntes: boolean; fijadaDespues: boolean; etapa: string; dia: string | null; pallets: number }
+export interface DatosDeAsignacion {
+  /** Para que el botón del aviso deshaga ESE gesto y no el último que haya. */
+  id: string;
+  ordenes: Record<string, MarcaDeOrden>;
+  /** Las rutas que ya estaban bloqueadas al asignar: asignar a mano en ellas se permite, y deshacerlo también. */
+  yaBloqueadas: readonly string[];
 }
 export interface Historial { deshacer: Movimiento[]; rehacer: Movimiento[] }
 export const HISTORIAL_VACIO: Historial = { deshacer: [], rehacer: [] };

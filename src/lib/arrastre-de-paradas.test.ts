@@ -392,7 +392,7 @@ const cuerpoDe = (fuente: string, desde: string, hasta: string) => {
 describe("la pantalla: el Gestor", () => {
   const rutas = cuerpoDe(pagina, "const rutasDelGantt: RutaDelGantt[] = lanes.map((l) => {", "const ganttRows: GanttRow[]");
   const soltar = cuerpoDe(pagina, "const sueltaEnLaLinea = async", "\n  };\n");
-  const volver = cuerpoDe(pagina, "const vuelve = async (dir: Direccion) => {", "\n  };\n");
+  const volver = cuerpoDe(pagina, "const vuelveYa = async (dir: Direccion, soloSi?: string) => {", "\n  };\n");
   const flechas = cuerpoDe(pagina, "const guardaLaLista = async (", "\n  };\n");
 
   it("las rutas del arrastre son la LISTA que pinta la tabla (D-443: sus entregas, como un solo viaje), con su capacidad, lo que cabe y su candado", () => {

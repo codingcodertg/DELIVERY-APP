@@ -159,11 +159,12 @@ import { CerrarAviso } from "@/components/CerrarAviso";
 import { avisoDelHueco, escrituraDelHueco, mejorLugar, separaPorRequisitos, type ParadaDeRuta } from "@/lib/mejor-lugar";
 import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
 import { huellaDeLaRuta, rutasAOptimizar, type CambioDeAsignacion } from "@/lib/auto-optimizar";
+import { planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Salto } from "@/lib/gestor/deshacer-asignacion";
 
 import {
   anota, barrasDeLaRuta, botonDeVolver, choquesAlVolver, descartaElDeArriba, escriturasHacia, fotoDe, fotoDeFilas, fotoTrasReordenar,
   HISTORIAL_VACIO, objetivoDe, planDeSoltar, porQueNoSuelta, resella, sellosDe, textoDeChoques, textoDePrevia, trasVolver,
-  type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type RutaDelGantt,
+  type DatosDeAsignacion, type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type RutaDelGantt,
 } from "@/lib/arrastre-de-paradas";
 import { ETAPAS_FIJAS, ETAPAS_HECHAS, estaEnElCamion, hechasDelChofer, numeracionConHechas, numeracionSinLasTraidas, puestoEn } from "@/lib/mover-parada";
 import { accionDeLaParadaEnRutas, NOTA_CANCELAR_REGRESO, NOTA_PEDIR_REGRESO, notaDejadaEnTienda, patchCancelarRegreso, patchDejadaEnTienda, patchPedirRegreso } from "@/lib/regreso-a-tienda";
@@ -1457,7 +1458,6 @@ export default function RoutesPage() {
       // Si la fila arrastrada es una de varias marcadas, van todas: lo mismo que hace su desplegable «Asignar a…».
       if (selectedOrders.has(a.id) && poolSelectedCount > 1) { await bulkAssign(destino); return; }
       manualAssign(a.id, destino);
-      notify(t(`${facturaYId(d).principal} → ${laneLabel(destino)} (at the end of its list)`, `${facturaYId(d).principal} → ${laneLabel(destino)} (al final de su lista)`));
       return;
     }
   };
@@ -1916,18 +1916,32 @@ export default function RoutesPage() {
     return { orden: id, dia: d?.delivery_date ?? date, antes: d?.assigned_driver ?? null, despues };
   };
 
+  /** Las que estaban fijadas 📌 y cambian de chofer sin puesto elegido a mano: pierden la marca. */
+  const lasQueSueltanLaMarca = (cambios: readonly CambioDeAsignacion[], aMano: readonly string[] = []): string[] => !hayAutoOptimizar ? [] : cambios
+    .filter((c) => c.antes !== c.despues && !aMano.includes(c.orden) && deliveries.some((x) => x.id === c.orden && x.route_fixed === true))
+    .map((c) => c.orden);
+  /** Una ruta que se acaba de guardar ya ordenada queda «hecha», y se olvida lo que tuviera pendiente: nada la vuelve a colocar. */
+  const cierraSinRecolocar = (laneKey: string, huella: string): void => {
+    const lote = lotesAuto.current.get(laneKey);
+    if (lote?.timer) clearTimeout(lote.timer);
+    lotesAuto.current.delete(laneKey);
+    clearTimeout(reintentosAuto.current.get(laneKey));
+    reintentosAuto.current.delete(laneKey);
+    ultimoLoteAuto.current.delete(laneKey);
+    corriendoAuto.current.delete(laneKey);
+    marcaAuto(laneKey, "hecha", { huella, nota: null });
+  };
+
   /**
    * Al terminar una asignación (cada gesto lo llama con SUS cambios, después de guardar): las rutas que tocó se optimizan
    * solas. `lote.colocadasAMano` son las órdenes que una persona acaba de poner en un puesto a mano: ya van fijadas y no se
    * vuelven a colocar. Una orden que cambia de chofer SIN puesto elegido a mano pierde su marca (`route_fixed`).
    */
-  const trasAsignar = (cambios: readonly CambioDeAsignacion[], lote?: { colocadasAMano?: readonly string[] }): void => {
+  const trasAsignar = (cambios: readonly CambioDeAsignacion[], lote?: { colocadasAMano?: readonly string[]; marcasSueltas?: boolean }): void => {
     if (!hayAutoOptimizar) return;
     try {
       const aMano = lote?.colocadasAMano ?? [];
-      const sueltanLaMarca = cambios
-        .filter((c) => c.antes !== c.despues && !aMano.includes(c.orden) && deliveries.some((x) => x.id === c.orden && x.route_fixed === true))
-        .map((c) => c.orden);
+      const sueltanLaMarca = lote?.marcasSueltas ? [] : lasQueSueltanLaMarca(cambios, aMano);
       if (sueltanLaMarca.length) void fijaParadas(sueltanLaMarca, false).catch(() => false);
       for (const r of rutasAOptimizar(cambios)) {
         if (r.dia !== date || !lanes.some((l) => l.key === r.chofer)) continue;
@@ -2016,6 +2030,9 @@ export default function RoutesPage() {
     if (!mismaSecuencia(listaInicial, lista)) {
       const nombre = colocadas.map((d) => orderLabel(d)).join(", ");
       if (!(await guardaLaLista(laneKey, iniciales, lista, { en: `Auto-place ${nombre}`, es: `Colocación automática de ${nombre}` }))) throw new Error("no se guardó la colocación");
+      // Entra en la asignación que la causó: Ctrl+Z deshace las dos cosas de una vez.
+      const ids = colocadas.map((d) => d.id);
+      setHistorial((h) => pliegaColocacion(h, ids));
     }
     if (notas.length) return { estado: "fallo", nota: [...new Set(notas)].join("; "), reintentar: false };
     const previas = reglasDeLaEntrada(entradaDeLaRuta(laneKey, lista, paradas, base));
@@ -3056,8 +3073,16 @@ export default function RoutesPage() {
     const d = dayOrders.find((x) => x.id === id);
     if (d) { const k = orderLaneKey(d); if (k) clearRouteFor(k); }
     const cambio = cambioDeAsignacion(id, null);
+    const previa = previaDeAsignar([id]);
     const hecho = updateDelivery(id, { assigned_driver: null, route_seq: null, load_no: null });
-    void hecho.then((ok) => { if (ok) trasAsignar([cambio]); }, () => undefined);
+    void siguiendo(hecho.then(async (ok) => {
+      if (!ok) return;
+      const nombre = d ? facturaYId(d).principal : id.slice(0, 6);
+      const de = cambio.antes ? laneLabel(cambio.antes) : "";
+      const mov = await anotaAsignacion({ en: `Remove ${nombre} from ${de}`, es: `Quitar ${nombre} de ${de}` }, [cambio], previa);
+      trasAsignar([cambio], { marcasSueltas: true });
+      avisaConDeshacer(t(`${nombre} → Unassigned`, `${nombre} → Sin asignar`), mov);
+    }, () => undefined));
     return hecho;
   };
 
@@ -3066,8 +3091,10 @@ export default function RoutesPage() {
   const assignToLane = async (id: string, laneKey: string) => {
     const d = dayOrders.find((x) => x.id === id);
     clearRouteFor(laneKey);
-    await updateDelivery(id, { assigned_driver: laneKey, route_seq: null, load_no: null });
+    const ok = await updateDelivery(id, { assigned_driver: laneKey, route_seq: null, load_no: null });
+    if (!ok) return false;
     addNote(id, `Moved to ${laneKey}${d?.assigned_driver ? ` (from ${d.assigned_driver})` : ""}`);
+    return true;
   };
 
   // A single manual (re)assignment — assign + write an audit note. Devuelve la escritura (D-560: «Aprobar» una solicitud
@@ -3075,9 +3102,17 @@ export default function RoutesPage() {
   const manualAssign = (id: string, driver: string) => {
     const d = dayOrders.find((x) => x.id === id);
     const cambio = cambioDeAsignacion(id, driver || null);
+    const previa = previaDeAsignar([id]);
     const hecho = assignTo(id, driver);
     addNote(id, `Assigned to ${driver}${d?.assigned_driver && d.assigned_driver !== driver ? ` (from ${d.assigned_driver})` : ""}`);
-    void hecho.then((ok) => { if (ok) trasAsignar([cambio]); }, () => undefined);
+    void siguiendo(hecho.then(async (ok) => {
+      if (!ok) return;
+      const orden = deliveries.find((x) => x.id === id);
+      const texto = `${orden ? facturaYId(orden).principal : id.slice(0, 6)} → ${laneLabel(driver)}`;
+      const mov = await anotaAsignacion({ en: texto, es: texto }, [cambio], previa);
+      trasAsignar([cambio], { marcasSueltas: true });
+      avisaConDeshacer(texto, mov);
+    }, () => undefined));
     return hecho;
   };
 
@@ -3161,7 +3196,14 @@ export default function RoutesPage() {
     }
     else if (orderLaneKey(d) !== columnKey) {
       const cambio = cambioDeAsignacion(orderId, columnKey);
-      void assignToLane(orderId, columnKey).then(() => trasAsignar([cambio]), () => undefined);
+      const previa = previaDeAsignar([orderId]);
+      const texto = `${facturaYId(d).principal} → ${laneLabel(columnKey)}`;
+      void siguiendo(assignToLane(orderId, columnKey).then(async (ok) => {
+        if (!ok) return;
+        const mov = await anotaAsignacion({ en: texto, es: texto }, [cambio], previa);
+        trasAsignar([cambio], { marcasSueltas: true });
+        avisaConDeshacer(texto, mov);
+      }, () => undefined));
     }
   };
 
@@ -3192,11 +3234,21 @@ export default function RoutesPage() {
     const ids = filasAsignables.filter((d) => selectedOrders.has(d.id)).map((d) => d.id);
     if (!ids.length || !driver) return;
     setAsignando(true);
-    const cambios = ids.map((id) => cambioDeAsignacion(id, driver));
-    try { for (const id of ids) await assignTo(id, driver); } finally { setAsignando(false); }
-    trasAsignar(cambios);
-    clearSelection();
-    notify(t(`Assigned ${ids.length} order(s) to ${driver}`, `Asignadas ${ids.length} orden(es) a ${driver}`));
+    const cambiosPrevios = new Map(ids.map((id) => [id, cambioDeAsignacion(id, driver)]));
+    const previa = previaDeAsignar(ids);
+    // De 6 en 6 (D-1144), y se cuenta solo lo que se guardó: lo que falló sigue marcado.
+    const bien = new Set<string>();
+    try {
+      for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map(async (id) => { if (await assignTo(id, driver)) bien.add(id); }));
+    } finally { setAsignando(false); }
+    if (!bien.size) return; // el proveedor ya avisó
+    const cambios = [...bien].map((id) => cambiosPrevios.get(id)!);
+    const mov = await anotaAsignacion({ en: `Assign ${bien.size} to ${laneLabel(driver)}`, es: `Asignar ${bien.size} a ${laneLabel(driver)}` }, cambios, previa);
+    trasAsignar(cambios, { marcasSueltas: true });
+    if (bien.size === ids.length) clearSelection();
+    else setSelectedOrders(new Set(ids.filter((id) => !bien.has(id))));
+    const faltan = ids.length - bien.size;
+    avisaConDeshacer(t(`Assigned ${bien.size} order(s) to ${driver}${faltan ? `. ${faltan} not saved, still checked` : ""}`, `Asignadas ${bien.size} orden(es) a ${driver}${faltan ? `. ${faltan} sin guardar, siguen marcadas` : ""}`), mov);
   };
 
   // «📍 Mejor lugar» (D-411): cada orden marcada entra SOLA en el hueco más barato de la ruta del elegido, sin
@@ -3234,7 +3286,9 @@ export default function RoutesPage() {
     const desde = inicioDeLaRuta(laneKey, paradas);
     const colocadas: { en: string; es: string }[] = [];
     const aMano: string[] = [];
+    const alFinal = new Set<string>();
     const cambios = marcadas.map((d) => cambioDeAsignacion(d.id, laneKey));
+    const previa = previaDeAsignar(marcadas.map((d) => d.id), paradas);
     setAsignando(true);
     try {
       for (const d of marcadas) {
@@ -3247,6 +3301,7 @@ export default function RoutesPage() {
         if (!r || !r.ok) {
           await assignTo(d.id, laneKey);
           aMano.push(orderLabel(d));
+          alFinal.add(d.id);
           if (delDia.has(d.id)) {
             paradas = [...paradas, { ...d, assigned_driver: laneKey, route_seq: null, load_no: null }];
             lista = listaConEntregasEn(lista, [...entregas.map((x) => x.id), d.id], paradas);
@@ -3280,11 +3335,15 @@ export default function RoutesPage() {
     } finally {
       setAsignando(false);
     }
-    trasAsignar(cambios);
+    const cuantas = marcadas.length === 1 ? facturaYId(marcadas[0]).principal : null;
+    const mov = await anotaAsignacion({ en: `Best fit ${cuantas ?? marcadas.length} → ${laneLabel(laneKey)}`, es: `Mejor lugar ${cuantas ?? marcadas.length} → ${laneLabel(laneKey)}` }, cambios, previa, paradas);
+    // Lo que ya se colocó no se vuelve a colocar: queda donde dice el aviso. Lo que fue al final sigue el camino de «Asignar».
+    if (alFinal.size < marcadas.length) marcaAuto(laneKey, "hecha", { huella: huellaDeLaRutaCon(laneKey, lista, paradas), nota: null });
+    trasAsignar(cambios.filter((c) => alFinal.has(c.orden)), { marcasSueltas: true });
     clearSelection();
     const extraEn = (aMano.length ? ` Assigned at the end (no pin or another day): #${aMano.join(", #")}.` : "") + (sinCamion.length ? ` Not placed — the truck lacks what they need: ${noEnEn}.` : "");
     const extraEs = (aMano.length ? ` Asignadas al final (sin pin o de otro día): #${aMano.join(", #")}.` : "") + (sinCamion.length ? ` Sin colocar — el camión no tiene lo que piden: ${noEnEs}.` : "");
-    notify(t(colocadas.map((a) => a.en).join(" · ") + extraEn, colocadas.map((a) => a.es).join(" · ") + extraEs));
+    avisaConDeshacer(t(colocadas.map((a) => a.en).join(" · ") + extraEn, colocadas.map((a) => a.es).join(" · ") + extraEs), mov);
     setAvisoMejorLugar([...colocadas.map((a) => t(a.en, a.es)), ...(aMano.length || sinCamion.length ? [t(extraEn.trim(), extraEs.trim())] : [])]);
   };
 
@@ -3341,6 +3400,8 @@ export default function RoutesPage() {
     const antes: Foto = fotoDe([...afectadas.values()].map(aParadaDelGantt));
     let despues: Foto = { ...antes };
     const tocadas = new Set<string>();
+    const ordenadas: { ruta: string; huella: string }[] = [];
+    const sueltas = lasQueSueltanLaMarca(rutas.flatMap((x) => x.nuevas.map((id) => cambioDeAsignacion(id, x.nombre))));
     for (const x of rutas) {
       const laneKey = x.nombre;
       const suyas = byDriver.get(laneKey) ?? [];
@@ -3361,8 +3422,14 @@ export default function RoutesPage() {
       if (!(await reorderStops(e.ids, e.loadNoById, undefined, desde, recogidas))) return false;
       despues = fotoTrasReordenar(despues, e.ids, e.loadNoById, desde, recogidas);
       for (const d of traidas) despues[d.id] = { ...despues[d.id], assigned_driver: laneKey };
+      ordenadas.push({ ruta: laneKey, huella: huellaDeLaRutaCon(laneKey, lista, stops) });
     }
+    // El motor ya decidió el puesto de cada una: la ruta queda como se confirmó y la colocación automática no la toca (como
+    // «⇄ Intercambiar», D-1210). Las que cambian de chofer sueltan su 📌 ANTES de sellar, para que deshacer no lo vea ajeno.
+    if (sueltas.length) await fijaParadas(sueltas, false).catch(() => false);
+    for (const o of ordenadas) cierraSinRecolocar(o.ruta, o.huella);
     await anotaMovimiento(etiquetaDelReparto(rutas.reduce((n, x) => n + x.nuevas.length, 0), rutas.map((x) => x.nombre)), [...tocadas], antes, despues);
+    if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
     return true;
   };
   /** «🧭 Asignar N entre…»: pide los tiempos, reparte con el motor, enseña el resumen y, si se confirma, escribe. */
@@ -3406,9 +3473,8 @@ export default function RoutesPage() {
       // Nada que asignar: se dice y no se escribe nada. Algo sí: se confirma con el resumen delante (lo que pasa el límite se asigna y se avisa; lo imposible se queda donde está).
       if (!r.rutas.some((x) => x.nuevas.length)) { await confirmAction(t(resumen.en, resumen.es), { alertOnly: true }); return; }
       if (!(await confirmAction(t(resumen.en, resumen.es), { confirmLabel: t("Assign", "Asignar") }))) return;
-      const cambiosDelReparto = r.rutas.flatMap((x) => x.nuevas.map((id) => cambioDeAsignacion(id, x.nombre)));
+      // Lo guardado es lo confirmado: `guardaElReparto` cierra las rutas y nada las vuelve a colocar.
       if (!(await guardaElReparto(r))) return;
-      trasAsignar(cambiosDelReparto);
       setMarcadas(new Set()); clearSelection(); setElegidosDelReparto(new Set());
       // Lo que se asignó, aparte lo que pasó el límite (con su porqué) y lo que de verdad se quedó donde estaba.
       const hecho = mensajeDelRepartoHecho({ rutas: r.rutas, forzadas: r.forzadas, sinAsignar: r.sinAsignar, ignoradas: r.ignoradas, nombreDe });
@@ -3527,10 +3593,106 @@ export default function RoutesPage() {
     // D-1145: los movimientos de debajo que tocaban estas paradas toman su sello nuevo (`resella`): la escritura es nuestra.
     setHistorial((h) => anota(resella(h, sellos), { etiqueta, rutas, antes, despues, sellos }));
   };
-  const vuelve = async (dir: Direccion) => {
+  /** Lo que hay AHORA de las órdenes de una asignación (como `leeFilasFrescas`, y además etapa, día, pallets y 📌). */
+  const leeAsignaciones = async (ids: string[]): Promise<FilaDeAsignacion[] | null> => {
+    type Fila = FilaFresca & Pick<Delivery, "stage" | "delivery_date" | "est_pallets" | "actual_pallets"> & { route_fixed?: boolean | null };
+    const fila = (d: Fila): FilaDeAsignacion => ({
+      id: d.id, assigned_driver: d.assigned_driver ?? null, route_seq: d.route_seq ?? null, load_no: d.load_no ?? null, updated_at: d.updated_at ?? null,
+      ...(d.pickup_seq !== undefined ? { pickup_seq: d.pickup_seq == null ? null : Number(d.pickup_seq) } : {}),
+      stage: d.stage, delivery_date: d.delivery_date ?? null, pallets: palletsDeLaOrden(d), ...(hayAutoOptimizar ? { route_fixed: d.route_fixed === true } : {}),
+    });
+    if (SIN_BASE || teaching) {
+      await new Promise((r) => setTimeout(r, 60));
+      const quiero = new Set(ids);
+      return deliveriesRef.current.filter((d) => quiero.has(d.id)).map((d) => fila(d));
+    }
+    const { data, error } = await createClient().from("deliveries")
+      .select(`id, assigned_driver, route_seq, load_no, updated_at, stage, delivery_date, est_pallets, actual_pallets${hayRecogidaGuardada ? ", pickup_seq" : ""}${hayAutoOptimizar ? ", route_fixed" : ""}`).in("id", ids);
+    return error || !data ? null : (data as unknown as Fila[]).map(fila);
+  };
+  /** La foto de antes de una asignación. `ruta`: las paradas de la ruta de llegada, si el gesto también las renumera. */
+  const previaDeAsignar = (ids: readonly string[], ruta: readonly Delivery[] = []) => {
+    const suyas = ids.flatMap((id) => { const d = deliveries.find((x) => x.id === id); return d ? [d] : []; });
+    return { suyas, antes: fotoDe([...ruta, ...suyas].map(aParadaDelGantt)), yaBloqueadas: lanes.filter((l) => bloqueada(l.key)).map((l) => l.key) };
+  };
+  /**
+   * Una asignación recién guardada entra en deshacer como UN paso (la colocación automática se le suma después,
+   * `pliegaColocacion`). Suelta el 📌 de las que cambian de chofer antes de leer cómo quedaron. `ruta`: cómo quedó la ruta,
+   * si el gesto la numeró. Devuelve el id del paso, o `null` si no se pudo anotar: la asignación queda igual.
+   */
+  const anotaAsignacion = (...a: Parameters<typeof anotaAsignacionYa>): Promise<string | null> => {
+    const p = anotaAsignacionYa(...a);
+    void siguiendo(p.then(() => undefined, () => undefined));
+    return p;
+  };
+  const anotaAsignacionYa = async (etiqueta: { en: string; es: string }, cambios: readonly CambioDeAsignacion[], previa: ReturnType<typeof previaDeAsignar>, ruta: readonly Delivery[] = []): Promise<string | null> => {
+    const sueltas = lasQueSueltanLaMarca(cambios);
+    if (sueltas.length) await fijaParadas(sueltas, false).catch(() => false);
+    const filas = await leeAsignaciones(cambios.map((c) => c.orden)).catch(() => null);
+    if (!filas) return null;
+    const porId = new Map(filas.map((f) => [f.id, f]));
+    const despues: Foto = { ...previa.antes, ...fotoDe(ruta.map(aParadaDelGantt)) };
+    const ordenes: DatosDeAsignacion["ordenes"] = {};
+    for (const c of cambios) {
+      const f = porId.get(c.orden), d = previa.suyas.find((x) => x.id === c.orden);
+      // Si el gesto cambió también el día (aprobar una solicitud), deshacer solo el chofer lo dejaría a medias: no se anota.
+      if (!f || !d || (f.delivery_date ?? null) !== (d.delivery_date ?? null)) return null;
+      if (!ruta.some((x) => x.id === c.orden)) despues[c.orden] = { assigned_driver: c.despues, route_seq: null, load_no: null, ...(f.pickup_seq !== undefined ? { pickup_seq: f.pickup_seq } : {}) };
+      const fijada = hayAutoOptimizar && d.route_fixed === true;
+      ordenes[c.orden] = { fijadaAntes: fijada, fijadaDespues: fijada && !sueltas.includes(c.orden), etapa: d.stage, dia: d.delivery_date ?? null, pallets: palletsDeLaOrden(d) };
+    }
+    const id = `asigna-${Date.now()}-${cambios[0]?.orden ?? ""}`;
+    const rutas = [...new Set(cambios.flatMap((c) => [c.despues, c.antes]).filter((r): r is string => !!r))];
+    const sellos = sellosDe(filas);
+    setHistorial((h) => anota(resella(h, sellos), { etiqueta, rutas, antes: previa.antes, despues, sellos, asignacion: { id, ordenes, yaBloqueadas: previa.yaBloqueadas } }));
+    return id;
+  };
+  /** El aviso de una asignación, con «↶ Deshacer» (8 s, como 📅 Reprogramar). */
+  const avisaConDeshacer = (texto: string, movimiento: string | null) => notify(texto, movimiento
+    ? { ms: 8000, accion: { etiqueta: `↶ ${t("Undo", "Deshacer")}`, alTocar: () => void vuelveRef.current("deshacer", movimiento) } }
+    : undefined);
+  /** Volver de una asignación: orden por orden, y cada escritura solo pasa si nadie tocó la orden desde que se leyó. */
+  const vuelveLaAsignacion = async (m: Historial["deshacer"][number] & { asignacion: DatosDeAsignacion }, dir: Direccion) => {
+    const filas = await leeAsignaciones(Object.keys(objetivoDe(m, dir)));
+    if (!filas) { notify(t("Couldn't read the orders to check them — nothing was written.", "No se pudieron leer las órdenes para comprobarlas — no se escribió nada.")); return; }
+    const frescos = await cargaCandados(opcionesDeCandados()).catch(() => candados);
+    setCandados(frescos);
+    const miembros = Object.fromEntries(m.rutas.map((r) => [r, deliveriesRef.current.filter((d) => d.assigned_driver === r && d.delivery_date === date && !ETAPAS_HECHAS.has(d.stage)).map((d) => d.id)]));
+    const plan = planDeVuelta({ m, dir, filas, miembros, bloqueada: (r) => estaBloqueada(frescos.bloqueos, date, r) });
+    m.rutas.forEach((r) => clearRouteFor(r));
+    const fallidas = new Set<string>();
+    for (let i = 0; i < plan.escrituras.length; i += 6) {
+      await Promise.all(plan.escrituras.slice(i, i + 6).map(async (e) => {
+        if (!(await updateDelivery(e.id, e.parche, { quiet: true, versionEsperada: e.version ?? undefined }))) fallidas.add(e.id);
+      }));
+    }
+    const volvieron = plan.vuelven.filter((id) => !fallidas.has(id));
+    const saltos: Salto[] = [...plan.saltos, ...plan.vuelven.filter((id) => fallidas.has(id)).map((id) => ({ id, motivo: "cambio" as const }))];
+    const sellos = sellosDe(await leeAsignaciones(Object.keys(m.despues)));
+    setHistorial((h) => trasVolverAsignacion(resella(h, sellos), dir, volvieron, plan.conVecinas && fallidas.size === 0));
+    setAvisoMejorLugar(null);
+    const a = textoDeVuelta(dir, m.etiqueta, volvieron.length, saltos, (id) => { const d = deliveriesRef.current.find((x) => x.id === id); return d ? facturaYId(d).principal : id.slice(0, 6); });
+    notify(t(a.en, a.es), saltos.length ? { ms: 8000 } : undefined);
+  };
+  // Va EN FILA con los demás movimientos: pulsado mientras algo se guarda, espera su turno en vez de perderse.
+  const vuelveYaRef = useRef<(dir: Direccion, soloSi?: string) => Promise<void>>(async () => undefined);
+  const vuelve = (dir: Direccion, soloSi?: string) => enFila(async () => {
+    // Una asignación a medio guardar aún no está en el historial: sin esperarla se desharía el movimiento anterior.
+    if (enCursoDeAsignar.current.size) { await Promise.all(enCursoDeAsignar.current); await new Promise((r) => setTimeout(r, 40)); }
+    await vuelveYaRef.current(dir, soloSi);
+  });
+  const enCursoDeAsignar = useRef(new Set<Promise<void>>());
+  const siguiendo = (p: Promise<void>): Promise<void> => {
+    enCursoDeAsignar.current.add(p);
+    return p.finally(() => { enCursoDeAsignar.current.delete(p); });
+  };
+  const vuelveYa = async (dir: Direccion, soloSi?: string) => {
+    if (asignando || repartiendo) { notify(t("Still saving the assignment. Try again in a moment.", "La asignación se sigue guardando. Inténtalo de nuevo en un momento.")); return; }
     const pila = dir === "deshacer" ? historial.deshacer : historial.rehacer;
     const m = pila[pila.length - 1];
-    if (!m || moviendo) return;
+    if (soloSi && m?.asignacion?.id !== soloSi) { notify(t("There is a newer move on top. Undo that one first (Ctrl+Z).", "Hay un movimiento más nuevo encima. Deshaz ese primero (Ctrl+Z)."), { ms: 6000 }); return; }
+    if (!m) return;
+    if (m.asignacion) { await vuelveLaAsignacion({ ...m, asignacion: m.asignacion }, dir); return; }
     setMoviendo(true);
     try {
       const objetivo = objetivoDe(m, dir);
@@ -3550,6 +3712,7 @@ export default function RoutesPage() {
       for (const e of escriturasHacia(objetivo, fotoDeFilas(filas))) {
         if (!(await updateDelivery(e.id, e.parche))) return; // el proveedor ya avisó; el movimiento se queda donde estaba
       }
+      if (m.sueltas?.length) await fijaParadas(m.sueltas, dir === "deshacer").catch(() => false);
       const sellos = sellosDe(await leeFilasFrescas(ids));
       setHistorial((h) => trasVolver(resella(h, sellos), dir, sellos));
       notify(dir === "deshacer" ? t(`Undone: ${m.etiqueta.en}`, `Deshecho: ${m.etiqueta.es}`) : t(`Redone: ${m.etiqueta.en}`, `Rehecho: ${m.etiqueta.es}`));
@@ -3560,6 +3723,7 @@ export default function RoutesPage() {
   // Ctrl+Z / Ctrl+Y (y Ctrl+Mayús+Z, y ⌘ en Mac), salvo escribiendo en un campo o con una orden abierta.
   const vuelveRef = useRef(vuelve);
   vuelveRef.current = vuelve;
+  vuelveYaRef.current = vuelveYa;
   const hayOrdenAbierta = useRef(false);
   hayOrdenAbierta.current = !!openOrder;
   useEffect(() => {
