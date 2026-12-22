@@ -203,7 +203,7 @@ export function PunchPanel() {
     // El viaje es accesorio: si no se pudo leer, se ficha igual y el panel de viajes no sale.
     setViaje(v.ok ? v : null);
     setCargando(false);
-  }, [getMyDay, getMyTrip]);
+  }, [getMyDay, getMyTrip, t]);
 
   useEffect(() => { void load(); }, [load]);
   // El contador de "llevo trabajando" tiene que moverse solo; si no, parece parado. Solo hay contador
