@@ -9,6 +9,9 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (tabla: string) => {
       if (tabla === "profiles") return { select: () => ({ eq: () => ({ maybeSingle: async () => perfil }) }) };
+      // Con turno abierto desde las 8 AM: fuera de un turno no se guarda nada (formas-y-turno.test.ts), y estas pruebas no van de eso.
+      const turnos = { data: [{ started_at: "2026-12-16T14:00:00Z", ended_at: null, note: null }], error: null };
+      if (tabla === "driver_shifts") return { select: () => ({ eq: () => ({ or: () => ({ order: () => ({ limit: async () => turnos }) }) }) }) };
       return { insert };
     },
   }),
@@ -20,6 +23,8 @@ import { firmaLlaveDeGps } from "@/lib/gps-token";
 const SECRETO = "secreto-de-prueba";
 const env = { ...process.env };
 beforeEach(() => {
+  // Hora fija, mediodía en Texas: de las 7 PM a medianoche la ingesta no guarda nada, y estas pruebas no van de eso.
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-16T18:00:00Z"));
   process.env.GPS_TOKEN_SECRET = SECRETO;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "svc";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
@@ -28,7 +33,7 @@ beforeEach(() => {
   perfil = { data: { left_at: null }, error: null };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(() => { process.env = { ...env }; vi.restoreAllMocks(); });
+afterEach(() => { process.env = { ...env }; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const llave = () => firmaLlaveDeGps("chofer-1", Date.now(), SECRETO).token;
 const punto = (i: number) => ({

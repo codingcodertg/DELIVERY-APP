@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { HORA_TOPE } from "./corte-del-gps";
 import { filasDeIngesta, firmaLlaveDeGps, HORAS_DE_LA_LLAVE, verificaLlaveDeGps } from "./gps-token";
 
 /**
@@ -59,9 +60,9 @@ describe("cableado", () => {
   });
   it("la página usa la subida de Android si la APK la tiene, y entonces no sube nada ella", () => {
     const h = leer("src/lib/useLiveLocation.ts");
-    expect(h).toContain("if (directUploadAvailable()) {");
+    expect(h).toContain("|| !directUploadAvailable()) return false;");
     expect(h).toContain("/api/gps/ingest");
-    expect(h).toContain("if (directRef.current) { setLastAt(new Date().toISOString()); return; }");
+    expect(h).toContain("if (directRef.current && at >= desdeAndroid) { setLastAt(new Date().toISOString()); return; }");
   });
   it("Android: sube él mismo, cada 5 s / 10 m, sin puntos de más de 65 m, con cola guardada", () => {
     const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
@@ -75,5 +76,30 @@ describe("cableado", () => {
     expect(e).toContain("static final long INTERVALO_MS = 45_000L;");
     expect(e).toContain("public void onAvailable(Network network) { reintenta(); }");
     expect(e).not.toMatch(/void agrega\(JSONObject fix\) \{[^}]*\}\s*hilo\.execute\(this::vacia\);/);
+  });
+  it("Android, después de la 17: una cola por proceso, con su llave guardada, y nunca a nombre de otro chofer", () => {
+    const e = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/EnvioDeGps.java");
+    expect(e).toContain("private EnvioDeGps(Context ctx) {");
+    expect(e).toContain('.putString("token", token).putString("dueno", dueno).apply();');
+    expect(e).toMatch(/!nuevo\.equals\(dueno\)\) \{\s*cola\.clear\(\);/);
+    const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
+    expect(j).not.toContain("new EnvioDeGps(");
+    expect(j).toContain("if (EnvioDeGps.hayGuardado(getContext())) {");
+  });
+  it("Android, en el corte del GPS (7 PM, o su tienda desde las 6): deja de LEER la ubicación y no vuelve a arrancar ese día", () => {
+    const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
+    expect(j).toContain("if (envio.apagado()) { apagaHastaManana(); return; }");
+    expect(j).toMatch(/if \(envio\.apagado\(\)\) \{\s*apagaHastaManana\(\);\s*call\.resolve\(new JSObject\(\)\.put\("started", false\)/);
+    expect(j).toContain('callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos))');
+    // Tras recargar la página puede haber más de un vigilante: se quitan todos, y al llegar el nuevo, los anteriores.
+    expect(j).toMatch(/private void apagaHastaManana\(\) \{\s*stopTimed\(\);\s*stopDirect\(\);\s*quitaVigilantes\(null\);/);
+    expect(j).toMatch(/quitaVigilantes\(id\);\s*synchronized \(vigilantes\) \{ vigilantes\.add\(id\); \}/);
+    // Los dos caminos le dicen a Android cuál es, y el reloj también mira la hora: sin subida directa nadie más lo haría.
+    expect(j.match(/conoceVigilante\(call\.getString\("watcherId"\)\);/g)).toHaveLength(2);
+    expect(j).toContain("if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }");
+    const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
+    expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
+    expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
+    expect(leer("src/lib/useLiveLocation.ts")).toContain("}, undefined, vigilante.watcherId) : null;");
   });
 });

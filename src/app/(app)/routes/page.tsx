@@ -97,6 +97,7 @@ import { driverOf, orderLaneKey as orderLaneKeyPure, planMerge } from "@/lib/rou
 import { COLUMN_WIDTHS, anchoDeTabla, useColWidthMap } from "@/lib/use-col-widths";
 import { liveDriverNames, trackingGaps } from "@/lib/tracking-health";
 import { porQueNoReporta } from "@/lib/gps-del-turno";
+import { avisosDeSilencio } from "@/lib/gps-silencio";
 import { useAutoGeocode } from "@/lib/useAutoGeocode";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { cuentasSinAsignar, filasSinAsignar, ordenesDelDia, pendientesDeOtrosDias, sinAsignarDelGestor, type ChipSinAsignar, type ModoDelGestor } from "@/lib/ordenes-del-dia";
@@ -826,10 +827,16 @@ export default function RoutesPage() {
     return () => clearInterval(id);
   }, []);
   // Acotada (D-506), solo la SUYA: que a un compañero se le muriera la batería no es asunto del chofer, y la suya sí.
-  const trackingIssues = useMemo(
+  const huecosDeGps = useMemo(
     () => { const todos = trackingGaps(users, shifts, driverLocations); return miChofer == null ? todos.filter((c) => seVeElChofer(c.driver)) : soloLoMioPorChofer(todos, miChofer); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [users, shifts, driverLocations, healthTick, miChofer, alcanceChoferes, choferesConParada],
+  );
+  // Lo que enseña el aviso: esos huecos con su porqué, más quien marca órdenes hoy sin turno (iPhone o navegador).
+  const trackingIssues = useMemo(
+    () => avisosDeSilencio({ ahora: Date.now(), huecos: huecosDeGps, choferes: soloLectura ? [] : users.filter((u) => u.role === "driver" && seVeElChofer(u.full_name)), turnos: shifts, ubicaciones: driverLocations, eventos: events, tiendas: settings.stores ?? [] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [huecosDeGps, users, shifts, driverLocations, events, settings.stores, soloLectura, healthTick, alcanceChoferes, choferesConParada],
   );
   // Drivers on shift AND reporting — drives the LIVE tag. Recomputed on the
   // same minute tick so the tag clears by itself when a phone goes quiet, not
@@ -4739,13 +4746,15 @@ export default function RoutesPage() {
         <div className="card" style={{ marginBottom: 14, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
           <b style={{ color: "var(--amber-text)" }}>
-            📡 {t(`${trackingIssues.length} driver(s) on shift aren't reporting their location`,
+            📡 {trackingIssues.some((g) => g.motivo === "sin_turno")
+              ? t(`${trackingIssues.length} driver(s) aren't reporting their location`, `${trackingIssues.length} chofer(es) no están reportando su ubicación`)
+              : t(`${trackingIssues.length} driver(s) on shift aren't reporting their location`,
                   `${trackingIssues.length} chofer(es) en turno no están reportando su ubicación`)}
           </b>
           <CerrarAviso aviso={AVISOS_DEL_GESTOR.choferesSinSenal} onCerrar={() => cierraAvisoDelGestor(AVISOS_DEL_GESTOR.choferesSinSenal)} />
           </div>
           <div className="hint" style={{ marginTop: 4 }}>
-            {trackingIssues.map((g) => { const porQue = porQueNoReporta(g, t("en", "es") === "es"); return `${g.driver} (${g.quietForMin == null ? t("no fix yet", "sin señal aún") : t(`${g.quietForMin} min`, `${g.quietForMin} min`)}${porQue ? `, ${porQue}` : ""})`; }).join(" · ")}
+            {trackingIssues.map((g) => { const porQue = porQueNoReporta(g.hueco, t("en", "es") === "es"); return `${g.driver} (${g.quietForMin == null ? t("no fix yet", "sin señal aún") : t(`${g.quietForMin} min`, `${g.quietForMin} min`)}${porQue ? `, ${porQue}` : ""}): ${t(g.en, g.es)}`; }).join(" · ")}
             {" — "}
             {t("their phone may have paused the app to save battery, or lost signal.",
                "su teléfono pudo pausar la app para ahorrar batería, o perdió señal.")}

@@ -71,7 +71,7 @@ describe("la migración 206 y quién escribe", () => {
   });
   it("el rastreador ya no tira el estado", () => {
     const tracker = lee("src/components/LocationTracker.tsx");
-    expect(tracker).toContain("const { status, native } = useLiveLocation(track);");
+    expect(tracker).toContain("const { status, native } = useLiveLocation(track, ");
     expect(tracker).toContain("avisoDeGps({");
   });
   // El «📡 N» de la barra (D-714) se quitó a pedido del dueño: «remove this satellite thing». Los choferes que no
