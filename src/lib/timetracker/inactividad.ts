@@ -1,3 +1,4 @@
+import { DUENO_PROFILE_ID } from "@/lib/dueno";
 /**
  * Inactividad: el tiempo sin teclado ni ratón no se paga (2026-12-13).
  *
@@ -159,13 +160,13 @@ export function inactividadEnNavegador(trackMode: string): boolean {
 }
 
 /**
- * Quién tiene el autoparo de 30 min (decisión del dueño 2026-12-13): por ahora SOLO Andrés (el dueño),
- * para probarlo. Los demás (Nick Huerta y el resto de remotos) siguen como antes de este cambio.
+ * Quién tiene el autoparo de 30 min (decisión del dueño 2026-12-13): por ahora SOLO el dueño,
+ * para probarlo. Los demás remotos siguen como antes de este cambio.
  * Para activarlo a otra persona: añadir su employee_uid (= profiles.id, = timetracker.employee_settings.id)
  * a esta lista. Sin migración. Además tiene que ser remoto (worker_type "remote").
  */
 export const AUTOPARO_EMPLOYEE_UIDS: readonly string[] = [
-  "acf43ad5-a937-419b-980c-ef57d45b67c6", // ANDRES UGARTE (dueño)
+  DUENO_PROFILE_ID, // el dueño (ver @/lib/dueno)
 ];
 
 /** El autoparo: remoto Y en la lista `AUTOPARO_EMPLOYEE_UIDS`. */

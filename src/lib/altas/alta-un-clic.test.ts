@@ -14,7 +14,7 @@ function brian(): EstadoActual {
       recruiting_role: null, timetracker_role: null, erp_role: null, customers_role: null, warehouse_ops_role: null, left_at: null },
     expediente: { id: "f-brian", profile_id: "p-brian", full_name: "Ivan Prueba", email: null, phone: "(956) 555-0117", personal_phone: null,
       ringcentral_ext: null, department: "Ventas", job_title: "Sales Representative", store: "Edinburg", directory_group: null, date_left: null },
-    clockin: { store_id: "s-edg", active: true }, timetracker: null, chofer: null, correoDeEntrada: "bgalvan@users.rdztilegroup.net",
+    clockin: { store_id: "s-edg", active: true }, timetracker: null, chofer: null, correoDeEntrada: "nuevo.demo@users.rdztilegroup.net",
   };
 }
 const RELEVO = { expedienteId: "f-mel", nombre: "Lucia Prueba", correo: "salesrtg@rdztilegroup.net", ext: "613",
@@ -115,7 +115,7 @@ function baseFalsa(falla: Partial<Record<keyof BaseDeAlta, string>> = {}) {
     return ret;
   });
   const db = {
-    creaCuenta: f("creaCuenta", { id: "p-new", password: "Tmp-123", signInWith: "bgalvan" }),
+    creaCuenta: f("creaCuenta", { id: "p-new", password: "Tmp-123", signInWith: "nuevo.demo" }),
     enlazaExpediente: f("enlazaExpediente"), actualizaPerfil: f("actualizaPerfil"), actualizaExpediente: f("actualizaExpediente"),
     fichaDeFichaje: f("fichaDeFichaje"), fichaDeTimeTracker: f("fichaDeTimeTracker"), ajustesDeChofer: f("ajustesDeChofer"),
     reasignaActivo: f("reasignaActivo"), correoDeEntrada: f("correoDeEntrada"), historial: f("historial"),
@@ -145,9 +145,9 @@ describe("provisiona", () => {
     const e = brian(); e.perfil = null;
     const plan = planDeAlta(e, op) as PlanDeAlta;
     const { db, llamadas } = baseFalsa();
-    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: null, full_name: "Ivan Prueba", cuenta: { username: "bgalvan" } });
+    const r = await provisiona(db, plan, { fileId: "f-brian", profileId: null, full_name: "Ivan Prueba", cuenta: { username: "nuevo.demo" } });
     expect(r.profileId).toBe("p-new");
-    expect(r.credenciales).toEqual({ signInWith: "bgalvan", password: "Tmp-123" });
+    expect(r.credenciales).toEqual({ signInWith: "nuevo.demo", password: "Tmp-123" });
     expect(llamadas[1]).toContain("enlazaExpediente");
     const vacio = await provisiona(baseFalsa().db, plan, { fileId: "f-brian", profileId: null, full_name: "Ivan Prueba" });
     expect(vacio.ok).toBe(false);
