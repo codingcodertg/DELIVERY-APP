@@ -1,6 +1,6 @@
 // Microsoft Store (paquete MSIX/APPX). La Store firma el paquete y lo actualiza ella misma, así que cuando la app corre
 // instalada desde la Store NO se usa electron-updater, ni se instala el certificado propio de RTG (.cer), ni se toca el
-// arranque con Windows (en un paquete MSIX eso lo declara el manifiesto, no el registro).
+// arranque con Windows desde el código: lo declara el manifiesto (build/appx-extensiones.xml) y lo apaga la persona.
 // Electron pone `process.windowsStore === true` solo dentro de un paquete APPX/MSIX.
 const fs = require("node:fs");
 const path = require("node:path");
