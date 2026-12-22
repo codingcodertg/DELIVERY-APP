@@ -66,4 +66,48 @@ describe("buscar a fondo", () => {
     const e = diaApretado(3);
     expect(planifica(structuredClone(e), A_FONDO)).toEqual(planifica(e, A_FONDO));
   }, 60_000);
+
+  it("con órdenes fuera, respeta lo que puso una persona: chofer fijado, lo ya en ruta en su orden, el arranque numerado (D-722), lo recogido y los requisitos", () => {
+    const actuo = { fijados: 0, secuencias: 0, numeradas: 0, recogidas: 0, requisitos: 0, meteMas: 0, cambio: 0 };
+    for (let k = 1; k <= 250; k++) {
+      const base = diaApretado(k);
+      let s = k * 104729;
+      const azar = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+      const choferes = [...base.choferes.map((c, i) => ({ ...c, habilidades: i % 2 ? ["lift"] : [] })), { ...base.choferes[0], id: "z", nombre: "Z", base: "t1", habilidades: ["lift"] }];
+      const ids = choferes.map((c) => c.id);
+      const ordenes = base.ordenes.map((o) => {
+        const fijado = azar() < 0.3 ? ids[Math.floor(azar() * ids.length)] : null;
+        return { ...o, choferFijado: fijado, ...(fijado && azar() < 0.3 ? { recogidaHecha: true } : {}), ...(!fijado && azar() < 0.2 ? { requisitos: ["lift"] } : {}), ...(!fijado && azar() < 0.2 ? { puesto: 1 + Math.floor(azar() * 3) } : {}) } as OrdenEntrada;
+      });
+      // Una ruta que ya existe: hasta dos órdenes de un chofer, en el orden en que las dejó la persona.
+      const c0 = ids[k % ids.length], suyas = ordenes.filter((o) => o.choferFijado === c0 && !o.recogidaHecha).slice(0, 2);
+      const secuenciaFijada = suyas.length ? { [c0]: suyas.flatMap((o) => [{ orden: o.id, tipo: "P" as const }, { orden: o.id, tipo: "D" as const }]) } : undefined;
+      const e: Entrada = { ordenes, choferes, matriz: base.matriz, ...(secuenciaFijada ? { secuenciaFijada } : {}) };
+      const antes = planifica(e), plan = planifica(e, A_FONDO), dia = `día ${k}`;
+      const choferDe = (p: Plan, id: string) => p.rutas.find((r) => r.paradas.some((x) => x.orden === id))?.chofer;
+
+      expect(plan.sinAsignar.length, dia).toBeLessThanOrEqual(antes.sinAsignar.length);
+      expect(plan.violaciones.length, dia).toBeLessThanOrEqual(antes.violaciones.length);
+      expect(reglasRotas(e, plan), dia).toBeLessThanOrEqual(reglasRotas(e, antes));
+      for (const o of ordenes) {
+        const c = choferDe(plan, o.id);
+        if (o.choferFijado && c) { expect(c, `${dia} ${o.id}`).toBe(o.choferFijado); actuo.fijados++; }
+        if (o.recogidaHecha && c) { expect(plan.rutas.flatMap((r) => r.paradas).filter((x) => x.orden === o.id).map((x) => x.tipo), dia).toEqual(["D"]); actuo.recogidas++; }
+        if (o.requisitos?.length && c) { expect(choferes.find((x) => x.id === c)!.habilidades, dia).toContain("lift"); actuo.requisitos++; }
+      }
+      if (secuenciaFijada) {
+        const de = (p: Plan) => p.rutas.find((r) => r.chofer === c0)!.paradas.filter((x) => suyas.some((o) => o.id === x.orden)).map((x) => x.orden + x.tipo);
+        expect(de(plan), dia).toEqual(de(antes));
+        actuo.secuencias++;
+      }
+      // El arranque numerado, cuando cabe entero con un chofer (si no, «van por el camino de siempre»): las mismas primeras paradas, con el mismo chofer.
+      const numeradas = ordenes.filter((o) => o.puesto != null).sort((a, b) => a.puesto! - b.puesto! || a.entrada!.localeCompare(b.entrada!));
+      const cabeza = [...numeradas.map((o) => o.id + "P"), ...numeradas.map((o) => o.id + "D")].join();
+      const abre = (p: Plan) => p.rutas.find((r) => r.paradas.slice(0, 2 * numeradas.length).map((x) => x.orden + x.tipo).join() === cabeza)?.chofer;
+      if (numeradas.length && abre(antes)) { expect(abre(plan), dia).toBe(abre(antes)); actuo.numeradas++; }
+      if (plan.sinAsignar.length < antes.sinAsignar.length) actuo.meteMas++;
+      if (JSON.stringify(plan.rutas) !== JSON.stringify(antes.rutas)) actuo.cambio++;
+    }
+    for (const [que, n] of Object.entries(actuo)) expect(n, que).toBeGreaterThan(5);
+  }, 180_000);
 });

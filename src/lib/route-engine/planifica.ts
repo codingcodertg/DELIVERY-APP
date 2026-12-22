@@ -314,8 +314,10 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
         ...lista.map((o) => ({ orden: o.id, tipo: "D" as const })),
       ];
       const candidatos = fijado ? choferes.filter((c) => c.id === fijado) : choferes.filter((c) => lista.every((o) => !faltanEnElCamion(c, o).length));
+      // Al partir de un plan, el arranque numerado no cambia de chofer: ya lo eligió el coste de siempre.
+      const suyo = arranque.desde && candidatos.find((c) => lista.every((o) => arranque.desde![c.id]?.some((p) => p.orden === o.id)));
       let mejor: { c: ChoferEntrada; ruta: RutaEvaluada; coste: number } | null = null;
-      for (const c of candidatos) {
+      for (const c of suyo ? [suyo] : candidatos) {
         const ruta = evaluaRuta(c, [...paradas, ...estado.secuencias.get(c.id)!], ctx);
         if (!fijado && ruta.violaciones.length > estado.rutas.get(c.id)!.violaciones.length) continue;
         const total = costeCon(c.id, ruta).total;
@@ -473,9 +475,13 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
   if (arranque.desde) {
     const porColocar = new Set(pendientes.map((o) => o.id));
     for (const c of choferes) {
-      const suyas = (arranque.desde[c.id] ?? []).filter((p) => porColocar.has(p.orden));
+      // Tal como venía, también lo que iba metido entre las paradas fijadas; si lo fijado no está ahí en su orden, se queda delante.
+      const puestas = estado.secuencias.get(c.id)!, yaPuesta = new Set(puestas.map(claveDeParada));
+      const traida = (arranque.desde[c.id] ?? []).filter((p) => porColocar.has(p.orden) || yaPuesta.has(claveDeParada(p)));
+      const suyas = traida.filter((p) => !yaPuesta.has(claveDeParada(p)));
       if (!suyas.length) continue;
-      const entera = [...estado.secuencias.get(c.id)!, ...suyas];
+      const mismas = traida.filter((p) => yaPuesta.has(claveDeParada(p))).map(claveDeParada).join() === puestas.map(claveDeParada).join();
+      const entera = mismas ? traida : [...puestas, ...suyas];
       estado.secuencias.set(c.id, entera);
       estado.rutas.set(c.id, evaluaRuta(c, entera, ctx));
     }
