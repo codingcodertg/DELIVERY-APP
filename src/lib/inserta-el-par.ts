@@ -21,7 +21,8 @@ import type { Violacion } from "./route-engine/validador";
  *   · **La ventana no compra un rodeo** (D-1029): de los puestos que añaden casi las mismas millas que el más corto (3), el que
  *     menos retraso suma; después, el que menos cuesta en minutos y millas. El retraso se dice, no se esconde.
  *   · **Relevos (D-994)**: con los dos pasos en la MISMA ruta, el paso b no se recoge antes de entregar el paso a. No es una
- *     espera: esos puestos no existen (`antesDe`). Con el paso a en otra ruta manda `recogidaDesde`, como siempre.
+ *     espera: esos puestos no existen (`antesDe`). Con el paso a en otra ruta manda `recogidaDesde`, como siempre. Los puestos se
+ *     comparan ya con la espera que tendrá cada b en la lista que quedaría, que es la que se guarda.
  *   · Puro y determinista: sin red, sin reloj, sin azar. No escribe nada.
  */
 
@@ -176,12 +177,31 @@ export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = 
   const enLista = (x: Puesto) => Array.from(arma(x.i, x.j), (k) => e.paradas[k]);
   const queda = (x: Puesto) => conLasEsperas(entradaEnOrden(e, enLista(x)), antesDe);
   const rompe = (x: Puesto) => violacionesNuevas(deAntes, reglasDeLaEntrada(queda(x)));
+  // Con un relevo entero en la lista, la espera de b depende del puesto: se vuelve a medir con ella. Millas, carga y exceso no cambian.
+  const hayRelevo = [...antesDe].some(([b, a]) => filaDeLaEntrega(e.paradas, a) >= 0 && e.paradas.some((p) => p.tipo === "P" && p.ordenes.includes(b)));
+  const todas = Array.from(orden, (_, k) => k);
+  const deVerdad = (x: Puesto): Puesto => {
+    if (!hayRelevo) return x;
+    const y = medidorDeOrdenes(queda(x))(todas);
+    return { ...x, tE: y.tardeEstrecha, tarde: y.tardeEstrecha + y.tardeAncha, coste: costeDe(y.minutos, y.centiMillas) };
+  };
+  /** El mejor por el criterio, medido de verdad. Esperar más nunca quita retraso ni minutos: lo medido sin esa espera es un mínimo, y
+   *  en cuanto el siguiente ya no puede ganar se para, sin medir el resto. */
+  const elMejor = (xs: readonly Puesto[], vale: (x: Puesto) => boolean): Puesto | null => {
+    let mejor: Puesto | null = null;
+    for (const x of [...xs].sort(porCriterio)) {
+      if (mejor && porCriterio(x, mejor) > 0) break;
+      const y = deVerdad(x);
+      if ((!mejor || porCriterio(y, mejor) < 0) && vale(x)) mejor = y;
+    }
+    return mejor;
+  };
   /** El mejor de los que cumplen todo. Por tandas de millas: los de la banda corta, y solo si ninguno cumple, los siguientes. */
   const elPrimeroLimpio = (): Puesto | null => {
     let quedan = puestos.filter((x) => x.exceso === 0);
     while (quedan.length) {
       const tope = bandaDe(quedan);
-      const limpio = quedan.filter((x) => x.cmi <= tope).sort(porCriterio).find((x) => rompe(x).length === 0);
+      const limpio = elMejor(quedan.filter((x) => x.cmi <= tope), (x) => rompe(x).length === 0);
       if (limpio) return limpio;
       quedan = quedan.filter((x) => x.cmi > tope);
     }
@@ -193,7 +213,7 @@ export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = 
     // Ninguno cumple todo: el que menos se pasa de carga y, de esos, el del criterio. Se devuelve con lo que rompe.
     const menos = Math.min(...puestos.map((x) => x.exceso));
     const iguales = puestos.filter((x) => x.exceso === menos), tope = bandaDe(iguales);
-    elegido = iguales.filter((x) => x.cmi <= tope).sort(porCriterio)[0];
+    elegido = elMejor(iguales.filter((x) => x.cmi <= tope), () => true)!;
   }
 
   const paradas = enLista(elegido);
