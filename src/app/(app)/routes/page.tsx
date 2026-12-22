@@ -161,6 +161,7 @@ import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
 import { costeConElChofer, MAXIMO_PARA_EL_COSTE, textoDelCoste, type CosteEnPantalla } from "@/lib/gestor/coste-en-el-recuadro";
 import { notaEnPalabras } from "@/lib/gestor/reglas-en-palabras";
+import { paradasTarde } from "@/lib/gestor/tarde-en-la-ruta";
 import { deshaceEsteOptimizar, resultadoEnLaTarjeta, type ResultadoEnLaTarjeta } from "@/lib/gestor/resultado-de-optimizar";
 import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
 import { huellaDeLaRuta, rutasAOptimizar, type CambioDeAsignacion } from "@/lib/auto-optimizar";
@@ -4730,7 +4731,7 @@ export default function RoutesPage() {
             // D-443 era la suma del día, en rojo si pasaba del camión («hace falta otro viaje»); con la lista única el camión
             // recarga a media ruta y la suma del día no dice nada. Rojo solo si en alguna parada se pasa (`cargaDelPanel`).
             return {
-              id: u.id, clave: u.key, etiqueta: u.label, color: colorFor(u.driver), paradas: stops.length, info: routeInfo[u.key],
+              id: u.id, clave: u.key, etiqueta: u.label, color: colorFor(u.driver), paradas: stops.length, info: routeInfo[u.key], tarde: paradasTarde(stops, routeEtas[u.key]).length,
               carga: cargaDelPanel(lecturaDe(u.key, stops), capacityFor(u.driver)), marcada: marcadasAProposito(selected).has(u.key), enVivo: liveNames.has(u.driver),
               porMilla: veIngresoPorMilla(me?.role) && routeInfo[u.key] ? textoPorMilla(ingresoPorMilla(ingresoDe(stops), routeInfo[u.key]?.miles)) : undefined,
             };
@@ -5232,12 +5233,7 @@ export default function RoutesPage() {
           info ? `${info.miles} mi · ${info.dayText} ${t("day", "jornada")} (${info.duration_text} ${t("drive", "manejo")})` : "",
           info && veIngresoPorMilla(me?.role) ? textoPorMilla(ingresoPorMilla(ingresoDe(stops), info.miles)) : "",
         ].filter(Boolean).join(" · ");
-        const lateStops = stops.filter((d) => {
-          const eta = routeEtas[u.key]?.[d.id];
-          const win = parseWindow(d.delivery_windows);
-          const etaMin = eta ? parseInt(eta.slice(0, 2), 10) * 60 + parseInt(eta.slice(3, 5), 10) : null;
-          return etaMin != null && win != null && etaMin > win[1];
-        });
+        const lateStops = paradasTarde(stops, routeEtas[u.key]);
         // D-994: un paso b de relevo que esta ruta recoge antes de que llegue su paso a (+1 h), o sin saber cuándo llega.
         const enEstaRuta = new Set(stops.map((d) => d.id));
         const relevosTarde = relevosAntesDeTiempo(dayOrders, (id) => etaDeRecogidaEn({ [u.key]: routeEtas[u.key] }, id), (id) => etaDeEntregaEn(routeEtas, id))
@@ -5248,12 +5244,12 @@ export default function RoutesPage() {
         // Los avisos de esta ruta, para su «⚠ N» de la cabecera (solo si la tarjeta lleva cuerpo; ver `cartasConCuerpo`).
         const noPin = stops.filter((d) => d.delivery_lat == null);
         const avisosDeLaCarta: AvisoDeLaRuta[] = [
-          ...(lateStops.length > 0 ? [{ clave: "tarde", titulo: t(`${lateStops.length} stop(s) will miss their delivery window`, `${lateStops.length} parada(s) no llegarán a tiempo a su ventana`),
+          ...(lateStops.length > 0 ? [{ clave: "tarde", ordenes: lateStops.map((d) => d.id), titulo: t(`${lateStops.length} stop(s) will miss their delivery window`, `${lateStops.length} parada(s) no llegarán a tiempo a su ventana`),
             detalle: <>
               {lateStops.slice(0, 6).map((d) => `#${orderLabel(d)}${d.account ? ` (${d.account})` : ""}`).join(", ")}{lateStops.length > 6 ? "…" : ""}
               {" — "}{t("reorder the stops or move some to another driver.", "reordene las paradas o mueva algunas a otro chofer.")}
             </> }] : []),
-          ...(relevosTarde.length > 0 ? [{ clave: "relevo-antes-de-tiempo", titulo: t(`${relevosTarde.length} relay pickup(s) before leg A arrives`, `${relevosTarde.length} recogida(s) de relevo antes de que llegue el paso a`),
+          ...(relevosTarde.length > 0 ? [{ clave: "relevo-antes-de-tiempo", ordenes: relevosTarde.map((x) => x.paso), titulo: t(`${relevosTarde.length} relay pickup(s) before leg A arrives`, `${relevosTarde.length} recogida(s) de relevo antes de que llegue el paso a`),
             detalle: <>
               {relevosTarde.slice(0, 6).map((x) => {
                 const b = dayOrders.find((d) => d.id === x.paso);
@@ -5265,17 +5261,17 @@ export default function RoutesPage() {
               }).join(" · ")}
               {" — "}{t(`leave at least ${MARGEN_DEL_RELEVO_MIN} min after leg A arrives (Optimize and Distribute already do).`, `deje al menos ${MARGEN_DEL_RELEVO_MIN} min después de que llegue el paso a (Optimizar y Repartir ya lo hacen).`)}
             </> }] : []),
-          ...(noPin.length > 0 ? [{ clave: "sin-pin", titulo: t(`${missingPins} stop(s) aren't on the map yet, so the route skips them.`, `${missingPins} parada(s) aún no están en el mapa, así que la ruta las omite.`),
+          ...(noPin.length > 0 ? [{ clave: "sin-pin", ordenes: noPin.map((d) => d.id), titulo: t(`${missingPins} stop(s) aren't on the map yet, so the route skips them.`, `${missingPins} parada(s) aún no están en el mapa, así que la ruta las omite.`),
             detalle: <>
               {noPin.map((d) => `#${orderLabel(d)}${d.account ? ` (${d.account})` : ""}${d.delivery_address ? "" : " — " + t("no delivery address", "sin dirección de entrega")}`).join(", ")}
               {" — "}{t("give each a valid delivery address (or drop a map pin) on the Orders page so it geocodes.", "dé a cada una una dirección de entrega válida (o coloque un pin) en Órdenes para que se ubique.")}
             </> }] : []),
-          ...(stops.some(ordenSoloCiudad) ? [{ clave: "solo-ciudad", titulo: t(AVISO_SOLO_CIUDAD.en, AVISO_SOLO_CIUDAD.es),
+          ...(stops.some(ordenSoloCiudad) ? [{ clave: "solo-ciudad", ordenes: stops.filter(ordenSoloCiudad).map((d) => d.id), titulo: t(AVISO_SOLO_CIUDAD.en, AVISO_SOLO_CIUDAD.es),
             detalle: <>
               {stops.filter(ordenSoloCiudad).map((d) => `#${orderLabel(d)}${d.account ? ` (${d.account})` : ""} — ${d.delivery_address}`).join(" · ")}
               {" — "}{t("the pin is the city centre. Get the street address before the driver leaves.", "el pin es el centro de la ciudad. Consiga la dirección con calle antes de que salga el chofer.")}
             </> }] : []),
-          ...(relevosDeLaCarta.get(u.key) ?? []).map((a) => ({ clave: a.tipo + a.ids.join(), titulo: `⇄ ${a[lang]}`, detalle: null })),
+          ...(relevosDeLaCarta.get(u.key) ?? []).map((a) => ({ clave: a.tipo + a.ids.join(), ordenes: a.ids.filter((id) => enEstaRuta.has(id)), titulo: `⇄ ${a[lang]}`, detalle: null })),
         ];
         return (
           <div className={claseDeTarjeta(modoDeTarjeta, desplegadaAqui)} key={`${modoDeTarjeta}-${u.id}`} data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)}

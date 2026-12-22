@@ -348,7 +348,9 @@ describe("6 · la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     expect(trozo("const optimizaLaRuta = async (laneKey: string) => {", "// Friendly display name for a lane key.")).toContain("const finDeSiempre = finParaEstimar(laneKey);");
     // **Puesto al día por D-1029**: con la ruta de hoy a medias sale de donde quedó el camión, y el fin sigue siendo el del día (o la base).
     expect(trozo("const optimizaLaRuta = async (laneKey: string) => {", "// Friendly display name for a lane key.")).toContain("fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre,");
-    expect(pagina).toContain("mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey),");
+    // **Puesto al día por D-NEXT**: «Mejor lugar» y «Asignar» miran recogida y entrega (`paraMeterEnLaRuta`), con el mismo fin.
+    expect(trozo("const paraMeterEnLaRuta = (", "const nombreDeLaOrden = ")).toContain("fin: arranque && fin === undefined ? base : fin,");
+    expect(trozo("const paraMeterEnLaRuta = (", "const nombreDeLaOrden = ")).toContain("const fin = finParaEstimar(laneKey);");
     expect(pagina).toContain("base: baseDeLaRuta(l.key), fin: finParaEstimar(l.key),");
     expect(trozo("const diaParaElMotor = useMemo(() => {", "const choferesDelReparto")).toContain("basesDelDia: basesDelDia.bases,");
     expect(pagina).toContain("finDe: (clave) => { const tienda = tiendaFinDe(clave), fin = finDeLaRuta(clave); return tienda && fin ? { coords: [fin.lat, fin.lng], direccion: tienda.name } : null; },");

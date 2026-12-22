@@ -31,6 +31,8 @@ export interface FilaDelPanel {
   info?: InfoDeRuta;
   /** La carga máxima de la lista y la capacidad del camión (`cargaDelPanel`). */
   carga: { pallets: number; cap: number; pct: number; over: boolean };
+  /** Paradas que no llegan a su ventana (las del «⚠» de su tarjeta). Solo se pinta si hay. */
+  tarde?: number;
   marcada: boolean;
   enVivo: boolean;
   /** Revenue/Mile de la ruta, ya en texto («$12.34/mi» o «—»). Solo llega para el admin; sin él no se pinta. */
@@ -109,18 +111,20 @@ export function PanelDeChoferes(props: {
                       </button>
                     )}
                     {props.extrasDe?.(u.clave)}
+                    {/* D-NEXT: «N tarde» va arriba, junto a la carga: abajo, en la compacta, empujaba las millas y el $/mi fuera de la vista. */}
+                    {!!u.tarde && <span data-tarde-del-panel style={{ marginLeft: "auto", fontSize: 11, whiteSpace: "nowrap", color: "var(--red)", fontWeight: 700 }} title={t(`${u.tarde} stop(s) will miss their delivery window`, `${u.tarde} parada(s) no llegarán a tiempo a su ventana`)}>{u.tarde} {t("late", "tarde")}</span>}
                     {/* D-1208: la carga (antes con su barra verde) va al final de la primera fila, solo el número. */}
-                    <span className="hint" data-carga-maxima style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: over ? "var(--red)" : undefined }}
+                    <span className="hint" data-carga-maxima style={{ marginLeft: u.tarde ? 0 : "auto", fontSize: 11, fontWeight: 700, color: over ? "var(--red)" : undefined }}
                       title={t(`Peak load on the route vs the truck's capacity (${pct}%)`, `Carga máxima de la ruta contra la capacidad del camión (${pct}%)`)}>
                       {numeroDePallets(pallets)}/{cap}
                     </span>
                   </div>
                   {/* D-1208 (el dueño: «todo en 2 rows, elimina la barra verde»): la segunda fila, en una sola línea. */}
-                  <div className="hint" style={{ marginTop: 1, display: "flex", gap: 8, whiteSpace: "nowrap", overflow: "hidden" }}>
+                  <div className="hint" style={{ marginTop: 1, display: "flex", gap: 4, fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden" }}>
                     <span data-paradas-del-panel>📦 {u.paradas}</span>
                     {/* Travel time & miles only appear once a route has been calculated. */}
-                    {u.info && <span data-horas-del-panel title={u.info.duration_text}>⏱ {horasCortas(u.info.minutes)}</span>}
-                    {u.info && <span data-millas-del-panel>⇥ {u.info.miles} mi</span>}
+                    {u.info && <span data-horas-del-panel title={t(`Workday ${u.info.dayText}: driving ${u.info.duration_text} plus the stops`, `Jornada ${u.info.dayText}: ${u.info.duration_text} de manejo más las paradas`)}>⏱ {horasCortas(u.info.dayMinutes)}</span>}
+                    {u.info && <span data-millas-del-panel title={`${u.info.miles} mi`}>⇥ {u.info.miles >= 100 ? Math.round(u.info.miles) : u.info.miles} mi</span>}
                     {u.porMilla && <span data-ingreso-por-milla title={t("Revenue per mile (delivery fees ÷ route miles)", "Ingreso por milla (tarifas ÷ millas de la ruta)")}>{u.porMilla}</span>}
                   </div>
                 </div>
