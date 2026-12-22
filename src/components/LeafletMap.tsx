@@ -274,6 +274,8 @@ export function LeafletMap({
       cancelled = true;
       hoverMarkerRef.current?.remove();
       hoverMarkerRef.current = null;
+      // Leaflet no cancela el final de un zoom animado: 250 ms después buscaba un mapa ya quitado (`_leaflet_pos`).
+      if (map) (map as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
       map?.remove();
       mapRef.current = null;
       camionesPintados.clear();
