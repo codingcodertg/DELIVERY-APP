@@ -16,13 +16,13 @@ vi.mock("react", () => ({
 }));
 const subidos: string[] = []; let sube = async () => true;
 vi.mock("@/lib/data-provider", () => ({ useData: () => ({ pushLocation: async (f: { recorded_at: string }) => { subidos.push(f.recorded_at); return sube(); } }) }));
-import { useLiveLocation } from "./useLiveLocation";
+import { useLiveLocation as elGancho } from "./useLiveLocation";
 
 const T0 = Date.parse("2026-12-16T18:00:00Z"); // mediodía en Texas
 type Punto = { latitude: number; longitude: number; accuracy: number; time: number };
 let alMoverse: ((p: Punto) => void) | null, vigilantes: string[], directo: string | null, reloj: string | null, conSenal: boolean, tarda: { vigilante: number; reloj: number; llave: number };
 const espera = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
-const pinta = (activo: boolean, sinRed: boolean) => { i = 0; efectos = []; useLiveLocation(activo, sinRed); for (const e of efectos) e(); };
+const pinta = (activo: boolean, sinRed: boolean) => { i = 0; efectos = []; elGancho(activo, sinRed); for (const e of efectos) e(); };
 const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 let n = 0;
 /** El camión se mueve ~110 m; el punto se capturó hace `haceS` segundos. */
