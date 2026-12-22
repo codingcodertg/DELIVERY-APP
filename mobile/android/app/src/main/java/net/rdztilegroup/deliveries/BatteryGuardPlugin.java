@@ -256,6 +256,16 @@ public class BatteryGuardPlugin extends Plugin {
     private Location ultimoEnviado;
     private long ultimoEnviadoMs = 0;
 
+    /** Si la última vez Android mató la app con posiciones sin subir, salen al abrirla, haya o no turno. No toma ninguna nueva. */
+    @Override
+    public void load() {
+        super.load();
+        if (EnvioDeGps.hayGuardado(getContext())) {
+            envio = EnvioDeGps.de(getContext());
+            envio.reintenta();
+        }
+    }
+
     @PluginMethod
     public void startDirectUpload(PluginCall call) {
         String url = call.getString("url");
@@ -265,7 +275,7 @@ public class BatteryGuardPlugin extends Plugin {
             call.reject("Location permission not granted");
             return;
         }
-        if (envio == null) envio = new EnvioDeGps(getContext());
+        if (envio == null) envio = EnvioDeGps.de(getContext());
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();

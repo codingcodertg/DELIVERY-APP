@@ -76,4 +76,13 @@ describe("cableado", () => {
     expect(e).toContain("public void onAvailable(Network network) { reintenta(); }");
     expect(e).not.toMatch(/void agrega\(JSONObject fix\) \{[^}]*\}\s*hilo\.execute\(this::vacia\);/);
   });
+  it("Android, después de la 17: una cola por proceso, con su llave guardada, y nunca a nombre de otro chofer", () => {
+    const e = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/EnvioDeGps.java");
+    expect(e).toContain("private EnvioDeGps(Context ctx) {");
+    expect(e).toContain('.putString("token", token).putString("dueno", dueno).apply();');
+    expect(e).toMatch(/!nuevo\.equals\(dueno\)\) \{\s*cola\.clear\(\);/);
+    const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
+    expect(j).not.toContain("new EnvioDeGps(");
+    expect(j).toContain("if (EnvioDeGps.hayGuardado(getContext())) {");
+  });
 });

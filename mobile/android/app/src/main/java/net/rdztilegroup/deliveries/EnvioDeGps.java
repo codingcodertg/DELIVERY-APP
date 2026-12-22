@@ -34,6 +34,12 @@ import java.util.concurrent.TimeUnit;
  * juntan y salen en UN envío cada INTERVALO_MS (~45 s), y además en cuanto vuelve la red, al renovar la llave y al
  * terminar el turno. El servidor los inserta en una sola inserción. La comprobación del intervalo se hace también al
  * llegar cada punto (no solo con el reloj) porque Android puede aplazar los relojes con el teléfono dormido.
+ *
+ * Después de la APK 17:
+ *  · UNA sola cola por proceso (`de`): si Android recreaba la pantalla, quedaban dos envíos vivos con la misma cola guardada.
+ *  · La dirección y la llave se guardan con la cola: si Android mata la app, lo pendiente sale al volver a abrirla.
+ *  · La cola es del chofer de la llave: si en el mismo teléfono entra OTRO chofer, lo que quedaba no se sube a su nombre.
+ *  · Tras un fallo espera cada vez más (45 s, 90 s, 3 min); con la llave caducada no insiste hasta tener otra.
  */
 final class EnvioDeGps {
     private static final String PREFS = "rtg_gps_directo";
@@ -41,17 +47,34 @@ final class EnvioDeGps {
     private static final int MAX = 2000;
     private static final int LOTE = 200; // <= MAX_POR_ENVIO del servidor (500)
     static final long INTERVALO_MS = 45_000L;
+    private static final long ESPERA_MAXIMA_MS = 180_000L;
+
+    private static EnvioDeGps unico;
+
+    static synchronized EnvioDeGps de(Context ctx) {
+        if (unico == null) unico = new EnvioDeGps(ctx);
+        return unico;
+    }
+
+    /** ¿Quedó algo sin subir de la última vez? Sin crear nada: quien no es chofer no arranca relojes. */
+    static boolean hayGuardado(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLAVE, "[]").length() > 2;
+    }
 
     private final SharedPreferences prefs;
     private final ScheduledExecutorService hilo = Executors.newSingleThreadScheduledExecutor();
     private volatile long ultimoIntento = 0;
     private final List<JSONObject> cola = new ArrayList<>();
-    private volatile String url;
-    private volatile String token;
+    // url, token, dueno, fallos y caducada: siempre con el candado de `cola`.
+    private String url;
+    private String token;
+    private String dueno;
+    private int fallos = 0;
+    private boolean caducada = false;
     volatile long ultimoOk = 0;
     volatile String ultimoError = null;
 
-    EnvioDeGps(Context ctx) {
+    private EnvioDeGps(Context ctx) {
         prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         carga();
         // Reloj del lote. scheduleWithFixedDelay (no AtFixedRate): tras un rato dormido sale UNO, no una ráfaga.
@@ -74,13 +97,43 @@ final class EnvioDeGps {
         }
     }
 
+    private boolean toca() {
+        long espera;
+        synchronized (cola) { espera = Math.min(ESPERA_MAXIMA_MS, INTERVALO_MS << Math.min(fallos, 4)); }
+        long pasado = System.currentTimeMillis() - ultimoIntento;
+        // pasado < 0: alguien atrasó el reloj del teléfono; sin esto no se subiría nada hasta alcanzarlo.
+        return pasado >= espera || pasado < 0;
+    }
+
     private void vaciaSiToca() {
-        if (System.currentTimeMillis() - ultimoIntento >= INTERVALO_MS) vacia();
+        if (toca()) vacia();
     }
 
     void configura(String url, String token) {
-        this.url = url;
-        this.token = token;
+        String nuevo = choferDe(token);
+        synchronized (cola) {
+            if (nuevo != null && dueno != null && !nuevo.equals(dueno)) {
+                cola.clear();
+                guarda();
+            }
+            if (nuevo != null) dueno = nuevo;
+            this.url = url;
+            this.token = token;
+            fallos = 0;
+            caducada = false;
+            prefs.edit().putString("url", url).putString("token", token).putString("dueno", dueno).apply();
+        }
+    }
+
+    /** El chofer que va dentro de la llave (`gps-token.ts`: base64url de {"d": id, "e": caduca}, punto, firma). */
+    private static String choferDe(String token) {
+        try {
+            byte[] j = android.util.Base64.decode(token.substring(0, token.indexOf('.')), android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP);
+            String d = new JSONObject(new String(j, StandardCharsets.UTF_8)).optString("d", "");
+            return d.isEmpty() ? null : d;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     void agrega(JSONObject fix) {
@@ -90,7 +143,7 @@ final class EnvioDeGps {
             guarda();
         }
         // Ya NO se manda cada punto: solo si toca el lote (por si el reloj se durmió).
-        if (System.currentTimeMillis() - ultimoIntento >= INTERVALO_MS) hilo.execute(this::vaciaSiToca);
+        if (toca()) hilo.execute(this::vaciaSiToca);
     }
 
     /** Vacía YA: red recuperada, llave nueva o fin de turno. */
@@ -106,27 +159,36 @@ final class EnvioDeGps {
         ultimoIntento = System.currentTimeMillis();
         while (true) {
             List<JSONObject> lote;
+            String url, token;
             synchronized (cola) {
-                if (cola.isEmpty() || url == null || token == null) return;
+                if (cola.isEmpty() || this.url == null || this.token == null || caducada) return;
                 lote = new ArrayList<>(cola.subList(0, Math.min(LOTE, cola.size())));
+                url = this.url;
+                token = this.token;
             }
-            int code = envia(lote);
+            int code = envia(lote, url, token);
             if ((code >= 200 && code < 300) || code == 400) {
                 // 400 = el servidor no lo acepta y nunca lo aceptará: se tira para no atascar la cola.
                 synchronized (cola) {
-                    int n = Math.min(lote.size(), cola.size());
-                    cola.subList(0, n).clear();
+                    // Solo lo enviado: mientras se enviaba, la cola llena pudo tirar lo más viejo, o cambiar de chofer.
+                    for (JSONObject o : lote) if (!cola.isEmpty() && cola.get(0) == o) cola.remove(0);
+                    fallos = 0;
                     guarda();
                 }
                 if (code != 400) { ultimoOk = System.currentTimeMillis(); ultimoError = null; }
             } else {
                 ultimoError = code == 401 ? "llave caducada" : ("http " + code);
+                synchronized (cola) {
+                    fallos++;
+                    // Si mientras tanto llegó una llave nueva, la caducada es la otra.
+                    if (code == 401 && token.equals(this.token)) caducada = true;
+                }
                 return;
             }
         }
     }
 
-    private int envia(List<JSONObject> lote) {
+    private int envia(List<JSONObject> lote, String url, String token) {
         HttpURLConnection c = null;
         try {
             JSONArray arr = new JSONArray();
@@ -150,6 +212,9 @@ final class EnvioDeGps {
     }
 
     private void carga() {
+        url = prefs.getString("url", null);
+        token = prefs.getString("token", null);
+        dueno = prefs.getString("dueno", null);
         try {
             JSONArray arr = new JSONArray(prefs.getString(CLAVE, "[]"));
             synchronized (cola) {
