@@ -4,6 +4,7 @@ import { medidorDeOrdenes, mideLaLista, SALIDA_POR_DEFECTO_MIN, type EntradaDeOp
 import { entradaEnOrden, picoDeCarga, reglasDeLaEntrada } from "./optimiza-sin-empeorar";
 import { TOLERANCIA_DE_PASO } from "./route-engine/de-paso";
 import { PESOS_POR_DEFECTO } from "./route-engine/evalua";
+import { MARGEN_DEL_RELEVO_MIN } from "./relevo-a-tiempo";
 import type { Violacion } from "./route-engine/validador";
 
 /**
@@ -19,6 +20,8 @@ import type { Violacion } from "./route-engine/validador";
  *     capacidad en cada tramo. Un puesto que añade una violación solo se devuelve si no hay otro, y entonces `cabe: false`.
  *   · **La ventana no compra un rodeo** (D-1029): de los puestos que añaden casi las mismas millas que el más corto (3), el que
  *     menos retraso suma; después, el que menos cuesta en minutos y millas. El retraso se dice, no se esconde.
+ *   · **Relevos (D-994)**: con los dos pasos en la MISMA ruta, el paso b no se recoge antes de entregar el paso a. No es una
+ *     espera: esos puestos no existen (`antesDe`). Con el paso a en otra ruta manda `recogidaDesde`, como siempre.
  *   · Puro y determinista: sin red, sin reloj, sin azar. No escribe nada.
  */
 
@@ -59,7 +62,14 @@ export interface ParColocado {
   antes: MedidaDeLaLista;
   despues: MedidaDeLaLista;
 }
-export type ResultadoDelPar = ParColocado | { ok: false; motivo: "sin_punto" | "ya_esta" };
+/** `relevo`: ningún puesto deja el paso b detrás de su paso a. */
+export type MotivoDeNoColocar = "sin_punto" | "ya_esta" | "relevo";
+export type ResultadoDelPar = ParColocado | { ok: false; motivo: MotivoDeNoColocar };
+
+/** Cada paso b de un relevo → su paso a, por id de orden: los pares de `pasoAnteriorPorId` (relevo-a-tiempo). */
+export type AntesDe = ReadonlyMap<string, string>;
+const SIN_RELEVOS: AntesDe = new Map();
+const filaDeLaEntrega = (l: readonly ParadaDeLaLista[], id: string | undefined) => (id == null ? -1 : l.findIndex((p) => p.tipo === "D" && p.orden === id));
 
 const LISTAS = ["puntos", "cambios", "ventanas", "recogidaDesde", "servicios", "cargasFijas", "regresos"] as const;
 
@@ -78,6 +88,29 @@ function junta(a: EntradaDeOptimizar, b: EntradaDeOptimizar): EntradaDeOptimizar
   return out as unknown as EntradaDeOptimizar;
 }
 
+/** A qué hora llega el camión con la entrega de la fila `k` (sin su ventana ni su descarga). */
+function llegaALaFila(e: EntradaDeOptimizar, k: number): number {
+  const out: Record<string, unknown> = { ...e, paradas: e.paradas.slice(0, k + 1), fin: null };
+  for (const l of LISTAS) if (e[l]) out[l] = e[l]!.slice(0, k + 1).map((x, i) => (i === k && (l === "ventanas" || l === "servicios" || l === "regresos") ? null : x));
+  return Math.round(e.salidaMin ?? SALIDA_POR_DEFECTO_MIN) + mideLaLista(out as unknown as EntradaDeOptimizar).minutos;
+}
+
+/** La misma lista, con la espera de cada paso b cuyo paso a va delante en ESTA ruta: cuando llega a, más el margen de siempre
+ *  (D-994). La misma entrada si no lleva ningún relevo. */
+export function conLasEsperas(e: EntradaDeOptimizar, antesDe: AntesDe): EntradaDeOptimizar {
+  let r = e;
+  if (antesDe.size) e.paradas.forEach((p, i) => {
+    if (p.tipo !== "P") return;
+    for (const b of p.ordenes) {
+      const k = filaDeLaEntrega(e.paradas, antesDe.get(b));
+      if (k < 0 || k > i) continue;
+      const desde = Math.max(r.recogidaDesde?.[i] ?? 0, llegaALaFila(r, k) + MARGEN_DEL_RELEVO_MIN);
+      r = { ...r, recogidaDesde: e.paradas.map((_, x) => (x === i ? desde : r.recogidaDesde?.[x] ?? null)) };
+    }
+  });
+  return r;
+}
+
 /** La ruta sin una orden (su recogida y su entrega). La misma entrada si no la llevaba. */
 export function sinLaOrden(e: EntradaDeOptimizar, id: string): EntradaDeOptimizar {
   const quedan = e.paradas.map((p, i) => ({ p, i })).filter(({ p }) => (p.tipo === "D" ? p.orden !== id : !(p.ordenes.length === 1 && p.ordenes[0] === id)));
@@ -93,15 +126,25 @@ export function sinLaOrden(e: EntradaDeOptimizar, id: string): EntradaDeOptimiza
  * `ruta`: la de ahora (`entradaDeOptimizar` / `entradaDeLaRuta`), con `tiempos` si están cargados. Vacía vale.
  * `nueva`: lo mismo, pero con las filas de esa orden y nada más: `[P, D]`, o `[D]` si ya está recogida.
  * `filasFijas`: cuántas filas del principio no admiten nada delante (lo ya hecho hoy). Por defecto, 0.
+ * `antesDe`: los relevos del día. Con el otro paso en esta ruta, ningún puesto pone la recogida de b delante de la entrega de a.
  */
-export function insertaElPar({ ruta, nueva, filasFijas = 0 }: { ruta: EntradaDeOptimizar; nueva: EntradaDeOptimizar; filasFijas?: number }): ResultadoDelPar {
+export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = SIN_RELEVOS }: { ruta: EntradaDeOptimizar; nueva: EntradaDeOptimizar; filasFijas?: number; antesDe?: AntesDe }): ResultadoDelPar {
+  const ruta = conLasEsperas(rutaDada, antesDe);
   const m = ruta.paradas.length;
   const kP = nueva.paradas.findIndex((p) => p.tipo === "P"), kD = nueva.paradas.findIndex((p) => p.tipo === "D");
   const entrega = nueva.paradas[kD];
   if (!entrega || entrega.tipo !== "D" || !nueva.puntos[kD]) return { ok: false, motivo: "sin_punto" };
   if (ruta.paradas.some((p) => (p.tipo === "D" ? p.orden === entrega.orden : p.ordenes.includes(entrega.orden)))) return { ok: false, motivo: "ya_esta" };
-  const e = junta(ruta, nueva);
   const P = kP < 0 ? -1 : m + kP, D = m + kD;
+  // Los relevos: la recogida de b, detrás de la entrega de a (`trasA`); la entrega de a, delante de la recogida de b (`hasta`).
+  const filaDeA = P < 0 ? -1 : filaDeLaEntrega(ruta.paradas, antesDe.get(entrega.orden)), trasA = filaDeA + 1;
+  const filaDeB = ruta.paradas.findIndex((p) => p.tipo === "P" && p.ordenes.some((b) => antesDe.get(b) === entrega.orden));
+  const hasta = filaDeB < 0 ? m : filaDeB;
+  const desde = Math.max(0, Math.min(filasFijas, m), trasA);
+  if (desde > hasta) return { ok: false, motivo: "relevo" };
+  // La nueva es un paso b: mientras se prueban puestos ya espera a su a.
+  const espera = filaDeA < 0 ? null : llegaALaFila(ruta, filaDeA) + MARGEN_DEL_RELEVO_MIN;
+  const e = junta(ruta, espera == null ? nueva : { ...nueva, recogidaDesde: nueva.paradas.map((_, i) => (i === kP ? Math.max(espera, nueva.recogidaDesde?.[i] ?? 0) : nueva.recogidaDesde?.[i] ?? null)) });
   const recogidaSinPunto = P >= 0 && !e.puntos[P];
   const mide = medidorDeOrdenes(e);
   const excesoDeAhora = mide(Array.from({ length: m }, (_, i) => i)).exceso;
@@ -118,8 +161,7 @@ export function insertaElPar({ ruta, nueva, filasFijas = 0 }: { ruta: EntradaDeO
     }
     return orden;
   };
-  const desde = Math.max(0, Math.min(filasFijas, m));
-  for (let j = desde; j <= m; j++) {
+  for (let j = desde; j <= hasta; j++) {
     // Sin punto de recogida no hay camino que medir: va pegada delante de su entrega, como siempre.
     for (let i = P < 0 || recogidaSinPunto ? j : desde; i <= j; i++) {
       const x = mide(arma(i, j));
@@ -132,7 +174,8 @@ export function insertaElPar({ ruta, nueva, filasFijas = 0 }: { ruta: EntradaDeO
   const porCriterio = (x: Puesto, y: Puesto) => x.tE - y.tE || x.tarde - y.tarde || x.coste - y.coste || x.carga - y.carga || y.j - x.j || y.i - x.i;
   const deAntes = reglasDeLaEntrada(ruta);
   const enLista = (x: Puesto) => Array.from(arma(x.i, x.j), (k) => e.paradas[k]);
-  const rompe = (x: Puesto) => violacionesNuevas(deAntes, reglasDeLaEntrada(entradaEnOrden(e, enLista(x))));
+  const queda = (x: Puesto) => conLasEsperas(entradaEnOrden(e, enLista(x)), antesDe);
+  const rompe = (x: Puesto) => violacionesNuevas(deAntes, reglasDeLaEntrada(queda(x)));
   /** El mejor de los que cumplen todo. Por tandas de millas: los de la banda corta, y solo si ninguno cumple, los siguientes. */
   const elPrimeroLimpio = (): Puesto | null => {
     let quedan = puestos.filter((x) => x.exceso === 0);
@@ -154,7 +197,7 @@ export function insertaElPar({ ruta, nueva, filasFijas = 0 }: { ruta: EntradaDeO
   }
 
   const paradas = enLista(elegido);
-  const entrada = entradaEnOrden(e, paradas);
+  const entrada = queda(elegido);
   const antes = mideLaLista(ruta), despues = mideLaLista(entrada);
   const tardeAntes = new Map(antes.tarde.map((t) => [t.orden, t.minutos]));
   const retrasos = despues.tarde.map((t) => ({ orden: t.orden, antesMin: tardeAntes.get(t.orden) ?? 0, despuesMin: t.minutos })).filter((r) => r.despuesMin > r.antesMin);
@@ -181,23 +224,32 @@ export interface OrdenPorColocar { id: string; filas: EntradaDeOptimizar }
  * Varias órdenes nuevas en la misma ruta: UNA detrás de otra, cada una viendo a las anteriores ya dentro. El orden no depende
  * de cómo se marcaron: en cada paso entra la que MENOS cuesta en ese momento (minutos y millas; a igualdad, por id), así las
  * que comparten tienda acaban en la misma visita. Las que no se pueden medir (sin punto, o ya en la ruta) salen en `sinColocar`.
+ * Un paso b espera a que entre su paso a, vengan como vengan; si el a no se puede colocar, el b tampoco (`relevo`).
  */
-export function insertaVarias({ ruta, nuevas, filasFijas }: { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[]; filasFijas?: number }): { entrada: EntradaDeOptimizar; colocadas: { id: string; r: ParColocado }[]; sinColocar: { id: string; motivo: "sin_punto" | "ya_esta" }[] } {
-  let entrada = ruta;
+export function insertaVarias({ ruta, nuevas, filasFijas, antesDe = SIN_RELEVOS }: { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[]; filasFijas?: number; antesDe?: AntesDe }): { entrada: EntradaDeOptimizar; colocadas: { id: string; r: ParColocado }[]; sinColocar: { id: string; motivo: MotivoDeNoColocar }[] } {
+  let entrada = conLasEsperas(ruta, antesDe);
   let quedan = [...nuevas].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const colocadas: { id: string; r: ParColocado }[] = [], sinColocar: { id: string; motivo: "sin_punto" | "ya_esta" }[] = [];
+  const colocadas: { id: string; r: ParColocado }[] = [], sinColocar: { id: string; motivo: MotivoDeNoColocar }[] = [];
   while (quedan.length) {
+    const sinA = quedan.find((o) => { const a = antesDe.get(o.id); return a != null && sinColocar.some((x) => x.id === a); });
+    if (sinA) { sinColocar.push({ id: sinA.id, motivo: "relevo" }); quedan = quedan.filter((o) => o !== sinA); continue; }
+    const faltaSuA = (o: OrdenPorColocar) => quedan.some((x) => x.id === antesDe.get(o.id));
+    const esperan = quedan.filter(faltaSuA);
     const pruebas: { o: OrdenPorColocar; r: ParColocado; coste: number }[] = [];
-    for (const o of quedan) {
-      const r = insertaElPar({ ruta: entrada, nueva: o.filas, filasFijas });
+    for (const o of quedan.filter((x) => !faltaSuA(x))) {
+      const r = insertaElPar({ ruta: entrada, nueva: o.filas, filasFijas, antesDe });
       if (r.ok) pruebas.push({ o, r, coste: costeDe(r.minutosExtra, r.millasExtra * 100) });
       else sinColocar.push({ id: o.id, motivo: r.motivo });
     }
-    if (!pruebas.length) break;
+    if (!pruebas.length) {
+      if (esperan.length === quedan.length) { for (const o of esperan) sinColocar.push({ id: o.id, motivo: "relevo" }); break; }
+      quedan = esperan;
+      continue;
+    }
     const gana = pruebas.reduce((a, b) => (Number(b.r.cabe) - Number(a.r.cabe) || a.coste - b.coste) > 0 ? b : a);
     colocadas.push({ id: gana.o.id, r: gana.r });
     entrada = gana.r.entrada;
-    quedan = pruebas.map((x) => x.o).filter((o) => o !== gana.o);
+    quedan = [...pruebas.map((x) => x.o).filter((o) => o !== gana.o), ...esperan];
   }
   return { entrada, colocadas, sinColocar };
 }
@@ -218,7 +270,7 @@ export interface ChoferCandidato {
   filasFijas?: number;
 }
 
-export type CodigoDeChofer = "bloqueada" | "falta_requisito" | "sin_punto" | "sin_capacidad" | "rompe_regla" | "tarde" | "pasa_del_turno" | "recogida_sin_punto";
+export type CodigoDeChofer = "bloqueada" | "falta_requisito" | "sin_punto" | "sin_capacidad" | "rompe_regla" | "tarde" | "pasa_del_turno" | "recogida_sin_punto" | "relevo";
 export interface MotivoDeChofer { codigo: CodigoDeChofer; en: string; es: string }
 
 export interface CosteConChofer {
@@ -248,7 +300,7 @@ const n1 = (n: number) => String(Math.round(n * 10) / 10);
  * (b) Lo que costaría una orden —o las marcadas, juntas— con CADA chofer. Sale EN EL ORDEN en que entran los choferes: el del
  * recuadro lo fijan D-395 y D-421, y aquí no se recomienda a nadie (D-346), solo se enseña el coste.
  */
-export function costeConCadaChofer({ nuevas, choferes }: { nuevas: readonly OrdenPorColocar[]; choferes: readonly ChoferCandidato[] }): CosteConChofer[] {
+export function costeConCadaChofer({ nuevas, choferes, antesDe }: { nuevas: readonly OrdenPorColocar[]; choferes: readonly ChoferCandidato[]; antesDe?: AntesDe }): CosteConChofer[] {
   const ids = new Set(nuevas.map((o) => o.id));
   return choferes.map((c): CosteConChofer => {
     const yaLaLleva = c.ruta.paradas.some((p) => p.tipo === "D" && ids.has(p.orden));
@@ -259,7 +311,8 @@ export function costeConCadaChofer({ nuevas, choferes }: { nuevas: readonly Orde
     if (c.bloqueada) return { ...nada, motivo: { codigo: "bloqueada", en: "Route is locked", es: "Ruta bloqueada" } };
     if (c.leFalta?.length) return { ...nada, motivo: { codigo: "falta_requisito", en: `Truck lacks: ${c.leFalta.join(", ")}`, es: `A su camión le falta: ${c.leFalta.join(", ")}` } };
     const ruta = [...ids].reduce(sinLaOrden, c.ruta);
-    const { entrada, colocadas, sinColocar } = insertaVarias({ ruta, nuevas, filasFijas: c.filasFijas });
+    const { entrada, colocadas, sinColocar } = insertaVarias({ ruta, nuevas, filasFijas: c.filasFijas, antesDe });
+    if (sinColocar.length && sinColocar.every((x) => x.motivo === "relevo")) return { ...nada, motivo: { codigo: "relevo", en: "Relay: step B can't go after its step A here", es: "Relevo: el paso B no puede ir detrás de su paso A aquí" } };
     if (sinColocar.length || !colocadas.length) return { ...nada, motivo: { codigo: "sin_punto", en: "Delivery has no map pin", es: "La entrega no tiene punto en el mapa" } };
     const antes = colocadas[0].r.antes, ultima = colocadas[colocadas.length - 1].r, despues = ultima.despues;
     const millasExtra = Math.round(despues.centiMillas - antes.centiMillas) / 100;
