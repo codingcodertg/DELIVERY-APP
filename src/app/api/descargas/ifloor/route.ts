@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { get } from "@vercel/blob";
+import { versionDeLatestYml } from "@/lib/version-latest-yml";
 
 // ============================================================
 // Link PÚBLICO y fijo al último instalador firmado de iFloor (escritorio Windows).
@@ -17,12 +18,6 @@ import { get } from "@vercel/blob";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-/** La versión de latest.yml («version: 1.7.4»), o null si no se puede leer. Exportada para la prueba. */
-export function versionDeLatestYml(yml: string): string | null {
-  const v = /^version:\s*([0-9][\w.-]*)\s*$/m.exec(yml)?.[1];
-  return v ?? null;
-}
 
 async function leeVersion(): Promise<string | null> {
   try {

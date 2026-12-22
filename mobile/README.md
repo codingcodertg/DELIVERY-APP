@@ -197,5 +197,62 @@ cd mobile && npm run bundle:play
 ```
 
 Sale en `android/app/build/outputs/bundle/release/app-release.aab`. Subir `versionCode` en
-`android/app/build.gradle` en cada envío. Ojo: Play exige `targetSdkVersion` 36 desde el 31 ago 2026
-(`android/variables.gradle` hoy tiene 34).
+`android/app/build.gradle` en cada envío. Play exige `targetSdkVersion` 36 desde el 31 ago 2026
+(`android/variables.gradle` ya lo tiene).
+
+## Actualización obligatoria (solo lo instalado desde Google Play)
+
+La app dice «Hay una actualización / Update required» y no deja seguir hasta actualizar. Se decide en la web
+(`src/lib/actualizacion-obligatoria.ts`); los dos mandos están en `ACTUALIZACION_DE_PLAY`, en `src/lib/app-versions.ts`.
+
+| Instalada | Qué pasa |
+|---|---|
+| 18 o más, de Play | Le pregunta a Play al abrir y al volver a la app. Si Play ofrece una versión, abre su pantalla. Si Play no ofrece nada, nunca bloquea. |
+| 17, de Play | No sabe preguntarle a Play. Bloquea si va por debajo de `minima`, con un botón que abre iFloor en Play. |
+| 16 | No dice de dónde se instaló: solo una franja con el enlace, que se puede cerrar. |
+| APK puesta a mano, navegador, escritorio | Nada nuevo. |
+
+**Nunca bloquea** sin red, si falla la consulta, o con trabajo en curso: turno abierto (menos de 16 h), una orden recogida
+sin entregar, un formulario o firma a medias, una subida sin terminar, o una cola por enviar (10 minutos como mucho: la
+cola está guardada en el teléfono y sobrevive a la actualización). Mientras, sale una franja que no se puede cerrar.
+
+**Salida:** «Seguir por ahora» (4 horas) aparece tras abrir Play dos veces en la 17, o tras dos fallos de Play en la 18.
+Cancelar en la pantalla de Play no la da.
+
+### Orden para publicar
+
+1. Fusionar y desplegar la web con `minima: 0`. No cambia nada para nadie.
+2. Subir el .aab nuevo a Google Play.
+3. **Esperar** a que en un teléfono con la versión anterior Play enseñe «Actualizar». Puede tardar horas.
+4. Solo entonces, subir `minima` a ese número y desplegar la web. Hace falta solo mientras queden teléfonos con la 17:
+   de la 18 en adelante cada teléfono se entera por Play, sin tocar `minima`.
+
+**Freno de emergencia:** `exigir: false` y desplegar. Suelta a todos; una pantalla bloqueada lo ve en unos 2 minutos.
+
+No subir `LATEST_APK_VERSION_CODE` por encima de 16 mientras quede alguna 16 de Play: esa versión no lleva la marca
+`RDZPlay` y vería el aviso de descargar la APK, que no se puede instalar encima (otra firma).
+
+### Probarlo de verdad
+
+Una APK de depuración o puesta a mano contesta «no es de Play» y no enseña nada: hace falta un teléfono con la app
+instalada **desde Play**, con una cuenta probadora de la prueba interna.
+
+**La pantalla de la 17** (el botón que abre Play):
+
+1. En el teléfono, la 17 instalada desde Play. Subir la 18 a la prueba interna.
+2. Esperar a que Play enseñe «Actualizar» en ese teléfono. **No pulsarlo.**
+3. Poner `minima: 18` y desplegar. Esto afecta a todos los que tengan la 17.
+4. Abrir iFloor sin turno abierto: sale la pantalla completa. El botón abre iFloor en Play.
+5. Volver sin actualizar, dos veces: aparece «Seguir por ahora». Pulsarlo: queda la franja.
+6. Actualizar en Play y abrir iFloor: ya no sale nada, y la sesión sigue abierta.
+7. Si algo va mal: `exigir: false` y desplegar.
+
+**La pantalla de Play dentro de la app** (18 → 19; con 17 → 18 no se puede probar):
+
+1. Con la 18 instalada desde Play, subir una 19 (vale el mismo código con el número subido) y esperar al «Actualizar» de Play.
+2. Modo avión y abrir iFloor: no bloquea.
+3. Con red y un turno abierto u orden recogida: solo la franja. Tomar una foto de entrega y volver: Play no se abre.
+4. Cerrar el turno: en unos 2 minutos, o al reabrir la app, sale la pantalla.
+5. Cancelar en la pantalla de Play: vuelve a «Hay una actualización», sin botón para seguir.
+6. Empezar a actualizar, salir a otra app a media descarga y volver: Play la retoma.
+7. Terminar: la app queda en la 19 (abajo dice «app 19»), con la sesión abierta y sin perder puntos de GPS.
