@@ -21,10 +21,6 @@ describe("asignar desde el teléfono", () => {
     expect(regla).not.toMatch(/sticky|fixed|absolute/);
     expect(css).toContain(".orders tr.fila-de-telefono { display: none; }");
   });
-  it("al marcar en el teléfono la página no salta al recuadro: se va con «Comparar ↓»", () => {
-    expect(pagina).toContain('if (elegeAbierto && !window.matchMedia("(max-width: 640px)").matches) elegeRef.current?.scrollIntoView(');
-    expect(fila).toContain('onClick={() => elegeRef.current?.scrollIntoView({ block: "start"');
-  });
   it("la casilla, a tamaño de dedo (medía 4 px)", () => {
     expect(css).toContain('> input[type="checkbox"] { width: 22px; height: 22px;');
   });

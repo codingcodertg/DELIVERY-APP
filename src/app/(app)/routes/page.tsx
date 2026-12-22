@@ -2493,8 +2493,7 @@ export default function RoutesPage() {
   const elegeRef = useRef<HTMLDivElement>(null);
   const elegeAbierto = !soloLectura && poolSelectedCount > 0;
   useEffect(() => {
-    // En el teléfono no baja sola (eran ~900 px por marcar UNA orden): allí se asigna desde la fila marcada, con «Comparar ↓».
-    if (elegeAbierto && !window.matchMedia("(max-width: 640px)").matches) elegeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (elegeAbierto) elegeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [elegeAbierto]);
 
   // Search + saved filter over the unassigned pool. La misma función que da el número de cada chip (D-393).
@@ -4228,8 +4227,6 @@ export default function RoutesPage() {
               <div className="asignar-en-el-telefono">
                 {poolSelectedCount > 1 && <b>{t(`All ${poolSelectedCount}:`, `Las ${poolSelectedCount}:`)}</b>}
                 {asignarA}
-                <button className="btn btn-ghost btn-sm" onClick={() => elegeRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}
-                  title={t("See what each driver would add, below the list", "Ver lo que sumaría cada chofer, debajo de la lista")}>{t("Compare", "Comparar")} ↓</button>
               </div>
             </td>
           </tr>
@@ -5553,8 +5550,7 @@ export default function RoutesPage() {
                   points={puntosDeLaRuta(points, u, new Set([...stops, ...hechasDe(u.key)].map((d) => d.id)), { paradas: diaDe(u.key, stops).paradas, color: colorFor(u.driver), coordsDeTienda })} lines={lineasDeLaRuta(lines, u.key)} />
               )}
               {/* En la eficiente, «⚙ Columnas» sube a esta fila (D-655): «todo va a estar en una sola línea». */}
-              {/* D-NEXT: en todas las que llevan tabla, no solo en la eficiente: suelto debajo gastaba una fila para un botón. */}
-              {!sinCuerpo && hayFilas && !soloLectura && selectorDeParadas}
+              {eficienteAqui && hayFilas && !soloLectura && selectorDeParadas}
               {/* «🚚 10» (D-655), en las dos vistas: pulsado pide la capacidad y guarda por el MISMO `setCapacity` que el campo. */}
               {camion && <BotonDelCamion capacidad={capacity} puedeCambiar={camion === "pulsable"} onGuarda={(v) => setCapacity(u.driver, v)} t={t} />}
             </div>
@@ -5575,7 +5571,12 @@ export default function RoutesPage() {
             })()}
             {!sinCuerpo && <>
             {/* Los avisos de la ruta (tarde, relevo, sin pin, solo ciudad) no van aquí: van en su «⚠ N» de la cabecera. */}
-            {/* La línea «✋ Arrastre una fila…» (D-456) se fue (D-459): es el `title` de la cabecera de la tabla. */}
+            {hayFilas && !soloLectura && !eficienteAqui && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
+                {/* La línea «✋ Arrastre una fila…» (D-456) se fue (D-459): es el `title` de la cabecera de la tabla. */}
+                {selectorDeParadas}
+              </div>
+            )}
             {ocultasEnLaTarjeta > 0 && <div className="hint">{t(`${ocultasEnLaTarjeta} stop(s) hidden by the filter`, `${ocultasEnLaTarjeta} parada(s) ocultas por el filtro`)}</div>}
             {hayFilas && (
               <>
