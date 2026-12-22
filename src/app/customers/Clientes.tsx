@@ -368,7 +368,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
 
   // La tabla vacía dice por qué (solo texto: nada de esto cambia qué filas salen).
   const porQueVacia = () => {
-    if (falloDeBusqueda) return t("The search in the whole company did not work, so there may be matches that are not here.", "La búsqueda en toda la empresa no funcionó; puede haber coincidencias que aquí no salen.");
+    if (falloDeBusqueda) return t("The search did not work.", "La búsqueda no funcionó.");
     if (lista.length === 0) return t("No customers yet.", "Aún no hay clientes.");
     if (filtro.archivados && vista.length === 0) return t("Nothing is archived.", "No hay nada archivado.");
     if (filtro.busca.trim()) return t(`Nothing matches «${filtro.busca.trim()}». Check the spelling or clear the search.`, `Nada coincide con «${filtro.busca.trim()}». Revisa cómo está escrito o borra la búsqueda.`);

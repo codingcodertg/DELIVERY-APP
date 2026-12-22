@@ -270,7 +270,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   if (!yo) return <div className="ld-wrap leads-app"><p className="hint">{t("No session.", "Sin sesión.")}</p></div>;
 
   /** Lo que devolvió la base se pone en su sitio; un rechazo se dice con sus palabras y se relee. */
-  const tras = async (id: string, r: Res<Lead>, hecho: string): Promise<boolean> => {
+  const tras = async (id: string, r: Res<Lead>, hecho: string, enSuVentana = false): Promise<boolean> => {
     setOcupado(null);
     if (r.ok) {
       setLeads((prev) => prev.map((l) => (l.id === r.valor.id ? r.valor : l)));
@@ -278,7 +278,8 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
       if (historial?.id === id) setHistorial(null);
       return true;
     }
-    setAviso({ tono: "rojo", texto: textoDelFallo(r, lang) });
+    // Si su ventana ya lo dice, no se repite detrás.
+    setAviso(enSuVentana ? null : { tono: "rojo", texto: textoDelFallo(r, lang) });
     void cargar();
     return false;
   };
@@ -626,7 +627,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
           onCerrar={() => setDialogo(null)}
           onHecho={async (id, r, texto) => {
             setErrorDeNota(r.ok ? null : textoDelFallo(r, lang));
-            if (await tras(id, r, texto)) setDialogo(null);
+            if (await tras(id, r, texto, true)) setDialogo(null);
           }}
         />
       )}
