@@ -89,9 +89,9 @@ export default function TeamRequestsPage() {
   const [avisos, setAvisos] = useState<Record<string, string>>({});
 
   /** La sesión de un ajuste o un borrado, leída AHORA. Si ya está pagada, no aparece o no se puede leer, dice por qué. */
-  async function sesionLibre(p: Record<string, unknown>): Promise<{ sesion: Session } | { aviso: string }> {
+  async function sesionLibre(p: Record<string, unknown>, uid: string): Promise<{ sesion: Session } | { aviso: string }> {
     try {
-      const r = sesionDeLaSolicitud(await sessionsSince(...ventanaDeSesion(p.date as string)), p.sessionId as string);
+      const r = sesionDeLaSolicitud(await sessionsSince(...ventanaDeSesion(p.date as string)), p.sessionId as string, uid);
       if (r.estado === "pagada") return { aviso: t("mgr.req.sessionPaid") };
       return r.estado === "libre" ? { sesion: r.sesion } : { aviso: t("mgr.req.sessionGone") };
     } catch (e) {
@@ -108,7 +108,7 @@ export default function TeamRequestsPage() {
       // Antes de aprobar nada: cambiar o borrar algo que ya se pagó dejaría el pago y su talón con otras horas.
       let sesion: Session | null = null;
       if (r.type === "adjust" || r.type === "delete") {
-        const libre = await sesionLibre(p);
+        const libre = await sesionLibre(p, r.employeeUid);
         if ("aviso" in libre) { setAvisos((a) => ({ ...a, [r.id]: libre.aviso })); return; }
         sesion = libre.sesion;
       }
@@ -161,14 +161,14 @@ export default function TeamRequestsPage() {
             const original = sesion;
             // La sesión ajustada se queda con el rango pedido menos las OTRAS sesiones del día. Si
             // otra sesión la parte en dos, la primera pieza va en la ajustada y el resto como manuales.
-            const ocupados = await ocupadosDelDia(r.employeeUid, p.date as string, p.sessionId as string);
+            const ocupados = await ocupadosDelDia(r.employeeUid, p.date as string, original.id);
             recorte = recortarTraslape([cambio.patch], ocupados);
             const [primera, ...resto] = recorte.piezas;
             // Lo que la sesión no paga se descuenta una sola vez entre las piezas.
             const reparto = reparteDescuento(recorte.piezas.map((x) => Math.round((x.endMs - x.startMs) / 1000)), segundosDescontados(original));
             pagadoSeg = reparto.reduce((n, x) => n + x.pagado, 0);
             if (primera) {
-              await updateSession(p.sessionId as string, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: primera.startMs, endMs: primera.endMs, durationSeconds: reparto[0].pagado, source: "adjusted" });
+              await updateSession(original.id, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: primera.startMs, endMs: primera.endMs, durationSeconds: reparto[0].pagado, source: "adjusted" });
               for (const [i, x] of resto.entries()) {
                 const creada = await insertSession({
                   employeeUid: r.employeeUid,
@@ -187,11 +187,11 @@ export default function TeamRequestsPage() {
               }
             }
             // Sin pieza libre: todo el rango ya está en otras sesiones; la ajustada se deja como estaba.
-          } else {
-            await updateSession(p.sessionId as string, { durationSeconds: Math.round(((p.hours as number) || 0) * 3600), source: "adjusted" });
+          } else if (sesion) {
+            await updateSession(sesion.id, { durationSeconds: Math.round(((p.hours as number) || 0) * 3600), source: "adjusted" });
           }
-        } else if (r.type === "delete") {
-          await removeSession(p.sessionId as string);
+        } else if (r.type === "delete" && sesion) {
+          await removeSession(sesion.id);
         }
         const horasAprobadas = ((pagadoSeg ?? (recorte?.aprobadoMs ?? 0) / 1000) / 3600).toFixed(2);
         const aprobadas = recorte || pagadoSeg !== null ? " · " + horasAprobadas + "h aprobadas" : "";
@@ -237,7 +237,8 @@ export default function TeamRequestsPage() {
         abierta={pendientes.abierta} alternar={pendientes.alternar}>
         {pending.length === 0 ? <p className="muted">{t("mgr.req.noPending")}</p> : pending.map((r) => {
           const p = r.payload as Record<string, unknown>;
-          const suya = r.type === "adjust" || r.type === "delete" ? sesiones.find((s) => s.id === p.sessionId) : undefined;
+          const deLaSolicitud = r.type === "adjust" || r.type === "delete" ? sesionDeLaSolicitud(sesiones, p.sessionId as string, r.employeeUid) : undefined;
+          const suya = deLaSolicitud && "sesion" in deLaSolicitud ? deLaSolicitud.sesion : undefined;
           return (
             <div className="box" key={r.id} style={{ marginBottom: 10 }}>
               <div className="between">

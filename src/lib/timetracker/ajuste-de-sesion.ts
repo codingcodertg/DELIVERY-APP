@@ -75,9 +75,12 @@ export function reparteDescuento(piezas: number[], descuento: number): { pagado:
 /** Dónde buscar la sesión de una solicitud: su día y una semana a cada lado, porque el ajuste puede moverla de día. */
 export const ventanaDeSesion = (date: string): [string, string] => [addDaysISO(date, -8), addDaysISO(date, 8)];
 
-/** La sesión de una solicitud: libre, ya dentro de un pago, o no está (borrada o no se encontró). */
-export function sesionDeLaSolicitud(sesiones: Session[], id: string): { estado: "libre" | "pagada"; sesion: Session } | { estado: "no-esta" } {
-  const sesion = sesiones.find((s) => s.id === id);
+/**
+ * La sesión de una solicitud: libre, ya dentro de un pago, o no está. La solicitud tiene que ser del dueño de la sesión:
+ * la de otra persona (o una solicitud sin dueño) cuenta como que no está.
+ */
+export function sesionDeLaSolicitud(sesiones: Session[], id: string, uid: string): { estado: "libre" | "pagada"; sesion: Session } | { estado: "no-esta" } {
+  const sesion = id && uid ? sesiones.find((s) => s.id === id && s.employeeUid === uid) : undefined;
   if (!sesion) return { estado: "no-esta" };
   return { estado: sesion.payrollId ? "pagada" : "libre", sesion };
 }

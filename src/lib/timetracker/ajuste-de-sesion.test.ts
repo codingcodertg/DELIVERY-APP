@@ -46,9 +46,13 @@ describe("aprobar un ajuste", () => {
     expect(pagadoDelAjuste(ses(), { date: DIA, fromTime: "08:00", toTime: "18:00" })).toEqual({ rango: 10 * 3600, almuerzo: 3600, pausas: 0, inactivo: 0, pagado: 9 * 3600 });
   });
   it("una sesión ya pagada, o que no aparece, detiene la aprobación", () => {
-    expect(sesionDeLaSolicitud([ses()], "s1")).toMatchObject({ estado: "libre" });
-    expect(sesionDeLaSolicitud([ses({ payrollId: "p1" })], "s1")).toMatchObject({ estado: "pagada" });
-    expect(sesionDeLaSolicitud([ses()], "otra")).toEqual({ estado: "no-esta" });
+    expect(sesionDeLaSolicitud([ses()], "s1", "beto")).toMatchObject({ estado: "libre" });
+    expect(sesionDeLaSolicitud([ses({ payrollId: "p1" })], "s1", "beto")).toMatchObject({ estado: "pagada" });
+    expect(sesionDeLaSolicitud([ses()], "otra", "beto")).toEqual({ estado: "no-esta" });
+  });
+  it("la solicitud tiene que ser del dueño de la sesión", () => {
+    expect(sesionDeLaSolicitud([ses()], "s1", "otra")).toEqual({ estado: "no-esta" });
+    expect(sesionDeLaSolicitud([ses({ employeeUid: "" })], "s1", "")).toEqual({ estado: "no-esta" });
   });
   it("la sesión se busca una semana a cada lado: el ajuste puede haberla cambiado de día", () => {
     expect(ventanaDeSesion("2026-12-15")).toEqual(["2026-12-07", "2026-12-23"]);

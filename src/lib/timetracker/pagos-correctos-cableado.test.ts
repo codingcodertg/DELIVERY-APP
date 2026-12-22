@@ -27,8 +27,8 @@ describe("Solicitudes: aprobar", () => {
   const f = entre(src, "async function accept", "async function reject");
   it("mira si la sesión ya está pagada ANTES de aprobar la solicitud", () => {
     expect(src).toContain('estado === "pagada"');
-    expect(f.indexOf("await sesionLibre(p)")).toBeGreaterThan(-1);
-    expect(f.indexOf("await sesionLibre(p)")).toBeLessThan(f.indexOf("claimRequest("));
+    expect(f.indexOf("await sesionLibre(p, r.employeeUid)")).toBeGreaterThan(-1);
+    expect(f.indexOf("await sesionLibre(p, r.employeeUid)")).toBeLessThan(f.indexOf("claimRequest("));
   });
   it("un ajuste descuenta lo ya guardado, y lo enseña antes", () => {
     expect(f).toContain("reparteDescuento(");
