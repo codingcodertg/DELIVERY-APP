@@ -11,6 +11,7 @@ import android.provider.Settings;
 
 import android.location.Location;
 import android.os.BatteryManager;
+import android.os.Handler;
 import android.os.Looper;
 
 import org.json.JSONObject;
@@ -187,6 +188,7 @@ public class BatteryGuardPlugin extends Plugin {
         }
         long interval = call.getLong("intervalMs", 120000L);
         stopTimed();
+        conoceVigilante(call.getString("watcherId"));
         try {
             fused = LocationServices.getFusedLocationProviderClient(getContext());
             LocationRequest req = LocationRequest.create();
@@ -203,6 +205,8 @@ public class BatteryGuardPlugin extends Plugin {
             timedCallback = new LocationCallback() {
                 @Override
                 public void onLocationResult(LocationResult result) {
+                    // Sin la subida directa (turno marcado sin señal) este reloj es el único que puede ver que pasó el corte.
+                    if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }
                     Location loc = result == null ? null : result.getLastLocation();
                     if (loc == null) return;
                     JSObject fix = new JSObject();
@@ -255,6 +259,18 @@ public class BatteryGuardPlugin extends Plugin {
     private LocationCallback directCallback;
     private Location ultimoEnviado;
     private long ultimoEnviadoMs = 0;
+    /** Los vigilantes de la página (otro plugin) que siguen abiertos. Recargar la página no quita el suyo: puede haber más de uno. */
+    private final java.util.LinkedHashSet<String> vigilantes = new java.util.LinkedHashSet<>();
+
+    /** Si la última vez Android mató la app con posiciones sin subir, salen al abrirla, haya o no turno. No toma ninguna nueva. */
+    @Override
+    public void load() {
+        super.load();
+        if (EnvioDeGps.hayGuardado(getContext())) {
+            envio = EnvioDeGps.de(getContext());
+            envio.reintenta();
+        }
+    }
 
     @PluginMethod
     public void startDirectUpload(PluginCall call) {
@@ -265,10 +281,18 @@ public class BatteryGuardPlugin extends Plugin {
             call.reject("Location permission not granted");
             return;
         }
-        if (envio == null) envio = new EnvioDeGps(getContext());
+        if (envio == null) envio = EnvioDeGps.de(getContext());
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();
+        conoceVigilante(call.getString("watcherId"));
+        envio.alCorte(() -> new Handler(Looper.getMainLooper()).post(this::apagaHastaManana));
+        // Ya pasó el corte de hoy: ni reabrir la app ni otra carga lo encienden. Lo pendiente sí se sube.
+        if (envio.apagado()) {
+            apagaHastaManana();
+            call.resolve(new JSObject().put("started", false).put("off", true));
+            return;
+        }
         if (directCallback != null) { call.resolve(new JSObject().put("started", true).put("renewed", true)); return; }
         long interval = call.getLong("intervalMs", 5000L);
         try {
@@ -296,8 +320,57 @@ public class BatteryGuardPlugin extends Plugin {
         }
     }
 
+    /**
+     * Deja de leer la ubicación: la subida directa, el reloj y TODOS los vigilantes del otro plugin (los que llevan la notificación fija y
+     * pide GPS cada segundo). Lo vuelve a encender la página al empezar el turno de mañana. En el hilo principal.
+     */
+    private void apagaHastaManana() {
+        stopTimed();
+        stopDirect();
+        quitaVigilantes(null);
+    }
+
+    /**
+     * El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada. Uno por proceso: al llegar
+     * el de una página nueva, fuera los de las anteriores.
+     */
+    private void conoceVigilante(String id) {
+        if (id == null) return;
+        quitaVigilantes(id);
+        synchronized (vigilantes) { vigilantes.add(id); }
+    }
+
+    /** Quita los vigilantes conocidos, menos `salvo`. Quitar uno que la página ya quitó no hace nada. */
+    private void quitaVigilantes(String salvo) {
+        java.util.List<String> fuera;
+        synchronized (vigilantes) {
+            fuera = new java.util.ArrayList<>(vigilantes);
+            fuera.remove(salvo);
+            vigilantes.removeAll(fuera);
+        }
+        for (String id : fuera) {
+            try {
+                JSObject datos = new JSObject();
+                datos.put("id", id);
+                getBridge().callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos));
+            } catch (Exception ignored) {
+                // Lo quita la página al despertar.
+            }
+        }
+    }
+
+    /** Una llamada a otro plugin hecha desde aquí: no hay página esperando respuesta, así que contestar no hace nada. */
+    private static final class LlamadaSinPagina extends PluginCall {
+        LlamadaSinPagina(JSObject datos) { super(null, "BackgroundGeolocation", CALLBACK_ID_DANGLING, "removeWatcher", datos); }
+        @Override public void resolve() {}
+        @Override public void resolve(JSObject data) {}
+        @Override public void errorCallback(String msg) {}
+        @Override public void reject(String msg, String code, Exception ex, JSObject data) {}
+    }
+
     private void alPunto(Location loc) {
         if (loc == null || envio == null) return;
+        if (envio.apagado()) { apagaHastaManana(); return; }
         if (loc.hasAccuracy() && loc.getAccuracy() > 65f) return;
         long t = loc.getTime();
         if (ultimoEnviado != null) {

@@ -7,7 +7,7 @@ import {
   textoDeChoques, textoDePrevia, TOPE_DEL_HISTORIAL, trasVolver, viajesSinLaMovida, resella,
   type Foto, type FilaFresca, type Movimiento, type ParadaDelGantt, type RutaDelGantt,
 } from "./arrastre-de-paradas";
-import { costeDeLaRuta, mejorLugar } from "./mejor-lugar";
+import { costeDeLaRuta } from "./mejor-lugar";
 import { splitIntoTrips } from "./dispatch";
 import type { Delivery } from "./types";
 
@@ -67,14 +67,13 @@ describe("soltar dentro de la misma ruta", () => {
     expect(plan.ok).toBe(true);
     expect(plan.ok && plan.ids).toEqual(["A", "B"]);
   });
-  it("D-443: soltar sobre el NOMBRE («Mejor lugar») sí mira la capacidad, parada a parada, con `admite`", () => {
-    // Una sola lista: A, B, C. `admite` solo deja el puesto 3 (al final): ahí va, aunque en línea recta otro fuera mejor.
-    const r = ruta("Ana", [[p("A", -95.3), p("B", -95.2), p("C", -95.1)]], { manual: true, admite: (puesto) => puesto === 3 });
-    const x = ruta("Beto", [[p("X", -95.25)]]);
-    const plan = planDeSoltar([r, x], "X", { tipo: "nombre", ruta: "Ana" }, INICIO);
-    expect(plan.ok && plan.ids).toEqual(["A", "B", "C", "X"]);
-    const libre = planDeSoltar([ruta("Ana", [[p("A", -95.3), p("B", -95.2), p("C", -95.1)]], { manual: true }), x], "X", { tipo: "nombre", ruta: "Ana" }, INICIO);
-    expect(libre.ok && libre.ids).not.toEqual(["A", "B", "C", "X"]);
+  it("soltar sobre el NOMBRE en su propia ruta: el puesto que da `porNombre`, y «sin cambio» lo decide él (puede cambiar solo la recogida)", () => {
+    const r = ruta("Ana", [[p("A", -95.3), p("B", -95.2), p("C", -95.1)]], { manual: true });
+    const previa = { millasExtra: -3, tardeExtraMin: 0, rotas: [] };
+    const plan = planDeSoltar([r], "A", { tipo: "nombre", ruta: "Ana" }, INICIO, () => ({ ok: true, puesto: 2, previa }));
+    expect(plan.ok && plan.ids).toEqual(["B", "C", "A"]);
+    expect(planDeSoltar([r], "A", { tipo: "nombre", ruta: "Ana" }, INICIO, () => ({ ok: true, puesto: 0, previa })).ok).toBe(true);
+    expect(planDeSoltar([r], "A", { tipo: "nombre", ruta: "Ana" }, INICIO, () => ({ ok: false, motivo: "sin_cambio" }))).toEqual({ ok: false, motivo: "sin_cambio" });
   });
 
   it("soltar donde ya estaba no es un movimiento", () => {
@@ -115,21 +114,19 @@ describe("soltar en otro chofer", () => {
     expect(plan.ok && plan.despues.B.load_no).toBeNull();
   });
 
-  it("soltar sobre el NOMBRE usa «📍 Mejor lugar»: el mismo hueco que `mejorLugar` sobre la ruta sin ella", () => {
-    const b = beto();
-    const plan = planDeSoltar([ana(), b], "A", { tipo: "nombre", ruta: "Beto" }, INICIO);
-    const directo = mejorLugar({ viajes: b.viajes, nueva: ana().viajes[0][0], base: BASE, capacidad: 12, inicioMin: INICIO });
-    expect(plan.ok && directo.ok).toBe(true);
-    if (!plan.ok || !directo.ok) return;
-    expect(plan.porNombre).toBe(true);
-    expect([plan.viaje, plan.puesto]).toEqual([directo.hueco.viaje, directo.hueco.puesto]);
-    // A (-95.3) queda antes de X (-95.25), el hueco más barato.
-    expect(plan.ids).toEqual(["A", "X", "Y"]);
+  it("soltar sobre el NOMBRE de otro: el puesto y la previa son los de `porNombre` (la cuenta de «📍 Mejor lugar», gestor/soltar-en-el-nombre)", () => {
+    const previa = { millasExtra: 4.2, tardeExtraMin: 7, rotas: ["Y"] };
+    const plan = planDeSoltar([ana(), beto()], "A", { tipo: "nombre", ruta: "Beto" }, INICIO, () => ({ ok: true, puesto: 1, previa }));
+    expect(plan.ok && plan.porNombre).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.ids).toEqual(["X", "A", "Y"]);
+    expect(plan.previa).toEqual(previa);
   });
 
-  it("sobre el nombre, una parada sin pin no se coloca: lo dice", () => {
-    const sinPin = ruta("Ana", [[p("A", -95.3, { lat: null, lng: null })]]);
-    expect(planDeSoltar([sinPin, beto()], "A", { tipo: "nombre", ruta: "Beto" }, INICIO)).toEqual({ ok: false, motivo: "sin_punto" });
+  it("sobre el nombre, una parada sin pin no se coloca: lo dice; y con candado ni se calcula", () => {
+    expect(planDeSoltar([ana(), beto()], "A", { tipo: "nombre", ruta: "Beto" }, INICIO, () => ({ ok: false, motivo: "sin_punto" }))).toEqual({ ok: false, motivo: "sin_punto" });
+    const nunca = () => { throw new Error("no debía calcular"); };
+    expect(planDeSoltar([ana(), { ...beto(), bloqueada: true }], "A", { tipo: "nombre", ruta: "Beto" }, INICIO, nunca)).toEqual({ ok: false, motivo: "bloqueada" });
   });
 });
 
@@ -392,31 +389,31 @@ const cuerpoDe = (fuente: string, desde: string, hasta: string) => {
 describe("la pantalla: el Gestor", () => {
   const rutas = cuerpoDe(pagina, "const rutasDelGantt: RutaDelGantt[] = lanes.map((l) => {", "const ganttRows: GanttRow[]");
   const soltar = cuerpoDe(pagina, "const sueltaEnLaLinea = async", "\n  };\n");
-  const volver = cuerpoDe(pagina, "const vuelve = async (dir: Direccion) => {", "\n  };\n");
+  const volver = cuerpoDe(pagina, "const vuelveYa = async (dir: Direccion, soloSi?: string) => {", "\n  };\n");
   const flechas = cuerpoDe(pagina, "const guardaLaLista = async (", "\n  };\n");
 
-  it("las rutas del arrastre son la LISTA que pinta la tabla (D-443: sus entregas, como un solo viaje), con su capacidad, lo que cabe y su candado", () => {
+  it("las rutas del arrastre son la LISTA que pinta la tabla (D-443: sus entregas, como un solo viaje), con su capacidad y su candado", () => {
     expect(rutas).toContain("const lista = lecturaDe(l.key, stops).paradas;");
     expect(rutas).toContain("viajes: [entregasDeLaLista(lista, stops).map(aParadaDelGantt)], manual: true,");
     expect(rutas).toContain("const capacidad = capacityFor(driverOf(l.key));");
-    expect(rutas).toContain("admite: admiteEnLaLista(lista, stops, capacidad), bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key)");
+    expect(rutas).toContain("capacidad, bloqueada: bloqueada(l.key), base: baseDeLaRuta(l.key)");
   });
   it("la línea pinta las barras de `barrasDeLaRuta` con la misma hora de salida que «Mejor lugar»", () => {
     expect(pagina).toContain("barras: barrasDeLaRuta(r.viajes, r.base, r.inicioMin ?? DAY_START_MIN), bloqueada: r.bloqueada, inicioMin: r.inicioMin,");
   });
   it("la vista previa y lo que se escribe salen del MISMO `planDeSoltar`", () => {
-    expect(pagina).toContain("const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN);");
+    expect(pagina).toContain("const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN, () => puestoPorNombre(movida, destino.ruta));");
     expect(soltar).toContain("const plan = previaDeSoltar(movida, destino);");
   });
   it("al soltar escribe lo que las flechas: la parada que cambia de chofer, y la secuencia entera con `reorderStops` — con la posición de cada recogida (D-443)", () => {
     expect(soltar).toContain("const lista = listaConEntregasEn(lecturaDe(plan.destino, suyas).paradas, plan.ids, conLaMovida);");
-    expect(soltar).toContain("const recogidas = hayRecogidaGuardada ? escrituraDeLaLista(lista, 0).pickupSeqById : undefined;");
-    expect(soltar).toContain("if (!(await updateDelivery(movida, { ...plan.parcheDeLaMovida, ...(recogidas ? { pickup_seq: recogidas[movida] ?? null } : {}) }))) return;");
-    expect(soltar).toContain("if (!(await reorderStops(plan.ids, plan.loadNoById, undefined, 0, recogidas))) return;");
+    expect(soltar).toContain("const recogidas = hayRecogidaGuardada ? escrituraDeLaLista(lista, desde).pickupSeqById : undefined;");
+    expect(soltar).toContain("if (!(await updateDelivery(movida, { ...plan.parcheDeLaMovida, route_seq: puestoEn(desde, plan.ids.indexOf(movida)), ...(recogidas ? { pickup_seq: recogidas[movida] ?? null } : {}) }))) return;");
+    expect(soltar).toContain("if (!(await reorderStops(plan.ids, plan.loadNoById, undefined, desde, recogidas))) return;");
     expect(soltar.indexOf("if (plan.origen !== plan.destino) {")).toBeLessThan(soltar.indexOf("updateDelivery(movida"));
   });
   it("al soltar queda en el historial, con las dos rutas si cambió de chofer, y la foto lleva las recogidas", () => {
-    expect(soltar).toContain("if (recogidas) for (const id of plan.ids) despues[id] = { ...despues[id], pickup_seq: recogidas[id] ?? null };");
+    expect(soltar).toContain("const despues = fotoTrasReordenar(plan.despues, plan.ids, plan.loadNoById, desde, recogidas);");
     expect(soltar).toContain("plan.origen === plan.destino ? [plan.destino] : [plan.origen, plan.destino], plan.antes, despues);");
   });
   it("no reoptimiza ni llama a nadie de pago", () => {
@@ -495,6 +492,6 @@ describe("la pantalla: la línea de tiempo", () => {
     expect(gantt).toContain('if (e.key === "Escape") cancela();');
   });
   it("la vista previa marca en rojo si rompe una ventana", () => {
-    expect(gantt).toContain("return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 };");
+    expect(gantt).toContain("return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 || !!o.plan.previa.alFinal };");
   });
 });

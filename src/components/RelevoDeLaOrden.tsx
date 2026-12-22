@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { esIntertiendaCliente } from "@/lib/intertienda-cliente";
+import { TEXTO_DEL_TRASLADO } from "@/lib/gestor/tipo-en-el-gestor";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
 import { driverNames, stageLabel } from "@/lib/constants";
@@ -35,7 +36,7 @@ import type { Delivery } from "@/lib/types";
 const ESTILO_PASTILLA: React.CSSProperties = { background: "#6d28d9", color: "#fff", whiteSpace: "nowrap" };
 
 /** La pastilla. `null` si la orden no es un paso de relevo. */
-export function PastillaDeRelevo({ d, lang, style }: { d: Pick<Delivery, "relay_step" | "order_suffix" | "store"> & { pickup_name?: string | null; delivery_name?: string | null }; lang: "en" | "es"; style?: React.CSSProperties }) {
+export function PastillaDeRelevo({ d, lang, style, enElGestor }: { d: Pick<Delivery, "relay_step" | "order_suffix" | "store"> & { pickup_name?: string | null; delivery_name?: string | null }; lang: "en" | "es"; style?: React.CSSProperties; /** En el Gestor no se lee «Intertienda» (D-NEXT). */ enElGestor?: boolean }) {
   if (!esPasoDeRelevo(d)) return null;
   const letra = d.order_suffix ?? letraDelPaso(d.relay_step as number);
   const tramo = d.pickup_name || d.delivery_name ? `: ${d.pickup_name ?? "?"} → ${d.delivery_name ?? "?"}` : "";
@@ -44,7 +45,7 @@ export function PastillaDeRelevo({ d, lang, style }: { d: Pick<Delivery, "relay_
   return (
     <span className="sema pastilla-relevo" data-relevo={d.relay_step} data-intertienda-cliente-pastilla={customer ? true : undefined} style={{ ...ESTILO_PASTILLA, ...style }}
       title={lang === "es" ? `Transferencia por relevo, paso ${letra}${tramo}` : `Relay transfer, step ${letra}${tramo}`}>
-      ⇄ {customer ? "Intertienda Customer" : PASTILLA_DE_RELEVO[lang]} {letra}
+      ⇄ {customer ? (enElGestor ? TEXTO_DEL_TRASLADO["Sales order"][lang] : "Intertienda Customer") : PASTILLA_DE_RELEVO[lang]} {letra}
     </span>
   );
 }
@@ -78,7 +79,7 @@ const cuando = (iso: string | null | undefined, lang: "en" | "es"): string => {
   return formateadorDeFecha(lang === "es" ? "es-MX" : "en-US", { timeZone: BUSINESS_TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
 };
 
-export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false }: {
+export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false, enElGestor }: { /** En el Gestor no se lee «Intertienda» (D-NEXT). */ enElGestor?: boolean;
   pedido: Delivery;
   /** En una fila de tabla: solo el icono (para activar) o la pastilla (si ya es un relevo). */
   compacto?: boolean;
@@ -166,7 +167,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false 
         <button type="button" data-abre-relevo={pedido.id} onClick={() => setAbierto(true)}
           style={{ all: "unset", cursor: "pointer", marginLeft: compacto ? 4 : 0 }}
           aria-label={t("Relay transfer: see the steps", "Transferencia por relevo: ver los pasos")}>
-          <PastillaDeRelevo d={pedido} lang={lang} />
+          <PastillaDeRelevo d={pedido} lang={lang} enElGestor={enElGestor} />
         </button>
       ) : compacto ? (
         <button type="button" className="btn-icono-fila" data-activar-relevo={pedido.id} onClick={abrir}

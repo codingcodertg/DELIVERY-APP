@@ -52,6 +52,10 @@ export interface TrackingGap {
   /** D-714: desde qué app se marcó el turno y su último estado de GPS, si el turno lo dice (migración 206). */
   app: string | null;
   gps: string | null;
+  /** Cuándo empezó ese turno: uno abierto desde otro día no es un teléfono callado, es un turno que nadie cerró. */
+  desde: string;
+  /** La batería (0-100) en su último punto del turno, si se sabe. */
+  bateria: number | null;
 }
 
 /**
@@ -70,10 +74,11 @@ export function trackingGaps(
 ): TrackingGap[] {
   const nameById = new Map(users.map((u) => [u.id, u.full_name]));
   const lastFixById = new Map<string, number>();
+  const bateriaById = new Map<string, number | null>();
   for (const loc of locations) {
     const at = new Date(loc.recorded_at).getTime();
     const prev = lastFixById.get(loc.driver_id);
-    if (prev == null || at > prev) lastFixById.set(loc.driver_id, at);
+    if (prev == null || at > prev) { lastFixById.set(loc.driver_id, at); bateriaById.set(loc.driver_id, loc.battery_pct ?? null); }
   }
 
   const out: TrackingGap[] = [];
@@ -94,12 +99,12 @@ export function trackingGaps(
     if (lastThisShift == null) {
       // Give a driver who just clocked in time to get their first fix.
       const onShiftMin = (now - startedAt) / 60000;
-      if (onShiftMin >= staleAfterMin) out.push({ driverId: s.driver_id, driver: name, quietForMin: null, app: s.app ?? null, gps: s.gps ?? null });
+      if (onShiftMin >= staleAfterMin) out.push({ driverId: s.driver_id, driver: name, quietForMin: null, app: s.app ?? null, gps: s.gps ?? null, desde: s.started_at, bateria: null });
       continue;
     }
     const quietForMin = (now - lastThisShift) / 60000;
     if (quietForMin >= staleAfterMin) {
-      out.push({ driverId: s.driver_id, driver: name, quietForMin: Math.round(quietForMin), app: s.app ?? null, gps: s.gps ?? null });
+      out.push({ driverId: s.driver_id, driver: name, quietForMin: Math.round(quietForMin), app: s.app ?? null, gps: s.gps ?? null, desde: s.started_at, bateria: bateriaById.get(s.driver_id) ?? null });
     }
   }
   return out.sort((a, b) => (b.quietForMin ?? Infinity) - (a.quietForMin ?? Infinity));

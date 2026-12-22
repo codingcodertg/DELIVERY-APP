@@ -230,23 +230,21 @@ describe("la pantalla del Gestor usa «Mejor lugar»", () => {
     expect(cuerpo.indexOf("if (bloqueada(laneKey)) {")).toBeLessThan(cuerpo.indexOf("updateDelivery("));
     expect(cuerpo).toContain("Mejor lugar no la toca");
   });
-  it("el hueco sale de `mejorLugar` sobre la LISTA que pinta la pantalla (D-443: sus entregas, un solo viaje), con lo que cabe en cada puesto y las ventanas", () => {
-    expect(cuerpo).toContain("let lista: ParadaDeLaLista[] = lecturaDe(laneKey, paradas).paradas;");
-    expect(cuerpo).toContain("const cabe = admiteEnLaLista(lista, paradas, capacidad);");
-    // **Puesto al día por la base del día (166, 2026-10-11)**: también le pasa dónde termina la ruta ese día (`finParaEstimar`).
-    expect(cuerpo).toContain("mejorLugar({ viajes: [entregas.map(aParada)], nueva: aParada(d), base, fin: finParaEstimar(laneKey), capacidad, inicioMin: inicioDe(laneKey), admite: (_v, puesto) => cabe(puesto, palletsDeLaOrden(d)) })");
-    expect(cuerpo).toContain("const capacidad = capacityFor(driverOf(laneKey));");
-    expect(cuerpo).toContain("ventana: parseWindow(x.delivery_windows), servicioMin: descargaDeLaOrdenMin(x, serviceMin)");
+  // **Puesto al día (diciembre de 2026):** el hueco ya no es solo el puesto de la entrega con la recogida pegada delante —una orden
+  // de otra tienda decía «+0.0 mi» y añadía 40—: lo da `colocaEnLaRuta`, que mide también el viaje a recogerla. Su
+  // comportamiento (nada se mueve, lo prometido es lo escrito) está en `gestor/coloca-en-la-ruta.test.ts`.
+  it("el hueco sale de `colocaEnLaRuta` sobre la LISTA que pinta la pantalla, con su capacidad, sus ventanas y dónde sale y termina ese día", () => {
+    expect(cuerpo).toContain("const puesta = colocaEnLaRuta(paraMeterEnLaRuta(laneKey, marcadas.filter((d) => delDia.has(d.id)), base));");
+    expect(cuerpo).toContain("let lista = puesta.paradas;");
+    expect(cuerpo).not.toContain("listaConEntregasEn(");
+    const arma = pagina.slice(pagina.indexOf("const paraMeterEnLaRuta = "), pagina.indexOf("const nombreDeLaOrden = "));
+    expect(arma).toContain("lecturaDe(laneKey, suyas).paradas");
+    for (const x of ["baseDeLaRuta(laneKey)", "finParaEstimar(laneKey)", "capacidad: capacityFor(driverOf(laneKey))", "esVentanaDura(ventana, settings)", "inicioDe(laneKey)", "esperasDeRelevo(l, enEsta)"]) expect(arma).toContain(x);
   });
-  it("escribe la lista con la nueva dentro: la nueva con su chofer, su puesto y su recogida, y la lista entera con `reorderStops`", () => {
-    expect(cuerpo).toContain("const nueva = listaConEntregasEn(lista, ids, [...paradas, d]);");
-    expect(cuerpo).toContain("const e = escrituraDeLaLista(nueva, desde);");
-    expect(cuerpo).toContain("await updateDelivery(d.id, { assigned_driver: laneKey, route_seq: puestoEn(desde, e.ids.indexOf(d.id)), load_no: null, ...(recogidas ? { pickup_seq: recogidas[d.id] ?? null } : {}) });");
+  it("escribe esa lista: cada nueva con su chofer, su puesto y su recogida, y la lista entera con `reorderStops`", () => {
+    expect(cuerpo).toContain("const prevista = escrituraDeLaLista(lista, desde);");
+    expect(cuerpo).toContain("updateDelivery(d.id, { assigned_driver: laneKey, route_seq: puestoEn(desde, prevista.ids.indexOf(d.id)), load_no: null, ...(recogidas ? { pickup_seq: recogidas[d.id] ?? null } : {}) })");
     expect(cuerpo).toContain("await reorderStops(e.ids, e.loadNoById, undefined, desde, recogidas);");
-  });
-  it("la siguiente orden ya ve a la anterior dentro (se colocan una detrás de otra)", () => {
-    expect(cuerpo).toContain("paradas = e.ids.map((id, i) => ({");
-    expect(cuerpo).toContain("lista = nueva;");
   });
   it("no reoptimiza ni llama al optimizador", () => {
     expect(cuerpo).not.toContain("computeRoute(");
@@ -254,9 +252,8 @@ describe("la pantalla del Gestor usa «Mejor lugar»", () => {
     expect(cuerpo).not.toContain("applyPlan(");
   });
   it("el aviso dice dónde entró y por qué, y queda en la nota de la orden", () => {
-    expect(cuerpo).toContain("const aviso = avisoDelHueco({");
-    expect(cuerpo).toContain("huecosMirados: r.huecosMirados, alternativa: r.siguiente, masCorto: r.masCorto,");
+    expect(cuerpo).toContain("const aviso = avisoDelPar({");
     expect(cuerpo).toContain("setAvisoMejorLugar([...colocadas.map((a) => t(a.en, a.es))");
-    expect(cuerpo).toContain("addNote(d.id, `Best fit: ${aviso.en}`);");
+    expect(cuerpo).toContain("addNote(id, `Best fit: ${aviso.en}`);");
   });
 });

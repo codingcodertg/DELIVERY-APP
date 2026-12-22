@@ -214,7 +214,7 @@ describe("la pantalla", () => {
     expect(fila).toContain("const hora = entregada ? horaReal(d, \"D\") : null;");
     expect(fila).toContain("{hecha || soloLectura ? null : sinChofer ? (");
     expect(fila).toContain("<select defaultValue=\"\" data-asignar-a onChange={(e) => {");
-    expect(fila).toContain("else manualAssign(d.id, target);");
+    expect(fila).toContain("else { manualAssign(d.id, target);");
     expect(fila).toContain("ruta && lanes.some((l) => l.key !== ruta) ? (");
     expect(fila).toContain('if (v) void pasaA(ruta, [d.id], v); }} style={{ width: "auto" }}>');
     expect(fila).toContain("{lanes.filter((l) => l.key !== ruta).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}");

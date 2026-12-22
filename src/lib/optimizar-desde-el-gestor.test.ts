@@ -187,10 +187,10 @@ describe("2 · lo que se le pasa al optimizador: puntos, pallets, VENTANAS y min
     // la hora que es); y el orden lo decide `optimizaSinEmpeorar`, que nunca devuelve algo peor que lo que hay.
     expect(optimizar).toContain("const arranque = arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...stops], fecha: date, hoy: ahoraDelNegocio(), salidaMin: inicioDe(laneKey), coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha });");
     expect(optimizar).toContain("const entrada = entradaDeOptimizar({ lista, ordenes: stops, base: arranque && base ? arranque.punto : base, fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre, capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : inicioDe(laneKey), });");
-    expect(optimizar).toContain("const r = optimizaSinEmpeorar({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null });");
+    expect(optimizar).toContain("const r = optimizaConRelevos({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null }, relevosDelDia);");
     expect(optimizar).not.toContain("optimizaLaLista(");
     // D-994: el paso b de un relevo espera a su paso a (+1 h).
-    expect(optimizar).toContain("recogidaDesdeDelRelevo(dayOrders, (id) => etaDeEntregaEn(routeEtas, id))");
+    expect(optimizar).toContain("const recogidaDesde = esperasDeRelevo(entrada.paradas, new Set(stops.map((d) => d.id)));");
   });
 });
 
@@ -471,6 +471,11 @@ describe("5 · el aviso al terminar dice lo ganado, y lo que queda mal", () => {
     // Y si aun así llega tarde a algo, lo dice igual (sin el «antes»: no cambió nada).
     const tarde = medida(156.7, 428, [{ orden: "3", minutos: 41, estrecha: true }]);
     expect(aviso({ antes: tarde, despues: tarde, cambio: false }).es).toBe("🧭 Chofer Uno: ya está en buen orden (156.7 mi · 7 h 8 min). No se cambió nada: ningún orden baja las millas o el tiempo sin empeorar otra cosa. ⚠ Aún llega tarde a 1 entrega(s): F-3 41 min — evitarlo costaría más millas o más tiempo.");
+  });
+  it("un relevo que sigue al revés: ni «buen orden» ni silencio", () => {
+    const igual = medida(156.7, 428), a = aviso({ antes: igual, despues: igual, cambio: false }, { r: { cambio: false, sinPunto: 0, exacta: true, medida: "real", antes: igual, despues: igual, relevosAlReves: ["3"] } });
+    expect(a.en).toBe("🧭 Chofer Uno: left as it is (156.7 mi · 7 h 8 min). ⚠ Relay F-3 is picked up before its leg A arrives, and no order was found that fixes it without making something else worse: move it by hand.");
+    expect(a.es).not.toContain("buen orden");
   });
   it("si NO hubo tiempos por calles —no contestó, contestó el estimado, o faltó algún tramo—, dice que es línea recta", () => {
     const r = { antes: medida(100, 300), despues: medida(90, 280) };
