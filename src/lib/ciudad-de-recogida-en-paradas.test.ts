@@ -168,7 +168,7 @@ describe("la página: las dos ciudades en las filas P y D", () => {
     expect(filaP).toContain('<b>{f.lugar ?? t("(no store on the order)", "(la orden no dice la tienda)")}</b>');
     // La P pasa SU orden (`o`), la tienda como ciudad de recogida, y que es una recogida.
     expect(filaP).toContain('{colsParadas.map((c) => celdaDeParada(c, o, { tipo: "P", recogida: dondeRecoge,');
-    expect(celda).toContain('case "p_type": return <td key={c.key} title={d?.order_type || undefined}>{d?.order_type || "—"}</td>;');
+    expect(celda).toContain('case "p_type": return <td key={c.key} title={tipoDe(d)}>{tipoDe(d)}</td>;');
     // Lo de la ENTREGA va vacío en una recogida —ventanas y lo que `seVeEnLaRecogida` aparta—, y nada sin orden.
     expect(celda).toContain('case "p_windows": return <td key={c.key}>{como.tipo === "D" && d ? fmtWindows(d.delivery_windows) : ""}</td>;');
     const vacias = 'if (!d || (como.tipo === "P" && !seVeEnLaRecogida(c))) return <td key={c.key} />;';

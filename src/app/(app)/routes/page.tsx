@@ -127,6 +127,7 @@ import { CLAVE_DE_COLUMNAS_DEL_GESTOR, guardaColumnas, leeColumnas, valorDeColum
 import { createClient } from "@/lib/supabase/client";
 import { useOrdenYFiltro, type OrdenYFiltro } from "@/lib/use-orden-y-filtro";
 import { etiquetaDelGestor, llegadaEnLasOrdenes, valorDelGestor } from "@/lib/valores-del-gestor";
+import { columnasDeOrdenesEnElGestor, tipoEnElGestor } from "@/lib/gestor/tipo-en-el-gestor";
 import { ciudadDeEntrega, ciudadesConocidas } from "@/lib/ciudad-de-entrega";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
@@ -2565,7 +2566,9 @@ export default function RoutesPage() {
   // D-NEXT: Recogido/Entregado marcado por otra persona que no es el chofer, en rojo (`lib/marcado-por.ts`).
   const marcadoPor = useMarcadoPor();
   const ctxDeOrdenes = useMemo(() => ({ lang, t, motivos: motivosDeAnulacion(settings), recibidas, marcas: marcasDeParada, nombreDe: nombresPorId(users), me, marcadoPor }), [lang, t, settings, recibidas, marcasDeParada, users, me, marcadoPor]);
-  const deOrdenes = useMemo(() => ({ catalogo: ORDER_COLUMNS, ctx: ctxDeOrdenes }), [ctxDeOrdenes]);
+  // D-NEXT: las de Órdenes, con «Tipo» diciendo Stock u Orden de venta en vez de Intertienda.
+  const columnasDeOrdenes = useMemo(() => columnasDeOrdenesEnElGestor(ORDER_COLUMNS, settings.order_type_rules, lang), [settings.order_type_rules, lang]);
+  const deOrdenes = useMemo(() => ({ catalogo: columnasDeOrdenes, ctx: ctxDeOrdenes }), [columnasDeOrdenes, ctxDeOrdenes]);
   // Las ciudades conocidas para leer una dirección escrita sin comas (D-423, `ciudadDeEntrega`): las que salen limpias de
   // las órdenes cargadas y de las tiendas, y las zonas de los choferes. La misma lista para la celda, el orden y el filtro.
   const ciudadesQueSeConocen = useMemo(
@@ -2575,7 +2578,7 @@ export default function RoutesPage() {
   // El valor para ordenar y filtrar y el menú de cada columna de «Sin asignar» y «Todas» van más abajo, tras la medida de
   // las rutas (`useMedidaDeRutas`): la «Llegada» de una orden con chofer sale de ella (D-548).
   /** La celda de una columna que el Gestor toma de Órdenes: la MISMA función que pinta Órdenes, o nada si no viene de allí. */
-  const celdaDeOrdenes = (clave: string, d: Delivery) => columnaDeOrdenes(clave, ORDER_COLUMNS)?.cell(d, ctxDeOrdenes);
+  const celdaDeOrdenes = (clave: string, d: Delivery) => columnaDeOrdenes(clave, columnasDeOrdenes)?.cell(d, ctxDeOrdenes);
   /** La celda de la tabla del plan (D-434): sus dos columnas propias —tipo de cliente y ciudad de recogida— y, las demás, la de
    *  Órdenes. La ciudad se lee con las mismas tiendas y ciudades conocidas que el resto del Gestor. */
   const celdaDelPlan = (clave: string, d: Delivery) =>
@@ -2602,9 +2605,10 @@ export default function RoutesPage() {
     const e = escrituraCambiarEtapaAdmin({ accion, pedido: d, me, t });
     if (await setStage(d.id, e.stage, e.note, e.extra)) notify(t("Stage changed", "Etapa cambiada"));
   };
+  const tipoDe = (d: Delivery | undefined) => (d ? tipoEnElGestor(d, settings.order_type_rules, lang) : "—");
   const celdaDeParada = (c: ColumnaDelGestor, d: Delivery | undefined, como: { tipo: "P" | "D"; llegada: React.ReactNode; recogida?: React.ReactNode; sinAviso?: boolean; fueraDeOrden?: boolean; ordenes?: Delivery[] }) => {
     switch (c.key) {
-      case "p_type": return <td key={c.key} title={d?.order_type || undefined}>{d?.order_type || "—"}</td>;
+      case "p_type": return <td key={c.key} title={tipoDe(d)}>{tipoDe(d)}</td>;
       // «Usuario» (D-652, como en Órdenes): el vendedor de la orden. Una recogida con varias, sus nombres distintos (`ordenes`).
       case "p_rep": {
         const nombres = [...new Set((como.ordenes ?? (d ? [d] : [])).map((x) => ctxDeOrdenes.nombreDe?.(orderOwner(x)) ?? null).filter((n): n is string => !!n))];
@@ -2729,7 +2733,7 @@ export default function RoutesPage() {
     if (c) return <><span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
     // Cualquier tipo de orden: el componente decide si el relevo aplica (un paso ya relevo, o una orden de quien planifica).
     // Una orden entera: el ✎ para partirla a mano (solo admin y logística; el componente decide, 370).
-    return <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} /></>;
+    return <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto enElGestor soloLectura={soloLectura} /></>;
   };
   const parteLaOrden = async (d: Delivery, capacidad: number) => {
     const total = palletsDeLaOrden(d);
@@ -4561,7 +4565,7 @@ export default function RoutesPage() {
           // de reprogramar y el ⇄ de relevo (la etiqueta de la carga no, que la tabla del plan ya dice «carga n de m»).
           colorDelChofer={(_, nombre) => colorFor(nombre)}
           choferes={choferesDelReparto.map((c) => ({ id: c.id, nombre: c.nombre, puede: c.puede, porque: c.motivo ? (lang === "es" ? textoDeNoRepartir(c.motivo).es : textoDeNoRepartir(c.motivo).en) : null }))}
-          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? <EditarCargas pedido={d} compacto soloLectura={soloLectura} /> : <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto soloLectura={soloLectura} /></>}</>)} />
+          iconosDeLaOrden={(d) => (<>{iconoDeReprogramar(d)}{cargasDe(d).carga ? <EditarCargas pedido={d} compacto soloLectura={soloLectura} /> : <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto enElGestor soloLectura={soloLectura} /></>}</>)} />
       )}
 
       {/* ---------- Drivers who stopped reporting ----------
