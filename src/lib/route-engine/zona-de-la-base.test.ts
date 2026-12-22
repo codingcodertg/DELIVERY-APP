@@ -34,7 +34,7 @@ const recogeEn = (plan: Plan, entrada: Entrada): Record<string, string[]> => {
 
 describe("el día de la queja: 2026-10-06, real y anonimizado", { timeout: 60_000 }, () => {
   it("con motor-8, a la tienda de C (Brownsville) solo va C; A solo carga en la suya; y no queda nada fuera ni roto", () => {
-    expect(VERSION_DEL_MOTOR).toBe("motor-11"); // motor-11: descarga primero dentro de cada visita (motor-10, D-834: aprende de las rutas publicadas)
+    expect(VERSION_DEL_MOTOR).toBe("motor-12"); // motor-12: huecos más rápidos y búsqueda a fondo; motor-11: descarga primero dentro de cada visita (motor-10, D-834: aprende de las rutas publicadas)
     const plan = planifica(DIA.entrada, ARMAR);
     const r = recogeEn(plan, DIA.entrada);
     expect(plan.sinAsignar).toEqual([]);

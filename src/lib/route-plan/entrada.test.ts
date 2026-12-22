@@ -68,7 +68,7 @@ describe("las órdenes que entran al motor", () => {
     }]);
     expect(e.puntos[puntoDeOrden("a")]).toEqual({ lat: 26.35, lng: -98.25 });
     expect(e.fotos).toEqual([{ id: "a", updated_at: "2026-03-03T15:00:00.123456+00:00", factura: null }]);
-    expect(e.parametros).toEqual({ ...PARAMETROS_POR_DEFECTO, dePaso: TOLERANCIA_DE_PASO });
+    expect(e.parametros).toEqual({ ...PARAMETROS_POR_DEFECTO, dePaso: TOLERANCIA_DE_PASO, aFondo: true });
   });
 
   it("lo que alguien eligió en la orden manda sobre la cuenta; una ventana ancha no es dura", () => {

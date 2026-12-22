@@ -265,8 +265,9 @@ export function entradaDelDia(datos: DatosDelDia): EntradaDelDia {
     const validas = ruteables.has(chofer) ? paradas.filter((p) => enElPlan.has(ordenDeLaParte(p.orden))) : [];
     if (validas.length) secuenciaFijada[chofer] = validas.map((p) => ({ orden: p.orden, tipo: p.tipo }));
   }
+  // Y busca a fondo (motor-12): reintenta lo que quedó fuera y sacude el plan sin empeorar nada.
   // Entregar antes lo que está de paso (D-464): «Armar rutas» lo lleva siempre, con la banda de siempre; el motor solo, no.
-  const parametros: Parametros = { ...PARAMETROS_POR_DEFECTO, pesos: { ...pesosDeRuta(settings), ...(afinidadDe ? { historia: pesoHistoria } : {}) }, topeTardeAnchaMin: topeDeRetrasoMin(settings), ...opcionesDeReparto(settings), dePaso: TOLERANCIA_DE_PASO };
+  const parametros: Parametros = { ...PARAMETROS_POR_DEFECTO, pesos: { ...pesosDeRuta(settings), ...(afinidadDe ? { historia: pesoHistoria } : {}) }, topeTardeAnchaMin: topeDeRetrasoMin(settings), ...opcionesDeReparto(settings), dePaso: TOLERANCIA_DE_PASO, aFondo: true };
   return { entrada: { ordenes, choferes, matriz: {}, ...(Object.keys(secuenciaFijada).length ? { secuenciaFijada } : {}) }, parametros, puntos, fotos, fuera, choferesFuera };
 }
 

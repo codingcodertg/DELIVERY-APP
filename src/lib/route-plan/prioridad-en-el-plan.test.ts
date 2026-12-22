@@ -52,7 +52,7 @@ describe("de la base al motor", () => {
   });
 
   it("las opciones de reparto de Ajustes llegan a los parámetros del motor, y se guardan con el plan", async () => {
-    expect(entradaDelDia(datos([])).parametros).toEqual({ ...PARAMETROS_POR_DEFECTO, dePaso: TOLERANCIA_DE_PASO });
+    expect(entradaDelDia(datos([])).parametros).toEqual({ ...PARAMETROS_POR_DEFECTO, dePaso: TOLERANCIA_DE_PASO, aFondo: true });
     const d = datos([], { route_weights: { ...PESOS_DE_RUTA_POR_DEFECTO, balance_por: "ordenes", usar_todos: true } });
     expect(entradaDelDia(d).parametros).toMatchObject({ balancePor: "ordenes", usarTodos: true });
     expect((await planifica(d)).plan.params).toMatchObject({ balancePor: "ordenes", usarTodos: true });
