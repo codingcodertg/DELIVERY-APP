@@ -151,5 +151,5 @@ sirve, o la app descarta la descarga.
   Store), no instala el certificado propio (.cer) y no se pone sola en el arranque de Windows.
 - Íconos de la Store: `build/appx/` (StoreLogo 50, Square44x44, Square150x150, Wide310x150), sacados de `build/icon.ico`.
 - La versión del paquete es la de `package.json` (con un cuarto número que siempre es 0); cada envío sube de versión.
-- El .appx es un paquete MSIX: `msstore publish --inputFile` pide .msix o .msixupload, y sirve el mismo archivo con la extensión `.msix`.
+- El .appx es un paquete MSIX: `msstore publish --inputFile` pide .msix o .msixupload; el mismo archivo con la extensión `.msix` se abre bien con makeappx, pero la CLI no se ha probado con él. En un envío va uno solo, no los dos.
 - **Clásica y Store en la misma PC:** son dos apps, las dos «iFloor», con la misma carpeta de datos (`%APPDATA%\RTG Hub`) y el mismo candado de instancia única: solo abre una a la vez, y abrir la segunda enfoca la primera. Solo la clásica se abre con Windows. Hay que quedarse con una: se desinstala la clásica (no borra los datos).
