@@ -100,7 +100,7 @@ import { faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, miss
 import { AVISO_CUENTA_OBLIGATORIA, faltaLaCuenta } from "@/lib/cuenta-obligatoria";
 import { eligeDestino, eligeOrigen, mismaDireccion, opcionesDeDestino, opcionesDeOrigen, origenEsDestino, tiendaDestinoMostrada, eligeRecogida, opcionesDeRecogida } from "@/lib/order-endpoints";
 import { conTiendaDeLaRecogida, esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
-import { opcionesDeRecogidaLibre, parcheDePuntoDeRecogida, recogidaLibre } from "@/lib/recogida-libre";
+import { admiteRecogidaTecleada, opcionesDeRecogidaLibre, parcheDePuntoDeRecogida, recogidaLibre } from "@/lib/recogida-libre";
 import { aplicaTipo, borradorDeReentrega, borradorInicial, type ContextoDelUsuario } from "@/lib/order-sites";
 import { pasoFormulario } from "@/lib/order-form-step";
 import { borradorDuplicado } from "@/lib/order-duplicate";
@@ -915,7 +915,7 @@ export function OrderModal({
       }
       // D-782 (223): la recogida LIBRE guarda su punto (el que se acaba de buscar; o nada, si la dirección cambió y no se
       // encontró), para que el motor de rutas y el mapa salgan de ahí y no de una tienda.
-      if (r.que === "recogida" && r.geocodificar && recogidaLibreDelTipo) Object.assign(parche, parcheDePuntoDeRecogida(punto));
+      if (r.que === "recogida" && r.geocodificar && admiteRecogidaTecleada(reglaDelTipo)) Object.assign(parche, parcheDePuntoDeRecogida(punto));
       if (punto && puntoDentroDeLaRegion(punto.lat, punto.lng, settings.stores ?? []) === false) { notify(avisoFueraDeLaRegion(r.que, lang)); return { ok: false }; }
     }
     return { ok: true, parche };
