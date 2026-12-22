@@ -62,3 +62,12 @@ export type AppKey = keyof typeof APP_VERSIONS;
  * hace falta; lo normal es la recarga suave. Una página con un formulario abierto espera hasta 3 minutos.
  */
 export const RECARGA_OBLIGATORIA: Partial<Record<AppKey, string>> = { deliveries: "1.532.0" };
+
+/**
+ * Actualización obligatoria de la app Android instalada desde Google Play. Único sitio. Orden de publicación en
+ * mobile/README.md («Actualización obligatoria»).
+ *  · minima: versionCode mínimo para las instalaciones que no saben preguntarle a Play (la 17). 0 = apagado. Se sube
+ *    SOLO cuando Play ya ofrece esa versión en un teléfono de verdad; la 18 y siguientes le preguntan ellas a Play.
+ *  · exigir: freno de emergencia. false = no se le exige a nadie, tampoco a la 18 en adelante.
+ */
+export const ACTUALIZACION_DE_PLAY: { minima: number; exigir: boolean } = { minima: 0, exigir: true };

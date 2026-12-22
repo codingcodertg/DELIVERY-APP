@@ -197,5 +197,42 @@ cd mobile && npm run bundle:play
 ```
 
 Sale en `android/app/build/outputs/bundle/release/app-release.aab`. Subir `versionCode` en
-`android/app/build.gradle` en cada envío. Ojo: Play exige `targetSdkVersion` 36 desde el 31 ago 2026
-(`android/variables.gradle` hoy tiene 34).
+`android/app/build.gradle` en cada envío. Play exige `targetSdkVersion` 36 desde el 31 ago 2026
+(`android/variables.gradle` ya lo tiene).
+
+## Actualización obligatoria (solo lo instalado desde Google Play)
+
+La app dice «Hay una actualización / Update required» y no deja seguir hasta actualizar. Se decide en la web
+(`src/lib/actualizacion-obligatoria.ts`); los dos mandos están en `ACTUALIZACION_DE_PLAY`, en `src/lib/app-versions.ts`.
+
+| Instalada | Qué pasa |
+|---|---|
+| 18 o más, de Play | Le pregunta a Play al abrir y al volver a la app. Si Play ofrece una versión, abre su pantalla. Si Play no ofrece nada, nunca bloquea. |
+| 17, de Play | No sabe preguntarle a Play. Bloquea si va por debajo de `minima`, con un botón que abre iFloor en Play. |
+| 16 | No dice de dónde se instaló: solo una franja con el enlace, que se puede cerrar. |
+| APK puesta a mano, navegador, escritorio | Nada nuevo. |
+
+**Nunca bloquea** sin red, si falla la consulta, o con trabajo en curso: turno abierto (menos de 16 h), una orden recogida
+sin entregar, un formulario o firma a medias, una subida sin terminar, o una cola por enviar (10 minutos como mucho: la
+cola está guardada en el teléfono y sobrevive a la actualización). Mientras, sale una franja que no se puede cerrar.
+
+**Salida:** «Seguir por ahora» (4 horas) aparece tras abrir Play dos veces en la 17, o tras dos fallos de Play en la 18.
+Cancelar en la pantalla de Play no la da.
+
+### Orden para publicar
+
+1. Fusionar y desplegar la web con `minima: 0`. No cambia nada para nadie.
+2. Subir el .aab nuevo a Google Play.
+3. **Esperar** a que en un teléfono con la versión anterior Play enseñe «Actualizar». Puede tardar horas.
+4. Solo entonces, subir `minima` a ese número y desplegar la web. Hace falta solo mientras queden teléfonos con la 17:
+   de la 18 en adelante cada teléfono se entera por Play, sin tocar `minima`.
+
+**Freno de emergencia:** `exigir: false` y desplegar. Suelta a todos; una pantalla bloqueada lo ve en unos 2 minutos.
+
+No subir `LATEST_APK_VERSION_CODE` por encima de 16 mientras quede alguna 16 de Play: esa versión no lleva la marca
+`RDZPlay` y vería el aviso de descargar la APK, que no se puede instalar encima (otra firma).
+
+### Probarlo de verdad
+
+La pantalla de Play solo sale con dos versiones publicadas: 18 instalada **desde Play** y 19 ya disponible en la misma
+pista, con una cuenta que sea probadora. Con la 17 solo se prueba el botón que abre Play.

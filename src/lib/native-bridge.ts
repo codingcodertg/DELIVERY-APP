@@ -11,6 +11,8 @@
 // deploy independent of the APK.
 // ============================================================
 
+import type { EstadoDePlay } from "@/lib/actualizacion-obligatoria";
+
 /** One position fix, normalised to the shape the app stores. */
 export interface NativeFix {
   lat: number;
@@ -101,6 +103,14 @@ interface PushPlugin {
   addListener(event: "registrationError", cb: (e: unknown) => void): Promise<{ remove: () => void }>;
 }
 
+/** APK 18 (PlayUpdatePlugin.java): lo que ofrece Google Play y su pantalla de actualización. */
+export type ResultadoDePlay = "ok" | "cancelado" | "fallo" | "no_disponible" | "ocupado";
+interface PlayUpdatePlugin {
+  state(): Promise<{ estado: EstadoDePlay; version: number }>;
+  start(): Promise<{ resultado: ResultadoDePlay }>;
+  addListener(event: "resumed", cb: () => void): Promise<{ remove: () => void }>;
+}
+
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
@@ -108,6 +118,7 @@ interface CapacitorGlobal {
     BackgroundGeolocation?: BackgroundGeolocationPlugin;
     BatteryGuard?: BatteryGuardPlugin;
     PushNotifications?: PushPlugin;
+    PlayUpdate?: PlayUpdatePlugin;
   };
 }
 
@@ -371,5 +382,48 @@ export async function startTimedPositions(
     };
   } catch {
     return null;
+  }
+}
+
+// ---- Actualización de Google Play (APK 18) ------------------------------------
+
+/** Si Play no contesta en esto, se toma como que no se sabe: no se exige nada. */
+const ESPERA_DE_PLAY_MS = 10_000;
+
+/** Qué ofrece Play, o null si esta app no sabe preguntarlo, falló o no contestó a tiempo. */
+export async function estadoDePlay(): Promise<{ estado: EstadoDePlay; version: number } | null> {
+  const p = capacitor()?.Plugins?.PlayUpdate;
+  if (!p) return null;
+  try {
+    return await Promise.race([p.state(), new Promise<null>((r) => setTimeout(() => r(null), ESPERA_DE_PLAY_MS))]);
+  } catch {
+    return null;
+  }
+}
+
+/** Abre la pantalla de actualización de Play y espera a que se cierre. */
+export async function actualizaConPlay(): Promise<ResultadoDePlay> {
+  const p = capacitor()?.Plugins?.PlayUpdate;
+  if (!p) return "no_disponible";
+  try { return (await p.start()).resultado; } catch { return "fallo"; }
+}
+
+/** La app vuelve al frente. Devuelve cómo dejar de escuchar. */
+export function alVolverAlFrente(cb: () => void): () => void {
+  let vivo = true;
+  let quita: (() => void) | null = null;
+  void capacitor()?.Plugins?.PlayUpdate?.addListener("resumed", () => { if (vivo) cb(); })
+    .then((h) => { if (vivo) quita = h.remove; else h.remove(); })
+    .catch(() => { /* queda visibilitychange */ });
+  return () => { vivo = false; quita?.(); };
+}
+
+/** ¿Está Android subiendo posiciones, y cuántas le quedan? Ceros si esta app no lo sabe decir. */
+export async function subidaDeGps(): Promise<{ activa: boolean; pendientes: number }> {
+  try {
+    const s = await batteryGuard()?.directUploadState?.();
+    return { activa: s?.active ?? false, pendientes: s?.pending ?? 0 };
+  } catch {
+    return { activa: false, pendientes: 0 };
   }
 }

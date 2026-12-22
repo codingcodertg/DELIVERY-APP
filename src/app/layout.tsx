@@ -10,6 +10,7 @@ import { FichajeDelHub } from "@/components/FichajeDelHub";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
 import { AvisoDeEscritorio } from "@/components/AvisoDeEscritorio";
+import { ActualizacionDePlay } from "@/components/ActualizacionDePlay";
 import { DetectorDeFallas } from "@/components/DetectorDeFallas";
 import { PruebaDeFallas } from "@/components/PruebaDeFallas";
 import { GUION_DE_TEMA } from "@/lib/tema";
@@ -80,6 +81,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <IdentidadDelDispositivo />
           {/* «Tu app de escritorio tiene versión nueva» (D-813): solo lo ve la app vieja (la 1.1.1 no se actualiza sola). */}
           <AvisoDeEscritorio />
+          {/* La actualización obligatoria de la app Android de Google Play: tapa la pantalla, o franja si hay ruta en curso. */}
+          <ActualizacionDePlay />
           </div></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}
