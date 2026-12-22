@@ -92,7 +92,8 @@ export function ShiftClock({ driverId }: { driverId: string }) {
               ? t("Working for", "Trabajando por") + " " + fmtDuration(elapsed) + (open.note === NOTA_TURNO_AUTOMATICO ? " · " + t("started with your first pickup; ends with your last delivery", "empezó con tu primera carga; termina con tu última entrega") : "") + ". " + t("Location turns off at 7:00 PM, or when you reach your store from 6:00 PM on, until the next day.", "La ubicación se apaga a las 7:00 PM, o al llegar a tu tienda desde las 6:00 PM, hasta el día siguiente.")
               : t("Your shift starts by itself when you pick up your first order. You can also clock in here.", "Tu turno empieza solo al cargar tu primera orden. También puedes marcar entrada aquí.")}
           </div>
-          {/* The shift card is deliberately just the clock. Location status was
+          {/* The shift card is the clock plus ONE fixed line: when the location turns off
+              (the owner's cut-off, 2026-12-21). Location STATUS stays out: it was
               removed from the driver's view at the owner's request; drivers are
               informed of tracking through their signed agreement, and Android
               itself shows a permanent notification the whole time the service

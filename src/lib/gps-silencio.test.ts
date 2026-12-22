@@ -40,7 +40,10 @@ describe("silencioDelGps", () => {
     const viejo = [turno({ started_at: hace(3 * 1440) })];
     expect(s({ turnos: viejo, ultimo: null })).toMatchObject({ motivo: "turno_olvidado", hayQueHacer: false });
     expect(s({ turnos: viejo, ultimo: null, marcas: [AHORA - 60 * 60_000] })?.motivo).toBe("sin_turno");
-    expect(s({ turnos: [turno({ started_at: hace(3 * 1440), note: null })], ultimo: null })?.motivo).toBe("sin_red_o_cerrada");
+    // A mano y de otro día: apagado hasta la primera orden de hoy; desde ahí, callar sí es un fallo.
+    const aMano = [turno({ started_at: hace(3 * 1440), note: null })];
+    expect(s({ turnos: aMano, ultimo: null })).toBeNull();
+    expect(s({ turnos: aMano, ultimo: null, marcas: [AHORA - 60 * 60_000] })?.motivo).toBe("sin_red_o_cerrada");
   });
   it("desde las 7 PM el GPS está apagado para todos: callar es lo normal", () => {
     const con = (ahora: string) => s({ ahora: Date.parse(ahora), turnos: [turno()], ultimo: { recorded_at: hace(40) }, marcas: [AHORA] });

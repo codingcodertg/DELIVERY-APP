@@ -80,6 +80,8 @@ export function silencioDelGps(x: DatosDelSilencio): SilencioDeGps | null {
   const minutos = conPunto ? callado : null;
   const di = (motivo: MotivoDeSilencio, en: string, es: string, hayQueHacer = true): SilencioDeGps => ({ motivo, minutos, hayQueHacer, en, es });
 
+  // Un turno a mano de otro día está apagado a propósito hasta la primera orden de hoy (`turnoEnciendeElGps`): no es un fallo.
+  if (!olvidado && dia(inicio) < hoy && !deHoy.length) return null;
   if (olvidado) {
     return di("turno_olvidado", `Shift left open since ${dia(inicio)}. It closes when the driver opens the app.`,
       `Turno abierto desde el ${dia(inicio)}. Se cierra cuando el chofer abra la app.`, false);
