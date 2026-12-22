@@ -3,9 +3,11 @@ import { NO_MATCH, visibleStores } from "@/lib/clockin/scope";
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/clockin/supabase/server";
 import { delEquipo, perfilesDeMiEquipo } from "@/lib/clockin/equipo";
+import { fechasDeRH, genteDeLaNomina } from "@/lib/clockin/fichas-de-rh";
+import { NO_SE_LEYO, REVISAR_COMIDA } from "@/lib/clockin/comida-abierta";
 import { centralWallToUtc } from "@/lib/clockin/tz";
 import { payPeriodDates } from "@/lib/clockin/schedule";
-import { hrs, entryMinutes, attachLunch, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
+import { hrs, entryMinutes, attachLunch, comidaPorRevisar, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
 import { businessTimeZone } from "@/lib/timetracker/timezone-server";
 import { celdaSegura } from "@/lib/celda-segura";
 
@@ -67,16 +69,16 @@ export async function GET(req: Request) {
 
   // Employees (scoped), sites (for tab names), entries + lunch breaks for the week.
   // Alcance de quien exporta (358). El dueño no sale en la exportación de un gerente.
-  const people = delEquipo(await perfilesDeMiEquipo(supabase), {
+  // La gente, con la regla de la pantalla (D-1217): quien se fue esa semana sale.
+  const people = genteDeLaNomina(delEquipo(await perfilesDeMiEquipo(supabase), {
     companyId: me.company_id,
     tiendas: scopeStore,
-    soloActivos: true,
     sinDuenos: me.role !== "owner",
-  });
+  }), await fechasDeRH(), monday);
   const allowed = new Set(people.map((p) => p.id));
   const allowedIds = [...allowed];
 
-  const [{ data: sites }, { data: entryRows }, { data: lunchRows }] = await Promise.all([
+  const [{ data: sites }, { data: entryRows, error: errorFichajes }, { data: lunchRows, error: errorComidas }] = await Promise.all([
     supabase.from("job_sites").select("id, name").eq("company_id", me.company_id),
     supabase
       .from("time_entries")
@@ -87,13 +89,16 @@ export async function GET(req: Request) {
       .order("clock_in_at", { ascending: true }),
     supabase
       .from("exceptions")
-      .select("time_entry_id, left_at, returned_at")
+      .select("time_entry_id, left_at, returned_at, note")
       .eq("type", "leaving_while_clocked_in")
       .eq("reason", "lunch")
       .in("employee_id", allowedIds.length ? allowedIds : NO_MATCH)
       .gte("left_at", startUtc)
       .lt("left_at", endUtc),
   ]);
+
+  // Sin los almuerzos el total saldría de más: mejor ningún archivo que uno con horas que no son.
+  if (errorFichajes || errorComidas) return NextResponse.json({ error: "read_failed", detail: NO_SE_LEYO }, { status: 500 });
 
   const nameOf = new Map((people ?? []).map((p) => [p.id, p.full_name as string]));
   const storeOf = new Map((people ?? []).map((p) => [p.id, (p.store_id as string) ?? "none"]));
@@ -118,7 +123,7 @@ export async function GET(req: Request) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "RTG Clock-In";
 
-  const HEADER = ["Employee", "Date", "Clock In", "Out for lunch", "Back from lunch", "Clock Out", "Hours"];
+  const HEADER = ["Employee", "Date", "Clock In", "Out for lunch", "Back from lunch", "Clock Out", "Hours", "Note"];
 
   // Sort stores by name; "none" (unassigned) last.
   const storeIds = [...byStore.keys()].sort((a, b) => {
@@ -134,7 +139,7 @@ export async function GET(req: Request) {
     // default view is one clean line per person with their total — expand one to
     // see their day-by-day clock in / lunch / out.
     ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
-    ws.columns = [{ width: 24 }, { width: 16 }, { width: 12 }, { width: 14 }, { width: 15 }, { width: 12 }, { width: 11 }];
+    ws.columns = [{ width: 24 }, { width: 16 }, { width: 12 }, { width: 14 }, { width: 15 }, { width: 12 }, { width: 11 }, { width: 32 }];
     const head = ws.addRow(HEADER);
     head.eachCell((c) => {
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16A34A" } };
@@ -156,9 +161,10 @@ export async function GET(req: Request) {
             cDate(e.clock_in_at, tz),
             cTime(e.clock_in_at, tz),
             cTime(lunchByEntry.get(e.id)?.left_at ?? null, tz),
-            cTime(lunchByEntry.get(e.id)?.returned_at ?? null, tz),
+            comidaPorRevisar(e) ? "" : cTime(lunchByEntry.get(e.id)?.returned_at ?? null, tz),
             cTime(e.clock_out_at, tz),
             e.clock_out_at ? Number(hrs(mins)) : "open",
+            comidaPorRevisar(e) ? REVISAR_COMIDA : "",
           ] as (string | number)[],
         };
       });

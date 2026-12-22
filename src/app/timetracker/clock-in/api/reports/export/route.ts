@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { NO_MATCH, visibleStores } from "@/lib/clockin/scope";
 import { createClient } from "@/lib/clockin/supabase/server";
 import { delEquipo, perfilesDeMiEquipo } from "@/lib/clockin/equipo";
+import { fechasDeRH, genteDeLaNomina } from "@/lib/clockin/fichas-de-rh";
+import { NO_SE_LEYO } from "@/lib/clockin/comida-abierta";
 import { centralWallToUtc } from "@/lib/clockin/tz";
 import { payPeriodDates } from "@/lib/clockin/schedule";
 import { entryMinutes, hrs, summarize, attachLunch, lunchMinutes, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
@@ -87,14 +89,15 @@ export async function GET(req: Request) {
   const endUtc = new Date(new Date(startUtc).getTime() + 7 * 86400000).toISOString();
 
   // Alcance de quien exporta (358). El dueño no sale en la exportación de un gerente.
-  const people = delEquipo(await perfilesDeMiEquipo(supabase), {
+  // La gente, con la regla de la pantalla (D-1217): quien se fue esa semana sale.
+  const people = genteDeLaNomina(delEquipo(await perfilesDeMiEquipo(supabase), {
     companyId: me.company_id,
     tiendas: scopeStore,
     sinDuenos: me.role !== "owner",
-  });
+  }), await fechasDeRH(), monday);
   const allowedIds = people.map((p) => p.id);
 
-  const [{ data: entryRows }, { data: lunchRows }, { data: approvals }] = await Promise.all([
+  const [{ data: entryRows, error: errorFichajes }, { data: lunchRows, error: errorComidas }, { data: approvals }] = await Promise.all([
     supabase
       .from("time_entries")
       .select("id, employee_id, clock_in_at, clock_out_at, lunch_minutes, status, manual, edit_note")
@@ -111,6 +114,9 @@ export async function GET(req: Request) {
       .lt("left_at", endUtc),
     supabase.from("timesheet_approvals").select("employee_id").eq("period_start", monday),
   ]);
+
+  // Sin los almuerzos el total saldría de más: mejor ningún archivo que uno con horas que no son.
+  if (errorFichajes || errorComidas) return NextResponse.json({ error: "read_failed", detail: NO_SE_LEYO }, { status: 500 });
 
   const nameOf = new Map((people ?? []).map((p) => [p.id, p.full_name as string]));
   const approvedSet = new Set((approvals ?? []).map((a) => a.employee_id as string));
