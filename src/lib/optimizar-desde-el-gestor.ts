@@ -179,15 +179,15 @@ export async function tiemposDeLaRuta(
 
 const MENOS = "−";
 /** «−12.4» / «+3.1» / «0»: lo que cambió, con su signo. */
-const conSigno = (n: number, decimales: number): string => {
+export const conSigno = (n: number, decimales: number): string => {
   const r = Math.round(n * 10 ** decimales) / 10 ** decimales;
   return r === 0 ? "0" : `${r < 0 ? MENOS : "+"}${Math.abs(r).toFixed(decimales)}`;
 };
 const suma = (tarde: ResultadoDeOptimizar["antes"]["tarde"]) => tarde.reduce((s, t) => s + t.minutos, 0);
 /** La jornada como la cuenta la TARJETA de la ruta (D-1029): manejo + parado, sin las esperas. */
-const jornada = (m: ResultadoDeOptimizar["antes"]): number => m.minutos - (m.esperaMin ?? 0);
+export const jornada = (m: ResultadoDeOptimizar["antes"]): number => m.minutos - (m.esperaMin ?? 0);
 /** «5 h 52 min», como la tarjeta (`fmtMinutes`). */
-const horas = (min: number): string => {
+export const horas = (min: number): string => {
   const m = Math.max(0, Math.round(min)), h = Math.floor(m / 60), r = m % 60;
   return m < 60 ? `${m} min` : r ? `${h} h ${r} min` : `${h} h`;
 };
@@ -200,7 +200,7 @@ const horas = (min: number): string => {
  */
 export function avisoDeOptimizar(args: {
   ruta: string;
-  r: Pick<ResultadoDeOptimizar, "cambio" | "antes" | "despues" | "sinPunto" | "exacta" | "medida">;
+  r: Pick<ResultadoDeOptimizar, "cambio" | "antes" | "despues" | "sinPunto" | "exacta" | "medida"> & { relevosAlReves?: readonly string[] };
   /** `null`: no se pudieron pedir los tiempos. */
   tiempos: Pick<TiemposPedidos, "proveedor"> | null;
   hayBase: boolean;
@@ -240,6 +240,12 @@ export function avisoDeOptimizar(args: {
     es: (r.sinPunto ? ` ${r.sinPunto} parada(s) sin punto en el mapa no cuentan.` : "") + (args.hayBase ? "" : " Sin base: medida como ruta abierta."),
   };
   if (!r.cambio) {
+    // Un relevo al revés que no se pudo arreglar sin empeorar: «ya está en buen orden» no sería verdad.
+    const alReves = (r.relevosAlReves ?? []).map(args.nombreDe).join(", ");
+    if (alReves) return {
+      en: `🧭 ${ruta}: left as it is (${r.antes.millas.toFixed(1)} mi · ${horas(jornada(r.antes))}). ⚠ Relay ${alReves} is picked up before its leg A arrives, and no order was found that fixes it without making something else worse: move it by hand.${tarde.en}${exceso.en}${medida.en}${notas.en}`,
+      es: `🧭 ${ruta}: se queda como está (${r.antes.millas.toFixed(1)} mi · ${horas(jornada(r.antes))}). ⚠ El relevo ${alReves} se recoge antes de que llegue su paso a, y no se encontró un orden que lo arregle sin empeorar otra cosa: muévalo a mano.${tarde.es}${exceso.es}${medida.es}${notas.es}`,
+    };
     const porque = r.exacta
       ? { en: "no order lowers the miles or the time without making something else worse", es: "ningún orden baja las millas o el tiempo sin empeorar otra cosa" }
       : { en: "no order was found that lowers the miles or the time without making something else worse", es: "no se encontró un orden que baje las millas o el tiempo sin empeorar otra cosa" };

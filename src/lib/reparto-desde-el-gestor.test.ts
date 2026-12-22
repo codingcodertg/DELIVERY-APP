@@ -312,7 +312,10 @@ describe("la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     expect(reparte).toContain("const tiempos = await tiemposDeLaRuta(Object.values(puntos), tiemposPedidos.current, (pts) => fetch(\"/api/route-matrix\",");
     expect(reparte).toContain("const medida = matrizDelGestor(puntos, tiempos?.tiempos ?? null);");
     // D-994: con la espera del relevo (`conRecogidaDesde`), y una segunda pasada si el paso a también se repartió aquí.
-    expect(reparte).toContain("const pet = { ...peticion, entrada: { ...diaParaElMotor.entrada, ordenes: conRecogidaDesde(diaParaElMotor.entrada.ordenes, desde), matriz: medida.matriz }, parametros: diaParaElMotor.parametros }; return forzaLasQueNoCaben(reparteEntre(pet), pet);");
+    expect(reparte).toContain("const pet = { ...peticion, entrada: { ...delDia, ordenes: conRecogidaDesde(delDia.ordenes, desde), matriz: medida.matriz }, parametros: diaParaElMotor.parametros }; return repartoConRelevosEnOrden(forzaLasQueNoCaben(reparteEntre(pet), pet), pet, relevosDelDia);");
+    // Cada chofer sale a la hora de su tarjeta (`inicioDe`: la del día > su turno > 08:30), y la espera sale de lo que se confirma.
+    expect(reparte).toContain("const delDia = { ...diaParaElMotor.entrada, choferes: diaParaElMotor.entrada.choferes.map((c) => ({ ...c, entrada: inicioDe(c.nombre) })) };");
+    expect(reparte).toContain("const llegadas = llegadasDelPlan(r.rutas.map((x) => x.ruta));");
     expect(reparte).toContain("if (cambio) r = repartir(desde);");
   });
   it("antes de escribir, el resumen: se confirma con él delante; si nada se puede asignar, solo se avisa y no se escribe", () => {
@@ -328,15 +331,18 @@ describe("la pantalla usa cada pieza (se alimenta de quien llama)", () => {
     expect(reparte).toContain("notify(t(hecho.en, hecho.es), { ms: 9000 });");
   });
   it("se guarda por el camino de siempre: el chofer y el puesto de las que llegan, la lista ENTERA con `reorderStops` (recogidas si la base las guarda), y UNA anotación en deshacer con todas las rutas tocadas", () => {
+    // Lo confirmado, sin un segundo arreglo después (los relevos ya van en orden: `repartoConRelevosEnOrden`), y sin contar lo que se fue a otro.
+    expect(guarda).toContain("const suyas = (byDriver.get(laneKey) ?? []).filter((d) => !deOtro.has(d.id));");
     expect(guarda).toContain("const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null, suyas.map((d) => d.id));");
-    expect(guarda).toContain("const desde = inicioDeLaRuta(laneKey, stops);");
+    expect(guarda).toContain("const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));");
     expect(guarda).toContain("const e = escrituraDeLaLista(lista, desde);");
     expect(guarda).toContain("const recogidas = hayRecogidaGuardada ? e.pickupSeqById : undefined;");
-    expect(guarda).toContain("if (!(await updateDelivery(d.id, { assigned_driver: laneKey, route_seq: puestoEn(desde, e.ids.indexOf(d.id)), load_no: null, ...(recogidas ? { pickup_seq: recogidas[d.id] ?? null } : {}) }))) return false;");
-    expect(guarda).toContain("if (!(await reorderStops(e.ids, e.loadNoById, undefined, desde, recogidas))) return false;");
+    expect(guarda).toContain("if (!(await updateDelivery(d.id, { assigned_driver: laneKey, route_seq: puestoEn(desde, e.ids.indexOf(d.id)), load_no: null, ...(recogidas ? { pickup_seq: recogidas[d.id] ?? null } : {}) }))) return anotaLoQueQuedo(etiqueta, [...tocadas], antes, despues);");
+    expect(guarda).toContain("if (!(await reorderStops(e.ids, e.loadNoById, undefined, desde, recogidas))) return anotaLoQueQuedo(etiqueta, [...tocadas], antes, despues);");
     expect(guarda).toContain("despues = fotoTrasReordenar(despues, e.ids, e.loadNoById, desde, recogidas);");
     expect(guarda).toContain("if (origen && origen !== laneKey) { tocadas.add(origen); clearRouteFor(origen); }");
-    expect(guarda).toContain("await anotaMovimiento(etiquetaDelReparto(rutas.reduce((n, x) => n + x.nuevas.length, 0), rutas.map((x) => x.nombre)), [...tocadas], antes, despues);");
+    expect(guarda).toContain("const etiqueta = etiquetaDelReparto(rutas.reduce((n, x) => n + x.nuevas.length, 0), rutas.map((x) => x.nombre));");
+    expect(guarda).toContain("await anotaMovimiento(etiqueta, [...tocadas], antes, despues);");
     expect(guarda.split("anotaMovimiento(").length - 1).toBe(1);
     // La foto de antes se toma de TODAS las afectadas antes de la primera escritura.
     expect(guarda.indexOf("const antes: Foto = fotoDe(")).toBeLessThan(guarda.indexOf("await updateDelivery("));

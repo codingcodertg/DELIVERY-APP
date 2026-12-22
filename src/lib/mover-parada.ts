@@ -52,16 +52,16 @@ export function inicioDeLaSecuencia(hechas: readonly { route_seq?: number | null
  * `Numeracion`: un número (puestos seguidos desde ahí, como antes), `{ desde, ocupados }` (se saltan los ocupados) o `{ puestos }`
  * (los puestos que ya tenían las pendientes, en orden: las hechas no cambian de vecinos).
  */
-export type Numeracion = number | { desde: number; ocupados: readonly number[] } | { puestos: readonly number[] };
+export type Numeracion = number | { desde: number; ocupados: readonly number[] } | { puestos: readonly number[]; ocupados?: readonly number[] };
 
 /** El puesto (`route_seq`) de la i-ésima pendiente. */
 export function puestoEn(n: Numeracion, i: number): number {
   if (typeof n === "number") return n + i;
   if ("puestos" in n) {
     if (i < n.puestos.length) return n.puestos[i];
-    // Más paradas que puestos guardados (una nueva, sin puesto): siguen detrás del último.
+    // Más paradas que puestos guardados (una nueva, sin puesto): siguen detrás del último, saltando los de lo ya hecho.
     const ultimo = n.puestos.length ? n.puestos[n.puestos.length - 1] : -1;
-    return ultimo + (i - n.puestos.length) + 1;
+    return puestoEn({ desde: ultimo + 1, ocupados: n.ocupados ?? [] }, i - n.puestos.length);
   }
   const ocupados = new Set(n.ocupados);
   let v = n.desde, k = -1;
@@ -82,7 +82,9 @@ export function numeracionConHechas(
   // hechas no cambian de vecinos al mover una pendiente (el dueño, 2026-11-13: mover el D5 detrás del D6 no debe pasar las
   // entregadas de sitio). Así, una pendiente que sube o baja toma el puesto que dejó la otra, y las hechas quedan donde estaban.
   if (ocupados.length && seqsPendientes.length && seqsPendientes.every((x) => x != null) && new Set(seqsPendientes).size === seqsPendientes.length) {
-    return { puestos: (seqsPendientes as number[]).slice().sort((a, b) => a - b) };
+    const puestos = (seqsPendientes as number[]).slice().sort((a, b) => a - b);
+    const detras = ocupados.filter((x) => x > puestos[puestos.length - 1]);
+    return detras.length ? { puestos, ocupados: detras } : { puestos };
   }
   const todos = [...ocupados, ...seqsPendientes.filter((x): x is number => x != null)];
   const desde = todos.length ? Math.max(0, Math.min(...todos)) : 0;

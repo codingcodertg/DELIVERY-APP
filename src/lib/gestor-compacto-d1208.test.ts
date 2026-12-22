@@ -20,7 +20,8 @@ describe("Gestor compacto (D-1208)", () => {
   it("sin «＋ Ruta» en la compacta; el chofer en 2 filas y sin barra", () => {
     expect(pagina).toContain('{!eficiente && <button className="btn btn-ghost btn-sm" onClick={() => addBucket()}');
     expect(panel).not.toContain('background: over ? "var(--red)" : "var(--green)"');
-    expect(panel).toContain("⏱ {horasCortas(u.info.minutes)}");
+    // D-NEXT: la jornada entera (manejo + paradas), como la tarjeta; solo el manejo, al pasar el ratón.
+    expect(panel).toContain("⏱ {horasCortas(u.info.dayMinutes)}");
   });
   it("encabezado de la ruta: sin punto, camión solo icono, textos cortos", () => {
     expect(pagina).toContain("soloIcono={eficienteAqui}");

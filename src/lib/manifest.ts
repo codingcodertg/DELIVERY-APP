@@ -3,6 +3,7 @@ import { ESTILO_IMPRESION_LIMPIA } from "@/lib/impresion-limpia";
 import type { Delivery, Settings } from "@/lib/types";
 import type { Lang } from "@/lib/prefs";
 import { orderLabel } from "@/lib/utils";
+import { tipoEnElGestor } from "@/lib/gestor/tipo-en-el-gestor";
 import { recogidaAparte } from "@/lib/order-endpoints";
 import { facturasDeLaOrden } from "@/lib/agregar-material";
 import { sumaPallets } from "./pallets";
@@ -35,7 +36,7 @@ export function printRouteManifest(
       // Todas las facturas (D-339): el manifiesto es papel para entregar, y el chofer tiene que
       // poder casar lo que lleva con lo que le firman.
       facturasDeLaOrden(d).length ? `${T("Inv", "Fact")} #${esc(facturasDeLaOrden(d).join(", "))}` : "",
-      d.order_type ? esc(d.order_type) : "",
+      d.order_type ? esc(tipoEnElGestor(d, settings.order_type_rules, lang)) : "",
       d.store ? `${T("from", "de")} ${esc(d.store)}` : "",
       // La recogida, cuando no es la tienda que vende (D-343): es adonde tiene que ir el chofer.
       recogidaAparte(d, settings.stores) ? `${T("pick up at", "recoger en")} ${esc(recogidaAparte(d, settings.stores))}` : "",

@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { cuentaDeAvisos } from "@/lib/gestor/tarde-en-la-ruta";
 
 /** Un aviso de la ruta: su título (en negrita) y su detalle. Qué dice cada uno lo decide quien lo usa. */
-export type AvisoDeLaRuta = { clave: string; titulo: ReactNode; detalle: ReactNode };
+export type AvisoDeLaRuta = { clave: string; titulo: ReactNode; detalle: ReactNode; /** Las paradas de las que habla: el «⚠ N» las cuenta. */ ordenes?: readonly string[] };
 
 const ANCHO_MAX = 420;
 const MARGEN = 8;
@@ -59,7 +60,7 @@ export function ListaDeAvisos({ avisos }: { avisos: readonly AvisoDeLaRuta[] }) 
  * empuja nada. Se recoloca al desplazarse o cambiar la ventana.
  */
 export function IconoDeAvisos({ avisos, t }: { avisos: readonly AvisoDeLaRuta[]; t: (en: string, es: string) => string }) {
-  const n = avisos.length;
+  const n = cuentaDeAvisos(avisos);
   const id = useId();
   const botonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);

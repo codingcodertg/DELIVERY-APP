@@ -289,7 +289,7 @@ describe("la página del Gestor", () => {
     expect(siembra).toBeGreaterThan(-1);
     expect(siembra).toBeLessThan(pagina.indexOf("const stopCols = useColWidthMap(LLAVE_DE_ANCHOS_DE_PARADAS"));
     // Puesto al día por D-485: el de `_n` no baja de su partida (`anchoDelNumeroDeParada`); los demás, igual que antes.
-    expect(pagina).toContain("const anchoDeParada = (clave: string) => { const w = stopCols.widthOf(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS)); return clave === \"_n\" ? anchoDelNumeroDeParada(w) : w; };");
+    expect(pagina).toContain("const anchoDeParada = (clave: string) => { const w = stopCols.widthOf(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS)); return clave === \"_n\" ? anchoDelNumeroDeParada(w) : clave === \"_acciones\" ? anchoDeLasAcciones(w) : w; };");
     expect(pagina).toContain("const asaDeParada = (clave: string) => stopCols.startResize(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS));");
     expect(pagina).toContain('<span className="col-resizer" onMouseDown={asaDeParada(c.key)} />');
   });
@@ -298,13 +298,15 @@ describe("la página del Gestor", () => {
     // D-409: el contexto lleva además `recibidas`, para que la columna de Etapa pinte «Received» como en Órdenes.
     expect(pagina).toContain("const ctxDeOrdenes = useMemo(() => ({ lang, t, motivos: motivosDeAnulacion(settings), recibidas, marcas: marcasDeParada, nombreDe: nombresPorId(users), me, marcadoPor }), [lang, t, settings, recibidas, marcasDeParada, users, me, marcadoPor]);");
     expect(pagina).toContain("const recibidas = useMemo(() => idsRecibidasPorAlmacen(events), [events]);");
-    expect(pagina).toContain("const deOrdenes = useMemo(() => ({ catalogo: ORDER_COLUMNS, ctx: ctxDeOrdenes }), [ctxDeOrdenes]);");
+    expect(pagina).toContain("const deOrdenes = useMemo(() => ({ catalogo: columnasDeOrdenes, ctx: ctxDeOrdenes }), [columnasDeOrdenes, ctxDeOrdenes]);");
     // D-423: con las ciudades conocidas, las mismas que la celda.
     // Nota D-548: con las tiendas y la llegada de la orden, para las columnas de paradas que estas tablas pintan ahora.
     // D-782: y las reglas de los tipos, para que una recogida libre diga la ciudad de su dirección.
     expect(pagina).toContain("(clave: string, d: Delivery) => valorDelGestor(clave, d, deOrdenes, ciudadesQueSeConocen, { tiendas: settings.stores ?? [], reglas: settings.order_type_rules, llegada: llegadaDeLaOrden }),");
     expect(pagina).toContain("etiqueta: etiquetaDelGestor(c.key, deOrdenes)");
-    expect(pagina).toContain("const celdaDeOrdenes = (clave: string, d: Delivery) => columnaDeOrdenes(clave, ORDER_COLUMNS)?.cell(d, ctxDeOrdenes);");
+    expect(pagina).toContain("const celdaDeOrdenes = (clave: string, d: Delivery) => columnaDeOrdenes(clave, columnasDeOrdenes)?.cell(d, ctxDeOrdenes);");
+    // D-NEXT: son las de Órdenes, con «Tipo» diciendo Stock u Orden de venta en vez de Intertienda.
+    expect(pagina).toContain("columnasDeOrdenesEnElGestor(ORDER_COLUMNS, settings.order_type_rules, lang)");
     expect(pagina).toContain('const clasePastillas = (clave: string) => (columnaDeOrdenes(clave, ORDER_COLUMNS)?.pastillas ? "td-pastillas" : undefined);');
     // Nota D-548: las de Órdenes de estas tablas son ahora las de paradas (`p_stage`, `p_fee`…), por `celdaDeParada`, que
     // las pinta con la celda de Órdenes; las fijas que vienen de Órdenes (el chofer de «Todas»), aquí.

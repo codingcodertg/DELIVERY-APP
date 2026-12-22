@@ -119,3 +119,16 @@ export function chipAutoEnPantalla(estado: "pendiente" | "hecha" | "fallo" | nul
   if (estado === "pendiente") return chipAuto(corriendoAqui ? "pendiente" : "fallo");
   return chipAuto(estado);
 }
+
+/**
+ * Qué se reintenta con «↻ reintentar»: el último lote; sin él (se recargó la página, o falló en otro equipo), solo las órdenes
+ * que aún no tienen puesto. `null`: nada que colocar. Nunca la ruta entera: lo que ya tiene su puesto no se mueve (D-1201).
+ */
+export function loteParaReintentar(
+  ultimo: { ordenes: readonly string[]; colocadas: readonly string[] } | undefined,
+  pendientes: readonly { id: string; route_fixed?: boolean | null; route_seq?: number | null }[],
+): { ordenes: string[]; colocadas: string[] } | null {
+  if (ultimo) return { ordenes: [...ultimo.ordenes], colocadas: [...ultimo.colocadas] };
+  const ordenes = pendientes.filter((p) => p.route_seq == null && p.route_fixed !== true).map((p) => p.id);
+  return ordenes.length ? { ordenes, colocadas: [] } : null;
+}

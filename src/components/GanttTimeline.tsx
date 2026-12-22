@@ -183,7 +183,7 @@ export function GanttTimeline({ rows, t, arrastre }: { rows: GanttRow[]; t: (en:
     // Sin viajes (D-443): la parada, sin «viaje N».
     const donde = t(`stop ${o.plan.puesto + 1}`, `parada ${o.plan.puesto + 1}`);
     const cabeza = o.plan.porNombre ? `📍 ${t("Best fit", "Mejor lugar")}: ${donde}` : donde;
-    return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 };
+    return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 || !!o.plan.previa.alFinal };
   };
 
   // Cada barra en px (con la escala ya medida): su ancho, y el ancho para su texto (hasta la siguiente, si la pisa).
