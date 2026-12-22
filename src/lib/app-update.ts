@@ -67,7 +67,7 @@ export function updateAvailable(
 
 /** Answer from /api/version. `versions` is per-app (D-087) — a client
  * compares only its own key, never the other two. */
-export interface VersionInfo { versions: Record<AppKey, string>; apk: number; obligatoria?: Partial<Record<AppKey, string>> }
+export interface VersionInfo { versions: Record<AppKey, string>; apk: number; obligatoria?: Partial<Record<AppKey, string>>; play?: { minima: number; exigir: boolean } }
 
 /** D-836: ¿tiene esta página que recargarse YA? Solo si va por debajo de la mínima obligatoria, comparando número a número. */
 export function recargaObligatoria(corriendo: string | null | undefined, minima: string | null | undefined): boolean {

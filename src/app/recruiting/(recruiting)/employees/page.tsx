@@ -9,6 +9,8 @@ import { Fragment, Suspense, useCallback, useEffect, useState, type ReactNode } 
 import { useRouter, useSearchParams } from "next/navigation";
 import { usePrefs } from "@/lib/prefs";
 import { useData } from "@/lib/recruiting-data-provider";
+import { ContrasenaNueva } from "@/components/ContrasenaNueva";
+import { leeRespuestaDeContrasena } from "@/lib/contrasena-nueva";
 import { MODO_DEMO } from "@/lib/recruiting/modo-demo";
 import { AvisoDeDemo } from "@/components/recruiting/AvisoDeDemo";
 import {
@@ -510,22 +512,16 @@ function Ficha({
   const { t, lang } = usePrefs();
   const { notify, settings, me, hub, roles: puestosDeAjustes } = useData();
   // D-725: la contraseña nueva se pone desde «Cuenta del hub» (antes estaba en «Permisos»). Solo un admin del hub.
-  const [contrasenaNueva, setContrasenaNueva] = useState<string | null>(null);
+  const [poniendoContrasena, setPoniendoContrasena] = useState(false);
   // HISTORIAL (2026-12-10): contador en el título cerrado y se abre solo con faltas o amonestaciones.
   const [resumenHistorial, setResumenHistorial] = useState<ResumenDelHistorial | null>(null);
   useEffect(() => { setResumenHistorial(null); }, [persona.id]);
   const puedeContrasena = hub?.role === "admin" && !!persona.profile_id;
-  const ponContrasena = async () => {
-    if (!persona.profile_id) return;
-    if (!window.confirm(t(`Give ${persona.full_name} a new password? Their current one stops working immediately.`,
-      `¿Dar a ${persona.full_name} una contraseña nueva? La actual deja de servir de inmediato.`))) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: persona.profile_id }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { notify(mensajeDeError(data.error || "")); return; }
-      setContrasenaNueva(data.password ?? null);
-    } finally { setBusy(false); }
+  const ponContrasena = async (password?: string) => {
+    const res = await fetch("/api/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: persona.profile_id, password }) });
+    const r = leeRespuestaDeContrasena(res.ok, await res.json().catch(() => ({})));
+    // Sin código no es la regla de contraseñas: se dice con las frases de la app.
+    return r.ok || r.codigo ? r : { ...r, error: mensajeDeError(r.error || "", lang) };
   };
   // El grupo del directorio es solo del admin de RR. HH. (D-261). `me.role` es el rol de RR. HH.
   // (el layout del módulo lo monta así); la barrera de verdad está en la acción de guardar.
@@ -1137,8 +1133,8 @@ function Ficha({
                 {t("Left the company but can still sign in.", "Está de baja pero todavía puede entrar.")}
               </span>
             )}
-            {puedeContrasena && !contrasenaNueva && (
-              <button className="btn btn-ghost btn-sm" data-accion="contrasena-nueva" disabled={busy} onClick={() => void ponContrasena()}>
+            {puedeContrasena && !poniendoContrasena && (
+              <button className="btn btn-ghost btn-sm" data-accion="contrasena-nueva" disabled={busy} onClick={() => setPoniendoContrasena(true)}>
                 🔒 {t("Set a new password", "Poner contraseña nueva")}
               </button>
             )}
@@ -1183,15 +1179,8 @@ function Ficha({
           </div>
         </div>
       )}
-      {contrasenaNueva && (
-        <div className="card" data-contrasena-nueva style={{ margin: "10px 0 0", background: "var(--accent-soft)", borderColor: "var(--accent)" }}>
-          <div><b>{t("New password", "Contraseña nueva")}:</b> <span style={{ fontFamily: "monospace", fontSize: 17 }}>{contrasenaNueva}</span></div>
-          <div className="hint">
-            {t("Shown once. Their old password stopped working when you pressed the button. They'll be asked to choose their own the next time they sign in.",
-               "Se muestra una sola vez. La anterior dejó de servir al presionar el botón. Al entrar se le pedirá que elija una suya.")}
-          </div>
-          <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => navigator.clipboard?.writeText(contrasenaNueva)}>📋 {t("Copy", "Copiar")}</button>
-        </div>
+      {puedeContrasena && poniendoContrasena && (
+        <ContrasenaNueva key={persona.id} nombre={persona.full_name} guardar={ponContrasena} onCerrar={() => setPoniendoContrasena(false)} />
       )}
       </Seccion>
 
