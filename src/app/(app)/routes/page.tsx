@@ -159,7 +159,7 @@ import { destinoBajoElPuntero, superaElUmbral, type DestinoDelPuntero, type Moti
 import { CerrarAviso } from "@/components/CerrarAviso";
 import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { optimizaConRelevos } from "@/lib/gestor/optimiza-con-relevos";
-import { conLosRelevosEnOrden, relevosAlReves } from "@/lib/gestor/relevo-en-la-ruta";
+import { conLosRelevosEnOrden } from "@/lib/gestor/relevo-en-la-ruta";
 import { repartoConRelevosEnOrden } from "@/lib/gestor/relevo-en-el-reparto";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
 import { rutaDetrasDeLaSuya } from "@/lib/gestor/ruta-a-un-chofer";
@@ -5368,8 +5368,6 @@ export default function RoutesPage() {
         const enEstaRuta = new Set(stops.map((d) => d.id));
         const relevosTarde = relevosAntesDeTiempo(dayOrders, (id) => etaDeRecogidaEn({ [u.key]: routeEtas[u.key] }, id), (id) => etaDeEntregaEn(routeEtas, id))
           .filter((x) => enEstaRuta.has(x.paso));
-        // Y por el ORDEN, aunque la ruta aún no tenga horas (acomodada a mano, o asignada con la ruta bloqueada).
-        const relevosAlRevesAqui = relevosAlReves(lectura.paradas, relevosDelDia).filter((b) => !relevosTarde.some((x) => x.paso === b));
         // Tapping anywhere on the card that isn't a stop row drops the
         // single-stop focus, so the map goes back to this driver's whole day.
         // That's the "tap outside" way back out.
@@ -5393,8 +5391,6 @@ export default function RoutesPage() {
               }).join(" · ")}
               {" — "}{t(`leave at least ${MARGEN_DEL_RELEVO_MIN} min after leg A arrives (Optimize and Distribute already do).`, `deje al menos ${MARGEN_DEL_RELEVO_MIN} min después de que llegue el paso a (Optimizar y Repartir ya lo hacen).`)}
             </> }] : []),
-          ...(relevosAlRevesAqui.length > 0 ? [{ clave: "relevo-al-reves", ordenes: relevosAlRevesAqui, titulo: t(`${relevosAlRevesAqui.length} relay pickup(s) before leg A is dropped off`, `${relevosAlRevesAqui.length} recogida(s) de relevo antes de dejar el paso a`),
-            detalle: <>{relevosAlRevesAqui.slice(0, 6).map((b) => `#${nombreDeLaOrden(b)}`).join(", ")}{" — "}{t("move leg A's delivery above this pickup.", "suba la entrega del paso a por encima de esta recogida.")}</> }] : []),
           ...(noPin.length > 0 ? [{ clave: "sin-pin", ordenes: noPin.map((d) => d.id), titulo: t(`${missingPins} stop(s) aren't on the map yet, so the route skips them.`, `${missingPins} parada(s) aún no están en el mapa, así que la ruta las omite.`),
             detalle: <>
               {noPin.map((d) => `#${orderLabel(d)}${d.account ? ` (${d.account})` : ""}${d.delivery_address ? "" : " — " + t("no delivery address", "sin dirección de entrega")}`).join(", ")}

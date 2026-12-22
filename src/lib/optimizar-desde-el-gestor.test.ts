@@ -190,7 +190,7 @@ describe("2 · lo que se le pasa al optimizador: puntos, pallets, VENTANAS y min
     expect(optimizar).toContain("const r = optimizaConRelevos({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null }, relevosDelDia);");
     expect(optimizar).not.toContain("optimizaLaLista(");
     // D-994: el paso b de un relevo espera a su paso a (+1 h).
-    expect(optimizar).toContain("recogidaDesdeDelRelevo(dayOrders, (id) => etaDeEntregaEn(routeEtas, id))");
+    expect(optimizar).toContain("const recogidaDesde = esperasDeRelevo(entrada.paradas, new Set(stops.map((d) => d.id)));");
   });
 });
 
