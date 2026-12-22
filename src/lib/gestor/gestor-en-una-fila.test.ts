@@ -133,10 +133,10 @@ describe("3 · la cabecera de cada ruta en la eficiente: una fila, sin el resume
     expect(pagina).toContain("{info && info.dayMinutes > 8 * 60 && (");
     expect(pagina).toContain('{medida === "fallo" && (');
   });
-  it("«⚙ Columnas» sube a la fila de la cabecera en la eficiente; en la completa, su renglón de siempre", () => {
-    expect(pagina).toContain("{eficienteAqui && hayFilas && !soloLectura && selectorDeParadas}");
-    expect(pagina).toContain("{hayFilas && !soloLectura && !eficienteAqui && (");
-    antesQue(pagina, "{eficienteAqui && hayFilas && !soloLectura && selectorDeParadas}", "{!sinCuerpo && <>");
+  it("«⚙ Columnas» va en la fila de la cabecera en las dos vistas (D-NEXT: en la completa gastaba un renglón para un botón)", () => {
+    expect(pagina).toContain("{!sinCuerpo && hayFilas && !soloLectura && selectorDeParadas}");
+    expect(pagina).not.toContain("{hayFilas && !soloLectura && !eficienteAqui && (");
+    antesQue(pagina, "{!sinCuerpo && hayFilas && !soloLectura && selectorDeParadas}", "{!sinCuerpo && <>");
     expect(pagina.split("<SelectorDeColumnas columnas={columnasDelSelector(\"paradas\", ordenGestor)}").length - 1).toBe(1);
   });
   it("en la eficiente los botones van solo con su icono (el rótulo, en el `title`)", () => {

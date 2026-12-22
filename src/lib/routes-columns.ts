@@ -134,7 +134,7 @@ export const COLUMNAS_DEL_GESTOR: readonly ColumnaDelGestor[] = enOrdenDeVentas(
   // La tabla de PARADAS de un chofer, donde se cambia el orden (D-346): «let me configure it into columns». Sus columnas
   // eran fijas. El número de parada, el ID (desde D-408, la factura) y las acciones siguen fijos; estas cinco se pueden quitar. `indice` es el
   // puesto que la columna ya tenía en esa tabla, que guarda su ancho por posición (`useColWidths`).
-  { key: "p_type", en: "Stops: Type", es: "Paradas: Tipo", tablas: ["paradas"], ancho: 100, indice: 2 },
+  { key: "p_type", en: "Stops: Type", es: "Paradas: Tipo", tablas: ["paradas"], ancho: 84, indice: 2 },
   // «Paradas: Pallets» (`p_pallets`, puesto 3) se quitó en D-444: la columna fija de la cuenta ya dice lo de cada parada
   // («+4 = 4»). El dueño, 2026-09-29: «esa columna de pallets […] no lo ocupo». Guardada en una lista, se ignora al leer.
   // D-445: la ciudad de donde SALE la carga, justo delante de la de entrega (de dónde sale a dónde va). El dueño,
@@ -143,14 +143,14 @@ export const COLUMNAS_DEL_GESTOR: readonly ColumnaDelGestor[] = enOrdenDeVentas(
   { key: "p_ciudad_recogida", en: "Stops: Pickup city", es: "Paradas: Ciudad de recogida", tablas: ["paradas"], ancho: 104 },
   // La ciudad también aquí desde D-408, con la misma clave por la misma razón. Desde D-445 se rotula «Ciudad de entrega»
   // (era «Ciudad» a secas) para que no se confunda con la de recogida que va al lado.
-  { key: "p_address", en: "Stops: Delivery city", es: "Paradas: Ciudad de entrega", tablas: ["paradas"], ancho: 172, indice: 4 },
+  { key: "p_address", en: "Stops: Delivery city", es: "Paradas: Ciudad de entrega", tablas: ["paradas"], ancho: 121, indice: 4 },
   // D-456: 84 de ancho de partida (era 60): la llegada sale SIEMPRE, y cuando aún no hay hora la celda dice por qué
   // («calculando…», «sin medida», «tienda sin punto»), que en 60 se cortaba. Quien arrastró el suyo lo conserva.
-  { key: "p_eta", en: "Stops: ETA", es: "Paradas: Llegada", tablas: ["paradas"], ancho: 84, indice: 5 },
+  { key: "p_eta", en: "Stops: ETA", es: "Paradas: Llegada", tablas: ["paradas"], ancho: 80, indice: 5 },
   // D-671: la hora REAL de lo hecho, junto a su llegada prevista (la primera del día, `eta-del-plan`). Roberto: «Need a
   // column of "Actual" to know when they delivered vs when was their ETA». Sale por defecto (tanda `_v9`).
-  { key: "p_actual", en: "Stops: Actual", es: "Paradas: Real", tablas: ["paradas"], ancho: 116 },
-  { key: "p_windows", en: "Stops: Windows", es: "Paradas: Ventanas", tablas: ["paradas"], ancho: 100, indice: 6 },
+  { key: "p_actual", en: "Stops: Actual", es: "Paradas: Real", tablas: ["paradas"], ancho: 112 },
+  { key: "p_windows", en: "Stops: Windows", es: "Paradas: Ventanas", tablas: ["paradas"], ancho: 96, indice: 6 },
   // Las de Órdenes que la tabla de paradas no tenía (D-376). NO salen por defecto: esta tabla es donde se cambia el orden
   // con las flechas de la derecha, y ocho columnas más las sacarían de la pantalla (medido: ver la decisión). Se eligen
   // en su ⚙. Ni el chofer —la tabla ES la de un chofer— ni la factura —ya sale bajo el ID; desde D-408, en su lugar—.
@@ -159,7 +159,7 @@ export const COLUMNAS_DEL_GESTOR: readonly ColumnaDelGestor[] = enOrdenDeVentas(
   { key: "p_account", en: "Stops: Account", es: "Paradas: Cuenta", tablas: ["paradas"], ancho: 184, deOrdenes: "account", oculta: true },
   // «Usuario» (el vendedor de la orden, como su columna de Órdenes, D-652): sale por defecto (tanda `_v10`). En una recogida
   // con varias órdenes, sus nombres distintos separados por « · » (`celdaDeParada`, caso `p_rep`).
-  { key: "p_rep", en: "Stops: User", es: "Paradas: Usuario", tablas: ["paradas"], ancho: 128, deOrdenes: "rep" },
+  { key: "p_rep", en: "Stops: User", es: "Paradas: Usuario", tablas: ["paradas"], ancho: 84, deOrdenes: "rep" },
   { key: "p_so", en: "Stops: SO #", es: "Paradas: SO #", tablas: ["paradas"], ancho: 72, deOrdenes: "so", oculta: true },
   { key: "p_po", en: "Stops: PO #", es: "Paradas: PO #", tablas: ["paradas"], ancho: 72, deOrdenes: "po", oculta: true },
   { key: "p_date", en: "Stops: Delivery Date", es: "Paradas: Fecha entrega", tablas: ["paradas"], ancho: 112, deOrdenes: "date", oculta: true },
@@ -583,7 +583,10 @@ function preferenciasDeLasTandasAntes(suyas: readonly string[] | undefined, orde
 // D-485: el número de parada nace con 96 (era 46): la celda lleva el número de PARADA («1», en un círculo del color del
 // chofer) delante de la etiqueta de la orden («P1»), y en una entrega también la casilla de «Asignar a…». Medido en el demo
 // a 390 (relleno de 12 px por lado): «☐ 2 D1» pide 80; con dos cifras («☐ 12 D10») hacen falta ~94.
-export const ANCHO_FIJO_DE_PARADAS: Readonly<Record<string, number>> = { _n: 96, _factura: 124, _cuenta: 100, _acciones: 150 };
+// D-NEXT: las acciones piden 208, medido (↑ ↓ # D↑ «Pasar a…» ✕; con 150 los botones tapaban «Usuario» y la ✕ quedaba fuera
+// de la caja). Lo que crece sale de lo que sobraba: la ciudad de entrega (172 era para «Recoger en RDZ McAllen», que D-447
+// pasó a otra columna), Usuario, Tipo, Llegada y Ventanas. A 1280 la tabla de partida mide 1209 y cabe entera, sin barra.
+export const ANCHO_FIJO_DE_PARADAS: Readonly<Record<string, number>> = { _n: 96, _factura: 124, _cuenta: 100, _acciones: 208 };
 
 /**
  * D-485: lo MENOS que mide la columna del número de parada, aunque alguien la haya arrastrado más estrecha antes (D-410
@@ -592,6 +595,9 @@ export const ANCHO_FIJO_DE_PARADAS: Readonly<Record<string, number>> = { _n: 96,
 export function anchoDelNumeroDeParada(guardado: number): number {
   return Math.max(guardado, ANCHO_FIJO_DE_PARADAS._n);
 }
+
+/** Lo menos que mide la de las acciones, por la misma razón: más estrecha, sus botones se salen encima de la columna de al lado. */
+export const anchoDeLasAcciones = (guardado: number): number => Math.max(guardado, ANCHO_FIJO_DE_PARADAS._acciones);
 
 /** El ancho de partida de una columna de paradas, por su clave: el de las tres fijas; el de Órdenes para las que vienen de
  *  allí (D-376); y si no, el del catálogo. Son los mismos números que tenía la tabla por posición ([40, 110, 140, 70, 120,

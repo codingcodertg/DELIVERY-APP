@@ -112,7 +112,7 @@ import { usePlanPublicadoDelGestor } from "@/lib/route-plan/usePlanPublicado";
 import { facturaYId, nombraLaOrden } from "@/lib/route-plan/etiqueta";
 import { textoBajoLaFactura, tituloDeLaFactura } from "@/lib/po-en-la-factura";
 import {
-  COLUMNAS_DEL_GESTOR_POR_DEFECTO, LLAVE_DE_ANCHOS_DE_PARADAS, alternaColumna, anchoDePartida, anchoDePartidaDeParada, anchoDelNumeroDeParada, claveDelOrdenEnElNavegador,
+  COLUMNAS_DEL_GESTOR_POR_DEFECTO, LLAVE_DE_ANCHOS_DE_PARADAS, alternaColumna, anchoDePartida, anchoDePartidaDeParada, anchoDelNumeroDeParada, anchoDeLasAcciones, claveDelOrdenEnElNavegador,
   columnaDeOrdenes, columnasDeLaTabla, columnasDePlantillaDelGestor, columnasDelSelector, columnasDelSelectorDeLasOrdenes, columnasDeLasOrdenes, preferenciasDelGestorAlLeer, fotoDePlantillaDelGestor,
   mueveEnElGestor, ordenDePlantillaDelGestor, ordenDelGestorEnElNavegador, restableceOrdenDelGestor, seMueveEnElGestor, siembraAnchosDeParadas,
   seVeEnLaRecogida, sinElNombreDeLaTabla, sinLaFacturaDelPlan, TABLA_DE_LAS_ORDENES, tieneOrdenPropio, type ColumnaDelGestor, type TablaDelGestor,
@@ -373,7 +373,7 @@ export default function RoutesPage() {
   useState(() => { if (typeof window !== "undefined") siembraAnchosDeParadas(window.localStorage); return 0; });
   const stopCols = useColWidthMap(LLAVE_DE_ANCHOS_DE_PARADAS, 100);
   // D-485: el número de parada nunca más estrecho que su partida (lleva el número de parada y la P/D de la orden).
-  const anchoDeParada = (clave: string) => { const w = stopCols.widthOf(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS)); return clave === "_n" ? anchoDelNumeroDeParada(w) : w; };
+  const anchoDeParada = (clave: string) => { const w = stopCols.widthOf(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS)); return clave === "_n" ? anchoDelNumeroDeParada(w) : clave === "_acciones" ? anchoDeLasAcciones(w) : w; };
   const asaDeParada = (clave: string) => stopCols.startResize(clave, anchoDePartidaDeParada(clave, COLUMN_WIDTHS));
   // Qué columnas ve esta persona en el Gestor. Nace con el defecto —todas, con la FACTURA— y se guarda por persona en
   // `user_prefs` (`routes_columns`). Aquí no hay nada en el navegador que sembrar.
@@ -5533,7 +5533,8 @@ export default function RoutesPage() {
                   points={puntosDeLaRuta(points, u, new Set([...stops, ...hechasDe(u.key)].map((d) => d.id)), { paradas: diaDe(u.key, stops).paradas, color: colorFor(u.driver), coordsDeTienda })} lines={lineasDeLaRuta(lines, u.key)} />
               )}
               {/* En la eficiente, «⚙ Columnas» sube a esta fila (D-655): «todo va a estar en una sola línea». */}
-              {eficienteAqui && hayFilas && !soloLectura && selectorDeParadas}
+              {/* D-NEXT: en todas las que llevan tabla, no solo en la eficiente: suelto debajo gastaba una fila para un botón. */}
+              {!sinCuerpo && hayFilas && !soloLectura && selectorDeParadas}
               {/* «🚚 10» (D-655), en las dos vistas: pulsado pide la capacidad y guarda por el MISMO `setCapacity` que el campo. */}
               {camion && <BotonDelCamion capacidad={capacity} puedeCambiar={camion === "pulsable"} onGuarda={(v) => setCapacity(u.driver, v)} t={t} />}
             </div>
@@ -5554,12 +5555,7 @@ export default function RoutesPage() {
             })()}
             {!sinCuerpo && <>
             {/* Los avisos de la ruta (tarde, relevo, sin pin, solo ciudad) no van aquí: van en su «⚠ N» de la cabecera. */}
-            {hayFilas && !soloLectura && !eficienteAqui && (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                {/* La línea «✋ Arrastre una fila…» (D-456) se fue (D-459): es el `title` de la cabecera de la tabla. */}
-                {selectorDeParadas}
-              </div>
-            )}
+            {/* La línea «✋ Arrastre una fila…» (D-456) se fue (D-459): es el `title` de la cabecera de la tabla. */}
             {ocultasEnLaTarjeta > 0 && <div className="hint">{t(`${ocultasEnLaTarjeta} stop(s) hidden by the filter`, `${ocultasEnLaTarjeta} parada(s) ocultas por el filtro`)}</div>}
             {hayFilas && (
               <>
@@ -5657,8 +5653,8 @@ export default function RoutesPage() {
                       const pasar = acciones && movible && !enCamion && lanes.length > 1 && (
                         <select value="" data-pasar-a aria-label={t("Move the order(s) to another driver", "Pasar la(s) orden(es) a otro chofer")}
                           onChange={(e) => { const v = e.target.value; e.currentTarget.value = ""; if (v) void pasaA(u.key, ordenesDeLaFila, v); }}
-                          style={{ width: "auto", maxWidth: 84, padding: "2px 2px", fontSize: 12 }}>
-                          <option value="">{t("Move to…", "Pasar a…")}</option>
+                          style={{ width: 60, padding: "2px 3px", fontSize: 12, appearance: "none", textAlign: "center" }}>
+                          <option value="">{t("Move ▾", "Pasar ▾")}</option>
                           {lanes.filter((l) => l.key !== u.key).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
                         </select>
                       );

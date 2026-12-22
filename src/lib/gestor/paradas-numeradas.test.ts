@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { paradasDeLaRuta, textoDeLaParada } from "@/lib/gestor/paradas-numeradas";
 import { carrilesDelDia, puntosDeLasRutas, rutasPorChofer } from "@/lib/mapa-de-rutas";
-import { ANCHO_FIJO_DE_PARADAS, anchoDelNumeroDeParada } from "@/lib/routes-columns";
+import { ANCHO_FIJO_DE_PARADAS, anchoDeLasAcciones, anchoDelNumeroDeParada } from "@/lib/routes-columns";
 import type { FilaDeLaRuta } from "@/lib/route-plan/lectura-de-ruta";
 import { lecturaConLoHecho } from "@/lib/route-plan/lectura-del-gestor";
 import { diaDeLaRuta } from "@/lib/gestor/numeros-del-dia";
@@ -137,7 +137,10 @@ describe("la pantalla usa las paradas", () => {
     expect(ANCHO_FIJO_DE_PARADAS._n).toBe(96);
     expect(anchoDelNumeroDeParada(46)).toBe(96);
     expect(anchoDelNumeroDeParada(130)).toBe(130);
-    expect(gestor).toContain("return clave === \"_n\" ? anchoDelNumeroDeParada(w) : w;");
+    expect(gestor).toContain("return clave === \"_n\" ? anchoDelNumeroDeParada(w) : clave === \"_acciones\" ? anchoDeLasAcciones(w) : w;");
+    // D-NEXT: ni la de las acciones, o sus botones tapan la columna de al lado (150 guardados → 208).
+    expect(anchoDeLasAcciones(150)).toBe(208);
+    expect(anchoDeLasAcciones(260)).toBe(260);
   });
   it("la cabecera cuenta paradas, no filas", () => {
     // Nota D-529: las paradas que aún tienen algo pendiente, con la numeración del día (`quedan`).
