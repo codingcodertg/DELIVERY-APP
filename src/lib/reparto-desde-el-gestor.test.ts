@@ -332,8 +332,8 @@ describe("la pantalla usa cada pieza (se alimenta de quien llama)", () => {
   });
   it("se guarda por el camino de siempre: el chofer y el puesto de las que llegan, la lista ENTERA con `reorderStops` (recogidas si la base las guarda), y UNA anotación en deshacer con todas las rutas tocadas", () => {
     // Lo confirmado, sin un segundo arreglo después (los relevos ya van en orden: `repartoConRelevosEnOrden`), y sin contar lo que se fue a otro.
-    expect(guarda).toContain("const suyas = (byDriver.get(laneKey) ?? []).filter((d) => estan.has(d.id));");
-    expect(guarda).toContain("const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null);");
+    expect(guarda).toContain("const suyas = (byDriver.get(laneKey) ?? []).filter((d) => !deOtro.has(d.id));");
+    expect(guarda).toContain("const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null, suyas.map((d) => d.id));");
     expect(guarda).toContain("const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));");
     expect(guarda).toContain("const e = escrituraDeLaLista(lista, desde);");
     expect(guarda).toContain("const recogidas = hayRecogidaGuardada ? e.pickupSeqById : undefined;");

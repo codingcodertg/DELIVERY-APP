@@ -128,6 +128,10 @@ function alPuestoLibre(ids: readonly string[], objetivo: Foto, ahora: Foto, ocup
   return out;
 }
 
+/** De las reubicadas, las que quedan en OTRO puesto. Las demás solo cambiaron el número de su recogida: no hay nada que avisar. */
+export const cambianDePuesto = (reubicadas: PlanDeVuelta["reubicadas"], objetivo: Foto): string[] =>
+  Object.keys(reubicadas).filter((id) => reubicadas[id].route_seq !== objetivo[id]?.route_seq);
+
 /** Tras volver: el movimiento pasa a la otra pila SOLO con lo que volvió; si no volvió nada, sale. */
 export function trasVolverAsignacion(h: Historial, dir: Direccion, volvieron: readonly string[], conVecinas: boolean, reubicadas: PlanDeVuelta["reubicadas"] = {}): Historial {
   const de = dir === "deshacer" ? h.deshacer : h.rehacer;

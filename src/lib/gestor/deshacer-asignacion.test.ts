@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { anota, HISTORIAL_VACIO, type DatosDeAsignacion, type EstadoDeParada, type Historial, type Movimiento } from "@/lib/arrastre-de-paradas";
-import { loQueSeEscribio, planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Ocupante } from "./deshacer-asignacion";
+import { cambianDePuesto, loQueSeEscribio, planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Ocupante } from "./deshacer-asignacion";
 
 const e = (assigned_driver: string | null, route_seq: number | null, pickup_seq: number | null = null): EstadoDeParada => ({ assigned_driver, route_seq, load_no: null, pickup_seq });
 const marca = (fijadaAntes = false, pallets = 2) => ({ fijadaAntes, fijadaDespues: false, etapa: "ready", dia: "2026-01-10", pallets });
@@ -144,6 +144,9 @@ describe("deshacer «Quitar» cuando otra persona metió una orden en ese puesto
     const l: [string, number, number][] = [["o1", 0, -0.5], ["o3", 2, 0.5]];
     const { p, parche } = tras(l);
     expect(parche).toEqual({ assigned_driver: "Ana", route_seq: 1, pickup_seq: 0.501 });
+    // No cambió de puesto: no se avisa. La que sí fue a otro, sí.
+    expect(cambianDePuesto(p.reubicadas, quitada().antes)).toEqual([]);
+    expect(cambianDePuesto(tras([["o9", 1, 0.5]]).p.reubicadas, quitada().antes)).toEqual(["o2"]);
     const h = trasVolverAsignacion(anota(HISTORIAL_VACIO, quitada()), "deshacer", p.vuelven, p.conVecinas, p.reubicadas);
     expect(vuelta(h.rehacer[0], [fila("o2", e("Ana", 1, 0.501))], { dir: "rehacer", ocupantes: ocupa(l) }).saltos).toEqual([]);
   });

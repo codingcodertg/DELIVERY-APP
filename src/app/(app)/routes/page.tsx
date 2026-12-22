@@ -170,7 +170,7 @@ import { paradasTarde } from "@/lib/gestor/tarde-en-la-ruta";
 import { deshaceEsteOptimizar, resultadoEnLaTarjeta, type ResultadoEnLaTarjeta } from "@/lib/gestor/resultado-de-optimizar";
 import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, loteParaReintentar, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
 import { huellaDeLaRuta, rutasAOptimizar, type CambioDeAsignacion } from "@/lib/auto-optimizar";
-import { loQueSeEscribio, planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Ocupante, type Salto } from "@/lib/gestor/deshacer-asignacion";
+import { cambianDePuesto, loQueSeEscribio, planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Ocupante, type Salto } from "@/lib/gestor/deshacer-asignacion";
 
 import {
   anota, barrasDeLaRuta, botonDeVolver, choquesAlVolver, descartaElDeArriba, escriturasHacia, fotoDe, fotoDeFilas, fotoTrasReordenar,
@@ -3500,11 +3500,11 @@ export default function RoutesPage() {
     for (const x of rutas) {
       const laneKey = x.nombre;
       // Lo que se confirmó, tal cual: la suya sin mover (menos lo que se fue a otro) y las que llegan en su puesto (D-1201).
-      const estan = new Set(x.paradas.map((q) => q.orden));
-      const suyas = (byDriver.get(laneKey) ?? []).filter((d) => estan.has(d.id));
+      const deOtro = new Set(r.rutas.flatMap((y) => (y === x ? [] : y.paradas.map((q) => q.orden))));
+      const suyas = (byDriver.get(laneKey) ?? []).filter((d) => !deOtro.has(d.id));
       const traidas = x.nuevas.filter((id) => !suyas.some((d) => d.id === id)).map((id) => porId.get(id)).filter((d): d is Delivery => !!d);
       const stops = [...suyas, ...traidas];
-      const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null);
+      const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null, suyas.map((d) => d.id));
       const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));
       const e = escrituraDeLaLista(lista, desde);
       const recogidas = hayRecogidaGuardada ? e.pickupSeqById : undefined;
@@ -3784,7 +3784,7 @@ export default function RoutesPage() {
     setHistorial((h) => trasVolverAsignacion(resella(h, sellos), dir, volvieron, plan.conVecinas && fallidas.size === 0, plan.reubicadas));
     setAvisoMejorLugar(null);
     // Solo se avisa de la que cambió de PUESTO; la que solo cambió el número de su recogida quedó donde estaba.
-    const movidas = Object.keys(plan.reubicadas).filter((id) => volvieron.includes(id) && plan.reubicadas[id].route_seq !== objetivoDe(m, dir)[id]?.route_seq);
+    const movidas = cambianDePuesto(plan.reubicadas, objetivoDe(m, dir)).filter((id) => volvieron.includes(id));
     const a = textoDeVuelta(dir, m.etiqueta, volvieron.length, saltos, (id) => { const d = deliveriesRef.current.find((x) => x.id === id); return d ? facturaYId(d).principal : id.slice(0, 6); }, movidas);
     notify(t(a.en, a.es), saltos.length || movidas.length ? { ms: 8000 } : undefined);
   };
