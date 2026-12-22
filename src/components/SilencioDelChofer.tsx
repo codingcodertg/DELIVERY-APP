@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { silencioCorto, silencioDelGps } from "@/lib/gps-silencio";
-import { ordenesCargadasDe } from "@/lib/turno-automatico";
 import { useUbicacionesDeChoferes } from "@/lib/ubicaciones-de-choferes";
 import { isoInTZ } from "@/lib/utils";
 
@@ -13,7 +12,7 @@ import { isoInTZ } from "@/lib/utils";
  * tocarla. Nada si reporta, si no trabaja hoy o si el día que se mira no es hoy (`fecha`): es un dato de ahora.
  */
 export function SilencioDelChofer({ chofer, fecha }: { chofer: string; fecha: string }) {
-  const { users, shifts, events, deliveries, notify } = useData();
+  const { users, shifts, events, notify } = useData();
   const { t } = usePrefs();
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(id); }, []);
@@ -30,9 +29,8 @@ export function SilencioDelChofer({ chofer, fecha }: { chofer: string; fecha: st
       turnos: shifts.filter((x) => x.driver_id === id),
       ultimo: ubicaciones.find((l) => l.driver_id === id) ?? null,
       marcas: events.filter((e) => e.created_by === id && (e.kind === "picked_up" || e.kind === "delivered")).map((e) => Date.parse(e.created_at)),
-      cargasVigentes: ordenesCargadasDe(deliveries, chofer, hoy),
     });
-  }, [activo, ahora, hoy, chofer, users, shifts, ubicaciones, events, deliveries]);
+  }, [activo, ahora, hoy, chofer, users, shifts, ubicaciones, events]);
 
   if (!s) return null;
   const texto = t(s.en, s.es);

@@ -6,7 +6,9 @@ import { useLiveLocation } from "@/lib/useLiveLocation";
 import { deviceId, isShiftDevice } from "@/lib/device-id";
 import { isNativeApp, openLocationSettings } from "@/lib/native-bridge";
 import { avisoDeGps } from "@/lib/gps-del-turno";
-import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO } from "@/lib/turno-automatico";
+import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO, trabajoHoy, turnoEnciendeElGps } from "@/lib/turno-automatico";
+import { diaDelPunto, topeDelDia } from "@/lib/corte-del-gps";
+import { useCorteDelGps } from "@/lib/usa-corte-del-gps";
 import { APK_DOWNLOAD_URL } from "@/lib/app-update";
 import { usePrefs } from "@/lib/prefs";
 import { todayISO } from "@/lib/utils";
@@ -46,6 +48,9 @@ export function LocationTracker({ me }: { me: Profile }) {
   const shift = useMemo(() => shifts.find((s) => s.driver_id === me.id && !s.ended_at) ?? null, [shifts, me.id]);
   const esteTelefono = !!shift && isShiftDevice(shift.device_id, deviceId());
 
+  // El dueño (2026-12-21): el GPS se apaga a las 7 PM, o desde las 6 al llegar a su tienda, «y hasta el dia siguiente».
+  const { dia: hoy, apagado, hasta: apagadoDesde, preguntando } = useCorteDelGps(me.role === "driver" && isNativeApp());
+
   // D-831: el turno empieza al cargar la primera orden y termina con la última entrega, sin tocar el botón. Solo en
   // la app Android (la única con GPS de verdad). Un turno abierto a mano no se toca. `clockIn` ya rechaza un segundo
   // turno abierto, así que repetir el efecto no duplica nada.
@@ -57,18 +62,27 @@ export function LocationTracker({ me }: { me: Profile }) {
   const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     if (decidiendoRef.current) { cambioEsperandoRef.current = true; return; }
-    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp(), hoy: todayISO(), cargado: ready && deliveries.length > 0 });
-    if (!que) return;
+    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp(), hoy: todayISO(), cargado: ready && deliveries.length > 0, apagado });
+    if (!que || (que === "abrir" && preguntando)) return;
+    // El turno automático termina a la hora del corte, no cuando la página despierta (a veces a la mañana siguiente).
+    const deOtroDia = shift && diaDelPunto(Date.parse(shift.started_at)) < todayISO() ? new Date(topeDelDia(diaDelPunto(Date.parse(shift.started_at)))).toISOString() : null;
+    const fin = shift ? deOtroDia ?? (apagado ? apagadoDesde : null) : null;
+    const alCorte = fin && shift && fin > new Date(shift.started_at).toISOString() ? fin : null;
     decidiendoRef.current = true;
-    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : clockOut(me.id)).finally(() => {
+    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : alCorte ? clockOut(me.id, alCorte) : clockOut(me.id)).finally(() => {
       decidiendoRef.current = false;
       // Solo si algo cambió mientras tanto: repetir siempre haría un bucle cuando la base rechaza el turno.
       if (cambioEsperandoRef.current) { cambioEsperandoRef.current = false; setVuelta((n) => n + 1); }
     });
-  }, [ready, deliveries, shift, me.id, me.full_name, clockIn, clockOut, vuelta]);
+  }, [ready, deliveries, shift, me.id, me.full_name, clockIn, clockOut, vuelta, hoy, apagado, apagadoDesde, preguntando]);
+
+  // Solo importa para un turno a mano que sigue abierto de otro día.
+  const trabajando = useMemo(() => trabajoHoy(deliveries, me.full_name, hoy), [deliveries, me.full_name, hoy]);
 
   const track = useMemo(() => {
     if (!shift) return false;
+    // Pasó el corte de hoy, o es un turno de otro día que hoy no ha empezado: aunque siga abierto, no se rastrea.
+    if (apagado || !turnoEnciendeElGps({ note: shift.note, diaDeInicio: diaDelPunto(Date.parse(shift.started_at)), hoy, trabajoHoy: trabajando })) return false;
     // ONLY THE PHONE THAT CLOCKED IN.
     //
     // A driver's account can be signed in on more than one device — the office
@@ -86,7 +100,7 @@ export function LocationTracker({ me }: { me: Profile }) {
     // report with the screen off anyway, so this costs nothing real and shuts
     // the office's laptop out of the driver's track for good.
     return isNativeApp();
-  }, [shift]);
+  }, [shift, apagado, hoy, trabajando]);
 
   const { status, native } = useLiveLocation(track);
 

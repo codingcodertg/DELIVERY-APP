@@ -20,6 +20,8 @@ import { firmaLlaveDeGps } from "@/lib/gps-token";
 const SECRETO = "secreto-de-prueba";
 const env = { ...process.env };
 beforeEach(() => {
+  // Hora fija, mediodía en Texas: de las 7 PM a medianoche la ingesta no guarda nada, y estas pruebas no van de eso.
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-16T18:00:00Z"));
   process.env.GPS_TOKEN_SECRET = SECRETO;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "svc";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
@@ -28,7 +30,7 @@ beforeEach(() => {
   perfil = { data: { left_at: null }, error: null };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(() => { process.env = { ...env }; vi.restoreAllMocks(); });
+afterEach(() => { process.env = { ...env }; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const llave = () => firmaLlaveDeGps("chofer-1", Date.now(), SECRETO).token;
 const punto = (i: number) => ({

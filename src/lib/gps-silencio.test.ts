@@ -5,7 +5,7 @@ import { porQueNoReporta } from "./gps-del-turno";
 const AHORA = Date.parse("2026-12-16T18:00:00Z"); // mediodía en Texas
 const hace = (min: number) => new Date(AHORA - min * 60_000).toISOString();
 const turno = (o: Partial<DatosDelSilencio["turnos"][number]> = {}) => ({ started_at: hace(180), ended_at: null, note: "auto: carga", app: "apk/14 · web 1.0.0", gps: "live", ...o });
-const s = (o: Partial<DatosDelSilencio>) => silencioDelGps({ ahora: AHORA, turnos: [turno()], ultimo: { recorded_at: hace(40), battery_pct: 60 }, marcas: [], cargasVigentes: 1, ...o });
+const s = (o: Partial<DatosDelSilencio>) => silencioDelGps({ ahora: AHORA, turnos: [turno()], ultimo: { recorded_at: hace(40), battery_pct: 60 }, marcas: [], ...o });
 
 describe("silencioDelGps", () => {
   it("reportando, o recién empezado: nada", () => {
@@ -38,9 +38,14 @@ describe("silencioDelGps", () => {
   });
   it("turno olvidado de otro día: nota, no alarma; y si marca hoy desde otro aparato, eso", () => {
     const viejo = [turno({ started_at: hace(3 * 1440) })];
-    expect(s({ turnos: viejo, ultimo: null, cargasVigentes: 0 })).toMatchObject({ motivo: "turno_olvidado", hayQueHacer: false });
-    expect(s({ turnos: viejo, ultimo: null, cargasVigentes: 0, marcas: [AHORA - 60 * 60_000] })?.motivo).toBe("sin_turno");
-    expect(s({ turnos: viejo, ultimo: null, cargasVigentes: 2 })?.motivo).toBe("sin_red_o_cerrada");
+    expect(s({ turnos: viejo, ultimo: null })).toMatchObject({ motivo: "turno_olvidado", hayQueHacer: false });
+    expect(s({ turnos: viejo, ultimo: null, marcas: [AHORA - 60 * 60_000] })?.motivo).toBe("sin_turno");
+    expect(s({ turnos: [turno({ started_at: hace(3 * 1440), note: null })], ultimo: null })?.motivo).toBe("sin_red_o_cerrada");
+  });
+  it("desde las 7 PM el GPS está apagado para todos: callar es lo normal", () => {
+    const con = (ahora: string) => s({ ahora: Date.parse(ahora), turnos: [turno()], ultimo: { recorded_at: hace(40) }, marcas: [AHORA] });
+    expect(con("2026-12-17T00:59:00Z")).not.toBeNull(); // 18:59
+    expect(con("2026-12-17T01:00:00Z")).toBeNull();     // 19:00
   });
   it("el tiempo, corto", () => expect([null, 42, 180, 6 * 1440].map(silencioCorto)).toEqual(["", "42m", "3h", "6d"]));
 });

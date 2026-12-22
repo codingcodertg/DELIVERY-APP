@@ -1,4 +1,5 @@
 import { installedApkVersion } from "@/lib/app-update";
+import { pasoLasSiete } from "@/lib/corte-del-gps";
 import { BATERIA_AGOTADA_PCT, esTurnoDeNavegador } from "@/lib/gps-del-turno";
 import { STALE_AFTER_MIN } from "@/lib/tracking-health";
 import { turnoAutomaticoVencido } from "@/lib/turno-automatico";
@@ -19,7 +20,7 @@ import { isoInTZ } from "@/lib/utils";
 
 export type MotivoDeSilencio =
   | "sin_turno"        // hoy recogió o entregó, y no hubo ni un turno: navegador o iPhone
-  | "turno_olvidado"   // turno automático de otro día, sin carga vigente: no hay nada que rastrear
+  | "turno_olvidado"   // turno automático de otro día: terminó en el corte de aquel día
   | "navegador" | "sin_permiso" | "ubicacion_apagada"
   | "bateria" | "apk_vieja" | "sin_red_o_cerrada";
 
@@ -44,18 +45,17 @@ export interface DatosDelSilencio {
   ultimo: { recorded_at: string; battery_pct?: number | null } | null;
   /** Cuándo marcó ÉL «recogido» o «entregado» (ms). Las marcas de la oficina no dicen nada de su teléfono. */
   marcas: readonly number[];
-  /** Órdenes cargadas que cuentan hoy (`ordenesCargadasDe` con `hoy`). */
-  cargasVigentes: number;
 }
 
 const dia = (ms: number) => isoInTZ(new Date(ms));
 
-/** null = no hay nada que decir: reporta, acaba de empezar, o no está trabajando. */
+/** null = no hay nada que decir: reporta, acaba de empezar, no está trabajando, o ya pasaron las 7 PM (se apaga solo). */
 export function silencioDelGps(x: DatosDelSilencio): SilencioDeGps | null {
+  if (pasoLasSiete(x.ahora)) return null;
   const hoy = dia(x.ahora);
   const deHoy = x.marcas.filter((m) => m <= x.ahora && dia(m) === hoy);
   const sinCerrar = x.turnos.find((s) => !s.ended_at) ?? null;
-  const olvidado = !!sinCerrar && turnoAutomaticoVencido({ note: sinCerrar.note, diaDeInicio: dia(Date.parse(sinCerrar.started_at)), hoy, cargasVigentes: x.cargasVigentes });
+  const olvidado = !!sinCerrar && turnoAutomaticoVencido({ note: sinCerrar.note, diaDeInicio: dia(Date.parse(sinCerrar.started_at)), hoy });
   // Un turno olvidado de otro día no cuenta como turno de hoy si el chofer está marcando órdenes desde otro aparato.
   const abierto = olvidado && deHoy.length ? null : sinCerrar;
 
@@ -79,8 +79,8 @@ export function silencioDelGps(x: DatosDelSilencio): SilencioDeGps | null {
   const di = (motivo: MotivoDeSilencio, en: string, es: string, hayQueHacer = true): SilencioDeGps => ({ motivo, minutos, hayQueHacer, en, es });
 
   if (olvidado) {
-    return di("turno_olvidado", `Shift left open since ${dia(inicio)}, nothing loaded today. It closes when the driver opens the app.`,
-      `Turno abierto desde el ${dia(inicio)}, sin nada cargado hoy. Se cierra cuando el chofer abra la app.`, false);
+    return di("turno_olvidado", `Shift left open since ${dia(inicio)}. It closes when the driver opens the app.`,
+      `Turno abierto desde el ${dia(inicio)}. Se cierra cuando el chofer abra la app.`, false);
   }
   if (esTurnoDeNavegador(abierto.app)) return di("navegador", "Clocked in from a browser: it does not share the location. Use the Android app.", "Marcó entrada desde un navegador: no comparte la ubicación. Tiene que usar la app de Android.");
   if (abierto.gps === "denied") return di("sin_permiso", "The phone denied the location permission. Settings → Apps → iFloor → Location → Allow all the time.", "El teléfono negó el permiso de ubicación. Ajustes → Apps → iFloor → Ubicación → Permitir siempre.");

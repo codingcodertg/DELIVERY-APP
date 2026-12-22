@@ -757,9 +757,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     const row: DriverShift = { id: uid(), driver_id: driverId, started_at: new Date().toISOString(), ended_at: null, note: null, device_id: deviceId(), created_at: new Date().toISOString() };
     persist({ ...s, shifts: [row, ...(s.shifts ?? [])] });
   }, [persist]);
-  const clockOut = useCallback<DataState["clockOut"]>(async (driverId) => {
+  const clockOut = useCallback<DataState["clockOut"]>(async (driverId, at) => {
     const s = storeRef.current;
-    const now = new Date().toISOString();
+    const now = at ?? new Date().toISOString();
     persist({ ...s, shifts: (s.shifts ?? []).map((sh) => (sh.driver_id === driverId && !sh.ended_at ? { ...sh, ended_at: now } : sh)) });
   }, [persist]);
 

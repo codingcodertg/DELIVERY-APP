@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useData } from "@/lib/data-provider";
+import { diaDelPunto, topeDelDia } from "@/lib/corte-del-gps";
 import { shouldSend, heartbeatDue, HEARTBEAT_MS, MIN_MOVE_M } from "@/lib/location-filter";
 import { directUploadAvailable, isNativeApp, startDirectUpload, startNativeWatch, startTimedPositions, type NativeFix } from "@/lib/native-bridge";
 
@@ -104,6 +105,8 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
     if (!active) { setStatus("off"); lastRef.current = null; acceptedRef.current = null; pendingRef.current = []; return; }
     // D-835: a fix taken before tracking started is the previous trip's last position, not where the truck is.
     const startedAt = Date.now();
+    // Nada capturado desde las 7 PM del día en que empezó: una página congelada despierta al día siguiente con la noche en cola.
+    const tope = topeDelDia(diaDelPunto(startedAt));
 
     let cancelled = false;
     let stopNative: (() => void) | null = null;
@@ -122,6 +125,7 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
       // a burst of 20 minutes of fixes delivered in one second is 20 minutes of road, not 240 duplicates.
       const at = Date.parse(fix.recorded_at ?? "") || Date.now();
       if (at < startedAt - 60_000) return;
+      if (at >= tope) return;
       if (!shouldSend({ lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy_m }, acceptedRef.current, at)) return;
       acceptedRef.current = { lat: fix.lat, lng: fix.lng, at };
       pendingRef.current.push(fix);
@@ -169,7 +173,7 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
       const last = lastRef.current;
       if (!fix || !last || !heartbeatDue(last.at, Date.now())) return;
       const now = Date.now();
-      if (inFlightRef.current) return;
+      if (inFlightRef.current || now >= tope) return;
       void (async () => {
         inFlightRef.current = true;
         let ok = false;

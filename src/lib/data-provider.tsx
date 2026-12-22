@@ -353,7 +353,8 @@ export interface DataState {
   // driver shift clock (idle-time KPI)
   shifts: DriverShift[];
   clockIn: (driverId: string, note?: string | null) => Promise<void>;
-  clockOut: (driverId: string) => Promise<void>;
+  /** `at` (ISO): a qué hora terminó de verdad, si no es ahora (el corte del GPS cierra el turno automático a su hora). */
+  clockOut: (driverId: string, at?: string) => Promise<void>;
   /** D-714: el rastreador escribe el último estado del GPS en el turno abierto (migración 206). */
   marcaGpsDelTurno: (shiftId: string, gps: string) => Promise<void>;
 
@@ -2989,10 +2990,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     await reloadAll();
   }, [supabase, shiftsView, notify, reloadAll, queueShiftOp, t_offlineSaved]);
 
-  const clockOut = useCallback<DataState["clockOut"]>(async (driverId) => {
+  const clockOut = useCallback<DataState["clockOut"]>(async (driverId, alCorte) => {
     const open = shiftsView.find((sh) => sh.driver_id === driverId && !sh.ended_at);
     if (!open) return;
-    const at = new Date().toISOString();
+    const at = alCorte ?? new Date().toISOString();
     // A shift that only exists in the queue (id `local-…`) cannot be closed on the server yet:
     // queue the "out" behind the "in" and let the replay do both in order.
     if (open.id.startsWith("local-")) {

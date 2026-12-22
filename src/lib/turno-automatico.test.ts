@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO, ordenesCargadasDe, turnoAutomaticoVencido } from "./turno-automatico";
+import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO, ordenesCargadasDe, trabajoHoy, turnoAutomaticoVencido, turnoEnciendeElGps } from "./turno-automatico";
 import { HEARTBEAT_MS, MIN_INTERVAL_MS, MIN_MOVE_M } from "./location-filter";
 
 /** D-831: el turno del chofer empieza al cargar la primera orden y termina con la última entrega. */
@@ -63,12 +63,34 @@ describe("el turno no sigue de noche por una orden olvidada", () => {
     expect(con(O2("ready", hoy), "2026-12-15T15:00:00Z")).toBe("cerrar");
     expect(decideTurnoAutomatico({ ordenes: [O2("ready", hoy)], nombre: "Juan", turnoAbierto: null, nativa: true, hoy, cargado: true })).toBeNull();
   });
-  it("vencido: automático, de un día anterior y sin carga vigente", () => {
-    const v = { note: NOTA_TURNO_AUTOMATICO, diaDeInicio: "2026-12-15", hoy, cargasVigentes: 0 };
+  it("vencido: automático y de un día anterior, lleve la carga que lleve", () => {
+    const v = { note: NOTA_TURNO_AUTOMATICO, diaDeInicio: "2026-12-15", hoy };
     expect(turnoAutomaticoVencido(v)).toBe(true);
     expect(turnoAutomaticoVencido({ ...v, note: null })).toBe(false);
     expect(turnoAutomaticoVencido({ ...v, diaDeInicio: hoy })).toBe(false);
-    expect(turnoAutomaticoVencido({ ...v, cargasVigentes: 1 })).toBe(false);
+    // Ayer se apagó en el corte con carga de hoy arriba: se cierra, y esa misma carga abre el turno de hoy.
+    expect(d([C(hoy)], { ...auto, started_at: "2026-12-15T15:00:00Z" } as typeof auto)).toBe("cerrar");
+    expect(d([C(hoy)], null)).toBe("abrir");
+  });
+  it("pasado el corte de hoy nada abre un turno, y el automático se cierra aunque quede carga", () => {
+    const x = (turnoAbierto: typeof auto | typeof manual | null, cargado = true) => decideTurnoAutomatico({ ordenes: [C(hoy)], nombre: "Juan", turnoAbierto, nativa: true, hoy, cargado, apagado: true });
+    expect(x(null)).toBeNull();
+    expect(x(auto)).toBe("cerrar");
+    expect(x(auto, false)).toBe("cerrar");
+    expect(x(manual)).toBeNull();
+  });
+  it("qué turno abierto enciende el GPS: el de hoy; el de otro día a mano, con la primera orden de hoy; el automático, nunca", () => {
+    const e = (note: string | null, diaDeInicio: string, trabajo: boolean) => turnoEnciendeElGps({ note, diaDeInicio, hoy, trabajoHoy: trabajo });
+    expect([e(null, hoy, false), e(NOTA_TURNO_AUTOMATICO, hoy, false)]).toEqual([true, true]);
+    expect([e(null, "2026-12-15", false), e(null, "2026-12-15", true)]).toEqual([false, true]);
+    expect([e(NOTA_TURNO_AUTOMATICO, "2026-12-15", false), e(NOTA_TURNO_AUTOMATICO, "2026-12-15", true)]).toEqual([false, false]);
+  });
+  it("trabajoHoy: recogió o entregó él, en el día de Texas", () => {
+    const o = (x: object) => [{ assigned_driver: "Juan ", ...x }];
+    expect(trabajoHoy(o({ pickup_gps_at: "2026-12-16T06:00:00Z" }), "Juan", hoy)).toBe(true);  // 00:00 en Texas
+    expect(trabajoHoy(o({ pickup_gps_at: "2026-12-16T05:59:00Z" }), "Juan", hoy)).toBe(false); // 23:59 de ayer
+    expect(trabajoHoy(o({ pod_delivered_at: "2026-12-16T15:00:00Z" }), "Juan", hoy)).toBe(true);
+    expect(trabajoHoy(o({ pod_delivered_at: "2026-12-16T15:00:00Z" }), "Otro", hoy)).toBe(false);
   });
   it("LocationTracker pasa el día y espera a las órdenes", () => {
     expect(leer("src/components/LocationTracker.tsx")).toContain("hoy: todayISO(), cargado: ready && deliveries.length > 0");
@@ -90,6 +112,10 @@ describe("cableado", () => {
     expect(lt).toContain("decideTurnoAutomatico(");
     expect(lt).toContain("clockIn(me.id, NOTA_TURNO_AUTOMATICO)");
     expect(lt).toContain("clockOut(me.id)");
+    // El corte (2026-12-21): apaga el GPS por sí mismo, no solo a través del cierre del turno, y a mano o automático.
+    expect(lt).toContain("if (apagado || !turnoEnciendeElGps(");
+    expect(lt).toContain('if (!que || (que === "abrir" && preguntando)) return;');
+    expect(leer("src/lib/useLiveLocation.ts")).toContain("if (at >= tope) return;");
     const dp = leer("src/lib/data-provider.tsx");
     expect(dp).toContain("clockIn: (driverId: string, note?: string | null) => Promise<void>;");
     expect(dp).toContain("started_at: at, app: appActual(), note: note ?? null");
