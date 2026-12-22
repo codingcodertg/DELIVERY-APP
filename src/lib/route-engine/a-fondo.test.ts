@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PARAMETROS_POR_DEFECTO } from "./evalua";
 import { planifica } from "./planifica";
+import { validaLaRuta } from "./validador";
 import type { ChoferEntrada, Entrada, OrdenEntrada, Parametros, Plan } from "./types";
 
 /** `aFondo` (motor-12) busca más, pero nunca cambia un plan por otro peor en algo de lo que se mira. Días inventados y apretados. */
@@ -25,6 +26,7 @@ function diaApretado(semilla: number): Entrada {
   })) as OrdenEntrada[];
   return { ordenes, choferes, matriz };
 }
+const reglasRotas = (e: Entrada, p: Plan) => p.rutas.reduce((n, r) => n + (r.paradas.length ? validaLaRuta({ chofer: e.choferes.find((c) => c.id === r.chofer)!, ordenes: e.ordenes.filter((o) => r.paradas.some((x) => x.orden === o.id)), secuencia: r.paradas }).violaciones.length : 0), 0);
 const jornada = (p: Plan) => p.rutas.reduce((n, r) => n + r.duracionMin, 0);
 const masImportante = (e: Entrada, p: Plan) => Math.min(9, ...p.sinAsignar.map((x) => RANGO[e.ordenes.find((o) => o.id === x.orden)!.prioridad ?? "normal"]));
 
@@ -36,6 +38,7 @@ describe("buscar a fondo", () => {
       expect(plan.sinAsignar.length, `día ${k}`).toBeLessThanOrEqual(antes.sinAsignar.length);
       expect(masImportante(e, plan), `día ${k}`).toBeGreaterThanOrEqual(masImportante(e, antes));
       expect(plan.violaciones, `día ${k}`).toEqual([]);
+      expect(reglasRotas(e, plan), `día ${k}: volver a la misma tienda, descargar primero`).toBeLessThanOrEqual(reglasRotas(e, antes));
       const cuentas = [...plan.rutas.flatMap((r) => r.paradas.filter((p) => p.tipo === "D").map((p) => p.orden)), ...plan.sinAsignar.map((x) => x.orden)].sort();
       expect(cuentas, `día ${k}`).toEqual(e.ordenes.map((o) => o.id).sort());
       if (plan.sinAsignar.length < antes.sinAsignar.length) { meteMas++; continue; }

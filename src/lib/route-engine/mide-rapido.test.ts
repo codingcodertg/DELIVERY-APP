@@ -47,7 +47,7 @@ function aLoLargo(o: OrdenEntrada, c: ChoferEntrada, base: ParadaRef[], rutas: M
   };
   if (o.recogidaHecha) for (let d = base.length; d >= 0; d--) prueba(-1, d);
   else for (let p = base.length; p >= 0; p--) for (let d = base.length; d >= p; d--) prueba(p, d);
-  return mejor && { p: mejor.p, d: mejor.d };
+  return mejor && { p: mejor.p, d: mejor.d, total: mejor.nota[0] };
 }
 
 describe("mide-rapido elige el mismo hueco que probarlos todos con evaluaRuta", () => {
