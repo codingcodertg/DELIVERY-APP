@@ -676,6 +676,8 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
     let actual = inicial.total, fueraAhora = fuera;
     let mejor = { estado: copia(), fuera, total: inicial.total };
     const huecoPara = (o: OrdenEntrada): Hueco | undefined => {
+      // Sin punto no cabe en ninguna ruta: probarla en cada sacudida, con la búsqueda larga, eran 35 segundos de un día de 30 órdenes.
+      if (!o.destino || (!o.origen && !o.recogidaHecha)) return undefined;
       let total = Infinity, haz: (() => Hueco) | undefined;
       for (const c of permitidos(o)) {
         const base = estado.secuencias.get(c.id)!;
