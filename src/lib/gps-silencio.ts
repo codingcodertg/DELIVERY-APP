@@ -3,7 +3,7 @@ import { pasoLasSiete, seisDelDia } from "@/lib/corte-del-gps";
 import { BATERIA_AGOTADA_PCT, esTurnoDeNavegador } from "@/lib/gps-del-turno";
 import { metros } from "@/lib/reportes-choferes/rastro";
 import { RADIO_DE_PARADA_M } from "@/lib/reportes-choferes/visitas";
-import { STALE_AFTER_MIN } from "@/lib/tracking-health";
+import { STALE_AFTER_MIN, type TrackingGap } from "@/lib/tracking-health";
 import { turnoAutomaticoVencido } from "@/lib/turno-automatico";
 import { isoInTZ } from "@/lib/utils";
 
@@ -97,7 +97,8 @@ export function silencioDelGps(x: DatosDelSilencio): SilencioDeGps | null {
 }
 
 /** Un renglón del aviso «no están reportando su ubicación» del Gestor. */
-export interface AvisoDeSilencio { driverId: string; driver: string; quietForMin: number | null; motivo: MotivoDeSilencio; en: string; es: string }
+export interface AvisoDeSilencio { driverId: string; driver: string; quietForMin: number | null; motivo: MotivoDeSilencio; en: string; es: string; /** Lo que dice su turno abierto (app, estado del GPS…), para `porQueNoReporta` (D-714). */ hueco: HuecoDelTurno | null }
+type HuecoDelTurno = Pick<TrackingGap, "driverId" | "app" | "gps" | "desde" | "bateria">;
 
 /** Hasta cuántos minutos antes de las 6 PM un último punto en una tienda cuenta como «ya llegó». */
 const LLEGO_ANTES_MIN = 10;
@@ -111,7 +112,7 @@ const LLEGO_ANTES_MIN = 10;
  */
 export function avisosDeSilencio(x: {
   ahora: number;
-  huecos: readonly { driverId: string }[];
+  huecos: readonly HuecoDelTurno[];
   /** Los choferes que esta pantalla puede ver. */
   choferes: readonly { id: string; full_name: string }[];
   turnos: readonly (DatosDelSilencio["turnos"][number] & { driver_id: string })[];
@@ -120,7 +121,7 @@ export function avisosDeSilencio(x: {
   tiendas: readonly { lat?: number | null; lng?: number | null }[];
 }): AvisoDeSilencio[] {
   if (pasoLasSiete(x.ahora)) return [];
-  const enHueco = new Set(x.huecos.map((h) => h.driverId));
+  const enHueco = new Map(x.huecos.map((h) => [h.driverId, h]));
   const seis = seisDelDia(dia(x.ahora));
   const out: AvisoDeSilencio[] = [];
   for (const c of x.choferes) {
@@ -134,7 +135,7 @@ export function avisosDeSilencio(x: {
     const u = ultimo;
     if (u && x.ahora >= seis && Date.parse(u.recorded_at) >= seis - LLEGO_ANTES_MIN * 60_000
       && x.tiendas.some((t) => t.lat != null && t.lng != null && metros(u, { lat: t.lat, lng: t.lng }) <= RADIO_DE_PARADA_M)) continue;
-    out.push({ driverId: c.id, driver: c.full_name, quietForMin: s.minutos, motivo: s.motivo, en: s.en, es: s.es });
+    out.push({ driverId: c.id, driver: c.full_name, quietForMin: s.minutos, motivo: s.motivo, en: s.en, es: s.es, hueco: enHueco.get(c.id) ?? null });
   }
   return out.sort((a, b) => (b.quietForMin ?? Infinity) - (a.quietForMin ?? Infinity));
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { avisosDeSilencio, silencioDelGps, type DatosDelSilencio } from "./gps-silencio";
 import { porQueNoReporta } from "./gps-del-turno";
@@ -56,13 +57,24 @@ describe("avisosDeSilencio: la lista del aviso del Gestor", () => {
   const SEIS = Date.parse("2026-12-17T00:00:00Z"); // las 6 PM en Texas
   const T = { lat: 30, lng: -90 };
   const choferes = [{ id: "a", full_name: "Chofer A" }, { id: "b", full_name: "Chofer B" }];
+  const HUECO = { driverId: "a", app: "apk/14", gps: "denied", desde: hace(180), bateria: 60 };
   const lista = (ahora: number, o: Partial<Parameters<typeof avisosDeSilencio>[0]> = {}) => avisosDeSilencio({
-    ahora, choferes, huecos: [{ driverId: "a" }], turnos: [{ ...turno(), driver_id: "a" }], ubicaciones: [], eventos: [], tiendas: [T], ...o });
+    ahora, choferes, huecos: [HUECO], turnos: [{ ...turno(), driver_id: "a" }], ubicaciones: [], eventos: [], tiendas: [T], ...o });
   const punto = (ms: number, sitio = { lat: 31, lng: -90 }) => ({ driver_id: "a", recorded_at: new Date(ms).toISOString(), battery_pct: 60, ...sitio });
   const marca = (created_by: string, ms: number) => ({ created_by, kind: "delivered", created_at: new Date(ms).toISOString() });
   it("en turno y callado: con su porqué", () => {
     expect(lista(AHORA, { ubicaciones: [punto(AHORA - 50 * 60_000), punto(AHORA - 40 * 60_000)], turnos: [{ ...turno({ gps: "denied" }), driver_id: "a" }] }))
       .toMatchObject([{ driver: "Chofer A", quietForMin: 40, motivo: "sin_permiso" }]);
+  });
+  it("la app y el estado del GPS (D-714) siguen entre paréntesis, y el porqué va detrás, no en su lugar", () => {
+    const [a] = lista(AHORA);
+    expect(porQueNoReporta(a.hueco, false, new Date(AHORA))).toBe("apk/14, location permission denied");
+    expect(lista(AHORA, { huecos: [], turnos: [], eventos: [marca("b", AHORA - 60 * 60_000)] })[0].hueco).toBeNull();
+    const pagina = readFileSync("src/app/(app)/routes/page.tsx", "utf8");
+    expect(pagina).toContain('const porQue = porQueNoReporta(g.hueco, t("en", "es") === "es");');
+    expect(pagina).toContain('${porQue ? `, ${porQue}` : ""}): ${t(g.en, g.es)}`');
+    // El título solo deja de decir «en turno» si alguno de la lista no tiene turno.
+    expect(pagina).toContain('trackingIssues.some((g) => g.motivo === "sin_turno")');
   });
   it("sin turno pero marcando hoy (iPhone): sale; las marcas de la oficina no cuentan, y sin marcas tampoco", () => {
     const eventos = [marca("b", AHORA - 60 * 60_000), marca("oficina", AHORA - 60 * 60_000)];

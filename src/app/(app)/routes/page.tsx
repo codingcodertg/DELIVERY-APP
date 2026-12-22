@@ -96,6 +96,7 @@ import type { Foto } from "@/lib/arrastre-de-paradas";
 import { driverOf, orderLaneKey as orderLaneKeyPure, planMerge } from "@/lib/route-lanes";
 import { COLUMN_WIDTHS, anchoDeTabla, useColWidthMap } from "@/lib/use-col-widths";
 import { liveDriverNames, trackingGaps } from "@/lib/tracking-health";
+import { porQueNoReporta } from "@/lib/gps-del-turno";
 import { avisosDeSilencio } from "@/lib/gps-silencio";
 import { useAutoGeocode } from "@/lib/useAutoGeocode";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
@@ -4398,13 +4399,15 @@ export default function RoutesPage() {
         <div className="card" style={{ marginBottom: 14, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
           <b style={{ color: "var(--amber-text)" }}>
-            📡 {t(`${trackingIssues.length} driver(s) on shift aren't reporting their location`,
+            📡 {trackingIssues.some((g) => g.motivo === "sin_turno")
+              ? t(`${trackingIssues.length} driver(s) aren't reporting their location`, `${trackingIssues.length} chofer(es) no están reportando su ubicación`)
+              : t(`${trackingIssues.length} driver(s) on shift aren't reporting their location`,
                   `${trackingIssues.length} chofer(es) en turno no están reportando su ubicación`)}
           </b>
           <CerrarAviso aviso={AVISOS_DEL_GESTOR.choferesSinSenal} onCerrar={() => cierraAvisoDelGestor(AVISOS_DEL_GESTOR.choferesSinSenal)} />
           </div>
           <div className="hint" style={{ marginTop: 4 }}>
-            {trackingIssues.map((g) => `${g.driver} (${g.quietForMin == null ? t("no fix yet", "sin señal aún") : `${g.quietForMin} min`}): ${t(g.en, g.es)}`).join(" · ")}
+            {trackingIssues.map((g) => { const porQue = porQueNoReporta(g.hueco, t("en", "es") === "es"); return `${g.driver} (${g.quietForMin == null ? t("no fix yet", "sin señal aún") : t(`${g.quietForMin} min`, `${g.quietForMin} min`)}${porQue ? `, ${porQue}` : ""}): ${t(g.en, g.es)}`; }).join(" · ")}
             {" — "}
             {t("their phone may have paused the app to save battery, or lost signal.",
                "su teléfono pudo pausar la app para ahorrar batería, o perdió señal.")}
