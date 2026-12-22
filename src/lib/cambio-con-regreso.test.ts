@@ -136,9 +136,9 @@ describe("regreso dejado en otra tienda (371)", () => {
     const o = { ...entregada, return_dropped_store: "RDZ Pharr" };
     expect(regresoEnOtraTienda(o)).toBe(true);
     expect(tiendaRealDelRegreso(o)).toBe("RDZ Pharr");
-    const t = trasladoDelRegreso(o, tiendas, { fecha: "2026-12-02", chofer: "Steven" })!;
+    const t = trasladoDelRegreso(o, tiendas, { fecha: "2026-12-02", chofer: "Chofer Demo" })!;
     expect(t).toMatchObject({ order_type: "Transfer", stage: "approved", return_of: "747", store: "RDZ Pharr", pickup_name: "RDZ Pharr",
-      delivery_name: "RDZ Edinburg", account: "RDZ Edinburg", est_pallets: 4, delivery_date: "2026-12-02", assigned_driver: "Steven" });
+      delivery_name: "RDZ Edinburg", account: "RDZ Edinburg", est_pallets: 4, delivery_date: "2026-12-02", assigned_driver: "Chofer Demo" });
     expect(String(t.delivery_notes)).toContain("100747");
     expect(trasladoDelRegreso(o, tiendas, { fecha: "2026-12-02" })!.assigned_driver).toBeNull();
   });

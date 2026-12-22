@@ -1,3 +1,4 @@
+import { DUENO_PROFILE_ID } from "@/lib/dueno";
 import { describe, expect, it } from "vitest";
 import { autoparoParaPersona, inactividadEnNavegador, limitesDeInactividad, MonitorInactividad, segundosPagados } from "./inactividad";
 
@@ -15,8 +16,8 @@ describe("límites", () => {
   });
   it("solo los remotos; el navegador solo en modo cronómetro", () => {
     // Por ahora solo Andrés (AUTOPARO_EMPLOYEE_UIDS); otro remoto (p. ej. Saul Prueba) sigue como antes.
-    expect(autoparoParaPersona("remote", "acf43ad5-a937-419b-980c-ef57d45b67c6")).toBe(true);
-    expect(autoparoParaPersona("inhouse", "acf43ad5-a937-419b-980c-ef57d45b67c6")).toBe(false);
+    expect(autoparoParaPersona("remote", DUENO_PROFILE_ID)).toBe(true);
+    expect(autoparoParaPersona("inhouse", DUENO_PROFILE_ID)).toBe(false);
     expect(autoparoParaPersona("remote", "00000000-0000-0000-0000-000000000000")).toBe(false);
     expect(autoparoParaPersona("remote", null)).toBe(false);
     expect(inactividadEnNavegador("activity")).toBe(true);
