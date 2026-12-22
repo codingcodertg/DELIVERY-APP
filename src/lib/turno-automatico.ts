@@ -12,11 +12,13 @@
 // Un turno abierto a mano con el botón sigue siendo del chofer: la regla no lo cierra. Solo cierra los suyos (nota).
 // ============================================================
 
+import { isoInTZ } from "@/lib/utils";
+
 /** La nota con la que nace un turno automático; es lo que lo distingue de uno abierto con el botón. */
 export const NOTA_TURNO_AUTOMATICO = "auto: carga";
 
 export interface OrdenParaTurno { assigned_driver: string | null; stage: string; delivery_date?: string | null }
-export interface TurnoParaRegla { note: string | null; ended_at: string | null }
+export interface TurnoParaRegla { note: string | null; ended_at: string | null; started_at?: string }
 
 /**
  * ¿Sigue siendo carga de verdad? Una orden «recogida» con fecha de entrega YA PASADA es una que nadie cerró, no algo que el
@@ -37,6 +39,19 @@ export function ordenesCargadasDe(ordenes: readonly OrdenParaTurno[], nombre: st
   return ordenes.filter((o) => (o.assigned_driver ?? "").trim() === n && o.stage === "picked_up" && esCargaVigente(o, hoy)).length;
 }
 
+/** Aprobada y todavía sin recoger: la va a llevar hoy. */
+const POR_RECOGER = new Set(["approved", "fulfilling", "ready"]);
+
+/**
+ * Órdenes de HOY de este chofer que aún no recoge. Mantienen abierto el turno que empezó hoy (no lo abren): el dueño dijo
+ * «hasta la ÚLTIMA orden que hagan delivered», y con el camión vacío entre dos viajes todavía no la ha hecho.
+ */
+export function ordenesPorRecogerDe(ordenes: readonly OrdenParaTurno[], nombre: string | null | undefined, hoy: string): number {
+  const n = (nombre ?? "").trim();
+  if (!n) return 0;
+  return ordenes.filter((o) => (o.assigned_driver ?? "").trim() === n && POR_RECOGER.has(o.stage) && o.delivery_date?.slice(0, 10) === hoy).length;
+}
+
 /**
  * ¿Es un turno AUTOMÁTICO que se quedó abierto de un día anterior sin ninguna carga vigente? Ya terminó según la regla
  * (D-831: hasta la última entrega), aunque la página del teléfono, congelada, no lo haya cerrado: no se rastrea.
@@ -49,7 +64,8 @@ export function turnoAutomaticoVencido(x: { note: string | null | undefined; dia
 /**
  * Qué toca hacer con el turno de este chofer ahora mismo.
  *  · «abrir»: lleva algo cargado y no tiene turno abierto.
- *  · «cerrar»: no lleva nada cargado y su turno abierto es automático.
+ *  · «cerrar»: no lleva nada cargado, no le queda nada de hoy por recoger, y su turno abierto es automático. Lo que falta
+ *    por recoger solo sostiene un turno que empezó HOY: uno de ayer se cierra, y la primera carga de hoy abre el suyo.
  *  · null: nada (fuera de la app nativa, turno manual, o ya está como debe).
  *
  * `cargado: false` = las órdenes aún no llegaron del servidor: no se decide nada. Los turnos pueden llegar antes que las
@@ -59,6 +75,10 @@ export function decideTurnoAutomatico(x: { ordenes: readonly OrdenParaTurno[]; n
   if (!x.nativa || x.cargado === false) return null;
   const cargadas = ordenesCargadasDe(x.ordenes, x.nombre, x.hoy);
   if (cargadas > 0) return x.turnoAbierto ? null : "abrir";
-  if (x.turnoAbierto && !x.turnoAbierto.ended_at && x.turnoAbierto.note === NOTA_TURNO_AUTOMATICO) return "cerrar";
+  if (x.turnoAbierto && !x.turnoAbierto.ended_at && x.turnoAbierto.note === NOTA_TURNO_AUTOMATICO) {
+    const deHoy = !!x.hoy && !!x.turnoAbierto.started_at && isoInTZ(new Date(x.turnoAbierto.started_at)) === x.hoy;
+    if (deHoy && ordenesPorRecogerDe(x.ordenes, x.nombre, x.hoy!) > 0) return null;
+    return "cerrar";
+  }
   return null;
 }

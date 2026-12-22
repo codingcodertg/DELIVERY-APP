@@ -53,6 +53,16 @@ describe("el turno no sigue de noche por una orden olvidada", () => {
     expect(d([], auto, false)).toBeNull();
     expect(d([C(hoy)], null, false)).toBeNull();
   });
+  it("entre dos viajes sigue abierto mientras le quede algo de HOY por recoger («hasta la última orden»)", () => {
+    const O2 = (stage: string, delivery_date: string, assigned_driver = "Juan") => ({ assigned_driver, stage, delivery_date });
+    const con = (o: ReturnType<typeof O2>, started_at = "2026-12-16T15:00:00Z") =>
+      decideTurnoAutomatico({ ordenes: [O2("delivered", hoy), o], nombre: "Juan", turnoAbierto: { ...auto, started_at }, nativa: true, hoy, cargado: true });
+    for (const e of ["approved", "fulfilling", "ready"]) expect(con(O2(e, hoy))).toBeNull();
+    for (const o of [O2("pending", hoy), O2("canceled", hoy), O2("ready", "2026-12-17"), O2("ready", "2026-12-15"), O2("ready", hoy, "Otro")]) expect(con(o)).toBe("cerrar");
+    // Un turno de AYER no lo sostiene lo de hoy: se cierra y la primera carga abre el de hoy. Ni lo de hoy lo abre.
+    expect(con(O2("ready", hoy), "2026-12-15T15:00:00Z")).toBe("cerrar");
+    expect(decideTurnoAutomatico({ ordenes: [O2("ready", hoy)], nombre: "Juan", turnoAbierto: null, nativa: true, hoy, cargado: true })).toBeNull();
+  });
   it("vencido: automático, de un día anterior y sin carga vigente", () => {
     const v = { note: NOTA_TURNO_AUTOMATICO, diaDeInicio: "2026-12-15", hoy, cargasVigentes: 0 };
     expect(turnoAutomaticoVencido(v)).toBe(true);
