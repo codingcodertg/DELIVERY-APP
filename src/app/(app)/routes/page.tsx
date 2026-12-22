@@ -2493,7 +2493,8 @@ export default function RoutesPage() {
   const elegeRef = useRef<HTMLDivElement>(null);
   const elegeAbierto = !soloLectura && poolSelectedCount > 0;
   useEffect(() => {
-    if (elegeAbierto) elegeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // En el teléfono no baja sola (eran ~900 px por marcar UNA orden): allí se asigna desde la fila marcada, con «Comparar ↓».
+    if (elegeAbierto && !window.matchMedia("(max-width: 640px)").matches) elegeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [elegeAbierto]);
 
   // Search + saved filter over the unassigned pool. La misma función que da el número de cada chip (D-393).
@@ -4131,8 +4132,29 @@ export default function RoutesPage() {
       const titulo = !hecha ? undefined : entregada
         ? t(`Delivered${hora ? ` at ${hora}` : ""} — it stays on the list; it can't be moved`, `Entregada${hora ? ` a las ${hora}` : ""} — sigue en la lista; no se mueve`)
         : t("Picked up, on the truck — it stays on the list; it can't be moved", "Recogida, en el camión — sigue en la lista; no se mueve");
-      return (
-        <tr key={d.id} data-orden={hecha ? "hecha" : sinChofer ? "sin-chofer" : "con-chofer"} title={titulo}
+      const asignarA = (
+        <select defaultValue="" data-asignar-a onChange={(e) => {
+          const v = e.target.value; e.currentTarget.value = "";
+          if (!v) return;
+          const target = v === "__newroute__" ? addBucket() : v;
+          // If this row is part of a multi-selection, assign the WHOLE selection.
+          if (selectedOrders.has(d.id) && selectedOrders.size > 1) bulkAssign(target);
+          else manualAssign(d.id, target);
+        }} style={{ width: "auto" }}>
+          <option value="">{t("Assign to…", "Asignar a…")}</option>
+          {drivers.length > 0 && (
+            <optgroup label={t("Drivers", "Choferes")}>
+              {drivers.map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
+            </optgroup>
+          )}
+          <optgroup label={t("Temp drivers / routes", "Choferes temp / rutas")}>
+            {bucketNames.map((n) => <option key={n} value={n}>🧭 {n}</option>)}
+            <option value="__newroute__">＋ {t("New route…", "Nueva ruta…")}</option>
+          </optgroup>
+        </select>
+      );
+      return (<Fragment key={d.id}>
+        <tr data-orden={hecha ? "hecha" : sinChofer ? "sin-chofer" : "con-chofer"} title={titulo}
           className={`${marcada ? "row-selected" : ""}${hecha ? " fila-hecha" : ""}`}
           onClick={hecha ? undefined : () => toggleOrder(d.id)}
           style={{ cursor: hecha ? undefined : "pointer", opacity: arrastrado?.tipo === "orden" && arrastrado.id === d.id ? 0.5 : undefined }}
@@ -4180,25 +4202,7 @@ export default function RoutesPage() {
               {hecha || soloLectura ? null : sinChofer ? (
                 // Assign is ALWAYS available. «🔮 Simular», que salía al lado con un chofer elegido, se quitó en D-437:
                 // reoptimizaba la ruta entera y la escribía. «📍 Mejor lugar» mete la orden sin mover las demás.
-                <select defaultValue="" data-asignar-a onChange={(e) => {
-                  const v = e.target.value; e.currentTarget.value = "";
-                  if (!v) return;
-                  const target = v === "__newroute__" ? addBucket() : v;
-                  // If this row is part of a multi-selection, assign the WHOLE selection.
-                  if (selectedOrders.has(d.id) && selectedOrders.size > 1) bulkAssign(target);
-                  else manualAssign(d.id, target);
-                }} style={{ width: "auto" }}>
-                  <option value="">{t("Assign to…", "Asignar a…")}</option>
-                  {drivers.length > 0 && (
-                    <optgroup label={t("Drivers", "Choferes")}>
-                      {drivers.map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
-                    </optgroup>
-                  )}
-                  <optgroup label={t("Temp drivers / routes", "Choferes temp / rutas")}>
-                    {bucketNames.map((n) => <option key={n} value={n}>🧭 {n}</option>)}
-                    <option value="__newroute__">＋ {t("New route…", "Nueva ruta…")}</option>
-                  </optgroup>
-                </select>
+                asignarA
               ) : ruta && lanes.some((l) => l.key !== ruta) ? (
                 // «Pasar a…» (D-462, solo en «Todas»): la orden entera a la ruta de otro chofer, al final de su lista, como en la
                 // tabla de paradas (D-443) y con su deshacer (D-459).
@@ -4214,7 +4218,21 @@ export default function RoutesPage() {
             </div>
           </td>
         </tr>
-      );
+        {/* D-NEXT, solo en el teléfono (`fila-de-telefono`): «Asignar a…» queda a 700 px a la derecha y el recuadro, debajo de toda
+            la tabla. La fila marcada abre debajo la suya, en el flujo: nada pegado ni flotando (D-1036), y las de arriba no se mueven. */}
+        {marcada && sinChofer && !soloLectura && (
+          <tr className="fila-de-telefono" data-asignar-en-el-telefono={d.id}>
+            <td colSpan={columnas.length + 2}>
+              <div className="asignar-en-el-telefono">
+                {poolSelectedCount > 1 && <b>{t(`All ${poolSelectedCount}:`, `Las ${poolSelectedCount}:`)}</b>}
+                {asignarA}
+                <button className="btn btn-ghost btn-sm" onClick={() => elegeRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}
+                  title={t("See what each driver would add, below the list", "Ver lo que sumaría cada chofer, debajo de la lista")}>{t("Compare", "Comparar")} ↓</button>
+              </div>
+            </td>
+          </tr>
+        )}
+      </Fragment>);
     };
     return (
       <div className="card" data-tabla-de-ordenes={vista.clave} style={{ margin: 0 }}>

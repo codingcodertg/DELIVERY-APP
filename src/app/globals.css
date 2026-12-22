@@ -1524,6 +1524,19 @@ body .timetracker-module .wrap { padding-bottom: var(--hueco-de-ayuda); }
 
 /* Selected rows in the dispatch bulk-assign table */
 .orders tr.row-selected td { background: var(--accent-soft); }
+/* Asignar en el teléfono (D-NEXT): la casilla a tamaño de dedo (medía 4 px) y la fila de «Asignar a…» bajo cada orden marcada. */
+.orders tr.fila-de-telefono { display: none; }
+@media (max-width: 640px) {
+  [data-tabla-de-ordenes] table.orders colgroup col:first-child { width: 40px !important; }
+  [data-tabla-de-ordenes] table.orders tr > :first-child:not([colspan]) { padding-left: 0; padding-right: 0; text-align: center; }
+  [data-tabla-de-ordenes] table.orders tr > :first-child > input[type="checkbox"] { width: 22px; height: 22px; padding: 0; margin: 0; }
+  [data-tabla-de-ordenes] .factura-e-id > :first-child { flex: none; } /* la factura entera («INV-70…» no dice cuál es); se corta el ID */
+  .orders tr.fila-de-telefono { display: table-row; }
+  .orders tr.fila-de-telefono td { background: var(--accent-soft); padding: 4px 8px 8px; }
+  .asignar-en-el-telefono { display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 80px); }
+  .asignar-en-el-telefono select { flex: 1 1 auto; min-width: 0; min-height: 40px; }
+  .asignar-en-el-telefono .btn { flex: none; min-height: 40px; }
+}
 
 /* ---------- Drag-and-drop dispatch board ---------- */
 .dboard { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px; align-items: flex-start; }
