@@ -239,7 +239,7 @@ describe("la pantalla del Gestor usa «Mejor lugar»", () => {
     expect(cuerpo).not.toContain("listaConEntregasEn(");
     const arma = pagina.slice(pagina.indexOf("const paraMeterEnLaRuta = "), pagina.indexOf("const nombreDeLaOrden = "));
     expect(arma).toContain("lecturaDe(laneKey, suyas).paradas");
-    for (const x of ["baseDeLaRuta(laneKey)", "finParaEstimar(laneKey)", "capacidad: capacityFor(driverOf(laneKey))", "esVentanaDura(ventana, settings)", "inicioDe(laneKey)", "esperasDeRelevo(l)"]) expect(arma).toContain(x);
+    for (const x of ["baseDeLaRuta(laneKey)", "finParaEstimar(laneKey)", "capacidad: capacityFor(driverOf(laneKey))", "esVentanaDura(ventana, settings)", "inicioDe(laneKey)", "esperasDeRelevo(l, ids)"]) expect(arma).toContain(x);
   });
   it("escribe esa lista: cada nueva con su chofer, su puesto y su recogida, y la lista entera con `reorderStops`", () => {
     expect(cuerpo).toContain("const prevista = escrituraDeLaLista(lista, desde);");
