@@ -238,21 +238,21 @@ beforeAll(async () => {
 const suma = (m: Record<string, Borrador>, f: (b: Borrador, fecha: string) => number) => DIAS.reduce((n, fecha) => n + f(m[fecha], fecha), 0);
 
 describe("días reales (18–28 sep, anonimizados), con las zonas de cada chofer según su base", () => {
-  it("las colocadas NO bajan: 164 de 178 sin zonas (156 hasta motor-11, 153 antes de los tiempos de servicio por GPS), y con zonas al menos las mismas, día a día", () => {
-    expect(suma(ANTES, (b) => b.plan.writes.length)).toBe(164);
+  it("las colocadas NO bajan: 159 de 178 sin zonas (156 hasta motor-11, 153 antes de los tiempos de servicio por GPS), y con zonas al menos las mismas, día a día", () => {
+    expect(suma(ANTES, (b) => b.plan.writes.length)).toBe(159);
     for (const fecha of DIAS) expect({ fecha, n: DESPUES[fecha].plan.writes.length >= ANTES[fecha].plan.writes.length }).toEqual({ fecha, n: true });
   });
 
-  it("más entregas en su zona: de 79 de 115 sin zonas (72 de 109 hasta motor-11) a 88 o más con ellas (79 de 105 → 89 antes de los tiempos por GPS; medido 2026-12-14)", () => {
+  it("más entregas en su zona: de 72 de 111 sin zonas (72 de 109 hasta motor-11) a 88 o más con ellas (79 de 105 → 89 antes de los tiempos por GPS; medido 2026-12-14)", () => {
     const antes = suma(ANTES, (b, f) => enSuZona(b, f).dentro), despues = suma(DESPUES, (b, f) => enSuZona(b, f).dentro);
-    expect(antes).toBe(79);
+    expect(antes).toBe(72);
     expect(despues).toBeGreaterThanOrEqual(88);
-    expect(suma(ANTES, (b, f) => enSuZona(b, f).deAlguien)).toBe(115);
+    expect(suma(ANTES, (b, f) => enSuZona(b, f).deAlguien)).toBe(111);
   });
 
-  it("y a cambio de pocas millas: 2.335 sin zonas (2.426 hasta motor-11, con ocho órdenes menos; 2.560 antes de los tiempos por GPS; 2.559 antes de D-464), no más de un 3 % con ellas", () => {
+  it("y a cambio de pocas millas: 2.399 sin zonas (2.426 hasta motor-11, con tres órdenes menos; 2.560 antes de los tiempos por GPS; 2.559 antes de D-464), no más de un 3 % con ellas", () => {
     const antes = suma(ANTES, (b) => Number(b.plan.total_miles)), despues = suma(DESPUES, (b) => Number(b.plan.total_miles));
-    expect(Math.round(antes)).toBe(2335);
+    expect(Math.round(antes)).toBe(2399);
     expect(despues).toBeLessThanOrEqual(antes * 1.03);
   });
 

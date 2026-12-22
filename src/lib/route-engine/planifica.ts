@@ -135,8 +135,21 @@ const mejorQue = (a: Nota, b: Nota) => { for (let k = 0; k < a.length; k++) if (
  */
 export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_POR_DEFECTO): Plan {
   if (!parametros.aFondo) return planificaConHistoria(entrada, parametros);
-  // Lo que se intenta para meter lo de fuera no mira zona ni costumbre: con eso, ninguna de las dos deja una orden fuera.
-  const mejor = meteLasDeFuera(entrada, parametros, planificaConHistoria(entrada, parametros));
+  const aFondo = (e: Entrada, p: Parametros) => meteLasDeFuera(e, p, planificaConHistoria(e, p));
+  let mejor = aFondo(entrada, parametros);
+  // Ni la zona ni la costumbre dejan una orden fuera (D-421, D-427): si queda alguna con arreglo, se busca igual de a fondo sin cada
+  // una, y se queda el plan de menos órdenes fuera; a igualdad, el de las preferencias. Es lo que ya hacía el motor sin `aFondo`.
+  const conZonas = zonasQueDeciden(entrada, parametros);
+  const sin: [boolean, () => Plan][] = [
+    [conZonas && entrada.ordenes.some((o) => claveDeZona(o.zonaRecogida)), () => aFondo({ ...entrada, ordenes: entrada.ordenes.map(({ zonaRecogida: _r, ...o }) => o) }, parametros)],
+    [conZonas, () => aFondo(entrada, { ...parametros, pesos: { ...parametros.pesos, zona: 0 } })],
+    [(parametros.pesos.historia ?? 0) > 0 && entrada.ordenes.some((o) => o.afinidad), () => aFondo(entrada, { ...parametros, pesos: { ...parametros.pesos, historia: 0 } })],
+  ];
+  for (const [decide, otro] of sin) {
+    if (!decide || !tieneArreglo(mejor)) continue;
+    const plan = otro();
+    if (plan.sinAsignar.length < mejor.sinAsignar.length && plan.violaciones.length <= mejor.violaciones.length && reglasRotas(entrada, plan) <= reglasRotas(entrada, mejor)) mejor = plan;
+  }
   // Una sola sacudida, al final y con las preferencias de siempre: es lo más caro.
   return sacudeElPlan(entrada, parametros, mejor);
 }
@@ -145,13 +158,6 @@ export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_
 const tieneArreglo = (p: Plan) => p.sinAsignar.some((s) => s.motivo === "no_cabe_con_el_resto" || s.motivo === "chofer_fijado_sin_hueco");
 
 const secuenciasDe = (p: Plan) => Object.fromEntries(p.rutas.map((r) => [r.chofer, r.paradas.map(({ orden, tipo }) => ({ orden, tipo }))]));
-const importanciaDe = (o: OrdenEntrada): number => 2 * rangoDe(o) + (o.builder ? 0 : 1);
-/** Lo más importante que quedó fuera (prioridad y, dentro de ella, el builder): menor es más importante. Infinity si no hay nada. */
-const loMasImportanteFuera = (entrada: Entrada, p: Plan): number => {
-  const porId = new Map(entrada.ordenes.map((o) => [o.id, o]));
-  return Math.min(Infinity, ...p.sinAsignar.map((s) => { const o = porId.get(s.orden.split("#")[0]) ?? porId.get(s.orden); return o ? importanciaDe(o) : 0; }));
-};
-
 /** Reglas duras que rompe un plan (descarga primero, no volver a la misma tienda, capacidad…), con la cuenta del validador. Buscar a
  *  fondo no adopta NUNCA un plan que rompa una más, ni para meter otra orden: la regla del dueño es «no regresar a la tienda». */
 const reglasRotas = (entrada: Entrada, p: Plan): number => {
@@ -201,18 +207,13 @@ function sacudeElPlan(entrada: Entrada, parametros: Parametros, plan: Plan): Pla
 function meteLasDeFuera(entrada: Entrada, parametros: Parametros, plan: Plan): Plan {
   if (!tieneArreglo(plan)) return plan;
   const apretado: Parametros = { ...parametros, usarTodos: false, pesos: { ...parametros.pesos, builder: 0, balance: 0, zona: 0, historia: 0 } };
-  let mejor = plan;
-  for (const desde of [undefined, secuenciasDe(plan)]) {
-    const prieto = planificaUnaVez(entrada, apretado, { desde, sacudidas: SACUDIDAS_PARA_METER, paraMeter: true });
-    if (prieto.sinAsignar.length >= mejor.sinAsignar.length) continue;
-    const afinado = planificaUnaVez(entrada, parametros, { desde: secuenciasDe(prieto) });
-    const candidato = afinado.sinAsignar.length <= prieto.sinAsignar.length ? afinado : prieto;
-    // Menos fuera, pero nunca dejando fuera algo más importante que lo que ya se quedaba.
-    if (loMasImportanteFuera(entrada, candidato) < loMasImportanteFuera(entrada, mejor) || reglasRotas(entrada, candidato) > reglasRotas(entrada, mejor)) continue;
-    mejor = candidato;
-    if (!tieneArreglo(mejor)) break;
-  }
-  return mejor;
+  const prieto = planificaUnaVez(entrada, apretado, { desde: secuenciasDe(plan), sacudidas: SACUDIDAS_PARA_METER, paraMeter: true });
+  if (prieto.sinAsignar.length >= plan.sinAsignar.length) return plan;
+  const afinado = planificaUnaVez(entrada, parametros, { desde: secuenciasDe(prieto) });
+  // Menos fuera, sin sacar a nadie que tuviera ruta, sin llegar tarde a una ventana más y sin romper una regla más; si no, se queda el de siempre.
+  const vale = (p: Plan) => p.sinAsignar.length < plan.sinAsignar.length && p.violaciones.length <= plan.violaciones.length && nadieSaleSinCeder(entrada, plan, p) && reglasRotas(entrada, p) <= reglasRotas(entrada, plan);
+  if (vale(afinado) && afinado.sinAsignar.length <= prieto.sinAsignar.length) return afinado;
+  return vale(prieto) ? prieto : plan;
 }
 
 function planificaConHistoria(entrada: Entrada, parametros: Parametros): Plan {
@@ -262,6 +263,14 @@ function planificaConOpciones(entrada: Entrada, parametros: Parametros): Plan {
 
 /** `desde`: rutas de las que partir en vez de construir desde cero. `sacudidas`: cuántas veces quitar unas pocas órdenes y volver a meterlas. */
 type Arranque = { desde?: Readonly<Record<string, readonly ParadaRef[]>>; sacudidas?: number; /** Sacudir solo para que entre algo más: al entrar todo, se para. */ paraMeter?: boolean };
+/** ¿Lo que `nuevo` deja fuera ya se quedaba fuera, o cedió el sitio a algo de MÁS prioridad (D-415)? Cambiar una por dos de la misma no vale. */
+const nadieSaleSinCeder = (entrada: Entrada, antes: Plan, nuevo: Plan): boolean => {
+  const fuera0 = new Set(antes.sinAsignar.map((s) => s.orden)), fuera1 = new Set(nuevo.sinAsignar.map((s) => s.orden));
+  const porId = new Map(entrada.ordenes.map((o) => [o.id, o]));
+  const rango = (id: string) => { const o = porId.get(id) ?? porId.get(id.split("#")[0]); return o ? rangoDe(o) : 0; };
+  const entro = Math.min(Infinity, ...[...fuera0].filter((x) => !fuera1.has(x)).map(rango));
+  return [...fuera1].every((x) => fuera0.has(x) || rango(x) > entro);
+};
 
 function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arranque = {}): Plan {
   const choferes = [...entrada.choferes].sort(porChofer);
@@ -649,9 +658,8 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
     };
     const sueltas = movibles().filter((o) => !partido.grupoDe.has(o.id));
     if (sueltas.length < 2) return;
-    // Nunca se queda fuera algo más importante (prioridad, y dentro de ella el builder) que lo que ya se quedaba.
-    const importancia = (l: readonly OrdenEntrada[]) => Math.min(Infinity, ...l.map(importanciaDe));
-    const importanciaFuera = importancia(fuera);
+    // Solo puede quedarse fuera lo que ya se quedaba: nadie con ruta pierde el sitio.
+    const yaFuera = new Set(fuera.map((o) => o.id));
     const pasos0 = rapido.pasos();
     for (let k = 0; k < veces && rapido.pasos() - pasos0 < PASOS_DE_SACUDIR && !(arranque.paraMeter && !mejor.fuera.length); k++) {
       const antes = copia();
@@ -669,7 +677,7 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
       }
       if (cabenTodas && !arranque.paraMeter) for (const o of fueraAhora) { const h = huecoPara(o); if (h) { aplica(h); siguen = siguen.filter((x) => x !== o); } }
       const d = coste(estado.rutas), entra = siguen.length < fueraAhora.length;
-      if (!cabenTodas || siguen.length > fueraAhora.length || importancia(siguen) < importanciaFuera || violaciones() > viola0 || !(entra || d.total < actual + 0.03 * inicial.total * (1 - k / veces) * azar())) { restaura(antes); continue; }
+      if (!cabenTodas || siguen.length > fueraAhora.length || siguen.some((o) => !yaFuera.has(o.id)) || violaciones() > viola0 || !(entra || d.total < actual + 0.03 * inicial.total * (1 - k / veces) * azar())) { restaura(antes); continue; }
       actual = d.total; fueraAhora = siguen;
       const cumple = siguen.length < fuera.length || (d.tardeMin <= inicial.tardeMin && (d.fueraDeZona ?? 0) <= (inicial.fueraDeZona ?? 0) && nota()[1] <= vacios0
         && (aCentesimas(d.millas) <= aCentesimas(inicial.millas) && jornada() <= jornada0));

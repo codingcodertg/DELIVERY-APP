@@ -321,4 +321,14 @@ describe("preferencia, no regla: la zona de la recogida nunca deja una orden fue
       expect({ dia: s, ok: n <= planifica(soloEntrega(e)).sinAsignar.length && n <= planifica(sinZonas).sinAsignar.length }).toEqual({ dia: s, ok: true });
     }
   }, 180_000);
+
+  it("y buscando a fondo (motor-12), igual", () => {
+    const aFondo = { ...PARAMETROS_POR_DEFECTO, aFondo: true };
+    for (let s = 1; s <= 30; s++) {
+      const e = diaInventado(s);
+      const n = planifica(e, aFondo).sinAsignar.length;
+      const sinZonas = { ...e, choferes: e.choferes.map(({ zonas: _z, ...c }) => { void _z; return c; }) };
+      expect({ dia: s, ok: n <= planifica(soloEntrega(e), aFondo).sinAsignar.length && n <= planifica(sinZonas, aFondo).sinAsignar.length }).toEqual({ dia: s, ok: true });
+    }
+  }, 240_000);
 });
