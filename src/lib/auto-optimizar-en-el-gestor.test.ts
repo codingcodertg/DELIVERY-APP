@@ -90,9 +90,10 @@ describe("la auto-optimización al asignar (348) en el Gestor", () => {
 
   it("no se escribe lo que añade una regla dura, y se guarda UNA sola vez al final (D-1201)", () => {
     const insertar = cuerpoDe("  const escribeLasNuevas = async (", ["  /** La colocación automática de las órdenes nuevas"]);
-    expect(insertar).toContain("violacionesNuevas(");
+    expect(insertar).toContain("colocaEnLaRuta(paraMeterEnLaRuta(laneKey, marcadas, base))");
     expect(insertar.split("guardaLaLista(").length - 1).toBe(1);
-    expect(insertar.indexOf("if (nuevas.length)")).toBeLessThan(insertar.indexOf("guardaLaLista(laneKey, iniciales, lista"));
+    // Lo que no cabe va al final y se dice con su regla: `gestor/coloca-en-la-ruta.test.ts` lo prueba con datos.
+    expect(insertar).toContain("if (alFinal.length) return { estado: \"fallo\"");
   });
 
   it("el motor de «Optimizar» y el de la auto usan el mismo constructor de reglas", () => {
