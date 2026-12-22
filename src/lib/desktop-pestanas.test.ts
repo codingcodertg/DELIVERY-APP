@@ -158,10 +158,10 @@ describe("reglas sueltas", () => {
     expect(P.tituloDePestana("")).toBe("RTG Hub");
   });
 
-  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.4", () => {
+  it("el instalador lleva los ficheros de las pestañas y la versión es 1.7.5", () => {
     const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
     for (const f of ["pestanas.js", "pestanas-preload.js", "pestanas-barra.html"]) expect(pkg.build.files).toContain(f);
-    expect(pkg.version).toBe("1.7.4");
+    expect(pkg.version).toBe("1.7.5");
   });
 
   it("el origen de confianza se aprende de INICIO, no de la URL guardada de la principal", () => {

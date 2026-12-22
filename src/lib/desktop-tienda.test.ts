@@ -21,9 +21,13 @@ describe("Microsoft Store: ¿corre como app de la Store?", () => {
 });
 
 describe("Microsoft Store: identidad del paquete (Partner Center)", () => {
-  it("el archivo del repo trae placeholders, y se nota que faltan", () => {
-    const id = identidadDeTienda({});
-    expect(id.faltan).toEqual(["identityName", "publisher", "publisherDisplayName"]);
+  it("el archivo del repo trae la identidad de iFloor publicada en la Store (si cambia, la Store rechaza la actualización)", () => {
+    expect(identidadDeTienda({})).toEqual({ identityName: "RTGgroup.iFloor", publisher: "CN=0E3779AB-35DC-4FCC-BA6E-1B7B177CB4A9", publisherDisplayName: "RTG group", faltan: [] });
+  });
+  it("los placeholders se notan que faltan", () => {
+    const f = join(mkdtempSync(join(tmpdir(), "tienda-")), "id.json");
+    writeFileSync(f, JSON.stringify({ identityName: "PEGAR_x", publisher: "CN=PEGAR_x", publisherDisplayName: "PEGAR_x" }));
+    expect(identidadDeTienda({}, f).faltan).toEqual(["identityName", "publisher", "publisherDisplayName"]);
   });
   it("las variables de entorno mandan sobre el archivo", () => {
     const dir = mkdtempSync(join(tmpdir(), "tienda-"));
@@ -55,6 +59,21 @@ describe("Microsoft Store: la app no se actualiza ni instala el .cer por su cuen
     expect(conf.win.signtoolOptions).toBeUndefined();
     expect(conf.publish).toBeNull();
     expect(conf.files).not.toContain("build/rtg-hub-codesign.cer");
-    expect(conf.appx.publisher.startsWith("CN=")).toBe(true);
+    expect(conf.appx).toMatchObject({ applicationId: "iFloor", identityName: "RTGgroup.iFloor", publisher: "CN=0E3779AB-35DC-4FCC-BA6E-1B7B177CB4A9", publisherDisplayName: "RTG group", displayName: "iFloor" });
+  });
+  it("todo lo propio que la app carga (require, preload, html) va dentro del paquete de la Store", () => {
+    const files: string[] = requerir("../../desktop/electron-builder.store.js").files;
+    const vistos = new Set<string>();
+    const mirar = (f: string) => {
+      if (vistos.has(f)) return;
+      vistos.add(f);
+      expect(files).toContain(f);
+      if (!f.endsWith(".js")) return;
+      const t = leer(`desktop/${f}`);
+      for (const x of t.matchAll(/require\("\.\/([^"]+)"\)/g)) mirar(x[1].endsWith(".js") ? x[1] : `${x[1]}.js`);
+      for (const x of t.matchAll(/path\.join\(__dirname, "([^"/]+\.(?:js|html))"\)/g)) mirar(x[1]);
+    };
+    mirar("main.js");
+    expect(vistos.size).toBeGreaterThan(12);
   });
 });
