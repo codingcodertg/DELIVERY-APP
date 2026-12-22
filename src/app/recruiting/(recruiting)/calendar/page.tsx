@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useData } from "@/lib/recruiting-data-provider";
 import { useUI } from "@/components/recruiting/ModalHost";
 import { usePrefs } from "@/lib/prefs";
-import type { Candidate } from "@/lib/recruiting/types";
+import { eventosDelCalendario, proximasEntrevistas, type EventoDelCalendario } from "@/lib/recruiting/eventos-del-calendario";
 import { fmtDateTime } from "@/lib/recruiting/utils";
-import { cuadriculaDelMes, diaEnBrownsville, formatoDeDia, formatoEnBrownsville, hoyEnBrownsville, mesEnBrownsville } from "@/lib/recruiting/hora-de-brownsville";
+import { cuadriculaDelMes, formatoDeDia, formatoEnBrownsville, hoyEnBrownsville, mesEnBrownsville } from "@/lib/recruiting/hora-de-brownsville";
 
 export default function CalendarPage() {
-  const { candidates } = useData();
+  const { candidates, contacts, stages } = useData();
   const ui = useUI();
   const { t, lang } = usePrefs();
   const loc = lang === "es" ? "es-US" : "en-US";
@@ -21,17 +21,13 @@ export default function CalendarPage() {
   for (let i = 0; i < startDow; i++) cells.push(null);
   for (let d = 1; d <= daysIn; d++) cells.push(d);
 
-  type Ev = { c: Candidate; kind: "phone" | "inperson"; at: string };
-  const evs: Record<number, Ev[]> = {};
-  const pushEv = (c: Candidate, kind: Ev["kind"], at: string) => {
-    const [y, m, day] = diaEnBrownsville(at).split("-").map(Number);
-    if (y === ym.y && m - 1 === ym.m) (evs[day] = evs[day] || []).push({ c, kind, at });
-  };
-  candidates.forEach((c) => {
-    if (c.phone_date) pushEv(c, "phone", c.phone_date);
-    if (c.inperson_date) pushEv(c, "inperson", c.inperson_date);
-  });
-  Object.values(evs).forEach((arr) => arr.sort((a, b) => a.at.localeCompare(b.at)));
+  // Qué sale y qué no (los ya llamados no): eventos-del-calendario.ts.
+  const eventos = eventosDelCalendario(candidates, contacts, stages);
+  const evs: Record<number, EventoDelCalendario[]> = {};
+  for (const ev of eventos) {
+    const [y, m, day] = ev.dia.split("-").map(Number);
+    if (y === ym.y && m - 1 === ym.m) (evs[day] = evs[day] || []).push(ev);
+  }
 
   const today = hoyEnBrownsville();
   const monthName = formatoDeDia(`${ym.y}-${String(ym.m + 1).padStart(2, "0")}-01`, loc, { month: "long", year: "numeric" });
@@ -39,15 +35,7 @@ export default function CalendarPage() {
     ? ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  const cutoff = new Date(Date.now() - 864e5);
-  const upcoming: Ev[] = candidates
-    .flatMap((c) => [
-      ...(c.phone_date ? [{ c, kind: "phone" as const, at: c.phone_date }] : []),
-      ...(c.inperson_date ? [{ c, kind: "inperson" as const, at: c.inperson_date }] : []),
-    ])
-    .filter((ev) => new Date(ev.at) >= cutoff)
-    .sort((a, b) => a.at.localeCompare(b.at))
-    .slice(0, 8);
+  const upcoming = proximasEntrevistas(eventos);
 
   return (
     <div>
