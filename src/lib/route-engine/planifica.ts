@@ -138,7 +138,8 @@ export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_
   const aFondo = (e: Entrada, p: Parametros) => meteLasDeFuera(e, p, planificaConHistoria(e, p));
   let mejor = aFondo(entrada, parametros);
   // Ni la zona ni la costumbre dejan una orden fuera (D-421, D-427): si queda alguna con arreglo, se busca igual de a fondo sin cada
-  // una, y se queda el plan de menos órdenes fuera; a igualdad, el de las preferencias. Es lo que ya hacía el motor sin `aFondo`.
+  // una, y se queda el plan de menos órdenes fuera; a igualdad, el de las preferencias. Entre órdenes de la MISMA prioridad manda la cuenta
+  // (si no, la zona dejaría una fuera); lo que nunca pasa es que una ceda a otra de menos (D-415). Es lo que ya hacía el motor sin `aFondo`.
   const conZonas = zonasQueDeciden(entrada, parametros);
   const sin: [boolean, () => Plan][] = [
     [conZonas && entrada.ordenes.some((o) => claveDeZona(o.zonaRecogida)), () => aFondo({ ...entrada, ordenes: entrada.ordenes.map(({ zonaRecogida: _r, ...o }) => o) }, parametros)],
@@ -148,7 +149,7 @@ export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_
   for (const [decide, otro] of sin) {
     if (!decide || !tieneArreglo(mejor)) continue;
     const plan = otro();
-    if (plan.sinAsignar.length < mejor.sinAsignar.length && noEmpeora(entrada, mejor, plan)) mejor = plan;
+    if (plan.sinAsignar.length < mejor.sinAsignar.length && noEmpeora(entrada, mejor, plan, true)) mejor = plan;
   }
   // Una sola sacudida, al final y con las preferencias de siempre: es lo más caro.
   return sacudeElPlan(entrada, parametros, mejor);
@@ -189,9 +190,9 @@ const guardaLoFijado = (entrada: Entrada, p: Plan): boolean => Object.entries(en
   return donde.every((i, k) => k === 0 || donde[k - 1]! < i!);
 });
 /** Lo que buscar a fondo promete, lo mire quien lo mire: ninguna violación ni regla rota que el plan de antes no tuviera (por clase y
- *  tamaño, no por cuenta), nadie pierde su ruta salvo por algo de MÁS prioridad (D-415), y lo fijado sigue en su orden. */
-const noEmpeora = (entrada: Entrada, antes: Plan, nuevo: Plan): boolean =>
-  sinNadaPeor(antes.violaciones.map(medidaDe), nuevo.violaciones.map(medidaDe)) && nadieSaleSinCeder(entrada, antes, nuevo)
+ *  tamaño, no por cuenta), nadie pierde su ruta salvo por algo de MÁS prioridad (D-415; con `entreIguales`, o de la misma), y lo fijado sigue en su orden. */
+const noEmpeora = (entrada: Entrada, antes: Plan, nuevo: Plan, entreIguales = false): boolean =>
+  sinNadaPeor(antes.violaciones.map(medidaDe), nuevo.violaciones.map(medidaDe)) && nadieSaleSinCeder(entrada, antes, nuevo, entreIguales)
   && (guardaLoFijado(entrada, nuevo) || !guardaLoFijado(entrada, antes)) && sinNadaPeor(reglasRotas(entrada, antes), reglasRotas(entrada, nuevo));
 
 /** Cuántas veces se sacude un plan. Por cuenta, nunca por reloj. */
@@ -289,12 +290,12 @@ function planificaConOpciones(entrada: Entrada, parametros: Parametros): Plan {
 /** `desde`: rutas de las que partir en vez de construir desde cero. `sacudidas`: cuántas veces quitar unas pocas órdenes y volver a meterlas. */
 type Arranque = { desde?: Readonly<Record<string, readonly ParadaRef[]>>; sacudidas?: number; /** Sacudir solo para que entre algo más: al entrar todo, se para. */ paraMeter?: boolean };
 /** ¿Lo que `nuevo` deja fuera ya se quedaba fuera, o cedió el sitio a algo de MÁS prioridad (D-415)? Cambiar una por dos de la misma no vale. */
-const nadieSaleSinCeder = (entrada: Entrada, antes: Plan, nuevo: Plan): boolean => {
+const nadieSaleSinCeder = (entrada: Entrada, antes: Plan, nuevo: Plan, entreIguales = false): boolean => {
   const fuera0 = new Set(antes.sinAsignar.map((s) => s.orden)), fuera1 = new Set(nuevo.sinAsignar.map((s) => s.orden));
   const porId = new Map(entrada.ordenes.map((o) => [o.id, o]));
   const rango = (id: string) => { const o = porId.get(id) ?? porId.get(id.split("#")[0]); return o ? rangoDe(o) : 0; };
   const entro = Math.min(Infinity, ...[...fuera0].filter((x) => !fuera1.has(x)).map(rango));
-  return [...fuera1].every((x) => fuera0.has(x) || rango(x) > entro);
+  return [...fuera1].every((x) => fuera0.has(x) || rango(x) > entro || (entreIguales && rango(x) === entro));
 };
 
 function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arranque = {}): Plan {
