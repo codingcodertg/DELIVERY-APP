@@ -2608,7 +2608,7 @@ export default function RoutesPage() {
   const tipoDe = (d: Delivery | undefined) => (d ? tipoEnElGestor(d, settings.order_type_rules, lang) : "—");
   const celdaDeParada = (c: ColumnaDelGestor, d: Delivery | undefined, como: { tipo: "P" | "D"; llegada: React.ReactNode; recogida?: React.ReactNode; sinAviso?: boolean; fueraDeOrden?: boolean; ordenes?: Delivery[] }) => {
     switch (c.key) {
-      case "p_type": return <td key={c.key} title={tipoDe(d)}>{tipoDe(d)}</td>;
+      case "p_type": return <td key={c.key} title={tipoDe(d)} style={{ whiteSpace: "normal", lineHeight: 1.2 }}>{tipoDe(d)}</td>;
       // «Usuario» (D-652, como en Órdenes): el vendedor de la orden. Una recogida con varias, sus nombres distintos (`ordenes`).
       case "p_rep": {
         const nombres = [...new Set((como.ordenes ?? (d ? [d] : [])).map((x) => ctxDeOrdenes.nombreDe?.(orderOwner(x)) ?? null).filter((n): n is string => !!n))];

@@ -134,7 +134,7 @@ export const COLUMNAS_DEL_GESTOR: readonly ColumnaDelGestor[] = enOrdenDeVentas(
   // La tabla de PARADAS de un chofer, donde se cambia el orden (D-346): «let me configure it into columns». Sus columnas
   // eran fijas. El número de parada, el ID (desde D-408, la factura) y las acciones siguen fijos; estas cinco se pueden quitar. `indice` es el
   // puesto que la columna ya tenía en esa tabla, que guarda su ancho por posición (`useColWidths`).
-  { key: "p_type", en: "Stops: Type", es: "Paradas: Tipo", tablas: ["paradas"], ancho: 122 /* «Orden de venta» entera */, indice: 2 },
+  { key: "p_type", en: "Stops: Type", es: "Paradas: Tipo", tablas: ["paradas"], ancho: 100, indice: 2 },
   // «Paradas: Pallets» (`p_pallets`, puesto 3) se quitó en D-444: la columna fija de la cuenta ya dice lo de cada parada
   // («+4 = 4»). El dueño, 2026-09-29: «esa columna de pallets […] no lo ocupo». Guardada en una lista, se ignora al leer.
   // D-445: la ciudad de donde SALE la carga, justo delante de la de entrega (de dónde sale a dónde va). El dueño,
