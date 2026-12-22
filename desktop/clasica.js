@@ -47,11 +47,19 @@ function tocaAvisar(guardado, ahora = new Date()) {
   return !guardado || guardado.dia !== diaDe(ahora);
 }
 
+/** ¿Ese pid es ahora mismo un proceso de este programa? Al apagar Windows el apunte se queda, y otro puede heredar el pid. */
+function esEstePrograma(pid, ejecuta = execFileSync, exe = path.basename(process.execPath)) {
+  try {
+    const salida = ejecuta("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+    return String(salida || "").toLowerCase().includes(`"${exe.toLowerCase()}"`);
+  } catch { return false; }
+}
+
 /**
  * Cuando el candado ya está cogido: ¿lo tiene otra ventana de la propia app de la Store? La de la Store apunta su pid al
- * abrir. Si ese proceso no vive (o no hay apunte), quien está abierto es la clásica.
+ * abrir. Si ese proceso ya no es iFloor (o no hay apunte), quien está abierto es la clásica.
  */
-function loTieneLaTienda(guardado, vive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } }) {
+function loTieneLaTienda(guardado, vive = esEstePrograma) {
   const pid = guardado && guardado.pid;
   return Number.isInteger(pid) && pid > 0 && vive(pid);
 }
@@ -80,4 +88,4 @@ function avisoClasica({ idioma, nombre = null, abierta = false }) {
   };
 }
 
-module.exports = { GUID_CLASICA, CLAVE_CLASICA, APPS_INSTALADAS, carpetaClasica, detectaClasica, diaDe, tocaAvisar, loTieneLaTienda, avisoClasica };
+module.exports = { GUID_CLASICA, CLAVE_CLASICA, APPS_INSTALADAS, carpetaClasica, detectaClasica, diaDe, tocaAvisar, esEstePrograma, loTieneLaTienda, avisoClasica };

@@ -42,7 +42,11 @@ describe("¿quién tiene el candado?", () => {
     expect(C.loTieneLaTienda({ pid: 10 }, () => true)).toBe(true);
     expect(C.loTieneLaTienda({ pid: 10 }, () => false)).toBe(false);
     expect(C.loTieneLaTienda(null, () => true)).toBe(false);
-    expect(C.loTieneLaTienda({ pid: process.pid })).toBe(true);
+  });
+  it("un pid heredado por otro programa tras apagar Windows no cuenta", () => {
+    expect(C.esEstePrograma(10, () => '"iFloor.exe","10","Console","1","90,000 K"', "iFloor.exe")).toBe(true);
+    expect(C.esEstePrograma(10, () => '"svchost.exe","10","Services","0","9,000 K"', "iFloor.exe")).toBe(false);
+    expect(C.esEstePrograma(10, () => { throw new Error("tasklist"); }, "iFloor.exe")).toBe(false);
   });
 });
 
