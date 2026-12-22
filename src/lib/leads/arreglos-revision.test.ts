@@ -6,7 +6,7 @@ import { Accion } from "@/app/leads/Leads";
 import { PrefsProvider } from "@/lib/prefs";
 import { almacenDeLaBase, COLUMNAS_EN_ORDEN } from "./almacen";
 import { almacenDemo, PERSONAS_DEMO } from "./demo";
-import { estadisticasDeUso, periodoPersonalizado } from "./estadisticas";
+import { estadisticasDeUso, periodoDeDias, periodoPersonalizado } from "./estadisticas";
 import { fecha, filtrar, type EventoLead } from "./reglas";
 
 /* Los defectos de la revisión del 2026-12-22 en Leads (los que no piden migración). */
@@ -123,5 +123,27 @@ describe("3 · releer solo lo que cambió", () => {
     expect(r.ok && [r.valor.filas.map((l) => [l.id, l.updated_at]), r.valor.total, r.valor.completa]).toEqual([[["1", "2026-12-02T10:00:00Z"]], 7, true]);
     expect(pedidas.find((x) => x[1] === "id")).toEqual(["leads", "id", { count: "exact", head: true }]);
     expect(pedidas.filter((x) => x[2] === "updated_at").map((x) => x[1])).toEqual([COLUMNAS_EN_ORDEN[0], COLUMNAS_EN_ORDEN[1]]);
+  });
+});
+
+describe("8 · los periodos de las estadísticas son días de Texas, esté donde esté la PC", () => {
+  it("a las 11 PM de aquí «hoy» sigue siendo hoy, y un día empieza a su medianoche, en invierno y en verano", () => {
+    const p = periodoDeDias(7, new Date("2026-12-08T05:00:00Z"));
+    expect([p.desde.toISOString(), p.hasta.toISOString()]).toEqual(["2026-12-01T06:00:00.000Z", "2026-12-08T06:00:00.000Z"]);
+    const v = periodoPersonalizado("2026-07-01", "2026-07-01")!;
+    expect([v.desde.toISOString(), v.hasta.toISOString()]).toEqual(["2026-07-01T05:00:00.000Z", "2026-07-02T05:00:00.000Z"]);
+  });
+});
+
+describe("4 y 7 · el fallo se dice una vez y en su sitio", () => {
+  const src = readFileSync("src/app/leads/Leads.tsx", "utf8").split("\r\n").join("\n");
+  it("la ventana de la nota no deja además un aviso rojo detrás; el teléfono, sin ventana, sí", () => {
+    expect(src).toContain("tras(id, r, texto, true)");
+    expect(src).toContain('setAviso(enSuVentana ? null : { tono: "rojo"');
+    expect(src).toMatch(/return tras\(l\.id, r, telefono \? [^\n]*"Teléfono quitado\."\)\);/);
+  });
+  it("si no se leen los clientes cruzados se dice que pueden faltar leads, con «Reintentar»", () => {
+    expect(src).toContain("setFalloDeCruzados(r.ok ? null : r.error)");
+    expect(src).toContain("data-cruzados-no-leidos onReintentar");
   });
 });

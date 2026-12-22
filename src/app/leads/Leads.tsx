@@ -160,12 +160,19 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   // D-762: de los cruzados, el cliente (enlace a su ficha) y el vendedor que lo lleva. Una lectura por tanda de ids.
   const [clientes, setClientes] = useState<Map<number, ClienteCruzado>>(() => new Map());
   const idsCruzados = useMemo(() => leads.map((l) => l.customer_match_id).filter((n): n is number => n != null).sort().join(","), [leads]);
+  // Si no se leen, los cruzados con mi tienda no se reconocen y faltarían sin que nadie lo diga.
+  const [falloDeCruzados, setFalloDeCruzados] = useState<string | null>(null);
+  const [otraDeCruzados, setOtraDeCruzados] = useState(0);
   useEffect(() => {
-    if (!idsCruzados) { setClientes(new Map()); return; }
+    if (!idsCruzados) { setClientes(new Map()); setFalloDeCruzados(null); return; }
     let vivo = true;
-    void almacen.clientesCruzados(idsCruzados.split(",").map(Number)).then((r) => { if (vivo && r.ok) setClientes(r.valor); });
+    void almacen.clientesCruzados(idsCruzados.split(",").map(Number)).then((r) => {
+      if (!vivo) return;
+      if (r.ok) setClientes(r.valor);
+      setFalloDeCruzados(r.ok ? null : r.error);
+    });
     return () => { vivo = false; };
-  }, [almacen, idsCruzados]);
+  }, [almacen, idsCruzados, otraDeCruzados]);
   // D-763: la búsqueda también encuentra por el cliente cruzado y su vendedor.
   const textoExtra = useCallback((l: Lead) => {
     const c = l.customer_match_id != null ? clientes.get(l.customer_match_id) : undefined;
@@ -434,6 +441,10 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
           texto={`${t("Could not read the leads", "No se pudieron leer los leads")}: ${mensajeDeErrorAlCargar(estado.texto, lang)}`} />
       )}
       {estado.tipo === "cargando" && <p className="hint">{t("Loading…", "Cargando…")}</p>}
+      {estado.tipo === "listo" && falloDeCruzados !== null && (
+        <AvisoDeFallo className="ld-aviso rojo" data-cruzados-no-leidos onReintentar={() => setOtraDeCruzados((n) => n + 1)}
+          texto={`${t("The matched customers could not be read, so some leads may be missing here", "No se pudieron leer los clientes cruzados; aquí pueden faltar leads")}: ${mensajeDeErrorAlCargar(falloDeCruzados, lang)}`} />
+      )}
 
       {estado.tipo === "listo" && (
         <>

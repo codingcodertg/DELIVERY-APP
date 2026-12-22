@@ -1,3 +1,5 @@
+import { momentoDe } from "./fechas";
+
 /**
  * D-NEXT (427): las NOTAS INTERNAS de un cliente (`erp.customer_notes`). Ayuda de Robert: «a separate button for internal
  * notes that have nothing to do with requests, it's just so they can write down things like last time they called to
@@ -38,12 +40,7 @@ export function notasEnOrden(notas: readonly NotaInterna[]): NotaInterna[] {
   return [...notas].sort((a, b) => (a.created_at === b.created_at ? b.id - a.id : a.created_at < b.created_at ? 1 : -1));
 }
 
-/** «MM/DD/AAAA HH:MM» en la hora local de quien mira. */
-export function cuandoDeNota(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getMonth() + 1)}/${p(d.getDate())}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
+/** «MM/DD/AAAA HH:MM» en la hora de Texas. */
+export const cuandoDeNota = momentoDe;
 
 export const COLUMNAS_DE_NOTA = "id, customer_id, body, created_by, created_at";

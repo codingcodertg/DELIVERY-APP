@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
+import { hoyEnBrownsville, sumarDias } from "@/lib/recruiting/hora-de-brownsville";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import type { AlmacenDeLeads } from "@/lib/leads/almacen";
 import type { EventoLead, Lead, VistaDePool } from "@/lib/leads/reglas";
@@ -9,9 +10,6 @@ import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import {
   estadisticasDeUso, periodoDeDias, periodoPersonalizado, type FilaDeUso, type LlamadasDeVendedor, type Periodo, type PersonaConNombre,
 } from "@/lib/leads/estadisticas";
-
-/** «AAAA-MM-DD» del día local de una fecha. */
-const diaTexto = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 type Modo = "7" | "30" | "propio";
 
@@ -36,9 +34,9 @@ export function Estadisticas({ almacen, leads, puedeStxp, vuelta, onReintentar }
   // «los dos», que es lo que la tabla enseñaba: los números no cambian solos.
   const [vista, setVista] = useState<VistaDePool>("ambos");
   const [modo, setModo] = useState<Modo>("7");
-  const hoy = useMemo(() => new Date(), []);
-  const [desdeTxt, setDesdeTxt] = useState(() => { const d = new Date(hoy); d.setDate(d.getDate() - 6); return diaTexto(d); });
-  const [hastaTxt, setHastaTxt] = useState(() => diaTexto(hoy));
+  const hoy = useMemo(() => hoyEnBrownsville(), []);
+  const [desdeTxt, setDesdeTxt] = useState(() => sumarDias(hoy, -6));
+  const [hastaTxt, setHastaTxt] = useState(hoy);
   const [eventos, setEventos] = useState<EventoLead[] | null>(null);
   // `porVendedor` null = no se pudieron leer: la columna sale con «—», no con ceros, y abajo se dice por qué.
   const [llamadas, setLlamadas] = useState<{ porVendedor: LlamadasDeVendedor[] | null; total: number; fallo?: string } | null>(null);

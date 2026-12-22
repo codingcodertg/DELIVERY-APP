@@ -1,3 +1,4 @@
+import { hoyEnBrownsville, instanteDePared, sumarDias } from "@/lib/recruiting/hora-de-brownsville";
 import type { EventoLead } from "./reglas";
 
 // ============================================================
@@ -25,30 +26,23 @@ export interface Periodo {
 }
 
 
-/** Los últimos `dias` días, hoy incluido (hora local). */
-export function periodoDeDias(dias: number, ahora: Date): Periodo {
-  const hoy = new Date(ahora);
-  hoy.setHours(0, 0, 0, 0);
-  const manana = new Date(hoy);
-  manana.setDate(manana.getDate() + 1);
-  const desde = new Date(hoy);
-  desde.setDate(desde.getDate() - (dias - 1));
-  return { desde, hasta: manana };
+/** La medianoche con que empieza un día («AAAA-MM-DD») en Texas, esté donde esté la PC. Null si el día no existe. */
+function empiezaElDia(dia: string): Date | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? instanteDePared(`${dia}T00:00`) : null;
 }
 
-function diaLocal(texto: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto.trim());
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isNaN(d.getTime()) || d.getDate() !== Number(m[3]) ? null : d;
+/** Los últimos `dias` días, hoy incluido (días de Texas). */
+export function periodoDeDias(dias: number, ahora: Date): Periodo {
+  const hoy = hoyEnBrownsville(ahora);
+  return { desde: empiezaElDia(sumarDias(hoy, 1 - dias))!, hasta: empiezaElDia(sumarDias(hoy, 1))! };
 }
 
 /** Un rango de días elegidos a mano («AAAA-MM-DD», ambos incluidos). Null si una fecha no vale o el inicio va después. */
 export function periodoPersonalizado(desde: string, hasta: string): Periodo | null {
-  const inicio = diaLocal(desde);
-  const ultimo = diaLocal(hasta);
-  if (!inicio || !ultimo) return null;
-  const fin = new Date(ultimo.getFullYear(), ultimo.getMonth(), ultimo.getDate() + 1);
+  const inicio = empiezaElDia(desde.trim());
+  const ultimo = hasta.trim();
+  if (!inicio || !empiezaElDia(ultimo)) return null;
+  const fin = empiezaElDia(sumarDias(ultimo, 1))!;
   if (fin.getTime() <= inicio.getTime()) return null;
   return { desde: inicio, hasta: fin };
 }
