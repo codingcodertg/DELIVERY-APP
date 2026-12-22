@@ -174,8 +174,9 @@ export function optimizaSinEmpeorar(e: EntradaDeOptimizar): ResultadoSinEmpeorar
   return { ...final, reglas };
 }
 
-/** Cuántas listas mide como mucho el rescate. Se corta por cuenta, nunca por reloj: la misma ruta da siempre lo mismo. */
-const TOPE_DEL_RESCATE = 6_000;
+/** Cuántas listas mide como mucho el rescate. Se corta por cuenta, nunca por reloj: la misma ruta da siempre lo mismo.
+ *  Corre en la pantalla: es un tope de coste (una décima de segundo en la peor ruta medida). Con seis veces más no salía nada mejor. */
+const TOPE_DEL_RESCATE = 1_000;
 
 /**
  * EL RESCATE (motor-12). La búsqueda de orden no conoce las reglas de la tienda (descargar primero, no recoger llevando algo
