@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import Link from "next/link";
 import { estadoDeTrabajo } from "@/lib/timetracker/trabajando-primero";
 import { useData } from "@/lib/timetracker-data-provider";
 import { getLang, useT } from "@/lib/timetracker/i18n";
@@ -14,6 +15,7 @@ import type { Assignment, Employee, Payroll, PayrollAdjustment, Session } from "
 import { sumaDeAjustes, totalConAjustes, totalPagado } from "@/lib/timetracker/total-de-nomina";
 import { necesitaProyecto, nombreDeLinea, nombreDeSesion, tiendaYPuesto } from "@/lib/timetracker/tienda-y-puesto";
 import { isOverlapError } from "@/lib/timetracker/overlap";
+import { edicionDeSesion, horaLocal as hhmm, rangoLocal as fromRange, solicitudesPendientes } from "@/lib/timetracker/ajuste-de-sesion";
 import { CAP_CLOSE_NOTE } from "@/lib/timetracker/live-session";
 import { Modal } from "./Modal";
 import { CapturasDeSesion } from "./CapturasDeSesion";
@@ -34,19 +36,6 @@ import { celdaSegura } from "@/lib/celda-segura";
 // dynamically imports; CSV export (plain, no extra dependency) IS ported
 // and covers the same data. Receipt printing (the browser's own print
 // dialog) needs no library and IS ported as-is.
-const tParse = (t: string): number => { if (!t) return 0; const p = String(t).split(":"); return Number(p[0]) * 60 + Number(p[1] || 0); };
-function hhmm(ms: number | null): string {
-  if (!ms) return "";
-  try { return new Intl.DateTimeFormat("en-US", { timeZone: APP_SETTINGS.timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms)); }
-  catch { return ""; }
-}
-function fromRange(date: string, from: string, to: string) {
-  let d = tParse(to) - tParse(from); if (d < 0) d += 1440;
-  const durationSeconds = d * 60;
-  const ft = String(from).length === 5 ? from : "0" + from;
-  const startMs = new Date(date + "T" + ft + ":00").getTime();
-  return { durationSeconds, startMs, endMs: startMs + durationSeconds * 1000 };
-}
 const paidAtMs = (b: Payroll | null) => (b && b.paidAt ? new Date(b.paidAt).getTime() : 0);
 // Horas de entrada y salida, en la zona de la app (como las fechas de la tabla de tramos).
 const horaCorta = (ms: number) => fmtDT(ms, { hour: "2-digit", minute: "2-digit" });
@@ -96,7 +85,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
   }) => React.ReactNode;
 }) {
   const {
-    me, allEmployees: users, allProjects: projects, allAssignments: assignments, settings,
+    me, allEmployees: users, allProjects: projects, allAssignments: assignments, allRequests, settings,
     sessionsSince, payrollsForWeek, insertSession, updateSession, removeSession,
     insertPayroll, updatePayroll, removePayroll, logAudit,
     paystubsForPeriod, paystubsForYear, insertPaystubs, removePaystubOfPayroll, tiendas,
@@ -120,6 +109,12 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
   const [ajusteAbierto, setAjusteAbierto] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [ed, setEd] = useState({ date: "", from: "", to: "" });
+  // Un pago esperando confirmación porque la persona tiene solicitudes sin resolver en este periodo (por bloque).
+  const [pagoEnEspera, setPagoEnEspera] = useState<{ gid: string; paga: () => void } | null>(null);
+  function pagaOPregunta(uid: string, gid: string, paga: () => void) {
+    if (solicitudesPendientes(allRequests, uid, start, end).length) setPagoEnEspera({ gid, paga });
+    else paga();
+  }
   const [addUid, setAddUid] = useState<string | null>(null);
   const [nadd, setNadd] = useState({ assignmentId: "", date: "", from: "", to: "" });
 
@@ -245,12 +240,31 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
     finally { setBusy(false); }
   }
 
+  /** Lo que se pagaría con las horas escritas, antes de guardar: el rango menos el almuerzo, las pausas y lo inactivo. */
+  function lineaDePago(x: Session) {
+    if (!ed.from || !ed.to) return null;
+    const { cambia, desglose: d } = edicionDeSesion(x, ed);
+    const min = (s: number) => Math.round(s / 60);
+    const partes = [
+      t("mgr.rep.rangeOf", { h: (d.rango / 3600).toFixed(2) }),
+      ...(d.almuerzo ? [t("mgr.rep.lessLunch", { m: min(d.almuerzo) })] : []),
+      ...(d.pausas ? [t("mgr.rep.lessBreaks", { m: min(d.pausas) })] : []),
+      ...(d.inactivo ? [t("mgr.rep.lessIdle", { m: min(d.inactivo) })] : []),
+    ];
+    return (
+      <span className="small muted" data-pago-de-la-edicion>
+        <b>{t("mgr.rep.willPay", { h: (d.pagado / 3600).toFixed(2) })}</b> ({partes.join(" − ")}){cambia ? "" : " · " + t("mgr.rep.noChange")}
+      </span>
+    );
+  }
   async function saveEditEntry(x: Session) {
     if (!ed.from || !ed.to) return;
-    const d = fromRange(ed.date, ed.from, ed.to);
+    const r = edicionDeSesion(x, ed);
+    // Abrir y guardar sin tocar las horas no puede cambiar lo que se paga (ni escribir nada).
+    if (!r.cambia) { setEditId(null); return; }
     try {
-      await updateSession(x.id, { date: ed.date, weekOf: weekStartISO(ed.date), startMs: d.startMs, endMs: d.endMs, durationSeconds: d.durationSeconds, source: "adjusted" });
-      await logAudit("Entry adjusted", (uMap.get(x.employeeUid)?.fullName || "") + " · " + ed.date + " · " + ed.from + "-" + ed.to);
+      await updateSession(x.id, { ...r.patch, weekOf: weekStartISO(ed.date), source: "adjusted" });
+      await logAudit("Entry adjusted", (uMap.get(x.employeeUid)?.fullName || "") + " · " + ed.date + " · " + ed.from + "-" + ed.to + " · " + (r.pagadoSegundos / 3600).toFixed(2) + "h");
       setEditId(null);
       sessionsSince(start, end).then(setSessions);
     } catch (e) {
@@ -389,14 +403,24 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
             <div className="small muted">{(sec / 3600).toFixed(2)} h ({fmtHM(sec)}) · {money(total)}{adjTotal ? t("mgr.rep.inclAdj") : ""}{b && b.method ? " · " + b.method : ""}</div>
           </div>
           <div className="row">
-            {!b && <button className="btn-ok btn-sm" disabled={busy || !canPay} title={hayViva ? t("mgr.rep.liveNoPay") : undefined} onClick={() => markPaid(uid, sess, pay)}>{t("mgr.rep.markPaid")}</button>}
-            {b && <button className={paid ? "btn-ghost btn-sm" : "btn-ok btn-sm"} onClick={() => toggleBatch(b)}>{paid ? t("mgr.rep.markUnpaid") : t("mgr.rep.markPaid")}</button>}
+            {!b && <button className="btn-ok btn-sm" disabled={busy || !canPay} title={hayViva ? t("mgr.rep.liveNoPay") : undefined} onClick={() => pagaOPregunta(uid, gid, () => void markPaid(uid, sess, pay))}>{t("mgr.rep.markPaid")}</button>}
+            {b && <button className={paid ? "btn-ghost btn-sm" : "btn-ok btn-sm"} onClick={() => (b.paid ? void toggleBatch(b) : pagaOPregunta(uid, gid, () => void toggleBatch(b)))}>{paid ? t("mgr.rep.markUnpaid") : t("mgr.rep.markPaid")}</button>}
             {b && <button className="btn-ghost btn-sm" onClick={() => openReceipt(uid, b, sess)}>{t("mgr.rep.receipt")}</button>}
             {b && b.paid && <button className="btn-ghost btn-sm" disabled={busy} onClick={() => printStub(uid, b, sess)}>{t("mgr.stub.btn")}</button>}
             {b && <button className="btn-ghost btn-sm" disabled={busy} onClick={() => reopen(b, sess)}>{t("mgr.rep.reopen")}</button>}
             {sec > 0 && <button className="btn-ghost btn-sm" onClick={() => setExpanded(expanded === gid ? null : gid)}>{expanded === gid ? t("common.hide") : t("mgr.rep.detail")}</button>}
           </div>
         </div>
+        {pagoEnEspera?.gid === gid && (
+          <div className="banner warn" role="alert" style={{ marginTop: 10 }}>
+            {t("mgr.rep.pendingBeforePay", { who: uMap.get(uid)?.fullName ?? "—", n: solicitudesPendientes(allRequests, uid, start, end).length })}
+            <div className="row" style={{ marginTop: 8 }}>
+              <Link className="btn btn-sm" href="/timetracker/team-requests">{t("mgr.rep.seeRequests")}</Link>
+              <button className="btn-ghost btn-sm" disabled={busy} onClick={() => { const { paga } = pagoEnEspera; setPagoEnEspera(null); paga(); }}>{t("mgr.rep.payAnyway")}</button>
+              <button className="btn-ghost btn-sm" onClick={() => setPagoEnEspera(null)}>{t("common.cancel")}</button>
+            </div>
+          </div>
+        )}
 
         {lines.length > 0 && (
           <div style={{ marginTop: 8 }}>
@@ -491,7 +515,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
                   <span className="small">{nombreDeSesion(s.projectId, s.projectId ? pMap.get(s.projectId)?.name : null, uMap.get(s.employeeUid), lang, { sinProyecto: t("track.sinProyecto"), eliminado: "—" }, tiendas.find((x) => x.id === s.storeId)?.name ?? null)}</span>
                 ) },
                 { key: "nota", en: t("mgr.rep.colNote"), es: t("mgr.rep.colNote"), ancho: 260, envuelve: true, celda: (s) => (editId === s.id
-                  ? <div className="row small"><input type="time" value={ed.from} onChange={(e) => setEd((p) => ({ ...p, from: e.target.value }))} style={{ padding: "4px 6px", width: "auto" }} /><input type="time" value={ed.to} onChange={(e) => setEd((p) => ({ ...p, to: e.target.value }))} style={{ padding: "4px 6px", width: "auto" }} /></div>
+                  ? <div className="row small"><input type="time" value={ed.from} onChange={(e) => setEd((p) => ({ ...p, from: e.target.value }))} style={{ padding: "4px 6px", width: "auto" }} /><input type="time" value={ed.to} onChange={(e) => setEd((p) => ({ ...p, to: e.target.value }))} style={{ padding: "4px 6px", width: "auto" }} />{lineaDePago(s)}</div>
                   : (
                     <span className="small muted">
                       {s.memo || "—"}
@@ -508,7 +532,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
                     </span>
                   )) },
                 { key: "duracion", en: t("mgr.rep.colDuration"), es: t("mgr.rep.colDuration"), ancho: 110, numerico: true, celda: (s) => (
-                  editId === s.id ? null : <span className="small nowrap">{fmtClock(s.durationSeconds)}</span>
+                  editId === s.id ? (ed.from && ed.to ? <b className="small nowrap" data-pagado-al-guardar>{fmtClock(edicionDeSesion(s, ed).pagadoSegundos)}</b> : null) : <span className="small nowrap">{fmtClock(s.durationSeconds)}</span>
                 ) },
               ]}
               acciones={(s) => (<>

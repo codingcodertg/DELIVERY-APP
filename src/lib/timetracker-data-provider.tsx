@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { createClient } from "@/lib/timetracker/supabase/client";
+import { quitaAsignacion } from "@/lib/timetracker/quita-asignacion";
 import { rowToCamel, toSnakeRow } from "@/lib/timetracker/supabase/rowcase";
 import { isDesktop } from "@/lib/timetracker/desktop";
 import { dateISO, APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
@@ -897,8 +898,7 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   }, [supabase]);
 
   const removeAssignment = useCallback<DataState["removeAssignment"]>(async (id) => {
-    const { error } = await supabase.from("assignments").delete().eq("id", id);
-    if (error) throw error;
+    await quitaAsignacion(supabase, id);
   }, [supabase]);
 
   const claimRequest = useCallback<DataState["claimRequest"]>(async (id, patch) => {

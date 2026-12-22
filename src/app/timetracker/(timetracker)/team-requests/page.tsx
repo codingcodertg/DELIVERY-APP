@@ -1,13 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useData } from "@/lib/timetracker-data-provider";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import { fmtClock, weekStartISO } from "@/lib/timetracker/helpers";
 import { nombreDeLinea, tiendaYPuesto } from "@/lib/timetracker/tienda-y-puesto";
 import { bloquesDeSolicitud } from "@/lib/timetracker/dos-bloques";
 import { recortarTraslape, type Recorte, type Tramo } from "@/lib/timetracker/recorta-traslape";
-import type { RequestType } from "@/lib/timetracker/types";
+import type { RequestType, Session } from "@/lib/timetracker/types";
+import { edicionDeSesion, pagadoDelAjuste, rangoLocal as fromRange, reparteDescuento, segundosDescontados, sesionDeLaSolicitud, ventanaDeSesion } from "@/lib/timetracker/ajuste-de-sesion";
 import { isOverlapError } from "@/lib/timetracker/overlap";
 import { SeccionAusenciasDecididas, SeccionAusenciasFichaje, SeccionExcepcionesFichaje, useBandejaDeFichaje } from "@/components/timetracker/ClockinApprovals";
 import { SeccionPlegable, useSeccionAbierta } from "@/components/timetracker/SeccionPlegable";
@@ -20,15 +21,6 @@ import { SeccionPlegable, useSeccionAbierta } from "@/components/timetracker/Sec
 // URL-based, not a client-side tab/mode switch.
 const LABEL: Record<RequestType, string> = { add: "Add time", adjust: "Adjust time", delete: "Delete time" };
 
-function tParse(t: string): number { if (!t) return 0; const p = t.split(":"); return Number(p[0]) * 60 + Number(p[1] || 0); }
-function fromRange(date: string, fromTime: string, toTime: string) {
-  let d = tParse(toTime) - tParse(fromTime);
-  if (d < 0) d += 1440;
-  const durationSeconds = d * 60;
-  const ft = String(fromTime).length === 5 ? fromTime : "0" + fromTime;
-  const startMs = new Date(date + "T" + ft + ":00").getTime();
-  return { durationSeconds, startMs, endMs: startMs + durationSeconds * 1000 };
-}
 // «08:50–11:00 + 12:03–15:47»: los bloques de una solicitud, para leer de un vistazo.
 function textoDeBloques(p: Record<string, unknown>): string {
   return bloquesDeSolicitud(p).map((b) => `${b.fromTime}–${b.toTime}`).join(" + ");
@@ -80,16 +72,53 @@ export default function TeamRequestsPage() {
       .map((s) => ({ startMs: s.startMs!, endMs: s.endMs! }));
   }
 
+  // Las sesiones de los ajustes y borrados pendientes: para enseñar lo que se pagaría y si ya están dentro de un pago.
+  const [sesiones, setSesiones] = useState<Session[]>([]);
+  const deSesion = pending.filter((r) => r.type === "adjust" || r.type === "delete").map((r) => String((r.payload as Record<string, unknown>).date ?? "")).filter(Boolean).sort();
+  const claveDeSesiones = deSesion.join(",");
+  useEffect(() => {
+    if (!claveDeSesiones || me.role !== "admin") return;
+    let vivo = true;
+    const dias = claveDeSesiones.split(",");
+    sessionsSince(ventanaDeSesion(dias[0])[0], ventanaDeSesion(dias[dias.length - 1])[1])
+      .then((s) => { if (vivo) setSesiones(s); })
+      .catch(() => { /* sin esto la tarjeta sale como antes; al aprobar se vuelve a comprobar */ });
+    return () => { vivo = false; };
+  }, [claveDeSesiones, me.role, sessionsSince]);
+  // Por qué no se pudo aprobar cada solicitud: sale en su tarjeta.
+  const [avisos, setAvisos] = useState<Record<string, string>>({});
+
+  /** La sesión de un ajuste o un borrado, leída AHORA. Si ya está pagada, no aparece o no se puede leer, dice por qué. */
+  async function sesionLibre(p: Record<string, unknown>): Promise<{ sesion: Session } | { aviso: string }> {
+    try {
+      const r = sesionDeLaSolicitud(await sessionsSince(...ventanaDeSesion(p.date as string)), p.sessionId as string);
+      if (r.estado === "pagada") return { aviso: t("mgr.req.sessionPaid") };
+      return r.estado === "libre" ? { sesion: r.sesion } : { aviso: t("mgr.req.sessionGone") };
+    } catch (e) {
+      return { aviso: t("mgr.req.sessionReadFail", { e: (e as { message?: string } | null)?.message || "unknown error" }) };
+    }
+  }
+
   async function accept(r: (typeof requests)[number]) {
     if (busyRef.current.has(r.id)) return;
     setBusy(r.id, true);
+    setAvisos((a) => ({ ...a, [r.id]: "" }));
     try {
+      const p = r.payload as Record<string, unknown>;
+      // Antes de aprobar nada: cambiar o borrar algo que ya se pagó dejaría el pago y su talón con otras horas.
+      let sesion: Session | null = null;
+      if (r.type === "adjust" || r.type === "delete") {
+        const libre = await sesionLibre(p);
+        if ("aviso" in libre) { setAvisos((a) => ({ ...a, [r.id]: libre.aviso })); return; }
+        sesion = libre.sesion;
+      }
       const claimed = await claimRequest(r.id, { status: "approved", resolvedBy: me.id });
       if (!claimed) return;
-      const p = r.payload as Record<string, unknown>;
       // Sesiones ya creadas por esta aprobación (dos bloques): si el segundo no cabe, se quitan.
       const creadas: string[] = [];
       let recorte: Recorte | null = null;
+      // Las horas que de verdad se pagan de un ajuste (sin almuerzo, pausas ni inactividad), para el registro y el aviso.
+      let pagadoSeg: number | null = null;
       try {
         if (r.type === "add") {
           // Una solicitud de dos bloques (mañana + después de comer) crea dos sesiones; una de un bloque, una.
@@ -123,27 +152,34 @@ export default function TeamRequestsPage() {
             creadas.push(creada.id);
           }
         } else if (r.type === "adjust") {
-          if (p.fromTime && p.toTime) {
-            const d = fromRange(p.date as string, p.fromTime as string, p.toTime as string);
+          const cambio = p.fromTime && p.toTime && sesion
+            ? edicionDeSesion(sesion, { date: p.date as string, from: p.fromTime as string, to: p.toTime as string })
+            : null;
+          if (cambio && !cambio.cambia) {
+            pagadoSeg = cambio.pagadoSegundos; // pide las horas que ya tiene: se aprueba y la sesión no se toca
+          } else if (cambio && sesion) {
+            const original = sesion;
             // La sesión ajustada se queda con el rango pedido menos las OTRAS sesiones del día. Si
             // otra sesión la parte en dos, la primera pieza va en la ajustada y el resto como manuales.
             const ocupados = await ocupadosDelDia(r.employeeUid, p.date as string, p.sessionId as string);
-            recorte = recortarTraslape([d], ocupados);
+            recorte = recortarTraslape([cambio.patch], ocupados);
             const [primera, ...resto] = recorte.piezas;
+            // Lo que la sesión no paga se descuenta una sola vez entre las piezas.
+            const reparto = reparteDescuento(recorte.piezas.map((x) => Math.round((x.endMs - x.startMs) / 1000)), segundosDescontados(original));
+            pagadoSeg = reparto.reduce((n, x) => n + x.pagado, 0);
             if (primera) {
-              await updateSession(p.sessionId as string, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: primera.startMs, endMs: primera.endMs, durationSeconds: Math.round((primera.endMs - primera.startMs) / 1000), source: "adjusted" });
-              const original = (await sessionsSince(p.date as string, p.date as string)).find((s) => s.id === p.sessionId);
-              for (const x of resto) {
+              await updateSession(p.sessionId as string, { date: p.date as string, weekOf: weekStartISO(p.date as string), startMs: primera.startMs, endMs: primera.endMs, durationSeconds: reparto[0].pagado, source: "adjusted" });
+              for (const [i, x] of resto.entries()) {
                 const creada = await insertSession({
                   employeeUid: r.employeeUid,
                   employeeName: p.employeeName as string,
-                  projectId: (original?.projectId ?? p.projectId) as string,
-                  assignmentId: (original?.assignmentId ?? p.assignmentId) as string,
-                  storeId: original?.storeId ?? (p.storeId as string | undefined) ?? null,
+                  projectId: (original.projectId ?? p.projectId) as string,
+                  assignmentId: (original.assignmentId ?? p.assignmentId) as string,
+                  storeId: original.storeId ?? (p.storeId as string | undefined) ?? null,
                   memo: p.reason ? "[Manual] " + p.reason : "[Time adjusted]",
                   weekOf: weekStartISO(p.date as string),
                   date: p.date as string,
-                  startMs: x.startMs, endMs: x.endMs, durationSeconds: Math.round((x.endMs - x.startMs) / 1000),
+                  startMs: x.startMs, endMs: x.endMs, durationSeconds: reparto[i + 1].pagado, breakSeconds: reparto[i + 1].descontado,
                   keystrokes: 0, clicks: 0, activeSeconds: 0,
                   manual: true, source: "manual", isLive: false,
                 });
@@ -157,11 +193,12 @@ export default function TeamRequestsPage() {
         } else if (r.type === "delete") {
           await removeSession(p.sessionId as string);
         }
-        const aprobadas = recorte ? " · " + (recorte.aprobadoMs / 3_600_000).toFixed(2) + "h aprobadas" : "";
+        const horasAprobadas = ((pagadoSeg ?? (recorte?.aprobadoMs ?? 0) / 1000) / 3600).toFixed(2);
+        const aprobadas = recorte || pagadoSeg !== null ? " · " + horasAprobadas + "h aprobadas" : "";
         await logAudit("Request approved", LABEL[r.type as RequestType] + " · " + (p.employeeName || "") + " · " + p.date + (p.hours ? " · " + p.hours + "h" : "") + aprobadas);
         // Aviso al gerente solo si se recortó algo (redondeo a minutos: los segundos sueltos no se avisan).
         if (recorte && recorte.aprobadoMs === 0) alert(t("mgr.req.alreadyRecorded", { name: (p.employeeName as string) || "", date: p.date as string }));
-        else if (recorte && recorte.recortadoMs >= 60_000) alert(t("mgr.req.trimmed", { h: (recorte.aprobadoMs / 3_600_000).toFixed(2), m: String(Math.round(recorte.recortadoMs / 60_000)) }));
+        else if (recorte && recorte.recortadoMs >= 60_000) alert(t("mgr.req.trimmed", { h: horasAprobadas, m: String(Math.round(recorte.recortadoMs / 60_000)) }));
       } catch (e) {
         // La solicitud vuelve a pendiente en los dos casos — se aprobó y no se pudo
         // aplicar, así que dejarla como aprobada mentiría sobre lo que hay en la tabla.
@@ -200,6 +237,7 @@ export default function TeamRequestsPage() {
         abierta={pendientes.abierta} alternar={pendientes.alternar}>
         {pending.length === 0 ? <p className="muted">{t("mgr.req.noPending")}</p> : pending.map((r) => {
           const p = r.payload as Record<string, unknown>;
+          const suya = r.type === "adjust" || r.type === "delete" ? sesiones.find((s) => s.id === p.sessionId) : undefined;
           return (
             <div className="box" key={r.id} style={{ marginBottom: 10 }}>
               <div className="between">
@@ -211,12 +249,19 @@ export default function TeamRequestsPage() {
                     {r.type === "adjust" && <> · {fmtClock((p.oldSeconds as number) || 0)} → {p.fromTime ? <>{p.fromTime as string}–{p.toTime as string} (<b>{p.hours as number} h</b>)</> : <b>{p.hours as number} h</b>}</>}
                     {p.reason ? <> · &quot;{p.reason as string}&quot;</> : null}
                   </div>
+                  {suya && r.type === "adjust" && p.fromTime && p.toTime ? (
+                    <div className="small" data-pagado-al-aprobar>
+                      {t("mgr.req.paidHours", { h: (pagadoDelAjuste(suya, { date: p.date as string, fromTime: p.fromTime as string, toTime: p.toTime as string }).pagado / 3600).toFixed(2) })}
+                    </div>
+                  ) : null}
+                  {suya?.payrollId ? <span className="pill wait" title={t("mgr.req.sessionPaid")}>{t("mgr.rep.paid")}</span> : null}
                 </div>
                 <div className="row">
                   <button className="btn-ok btn-sm" disabled={busyIds.has(r.id)} onClick={() => accept(r)}>{t("mgr.req.accept")}</button>
                   <button className="btn-danger btn-sm" disabled={busyIds.has(r.id)} onClick={() => reject(r)}>{t("mgr.req.reject")}</button>
                 </div>
               </div>
+              {avisos[r.id] && <div className="banner warn" role="alert" style={{ marginTop: 10 }}>{avisos[r.id]}</div>}
             </div>
           );
         })}
