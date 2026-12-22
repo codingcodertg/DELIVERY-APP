@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AddressInput } from "@/components/AddressInput";
+import { AVISO_DESTINO_SOLO_CIUDAD, destinoSoloCiudad, esDireccionDeTienda, geocodeEsAproximado } from "@/lib/destino-exacto";
 import { CupoDeDias } from "@/components/CupoDeDias";
 import { BotonesDeTarifa } from "@/components/BotonesDeTarifa";
 import { MapView } from "@/components/MapView";
@@ -172,6 +173,10 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
     if (malasAlGuardar.length) { notify(t(malasAlGuardar.map((x) => x.en).join(" "), malasAlGuardar.map((x) => x.es).join(" "))); return; }
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
+    // #2270: el destino no puede ser solo ciudad/condado (salvo pin a mano o la dirección de una tienda).
+    const pinManual = !!f.pin && f.pin_source === "manual";
+    if (destinoSoloCiudad(f.delivery_address, { pinManual, tiendas: settings.stores ?? [] })) { notify(t(AVISO_DESTINO_SOLO_CIUDAD.en, AVISO_DESTINO_SOLO_CIUDAD.es)); return; }
+    if (!pinManual && !esDireccionDeTienda(f.delivery_address, settings.stores ?? []) && (await geocodeEsAproximado(f.delivery_address))) { notify(t(AVISO_DESTINO_SOLO_CIUDAD.en, AVISO_DESTINO_SOLO_CIUDAD.es)); return; }
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
     setGuardando(true);
     try {
