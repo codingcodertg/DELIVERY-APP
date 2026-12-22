@@ -76,20 +76,5 @@ export function corteDelGps(x: { dia: string; tienda: { lat: number; lng: number
   return { hasta: tope - 1, motivo: "tope" };
 }
 
-/**
- * La oficina le cambió la tienda DESPUÉS del corte: con la nueva la cuenta ya no lo ve, pero lo guardado acaba justo en el punto
- * que confirmó la llegada a otra. `cambiada`: cuándo se tocó su base por última vez (ms). Sin un cambio posterior a ese último
- * punto no dice nada: estar en la tienda de otro no apaga.
- */
-export function corteAntesDelCambio(x: { dia: string; tiendas: readonly { lat: number; lng: number }[]; guardados: readonly PuntoDelChofer[]; cambiada: number }): CorteDelGps | null {
-  const ultimo = x.guardados.reduce((m, p) => Math.max(m, Date.parse(p.recorded_at)), 0);
-  if (!ultimo || x.cambiada <= ultimo) return null;
-  for (const tienda of x.tiendas) {
-    const c = corteDelGps({ dia: x.dia, tienda, puntos: x.guardados });
-    if (c.motivo === "tienda" && c.hasta === ultimo) return c;
-  }
-  return null;
-}
-
 /** ¿Ese instante cae después del corte de su día? */
 export const despuesDelCorte = (ms: number, corte: CorteDelGps): boolean => ms > corte.hasta;
