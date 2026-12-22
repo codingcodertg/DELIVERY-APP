@@ -593,10 +593,10 @@ table.orders.tabla-de-paradas tbody td .hint { margin: 0; line-height: 1.2; }
 table.orders.tabla-de-paradas td.celda-acciones { overflow: visible; }
 /* D-NEXT: si a una fila le salen más botones de los que caben («Regresar a tienda», «Ya devuelto»), bajan de línea; nunca encima de la columna de al lado. */
 @media (min-width: 641px) { table.orders.tabla-de-paradas .acciones-de-parada { flex-wrap: wrap; } }
-/* El ▾ de filtrar se ve siempre: en una columna estrecha se corta el rótulo («Ciudad de reco…»), no el botón. */
+/* El ▾ de filtrar se ve siempre: en una columna estrecha el rótulo baja de renglón («Ciudad de / recogida»); el botón no se corta. */
 table.orders.tabla-de-paradas thead th:has(.th-cell) { padding-right: 0; }
 table.orders.tabla-de-paradas thead .th-cell { min-width: 0; max-width: 100%; gap: 2px; }
-table.orders.tabla-de-paradas thead .th-sort { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.orders.tabla-de-paradas thead .th-sort { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-align: left; line-height: 1.15; }
 table.orders.tabla-de-paradas thead .th-filter-btn { flex: none; padding: 2px 3px; }
 /* D-485: el número de PARADA delante de la P/D de la orden. La primera fila de la parada, un círculo del color del chofer
    con el número (como la burbuja del mapa); las siguientes de la misma parada, una raya del mismo color que las une. */
@@ -1526,11 +1526,11 @@ body .timetracker-module .wrap { padding-bottom: var(--hueco-de-ayuda); }
 .orders tr.row-selected td { background: var(--accent-soft); }
 /* Asignar en el teléfono (D-NEXT): la casilla a tamaño de dedo (medía 4 px) y la fila de «Asignar a…» bajo cada orden marcada. */
 .orders tr.fila-de-telefono { display: none; }
+[data-tabla-de-ordenes] .factura-e-id > :first-child { flex: none; } /* la factura entera («INV-70…» no dice cuál es); se corta el ID (D-459) */
 @media (max-width: 640px) {
   [data-tabla-de-ordenes] table.orders colgroup col:first-child { width: 40px !important; }
   [data-tabla-de-ordenes] table.orders tr > :first-child:not([colspan]) { padding-left: 0; padding-right: 0; text-align: center; }
   [data-tabla-de-ordenes] table.orders tr > :first-child > input[type="checkbox"] { width: 22px; height: 22px; padding: 0; margin: 0; }
-  [data-tabla-de-ordenes] .factura-e-id > :first-child { flex: none; } /* la factura entera («INV-70…» no dice cuál es); se corta el ID */
   .orders tr.fila-de-telefono { display: table-row; }
   .orders tr.fila-de-telefono td { background: var(--accent-soft); padding: 4px 8px 8px; }
   .asignar-en-el-telefono { display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 80px); }

@@ -10,7 +10,8 @@ const fila = pagina.slice(pagina.indexOf('<tr className="fila-de-telefono"'), pa
 
 describe("asignar desde el teléfono", () => {
   it("solo bajo una orden marcada, sin chofer y fuera de solo lectura; con el MISMO selector que la columna", () => {
-    expect(pagina).toContain('{marcada && sinChofer && !soloLectura && ( <tr className="fila-de-telefono"');
+    // Con todas marcadas, una sola, bajo la primera: no una por fila.
+    expect(pagina).toContain('{marcada && sinChofer && !soloLectura && (!todasMarcadas || d.id === marcables[0]?.id) && ( <tr className="fila-de-telefono"');
     expect(fila).toContain("{asignarA}");
     expect(pagina.split("data-asignar-a onChange").length - 1).toBe(1);
   });

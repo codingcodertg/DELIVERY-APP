@@ -16,7 +16,7 @@ const plano = (s: string) => s.replace(/\s+/g, " ");
 describe("«Usuario» en la tabla de paradas (p_rep)", () => {
   it("es una columna de paradas, de Órdenes (rep), visible por defecto, justo tras la cuenta", () => {
     expect(COLUMNAS_DEL_GESTOR.find((c) => c.key === "p_rep")).toEqual({
-      key: "p_rep", en: "Stops: User", es: "Paradas: Usuario", tablas: ["paradas"], ancho: 84, deOrdenes: "rep",   // D-NEXT: era 128; cede sitio a las acciones
+      key: "p_rep", en: "Stops: User", es: "Paradas: Usuario", tablas: ["paradas"], ancho: 101, deOrdenes: "rep",   // D-NEXT: era 128; cede sitio a las acciones
     });
     const claves = COLUMNAS_DEL_GESTOR.map((c) => c.key);
     expect(claves.indexOf("p_rep")).toBe(claves.indexOf("p_account") + 1);

@@ -255,11 +255,11 @@ describe("los anchos de paradas, por clave", () => {
       // D-456: Llegada 84 (era 60): cuando aún no hay hora la celda dice por qué («calculando…», «tienda sin punto»).
       // D-459: la factura 124 (era 84): lleva su ID al lado, en la misma línea. Y el número de parada 46 (era 40): «✓P».
       // D-485: el número de parada 96 (era 46): el número de PARADA va delante de la P/D de la orden.
-      // D-NEXT: las acciones 208 (era 150: los botones tapaban «Usuario»); sale de Tipo, Ciudad de entrega, Llegada y Ventanas.
-      [96, 124, 84, undefined, 121, 80, 96, 208][i] ?? w));
-    // Con las columnas de partida, la tabla cabe entera a 1280 (la caja mide 1211).
+      // D-NEXT: las acciones 200 (era 150: los botones tapaban «Usuario»); sale de Tipo, Ciudad de entrega, Ventanas y Usuario.
+      [96, 124, 84, undefined, 104, 84, 96, 200][i] ?? w));
+    // Con las columnas de partida, la tabla cabe entera a 1280 (la caja mide 1211, con 2 de bordes).
     const dePartida = ["_n", "_factura", "_cuenta", "p_type", "p_ciudad_recogida", "p_address", "p_eta", "p_actual", "p_windows", "p_rep", "_acciones"];
-    expect(dePartida.reduce((s, k) => s + (anchoDePartidaDeParada(k, COLUMN_WIDTHS) ?? NaN), 0)).toBeLessThanOrEqual(1211);
+    expect(dePartida.reduce((s, k) => s + (anchoDePartidaDeParada(k, COLUMN_WIDTHS) ?? NaN), 0)).toBeLessThanOrEqual(1209);
     expect(ANCHO_FIJO_DE_PARADAS._cuenta).toBe(100);
     // Las de Órdenes, con el ancho de Órdenes, como antes (`stopExtraCols.widthOf(deOrdenes)`).
     expect(anchoDePartidaDeParada("p_stage", COLUMN_WIDTHS)).toBe(COLUMN_WIDTHS.stage);

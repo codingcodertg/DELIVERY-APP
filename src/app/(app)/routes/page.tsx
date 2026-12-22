@@ -2635,7 +2635,7 @@ export default function RoutesPage() {
       // «Usuario» (D-652, como en Órdenes): el vendedor de la orden. Una recogida con varias, sus nombres distintos (`ordenes`).
       case "p_rep": {
         const nombres = [...new Set((como.ordenes ?? (d ? [d] : [])).map((x) => ctxDeOrdenes.nombreDe?.(orderOwner(x)) ?? null).filter((n): n is string => !!n))];
-        return <td key={c.key}>{nombres.join(" · ") || "—"}</td>;
+        return <td key={c.key} title={nombres.join(" · ") || undefined} style={{ paddingRight: 0 }}>{nombres.join(" · ") || "—"}</td>;
       }
       case "p_eta": return <Fragment key={c.key}>{como.llegada}</Fragment>;
       case "p_actual": return celdaReal(c.key, d, como.tipo, como.fueraDeOrden);
@@ -4122,6 +4122,8 @@ export default function RoutesPage() {
     const yaEnLaTabla = new Set(orden.visibles.map((d) => d.id));
     const globales = vista.clave === "sinAsignar" ? busquedaGlobal.filas.filter((d) => !yaEnLaTabla.has(d.id)) : [];
     const marcables = orden.visibles.filter((d) => !ETAPAS_HECHAS.has(d.stage));
+    // Con todas marcadas (la casilla de la cabecera), un solo «Asignar a…» en el teléfono, bajo la primera.
+    const todasMarcadas = marcables.length > 1 && marcables.every((d) => selectedOrders.has(d.id));
     const fila = (d: Delivery) => {
       const hecha = ETAPAS_HECHAS.has(d.stage);
       const entregada = d.stage === "delivered";
@@ -4220,7 +4222,7 @@ export default function RoutesPage() {
         </tr>
         {/* D-NEXT, solo en el teléfono (`fila-de-telefono`): «Asignar a…» queda a 700 px a la derecha y el recuadro, debajo de toda
             la tabla. La fila marcada abre debajo la suya, en el flujo: nada pegado ni flotando (D-1036), y las de arriba no se mueven. */}
-        {marcada && sinChofer && !soloLectura && (
+        {marcada && sinChofer && !soloLectura && (!todasMarcadas || d.id === marcables[0]?.id) && (
           <tr className="fila-de-telefono" data-asignar-en-el-telefono={d.id}>
             <td colSpan={columnas.length + 2}>
               <div className="asignar-en-el-telefono">
@@ -5671,7 +5673,7 @@ export default function RoutesPage() {
                       const pasar = acciones && movible && !enCamion && lanes.length > 1 && (
                         <select value="" data-pasar-a aria-label={t("Move the order(s) to another driver", "Pasar la(s) orden(es) a otro chofer")}
                           onChange={(e) => { const v = e.target.value; e.currentTarget.value = ""; if (v) void pasaA(u.key, ordenesDeLaFila, v); }}
-                          style={{ width: 60, padding: "2px 3px", fontSize: 12, appearance: "none", textAlign: "center" }}>
+                          style={{ width: 52, padding: "2px 1px", fontSize: 12, appearance: "none", textAlign: "center" }}>
                           <option value="">{t("Move ▾", "Pasar ▾")}</option>
                           {lanes.filter((l) => l.key !== u.key).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
                         </select>

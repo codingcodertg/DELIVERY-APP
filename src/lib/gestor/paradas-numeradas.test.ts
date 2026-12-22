@@ -138,8 +138,8 @@ describe("la pantalla usa las paradas", () => {
     expect(anchoDelNumeroDeParada(46)).toBe(96);
     expect(anchoDelNumeroDeParada(130)).toBe(130);
     expect(gestor).toContain("return clave === \"_n\" ? anchoDelNumeroDeParada(w) : clave === \"_acciones\" ? anchoDeLasAcciones(w) : w;");
-    // D-NEXT: ni la de las acciones, o sus botones tapan la columna de al lado (150 guardados → 208).
-    expect(anchoDeLasAcciones(150)).toBe(208);
+    // D-NEXT: ni la de las acciones, o sus botones tapan la columna de al lado (150 guardados → 200).
+    expect(anchoDeLasAcciones(150)).toBe(200);
     expect(anchoDeLasAcciones(260)).toBe(260);
   });
   it("la cabecera cuenta paradas, no filas", () => {
