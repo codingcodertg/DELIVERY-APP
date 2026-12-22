@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { diaDelPunto, topeDelDia } from "@/lib/corte-del-gps";
 import { shouldSend, heartbeatDue, HEARTBEAT_MS, MIN_MOVE_M } from "@/lib/location-filter";
-import { directUploadAvailable, isNativeApp, startDirectUpload, startNativeWatch, startTimedPositions, type NativeFix } from "@/lib/native-bridge";
+import { directUploadAvailable, isNativeApp, paraElRelojNativo, startDirectUpload, startNativeWatch, startTimedPositions, type NativeFix } from "@/lib/native-bridge";
 
 /** D-838: la llave del turno para que Android suba las posiciones solo. null si no se pudo (la página sube como antes). */
 async function pideLlaveDeGps(): Promise<string | null> {
@@ -143,7 +143,9 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
         const renueva = () => { if (!document.hidden) void pideLlaveDeGps().then((t) => { if (t && !cancelled) directo.renueva(t); }); };
         document.addEventListener("visibilitychange", renueva);
         stopDirect = () => { document.removeEventListener("visibilitychange", renueva); directo.stop(); directRef.current = false; };
-        stopTimed?.(); stopTimed = null;
+        // Sin reloj propio puede quedar el de la página anterior a una recarga: con Android subiendo, sobra.
+        if (stopTimed) stopTimed(); else paraElRelojNativo();
+        stopTimed = null;
         return true;
       } finally { entregando = false; }
     };

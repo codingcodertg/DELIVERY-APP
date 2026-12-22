@@ -20,7 +20,7 @@ import { useLiveLocation as elGancho } from "./useLiveLocation";
 
 const T0 = Date.parse("2026-12-16T18:00:00Z"); // mediodía en Texas
 type Punto = { latitude: number; longitude: number; accuracy: number; time: number };
-let alMoverse: ((p: Punto) => void) | null, vigilantes: string[], directo: string | null, reloj: string | null, conSenal: boolean, tarda: { vigilante: number; reloj: number; llave: number };
+let alMoverse: ((p: Punto) => void) | null, vigilantes: string[], directo: string | null, reloj: string | null, conSenal: boolean, rechaza: boolean, tarda: { vigilante: number; reloj: number; llave: number; directo: number };
 const espera = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 const pinta = (activo: boolean, sinRed: boolean) => { i = 0; efectos = []; elGancho(activo, sinRed); for (const e of efectos) e(); };
 const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -30,11 +30,11 @@ const punto = (haceS = 0) => { const time = Date.now() - haceS * 1000; alMoverse
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(T0);
-  ganchos.length = 0; subidos.length = 0; sube = async () => true; alMoverse = null; vigilantes = []; directo = reloj = null; conSenal = true; tarda = { vigilante: 0, reloj: 0, llave: 0 };
+  ganchos.length = 0; subidos.length = 0; sube = async () => true; alMoverse = null; vigilantes = []; directo = reloj = null; conSenal = true; rechaza = false; tarda = { vigilante: 0, reloj: 0, llave: 0, directo: 0 };
   const nada = () => {};
   const BatteryGuard = {
     addListener: async () => ({ remove: nada }),
-    startDirectUpload: async (o: { watcherId: string }) => { directo = o.watcherId; return { started: true }; }, stopDirectUpload: async () => { directo = null; return { stopped: true }; },
+    startDirectUpload: async (o: { watcherId: string }) => { if (rechaza) throw new Error("no"); directo = o.watcherId; await espera(tarda.directo); return { started: true }; }, stopDirectUpload: async () => { directo = null; return { stopped: true }; },
     startTimedPositions: async (o: { watcherId: string }) => { await espera(tarda.reloj); reloj = o.watcherId; return { started: true }; }, stopTimedPositions: async () => { reloj = null; return { stopped: true }; },
   };
   const BackgroundGeolocation = {
@@ -90,6 +90,27 @@ describe("la entrada marcada sin señal llega al servidor: Android sigue solo", 
     expect(estado()).toEqual({ directo: null, reloj: "w1", vigilantes: ["w1"] });
     conSenal = true; await pasa(61_000);
     expect(estado()).toEqual(SOLO_ANDROID);
+  });
+  it("una recarga a mitad del paso dejó encendido el reloj de la página anterior: al subir Android, se apaga", async () => {
+    reloj = "w0"; pinta(true, false); await pasa(100);
+    expect(estado()).toEqual(SOLO_ANDROID);
+  });
+  it("se apaga y se enciende mientras Android contesta: el cierre tardío de la primera vez no apaga la subida nueva", async () => {
+    pinta(true, true); await pasa(1000);
+    tarda.directo = 1000; pinta(true, false); await pasa(200);
+    pinta(false, false); await pasa(0); pinta(true, false); await pasa(5000);
+    expect(estado()).toEqual(SOLO_ANDROID);
+    pinta(false, false); await pasa(0);
+    expect(estado()).toEqual({ directo: null, reloj: null, vigilantes: [] });
+  });
+  it("se apaga mientras Android contesta y no se enciende: no queda nada", async () => {
+    pinta(true, true); await pasa(1000);
+    tarda.directo = 1000; pinta(true, false); await pasa(200); pinta(false, false); await pasa(5000);
+    expect(estado()).toEqual({ directo: null, reloj: null, vigilantes: [] });
+  });
+  it("si Android rechaza la subida, no sigue una anterior a la vez que la página", async () => {
+    directo = "w0"; rechaza = true; pinta(true, false); await pasa(100);
+    expect(estado()).toEqual({ directo: null, reloj: "w1", vigilantes: ["w1"] });
   });
   it("mientras siga sin llegar, no se le pasa nada", async () => {
     pinta(true, true); await pasa(600_000);

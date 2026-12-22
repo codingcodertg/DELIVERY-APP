@@ -153,9 +153,8 @@ function quitaVigilante(plugin: BackgroundGeolocationPlugin, id: string): void {
 export function apagaElGpsNativo(): void {
   const plugin = backgroundGeolocation();
   if (plugin) for (const id of vigilantesAbiertos()) quitaVigilante(plugin, id);
-  const p = batteryGuard();
-  void p?.stopTimedPositions?.().catch(() => { /* ya no estaba */ });
-  void p?.stopDirectUpload?.().catch(() => { /* ya no estaba */ });
+  paraElRelojNativo();
+  void batteryGuard()?.stopDirectUpload?.().catch(() => { /* ya no estaba */ });
 }
 
 /**
@@ -371,6 +370,7 @@ export function directUploadAvailable(): boolean {
   return !!batteryGuard()?.startDirectUpload;
 }
 
+let ultimaSubida = 0;
 /**
  * D-838: arranca la subida directa desde Android. `renueva(token)` cambia la llave sin parar nada (la página la pide al
  * volver al frente). null si esta APK no la tiene o no arrancó: la página sigue subiendo como antes.
@@ -382,16 +382,30 @@ export async function startDirectUpload(
 ): Promise<{ stop: () => void; renueva: (token: string) => void } | null> {
   const p = batteryGuard();
   if (!p?.startDirectUpload || !p.addListener) return null;
+  // En Android hay UNA subida. Si el rastreo se apagó y se volvió a encender mientras esta arrancaba, la que corre es la nueva: esta
+  // suelta lo suyo y no la toca.
+  const esta = ++ultimaSubida;
+  const para = () => { if (esta === ultimaSubida) void p.stopDirectUpload?.().catch(() => { /* cerrando */ }); };
+  let handle: { remove: () => void } | null = null;
+  const suelta = () => { try { handle?.remove(); } catch { /* cerrando */ } };
   try {
-    const handle = await p.addListener("directFix", (f) => { if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f); });
+    handle = await p.addListener("directFix", (f) => { if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f); });
+    if (esta !== ultimaSubida) { suelta(); return null; }
     await p.startDirectUpload({ url, token, intervalMs, watcherId });
     return {
-      stop: () => { try { handle.remove(); } catch { /* cerrando */ } void p.stopDirectUpload?.().catch(() => { /* cerrando */ }); },
+      stop: () => { suelta(); para(); },
       renueva: (t: string) => { void p.startDirectUpload?.({ url, token: t, intervalMs, watcherId }).catch(() => { /* la siguiente vuelta al frente lo intenta */ }); },
     };
   } catch {
+    // Que no siga subiendo una anterior a la vez que la página.
+    suelta(); para();
     return null;
   }
+}
+
+/** Apaga el reloj de Android aunque lo encendiera una página anterior a la recarga. Sin reloj, no hace nada. */
+export function paraElRelojNativo(): void {
+  void batteryGuard()?.stopTimedPositions?.().catch(() => { /* ya no estaba */ });
 }
 
 export async function startTimedPositions(
