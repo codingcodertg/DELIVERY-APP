@@ -205,6 +205,36 @@ describe("los dos pasos de un relevo en la misma ruta: b detrás de a (D-994)", 
     }
     expect(sinRegla).toBeGreaterThan(100); // sin decirle los pares, SÍ las ponía al revés
   }, 120_000);
+  it("b ya está y llega a (o llega b, o una tercera): el puesto elegido es el que MENOS retraso deja en la banda de 3 millas, con la espera de verdad", () => {
+    const rnd = azar(77), pt = () => en(rnd() * 5, rnd() * 3), tarde = (m: { tarde: readonly { minutos: number }[] }) => m.tarde.reduce((s, t) => s + t.minutos, 0);
+    let conBanda = 0, sinEspera = 0;
+    for (let k = 0; k < 450; k++) {
+      const S2 = pt(), a: R = { id: "a", de: "S1", p: pt(), a: S2 }, b: R = { id: "b", de: "S2", p: S2, a: pt(), hasta: 600 + Math.floor(rnd() * 120) };
+      const otras = Array.from({ length: 1 + (k % 3) }, (_, i): R => ({ id: "r" + i, de: "T" + i, p: pt(), a: pt(), hasta: 560 + Math.floor(rnd() * 200) }));
+      const x: R = { id: "x", de: "T0", p: pt(), a: pt(), hasta: 640 };
+      const [estan, llega] = k % 3 === 0 ? [[...otras, b], a] : k % 3 === 1 ? [[a, ...otras], b] : [[a, ...otras, b], x];
+      const ruta = filas(estan), r = insertaElPar({ ruta, nueva: una(llega).filas, antesDe });
+      if (!r.ok) throw new Error(r.motivo);
+      const deAntes = reglasDeLaEntrada(conLasEsperas(ruta, antesDe)), [P, D] = una(llega).filas.paradas, limpios: { lista: string; m: ReturnType<typeof mideLaLista> }[] = [];
+      const de = new Map([...estan, llega].map((o) => [o.id, o])), base = ruta.paradas;
+      for (let i = 0; i <= base.length; i++) for (let j = i; j <= base.length; j++) {
+        const lista = [...base.slice(0, i), P, ...base.slice(i, j), D, ...base.slice(j)];
+        if (alReves(lista)) continue;
+        const junta = filas([...de.values()]), donde = new Map(junta.paradas.map((p) => [texto([p]), p]));
+        const e = conLasEsperas(entradaEnOrden(junta, lista.map((p) => donde.get(texto([p]))!)), antesDe);
+        if (!violacionesNuevas(deAntes, reglasDeLaEntrada(e)).length && mideLaLista(e).exceso === 0) limpios.push({ lista: texto(lista), m: mideLaLista(e) });
+      }
+      expect(r.cabe).toBe(limpios.length > 0);
+      if (!r.cabe) continue;
+      const tope = Math.min(...limpios.map((c) => c.m.centiMillas)) + 300, banda = limpios.filter((c) => c.m.centiMillas <= tope);
+      expect(tarde(r.despues), "caso " + k).toBe(Math.min(...banda.map((c) => tarde(c.m))));
+      expect(r.despues).toEqual(limpios.find((c) => c.lista === texto(r.paradas))!.m);
+      if (banda.length > 1) conBanda++;
+      if (new Set(banda.map((c) => tarde(c.m))).size > 1) sinEspera++;
+    }
+    expect(conBanda).toBeGreaterThan(100);
+    expect(sinEspera).toBeGreaterThan(50); // había donde equivocarse
+  }, 120_000);
   it("b espera a que LLEGUE a más una hora, sin contar su descarga; y una hora de otra ruta sigue valiendo", () => {
     const a: R = { id: "a", de: "S1", p: en(0), a: en(4) }, b: R = { id: "b", de: "S2", p: en(4), a: en(6) };
     const ruta = filas([a]), llega = 480 + mideLaLista({ ...ruta, fin: null }).minutos - 10;
