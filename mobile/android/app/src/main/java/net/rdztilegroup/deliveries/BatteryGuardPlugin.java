@@ -188,6 +188,7 @@ public class BatteryGuardPlugin extends Plugin {
         }
         long interval = call.getLong("intervalMs", 120000L);
         stopTimed();
+        conoceVigilante(call.getString("watcherId"));
         try {
             fused = LocationServices.getFusedLocationProviderClient(getContext());
             LocationRequest req = LocationRequest.create();
@@ -204,6 +205,8 @@ public class BatteryGuardPlugin extends Plugin {
             timedCallback = new LocationCallback() {
                 @Override
                 public void onLocationResult(LocationResult result) {
+                    // Sin la subida directa (turno marcado sin señal) este reloj es el único que puede ver que pasó el corte.
+                    if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }
                     Location loc = result == null ? null : result.getLastLocation();
                     if (loc == null) return;
                     JSObject fix = new JSObject();
@@ -282,13 +285,7 @@ public class BatteryGuardPlugin extends Plugin {
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();
-        // El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada. Uno por proceso: al
-        // llegar el de una página nueva, fuera los de las anteriores.
-        String id = call.getString("watcherId");
-        if (id != null) {
-            quitaVigilantes(id);
-            synchronized (vigilantes) { vigilantes.add(id); }
-        }
+        conoceVigilante(call.getString("watcherId"));
         envio.alCorte(() -> new Handler(Looper.getMainLooper()).post(this::apagaHastaManana));
         // Ya pasó el corte de hoy: ni reabrir la app ni otra carga lo encienden. Lo pendiente sí se sube.
         if (envio.apagado()) {
@@ -331,6 +328,16 @@ public class BatteryGuardPlugin extends Plugin {
         stopTimed();
         stopDirect();
         quitaVigilantes(null);
+    }
+
+    /**
+     * El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada. Uno por proceso: al llegar
+     * el de una página nueva, fuera los de las anteriores.
+     */
+    private void conoceVigilante(String id) {
+        if (id == null) return;
+        quitaVigilantes(id);
+        synchronized (vigilantes) { vigilantes.add(id); }
     }
 
     /** Quita los vigilantes conocidos, menos `salvo`. Quitar uno que la página ya quitó no hace nada. */

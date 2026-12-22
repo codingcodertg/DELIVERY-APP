@@ -94,6 +94,9 @@ describe("cableado", () => {
     // Tras recargar la página puede haber más de un vigilante: se quitan todos, y al llegar el nuevo, los anteriores.
     expect(j).toMatch(/private void apagaHastaManana\(\) \{\s*stopTimed\(\);\s*stopDirect\(\);\s*quitaVigilantes\(null\);/);
     expect(j).toMatch(/quitaVigilantes\(id\);\s*synchronized \(vigilantes\) \{ vigilantes\.add\(id\); \}/);
+    // Los dos caminos le dicen a Android cuál es, y el reloj también mira la hora: sin subida directa nadie más lo haría.
+    expect(j.match(/conoceVigilante\(call\.getString\("watcherId"\)\);/g)).toHaveLength(2);
+    expect(j).toContain("if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }");
     const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
     expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
     expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
