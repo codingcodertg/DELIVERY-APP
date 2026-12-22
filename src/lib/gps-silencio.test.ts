@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { silencioCorto, silencioDelGps, type DatosDelSilencio } from "./gps-silencio";
+import { avisosDeSilencio, silencioDelGps, type DatosDelSilencio } from "./gps-silencio";
 import { porQueNoReporta } from "./gps-del-turno";
 
 const AHORA = Date.parse("2026-12-16T18:00:00Z"); // mediodía en Texas
@@ -47,7 +47,39 @@ describe("silencioDelGps", () => {
     expect(con("2026-12-17T00:59:00Z")).not.toBeNull(); // 18:59
     expect(con("2026-12-17T01:00:00Z")).toBeNull();     // 19:00
   });
-  it("el tiempo, corto", () => expect([null, 42, 180, 6 * 1440].map(silencioCorto)).toEqual(["", "42m", "3h", "6d"]));
+});
+
+describe("avisosDeSilencio: la lista del aviso del Gestor", () => {
+  const SEIS = Date.parse("2026-12-17T00:00:00Z"); // las 6 PM en Texas
+  const T = { lat: 30, lng: -90 };
+  const choferes = [{ id: "a", full_name: "Chofer A" }, { id: "b", full_name: "Chofer B" }];
+  const lista = (ahora: number, o: Partial<Parameters<typeof avisosDeSilencio>[0]> = {}) => avisosDeSilencio({
+    ahora, choferes, huecos: [{ driverId: "a" }], turnos: [{ ...turno(), driver_id: "a" }], ubicaciones: [], eventos: [], tiendas: [T], ...o });
+  const punto = (ms: number, sitio = { lat: 31, lng: -90 }) => ({ driver_id: "a", recorded_at: new Date(ms).toISOString(), battery_pct: 60, ...sitio });
+  const marca = (created_by: string, ms: number) => ({ created_by, kind: "delivered", created_at: new Date(ms).toISOString() });
+  it("en turno y callado: con su porqué", () => {
+    expect(lista(AHORA, { ubicaciones: [punto(AHORA - 50 * 60_000), punto(AHORA - 40 * 60_000)], turnos: [{ ...turno({ gps: "denied" }), driver_id: "a" }] }))
+      .toMatchObject([{ driver: "Chofer A", quietForMin: 40, motivo: "sin_permiso" }]);
+  });
+  it("sin turno pero marcando hoy (iPhone): sale; las marcas de la oficina no cuentan, y sin marcas tampoco", () => {
+    const eventos = [marca("b", AHORA - 60 * 60_000), marca("oficina", AHORA - 60 * 60_000)];
+    expect(lista(AHORA, { huecos: [], turnos: [], eventos })).toMatchObject([{ driver: "Chofer B", quietForMin: null, motivo: "sin_turno" }]);
+    expect(lista(AHORA, { huecos: [], turnos: [] })).toEqual([]);
+  });
+  it("solo los choferes que la pantalla puede ver", () => {
+    expect(lista(AHORA, { choferes: [], eventos: [marca("b", AHORA - 60 * 60_000)] })).toEqual([]);
+  });
+  it("un turno automático olvidado de otro día no alarma", () => {
+    expect(lista(AHORA, { turnos: [{ ...turno({ started_at: hace(3 * 1440) }), driver_id: "a" }] })).toEqual([]);
+  });
+  it("después de un corte normal, nada: ni desde las 7, ni tras llegar a una tienda desde las 6; en la calle, sí avisa", () => {
+    const ahora = SEIS + 40 * 60_000;
+    const llego = SEIS + 10 * 60_000;
+    expect(lista(ahora, { ubicaciones: [punto(llego, T)] })).toEqual([]);
+    expect(lista(ahora, { ubicaciones: [punto(llego)] })).toHaveLength(1);
+    expect(lista(ahora, { ubicaciones: [punto(SEIS - 60 * 60_000, T)] })).toHaveLength(1); // calló en la tienda a las 5: eso no es el corte
+    expect(lista(SEIS + 60 * 60_000, { ubicaciones: [punto(llego)], eventos: [marca("b", AHORA)] })).toEqual([]);
+  });
 });
 
 describe("el aviso del Gestor, con lo que trae el hueco", () => {

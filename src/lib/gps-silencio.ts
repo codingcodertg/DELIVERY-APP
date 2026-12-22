@@ -1,6 +1,8 @@
 import { installedApkVersion } from "@/lib/app-update";
-import { pasoLasSiete } from "@/lib/corte-del-gps";
+import { pasoLasSiete, seisDelDia } from "@/lib/corte-del-gps";
 import { BATERIA_AGOTADA_PCT, esTurnoDeNavegador } from "@/lib/gps-del-turno";
+import { metros } from "@/lib/reportes-choferes/rastro";
+import { RADIO_DE_PARADA_M } from "@/lib/reportes-choferes/visitas";
 import { STALE_AFTER_MIN } from "@/lib/tracking-health";
 import { turnoAutomaticoVencido } from "@/lib/turno-automatico";
 import { isoInTZ } from "@/lib/utils";
@@ -92,9 +94,45 @@ export function silencioDelGps(x: DatosDelSilencio): SilencioDeGps | null {
   return di("sin_red_o_cerrada", "No signal, app closed or phone off. If it was only signal, the missing track uploads by itself later.", "Sin señal, app cerrada o teléfono apagado. Si solo fue la señal, el recorrido que falta sube solo después.");
 }
 
-/** «42m», «3h», «6d»: lo que cabe junto al nombre en el panel. */
-export function silencioCorto(minutos: number | null): string {
-  if (minutos == null) return "";
-  if (minutos < 100) return `${minutos}m`;
-  return minutos < 48 * 60 ? `${Math.round(minutos / 60)}h` : `${Math.round(minutos / 1440)}d`;
+/** Un renglón del aviso «no están reportando su ubicación» del Gestor. */
+export interface AvisoDeSilencio { driverId: string; driver: string; quietForMin: number | null; motivo: MotivoDeSilencio; en: string; es: string }
+
+/** Hasta cuántos minutos antes de las 6 PM un último punto en una tienda cuenta como «ya llegó». */
+const LLEGO_ANTES_MIN = 10;
+
+/**
+ * La lista del aviso del Gestor (D-541.5): los choferes en turno que callan (`huecos`, de `trackingGaps`), cada uno con su
+ * porqué, y además los que hoy marcan órdenes sin haber abierto turno (iPhone o navegador), que ese filtro no puede ver.
+ *
+ * Nada que no pida hacer algo: ni desde las 7 PM, ni un turno olvidado de otro día, ni —desde las 6— quien calló estando en una
+ * tienda (se apaga al llegar). Aquí vale cualquier tienda: a esa hora la suya no se conoce en la pantalla, y es una hora.
+ */
+export function avisosDeSilencio(x: {
+  ahora: number;
+  huecos: readonly { driverId: string }[];
+  /** Los choferes que esta pantalla puede ver. */
+  choferes: readonly { id: string; full_name: string }[];
+  turnos: readonly (DatosDelSilencio["turnos"][number] & { driver_id: string })[];
+  ubicaciones: readonly { driver_id: string; recorded_at: string; lat: number; lng: number; battery_pct?: number | null }[];
+  eventos: readonly { created_by?: string | null; kind: string; created_at: string }[];
+  tiendas: readonly { lat?: number | null; lng?: number | null }[];
+}): AvisoDeSilencio[] {
+  if (pasoLasSiete(x.ahora)) return [];
+  const enHueco = new Set(x.huecos.map((h) => h.driverId));
+  const seis = seisDelDia(dia(x.ahora));
+  const out: AvisoDeSilencio[] = [];
+  for (const c of x.choferes) {
+    let ultimo: (typeof x.ubicaciones)[number] | null = null;
+    for (const u of x.ubicaciones) if (u.driver_id === c.id && (!ultimo || Date.parse(u.recorded_at) > Date.parse(ultimo.recorded_at))) ultimo = u;
+    const s = silencioDelGps({
+      ahora: x.ahora, ultimo, turnos: x.turnos.filter((t) => t.driver_id === c.id),
+      marcas: x.eventos.filter((e) => e.created_by === c.id && (e.kind === "picked_up" || e.kind === "delivered")).map((e) => Date.parse(e.created_at)),
+    });
+    if (!s?.hayQueHacer || (s.motivo !== "sin_turno" && !enHueco.has(c.id))) continue;
+    const u = ultimo;
+    if (u && x.ahora >= seis && Date.parse(u.recorded_at) >= seis - LLEGO_ANTES_MIN * 60_000
+      && x.tiendas.some((t) => t.lat != null && t.lng != null && metros(u, { lat: t.lat, lng: t.lng }) <= RADIO_DE_PARADA_M)) continue;
+    out.push({ driverId: c.id, driver: c.full_name, quietForMin: s.minutos, motivo: s.motivo, en: s.en, es: s.es });
+  }
+  return out.sort((a, b) => (b.quietForMin ?? Infinity) - (a.quietForMin ?? Infinity));
 }
