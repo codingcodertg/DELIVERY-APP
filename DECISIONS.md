@@ -54649,3 +54649,13 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Ahora:** en «Poner contraseña nueva» (Usuarios y expediente de RR. HH.) se puede escribir, con mínimo 8 caracteres; en blanco se genera igual que antes. Cambia la regla de que el servidor solo la generaba.
 **Se mantiene D-486:** escrita o generada, la persona elige la suya al entrar.
 **Privacidad:** la escrita no se devuelve ni se registra; el registro de seguridad solo apunta que la escribió un admin.
+
+## D-NEXT · Recruiting: el Calendario solo enseña las llamadas que nadie ha hecho (2026-12-22, RR. HH. 0.118.0, sin migración)
+
+**Pidió:** el dueño: «los que ya se llamaron que no me aparezcan en el calendar y que asi se este actualizando». Sobre reagendar: «si y el candidato solo vuelve a salir asi como ahora si se hace un schedule a una entrevista presencial».
+**Antes:** salía todo candidato con `phone_date`, llamado o no, archivado o descartado.
+**Ahora:** la llamada sale si sigue en «Llamadas agendadas» de Llamadas y nunca hubo un intento, de cualquier fecha (`eventos-del-calendario.ts`, sobre `ya-contactados.ts`). Una atrasada sin hacer se queda. Las presenciales no cambian. «Próximas entrevistas» usa la misma lista.
+**Diferencia a propósito con Llamadas:** una llamada reagendada a alguien ya llamado vuelve a «Pendientes» allí, porque hay que hacerla, y no vuelve al Calendario. Quien ya pasó a presencial tampoco enseña su llamada.
+**Al día:** cambia en parte lo aceptado con la 431 («`contacts` … siguen sin ir en vivo»). Siguen fuera de realtime, pero los nuevos se piden al cambiar un candidato, al volver a la ventana y cada 60 s con la página a la vista. Se descartó publicar la tabla: es una migración, y un minuto basta.
+**Carga completa:** los contactos se leen por tramos; antes se cortaban en 1000 y faltaban los más viejos.
+**Contrasta con D-629:** allí un «📞 Llamar» sin resultado no resuelve la llamada. Desde el 2026-12-15 Llamadas sí lo cuenta como intento, y el Calendario sigue esa regla.
