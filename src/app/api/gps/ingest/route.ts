@@ -4,6 +4,7 @@ import { errorAlCliente } from "@/lib/api-error";
 import { filasDeIngesta, verificaLlaveDeGps } from "@/lib/gps-token";
 import { corteDelChofer } from "@/lib/corte-del-gps-servidor";
 import { despuesDelCorte, diaDelPunto, esLaHoraDeLaTienda, pasoLasSiete } from "@/lib/corte-del-gps";
+import { guardaAcotado } from "@/lib/mapa-acotado";
 import { turnoAutomaticoVencido, turnoEnciendeElGps } from "@/lib/turno-automatico";
 import { instanteDePared } from "@/lib/recruiting/hora-de-brownsville";
 import { isoInTZ } from "@/lib/utils";
@@ -57,7 +58,7 @@ async function turnoVencido(driverId: string, nombre: string | null, hoy: string
       vencido = !turnoEnciendeElGps({ ...x, trabajoHoy: trabajo });
     }
   } catch { return false; }
-  VENCIDO.set(driverId, { hasta: ahora + (vencido ? 15_000 : 60_000), vencido });
+  guardaAcotado(VENCIDO, driverId, { hasta: ahora + (vencido ? 15_000 : 60_000), vencido }, 200);
   return vencido;
 }
 

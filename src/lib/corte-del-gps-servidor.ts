@@ -1,5 +1,6 @@
 import { extremosDelChofer, leeBasesDelDia, type ClienteDeBasesDelDia } from "@/lib/base-del-dia";
 import { corteDelGps, MARGEN_ANTES_DE_LAS_SEIS_MIN, seisDelDia, topeDelDia, type CorteDelGps, type PuntoDelChofer } from "@/lib/corte-del-gps";
+import { guardaAcotado } from "@/lib/mapa-acotado";
 import type { NamedLocation } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -8,12 +9,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //
 // La tienda la decide el servidor y no el teléfono: un chofer no puede leer `driver_settings` (128). Se recuerda por chofer y
 // día. Si algo no se puede leer, no hay tienda y queda solo el corte de las 7.
+//
+// El recuerdo es de cada proceso y está acotado: MAX_RECUERDOS chofer-día, cada uno con lo último que se leyó (MAX_PUNTOS), sin
+// ir sumando lo que llega. Olvidarlo no enciende nada: la ingesta guardó los puntos hasta el que confirma la llegada, y con
+// ellos un proceso nuevo vuelve a sacar el mismo corte.
 // ============================================================
 
 type Pin = { lat: number; lng: number };
 const TIENDA_MS = 10 * 60_000, FALLO_MS = 60_000, PUNTOS_MS = 30_000;
 interface Recuerdo { tienda: Pin | null; tiendaHasta: number; puntos: PuntoDelChofer[]; puntosHasta: number; corte: CorteDelGps | null }
 const RECUERDO = new Map<string, Recuerdo>();
+export const MAX_RECUERDOS = 60, MAX_PUNTOS = 1000;
+/** Para las pruebas: cuántos chofer-día y cuántos puntos hay recordados. */
+export const tamanoDelRecuerdo = () => ({ entradas: RECUERDO.size, puntos: [...RECUERDO.values()].reduce((s, r) => s + r.puntos.length, 0) });
 
 /** El pin de la tienda donde termina ese día: la misma regla que el Gestor (`extremosDelChofer`). `undefined` = no se pudo leer. */
 async function tiendaDondeTermina(db: SupabaseClient, driverId: string, dia: string): Promise<Pin | null | undefined> {
@@ -40,9 +48,8 @@ export async function corteDelChofer(db: SupabaseClient, driverId: string, dia: 
   let r = RECUERDO.get(clave);
   if (r?.corte) return r.corte;
   if (!r) {
-    if (RECUERDO.size > 200) RECUERDO.clear();
     r = { tienda: null, tiendaHasta: 0, puntos: [], puntosHasta: 0, corte: null };
-    RECUERDO.set(clave, r);
+    guardaAcotado(RECUERDO, clave, r, MAX_RECUERDOS);
   }
   try {
     if (r.tiendaHasta <= ahora) {
@@ -54,14 +61,14 @@ export async function corteDelChofer(db: SupabaseClient, driverId: string, dia: 
       const { data, error } = await db.from("driver_locations").select("recorded_at, lat, lng, accuracy_m").eq("driver_id", driverId)
         .gte("recorded_at", new Date(seisDelDia(dia) - MARGEN_ANTES_DE_LAS_SEIS_MIN * 60_000).toISOString())
         .lt("recorded_at", new Date(topeDelDia(dia)).toISOString())
-        .order("recorded_at", { ascending: true }).limit(1000);
-      if (!error && data) r.puntos = data as PuntoDelChofer[];
+        // Los ÚLTIMOS: lo guardado acaba en el punto que confirma la llegada, y ese es el que no puede faltar.
+        .order("recorded_at", { ascending: false }).limit(MAX_PUNTOS);
+      if (!error && data) r.puntos = (data as PuntoDelChofer[]).slice(0, MAX_PUNTOS);
       r.puntosHasta = ahora + PUNTOS_MS;
     }
   } catch { r.tiendaHasta = Math.max(r.tiendaHasta, ahora + FALLO_MS); }
-  if (nuevos.length && r.tienda) r.puntos = [...r.puntos, ...nuevos];
-  const corte = corteDelGps({ dia, tienda: r.tienda, puntos: r.puntos });
-  // El de la tienda ya no cambia ese día. El de las 7 es «todavía no llegó»: se vuelve a mirar.
-  if (corte.motivo === "tienda") r.corte = corte;
+  const corte = corteDelGps({ dia, tienda: r.tienda, puntos: [...r.puntos, ...nuevos] });
+  // El de la tienda ya no cambia ese día (y los puntos sobran). El de las 7 es «todavía no llegó»: se vuelve a mirar.
+  if (corte.motivo === "tienda") { r.corte = corte; r.puntos = []; }
   return corte;
 }
