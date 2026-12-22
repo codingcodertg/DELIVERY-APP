@@ -29,10 +29,10 @@ const FV594 = { id: "fv594", order_type: "Other", store: "RDZ Pharr", pickup_nam
 
 describe("la regla desde la orden", () => {
   it("Otro y Proveedor recogen libre; Customer no; sin reglas, no", () => {
-    expect(recogidaLibreDeLaOrden({ order_type: "Other" }, REGLAS)).toBe(true);
-    expect(recogidaLibreDeLaOrden({ order_type: "Proveedor" }, REGLAS)).toBe(true);
-    expect(recogidaLibreDeLaOrden({ order_type: "Customer" }, REGLAS)).toBe(false);
-    expect(recogidaLibreDeLaOrden({ order_type: "Other" }, undefined)).toBe(false);
+    expect(recogidaLibreDeLaOrden({ order_type: "Other" }, REGLAS, TIENDAS)).toBe(true);
+    expect(recogidaLibreDeLaOrden({ order_type: "Proveedor" }, REGLAS, TIENDAS)).toBe(true);
+    expect(recogidaLibreDeLaOrden({ order_type: "Customer" }, REGLAS, TIENDAS)).toBe(false);
+    expect(recogidaLibreDeLaOrden({ order_type: "Other" }, undefined, TIENDAS)).toBe(false);
   });
   it("el punto: solo números finitos y no 0,0; el parche escribe el punto o nulos", () => {
     expect(puntoDeRecogidaLibre(FV594)).toEqual({ lat: 26.19, lng: -97.69 });
@@ -105,7 +105,7 @@ describe("la ficha y las pantallas", () => {
     expect(modal.split("{!sinVenta && !(recogidaLibreDelTipo && !!d.store) && (")).toHaveLength(3);
     expect(modal).toContain("options={opcionesDeRecogidaDelTipo}");
     expect(modal).not.toContain("options={pickupOptions}");
-    expect(modal).toContain('if (r.que === "recogida" && r.geocodificar && recogidaLibreDelTipo) Object.assign(parche, parcheDePuntoDeRecogida(punto));');
+    expect(modal).toContain('if (r.que === "recogida" && r.geocodificar && admiteRecogidaTecleada(reglaDelTipo)) Object.assign(parche, parcheDePuntoDeRecogida(punto));');
     expect(modal).toContain("recogidaParaElChofer(existing ?? d, settings.stores ?? [], settings.order_type_rules)");
   });
   it("Mi ruta, el Gestor y las celdas del plan pasan las reglas", () => {
@@ -127,11 +127,11 @@ describe("la ficha y las pantallas", () => {
 describe("D-808: la fila P del Gestor dice la ciudad de la recogida libre, no el nombre que parece tienda", () => {
   const src = leer("src/app/(app)/routes/page.tsx").replace(/\s+/g, " ");
   it("con recogida libre, la P pinta `zonaDeLaRecogida` (la misma que la D) y el nombre tecleado va solo de título", () => {
-    expect(src).toContain("const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules) ? zonaDeLaRecogida(o, settings.stores ?? [], ciudadesQueSeConocen, settings.order_type_rules) : \"\";");
+    expect(src).toContain("const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules, settings.stores ?? []) ? zonaDeLaRecogida(o, settings.stores ?? [], ciudadesQueSeConocen, settings.order_type_rules) : \"\";");
     expect(src).toContain("{ciudadLibre ? <b title={f.lugar ?? undefined}>{ciudadLibre}</b> : <b>{f.lugar ??");
   });
   it("FV594: la P y la D dicen lo mismo, Harlingen", () => {
-    expect(recogidaLibreDeLaOrden(FV594, REGLAS)).toBe(true);
+    expect(recogidaLibreDeLaOrden(FV594, REGLAS, TIENDAS)).toBe(true);
     expect(zonaDeLaRecogida(FV594, TIENDAS, ["Harlingen", "Weslaco"], REGLAS)).toBe("Harlingen");
   });
 });

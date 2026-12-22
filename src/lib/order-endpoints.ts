@@ -144,10 +144,14 @@ export function tiendaDeLaOrdenEsMia(
   return tiendasDeLaOrden(d, regla).some((n) => mismaTiendaOGrupo(n, miTienda, tiendas));
 }
 
+/** Al elegir una tienda de recogida, el punto que se tecleó para la anterior (223) ya no vale. Sin punto, no se escribe nada. */
+const sinPuntoTecleado = (p: Partial<Delivery>): Partial<Delivery> =>
+  p.pickup_point_lat != null || p.pickup_point_lng != null ? { pickup_point_lat: null, pickup_point_lng: null } : {};
+
 /** Elegir «Vendido desde»: la tienda, y su nombre y su dirección como recogida. Lo que hace el modal. */
 export function eligeOrigen(p: Partial<Delivery>, v: string, tiendas: NamedLocation[]): Partial<Delivery> {
   const st = tiendas.find((s) => s.name === v);
-  return { ...p, store: v, pickup_name: v || p.pickup_name, pickup_address: st?.address ? st.address : p.pickup_address };
+  return { ...p, store: v, pickup_name: v || p.pickup_name, pickup_address: st?.address ? st.address : p.pickup_address, ...(v ? sinPuntoTecleado(p) : {}) };
 }
 
 /**
@@ -163,7 +167,7 @@ export function eligeOrigen(p: Partial<Delivery>, v: string, tiendas: NamedLocat
  */
 export function eligeRecogida(p: Partial<Delivery>, v: string, tiendas: NamedLocation[]): Partial<Delivery> {
   const st = tiendas.find((s) => s.name === v);
-  return { ...p, pickup_name: v, pickup_address: st?.address ?? "" };
+  return { ...p, pickup_name: v, pickup_address: st?.address ?? "", ...sinPuntoTecleado(p) };
 }
 
 /**
