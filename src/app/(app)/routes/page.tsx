@@ -172,7 +172,7 @@ import { planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, ty
 import {
   anota, barrasDeLaRuta, botonDeVolver, choquesAlVolver, descartaElDeArriba, escriturasHacia, fotoDe, fotoDeFilas, fotoTrasReordenar,
   HISTORIAL_VACIO, objetivoDe, planDeSoltar, porQueNoSuelta, resella, sellosDe, textoDeChoques, textoDePrevia, trasVolver,
-  type DatosDeAsignacion, type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type RutaDelGantt,
+  type DatosDeAsignacion, type Destino, type Direccion, type FilaFresca, type Historial, type ParadaDelGantt, type Previa, type RutaDelGantt,
 } from "@/lib/arrastre-de-paradas";
 import { ETAPAS_FIJAS, ETAPAS_HECHAS, estaEnElCamion, hechasDelChofer, numeracionConHechas, numeracionSinLasTraidas, puestoEn } from "@/lib/mover-parada";
 import { accionDeLaParadaEnRutas, NOTA_CANCELAR_REGRESO, NOTA_PEDIR_REGRESO, notaDejadaEnTienda, patchCancelarRegreso, patchDejadaEnTienda, patchPedirRegreso } from "@/lib/regreso-a-tienda";
@@ -3816,25 +3816,21 @@ export default function RoutesPage() {
   };
   const previaDeSoltar = (movida: string, destino: Destino) => planDeSoltar(rutasDelGantt, movida, destino, DAY_START_MIN, () => puestoPorNombre(movida, destino.ruta));
   /** Soltada sobre el nombre: se escribe la lista que enseñó la vista previa, por `guardaLaLista` (una anotación, con las dos
-   *  rutas). Como «📍 Mejor lugar», no queda fijada 📌 —el puesto no lo eligió una persona— y nada la vuelve a colocar. */
-  const guardaPorNombre = async (d: Delivery, origen: string, laneKey: string, previa: { en: string; es: string }) => {
+   *  rutas). Queda fijada 📌, como todo lo que se mueve en el horario (D-1184), y nada la vuelve a colocar. */
+  const guardaPorNombre = async (d: Delivery, origen: string, laneKey: string, cambioDeRutas: Previa) => {
     const r = puestoPorNombre(d.id, laneKey);
     if (!r.ok) return;
     const { paradas: lista, colocadas, alFinal } = r.colocacion;
     const cruza = origen !== laneKey;
+    // Al cruzar, el porqué de ir al final ya lo dice la primera frase.
+    const previa = textoDePrevia(cruza ? { ...cambioDeRutas, alFinal: undefined } : cambioDeRutas, nombreDeLaOrden);
     const suyas = byDriver.get(laneKey) ?? [];
     const todas = cruza ? [...suyas, d] : suyas;
-    const cambio = cambioDeAsignacion(d.id, laneKey);
-    const sueltas = lasQueSueltanLaMarca([cambio]);
     setMoviendo(true);
     try {
-      if (sueltas.length) await fijaParadas(sueltas, false).catch(() => false);
-      if (!(await guardaLaLista(laneKey, todas, lista, { en: `#${orderLabel(d)} → ${laneLabel(laneKey)}`, es: `#${orderLabel(d)} → ${laneLabel(laneKey)}` }, cruza ? [d] : []))) {
-        if (sueltas.length) await fijaParadas(sueltas, true).catch(() => false);
-        return;
-      }
-      if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
-      cierraSinRecolocar(laneKey, huellaDeLaRutaCon(laneKey, lista, todas));
+      if (!(await guardaLaLista(laneKey, todas, lista, { en: `#${orderLabel(d)} → ${laneLabel(laneKey)}`, es: `#${orderLabel(d)} → ${laneLabel(laneKey)}` }, cruza ? [d] : []))) return;
+      fijaLasMovidas([d.id]);
+      if (cruza) trasAsignar([cambioDeAsignacion(d.id, laneKey)], { colocadasAMano: [d.id] });
       const n = lista.filter((p) => p.tipo === "D").length;
       // En su propia ruta, lo que cuenta es lo que cambió, no lo que sumaría de cero.
       const aviso = !cruza ? { en: `#${orderLabel(d)} is now delivery ${r.puesto + 1} of ${n} on ${laneLabel(laneKey)}.`, es: `#${orderLabel(d)} es ahora la entrega ${r.puesto + 1} de ${n} en ${laneLabel(laneKey)}.` }
@@ -3856,7 +3852,7 @@ export default function RoutesPage() {
     }
     const d = dayOrders.find((x) => x.id === movida);
     if (!d) return;
-    if (destino.tipo === "nombre") { await guardaPorNombre(d, plan.origen, plan.destino, textoDePrevia(plan.previa, nombreDeLaOrden)); return; }
+    if (destino.tipo === "nombre") { await guardaPorNombre(d, plan.origen, plan.destino, plan.previa); return; }
     const suyas = byDriver.get(plan.destino) ?? [];
     const conLaMovida = suyas.some((x) => x.id === movida) ? suyas : [...suyas, d];
     const lista = listaConEntregasEn(lecturaDe(plan.destino, suyas).paradas, plan.ids, conLaMovida);

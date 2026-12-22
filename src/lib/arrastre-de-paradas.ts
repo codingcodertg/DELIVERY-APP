@@ -1,3 +1,4 @@
+import { notaEnPalabras } from "@/lib/gestor/reglas-en-palabras";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
 import { costeDeLaRuta, type LatLng, type ParadaDeRuta } from "@/lib/mejor-lugar";
 
@@ -61,6 +62,8 @@ export interface Previa {
   tardeExtraMin: number;
   /** Las paradas que llegan MÁS tarde que antes a su ventana (la ventana que se rompe o empeora). */
   rotas: string[];
+  /** Sobre el nombre: no cabía en ningún puesto y va al final; las reglas que lo impiden (se pintan con `notaEnPalabras`). */
+  alFinal?: string;
 }
 
 /** El puesto que la pantalla calcula al soltar sobre el nombre (`gestor/soltar-en-el-nombre`): entre las entregas, y su previa. */
@@ -501,9 +504,10 @@ export function textoDePrevia(p: Previa, nombre: (id: string) => string): { en: 
   const tardeEn = p.tardeExtraMin > 0 ? `+${p.tardeExtraMin} min late` : p.tardeExtraMin < 0 ? `${p.tardeExtraMin} min late` : "no new lateness";
   const tardeEs = p.tardeExtraMin > 0 ? `+${p.tardeExtraMin} min tarde` : p.tardeExtraMin < 0 ? `${p.tardeExtraMin} min tarde` : "sin retrasos nuevos";
   const rotas = p.rotas.map((id) => `#${nombre(id)}`).join(", ");
+  const final = p.alFinal ? { en: `⚠ at the end: ${notaEnPalabras(p.alFinal, "en")} · `, es: `⚠ al final: ${notaEnPalabras(p.alFinal, "es")} · ` } : { en: "", es: "" };
   return {
-    en: `${mi(p.millasExtra)} · ${tardeEn}${rotas ? ` · ⚠ breaks the window of ${rotas}` : ""}`,
-    es: `${mi(p.millasExtra)} · ${tardeEs}${rotas ? ` · ⚠ rompe la ventana de ${rotas}` : ""}`,
+    en: `${final.en}${mi(p.millasExtra)} · ${tardeEn}${rotas ? ` · ⚠ breaks the window of ${rotas}` : ""}`,
+    es: `${final.es}${mi(p.millasExtra)} · ${tardeEs}${rotas ? ` · ⚠ rompe la ventana de ${rotas}` : ""}`,
   };
 }
 

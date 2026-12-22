@@ -492,6 +492,6 @@ describe("la pantalla: la línea de tiempo", () => {
     expect(gantt).toContain('if (e.key === "Escape") cancela();');
   });
   it("la vista previa marca en rojo si rompe una ventana", () => {
-    expect(gantt).toContain("return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 };");
+    expect(gantt).toContain("return { texto: `${cabeza} · ${t(p.en, p.es)}`, mal: o.plan.previa.rotas.length > 0 || !!o.plan.previa.alFinal };");
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { escrituraDeLaLista, type ParadaDeLaLista } from "@/lib/lista-unica";
+import { textoDePrevia } from "@/lib/arrastre-de-paradas";
 import { loteParaReintentar, planAuto } from "@/lib/auto-optimiza-la-ruta";
 import { mideLaLista, type EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
 import { lecturaDeLaRuta } from "@/lib/route-plan/lectura-de-ruta";
@@ -61,6 +62,7 @@ describe("soltar en el nombre de un chofer («📅 Horario»)", () => {
     const g = suelta("g", ["1"], ["g"]);
     expect(g.ok && g.colocacion.alFinal[0].claves).toContain("orden_mayor_que_el_camion");
     expect(g.ok && texto(g.colocacion.paradas)).toBe("P1 D1 Pg Dg");
+    expect(g.ok && textoDePrevia(g.previa, (id) => id).en).toMatch(/^⚠ at the end: (?!.*_)/);
   });
 });
 
@@ -99,10 +101,11 @@ describe("la pantalla lo usa", () => {
   it("reintentar pide el lote a `loteParaReintentar`", () => {
     expect(cuerpo("  const reintentaAuto = (")).toContain("loteParaReintentar(ultimoLoteAuto.current.get(laneKey), byDriver.get(laneKey) ?? [])");
   });
-  it("soltar en el nombre guarda la lista de la vista previa y no la fija a mano", () => {
+  it("soltar en el nombre guarda la lista de la vista previa y la fija 📌 (D-1184)", () => {
     const c = cuerpo("  const guardaPorNombre = async (");
     expect(c).toContain("const { paradas: lista, colocadas, alFinal } = r.colocacion;");
     expect(c).toContain("await guardaLaLista(laneKey, todas, lista,");
-    expect(c).not.toContain("fijaLasMovidas(");
+    expect(c).toContain("fijaLasMovidas([d.id]);"); // D-1184: lo movido en el horario queda fijado
+    expect(c).toContain("{ colocadasAMano: [d.id] }");
   });
 });

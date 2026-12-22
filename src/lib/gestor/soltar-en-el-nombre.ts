@@ -48,6 +48,7 @@ export function sueltaEnElNombre(e: {
   if (colocacion.alFinal.some((x) => x.claves.includes("sin_punto"))) return { ok: false, motivo: "sin_punto" };
   const lista = colocacion.paradas;
   if (e.listaDeAhora && mismasFilas(e.listaDeAhora, lista)) return { ok: false, motivo: "sin_cambio" };
+  const alFinal = colocacion.alFinal[0]?.claves.join(", ");
   const previa = previaDeRutas([{ antes: e.listaDeAhora ? e.conLaLista(e.listaDeAhora) : e.ruta, despues: e.conLaLista(lista) }, ...(e.origen ? [e.origen] : [])]);
-  return { ok: true, colocacion, puesto: lista.filter((p) => p.tipo === "D").findIndex((p) => p.tipo === "D" && p.orden === e.movida), previa };
+  return { ok: true, colocacion, puesto: lista.filter((p) => p.tipo === "D").findIndex((p) => p.tipo === "D" && p.orden === e.movida), previa: alFinal ? { ...previa, alFinal } : previa };
 }
