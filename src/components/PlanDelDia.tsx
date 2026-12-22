@@ -18,8 +18,9 @@ import type { Movimiento } from "@/lib/route-plan/ajuste";
 import type { CopiaDelPublicado } from "@/lib/route-plan/copia";
 import { ordenDeLaParte } from "@/lib/route-plan/publicar";
 import { tiendaDeDestinoDeLaOrden } from "@/lib/misma-visita";
+import type { RelevoAntesDeTiempo } from "@/lib/relevo-a-tiempo";
 import type { OrderTypeRules } from "@/lib/required";
-import { fraseDePrioridadFuera, fraseDeRequisitoFuera, type FueraConPorque, type PorQue } from "@/lib/route-plan/porque";
+import { fraseDelRelevo, fraseDePrioridadFuera, fraseDeRequisitoFuera, MOTIVO_ESPERA_AL_RELEVO, type FueraConPorque, type PorQue } from "@/lib/route-plan/porque";
 
 /**
  * «Planificar el día» con el motor nuevo, y «Publicar ruta» (D-320). Solo admin y logística.
@@ -41,6 +42,8 @@ type Resumen = {
   sinAsignar: { orden: string; motivo: string }[]; fuera: { id: string; motivo: string }[]; choferesFuera: { id: string; nombre: string; motivo: string }[];
   partes: Record<string, string[]>; tiempos: { presupuestoAgotado: boolean }; traficoSinResolver?: boolean;
   violaciones?: { tipo: string; chofer: string; orden?: string }[]; tramosSinTrafico?: number; fueraConPorque?: FueraConPorque[];
+  /** Pasos b de un relevo que salen antes que su paso a, o cuyo a no tiene hora en el plan (D-NEXT). */
+  relevos?: RelevoAntesDeTiempo[];
 };
 
 /** Qué se puede hacer con una orden que quedó fuera: el siguiente paso, no el motivo. */
@@ -82,7 +85,8 @@ const VIEJO: Record<string, [string, string]> = {
   no_esta: ["you can't see this order, or it no longer exists", "no ve esta orden, o ya no existe"],
 };
 
-const MOTIVOS: Record<string, [string, string]> = {
+const MOTIVOS: Record<string, readonly [string, string]> = {
+  espera_al_relevo: MOTIVO_ESPERA_AL_RELEVO,
   sin_punto: ["no map point", "sin punto en el mapa"], sin_chofer_disponible: ["no driver available", "sin chofer disponible"],
   supera_capacidad: ["larger than any truck", "mayor que cualquier camión"], ventana_imposible: ["hard window can't be met", "no se llega a su ventana dura"],
   retraso_sobre_el_tope: ["would be too late", "llegaría demasiado tarde"], fuera_de_turno: ["doesn't fit in a shift", "no cabe en un turno"],
@@ -362,6 +366,12 @@ export function PlanDelDia({ date, onPublicado, abierto, onCerrar, onEstado, onA
             <div className="hint" style={{ margin: 0, color: "var(--red)" }}>
               <b>{t("Warnings (you can still publish)", "Avisos (se puede publicar igual)")}:</b>{" "}
               {r.violaciones!.map((v) => `${v.orden ? `${nombreDeOrden(v.orden)} ` : ""}${INCUMPLE[v.tipo] ? INCUMPLE[v.tipo][lang === "es" ? 1 : 0] : v.tipo}`).join(" · ")}
+            </div>
+          )}
+          {(r.relevos?.length ?? 0) > 0 && (
+            <div className="hint" data-plan-relevos style={{ margin: 0, color: "var(--red)" }}>
+              <b>{t("Relays (you can still publish)", "Relevos (se puede publicar igual)")}:</b>{" "}
+              {r.relevos!.map((x) => `${nombreDeOrden(x.paso)}: ${fraseDelRelevo(x, lang)}`).join(" ")}
             </div>
           )}
           {(r.tramosSinTrafico ?? 0) > 0 && (

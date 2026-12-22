@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cacheEnMemoria } from "@/lib/route-times/tiempos";
 import type { ProveedorDeTiempos } from "@/lib/route-times/proveedores";
-import { planificaElDia } from "./borrador";
+import { planificaElDia, resumenDelPlan } from "./borrador";
 import { type DatosDelDia } from "./entrada";
 import { estadoDeParadas, revalida } from "./ajuste";
-import { fueraConPorque, fraseDelRelevo } from "./porque";
+import { fueraConPorque, fraseDelRelevo, MOTIVO_ESPERA_AL_RELEVO } from "./porque";
 
 /**
  * «Planificar el día» y los relevos (D-NEXT, extiende D-994): el paso b no sale de la tienda de relevo antes de que el paso a
@@ -111,5 +112,28 @@ describe("los relevos del plan", () => {
     expect(llega(nuevo, "a1")).not.toBe(llega(b, "a1"));
     expect(carga(nuevo, "b1")).toBe(llega(nuevo, "a1")! + MARGEN);
     expect(r.plan.input.entrada.ordenes.find((o) => o.id === "b1")!.recogidaDesde).toBe(llega(nuevo, "a1")! + MARGEN);
+  });
+});
+
+describe("la pantalla del plan dice los relevos (D-NEXT)", () => {
+  it("las frases, en los dos idiomas", () => {
+    const tarde = { paso: "b1", anterior: "a1", recogida: 8 * 60, llegadaDelAnterior: 9 * 60 + 5 }, sinHora = { ...tarde, llegadaDelAnterior: null };
+    expect(fraseDelRelevo(tarde, "en")).toBe("Leg B is picked up at 08:00, before its leg A arrives (09:05) plus 60 min.");
+    expect(fraseDelRelevo(tarde, "es")).toBe("Paso b a recoger a las 08:00, antes de que su paso a llegue (09:05) más 60 min.");
+    expect(fraseDelRelevo(sinHora, "en")).toBe("Leg B is picked up at 08:00, but its leg A has no time in this plan: confirm it has arrived before sending the driver.");
+    expect(fraseDelRelevo(sinHora, "es")).toBe("Paso b a recoger a las 08:00, pero su paso a no tiene hora en este plan: confirme que ya llegó antes de mandarlo.");
+    expect(MOTIVO_ESPERA_AL_RELEVO).toEqual(["doesn't fit after its relay's leg A arrives", "no cabe después de que llegue su paso a"]);
+  });
+  it("el resumen lleva los relevos solo si hay alguno que avisar", async () => {
+    const aviso = await planifica(datos([pasoB(1)], UNO, { pasosDelRelevo: [{ id: "a1", order_no: 101, relay_step: 1, stage: "picked_up", is_training: false }] }));
+    expect(resumenDelPlan(aviso.plan, aviso.paradas.length).relevos).toEqual(aviso.plan.result.relevos);
+    const sin = await planifica(datos([orden("x", {})], UNO));
+    expect("relevos" in resumenDelPlan(sin.plan, sin.paradas.length)).toBe(false);
+  });
+  it("«Fuera de este plan» tiene su motivo, y el aviso se pinta con la frase de la librería", () => {
+    const panel = readFileSync("src/components/PlanDelDia.tsx", "utf8").replace(/\s+/g, " ");
+    expect(panel).toContain("espera_al_relevo: MOTIVO_ESPERA_AL_RELEVO,");
+    expect(panel).toContain("{(r.relevos?.length ?? 0) > 0 && ( <div className=\"hint\" data-plan-relevos");
+    expect(panel).toContain("{r.relevos!.map((x) => `${nombreDeOrden(x.paso)}: ${fraseDelRelevo(x, lang)}`).join(\" \")}");
   });
 });
