@@ -234,5 +234,25 @@ No subir `LATEST_APK_VERSION_CODE` por encima de 16 mientras quede alguna 16 de 
 
 ### Probarlo de verdad
 
-La pantalla de Play solo sale con dos versiones publicadas: 18 instalada **desde Play** y 19 ya disponible en la misma
-pista, con una cuenta que sea probadora. Con la 17 solo se prueba el botón que abre Play.
+Una APK de depuración o puesta a mano contesta «no es de Play» y no enseña nada: hace falta un teléfono con la app
+instalada **desde Play**, con una cuenta probadora de la prueba interna.
+
+**La pantalla de la 17** (el botón que abre Play):
+
+1. En el teléfono, la 17 instalada desde Play. Subir la 18 a la prueba interna.
+2. Esperar a que Play enseñe «Actualizar» en ese teléfono. **No pulsarlo.**
+3. Poner `minima: 18` y desplegar. Esto afecta a todos los que tengan la 17.
+4. Abrir iFloor sin turno abierto: sale la pantalla completa. El botón abre iFloor en Play.
+5. Volver sin actualizar, dos veces: aparece «Seguir por ahora». Pulsarlo: queda la franja.
+6. Actualizar en Play y abrir iFloor: ya no sale nada, y la sesión sigue abierta.
+7. Si algo va mal: `exigir: false` y desplegar.
+
+**La pantalla de Play dentro de la app** (18 → 19; con 17 → 18 no se puede probar):
+
+1. Con la 18 instalada desde Play, subir una 19 (vale el mismo código con el número subido) y esperar al «Actualizar» de Play.
+2. Modo avión y abrir iFloor: no bloquea.
+3. Con red y un turno abierto u orden recogida: solo la franja. Tomar una foto de entrega y volver: Play no se abre.
+4. Cerrar el turno: en unos 2 minutos, o al reabrir la app, sale la pantalla.
+5. Cancelar en la pantalla de Play: vuelve a «Hay una actualización», sin botón para seguir.
+6. Empezar a actualizar, salir a otra app a media descarga y volver: Play la retoma.
+7. Terminar: la app queda en la 19 (abajo dice «app 19»), con la sesión abierta y sin perder puntos de GPS.

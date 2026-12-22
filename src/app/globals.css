@@ -2598,5 +2598,5 @@ tr.nc-bloqueado td { background: color-mix(in srgb, var(--line) 25%, transparent
 .play-bloqueo-caja .play-bloqueo-pista { font-size: 14px; color: var(--ink-soft); }
 .play-bloqueo-salida { margin-top: 28px; padding-top: 6px; border-top: 1px solid var(--line); }
 .play-bloqueo-salida .btn { min-height: 46px; margin-top: 10px; font-size: 15px; }
-.play-aviso { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 64px 8px 14px; background: var(--amber-soft); color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.play-aviso { position: sticky; top: 0; z-index: 45; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 64px 8px 14px; background: var(--amber-soft); color: var(--text); font-size: 13.5px; line-height: 1.35; }
 .play-aviso a, .play-aviso button { padding: 6px 10px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
