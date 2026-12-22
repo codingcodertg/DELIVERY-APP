@@ -2950,7 +2950,7 @@ export default function RoutesPage() {
   // antes del `return` temprano, con las mismas filas que pinta cada tarjeta (`dia.pintadas`). Ver `src/lib/filtro-de-paradas.ts`.
   const extraDeParadas = { tiendas: settings.stores ?? [], reglas: settings.order_type_rules };
   const textoRecogidaDeUnaRecogida = (o: Delivery | undefined, lugar: string | null | undefined): string => {
-    const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules) ? zonaDeLaRecogida(o, settings.stores ?? [], ciudadesQueSeConocen, settings.order_type_rules) : "";
+    const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules, settings.stores ?? []) ? zonaDeLaRecogida(o, settings.stores ?? [], ciudadesQueSeConocen, settings.order_type_rules) : "";
     return ciudadLibre || (lugar ?? t("(no store on the order)", "(la orden no dice la tienda)"));
   };
   /** Lo que enseña cada columna de la tabla de paradas de UNA orden: la misma celda que `celdaDeParada` (las de Órdenes por
@@ -5478,7 +5478,7 @@ export default function RoutesPage() {
                         // D-808: una recogida LIBRE (Otro, Proveedor; D-782) no es una tienda aunque su nombre tecleado lo parezca: la
                         // columna dice la CIUDAD de su dirección, la misma que la fila D (`zonaDeLaRecogida`). FV594: la P decía
                         // «RDZ Weslaco» (el nombre elegido) y su D «Harlingen» (la dirección, la buena).
-                        const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules)
+                        const ciudadLibre = o && recogidaLibreDeLaOrden(o, settings.order_type_rules, settings.stores ?? [])
                           ? zonaDeLaRecogida(o, settings.stores ?? [], ciudadesQueSeConocen, settings.order_type_rules) : "";
                         const dondeRecoge = (
                           <>

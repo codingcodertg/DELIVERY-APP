@@ -2,7 +2,7 @@ import { parseWindow } from "@/lib/dispatch";
 import { cargaDeLaOrdenMin, cargaFijaDeTienda, descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
 import { serviceMin } from "@/lib/trip-timing";
 import { isStoreToStore, type OrderTypeRules } from "@/lib/required";
-import { puntoDeRecogidaLibre, recogidaLibreDeLaOrden } from "@/lib/recogida-libre";
+import { origenDeLaRecogida } from "@/lib/recogida-libre";
 import { tipoDeClienteDeLaOrden } from "@/lib/customer-type";
 import { esTramoEntreTiendas } from "@/lib/relevo-etiqueta";
 import { tiendaConPuntoDeAjustes } from "@/lib/tienda-de-ajustes";
@@ -202,14 +202,15 @@ export function entradaDelDia(datos: DatosDelDia): EntradaDelDia {
     // D-782 (223): una recogida LIBRE (Otro, Proveedor) no sale de una tienda: su origen es el punto de la dirección
     // tecleada (geocodificado al guardar). Sin punto, la orden queda sin origen y el motor la saca «sin punto», en vez
     // de mandar al chofer a la tienda que casualmente lleva ese nombre (FV594: «Pickup is in harlingen but it put weslaco»).
-    const recogidaLibre = recogidaLibreDeLaOrden(d, reglas);
+    // Una Intertienda con «Origen libre» marcado sale de su tienda, salvo que traiga un punto tecleado (D-NEXT).
+    const recogida = origenDeLaRecogida(d, tiendas, reglas);
+    const recogidaLibre = recogida.libre;
     let origen: Punto | null;
-    if (recogidaLibre) {
-      const p = puntoDeRecogidaLibre(d);
-      origen = p ? puntoDeRecogida(d.id) : null;
-      if (origen && p) puntos[origen] = p;
+    if (recogida.libre) {
+      origen = recogida.punto ? puntoDeRecogida(d.id) : null;
+      if (origen && recogida.punto) puntos[origen] = recogida.punto;
     } else {
-      origen = tiendaConPunto(d.pickup_name) ?? tiendaConPunto(d.store);
+      origen = tiendaConPunto(recogida.tienda?.name);
     }
     // La zona de la recogida (D-427): la ciudad de la dirección de la tienda de origen —la misma de arriba— o, en una
     // recogida libre, la de su dirección.

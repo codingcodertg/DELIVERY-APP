@@ -1,3 +1,4 @@
+import { DUENO_PROFILE_ID } from "@/lib/dueno";
 import type { NotifSeed } from "@/lib/notifications";
 import { SITIO_ACTUAL, sitioPublico } from "@/lib/sitio";
 import { DIA_DEL_AVISO_SEMANAL, HORAS_DEL_AVISO_SEMANAL } from "@/lib/aviso-semanal-metas";
@@ -95,8 +96,8 @@ export function planSinFecha(args: { ordenes: readonly OrdenSinFecha[]; yaAvisad
 // AVISO_DUENO_ID) por la campana y por correo. No suena en el teléfono: hoy ningún admin tiene registro de push.
 
 export const KIND_REINICIO_DE_SUPABASE = "supabase_restart_reminder";
-/** El perfil del dueño (ANDRES UGARTE, admin). Se puede cambiar con AVISO_DUENO_ID sin tocar el código. */
-export const DUENO_DE_LOS_AVISOS_DE_SISTEMA = "acf43ad5-a937-419b-980c-ef57d45b67c6";
+/** El perfil del dueño (admin). Se puede cambiar con AVISO_DUENO_ID sin tocar el código. */
+export const DUENO_DE_LOS_AVISOS_DE_SISTEMA = DUENO_PROFILE_ID;
 
 export function duenoDeLosAvisos(env: Record<string, string | undefined> = process.env): string {
   return env.AVISO_DUENO_ID?.trim() || DUENO_DE_LOS_AVISOS_DE_SISTEMA;
