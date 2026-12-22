@@ -1,4 +1,5 @@
 import { centralWallToUtc, utcToCentralInput } from "./tz";
+import { COMIDA_SIN_REGRESO } from "./comida-abierta";
 
 /**
  * La comida con horas exactas (inicio y fin) de un turno del parte de nómina.
@@ -107,14 +108,21 @@ export function minutosDeVentanas(ventanas: VentanaComida[]): number {
  *  - `minutos`: sin ventana pero con `lunch_minutes` (un turno viejo): se sigue editando en minutos
  *    para no tirar esa comida sin querer.
  *  - `varias`: más de una ventana: el formulario no las toca (se ven en la fila).
+ * Con un almuerzo sin regreso manda ese (`sinRegreso`, su inicio): el turno cerrado lo trae puesto y con el regreso en
+ * blanco, y las demás pausas del turno (`otrasMin`) se quedan como están y se siguen descontando.
  */
 export type ModoComida =
-  | { modo: "horas"; lunchStart: string; lunchEnd: string }
+  | { modo: "horas"; lunchStart: string; lunchEnd: string; sinRegreso?: string; otrasMin?: number }
   | { modo: "minutos"; minutos: number }
   | { modo: "varias"; minutos: number };
 
-export function modoDeComida(e: { lunch_minutes: number | null; lunch_windows?: VentanaComida[] | null }): ModoComida {
+export function modoDeComida(e: { lunch_minutes: number | null; lunch_windows?: VentanaComida[] | null; lunch_pending?: string | null; clock_out_at?: string | null }): ModoComida {
   const ventanas = e.lunch_windows ?? [];
+  if (e.lunch_pending) {
+    const inicio = utcToCentralInput(e.lunch_pending);
+    const otras = ventanas.filter((v) => v.left !== e.lunch_pending);
+    return { modo: "horas", lunchStart: e.clock_out_at ? inicio : "", lunchEnd: "", sinRegreso: inicio, otrasMin: minutosDeVentanas(otras) };
+  }
   if (ventanas.length > 1) return { modo: "varias", minutos: minutosDeVentanas(ventanas) };
   if (ventanas.length === 1) {
     return { modo: "horas", lunchStart: utcToCentralInput(ventanas[0].left), lunchEnd: utcToCentralInput(ventanas[0].returned) };
@@ -132,6 +140,12 @@ export type BorradorTurno = {
   lunchStart: string;
   lunchEnd: string;
   note: string;
+  /** El inicio del almuerzo al que le falta el regreso, si lo hay. */
+  sinRegreso?: string;
+  /** El admin dijo que ese almuerzo no lo hubo. */
+  sinComida?: boolean;
+  /** Minutos de las otras pausas del turno, que no se tocan. */
+  otrasMin?: number;
 };
 
 /** Lo que se ve bajo el formulario mientras se escribe: el error, o los minutos de comida y las horas pagadas. */
@@ -142,7 +156,11 @@ export function resumenDelBorrador(b: BorradorTurno, exigeSalida: boolean): { er
     { exigeSalida },
   );
   if (!v.ok) return { error: v.error, comidaMin: 0, pagadoMin: null };
-  if (horas) return { error: null, comidaMin: v.comidaMin, pagadoMin: v.pagadoMin };
+  if (horas) {
+    if (b.sinRegreso && !v.comida && !b.sinComida && v.clockOutAt) return { error: COMIDA_SIN_REGRESO, comidaMin: 0, pagadoMin: null };
+    const otras = b.otrasMin ?? 0;
+    return { error: null, comidaMin: v.comidaMin + otras, pagadoMin: v.pagadoMin === null ? null : Math.max(0, v.pagadoMin - otras) };
+  }
   const comidaMin = b.lunch;
   return { error: null, comidaMin, pagadoMin: v.pagadoMin === null ? null : Math.max(0, v.pagadoMin - comidaMin) };
 }
@@ -151,8 +169,8 @@ export function resumenDelBorrador(b: BorradorTurno, exigeSalida: boolean): { er
  * Lo que se manda al servidor. En modo `horas` van las horas (también vacías, que quita la comida).
  * En `minutos` y `varias` NO van las horas: el servidor entonces no toca las pausas fichadas.
  */
-export function pagoDeComida(b: BorradorTurno): { lunch: number; lunchStart?: string | null; lunchEnd?: string | null } {
+export function pagoDeComida(b: BorradorTurno): { lunch: number; lunchStart?: string | null; lunchEnd?: string | null; sinComida?: boolean } {
   if (b.modo !== "horas") return { lunch: b.lunch };
   const r = resumenDelBorrador(b, false);
-  return { lunch: r.comidaMin, lunchStart: b.lunchStart || null, lunchEnd: b.lunchEnd || null };
+  return { lunch: r.comidaMin, lunchStart: b.lunchStart || null, lunchEnd: b.lunchEnd || null, ...(b.sinComida ? { sinComida: true } : {}) };
 }

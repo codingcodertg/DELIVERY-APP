@@ -8,6 +8,7 @@ import {
   type MotivoDeSalida, type PlanDeSalida, type Vehiculo,
 } from "@/lib/clockin/visitas";
 import { APP_SETTINGS, dateISO, fmtClockSinSegundos } from "@/lib/timetracker/helpers";
+import { claveDeAviso } from "@/lib/clockin/comida-abierta";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import { Modal } from "@/components/timetracker/Modal";
 import { MySections } from "@/components/timetracker/MySections";
@@ -197,7 +198,8 @@ export function PunchPanel() {
 
   const load = useCallback(async () => {
     const [res, v] = await Promise.all([getMyDay(), getMyTrip()]);
-    if (!res.ok) setErr(res.message); else { setErr(null); setD(res); }
+    const aviso = res.ok ? null : claveDeAviso(res.message);
+    if (!res.ok) setErr(aviso ? t(aviso) : res.message); else { setErr(null); setD(res); }
     // El viaje es accesorio: si no se pudo leer, se ficha igual y el panel de viajes no sale.
     setViaje(v.ok ? v : null);
     setCargando(false);
