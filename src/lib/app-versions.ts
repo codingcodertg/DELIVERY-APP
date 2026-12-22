@@ -21,8 +21,8 @@
 // bajar nada (D-029/D-087) y se queda con codigo viejo sin que nadie lo note.
 // Ver "Flujo de ramas" en CLAUDE.md y docs/WORKFLOW-PARALELO.md.
 export const APP_VERSIONS = {
-  deliveries: "1.688.1",
-  recruiting: "0.116.2",
+  deliveries: "1.689.0",
+  recruiting: "0.117.0",
   timetracker: "1.50.0",
   clockin: "0.50.1",
   // El ERP no tenía contador propio: llegó en D-090 y nadie le puso uno, así que el
