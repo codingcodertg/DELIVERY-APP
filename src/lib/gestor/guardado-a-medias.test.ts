@@ -38,7 +38,7 @@ describe("un guardado que no termina no se calla", () => {
 describe("cada camino que mete órdenes conoce los relevos del día (D-994)", () => {
   it("la misma tabla para todos, y la hora de un paso a que se mueve no cuenta", () => {
     expect(p).toContain("antesDe: relevosDelDia };");
-    expect(p).toContain("recogidaDesde: esperasDeRelevo(l, ids),");
-    for (const x of ["lecturaDe(bucket, stops).paradas, relevosDelDia)", "repartoConRelevosEnOrden(forzaLasQueNoCaben(", "new Set(x.nuevas), relevosDelDia)", "relevosAlReves(r.paradas, relevosDelDia)"]) expect(p).toContain(x);
+    expect(p).toContain("recogidaDesde: esperasDeRelevo(l, enEsta),");
+    for (const x of ["lecturaDe(bucket, stops).paradas, relevosDelDia)", "repartoConRelevosEnOrden(forzaLasQueNoCaben(", "new Set(x.nuevas), relevosDelDia)", "optimizaConRelevos({ ...entrada, recogidaDesde,"]) expect(p).toContain(x);
   });
 });

@@ -32,7 +32,7 @@ export function costeConElChofer(nuevas: readonly OrdenPorColocar[], chofer: Cho
   const v = chofer.bloqueada || chofer.leFalta?.length ? null : colocaEnLaRuta({ ruta: chofer.ruta, nuevas, antesDe });
   if (!v || v.alFinal.length || !v.colocadas.length) {
     const clave = v?.alFinal[0]?.claves[0];
-    return no(costeConCadaChofer({ nuevas, choferes: [chofer] })[0].motivo ?? { en: `Can't be placed${clave ? `: ${notaEnPalabras(clave, "en")}` : ""}`, es: `No se puede colocar${clave ? `: ${notaEnPalabras(clave, "es")}` : ""}` });
+    return no(costeConCadaChofer({ nuevas, choferes: [chofer], antesDe })[0].motivo ?? { en: `Can't be placed${clave ? `: ${notaEnPalabras(clave, "en")}` : ""}`, es: `No se puede colocar${clave ? `: ${notaEnPalabras(clave, "es")}` : ""}` });
   }
   const antes = v.colocadas[0].r.antes, ultima = v.colocadas[v.colocadas.length - 1].r;
   const eran = new Map(antes.tarde.map((x) => [x.orden, x.minutos]));

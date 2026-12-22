@@ -1,7 +1,6 @@
-import type { OrdenPorColocar, ParColocado } from "@/lib/inserta-el-par";
+import { insertaVarias, type AntesDe, type OrdenPorColocar, type ParColocado } from "@/lib/inserta-el-par";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import type { EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
-import { insertaConRelevos, type AntesDe } from "./relevo-en-la-ruta";
 
 /**
  * Meter órdenes en una ruta desde el Gestor: «Asignar», «📍 Mejor lugar», el tablero y el coste del recuadro usan ESTA cuenta,
@@ -22,7 +21,7 @@ export function colocaEnLaRuta({ ruta, nuevas, antesDe }: { ruta: EntradaDeOptim
   const alFinal: OrdenAlFinal[] = [];
   let quedan = [...nuevas];
   for (;;) {
-    const v = insertaConRelevos({ ruta, nuevas: quedan, antesDe });
+    const v = insertaVarias({ ruta, nuevas: quedan, antesDe });
     const noCabe = v.colocadas.find((c) => !c.r.cabe);
     if (noCabe) {
       const claves = [...new Set(noCabe.r.reglasNuevas.map((x) => x.clave))];
@@ -34,7 +33,7 @@ export function colocaEnLaRuta({ ruta, nuevas, antesDe }: { ruta: EntradaDeOptim
       quedan = quedan.filter((o) => !alFinal.some((x) => x.id === o.id));
       continue;
     }
-    for (const s of v.sinColocar) alFinal.push({ id: s.id, claves: [s.motivo === "sin_punto" ? "sin_punto" : s.motivo === "paso_a" ? "tras_su_paso_a" : "parada_repetida"] });
+    for (const s of v.sinColocar) alFinal.push({ id: s.id, claves: [s.motivo === "sin_punto" ? "sin_punto" : s.motivo === "relevo" ? "tras_su_paso_a" : "parada_repetida"] });
     let paradas: ParadaDeLaLista[] = [...v.entrada.paradas];
     for (const x of alFinal) {
       if (v.sinColocar.some((s) => s.id === x.id && s.motivo === "ya_esta")) continue;

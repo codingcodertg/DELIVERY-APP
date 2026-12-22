@@ -77,7 +77,7 @@ import { puedeReprogramar } from "@/lib/reprogramar-orden";
 import { ReprogramarVarias } from "@/components/ReprogramarVarias";
 import { BandejaDeSolicitudes } from "@/components/BandejaDeSolicitudes";
 import { notaAlAprobar, pasosAlAprobar, puedeDecidirSolicitudes, type SolicitudDeAsignacion } from "@/lib/solicitud-de-asignacion";
-import { arranqueDeLoPendiente, optimizaSinEmpeorar, reglasDeLaEntrada } from "@/lib/optimiza-sin-empeorar";
+import { arranqueDeLoPendiente, reglasDeLaEntrada } from "@/lib/optimiza-sin-empeorar";
 import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
 import { diaFijoPorLaEntrega, diaQueSeGuarda, LARGO_MAX_QUIEN, notaDeEntregadaPorOtro, parcheDeEntregadaPorOtro, sugerenciasDeQuien, validaEntregadaPorOtro, type MotivoDeEntregadaPorOtro } from "@/lib/entregada-por-otro";
 import { avisoDeOptimizar, entradaDeOptimizar, puntosDeLaEntrada, tiemposDeLaRuta, type TiemposPedidos } from "@/lib/optimizar-desde-el-gestor";
@@ -158,6 +158,7 @@ import { BarraSuperior, useCajasPorClave } from "@/components/BarraSuperior";
 import { destinoBajoElPuntero, superaElUmbral, type DestinoDelPuntero, type MotivoDeBloqueo } from "@/lib/arrastre-con-puntero";
 import { CerrarAviso } from "@/components/CerrarAviso";
 import { separaPorRequisitos } from "@/lib/mejor-lugar";
+import { optimizaConRelevos } from "@/lib/gestor/optimiza-con-relevos";
 import { conLosRelevosEnOrden, relevosAlReves } from "@/lib/gestor/relevo-en-la-ruta";
 import { repartoConRelevosEnOrden } from "@/lib/gestor/relevo-en-el-reparto";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
@@ -1866,24 +1867,17 @@ export default function RoutesPage() {
       lista, ordenes: stops, base: arranque && base ? arranque.punto : base, fin: arranque && base && finDeSiempre === undefined ? base : finDeSiempre, capacidad: capacityFor(driverOf(laneKey)), coordsDeTienda,
       esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque && base ? arranque.salidaMin : inicioDe(laneKey),
     });
-    // D-994: el paso b de un relevo no se recoge antes de que llegue su paso a (+1 h): esa recogida espera en la tienda.
-    const desdeDelRelevo = recogidaDesdeDelRelevo(dayOrders, (id) => etaDeEntregaEn(routeEtas, id));
-    const recogidaDesde = entrada.paradas.map((p) => {
-      if (p.tipo !== "P") return null;
-      const v = p.ordenes.map((id) => desdeDelRelevo.get(id)).filter((x): x is number => x != null);
-      return v.length ? Math.max(...v) : null;
-    });
+    // D-994: el paso b de un relevo no se recoge antes de que llegue su paso a (+1 h). Con el a en otra ruta, esa recogida espera;
+    // con los dos en esta, `optimizaConRelevos` lo deja detrás.
+    const recogidaDesde = esperasDeRelevo(entrada.paradas, new Set(stops.map((d) => d.id)));
     setOptimizando(laneKey);
     try {
       const tiempos = await tiemposDeLaRuta(puntosDeLaEntrada(entrada), tiemposPedidos.current, (puntos) =>
         fetch("/api/route-matrix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ puntos }) }));
       // D-1029: nunca peor que lo que hay, medido como lo enseña la tarjeta (millas, y jornada de manejo + parado).
-      const r = optimizaSinEmpeorar({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null });
+      const r = optimizaConRelevos({ ...entrada, recogidaDesde, tiempos: tiempos?.tiempos ?? null }, relevosDelDia);
       // (348) Regla dura: no se escribe un resultado que AÑADA una regla que la ruta de ahora no rompe. Las que ya rompía, se dicen.
-      const reglasNuevas: { clave: string }[] = hayAutoOptimizar ? violacionesNuevas(reglasDeLaEntrada({ ...entrada, recogidaDesde }), r.reglas.violaciones) : [];
-      // D-994: ni uno que ponga el paso b de un relevo delante de su paso a (la espera por hora no lo impide sola).
-      const yaAlReves = relevosAlReves(lista, relevosDelDia);
-      if (relevosAlReves(r.paradas, relevosDelDia).some((b) => !yaAlReves.includes(b))) reglasNuevas.push({ clave: "paso_b_antes_del_a" });
+      const reglasNuevas = hayAutoOptimizar ? violacionesNuevas(reglasDeLaEntrada({ ...entrada, recogidaDesde }), r.reglas.violaciones) : [];
       if (reglasNuevas.length) {
         notify(t(`Not optimised: ${notaEnPalabras(notaDeReglas(reglasNuevas), "en")}. Nothing was changed.`, `No se optimizó: ${notaEnPalabras(notaDeReglas(reglasNuevas), "es")}. No se cambió nada.`), { ms: 8000 });
         void marcaAutoDeRuta(date, laneKey, "fallo", { nota: notaDeReglas(reglasNuevas) }).catch(() => false);
@@ -2018,11 +2012,11 @@ export default function RoutesPage() {
     return coords ? { lat: coords[0], lng: coords[1] } : null;
   };
   /** Las esperas de los relevos (D-994) para una lista: el paso b no se recoge antes de que llegue su paso a. */
-  // Con los dos pasos en la MISMA ruta manda el orden, haya horas o no (`relevosDelDia`, gestor/relevo-en-la-ruta). La hora de un
-  // paso a que se está moviendo (`seMueven`) es la de la ruta que deja: no cuenta.
+  // Con los dos pasos en la MISMA ruta manda el orden, haya horas o no (`relevosDelDia`, gestor/relevo-en-la-ruta). La hora
+  // de un paso a que va en esta misma ruta, o que se está moviendo, no se toma de aquí (`fuera`): la calcula la inserción.
   const relevosDelDia = new Map([...pasoAnteriorPorId(dayOrders)].filter(([, a]) => a.stage !== "delivered").map(([b, a]) => [b, a.id]));
-  const esperasDeRelevo = (lista: readonly ParadaDeLaLista[], seMueven?: ReadonlySet<string>): (number | null)[] => {
-    const desde = recogidaDesdeDelRelevo(dayOrders, (id) => (seMueven?.has(id) ? null : etaDeEntregaEn(routeEtas, id)));
+  const esperasDeRelevo = (lista: readonly ParadaDeLaLista[], fuera?: ReadonlySet<string>): (number | null)[] => {
+    const desde = recogidaDesdeDelRelevo(dayOrders, (id) => (fuera?.has(id) ? null : etaDeEntregaEn(routeEtas, id)));
     return lista.map((p) => {
       const v = p.tipo === "P" ? p.ordenes.map((id) => desde.get(id)).filter((x): x is number => x != null) : [];
       return v.length ? Math.max(...v) : null;
@@ -2038,6 +2032,7 @@ export default function RoutesPage() {
     const ids = new Set(nuevas.map((d) => d.id));
     const suyas = byDriver.get(laneKey) ?? [];
     const quedan = suyas.filter((d) => !ids.has(d.id));
+    const enEsta = new Set([...ids, ...quedan.map((d) => d.id)]);
     const lista = nuevas.reduce((l, d) => sacaLaOrden(l, d.id), lecturaDe(laneKey, suyas).paradas);
     const base = baseDeLaRuta(laneKey) ?? baseDada ?? (nuevas[0] ? coordsDeTienda(tiendaDeRecogida(nuevas[0])) : null);
     const arranque = base ? arranqueDeLoPendiente({ hechos: [...hechasDe(laneKey), ...quedan], fecha: date, hoy: ahoraDelNegocio(), salidaMin: inicioDe(laneKey), coordsDeTienda, fechaDe: (x) => ahoraDelNegocio(x).fecha }) : null;
@@ -2047,7 +2042,7 @@ export default function RoutesPage() {
         lista: l, ordenes, base: arranque ? arranque.punto : base, fin: arranque && fin === undefined ? base : fin, capacidad: capacityFor(driverOf(laneKey)),
         coordsDeTienda, esEstrecha: (ventana) => esVentanaDura(ventana, settings), salidaMin: arranque ? arranque.salidaMin : inicioDe(laneKey),
       }),
-      recogidaDesde: esperasDeRelevo(l, ids),
+      recogidaDesde: esperasDeRelevo(l, enEsta),
     });
     const filas = (d: Delivery): ParadaDeLaLista[] => [
       ...(estaEnElCamion(d.stage) ? [] : [{ tipo: "P" as const, ordenes: [d.id], tienda: tiendaDeRecogida(d) }]), { tipo: "D" as const, orden: d.id },

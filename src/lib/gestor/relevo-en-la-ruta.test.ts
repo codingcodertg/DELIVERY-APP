@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { insertaElPar } from "@/lib/inserta-el-par";
 import { escrituraDeLaLista, type ParadaDeLaLista } from "@/lib/lista-unica";
 import { puestoEn } from "@/lib/mover-parada";
 import { mideLaLista, type EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
-import { MARGEN_DEL_RELEVO_MIN } from "@/lib/relevo-a-tiempo";
 import { PARAMETROS_POR_DEFECTO, reparteEntre, type PeticionDeReparto } from "@/lib/route-engine";
 import { TOLERANCIA_DE_PASO } from "@/lib/route-engine/de-paso";
 import { forzaLasQueNoCaben, listaDeLasParadas } from "@/lib/reparto-desde-el-gestor";
 import { colocaEnLaRuta } from "./coloca-en-la-ruta";
 import { costeConElChofer } from "./coste-en-el-recuadro";
 import { rutaDetrasDeLaSuya } from "./ruta-a-un-chofer";
-import { conLosRelevosEnOrden, desdeCuando, insertaElParAntesDe, relevosAlReves } from "./relevo-en-la-ruta";
+import { conLosRelevosEnOrden, relevosAlReves } from "./relevo-en-la-ruta";
 import { sueltaEnElNombre } from "./soltar-en-el-nombre";
 import { repartoConRelevosEnOrden } from "./relevo-en-el-reparto";
 
@@ -108,27 +106,7 @@ describe("lo que no cabe", () => {
   });
 });
 
-describe("la hora de b y el criterio", () => {
-  it("espera a que LLEGUE a, más el margen: a mano, 480 + 10 de carga + el viaje + 60", () => {
-    const a: O = { id: "a", de: "S1", p: en(0), a: en(4), pallets: 2, w: null };
-    const ruta = filas(par(a));
-    // Todo lo que dura la ruta sin vuelta a la base, menos los 10 minutos de descargar a.
-    const llega = 480 + mideLaLista({ ...ruta, fin: null }).minutos - 10;
-    const manejo = mideLaLista({ ...ruta, fin: null }).manejoMin;
-    expect(manejo).toBeGreaterThan(5);
-    expect(desdeCuando(ruta, "a")).toBe(llega + MARGEN_DEL_RELEVO_MIN);
-    // Que vuelva a la base, que haya más paradas detrás, o que descargar tarde más, no cambia cuándo llega.
-    const mas = filas([...par(a), ...par({ ...a, id: "z", a: en(9) })]);
-    expect(desdeCuando({ ...mas, servicios: [10, 45, 10, 10] }, "a")).toBe(llega + MARGEN_DEL_RELEVO_MIN);
-  });
-  it("sin tope es, puesto por puesto, `insertaElPar`", () => {
-    s = 31;
-    for (let k = 0; k < 300; k++) {
-      const ruta = filas(deRelleno(1 + (k % 5)).flatMap(par)), n = nueva(relevo(1 + Math.floor(rnd() * 11)).b);
-      const x = insertaElPar({ ruta, nueva: n.filas }), y = insertaElParAntesDe({ ruta, nueva: n.filas, hasta: ruta.paradas.length });
-      expect(y).toEqual(x);
-    }
-  }, 60_000);
+describe("una lista ya armada", () => {
   it("mueve solo lo que llega; sin nada al revés devuelve la MISMA lista", () => {
     const l = filas([["P", relevo().b]]).paradas;
     expect(conLosRelevosEnOrden(l, new Set(["b"]), AB)).toBe(l);

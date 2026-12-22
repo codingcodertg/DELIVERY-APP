@@ -1,7 +1,7 @@
 import type { MotivoDeNoSoltar, PuestoPorNombre } from "@/lib/arrastre-de-paradas";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import { mideLaLista, type EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
-import type { OrdenPorColocar } from "@/lib/inserta-el-par";
+import { conLasEsperas, type OrdenPorColocar } from "@/lib/inserta-el-par";
 import { colocaEnLaRuta, type Colocacion } from "./coloca-en-la-ruta";
 import type { AntesDe } from "./relevo-en-la-ruta";
 
@@ -52,6 +52,7 @@ export function sueltaEnElNombre(e: {
   const lista = colocacion.paradas;
   if (e.listaDeAhora && mismasFilas(e.listaDeAhora, lista)) return { ok: false, motivo: "sin_cambio" };
   const alFinal = colocacion.alFinal[0]?.claves.join(", ");
-  const previa = previaDeRutas([{ antes: e.listaDeAhora ? e.conLaLista(e.listaDeAhora) : e.ruta, despues: colocacion.colocadas[0]?.r.entrada ?? e.conLaLista(lista) }, ...(e.origen ? [e.origen] : [])]);
+  const previa = previaDeRutas([{ antes: e.listaDeAhora ? e.conLaLista(e.listaDeAhora) : e.ruta, despues: e.conLaLista(lista) }, ...(e.origen ? [e.origen] : [])]
+    .map((c) => ({ antes: conLasEsperas(c.antes, e.antesDe), despues: conLasEsperas(c.despues, e.antesDe) })));
   return { ok: true, colocacion, puesto: lista.filter((p) => p.tipo === "D").findIndex((p) => p.tipo === "D" && p.orden === e.movida), previa: alFinal ? { ...previa, alFinal } : previa };
 }
