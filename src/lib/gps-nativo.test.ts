@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { HORA_TOPE } from "./corte-del-gps";
 import { filasDeIngesta, firmaLlaveDeGps, HORAS_DE_LA_LLAVE, verificaLlaveDeGps } from "./gps-token";
 
 /**
@@ -84,5 +85,15 @@ describe("cableado", () => {
     const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
     expect(j).not.toContain("new EnvioDeGps(");
     expect(j).toContain("if (EnvioDeGps.hayGuardado(getContext())) {");
+  });
+  it("Android, en el corte del GPS (7 PM, o su tienda desde las 6): deja de LEER la ubicación y no vuelve a arrancar ese día", () => {
+    const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
+    expect(j).toContain("if (envio.apagado()) { apagaHastaManana(); return; }");
+    expect(j).toMatch(/if \(envio\.apagado\(\)\) \{\s*apagaHastaManana\(\);\s*call\.resolve\(new JSObject\(\)\.put\("started", false\)/);
+    expect(j).toContain('callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos))');
+    const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
+    expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
+    expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
+    expect(leer("src/lib/useLiveLocation.ts")).toContain("}, undefined, stop.watcherId) : null;");
   });
 });

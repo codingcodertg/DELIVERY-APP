@@ -260,7 +260,7 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
             const directo = llave && !cancelled ? await startDirectUpload(`${window.location.origin}/api/gps/ingest`, llave, () => {
               if (cancelled) return;
               setStatus("live"); setLastAt(new Date().toISOString());
-            }) : null;
+            }, undefined, stop.watcherId) : null;
             if (cancelled) { directo?.stop(); return; }
             if (directo) {
               directRef.current = true;

@@ -9,6 +9,7 @@ import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -39,6 +40,7 @@ import java.util.concurrent.TimeUnit;
  *  · UNA sola cola por proceso (`de`): si Android recreaba la pantalla, quedaban dos envíos vivos con la misma cola guardada.
  *  · La dirección y la llave se guardan con la cola: si Android mata la app, lo pendiente sale al volver a abrirla.
  *  · La cola es del chofer de la llave: si en el mismo teléfono entra OTRO chofer, lo que quedaba no se sube a su nombre.
+ *  · Si la respuesta dice que hoy ya se apagó (`corte`), avisa a BatteryGuardPlugin para que deje de leer la ubicación.
  *  · Tras un fallo espera cada vez más (45 s, 90 s, 3 min); con la llave caducada no insiste hasta tener otra.
  */
 final class EnvioDeGps {
@@ -73,6 +75,9 @@ final class EnvioDeGps {
     private boolean caducada = false;
     volatile long ultimoOk = 0;
     volatile String ultimoError = null;
+    /** El último día (AAAA-MM-DD) que el servidor dio por apagado, y a quién avisar. */
+    private volatile String diaApagado;
+    private volatile Runnable alCorte;
 
     private EnvioDeGps(Context ctx) {
         prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -97,6 +102,30 @@ final class EnvioDeGps {
         }
     }
 
+    /** ¿Ya no toca leer la ubicación hoy? (`CorteDelGps`) Guardado: reabrir la app o reiniciar el proceso no lo olvida. */
+    boolean apagado() { return CorteDelGps.apagado(System.currentTimeMillis(), diaApagado); }
+
+    void alCorte(Runnable r) { alCorte = r; }
+
+    /**
+     * Lee `corte` de la respuesta. Nunca lanza: los puntos ya entraron, y un fallo aquí los volvería a mandar.
+     */
+    private void miraElCorte(HttpURLConnection c) {
+        try (InputStream in = c.getInputStream()) {
+            byte[] b = new byte[2048];
+            int n = 0, k;
+            while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
+            String corte = new JSONObject(new String(b, 0, n, StandardCharsets.UTF_8)).optString("corte", "");
+            if (corte.isEmpty() || corte.equals(diaApagado)) return;
+            diaApagado = corte;
+            prefs.edit().putString("apagado", corte).apply();
+            Runnable r = alCorte;
+            if (r != null && apagado()) r.run();
+        } catch (Exception ignored) {
+            // Sin respuesta legible: queda el reloj de las 7.
+        }
+    }
+
     private boolean toca() {
         long espera;
         synchronized (cola) { espera = Math.min(ESPERA_MAXIMA_MS, INTERVALO_MS << Math.min(fallos, 4)); }
@@ -115,6 +144,9 @@ final class EnvioDeGps {
             if (nuevo != null && dueno != null && !nuevo.equals(dueno)) {
                 cola.clear();
                 guarda();
+                // El corte era del otro chofer.
+                diaApagado = null;
+                prefs.edit().remove("apagado").apply();
             }
             if (nuevo != null) dueno = nuevo;
             this.url = url;
@@ -202,7 +234,9 @@ final class EnvioDeGps {
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("Authorization", "Bearer " + token);
             try (OutputStream os = c.getOutputStream()) { os.write(cuerpo); }
-            return c.getResponseCode();
+            int code = c.getResponseCode();
+            if (code >= 200 && code < 300) miraElCorte(c);
+            return code;
         } catch (Exception e) {
             ultimoError = e.getClass().getSimpleName();
             return -1;
@@ -215,6 +249,7 @@ final class EnvioDeGps {
         url = prefs.getString("url", null);
         token = prefs.getString("token", null);
         dueno = prefs.getString("dueno", null);
+        diaApagado = prefs.getString("apagado", null);
         try {
             JSONArray arr = new JSONArray(prefs.getString(CLAVE, "[]"));
             synchronized (cola) {

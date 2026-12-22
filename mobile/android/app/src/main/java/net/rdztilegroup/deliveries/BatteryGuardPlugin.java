@@ -11,6 +11,7 @@ import android.provider.Settings;
 
 import android.location.Location;
 import android.os.BatteryManager;
+import android.os.Handler;
 import android.os.Looper;
 
 import org.json.JSONObject;
@@ -255,6 +256,7 @@ public class BatteryGuardPlugin extends Plugin {
     private LocationCallback directCallback;
     private Location ultimoEnviado;
     private long ultimoEnviadoMs = 0;
+    private String vigilante;
 
     /** Si la última vez Android mató la app con posiciones sin subir, salen al abrirla, haya o no turno. No toma ninguna nueva. */
     @Override
@@ -279,6 +281,15 @@ public class BatteryGuardPlugin extends Plugin {
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();
+        // El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada.
+        vigilante = call.getString("watcherId", vigilante);
+        envio.alCorte(() -> new Handler(Looper.getMainLooper()).post(this::apagaHastaManana));
+        // Ya pasó el corte de hoy: ni reabrir la app ni otra carga lo encienden. Lo pendiente sí se sube.
+        if (envio.apagado()) {
+            apagaHastaManana();
+            call.resolve(new JSObject().put("started", false).put("off", true));
+            return;
+        }
         if (directCallback != null) { call.resolve(new JSObject().put("started", true).put("renewed", true)); return; }
         long interval = call.getLong("intervalMs", 5000L);
         try {
@@ -306,8 +317,37 @@ public class BatteryGuardPlugin extends Plugin {
         }
     }
 
+    /**
+     * Deja de leer la ubicación: la subida directa, el reloj y el vigilante del otro plugin (el que lleva la notificación fija y
+     * pide GPS cada segundo). Lo vuelve a encender la página al empezar el turno de mañana. En el hilo principal.
+     */
+    private void apagaHastaManana() {
+        stopTimed();
+        stopDirect();
+        String id = vigilante;
+        vigilante = null;
+        if (id == null) return;
+        try {
+            JSObject datos = new JSObject();
+            datos.put("id", id);
+            getBridge().callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos));
+        } catch (Exception ignored) {
+            // Lo quita la página al despertar.
+        }
+    }
+
+    /** Una llamada a otro plugin hecha desde aquí: no hay página esperando respuesta, así que contestar no hace nada. */
+    private static final class LlamadaSinPagina extends PluginCall {
+        LlamadaSinPagina(JSObject datos) { super(null, "BackgroundGeolocation", CALLBACK_ID_DANGLING, "removeWatcher", datos); }
+        @Override public void resolve() {}
+        @Override public void resolve(JSObject data) {}
+        @Override public void errorCallback(String msg) {}
+        @Override public void reject(String msg, String code, Exception ex, JSObject data) {}
+    }
+
     private void alPunto(Location loc) {
         if (loc == null || envio == null) return;
+        if (envio.apagado()) { apagaHastaManana(); return; }
         if (loc.hasAccuracy() && loc.getAccuracy() > 65f) return;
         long t = loc.getTime();
         if (ultimoEnviado != null) {

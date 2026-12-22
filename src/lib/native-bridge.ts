@@ -79,7 +79,7 @@ interface BatteryGuardPlugin {
   stopTimedPositions?(): Promise<{ stopped: boolean }>;
   addListener?(event: "timedPosition" | "directFix", cb: (f: TimedFix) => void): Promise<{ remove: () => void }>;
   /** D-838 (APK 7): Android sube las posiciones solo. Otra llamada con la subida en marcha solo renueva la llave. */
-  startDirectUpload?(opts: { url: string; token: string; intervalMs: number }): Promise<{ started: boolean; renewed?: boolean }>;
+  startDirectUpload?(opts: { url: string; token: string; intervalMs: number; watcherId?: string }): Promise<{ started: boolean; renewed?: boolean }>;
   stopDirectUpload?(): Promise<{ stopped: boolean }>;
   directUploadState?(): Promise<{ active: boolean; pending: number; lastOkAt: number; lastError: string | null }>;
   permissionState?(): Promise<DriverPermissionState>;
@@ -139,7 +139,7 @@ export async function startNativeWatch(
   onError: (message: string, denied: boolean) => void,
   labels: { title: string; message: string },
   distanceFilterM = 40,
-): Promise<(() => void) | null> {
+): Promise<((() => void) & { watcherId?: string }) | null> {
   const plugin = backgroundGeolocation();
   if (!plugin) return null;
 
@@ -180,10 +180,11 @@ export async function startNativeWatch(
     return null;
   }
 
-  return () => {
+  const stop = () => {
     stopped = true;
     if (watcherId) void plugin.removeWatcher({ id: watcherId }).catch(() => { /* shutting down */ });
   };
+  return Object.assign(stop, { watcherId: watcherId ?? undefined });
 }
 
 /** Open the OS settings page, so a driver who denied the permission can fix it. */
@@ -340,15 +341,17 @@ export function directUploadAvailable(): boolean {
  */
 export async function startDirectUpload(
   url: string, token: string, onFix: (fix: TimedFix) => void, intervalMs = 5_000,
+  /** El vigilante de `startNativeWatch`: las APK posteriores a la 17 lo quitan ellas en el corte del GPS. */
+  watcherId?: string,
 ): Promise<{ stop: () => void; renueva: (token: string) => void } | null> {
   const p = batteryGuard();
   if (!p?.startDirectUpload || !p.addListener) return null;
   try {
     const handle = await p.addListener("directFix", (f) => { if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f); });
-    await p.startDirectUpload({ url, token, intervalMs });
+    await p.startDirectUpload({ url, token, intervalMs, watcherId });
     return {
       stop: () => { try { handle.remove(); } catch { /* cerrando */ } void p.stopDirectUpload?.().catch(() => { /* cerrando */ }); },
-      renueva: (t: string) => { void p.startDirectUpload?.({ url, token: t, intervalMs }).catch(() => { /* la siguiente vuelta al frente lo intenta */ }); },
+      renueva: (t: string) => { void p.startDirectUpload?.({ url, token: t, intervalMs, watcherId }).catch(() => { /* la siguiente vuelta al frente lo intenta */ }); },
     };
   } catch {
     return null;
