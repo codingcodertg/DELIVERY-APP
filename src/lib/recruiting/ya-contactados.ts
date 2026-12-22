@@ -66,6 +66,12 @@ export function resultadoDelContacto(k: Pick<Contact, "type" | "result">): Resul
   return null;
 }
 
+/** ¿Este contacto es un intento de contactar? «Seguir llamando» deja constancia de una decisión, no de una llamada. */
+export function esIntento(k: Pick<Contact, "type" | "result">): boolean {
+  const r = resultadoDelContacto(k);
+  return r !== null && r !== "seguir";
+}
+
 const activo = (c: Candidate, terminales: ReadonlySet<string>) =>
   !c.archived && !terminales.has(c.status) && !c.interview && !c.inperson_date;
 
@@ -104,7 +110,7 @@ export function pestanasDeLlamadas(
   const intentos = (id: string, desde = -Infinity) =>
     suyos(id)
       .map((k) => ({ k, r: resultadoDelContacto(k), en: Date.parse(k.created_at) }))
-      .filter((x) => x.r && x.r !== "seguir" && !Number.isNaN(x.en) && x.en >= desde);
+      .filter((x) => esIntento(x.k) && !Number.isNaN(x.en) && x.en >= desde);
 
   const { agendadas, fallidas } = listaDeSeguimiento(candidatos, contactos, stages, ahora);
   const { porContactar, callback } = listasDeContacto(candidatos, contactos, terminales);
