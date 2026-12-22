@@ -333,7 +333,7 @@ describe("la ruta de planificar y la pantalla", () => {
     const lib = leer("src/lib/route-plan/porque.ts");
     const tabla = lib.slice(lib.indexOf("const REMEDIOS"), lib.indexOf("};", lib.indexOf("const REMEDIOS")));
     const remedios = [...tabla.matchAll(/: "([a-z_]+)"/g)].map((m) => m[1]);
-    expect(new Set(remedios).size).toBe(8); // 8 con «dar_requisito» (D-418)
+    expect(new Set(remedios).size).toBe(9); // 9 con «dar_requisito» (D-418) y «paso_a_primero» (D-NEXT)
     for (const x of new Set(remedios)) expect(panel).toContain(`  ${x}: [`);
     const vista = plano(sinComentarios(leer("src/components/RutaDelPlan.tsx")));
     // D-424: el dueño lo quitó («quita las justificaciones eso de porque aqui no fuciona»).
