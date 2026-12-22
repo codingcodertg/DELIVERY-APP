@@ -20,7 +20,7 @@ import { ordenDeLaParte } from "@/lib/route-plan/publicar";
 import { tiendaDeDestinoDeLaOrden } from "@/lib/misma-visita";
 import type { RelevoAntesDeTiempo } from "@/lib/relevo-a-tiempo";
 import type { OrderTypeRules } from "@/lib/required";
-import { fraseDelRelevo, fraseDePrioridadFuera, fraseDeRequisitoFuera, MOTIVO_ESPERA_AL_RELEVO, type FueraConPorque, type PorQue } from "@/lib/route-plan/porque";
+import { esperasQueAtrasan, fraseDeLaEspera, fraseDelRelevo, fraseDePrioridadFuera, fraseDeRequisitoFuera, MOTIVO_ESPERA_AL_RELEVO, type FueraConPorque, type PorQue } from "@/lib/route-plan/porque";
 
 /**
  * «Planificar el día» con el motor nuevo, y «Publicar ruta» (D-320). Solo admin y logística.
@@ -56,7 +56,7 @@ const REMEDIO: Record<string, [string, string]> = {
   cambiar_ventana: ["Its window can't be met today: agree another window with the customer.", "Hoy no se llega a su ventana: acuerde otra con el cliente."],
   otro_dia_o_mas_choferes: ["The day is full: move it to another day or add a driver.", "El día está lleno: pásela a otro día o sume un chofer."],
   cambiar_chofer_fijado: ["Its assigned driver can't take it: clear the driver on the order and plan again.", "Su chofer asignado no puede llevarla: quítele el chofer a la orden y planifique de nuevo."],
-  paso_a_primero: ["Get its leg A in earlier (or add a driver), or move it to another day.", "Haga que su paso a llegue antes (o sume un chofer), o pásela a otro día."],
+  paso_a_primero: ["Get its leg A in earlier (or add a driver), or move it to another day.", "Haga que su paso A llegue antes (o sume un chofer), o pásela a otro día."],
   quitar_del_carril: ["It's in a manual lane on purpose. Clear its lane to let the engine route it.", "Está en un carril manual a propósito. Quítela del carril para que el motor la rutee."],
 };
 type Borrador = { plan_id: string; version: number; status: "draft" | "published"; published_at?: string | null; warnTiendasMarcadas: boolean; resumen: Resumen; rutas: RutaVista[]; choferes?: { id: string; nombre: string }[]; porque?: Record<string, PorQue>;
@@ -248,6 +248,11 @@ export function PlanDelDia({ date, onPublicado, abierto, onCerrar, onEstado, onA
   };
 
   const r = borrador?.resumen;
+  // Los avisos de relevo, uno por renglón: el b que sale antes que su a, y el b que lo espera y con eso atrasa su ruta.
+  const avisosDeRelevo = !borrador ? [] : [
+    ...(borrador.resumen.relevos ?? []).map((x) => ({ paso: x.paso, frase: fraseDelRelevo(x, lang) })),
+    ...esperasQueAtrasan(borrador.rutas, borrador.resumen.violaciones).map((x) => ({ paso: x.paso, frase: fraseDeLaEspera(x, lang) })),
+  ];
   // Plegado tras un botón (D-346). El dueño: «build todays load automatically will be a button so it hides all that
   // information and just shows when i want it to». D-334 lo había hecho imposible de no ver porque entonces no lo
   // encontraba; ahora lo conoce y le estorba. Plegado sigue diciendo lo que importa: cuántas órdenes no tienen plan.
@@ -369,10 +374,12 @@ export function PlanDelDia({ date, onPublicado, abierto, onCerrar, onEstado, onA
               {r.violaciones!.map((v) => `${v.orden ? `${nombreDeOrden(v.orden)} ` : ""}${INCUMPLE[v.tipo] ? INCUMPLE[v.tipo][lang === "es" ? 1 : 0] : v.tipo}`).join(" · ")}
             </div>
           )}
-          {(r.relevos?.length ?? 0) > 0 && (
+          {avisosDeRelevo.length > 0 && (
             <div className="hint" data-plan-relevos style={{ margin: 0, color: "var(--red)" }}>
-              <b>{t("Relays (you can still publish)", "Relevos (se puede publicar igual)")}:</b>{" "}
-              {r.relevos!.map((x) => `${nombreDeOrden(x.paso)}: ${fraseDelRelevo(x, lang)}`).join(" ")}
+              <b>{t("Relays (you can still publish)", "Relevos (se puede publicar igual)")}:</b>
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                {avisosDeRelevo.map((x) => <li key={`${x.paso}:${x.frase}`}><b>{nombreDeOrden(x.paso)}</b> — {x.frase}</li>)}
+              </ul>
             </div>
           )}
           {(r.tramosSinTrafico ?? 0) > 0 && (

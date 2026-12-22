@@ -216,15 +216,66 @@ export function fueraConPorque(
 }
 
 /** Por qué se quedó fuera el paso b de un relevo (motivo `espera_al_relevo`, D-NEXT), para la lista de motivos de la pantalla. */
-export const MOTIVO_ESPERA_AL_RELEVO: readonly [en: string, es: string] = ["its relay's leg A doesn't arrive in time to take it today", "su paso a no llega a tiempo para llevarla hoy"];
+export const MOTIVO_ESPERA_AL_RELEVO: readonly [en: string, es: string] = ["it waits for its relay's leg A, which doesn't arrive in time or isn't in this plan", "espera al paso A de su relevo, que no llega a tiempo o no va en este plan"];
 
 /** Lo que se avisa de un paso b que va en el plan sin poder cumplir el relevo (D-994, D-NEXT). */
 export function fraseDelRelevo(r: RelevoAntesDeTiempo, lang: "en" | "es"): string {
   const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   const es = lang === "es", b = hora(r.recogida);
-  if (r.llegadaDelAnterior == null) return es ? `Paso b a recoger a las ${b}, pero su paso a no tiene hora en este plan: confirme que ya llegó antes de mandarlo.` : `Leg B is picked up at ${b}, but its leg A has no time in this plan: confirm it has arrived before sending the driver.`;
+  if (r.llegadaDelAnterior == null) return es ? `El paso B se recoge a las ${b}, pero su paso A no tiene hora en este plan: confirme que ya llegó antes de mandar al chofer.` : `Leg B is picked up at ${b}, but its leg A has no time in this plan: confirm it has arrived before sending the driver.`;
   const a = hora(r.llegadaDelAnterior), min = MARGEN_DEL_RELEVO_MIN;
-  return es ? `Paso b a recoger a las ${b}, antes de que su paso a llegue (${a}) más ${min} min.` : `Leg B is picked up at ${b}, before its leg A arrives (${a}) plus ${min} min.`;
+  return es ? `El paso B se recoge a las ${b}, pero su paso A llega a las ${a}: debería recogerse al menos ${min} min después.` : `Leg B is picked up at ${b}, but its leg A arrives at ${a}: it should be picked up at least ${min} min after that.`;
+}
+
+/** Un paso b que SÍ espera a su a, pero con esa espera atrasa lo que va detrás en su ruta. Pasa cuando una persona fijó o numeró el b:
+ *  el motor no lo puede soltar. */
+export interface EsperaQueAtrasa {
+  paso: string;
+  /** Cuánto espera el camión en la tienda, y hasta qué minuto. */
+  espera: number; hasta: number;
+  /** Entregas de detrás que esa espera atrasa y que incumplen su hora; la que más, cuántos minutos. */
+  tarde: number; peor: number;
+  /** Con esa espera, la ruta termina fuera del turno del chofer. */
+  fueraDeTurno: boolean;
+}
+const LLEGA_TARDE = new Set<string>(["ventana_estrecha", "retraso_sobre_el_tope"]);
+
+/**
+ * Las esperas de relevo que atrasan su ruta, de lo que la pantalla ya tiene: las paradas del plan y lo que incumple. No planifica ni
+ * evalúa nada. En una RECOGIDA solo se espera por un relevo (la ventana es de la entrega). El atraso se sigue parada a parada: el
+ * camión que de todos modos esperaba a que abriera una ventana lo absorbe, y de ahí en adelante ya no es culpa del relevo.
+ */
+export function esperasQueAtrasan(
+  rutas: readonly { choferId: string; paradas: readonly { kind: "P" | "D"; order_ref: string; eta: number; wait_min: number; late_min: number; window_start: number | null }[] }[],
+  violaciones: readonly { tipo: string; chofer: string; orden?: string }[] | null | undefined,
+): EsperaQueAtrasa[] {
+  const out: EsperaQueAtrasa[] = [];
+  for (const r of rutas) {
+    const suyas = (violaciones ?? []).filter((v) => v.chofer === r.choferId);
+    const llegaTarde = new Set(suyas.filter((v) => LLEGA_TARDE.has(v.tipo)).map((v) => v.orden));
+    r.paradas.forEach((b, i) => {
+      if (b.kind !== "P" || b.wait_min <= 0) return;
+      let atraso = b.wait_min, tarde = 0, peor = 0;
+      for (const p of r.paradas.slice(i + 1)) {
+        atraso = p.wait_min > 0 ? 0 : p.kind === "D" && p.window_start != null ? Math.min(atraso, Math.max(0, p.eta - p.window_start)) : atraso;
+        if (atraso <= 0) break;
+        if (p.kind === "D" && llegaTarde.has(p.order_ref)) { tarde++; peor = Math.max(peor, p.late_min); }
+      }
+      const fueraDeTurno = atraso > 0 && suyas.some((v) => v.tipo === "fuera_de_turno");
+      if (tarde || fueraDeTurno) out.push({ paso: ordenDeLaParte(b.order_ref), espera: b.wait_min, hasta: b.eta + b.wait_min, tarde, peor, fueraDeTurno });
+    });
+  }
+  return out;
+}
+
+/** Lo que se avisa de esa espera, en la misma línea «Relevos». */
+export function fraseDeLaEspera(e: EsperaQueAtrasa, lang: "en" | "es"): string {
+  const es = lang === "es", hasta = `${String(Math.floor(e.hasta / 60)).padStart(2, "0")}:${String(e.hasta % 60).padStart(2, "0")}`;
+  const efectos = [
+    ...(e.tarde ? [es ? `${e.tarde} ${e.tarde === 1 ? "entrega" : "entregas"} de después ${e.tarde === 1 ? "llega" : "llegan"} tarde (hasta ${e.peor} min)` : `${e.tarde} later ${e.tarde === 1 ? "delivery is" : "deliveries are"} late (up to ${e.peor} min)`] : []),
+    ...(e.fueraDeTurno ? [es ? "la ruta termina fuera del turno del chofer" : "the route ends outside the driver's shift"] : []),
+  ].join(es ? " y " : " and ");
+  return es ? `El paso B espera ${e.espera} min en la tienda a su paso A (hasta las ${hasta}) y eso atrasa su ruta: ${efectos}.` : `Leg B waits ${e.espera} min at the store for its leg A (until ${hasta}), which pushes back its route: ${efectos}.`;
 }
 
 // ---- Las frases de la prioridad (D-415): aquí, para que la pantalla solo las pinte y una prueba las fije ----

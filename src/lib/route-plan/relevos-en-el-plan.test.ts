@@ -5,7 +5,8 @@ import type { ProveedorDeTiempos } from "@/lib/route-times/proveedores";
 import { planificaElDia, resumenDelPlan } from "./borrador";
 import { type DatosDelDia } from "./entrada";
 import { estadoDeParadas, revalida } from "./ajuste";
-import { fueraConPorque, fraseDelRelevo, MOTIVO_ESPERA_AL_RELEVO } from "./porque";
+import { esperasQueAtrasan, fueraConPorque, fraseDeLaEspera, fraseDelRelevo, MOTIVO_ESPERA_AL_RELEVO } from "./porque";
+import { vistaDelPlan } from "./vista";
 
 /**
  * «Planificar el día» y los relevos (D-NEXT, extiende D-994): el paso b no sale de la tienda de relevo antes de que el paso a
@@ -118,11 +119,11 @@ describe("los relevos del plan", () => {
 describe("la pantalla del plan dice los relevos (D-NEXT)", () => {
   it("las frases, en los dos idiomas", () => {
     const tarde = { paso: "b1", anterior: "a1", recogida: 8 * 60, llegadaDelAnterior: 9 * 60 + 5 }, sinHora = { ...tarde, llegadaDelAnterior: null };
-    expect(fraseDelRelevo(tarde, "en")).toBe("Leg B is picked up at 08:00, before its leg A arrives (09:05) plus 60 min.");
-    expect(fraseDelRelevo(tarde, "es")).toBe("Paso b a recoger a las 08:00, antes de que su paso a llegue (09:05) más 60 min.");
+    expect(fraseDelRelevo(tarde, "en")).toBe("Leg B is picked up at 08:00, but its leg A arrives at 09:05: it should be picked up at least 60 min after that.");
+    expect(fraseDelRelevo(tarde, "es")).toBe("El paso B se recoge a las 08:00, pero su paso A llega a las 09:05: debería recogerse al menos 60 min después.");
     expect(fraseDelRelevo(sinHora, "en")).toBe("Leg B is picked up at 08:00, but its leg A has no time in this plan: confirm it has arrived before sending the driver.");
-    expect(fraseDelRelevo(sinHora, "es")).toBe("Paso b a recoger a las 08:00, pero su paso a no tiene hora en este plan: confirme que ya llegó antes de mandarlo.");
-    expect(MOTIVO_ESPERA_AL_RELEVO).toEqual(["its relay's leg A doesn't arrive in time to take it today", "su paso a no llega a tiempo para llevarla hoy"]);
+    expect(fraseDelRelevo(sinHora, "es")).toBe("El paso B se recoge a las 08:00, pero su paso A no tiene hora en este plan: confirme que ya llegó antes de mandar al chofer.");
+    expect(MOTIVO_ESPERA_AL_RELEVO).toEqual(["it waits for its relay's leg A, which doesn't arrive in time or isn't in this plan", "espera al paso A de su relevo, que no llega a tiempo o no va en este plan"]);
   });
   it("el resumen lleva los relevos solo si hay alguno que avisar", async () => {
     const aviso = await planifica(datos([pasoB(1)], UNO, { pasosDelRelevo: [{ id: "a1", order_no: 101, relay_step: 1, stage: "picked_up", is_training: false }] }));
@@ -134,7 +135,51 @@ describe("la pantalla del plan dice los relevos (D-NEXT)", () => {
     const panel = readFileSync("src/components/PlanDelDia.tsx", "utf8").replace(/\s+/g, " ");
     expect(panel).toContain("espera_al_relevo: MOTIVO_ESPERA_AL_RELEVO,");
     expect(panel).toContain("paso_a_primero: [");
-    expect(panel).toContain("{(r.relevos?.length ?? 0) > 0 && ( <div className=\"hint\" data-plan-relevos");
-    expect(panel).toContain("{r.relevos!.map((x) => `${nombreDeOrden(x.paso)}: ${fraseDelRelevo(x, lang)}`).join(\" \")}");
+    expect(panel).toContain("(borrador.resumen.relevos ?? []).map((x) => ({ paso: x.paso, frase: fraseDelRelevo(x, lang) }))");
+    expect(panel).toContain("esperasQueAtrasan(borrador.rutas, borrador.resumen.violaciones).map((x) => ({ paso: x.paso, frase: fraseDeLaEspera(x, lang) }))");
+    expect(panel).toContain("{avisosDeRelevo.length > 0 && ( <div className=\"hint\" data-plan-relevos");
+    expect(panel).toContain("— {x.frase}</li>)}");
+  });
+});
+
+describe("un b fijado que espera a su a y atrasa su ruta: la línea «Relevos» lo dice", () => {
+  const DOS = [{ id: "c1", base: "Tienda Centro" }, { id: "c2", base: "Tienda Este" }];
+  const A = pasoA(1, "Tienda Este", { assigned_driver: "Chofer c2" });
+  const x = (ventana: string | null) => orden("x", { delivery_lng: -89.9, delivery_windows: ventana });
+  const sec = (...ids: string[]) => ids.flatMap((id) => [{ orden: id, tipo: "P" as const }, { orden: id, tipo: "D" as const }]);
+  const esperas = (b: Borrador) => esperasQueAtrasan(vistaDelPlan(b.paradas, [], {}), b.plan.result.violaciones);
+  it("con el plan del motor: cuánto espera, hasta cuándo y a cuántas atrasa", async () => {
+    const b = await planifica(datos([A, pasoB(1), x("0800-0830")], DOS, { fijadas: { c1: sec("b1", "x") } }));
+    enOrden(b);
+    expect(b.plan.result.relevos).toBeUndefined();
+    const p = b.paradas.find((q) => q.order_ref === "b1" && q.kind === "P")!, d = b.paradas.find((q) => q.order_ref === "x" && q.kind === "D")!;
+    expect(d.late_min).toBeGreaterThan(0);
+    expect(esperas(b)).toEqual([{ paso: "b1", espera: p.wait_min, hasta: llega(b, "a1")! + MARGEN, tarde: 1, peor: d.late_min, fueraDeTurno: false }]);
+  });
+  it("si no hace llegar tarde a nadie, no dice nada", async () => {
+    const b = await planifica(datos([A, pasoB(1), x(null)], DOS, { fijadas: { c1: sec("b1", "x") } }));
+    enOrden(b);
+    expect(esperas(b)).toEqual([]);
+  });
+  const parada = (kind: "P" | "D", order_ref: string, eta: number, extra: { wait_min?: number; late_min?: number; window_start?: number } = {}) => ({ kind, order_ref, eta, wait_min: 0, late_min: 0, window_start: null, ...extra });
+  const tarde = (orden: string) => ({ tipo: "retraso_sobre_el_tope", chofer: "c", orden });
+  it("lo que va tarde sin culpa de la espera no se le carga", () => {
+    const espera = parada("P", "b", 500, { wait_min: 100 }), y = parada("D", "y", 900, { late_min: 90, window_start: 480 });
+    // Va delante de la espera; es de otro chofer; o en medio el camión esperaba igual a que abriera una ventana.
+    expect(esperasQueAtrasan([{ choferId: "c", paradas: [y, espera, parada("D", "b", 620)] }], [tarde("y")])).toEqual([]);
+    expect(esperasQueAtrasan([{ choferId: "c", paradas: [espera, parada("D", "b", 620)] }, { choferId: "d", paradas: [y] }], [{ ...tarde("y"), chofer: "d" }])).toEqual([]);
+    expect(esperasQueAtrasan([{ choferId: "c", paradas: [espera, parada("D", "b", 620, { wait_min: 10, window_start: 630 }), y] }], [tarde("y")])).toEqual([]);
+    expect(esperasQueAtrasan([{ choferId: "c", paradas: [espera, parada("D", "b", 620), y] }], [tarde("y")])).toEqual([{ paso: "b", espera: 100, hasta: 600, tarde: 1, peor: 90, fueraDeTurno: false }]);
+  });
+  it("la ruta que termina fuera del turno; y la carga «b#a» es la orden b", () => {
+    expect(esperasQueAtrasan([{ choferId: "c", paradas: [parada("P", "b#a", 500, { wait_min: 100 }), parada("D", "b#a", 620)] }], [{ tipo: "fuera_de_turno", chofer: "c" }]))
+      .toEqual([{ paso: "b", espera: 100, hasta: 600, tarde: 0, peor: 0, fueraDeTurno: true }]);
+  });
+  it("las frases, en los dos idiomas", () => {
+    const e = { paso: "b", espera: 95, hasta: 665, tarde: 4, peor: 268, fueraDeTurno: true };
+    expect(fraseDeLaEspera(e, "en")).toBe("Leg B waits 95 min at the store for its leg A (until 11:05), which pushes back its route: 4 later deliveries are late (up to 268 min) and the route ends outside the driver's shift.");
+    expect(fraseDeLaEspera(e, "es")).toBe("El paso B espera 95 min en la tienda a su paso A (hasta las 11:05) y eso atrasa su ruta: 4 entregas de después llegan tarde (hasta 268 min) y la ruta termina fuera del turno del chofer.");
+    expect(fraseDeLaEspera({ ...e, tarde: 1, fueraDeTurno: false }, "en")).toContain("1 later delivery is late (up to 268 min).");
+    expect(fraseDeLaEspera({ ...e, tarde: 1, fueraDeTurno: false }, "es")).toContain("1 entrega de después llega tarde (hasta 268 min).");
   });
 });
