@@ -7,6 +7,7 @@ import { useConfirm } from "@/lib/confirm";
 import { MODULE_ACCESS, ROLE_INFO, ROLE_ORDER, TITLE_COLORS, TITLE_COLOR_NAMES, TITLE_MAX, personBadge, roleLabel } from "@/lib/constants";
 import type { ModuleAccessKey } from "@/lib/constants";
 import { ClockinSettings } from "@/components/ClockinSettings";
+import { ContrasenaNueva } from "@/components/ContrasenaNueva";
 import { avatarColor, initials } from "@/lib/utils";
 import type { Profile, UserRole } from "@/lib/types";
 import { esAdmin } from "@/lib/impersonation";
@@ -46,12 +47,11 @@ export function UserDialog({ user: u, onClose, desdeExpediente = false }: {
   // everyone who had one, so "clearing" it was a no-op on something that
   // already looked cleared.
   const [emailDraft, setEmailDraft] = useState("");
-  const [newPass, setNewPass] = useState<string | null>(null);
+  const [poniendoContrasena, setPoniendoContrasena] = useState(false);
   // El título se teclea en borrador y se guarda al salir del campo, como el nombre.
   // Es estado local y no `defaultValue` porque el selector de color de al lado lo
   // necesita leer: elegir un color guarda los dos valores a la vez.
   const [titleDraft, setTitleDraft] = useState(u.title ?? "");
-  const [busy, setBusy] = useState(false);
 
   // The email lives in auth, not on the profile, so it has to be fetched -
   // and re-fetched after any change, or the dialog keeps showing the address
@@ -608,35 +608,13 @@ export function UserDialog({ user: u, onClose, desdeExpediente = false }: {
         {!LOCAL_MODE && !desdeExpediente && (
           <>
             <div className="section-label">{t("Access", "Acceso")}</div>
-            {newPass ? (
-              <div className="card" style={{ margin: 0, background: "var(--accent-soft)", borderColor: "var(--accent)" }}>
-                <div className="detail-row">
-                  <span className="dk">{t("New password", "Contraseña nueva")}</span>
-                  <span className="dv" style={{ fontFamily: "monospace", fontSize: 17 }}>{newPass}</span>
-                </div>
-                <div className="hint">
-                  {t("Shown once. Their old password stopped working when you pressed the button. They'll be asked to choose their own the next time they sign in.",
-                     "Se muestra una sola vez. La anterior dejó de servir al presionar el botón. Al entrar se le pedirá que elija una suya.")}
-                </div>
-                <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }}
-                  onClick={() => navigator.clipboard?.writeText(newPass)}>📋 {t("Copy", "Copiar")}</button>
-              </div>
+            {poniendoContrasena ? (
+              <ContrasenaNueva key={u.id} nombre={u.full_name} guardar={(password) => resetUserPassword(u.id, password)}
+                onCerrar={() => setPoniendoContrasena(false)} />
             ) : (
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={busy}
-                onClick={async () => {
-                  if (!(await confirmAction(
-                    t(`Give ${u.full_name} a new password? Their current one stops working immediately.`,
-                      `¿Dar a ${u.full_name} una contraseña nueva? La actual deja de servir de inmediato.`),
-                    { confirmLabel: t("New password", "Nueva contraseña") },
-                  ))) return;
-                  setBusy(true);
-                  const res = await resetUserPassword(u.id);
-                  setBusy(false);
-                  if (res.ok && res.password) setNewPass(res.password);
-                }}
-              >🔒 {t("Set a new password", "Poner contraseña nueva")}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setPoniendoContrasena(true)}>
+                🔒 {t("Set a new password", "Poner contraseña nueva")}
+              </button>
             )}
             {signIn?.last_sign_in_at && (
               <div className="hint" style={{ marginTop: 6 }}>

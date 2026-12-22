@@ -181,6 +181,8 @@ describe("la pantalla, el formulario y el banner usan esto mismo", () => {
     expect(src("src/components/SuplantacionEnBurbuja.tsx")).toContain('p.suplantacion.cambiaContrasena ? "🔑 " : "👤 "');
   });
   it("el diálogo de Usuarios avisa al admin de que se le pedirá cambiarla", () => {
-    expect(src("src/components/UserDialog.tsx")).toContain("Al entrar se le pedirá que elija una suya.");
+    // Desde 2026-12-22 la frase vive en el panel que comparten el diálogo y el expediente.
+    expect(src("src/components/UserDialog.tsx")).toContain("<ContrasenaNueva ");
+    expect(src("src/components/ContrasenaNueva.tsx").split("Al entrar se le pedirá que elija una suya.")).toHaveLength(3);
   });
 });
