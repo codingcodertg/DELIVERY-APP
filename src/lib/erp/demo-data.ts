@@ -265,6 +265,8 @@ export function solicitudesDemo(ahora: Date): Fila[] {
     { id: 3, type: "reactivate", product_id: 11, payload: {}, reason: "Demo: el cliente la volvió a pedir.", requester: yo, requester_store: "T1", requester_status: "ready", status: "pending", decision_note: null, created_at: instante(ahora, 2) },
     { id: 4, type: "new", product_id: 19, payload: { name: "Demo Mosaic Draft 2x2" }, reason: "Demo: artículo nuevo.", requester: yo, requester_store: "T1", requester_status: "ready", status: "pending", decision_note: null, created_at: instante(ahora, 1) },
     { id: 5, type: "edit", product_id: 5, payload: { price: 2.25 }, reason: "Demo: ajuste de precio.", requester: yo, requester_store: "T1", requester_status: "ready", status: "approved", decision_note: "Demo: aprobado.", created_at: instante(ahora, 12) },
+    { id: 6, type: "discontinue", product_id: 10, payload: {}, reason: "Demo: el proveedor cierra la serie.", requester: "demo-beto", requester_store: "T2", requester_status: "ready", status: "pending", decision_note: null, created_at: instante(ahora, 1) },
+    { id: 7, type: "edit", product_id: 13, payload: { price: 1.99 }, reason: "Demo: bajar precio.", requester: "demo-ana", requester_store: "T1", requester_status: "ready", status: "rejected", decision_note: "Demo: queda bajo el costo.", created_at: instante(ahora, 9) },
   ];
 }
 
@@ -356,6 +358,8 @@ const REFERENCIA = (id: number, product_id: number, clave: string, titulo: strin
 export function tablasDemoErp(ahora: Date): Record<string, Fila[]> {
   return {
     profiles: [{ ...PERFIL_ERP_DEMO }, { id: "demo-ana", full_name: "Ana Demo" }, { id: "demo-beto", full_name: "Beto Demo" }],
+    // La lista de artículos (/erp/items) lee los nombres de aquí, como /erp/requests.
+    perfiles_publicos: [{ id: PERFIL_ERP_DEMO.id, full_name: PERFIL_ERP_DEMO.full_name }, { id: "demo-ana", full_name: "Ana Demo" }, { id: "demo-beto", full_name: "Beto Demo" }],
     app_products: productosDemo(ahora),
     app_store_products: existenciasDemo(),
     stores: TIENDAS_DEMO.map((t) => ({ ...t })),

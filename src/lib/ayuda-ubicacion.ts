@@ -145,6 +145,7 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
       dashboard: b("Dashboard", "Panel"),
       decisions: b("Decisions", "Decisiones"),
       inventory: b("Inventory counts", "Conteos de inventario"),
+      items: b("Item Creation List", "Lista de creación de artículos"),
       master: b("Master list", "Lista maestra"),
       "po-upload": b("PO upload", "Subir orden de compra"),
       purchasing: b("Purchasing", "Compras"),
