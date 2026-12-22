@@ -151,13 +151,14 @@ export type BorradorTurno = {
 /** Lo que se ve bajo el formulario mientras se escribe: el error, o los minutos de comida y las horas pagadas. */
 export function resumenDelBorrador(b: BorradorTurno, exigeSalida: boolean): { error: string | null; comidaMin: number; pagadoMin: number | null } {
   const horas = b.modo === "horas";
+  // El almuerzo sin regreso se resuelve poniendo cuándo terminó o diciendo que no lo hubo: dejarlo en blanco no vale.
+  if (horas && b.sinRegreso && b.clockOut && !b.sinComida && !b.lunchEnd) return { error: COMIDA_SIN_REGRESO, comidaMin: 0, pagadoMin: null };
   const v = validaTurno(
     { clockIn: b.clockIn, clockOut: b.clockOut || null, lunchStart: horas ? b.lunchStart || null : null, lunchEnd: horas ? b.lunchEnd || null : null },
     { exigeSalida },
   );
   if (!v.ok) return { error: v.error, comidaMin: 0, pagadoMin: null };
   if (horas) {
-    if (b.sinRegreso && !v.comida && !b.sinComida && v.clockOutAt) return { error: COMIDA_SIN_REGRESO, comidaMin: 0, pagadoMin: null };
     const otras = b.otrasMin ?? 0;
     return { error: null, comidaMin: v.comidaMin + otras, pagadoMin: v.pagadoMin === null ? null : Math.max(0, v.pagadoMin - otras) };
   }

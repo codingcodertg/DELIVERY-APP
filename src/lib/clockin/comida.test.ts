@@ -17,6 +17,8 @@ describe("el formulario con un almuerzo sin regreso (2026-12-22)", () => {
   it("no deja guardar el turno cerrado hasta poner el regreso o decir que no hubo almuerzo", () => {
     const b = borrador({ sinRegreso: "2026-01-15T12:00", otrasMin: 15 });
     expect(resumenDelBorrador(b, false).error).toMatch(/lunch with no return/);
+    // Con el inicio puesto y el regreso en blanco (como se abre), el aviso no ofrece «o ninguno».
+    expect(resumenDelBorrador({ ...b, lunchStart: "2026-01-15T12:00" }, false).error).toMatch(/lunch with no return/);
     expect(resumenDelBorrador({ ...b, lunchStart: "2026-01-15T12:00", lunchEnd: "2026-01-15T13:00" }, false)).toEqual({ error: null, comidaMin: 75, pagadoMin: 9 * 60 - 75 });
     expect(resumenDelBorrador({ ...b, sinComida: true }, false)).toEqual({ error: null, comidaMin: 15, pagadoMin: 9 * 60 - 15 });
     expect(pagoDeComida({ ...b, sinComida: true })).toMatchObject({ lunchStart: null, lunchEnd: null, sinComida: true });
