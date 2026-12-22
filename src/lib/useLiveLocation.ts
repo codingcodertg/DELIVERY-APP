@@ -78,8 +78,9 @@ async function batteryPct(): Promise<number | null> {
 }
 
 /**
- * Watch and report position while `active` is true. `sinRed`: el turno se marcó sin señal y aún no llegó al servidor; Android no
- * sube solo (la ingesta tira lo que no cae en un turno que ella conozca) y la página lo hace, con su propia cola.
+ * Watch and report position while `active` is true. `sinRed`: el turno se marcó sin señal y aún no llegó al servidor; mientras,
+ * Android no sube solo (la ingesta tira lo que no cae en un turno que ella conozca) y la página lo hace, con su propia cola. En
+ * cuanto llega, la página le pasa la subida a Android: es el único que sigue con el teléfono bloqueado y se apaga en el corte.
  */
 export function useLiveLocation(active: boolean, sinRed = false): { status: LocationStatus; lastAt: string | null; native: boolean } {
   const { pushLocation } = useData();
@@ -105,6 +106,7 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
   const directRef = useRef(false);
   const sinRedRef = useRef(sinRed);
   sinRedRef.current = sinRed;
+  const entregaRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!active) { setStatus("off"); lastRef.current = null; acceptedRef.current = null; pendingRef.current = []; return; }
@@ -118,17 +120,45 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
     let stopTimed: (() => void) | null = null;
     let stopDirect: (() => void) | null = null;
     let browserWatchId: number | null = null;
+    let vigilante: { watcherId?: string } | null = null;
+    let entregando = false;
+    // Lo capturado antes de este instante lo sube la página aunque le llegue después: Android empezó aquí. 0 = Android desde el principio.
+    let desdeAndroid = 0;
+
+    // D-838 (APK 7): Android sube las posiciones solo, cada 5 s / 10 m, aunque la página esté congelada. La llave se renueva cada
+    // vez que la app vuelve al frente. false si esta APK no sabe, el turno aún no está en el servidor o no hubo llave: sube la página.
+    const pasaAAndroid = async (alEmpezar = false): Promise<boolean> => {
+      if (cancelled || entregando || !vigilante || directRef.current || sinRedRef.current || !directUploadAvailable()) return false;
+      entregando = true;
+      try {
+        const llave = await pideLlaveDeGps();
+        const directo = llave && !cancelled ? await startDirectUpload(`${window.location.origin}/api/gps/ingest`, llave, () => {
+          if (cancelled) return;
+          setStatus("live"); setLastAt(new Date().toISOString());
+        }, undefined, vigilante.watcherId) : null;
+        if (cancelled) { directo?.stop(); return false; }
+        if (!directo) return false;
+        desdeAndroid = alEmpezar ? 0 : Date.now();
+        directRef.current = true;
+        const renueva = () => { if (!document.hidden) void pideLlaveDeGps().then((t) => { if (t && !cancelled) directo.renueva(t); }); };
+        document.addEventListener("visibilitychange", renueva);
+        stopDirect = () => { document.removeEventListener("visibilitychange", renueva); directo.stop(); directRef.current = false; };
+        stopTimed?.(); stopTimed = null;
+        return true;
+      } finally { entregando = false; }
+    };
+    entregaRef.current = () => void pasaAAndroid();
 
     // Shared by both sources: filter, then write.
     const report = async (fix: NativeFix) => {
       if (cancelled) return;
       setStatus("live");
       latestFixRef.current = fix;
-      // D-838: con la subida directa de Android, la página no sube nada (no duplicar filas).
-      if (directRef.current) { setLastAt(new Date().toISOString()); return; }
       // D-835: the interval is measured on the DEVICE's clock (when the fix was taken), not when the callback ran:
       // a burst of 20 minutes of fixes delivered in one second is 20 minutes of road, not 240 duplicates.
       const at = Date.parse(fix.recorded_at ?? "") || Date.now();
+      // D-838: con la subida directa de Android, la página no sube nada (no duplicar filas).
+      if (directRef.current && at >= desdeAndroid) { setLastAt(new Date().toISOString()); return; }
       if (at < startedAt - 60_000) return;
       if (at >= tope) return;
       if (!shouldSend({ lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy_m }, acceptedRef.current, at)) return;
@@ -174,6 +204,8 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
     // need native work the GPS plugin doesn't offer.
     const beat = setInterval(() => {
       if (cancelled || directRef.current) return;
+      // Sin llave al empezar (sin señal un momento), se vuelve a intentar.
+      if (stopTimed) void pasaAAndroid();
       const fix = latestFixRef.current;
       const last = lastRef.current;
       if (!fix || !last || !heartbeatDue(last.at, Date.now())) return;
@@ -258,23 +290,9 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
         if (stop) {
           stopNative = stop;
           setNative(true);
-          // D-838 (APK 7): Android sube las posiciones solo, cada 5 s / 10 m, aunque la página esté congelada. La llave se
-          // renueva cada vez que la app vuelve al frente. Si no arranca, sigue el camino de siempre (abajo).
-          if (directUploadAvailable()) {
-            const llave = sinRedRef.current ? null : await pideLlaveDeGps();
-            const directo = llave && !cancelled ? await startDirectUpload(`${window.location.origin}/api/gps/ingest`, llave, () => {
-              if (cancelled) return;
-              setStatus("live"); setLastAt(new Date().toISOString());
-            }, undefined, stop.watcherId) : null;
-            if (cancelled) { directo?.stop(); return; }
-            if (directo) {
-              directRef.current = true;
-              const renueva = () => { if (!document.hidden) void pideLlaveDeGps().then((t) => { if (t && !cancelled) directo.renueva(t); }); };
-              document.addEventListener("visibilitychange", renueva);
-              stopDirect = () => { document.removeEventListener("visibilitychange", renueva); directo.stop(); directRef.current = false; };
-              return;
-            }
-          }
+          vigilante = stop;
+          // Si no arranca, sigue el camino de siempre (abajo) y se vuelve a intentar.
+          if (await pasaAAndroid(true) || cancelled) return;
           // Distance reporting alone leaves a parked truck silent for hours.
           // This adds a fix on a clock, so a stop is a stop rather than a
           // hole. Its own timestamps survive the app being backgrounded, so
@@ -288,9 +306,11 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
               heading: f.bearing ?? null,
               recorded_at: new Date(f.time ?? Date.now()).toISOString(),
             });
-          }, TIMED_INTERVAL_MS);
-          if (cancelled) stopClock?.();
-          else stopTimed = stopClock;
+          }, TIMED_INTERVAL_MS, stop.watcherId);
+          if (cancelled || directRef.current) { stopClock?.(); return; }
+          stopTimed = stopClock;
+          // El turno pudo llegar al servidor mientras arrancaba el reloj.
+          void pasaAAndroid();
           return;
         }
         // No plugin despite being native — fall through to the browser API.
@@ -325,6 +345,7 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
 
     return () => {
       cancelled = true;
+      entregaRef.current = null;
       window.removeEventListener("focus", onWake);
       document.removeEventListener("visibilitychange", onWake);
       clearInterval(beat);
@@ -334,6 +355,8 @@ export function useLiveLocation(active: boolean, sinRed = false): { status: Loca
       if (browserWatchId != null) navigator.geolocation.clearWatch(browserWatchId);
     };
   }, [active]);
+
+  useEffect(() => { if (!sinRed) entregaRef.current?.(); }, [sinRed]);
 
   return { status, lastAt, native };
 }

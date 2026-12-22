@@ -140,12 +140,11 @@ describe("recargar la página a media jornada (cada versión publicada lo hace) 
     expect(vigilantes).toEqual([]);
     vi.stubGlobal("window", {}); expect(() => p.apaga()).not.toThrow();
   });
-  it("LocationTracker lo apaga cuando consta que no toca rastrear, y sin señal al marcar la entrada sube la página", async () => {
+  it("LocationTracker lo apaga cuando consta que no toca rastrear, y le dice al GPS si el turno aún no llegó al servidor", async () => {
     const { readFileSync } = await import("node:fs");
     const lt = readFileSync("src/components/LocationTracker.tsx", "utf8");
     expect(lt).toContain("const seguroApagado = !track && (apagado || (ready && deliveries.length > 0 && shifts.length > 0));");
     expect(lt).toContain("if (seguroApagado && isNativeApp()) apagaElGpsNativo();");
     expect(lt).toContain('useLiveLocation(track, !!shift?.id.startsWith("local-"));');
-    expect(readFileSync("src/lib/useLiveLocation.ts", "utf8")).toContain("const llave = sinRedRef.current ? null : await pideLlaveDeGps();");
   });
 });

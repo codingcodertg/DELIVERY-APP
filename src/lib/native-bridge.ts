@@ -75,7 +75,7 @@ export interface TimedFix {
 }
 
 interface BatteryGuardPlugin {
-  startTimedPositions?(opts: { intervalMs: number }): Promise<{ started: boolean }>;
+  startTimedPositions?(opts: { intervalMs: number; watcherId?: string }): Promise<{ started: boolean }>;
   stopTimedPositions?(): Promise<{ stopped: boolean }>;
   addListener?(event: "timedPosition" | "directFix", cb: (f: TimedFix) => void): Promise<{ remove: () => void }>;
   /** D-838 (APK 7): Android sube las posiciones solo. Otra llamada con la subida en marcha solo renueva la llave. */
@@ -397,6 +397,8 @@ export async function startDirectUpload(
 export async function startTimedPositions(
   onFix: (fix: TimedFix) => void,
   intervalMs = 120_000,
+  /** Como en `startDirectUpload`: las APK posteriores a la 17 lo quitan en el corte, aunque la página esté congelada. */
+  watcherId?: string,
 ): Promise<(() => void) | null> {
   const p = batteryGuard();
   if (!p?.startTimedPositions || !p.addListener) return null;
@@ -404,7 +406,7 @@ export async function startTimedPositions(
     const handle = await p.addListener("timedPosition", (f) => {
       if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f);
     });
-    await p.startTimedPositions({ intervalMs });
+    await p.startTimedPositions({ intervalMs, watcherId });
     return () => {
       try { handle.remove(); } catch { /* shutting down */ }
       void p.stopTimedPositions?.().catch(() => { /* shutting down */ });

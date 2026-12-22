@@ -60,9 +60,9 @@ describe("cableado", () => {
   });
   it("la página usa la subida de Android si la APK la tiene, y entonces no sube nada ella", () => {
     const h = leer("src/lib/useLiveLocation.ts");
-    expect(h).toContain("if (directUploadAvailable()) {");
+    expect(h).toContain("|| !directUploadAvailable()) return false;");
     expect(h).toContain("/api/gps/ingest");
-    expect(h).toContain("if (directRef.current) { setLastAt(new Date().toISOString()); return; }");
+    expect(h).toContain("if (directRef.current && at >= desdeAndroid) { setLastAt(new Date().toISOString()); return; }");
   });
   it("Android: sube él mismo, cada 5 s / 10 m, sin puntos de más de 65 m, con cola guardada", () => {
     const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
@@ -97,6 +97,6 @@ describe("cableado", () => {
     const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
     expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
     expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
-    expect(leer("src/lib/useLiveLocation.ts")).toContain("}, undefined, stop.watcherId) : null;");
+    expect(leer("src/lib/useLiveLocation.ts")).toContain("}, undefined, vigilante.watcherId) : null;");
   });
 });
