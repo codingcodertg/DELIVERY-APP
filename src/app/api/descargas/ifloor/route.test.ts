@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { versionDeLatestYml } from "./route";
+import { versionDeLatestYml } from "@/lib/version-latest-yml";
 
 describe("/api/descargas/ifloor (link público del instalador)", () => {
   it("lee la versión de latest.yml", () => {
