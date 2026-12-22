@@ -5,6 +5,7 @@ import { costeConCadaChofer } from "@/lib/inserta-el-par";
 import { lecturaDeLaRuta } from "@/lib/route-plan/lectura-de-ruta";
 import { puestoEn } from "@/lib/mover-parada";
 import { avisoDelPar, colocaEnLaRuta } from "./coloca-en-la-ruta";
+import { SIN_RELEVOS } from "./relevo-en-la-ruta";
 
 /** Todo inventado: tres tiendas en una carretera recta (el número es la posición). */
 const en = (x: number) => ({ lat: 40, lng: -100 + x * 0.1 });
@@ -31,7 +32,7 @@ const suelta = (l: readonly ParadaDeLaLista[]) => l.flatMap((p) => (p.tipo === "
 
 describe("meter una orden: lo prometido es lo escrito", () => {
   const ruta = entrada(["1", "2"]);
-  const r = colocaEnLaRuta({ ruta, nuevas: [nueva("n")] });
+  const r = colocaEnLaRuta({ ruta, nuevas: [nueva("n")], antesDe: SIN_RELEVOS });
   it("la de otra tienda cuenta el viaje a recogerla (no «+0.0 mi»), y es lo que la ruta crece de verdad", () => {
     const x = r.colocadas[0].r;
     expect(x.millasExtra).toBeGreaterThan(5);
@@ -41,7 +42,7 @@ describe("meter una orden: lo prometido es lo escrito", () => {
   it("lo que ya estaba no se mueve (D-1201)", () => { expect(texto(r.paradas.filter((p) => ruta.paradas.includes(p)))).toBe(texto(ruta.paradas)); });
   it("el coste del recuadro es la misma cuenta: las mismas paradas y las mismas millas", () => {
     const c = costeConCadaChofer({ nuevas: [nueva("n"), nueva("m")], choferes: [{ clave: "Ana", ruta }] })[0];
-    const dos = colocaEnLaRuta({ ruta, nuevas: [nueva("n"), nueva("m")] });
+    const dos = colocaEnLaRuta({ ruta, nuevas: [nueva("n"), nueva("m")], antesDe: SIN_RELEVOS });
     expect(texto(c.paradas!)).toBe(texto(dos.paradas));
     expect(c.millasExtra).toBeCloseTo(dos.colocadas.reduce((s, x) => s + x.r.millasExtra, 0), 1);
   });
@@ -50,17 +51,17 @@ describe("meter una orden: lo prometido es lo escrito", () => {
 describe("la que no cabe va al final, y se dice por qué", () => {
   it("14 pallets en un camión de 10: al final, y la otra entra como si ella no estuviera", () => {
     const ruta = entrada(["1"]);
-    const r = colocaEnLaRuta({ ruta, nuevas: [nueva("g"), nueva("2")] });
+    const r = colocaEnLaRuta({ ruta, nuevas: [nueva("g"), nueva("2")], antesDe: SIN_RELEVOS });
     expect(r.alFinal.map((x) => x.id)).toEqual(["g"]);
     expect(r.alFinal[0].claves).toContain("orden_mayor_que_el_camion");
     expect(texto(r.paradas).endsWith("Pg Dg")).toBe(true);
-    expect(texto(r.paradas.slice(0, -2))).toBe(texto(colocaEnLaRuta({ ruta, nuevas: [nueva("2")] }).paradas));
+    expect(texto(r.paradas.slice(0, -2))).toBe(texto(colocaEnLaRuta({ ruta, nuevas: [nueva("2")], antesDe: SIN_RELEVOS }).paradas));
   });
-  it("sin punto en el mapa: al final", () => { expect(colocaEnLaRuta({ ruta: entrada(["1"]), nuevas: [nueva("z")] }).alFinal).toEqual([{ id: "z", claves: ["sin_punto"] }]); });
+  it("sin punto en el mapa: al final", () => { expect(colocaEnLaRuta({ ruta: entrada(["1"]), nuevas: [nueva("z")], antesDe: SIN_RELEVOS }).alFinal).toEqual([{ id: "z", claves: ["sin_punto"] }]); });
 });
 
 it("el aviso dice dónde recoge, qué entrega es y lo que añade", () => {
-  const r = colocaEnLaRuta({ ruta: entrada(["1", "2"]), nuevas: [nueva("n")] });
+  const r = colocaEnLaRuta({ ruta: entrada(["1", "2"]), nuevas: [nueva("n")], antesDe: SIN_RELEVOS });
   const a = avisoDelPar({ id: "n", ruta: "Ana", tienda: "B", r: r.colocadas[0].r, paradas: r.paradas, nombre: (i) => i });
   expect(a.en).toMatch(/^#n → Ana: picks up at B, delivery 3 of 3 \(after #2\)\. \+\d+\.\d mi, \+\d+ min, nobody new is late\. Straight-line estimate\.$/);
   expect(a.es).toContain("recoge en B");

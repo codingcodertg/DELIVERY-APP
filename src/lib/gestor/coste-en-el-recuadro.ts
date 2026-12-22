@@ -1,5 +1,7 @@
 import { costeConCadaChofer, type ChoferCandidato, type OrdenPorColocar } from "@/lib/inserta-el-par";
 import { colocaEnLaRuta, minutosDeTarjeta } from "./coloca-en-la-ruta";
+import { notaEnPalabras } from "./reglas-en-palabras";
+import type { AntesDe } from "./relevo-en-la-ruta";
 
 /**
  * Lo que costarían las órdenes marcadas con CADA chofer, dicho en su línea de «Elige conductor» (D-395). Solo añade cifras: el
@@ -25,10 +27,13 @@ export interface CosteEnPantalla {
 type Texto = { en: string; es: string };
 
 /** El coste con UN chofer: la colocación que se escribiría (`colocaEnLaRuta`), o por qué no se puede. */
-export function costeConElChofer(nuevas: readonly OrdenPorColocar[], chofer: ChoferCandidato): CosteEnPantalla {
+export function costeConElChofer(nuevas: readonly OrdenPorColocar[], chofer: ChoferCandidato, antesDe: AntesDe): CosteEnPantalla {
   const no = (motivo: Texto): CosteEnPantalla => ({ motivo, millas: 0, minutos: 0, cargaMax: 0, capacidad: chofer.ruta.capacidad, tarde: 0, peorMin: 0, sinPunto: false });
-  const v = chofer.bloqueada || chofer.leFalta?.length ? null : colocaEnLaRuta({ ruta: chofer.ruta, nuevas });
-  if (!v || v.alFinal.length || !v.colocadas.length) return no(costeConCadaChofer({ nuevas, choferes: [chofer] })[0].motivo ?? { en: "Can't be placed", es: "No se puede colocar" });
+  const v = chofer.bloqueada || chofer.leFalta?.length ? null : colocaEnLaRuta({ ruta: chofer.ruta, nuevas, antesDe });
+  if (!v || v.alFinal.length || !v.colocadas.length) {
+    const clave = v?.alFinal[0]?.claves[0];
+    return no(costeConCadaChofer({ nuevas, choferes: [chofer] })[0].motivo ?? { en: `Can't be placed${clave ? `: ${notaEnPalabras(clave, "en")}` : ""}`, es: `No se puede colocar${clave ? `: ${notaEnPalabras(clave, "es")}` : ""}` });
+  }
   const antes = v.colocadas[0].r.antes, ultima = v.colocadas[v.colocadas.length - 1].r;
   const eran = new Map(antes.tarde.map((x) => [x.orden, x.minutos]));
   const peores = ultima.despues.tarde.filter((x) => x.minutos > (eran.get(x.orden) ?? 0));

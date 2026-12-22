@@ -20,6 +20,10 @@ export const REGLAS_EN_PALABRAS: Readonly<Record<string, { en: string; es: strin
   orden_saltada: { en: "an assigned order is not on the route", es: "una orden asignada no está en la ruta" },
   parada_sin_punto: { en: "a stop has no map pin", es: "una parada no tiene punto en el mapa" },
   orden_desconocida: { en: "a stop belongs to an unknown order", es: "una parada es de una orden desconocida" },
+  dia_cambiado: { en: "assigned but not placed: the day was changed before it finished", es: "asignada pero sin colocar: se cambió de día antes de terminar" },
+  tras_su_paso_a: { en: "it goes after its relay step A", es: "va detrás de su paso A del relevo" },
+  delante_de_su_paso_b: { en: "placed right before its relay step B instead", es: "puesta justo delante de su paso B del relevo" },
+  paso_b_antes_del_a: { en: "a relay's step B would be picked up before its step A arrives", es: "el paso B de un relevo se recogería antes de que llegue su paso A" },
   sin_punto: { en: "an order has no map pin", es: "una orden no tiene punto en el mapa" },
 };
 

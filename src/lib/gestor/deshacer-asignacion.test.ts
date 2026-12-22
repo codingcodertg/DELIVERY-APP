@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { anota, HISTORIAL_VACIO, type DatosDeAsignacion, type EstadoDeParada, type Historial, type Movimiento } from "@/lib/arrastre-de-paradas";
-import { planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion } from "./deshacer-asignacion";
+import { loQueSeEscribio, planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Ocupante } from "./deshacer-asignacion";
 
 const e = (assigned_driver: string | null, route_seq: number | null, pickup_seq: number | null = null): EstadoDeParada => ({ assigned_driver, route_seq, load_no: null, pickup_seq });
 const marca = (fijadaAntes = false, pallets = 2) => ({ fijadaAntes, fijadaDespues: false, etapa: "ready", dia: "2026-01-10", pallets });
@@ -16,8 +16,8 @@ const colocacion = (ids: Record<string, [EstadoDeParada, EstadoDeParada]>): Movi
   antes: Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, v[0]])), despues: Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, v[1]])),
 });
 const fila = (id: string, s: EstadoDeParada, mas: Partial<FilaDeAsignacion> = {}): FilaDeAsignacion => ({ id, ...s, updated_at: "v1", stage: "ready", delivery_date: "2026-01-10", pallets: 2, route_fixed: false, ...mas });
-const vuelta = (m: Movimiento, filas: FilaDeAsignacion[], mas: { bloqueada?: string; miembros?: Record<string, string[]>; dir?: "deshacer" | "rehacer" } = {}) =>
-  planDeVuelta({ m: m as Asignado, dir: mas.dir ?? "deshacer", filas, bloqueada: (r) => r === mas.bloqueada, miembros: mas.miembros ?? {} });
+const vuelta = (m: Movimiento, filas: FilaDeAsignacion[], mas: { bloqueada?: string; miembros?: Record<string, string[]>; ocupantes?: Record<string, Ocupante[]>; dir?: "deshacer" | "rehacer" } = {}) =>
+  planDeVuelta({ m: m as Asignado, dir: mas.dir ?? "deshacer", filas, bloqueada: (r) => r === mas.bloqueada, miembros: mas.miembros ?? {}, ocupantes: mas.ocupantes ?? {} });
 
 const asignadaYColocada = (): Historial => pliegaColocacion(anota(anota(HISTORIAL_VACIO, gesto("x", e(null, null))), colocacion({
   a: [e("Ana", 0), e("Ana", 0)], x: [e("Ana", null), e("Ana", 1, 0.5)], b: [e("Ana", 1), e("Ana", 2)],
@@ -100,5 +100,60 @@ describe("la marca 📌, rehacer y el texto", () => {
     expect(Object.keys(h.rehacer[0].asignacion!.ordenes)).toEqual(["x"]);
     expect(textoDeVuelta("deshacer", m.etiqueta, 1, p.saltos, (i) => i).en).toBe("Undone: x → Ana. Left as is: y (changed after you)");
     expect(textoDeVuelta("deshacer", m.etiqueta, 0, p.saltos, (i) => i).es).toContain("No se cambió nada");
+  });
+});
+
+describe("deshacer «Quitar» cuando otra persona metió una orden en ese puesto (revisión adversaria, M3)", () => {
+  const quitada = (): Movimiento => ({
+    etiqueta: { en: "Remove o2", es: "Quitar o2" }, rutas: ["Ana"], antes: { o2: e("Ana", 1, 0.5) }, despues: { o2: e(null, null) }, sellos: null,
+    asignacion: { id: "q", ordenes: { o2: marca() }, yaBloqueadas: [] },
+  });
+  const libre = [fila("o2", e(null, null))];
+  const ocupa = (l: [string, number, number][]) => ({ Ana: l.map(([id, route_seq, pickup_seq]) => ({ id, route_seq, pickup_seq })) });
+  const tras = (l: [string, number, number][]) => {
+    const p = vuelta(quitada(), libre, { miembros: { Ana: l.map((x) => x[0]) }, ocupantes: ocupa(l) });
+    return { p, parche: p.escrituras[0].parche };
+  };
+  it("el hueco sigue libre: vuelve a su puesto", () => {
+    expect(tras([["o1", 0, -0.5], ["o3", 2, 1.5]]).parche).toEqual({ assigned_driver: "Ana", route_seq: 1, pickup_seq: 0.5 });
+  });
+  it("ocupado: ningún número repetido, y solo se escribe la que vuelve", () => {
+    const l: [string, number, number][] = [["o1", 0, -0.5], ["o9", 1, 0.5], ["o3", 2, 1.5]];
+    const { p, parche } = tras(l);
+    expect(p.escrituras.map((w) => w.id)).toEqual(["o2"]);
+    expect(parche).toEqual({ assigned_driver: "Ana", route_seq: 3, pickup_seq: 2.5 });
+    expect(textoDeVuelta("deshacer", quitada().etiqueta, 1, [], (x) => x, Object.keys(p.reubicadas)).en).toBe("Undone: Remove o2. Another order now has the old position, so it went to the nearest free one: o2");
+  });
+  it("el libre más cercano puede ser el de antes; y lo ya entregado también ocupa", () => {
+    expect(tras([["hecha", 1, 0.5], ["o3", 2, 1.5], ["o4", 3, 2.5]]).parche.route_seq).toBe(0);
+  });
+  it("400 rutas al azar con dos que vuelven: nunca un puesto ni una recogida repetidos", () => {
+    let s = 5; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    for (let k = 0; k < 400; k++) {
+      const seqs = Array.from({ length: 8 }, (_, i) => i).filter(() => rnd() < 0.6);
+      const m: Movimiento = { ...quitada(), antes: { o2: e("Ana", 2, 1.5), o5: e("Ana", 5, 4.5) }, despues: { o2: e(null, null), o5: e(null, null) }, asignacion: { id: "q", ordenes: { o2: marca(), o5: marca() }, yaBloqueadas: [] } };
+      const p = vuelta(m, [fila("o2", e(null, null)), fila("o5", e(null, null))], { ocupantes: ocupa(seqs.map((x) => ["v" + x, x, x - 0.5])) });
+      const todos = [...seqs, ...p.escrituras.map((w) => w.parche.route_seq!)], picks = [...seqs.map((x) => x - 0.5), ...p.escrituras.map((w) => w.parche.pickup_seq!)];
+      expect(new Set(todos).size).toBe(seqs.length + 2);
+      expect(new Set(picks).size).toBe(seqs.length + 2);
+      expect(Math.min(...todos)).toBeGreaterThanOrEqual(0);
+      for (const w of p.escrituras) expect(w.parche.pickup_seq!).toBeLessThan(w.parche.route_seq!);
+    }
+  });
+  it("Ctrl+Y después parte de donde quedó, no de donde estaba", () => {
+    const l: [string, number, number][] = [["o1", 0, -0.5], ["o9", 1, 0.5], ["o3", 2, 1.5]];
+    const p = tras(l).p;
+    const h = trasVolverAsignacion(anota(HISTORIAL_VACIO, quitada()), "deshacer", p.vuelven, p.conVecinas, p.reubicadas);
+    const r = vuelta(h.rehacer[0], [fila("o2", e("Ana", 3, 2.5))], { dir: "rehacer", ocupantes: ocupa(l) });
+    expect(r.saltos).toEqual([]);
+    expect(r.escrituras[0].parche).toEqual({ assigned_driver: null, route_seq: null, pickup_seq: null });
+  });
+});
+
+describe("un guardado que se cortó a la mitad (revisión adversaria, m7)", () => {
+  it("solo cuenta lo que está como se quiso dejar: ni lo que falló ni lo que cambió otra persona", () => {
+    const antes = { a: e("R1", 0), b: e("R1", 1), c: e("R1", 2) }, despues = { a: e("Ana", 3), b: e("Ana", 4), c: e("Ana", 5) };
+    const r = loQueSeEscribio(antes, despues, [{ id: "a", ...e("Ana", 3) }, { id: "b", ...e("R1", 1) }, { id: "c", ...e("Beto", 0) }]);
+    expect(r).toEqual({ foto: { a: e("Ana", 3), b: e("R1", 1), c: e("R1", 2) }, cuantas: 1 });
   });
 });

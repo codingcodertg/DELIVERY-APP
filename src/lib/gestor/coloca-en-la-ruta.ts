@@ -1,13 +1,14 @@
-import { insertaVarias, type OrdenPorColocar, type ParColocado } from "@/lib/inserta-el-par";
+import type { OrdenPorColocar, ParColocado } from "@/lib/inserta-el-par";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import type { EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
+import { insertaConRelevos, type AntesDe } from "./relevo-en-la-ruta";
 
 /**
  * Meter órdenes en una ruta desde el Gestor: «Asignar», «📍 Mejor lugar», el tablero y el coste del recuadro usan ESTA cuenta,
  * así que lo que se promete («+22.0 mi») es lo que la ruta crece y lo que se escribe. Todo puro.
  *
  * Lo que ya estaba no se mueve (D-1201). La que no cabe en ningún puesto sin romper una regla va al final, como siempre, y se
- * dice por qué; las demás se colocan como si ella no estuviera.
+ * dice por qué; las demás se colocan como si ella no estuviera. De un relevo, el paso b siempre detrás de su paso a (`antesDe`).
  */
 export interface OrdenAlFinal { id: string; claves: string[] }
 export interface Colocacion {
@@ -17,22 +18,33 @@ export interface Colocacion {
   alFinal: OrdenAlFinal[];
 }
 
-export function colocaEnLaRuta({ ruta, nuevas }: { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[] }): Colocacion {
+export function colocaEnLaRuta({ ruta, nuevas, antesDe }: { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[]; antesDe: AntesDe }): Colocacion {
   const alFinal: OrdenAlFinal[] = [];
   let quedan = [...nuevas];
   for (;;) {
-    const v = insertaVarias({ ruta, nuevas: quedan });
+    const v = insertaConRelevos({ ruta, nuevas: quedan, antesDe });
     const noCabe = v.colocadas.find((c) => !c.r.cabe);
     if (noCabe) {
       const claves = [...new Set(noCabe.r.reglasNuevas.map((x) => x.clave))];
       alFinal.push({ id: noCabe.id, claves: claves.length ? claves : ["sobre_capacidad"] });
-      quedan = quedan.filter((o) => o.id !== noCabe.id);
+      // Si el paso a va al final, lo que le sigue en el relevo también, detrás de él.
+      for (let k = alFinal.length - 1; k < alFinal.length; k++) {
+        for (const o of quedan) if (antesDe.get(o.id) === alFinal[k].id && !alFinal.some((x) => x.id === o.id)) alFinal.push({ id: o.id, claves: ["tras_su_paso_a"] });
+      }
+      quedan = quedan.filter((o) => !alFinal.some((x) => x.id === o.id));
       continue;
     }
-    for (const s of v.sinColocar) alFinal.push({ id: s.id, claves: [s.motivo === "sin_punto" ? "sin_punto" : "parada_repetida"] });
-    const cola = alFinal.filter((x) => !v.sinColocar.some((s) => s.id === x.id && s.motivo === "ya_esta"))
-      .flatMap((x) => nuevas.find((o) => o.id === x.id)?.filas.paradas ?? []);
-    return { paradas: [...v.entrada.paradas, ...cola], colocadas: v.colocadas, alFinal };
+    for (const s of v.sinColocar) alFinal.push({ id: s.id, claves: [s.motivo === "sin_punto" ? "sin_punto" : s.motivo === "paso_a" ? "tras_su_paso_a" : "parada_repetida"] });
+    let paradas: ParadaDeLaLista[] = [...v.entrada.paradas];
+    for (const x of alFinal) {
+      if (v.sinColocar.some((s) => s.id === x.id && s.motivo === "ya_esta")) continue;
+      const filas = nuevas.find((o) => o.id === x.id)?.filas.paradas ?? [];
+      // Un paso a que no cabe, con su b ya en la ruta: justo delante de b, no al final.
+      const b = paradas.findIndex((p) => p.tipo === "P" && p.ordenes.some((id) => antesDe.get(id) === x.id));
+      if (b >= 0) x.claves = [...x.claves, "delante_de_su_paso_b"];
+      paradas = b < 0 ? [...paradas, ...filas] : [...paradas.slice(0, b), ...filas, ...paradas.slice(b)];
+    }
+    return { paradas, colocadas: v.colocadas, alFinal };
   }
 }
 

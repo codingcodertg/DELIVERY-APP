@@ -10,6 +10,7 @@ import { puestoEn } from "@/lib/mover-parada";
 import { colocaEnLaRuta } from "./coloca-en-la-ruta";
 import { rutaDetrasDeLaSuya } from "./ruta-a-un-chofer";
 import { sueltaEnElNombre } from "./soltar-en-el-nombre";
+import { SIN_RELEVOS } from "./relevo-en-la-ruta";
 
 // Mapa inventado: todo en una línea, de oeste a este.
 const en = (x: number) => ({ lat: 26, lng: -98 + x * 0.05 });
@@ -30,14 +31,14 @@ const releida = (l: readonly ParadaDeLaLista[]) => {
   return lecturaDeLaRuta(e.ids.map((id, i) => ({ id, store: o(id).de, est_pallets: o(id).pallets ?? 2, route_seq: puestoEn(0, i), pickup_seq: e.pickupSeqById[id] ?? null, load_no: null })).reverse(), 10, null).paradas;
 };
 const suelta = (movida: string, destino: string[], origen: string[] | null) => sueltaEnElNombre({
-  movida, ruta: entradaDe(pares(destino.filter((x) => x !== movida))), nueva: { id: movida, filas: entradaDe(pares([movida])) }, conLaLista: entradaDe,
+  movida, ruta: entradaDe(pares(destino.filter((x) => x !== movida))), nueva: { id: movida, filas: entradaDe(pares([movida])) }, conLaLista: entradaDe, antesDe: SIN_RELEVOS,
   listaDeAhora: origen ? null : pares(destino), origen: origen && { antes: entradaDe(pares(origen)), despues: entradaDe(pares(origen.filter((x) => x !== movida))) },
 });
 
 describe("soltar en el nombre de un chofer («📅 Horario»)", () => {
   it("escribe lo mismo que «Mejor lugar» y cuenta el viaje a recogerla", () => {
     const r = suelta("n", ["1", "2"], ["3", "n"]);
-    const boton = colocaEnLaRuta({ ruta: entradaDe(pares(["1", "2"])), nuevas: [{ id: "n", filas: entradaDe(pares(["n"])) }] });
+    const boton = colocaEnLaRuta({ ruta: entradaDe(pares(["1", "2"])), nuevas: [{ id: "n", filas: entradaDe(pares(["n"])) }], antesDe: SIN_RELEVOS });
     expect(r.ok && texto(r.colocacion.paradas)).toBe(texto(boton.paradas));
     expect(r.ok && r.colocacion.colocadas[0].r.millasExtra).toBeGreaterThan(5);
   });
@@ -54,7 +55,7 @@ describe("soltar en el nombre de un chofer («📅 Horario»)", () => {
     if (!r.ok) throw new Error("no se colocó");
     expect(texto(r.colocacion.paradas.filter((p) => (p.tipo === "D" ? p.orden !== "3" : p.ordenes[0] !== "3")))).toBe("P1 D1 P2 D2");
     expect(r.previa.millasExtra).toBeCloseTo(mi(r.colocacion.paradas) - mi(pares(["1", "2", "3"])), 5);
-    const otra = sueltaEnElNombre({ movida: "3", ruta: entradaDe(pares(["1", "2"])), nueva: { id: "3", filas: entradaDe(pares(["3"])) }, conLaLista: entradaDe, listaDeAhora: r.colocacion.paradas, origen: null });
+    const otra = sueltaEnElNombre({ movida: "3", ruta: entradaDe(pares(["1", "2"])), nueva: { id: "3", filas: entradaDe(pares(["3"])) }, conLaLista: entradaDe, listaDeAhora: r.colocacion.paradas, origen: null, antesDe: SIN_RELEVOS });
     expect(otra).toEqual({ ok: false, motivo: "sin_cambio" });
   });
   it("sin punto no se coloca; la que no cabe va al final con su regla", () => {
@@ -67,13 +68,13 @@ describe("soltar en el nombre de un chofer («📅 Horario»)", () => {
 });
 
 describe("«Asignar ruta a…»: detrás de las suyas y en su orden, que es lo que dice el aviso", () => {
-  const lista = rutaDetrasDeLaSuya(pares(["1", "2"]), pares(["n", "3"]));
+  const lista = rutaDetrasDeLaSuya(pares(["1", "2"]), pares(["n", "3"]), SIN_RELEVOS);
   it("lo guardado, leído otra vez, es esa lista", () => {
     expect(texto(lista)).toBe("P1 D1 P2 D2 Pn Dn P3 D3");
     expect(texto(releida(lista))).toBe(texto(lista));
   });
   it("colocarlas otra vez, como se hacía, daba OTRA ruta: por eso no se hace", () => {
-    const otra = colocaEnLaRuta({ ruta: entradaDe(pares(["1", "2"])), nuevas: ["n", "3"].map((id) => ({ id, filas: entradaDe(pares([id])) })) });
+    const otra = colocaEnLaRuta({ ruta: entradaDe(pares(["1", "2"])), nuevas: ["n", "3"].map((id) => ({ id, filas: entradaDe(pares([id])) })), antesDe: SIN_RELEVOS });
     expect(texto(otra.paradas)).not.toBe(texto(lista));
   });
 });

@@ -407,13 +407,13 @@ describe("la pantalla: el Gestor", () => {
   });
   it("al soltar escribe lo que las flechas: la parada que cambia de chofer, y la secuencia entera con `reorderStops` — con la posición de cada recogida (D-443)", () => {
     expect(soltar).toContain("const lista = listaConEntregasEn(lecturaDe(plan.destino, suyas).paradas, plan.ids, conLaMovida);");
-    expect(soltar).toContain("const recogidas = hayRecogidaGuardada ? escrituraDeLaLista(lista, 0).pickupSeqById : undefined;");
-    expect(soltar).toContain("if (!(await updateDelivery(movida, { ...plan.parcheDeLaMovida, ...(recogidas ? { pickup_seq: recogidas[movida] ?? null } : {}) }))) return;");
-    expect(soltar).toContain("if (!(await reorderStops(plan.ids, plan.loadNoById, undefined, 0, recogidas))) return;");
+    expect(soltar).toContain("const recogidas = hayRecogidaGuardada ? escrituraDeLaLista(lista, desde).pickupSeqById : undefined;");
+    expect(soltar).toContain("if (!(await updateDelivery(movida, { ...plan.parcheDeLaMovida, route_seq: puestoEn(desde, plan.ids.indexOf(movida)), ...(recogidas ? { pickup_seq: recogidas[movida] ?? null } : {}) }))) return;");
+    expect(soltar).toContain("if (!(await reorderStops(plan.ids, plan.loadNoById, undefined, desde, recogidas))) return;");
     expect(soltar.indexOf("if (plan.origen !== plan.destino) {")).toBeLessThan(soltar.indexOf("updateDelivery(movida"));
   });
   it("al soltar queda en el historial, con las dos rutas si cambió de chofer, y la foto lleva las recogidas", () => {
-    expect(soltar).toContain("if (recogidas) for (const id of plan.ids) despues[id] = { ...despues[id], pickup_seq: recogidas[id] ?? null };");
+    expect(soltar).toContain("const despues = fotoTrasReordenar(plan.despues, plan.ids, plan.loadNoById, desde, recogidas);");
     expect(soltar).toContain("plan.origen === plan.destino ? [plan.destino] : [plan.origen, plan.destino], plan.antes, despues);");
   });
   it("no reoptimiza ni llama a nadie de pago", () => {

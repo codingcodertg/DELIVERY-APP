@@ -3,6 +3,7 @@ import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import { mideLaLista, type EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
 import type { OrdenPorColocar } from "@/lib/inserta-el-par";
 import { colocaEnLaRuta, type Colocacion } from "./coloca-en-la-ruta";
+import type { AntesDe } from "./relevo-en-la-ruta";
 
 /**
  * Soltar una parada sobre el NOMBRE de un chofer en «📅 Horario» (D-417). El puesto lo elige la MISMA cuenta que «Asignar» y
@@ -43,12 +44,14 @@ export function sueltaEnElNombre(e: {
   listaDeAhora: readonly ParadaDeLaLista[] | null;
   /** La ruta de la que sale, con la orden y sin ella; `null` si es la misma. */
   origen: Cambio | null;
+  /** Los relevos del día: el paso b detrás de su paso a. */
+  antesDe: AntesDe;
 }): SoltadaEnElNombre | { ok: false; motivo: MotivoDeNoSoltar } {
-  const colocacion = colocaEnLaRuta({ ruta: e.ruta, nuevas: [e.nueva] });
+  const colocacion = colocaEnLaRuta({ ruta: e.ruta, nuevas: [e.nueva], antesDe: e.antesDe });
   if (colocacion.alFinal.some((x) => x.claves.includes("sin_punto"))) return { ok: false, motivo: "sin_punto" };
   const lista = colocacion.paradas;
   if (e.listaDeAhora && mismasFilas(e.listaDeAhora, lista)) return { ok: false, motivo: "sin_cambio" };
   const alFinal = colocacion.alFinal[0]?.claves.join(", ");
-  const previa = previaDeRutas([{ antes: e.listaDeAhora ? e.conLaLista(e.listaDeAhora) : e.ruta, despues: e.conLaLista(lista) }, ...(e.origen ? [e.origen] : [])]);
+  const previa = previaDeRutas([{ antes: e.listaDeAhora ? e.conLaLista(e.listaDeAhora) : e.ruta, despues: colocacion.colocadas[0]?.r.entrada ?? e.conLaLista(lista) }, ...(e.origen ? [e.origen] : [])]);
   return { ok: true, colocacion, puesto: lista.filter((p) => p.tipo === "D").findIndex((p) => p.tipo === "D" && p.orden === e.movida), previa: alFinal ? { ...previa, alFinal } : previa };
 }

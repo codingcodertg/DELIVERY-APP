@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
 import { colocaEnLaRuta } from "./coloca-en-la-ruta";
 import { costeConElChofer, textoDelCoste, type CosteEnPantalla } from "./coste-en-el-recuadro";
+import { SIN_RELEVOS } from "./relevo-en-la-ruta";
 
 const c = (mas: Partial<CosteEnPantalla> = {}): CosteEnPantalla => ({ motivo: null, millas: 12.34, minutos: 31, cargaMax: 8, capacidad: 12, tarde: 0, peorMin: 0, sinPunto: false, ...mas });
 /** Inventado: una orden por entrada, en una carretera recta; la ventana cierra a la hora que se diga. */
@@ -22,14 +23,14 @@ describe("el coste en la línea de cada chofer", () => {
   });
   it("es lo que se escribiría: las millas de `colocaEnLaRuta`; y cuenta a quien retrasa", () => {
     const nuevas = [{ id: "n", filas: ruta("n", -4, 2, 500) }];
-    const x = costeConElChofer(nuevas, { clave: "Ana", ruta: ruta("1", 5) });
-    expect(x.millas).toBeCloseTo(colocaEnLaRuta({ ruta: ruta("1", 5), nuevas }).colocadas[0].r.millasExtra, 5);
+    const x = costeConElChofer(nuevas, { clave: "Ana", ruta: ruta("1", 5) }, SIN_RELEVOS);
+    expect(x.millas).toBeCloseTo(colocaEnLaRuta({ ruta: ruta("1", 5), nuevas, antesDe: SIN_RELEVOS }).colocadas[0].r.millasExtra, 5);
     expect(x.tarde).toBe(1);
   });
   it("quien no puede dice por qué", () => {
     const grande = [{ id: "g", filas: ruta("g", 3, 14) }];
-    expect(textoDelCoste(costeConElChofer(grande, { clave: "Ana", ruta: ruta("1", 5) })).aviso?.en).toBe("✕ Over capacity: 14 of 10 pallets");
-    expect(costeConElChofer(grande, { clave: "Ana", ruta: ruta("1", 5), bloqueada: true }).motivo?.es).toBe("Ruta bloqueada");
+    expect(textoDelCoste(costeConElChofer(grande, { clave: "Ana", ruta: ruta("1", 5) }, SIN_RELEVOS)).aviso?.en).toBe("✕ Over capacity: 14 of 10 pallets");
+    expect(costeConElChofer(grande, { clave: "Ana", ruta: ruta("1", 5), bloqueada: true }, SIN_RELEVOS).motivo?.es).toBe("Ruta bloqueada");
   });
 });
 
@@ -41,7 +42,7 @@ describe("en la pantalla", () => {
     expect(p).toContain("const conductorElegido = eleccionVigente(conductorPulsado, opcionesDelRecuadro);");
   });
   it("sale de la misma cuenta que coloca la orden", () => {
-    expect(p).toContain("const { ruta, nuevas } = paraMeterEnLaRuta(k, paraElCoste);");
+    expect(p).toContain("const { ruta, nuevas, antesDe } = paraMeterEnLaRuta(k, paraElCoste);");
     expect(p).toContain("costeConElChofer(nuevas, { clave: k, ruta,");
   });
 });
