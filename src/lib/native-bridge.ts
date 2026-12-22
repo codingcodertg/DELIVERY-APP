@@ -160,7 +160,8 @@ export async function startNativeWatch(
       (position, error) => {
         if (stopped) return;
         if (error) {
-          onError(error.message || "Location error", error.code === "NOT_AUTHORIZED");
+          // El plugin usa el mismo código para «sin permiso» y para «la Ubicación del teléfono está apagada»; el arreglo es otro.
+          onError(error.message || "Location error", error.code === "NOT_AUTHORIZED" && !/services disabled/i.test(error.message ?? ""));
           return;
         }
         if (!position) return;

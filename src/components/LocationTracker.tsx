@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { useLiveLocation } from "@/lib/useLiveLocation";
 import { deviceId, isShiftDevice } from "@/lib/device-id";
@@ -9,6 +9,7 @@ import { avisoDeGps } from "@/lib/gps-del-turno";
 import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO } from "@/lib/turno-automatico";
 import { APK_DOWNLOAD_URL } from "@/lib/app-update";
 import { usePrefs } from "@/lib/prefs";
+import { todayISO } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 
 // ============================================================
@@ -39,7 +40,7 @@ import type { Profile } from "@/lib/types";
 // ============================================================
 
 export function LocationTracker({ me }: { me: Profile }) {
-  const { shifts, marcaGpsDelTurno, deliveries, clockIn, clockOut } = useData();
+  const { ready, shifts, marcaGpsDelTurno, deliveries, clockIn, clockOut } = useData();
   const { t } = usePrefs();
 
   const shift = useMemo(() => shifts.find((s) => s.driver_id === me.id && !s.ended_at) ?? null, [shifts, me.id]);
@@ -48,14 +49,23 @@ export function LocationTracker({ me }: { me: Profile }) {
   // D-831: el turno empieza al cargar la primera orden y termina con la última entrega, sin tocar el botón. Solo en
   // la app Android (la única con GPS de verdad). Un turno abierto a mano no se toca. `clockIn` ya rechaza un segundo
   // turno abierto, así que repetir el efecto no duplica nada.
+  // Con las órdenes ya cargadas (una lista vacía al arrancar cerraba el turno) y contando solo la carga vigente: una orden
+  // olvidada en «recogida» de otro día no lo mantiene abierto de noche. Lo que cambie MIENTRAS se abre o se cierra se
+  // vuelve a mirar al terminar (`vuelta`); antes ese cambio se perdía.
   const decidiendoRef = useRef(false);
+  const cambioEsperandoRef = useRef(false);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
-    if (decidiendoRef.current) return;
-    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp() });
+    if (decidiendoRef.current) { cambioEsperandoRef.current = true; return; }
+    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp(), hoy: todayISO(), cargado: ready && deliveries.length > 0 });
     if (!que) return;
     decidiendoRef.current = true;
-    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : clockOut(me.id)).finally(() => { decidiendoRef.current = false; });
-  }, [deliveries, shift, me.id, me.full_name, clockIn, clockOut]);
+    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : clockOut(me.id)).finally(() => {
+      decidiendoRef.current = false;
+      // Solo si algo cambió mientras tanto: repetir siempre haría un bucle cuando la base rechaza el turno.
+      if (cambioEsperandoRef.current) { cambioEsperandoRef.current = false; setVuelta((n) => n + 1); }
+    });
+  }, [ready, deliveries, shift, me.id, me.full_name, clockIn, clockOut, vuelta]);
 
   const track = useMemo(() => {
     if (!shift) return false;
@@ -101,7 +111,7 @@ export function LocationTracker({ me }: { me: Profile }) {
           ? t("This phone isn't sharing its location", "Este teléfono no está compartiendo su ubicación")
           : aviso.tipo === "sin_permiso"
             ? t("Android is blocking the location", "Android está bloqueando la ubicación")
-            : t("No GPS on this phone", "Este teléfono no tiene GPS")}
+            : t("This phone's location is off", "La ubicación de este teléfono está apagada")}
       </b>
       <div className="hint" style={{ marginTop: 4 }}>
         {aviso.tipo === "navegador"
@@ -109,7 +119,7 @@ export function LocationTracker({ me }: { me: Profile }) {
               "Marcaste entrada desde el navegador. Abre la app RTG Hub y marca entrada ahí para que la oficina vea el camión.")
           : aviso.tipo === "sin_permiso"
             ? t("Allow location for RTG Hub (“Allow all the time”).", "Permite la ubicación a RTG Hub (“Permitir siempre”).")
-            : t("The app can't get a position from this phone. Tell the office.", "La app no consigue la posición de este teléfono. Avisa a la oficina.")}
+            : t("Turn on Location in the phone's quick settings (swipe down from the top). If it is already on, tell the office.", "Prende «Ubicación» en los ajustes rápidos del teléfono (desliza desde arriba). Si ya está prendida, avisa a la oficina.")}
       </div>
       {aviso.tipo === "navegador" && (
         <a className="btn btn-primary" href={APK_DOWNLOAD_URL} style={{ marginTop: 8, display: "inline-block" }}>
