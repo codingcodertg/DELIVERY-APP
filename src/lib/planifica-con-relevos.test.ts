@@ -67,10 +67,14 @@ describe("planificaConRelevos", () => {
     expect(r.sinAsignar).toEqual([]);
     expect(hora(r, "P", "b")).toBeGreaterThanOrEqual(hora(r, "D", "a") + 60);
   });
-  it("si el a se queda fuera del plan, el b se planifica y se avisa: no se inventa una hora", () => {
+  // Hasta la revisión del 2026-12-22 el b salía igual, con aviso: se mandaba un camión por una carga que no iba a llegar.
+  it("si el a es de este día y no cabe en el plan, el b se queda fuera con él; si el a no es de los que se planifican, el b va y se avisa", () => {
     const r = planificaConRelevos({ ordenes: [o("a", "este", "centro", { pallets: 2, requisitos: ["grúa"] }), o("b", "centro", "x")], choferes: [c("c1")], matriz, relevos }, par);
-    expect(r.sinAsignar.map((s) => [s.orden, s.motivo])).toEqual([["a", "falta_requisito"]]);
-    expect(r.relevos).toEqual([{ paso: "b", anterior: "a", recogida: 480, llegadaDelAnterior: null }]);
+    expect(r.sinAsignar.map((s) => [s.orden, s.motivo])).toEqual([["a", "falta_requisito"], ["b", "espera_al_relevo"]]);
+    expect(r.relevos).toBeUndefined();
+    const enCamino = planificaConRelevos({ ordenes: [o("b", "centro", "x")], choferes: [c("c1")], matriz, relevos }, par);
+    expect(enCamino.sinAsignar).toEqual([]);
+    expect(enCamino.relevos).toEqual([{ paso: "b", anterior: "a", recogida: 480, llegadaDelAnterior: null }]);
   });
 });
 

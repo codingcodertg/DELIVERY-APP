@@ -166,13 +166,13 @@ export function porQueDelPlan(
 }
 
 /** Qué se puede HACER con una orden que quedó fuera. No es el motivo (ese ya lo dice el motor): es el siguiente paso. */
-export type Remedio = "dar_requisito" | "poner_pin" | "revisar_choferes" | "partir_o_camion_mayor" | "cambiar_ventana" | "otro_dia_o_mas_choferes" | "cambiar_chofer_fijado" | "quitar_del_carril" | "ninguno";
+export type Remedio = "dar_requisito" | "poner_pin" | "revisar_choferes" | "partir_o_camion_mayor" | "cambiar_ventana" | "otro_dia_o_mas_choferes" | "cambiar_chofer_fijado" | "quitar_del_carril" | "paso_a_primero" | "ninguno";
 
 const REMEDIOS: Record<string, Remedio> = {
   sin_punto: "poner_pin", sin_chofer_disponible: "revisar_choferes", supera_capacidad: "partir_o_camion_mayor", ventana_imposible: "cambiar_ventana",
   retraso_sobre_el_tope: "cambiar_ventana", fuera_de_turno: "otro_dia_o_mas_choferes", no_cabe_con_el_resto: "otro_dia_o_mas_choferes",
   chofer_fijado_sin_hueco: "cambiar_chofer_fijado", chofer_no_rutea: "cambiar_chofer_fijado", en_un_carril_manual: "quitar_del_carril",
-  falta_requisito: "dar_requisito", espera_al_relevo: "otro_dia_o_mas_choferes",
+  falta_requisito: "dar_requisito", espera_al_relevo: "paso_a_primero",
 };
 
 /** Los motivos en los que la orden cabía SOLA y se quedó sin sitio por las demás: ahí la prioridad pudo decidir. */
@@ -216,7 +216,7 @@ export function fueraConPorque(
 }
 
 /** Por qué se quedó fuera el paso b de un relevo (motivo `espera_al_relevo`, D-NEXT), para la lista de motivos de la pantalla. */
-export const MOTIVO_ESPERA_AL_RELEVO: readonly [en: string, es: string] = ["doesn't fit after its relay's leg A arrives", "no cabe después de que llegue su paso a"];
+export const MOTIVO_ESPERA_AL_RELEVO: readonly [en: string, es: string] = ["its relay's leg A doesn't arrive in time to take it today", "su paso a no llega a tiempo para llevarla hoy"];
 
 /** Lo que se avisa de un paso b que va en el plan sin poder cumplir el relevo (D-994, D-NEXT). */
 export function fraseDelRelevo(r: RelevoAntesDeTiempo, lang: "en" | "es"): string {

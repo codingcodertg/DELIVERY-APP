@@ -83,7 +83,7 @@ describe("los relevos del plan", () => {
     const b = await planifica(datos([pasoA(1, "Tienda Este", { assigned_driver: "Chofer c2" }), pasoB(1, { assigned_driver: "Chofer c1" })], [{ ...DOS[0], fin: "11:00" }, DOS[1]]));
     expect(chofer(b, "a1")).toBe("c2");
     expect(b.plan.result.sinAsignar).toEqual([{ orden: "b1", motivo: "espera_al_relevo" }]);
-    expect(fueraConPorque(b.plan.result.sinAsignar, [])[0]).toMatchObject({ id: "b1", motivo: "espera_al_relevo", remedio: "otro_dia_o_mas_choferes" });
+    expect(fueraConPorque(b.plan.result.sinAsignar, [])[0]).toMatchObject({ id: "b1", motivo: "espera_al_relevo", remedio: "paso_a_primero" });
   });
   it("lo que fijó una persona no se mueve ni se quita: si va al revés, se avisa", async () => {
     const fijadas = { c1: [{ orden: "b1", tipo: "P" as const }, { orden: "b1", tipo: "D" as const }, { orden: "a1", tipo: "P" as const }, { orden: "a1", tipo: "D" as const }] };
@@ -122,7 +122,7 @@ describe("la pantalla del plan dice los relevos (D-NEXT)", () => {
     expect(fraseDelRelevo(tarde, "es")).toBe("Paso b a recoger a las 08:00, antes de que su paso a llegue (09:05) más 60 min.");
     expect(fraseDelRelevo(sinHora, "en")).toBe("Leg B is picked up at 08:00, but its leg A has no time in this plan: confirm it has arrived before sending the driver.");
     expect(fraseDelRelevo(sinHora, "es")).toBe("Paso b a recoger a las 08:00, pero su paso a no tiene hora en este plan: confirme que ya llegó antes de mandarlo.");
-    expect(MOTIVO_ESPERA_AL_RELEVO).toEqual(["doesn't fit after its relay's leg A arrives", "no cabe después de que llegue su paso a"]);
+    expect(MOTIVO_ESPERA_AL_RELEVO).toEqual(["its relay's leg A doesn't arrive in time to take it today", "su paso a no llega a tiempo para llevarla hoy"]);
   });
   it("el resumen lleva los relevos solo si hay alguno que avisar", async () => {
     const aviso = await planifica(datos([pasoB(1)], UNO, { pasosDelRelevo: [{ id: "a1", order_no: 101, relay_step: 1, stage: "picked_up", is_training: false }] }));
@@ -133,6 +133,7 @@ describe("la pantalla del plan dice los relevos (D-NEXT)", () => {
   it("«Fuera de este plan» tiene su motivo, y el aviso se pinta con la frase de la librería", () => {
     const panel = readFileSync("src/components/PlanDelDia.tsx", "utf8").replace(/\s+/g, " ");
     expect(panel).toContain("espera_al_relevo: MOTIVO_ESPERA_AL_RELEVO,");
+    expect(panel).toContain("paso_a_primero: [");
     expect(panel).toContain("{(r.relevos?.length ?? 0) > 0 && ( <div className=\"hint\" data-plan-relevos");
     expect(panel).toContain("{r.relevos!.map((x) => `${nombreDeOrden(x.paso)}: ${fraseDelRelevo(x, lang)}`).join(\" \")}");
   });

@@ -271,7 +271,7 @@ export type MotivoSinAsignar =
   | "no_cabe_con_el_resto"
   /** Ningún chofer que rutea tiene lo que pide (D-418). `faltan` dice qué. */
   | "falta_requisito"
-  /** El paso b de un relevo que ya no cabe después de que llegue su paso a (D-NEXT, `lib/planifica-con-relevos`). */
+  /** El paso b de un relevo que no cabe después de que llegue su paso a, o cuyo paso a no va hoy (D-NEXT, `lib/planifica-con-relevos`). */
   | "espera_al_relevo";
 
 export interface SinAsignar {
