@@ -21,6 +21,13 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # ready_for_review: un PR en borrador no gasta minutos; corre al marcarlo listo y en cada push posterior.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # Cambios solo de documentación no pueden romper tsc ni las pruebas.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "*.png"
   # Permite correrlo a mano sobre cualquier rama desde la pestana Actions.
   workflow_dispatch:
 
@@ -35,6 +42,8 @@ permissions:
 jobs:
   verify:
     name: tsc · vitest · build
+    # Borradores fuera (minutos: el repo pasa a privado, 2000 min/mes gratis). A mano siempre corre.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -62,7 +71,16 @@ jobs:
           node-version: "24"
           cache: npm
 
+      # node_modules en caché por lockfile + versión de Node: con acierto se salta npm ci (~1 min por corrida).
+      - name: Caché de node_modules
+        id: nm
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
       - name: Instalar dependencias (npm ci, exacto al lockfile)
+        if: steps.nm.outputs.cache-hit != 'true'
         run: npm ci
 
       # ---------------------------------------------------------------- 1/3
@@ -102,5 +120,17 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ---------------------------------------------------------------- 3/3
+      # En cada PR el build ya lo hace la preview de Vercel (check «Vercel», mismo next build), así que aquí solo corre
+      # a mano (workflow_dispatch): eran ~3 de los ~8 min de cada corrida. OJO: Vercel ignora errores de tipos en su
+      # build (next.config.mjs, enVercel), por eso tsc se queda aquí arriba.
+      - name: Caché de .next/cache
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
       - name: Build — npx next build
+        if: github.event_name == 'workflow_dispatch'
         run: npx next build

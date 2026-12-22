@@ -10,6 +10,11 @@ on:
       - "desktop/**"
       - ".github/workflows/desktop-instalador.yml"
 
+# Windows cuenta x2 en minutos de un repo privado: dos pushes seguidos al mismo PR cancelan el build viejo.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
