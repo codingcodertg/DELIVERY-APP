@@ -25,41 +25,57 @@ function servicio() {
   return createClient(url, llave, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
+interface Turno { started_at: string; ended_at: string | null; note: string | null }
+/** Lo que se sabe de sus turnos. `vencido`: el abierto es de OTRO día y hoy no ha vuelto a empezar. */
+interface EstadoDelTurno { turnos: Turno[]; vencido: boolean }
+
+/** Los segundos que un punto puede ir por delante de la entrada: el mismo margen que la página (`useLiveLocation`). */
+const MARGEN_DE_ENTRADA_MS = 60_000;
+/** ¿Se capturó DENTRO de un turno: el abierto, o uno que se cerró después de ese instante? */
+const enUnTurno = (t: number, turnos: readonly Turno[]) =>
+  turnos.some((s) => t >= Date.parse(s.started_at) - MARGEN_DE_ENTRADA_MS && (!s.ended_at || t <= Date.parse(s.ended_at)));
+
 /**
- * ¿Este chofer manda posiciones de un turno de OTRO día que hoy no ha vuelto a empezar? Lo cierra la página, y con el teléfono
- * bloqueado la página está congelada: la parte nativa seguía mandando su posición toda la noche. Es la misma regla que en el
- * teléfono (`turnoEnciendeElGps`), para toda APK que suba por aquí (la 7 en adelante; las anteriores suben desde la página).
+ * Los turnos de este chofer que pueden cubrir lo que se acepta (3 días, `filasDeIngesta`). La llave vale 18 h, más que el turno:
+ * si se cierra desde otro aparato, el teléfono bloqueado sigue mandando toda la noche. Y si el abierto es de otro día, lo cierra
+ * la página, que con el teléfono bloqueado está congelada: es la misma regla que en el teléfono (`turnoEnciendeElGps`).
  *
- * Solo dice que sí con prueba. Ante cualquier duda o fallo (o sin turno abierto: una entrada marcada sin red aún no llega) dice
- * que no y el punto se guarda. Se recuerda un rato por chofer (la APK 14 manda cada punto por separado): un «no», 60 s; un
- * «sí», 15 s, para no perder el arranque de la mañana.
+ * `null` = no se pudo leer: el punto se guarda (un fallo nuestro no borra el recorrido de un día). Una entrada marcada sin señal
+ * no llega por aquí: esos puntos los sube la página, con su cola (`useLiveLocation`, `sinRed`).
+ *
+ * Se recuerda un rato por chofer (la APK 14 manda cada punto por separado): con un turno que vale, 60 s; si no, 15 s, para no
+ * perder el arranque de la mañana.
  */
-const VENCIDO = new Map<string, { hasta: number; vencido: boolean }>();
-async function turnoVencido(driverId: string, nombre: string | null, hoy: string, ahora: number): Promise<boolean> {
-  const visto = VENCIDO.get(driverId);
-  if (visto && visto.hasta > ahora) return visto.vencido;
-  let vencido = false;
+const TURNOS = new Map<string, EstadoDelTurno & { hasta: number }>();
+async function estadoDelTurno(driverId: string, nombre: string | null, hoy: string, ahora: number): Promise<EstadoDelTurno | null> {
+  const visto = TURNOS.get(driverId);
+  if (visto && visto.hasta > ahora) return visto;
+  let turnos: Turno[], vencido = false;
   try {
     const db = servicio();
-    const { data: turno, error } = await db.from("driver_shifts").select("started_at, note").eq("driver_id", driverId).is("ended_at", null).limit(1).maybeSingle();
-    if (error) return false;
+    const { data, error } = await db.from("driver_shifts").select("started_at, ended_at, note").eq("driver_id", driverId)
+      .or(`ended_at.is.null,ended_at.gte.${new Date(ahora - 3 * 86_400_000).toISOString()}`).order("started_at", { ascending: false }).limit(100);
+    if (error || !data) return null;
+    turnos = data as Turno[];
+    const turno = turnos.find((s) => !s.ended_at);
     if (turno) {
-      const x = { note: turno.note as string | null, diaDeInicio: isoInTZ(new Date(turno.started_at as string)), hoy };
+      const x = { note: turno.note, diaDeInicio: isoInTZ(new Date(turno.started_at)), hoy };
       let trabajo = false;
       if (x.diaDeInicio < hoy && !turnoAutomaticoVencido(x)) {
         // Un turno a mano de otro día: ¿ya recogió o entregó algo hoy?
-        if (!nombre) return false;
+        if (!nombre) return { turnos, vencido };
         const desde = instanteDePared(`${hoy}T00:00`)!.toISOString();
-        const { data, error: errorOrdenes } = await db.from("deliveries").select("id").eq("assigned_driver", nombre.trim())
+        const { data: hechas, error: errorOrdenes } = await db.from("deliveries").select("id").eq("assigned_driver", nombre.trim())
           .or(`pickup_gps_at.gte.${desde},pod_delivered_at.gte.${desde}`).limit(1);
-        if (errorOrdenes || !data) return false;
-        trabajo = data.length > 0;
+        if (errorOrdenes || !hechas) return { turnos, vencido };
+        trabajo = hechas.length > 0;
       }
       vencido = !turnoEnciendeElGps({ ...x, trabajoHoy: trabajo });
     }
-  } catch { return false; }
-  guardaAcotado(VENCIDO, driverId, { hasta: ahora + (vencido ? 15_000 : 60_000), vencido }, 200);
-  return vencido;
+  } catch { return null; }
+  const vale = !vencido && turnos.some((s) => !s.ended_at);
+  guardaAcotado(TURNOS, driverId, { hasta: ahora + (vale ? 60_000 : 15_000), turnos, vencido }, 200);
+  return { turnos, vencido };
 }
 
 export async function POST(req: Request) {
@@ -93,10 +109,11 @@ export async function POST(req: Request) {
     return errorAlCliente("gps/ingest", e, 503, "Could not save locations.");
   }
   if (!filas.length) return NextResponse.json({ ok: true, n: 0 });
-  // Un turno de otro día: lo de HOY no se guarda; lo de días anteriores (una cola que esperaba señal) sí.
+  // Nunca fuera del turno: solo lo capturado dentro de uno, aunque suba tarde. Y de uno abierto de otro día, lo de HOY tampoco.
   const hoy = isoInTZ(new Date(ahora));
-  if (await turnoVencido(driverId, nombre, hoy, ahora)) {
-    filas = filas.filter((f) => isoInTZ(new Date(f.recorded_at)) < hoy);
+  const estado = await estadoDelTurno(driverId, nombre, hoy, ahora);
+  if (estado) {
+    filas = filas.filter((f) => enUnTurno(Date.parse(f.recorded_at), estado.turnos) && !(estado.vencido && isoInTZ(new Date(f.recorded_at)) >= hoy));
     if (!filas.length) return nada();
   }
   // Corte 2: de 6 a 7 PM, lo capturado después de llegar a su tienda. Lo de antes que venga en el mismo lote se queda.

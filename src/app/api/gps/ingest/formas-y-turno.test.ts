@@ -13,7 +13,7 @@ vi.mock("@supabase/supabase-js", () => ({
     from: (tabla: string) => {
       consultas.push(tabla);
       const r = (): R => ({
-        profiles: { data: { left_at: null, full_name: "Chofer Uno", store: null }, error: null }, driver_shifts: turno, deliveries: trabajo,
+        profiles: { data: { left_at: null, full_name: "Chofer Uno", store: null }, error: null }, driver_shifts: turno.data && !Array.isArray(turno.data) ? { data: [turno.data], error: null } : turno, deliveries: trabajo,
         driver_settings: base, settings: { data: { stores: TIENDAS }, error: null }, driver_day_bases: basesDelDia, driver_locations: guardados,
       })[tabla]!;
       const q: Record<string, unknown> = { insert };
@@ -96,8 +96,8 @@ describe("un turno de otro día no se rastrea hoy", () => {
     turno = deAyer;
     expect((await manda({ fixes: [p(9 * 3600), p(1)] })).body).toEqual({ ok: true, n: 1 });
   });
-  it("turno de hoy, a mano o automático, o sin turno: se guarda", async () => {
-    for (const data of [{ started_at: "2026-12-16T07:00:00Z", note: null }, { started_at: "2026-12-16T07:00:00Z", note: "auto: carga" }, null]) {
+  it("turno de hoy, a mano o automático: se guarda", async () => {
+    for (const data of [{ started_at: "2026-12-16T07:00:00Z", note: null }, { started_at: "2026-12-16T07:00:00Z", note: "auto: carga" }]) {
       chofer = `chofer-${++n}`; turno = { data, error: null };
       expect((await manda({ fixes: [p(1)] })).body).toEqual({ ok: true, n: 1 });
     }
@@ -112,6 +112,42 @@ describe("un turno de otro día no se rastrea hoy", () => {
     for (let i = 0; i < 10; i++) { vi.setSystemTime(NOCHE + i * 5000); await manda({ fixes: [p(1)] }); }
     expect(consultas.filter((t) => t === "driver_shifts")).toHaveLength(1);
     expect(insert).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe("nunca fuera del turno: se guarda lo CAPTURADO dentro de uno, suba cuando suba", () => {
+  // Son las 03:00. La llave sigue valiendo (18 h) y el turno se cerró a las 02:50 desde otro aparato.
+  const t = (haceS: number) => new Date(NOCHE - haceS * 1000).toISOString();
+  const cerrado = { started_at: t(7200), ended_at: t(600), note: null }, FUERA = { status: 200, body: { ok: true, n: 0, fuera_de_turno: true } };
+  it("sin turno abierto, en las tres formas de envío: 200 (el teléfono vacía su cola) y nada guardado", async () => {
+    for (const data of [[], [cerrado]]) for (const cuerpo of [{ fixes: [p(1)] }, { fixes: [p(45), p(1)] }, [p(2), p(1)], p(1)]) {
+      chofer = `chofer-${++n}`; turno = { data, error: null };
+      expect(await manda(cuerpo)).toEqual(FUERA);
+    }
+    expect(insert).not.toHaveBeenCalled();
+  });
+  it("la cola que sube con el turno ya cerrado: entra lo de dentro y se tira lo de después, en las tres formas", async () => {
+    turno = { data: [cerrado], error: null };
+    expect((await manda({ fixes: [p(3000), p(600), p(599), p(1)] })).body).toEqual({ ok: true, n: 2 });
+    expect((await manda([p(1200), p(300)])).body).toEqual({ ok: true, n: 1 });
+    expect((await manda(p(1200))).body).toEqual({ ok: true, n: 1 });
+  });
+  it("entre dos turnos, y antes de la entrada (con un minuto de margen), no", async () => {
+    turno = { data: [{ started_at: t(300), ended_at: null, note: null }, cerrado], error: null };
+    expect((await manda({ fixes: [p(700), p(500), p(361), p(360), p(1)] })).body).toEqual({ ok: true, n: 3 });
+  });
+  it("solo un fallo de la base deja pasar: el punto no se pierde, y el fallo no se recuerda", async () => {
+    turno = { data: null, error: { message: "boom" } };
+    expect((await manda({ fixes: [p(1)] })).body.n).toBe(1);
+    turno = { data: [], error: null };
+    expect(await manda({ fixes: [p(1)] })).toEqual(FUERA);
+  });
+  it("sin turno, lo recuerda 15 s: no se pierde el arranque del siguiente", async () => {
+    turno = { data: [], error: null };
+    for (let i = 0; i < 3; i++) { vi.setSystemTime(NOCHE + i * 5000); await manda({ fixes: [p(1)] }); }
+    expect(consultas.filter((x) => x === "driver_shifts")).toHaveLength(1);
+    vi.setSystemTime(NOCHE + 16_000); turno = { data: [{ started_at: t(0), ended_at: null, note: null }], error: null };
+    expect((await manda({ fixes: [p(1)] })).body.n).toBe(1);
   });
 });
 
@@ -137,7 +173,7 @@ describe("el corte: 7 PM, o su tienda desde las 6, hasta el día siguiente", () 
     expect(horas()).toEqual(iso("17:59", "18:59"));
   });
   it("la cola del día anterior que sube por la mañana: igual, por su hora de captura", async () => {
-    turno = { data: { started_at: "2026-12-16T14:00:00Z", note: "auto: carga" }, error: null };
+    turno = { data: [{ started_at: "2026-12-16T14:00:00Z", ended_at: null, note: "auto: carga" }, { started_at: iso("08:00")[0], ended_at: iso("19:00")[0], note: "auto: carga" }], error: null };
     vi.setSystemTime(Date.parse("2026-12-16T15:00:00Z"));
     expect((await manda({ fixes: [en("16:00"), en("22:00"), p(1)] })).body).toEqual({ ok: true, n: 2 });
   });

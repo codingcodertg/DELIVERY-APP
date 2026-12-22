@@ -9,6 +9,9 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (tabla: string) => {
       if (tabla === "profiles") return { select: () => ({ eq: () => ({ maybeSingle: async () => perfil }) }) };
+      // Con turno abierto desde las 8 AM: fuera de un turno no se guarda nada (formas-y-turno.test.ts), y estas pruebas no van de eso.
+      const turnos = { data: [{ started_at: "2026-12-16T14:00:00Z", ended_at: null, note: null }], error: null };
+      if (tabla === "driver_shifts") return { select: () => ({ eq: () => ({ or: () => ({ order: () => ({ limit: async () => turnos }) }) }) }) };
       return { insert };
     },
   }),
