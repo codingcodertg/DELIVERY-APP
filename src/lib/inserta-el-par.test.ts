@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { violacionesNuevas } from "./auto-optimiza-la-ruta";
-import { costeConCadaChofer, insertaElPar, insertaVarias, ordenaPorCoste, sinLaOrden, type OrdenPorColocar } from "./inserta-el-par";
+import { conLasEsperas, costeConCadaChofer, insertaElPar, insertaVarias, ordenaPorCoste, sinLaOrden, type OrdenPorColocar } from "./inserta-el-par";
 import type { ParadaDeLaLista } from "./lista-unica";
 import { mideLaLista, type EntradaDeOptimizar } from "./optimiza-la-ruta";
 import { entradaEnOrden, reglasDeLaEntrada } from "./optimiza-sin-empeorar";
@@ -157,5 +157,80 @@ describe("costeConCadaChofer: el coste de todos, en el orden en que entran", () 
     expect(r.millasExtra!).toBeCloseTo(mideLaLista(cerca).millas, 0);
     expect(sinLaOrden(cerca, "2").paradas).toHaveLength(0);
     expect(sinLaOrden(cerca, "otra")).toBe(cerca);
+  });
+});
+
+describe("los dos pasos de un relevo en la misma ruta: b detrás de a (D-994)", () => {
+  type Pt = { lat: number; lng: number };
+  interface R { id: string; de: string; p: Pt; a: Pt; hasta?: number }
+  const antesDe = new Map([["b", "a"]]);
+  const filas = (l: R[]): EntradaDeOptimizar => {
+    const f = l.flatMap((o) => [["P", o], ["D", o]] as ["P" | "D", R][]);
+    return {
+      paradas: f.map(([t, o]): ParadaDeLaLista => (t === "P" ? { tipo: "P", ordenes: [o.id], tienda: o.de } : { tipo: "D", orden: o.id })),
+      puntos: f.map(([t, o]) => (t === "P" ? o.p : o.a)), cambios: f.map(([t]) => (t === "P" ? 2 : -2)), servicios: f.map(() => 10),
+      ventanas: f.map(([t, o]) => (t === "D" && o.hasta ? { abre: 510, cierra: o.hasta, estrecha: true } : null)), base: en(0), capacidad: 10, salidaMin: 480,
+    };
+  };
+  const una = (o: R): OrdenPorColocar => ({ id: o.id, filas: filas([o]) });
+  const azar = (semilla: number) => { let s = semilla; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; };
+  const caso = (rnd: () => number, otras: number) => {
+    const pt = () => en(rnd() * 5, rnd() * 2.5), S2 = pt();
+    return {
+      a: { id: "a", de: "S1", p: pt(), a: S2 } as R, b: { id: "b", de: "S2", p: S2, a: pt(), ...(rnd() < 0.5 ? { hasta: 600 } : {}) } as R,
+      otras: Array.from({ length: otras }, (_, i): R => ({ id: "r" + i, de: "T" + i, p: pt(), a: pt() })),
+    };
+  };
+  const alReves = (l: readonly ParadaDeLaLista[]) => { const t = texto(l).split(" "); return t.indexOf("Pb") < t.indexOf("Da"); };
+
+  it("500 rutas al azar por cada caso: 0 al revés, lo que estaba no se mueve, y lo prometido es lo medido", () => {
+    const rnd = azar(9);
+    let sinRegla = 0;
+    for (let k = 0; k < 500; k++) {
+      const { a, b, otras } = caso(rnd, k % 4);
+      const casos: [R[], R[]][] = [[otras, [a, b]], [otras, [b, a]], [[a, ...otras], [b]], [[...otras, b], [a]]];
+      for (const [estan, llegan] of casos) {
+        const ruta = filas(estan), v = insertaVarias({ ruta, nuevas: llegan.map(una), antesDe });
+        expect(v.sinColocar).toEqual([]);
+        expect(alReves(v.entrada.paradas), texto(v.entrada.paradas)).toBe(false);
+        expect(texto(v.entrada.paradas.filter((p) => ruta.paradas.includes(p)))).toBe(texto(ruta.paradas));
+        const ultima = v.colocadas[v.colocadas.length - 1].r;
+        expect(ultima.despues).toEqual(mideLaLista(v.entrada));
+        const c = costeConCadaChofer({ nuevas: llegan.map(una), choferes: [{ clave: "x", ruta }], antesDe })[0];
+        expect(texto(c.paradas!)).toBe(texto(v.entrada.paradas));
+        expect(c.millasExtra).toBeCloseTo((mideLaLista(v.entrada).centiMillas - mideLaLista(ruta).centiMillas) / 100, 5);
+        if (alReves(insertaVarias({ ruta, nuevas: llegan.map(una) }).entrada.paradas)) sinRegla++;
+      }
+      expect(texto(insertaVarias({ ruta: filas(otras), nuevas: [una(a), una(b)], antesDe }).entrada.paradas)).toBe(texto(insertaVarias({ ruta: filas(otras), nuevas: [una(b), una(a)], antesDe }).entrada.paradas));
+    }
+    expect(sinRegla).toBeGreaterThan(100); // sin decirle los pares, SÍ las ponía al revés
+  }, 120_000);
+  it("b espera a que LLEGUE a más una hora, sin contar su descarga; y una hora de otra ruta sigue valiendo", () => {
+    const a: R = { id: "a", de: "S1", p: en(0), a: en(4) }, b: R = { id: "b", de: "S2", p: en(4), a: en(6) };
+    const ruta = filas([a]), llega = 480 + mideLaLista({ ...ruta, fin: null }).minutos - 10;
+    const r = insertaElPar({ ruta, nueva: una(b).filas, antesDe });
+    expect(r.ok && r.entrada.recogidaDesde).toEqual([null, null, llega + 60, null]);
+    expect(r.ok && r.despues.esperaMin).toBe(50); // descarga 10 de esos 60
+    const sola = una(b).filas, conHora = { ...sola, recogidaDesde: [900, null] };
+    expect(insertaElPar({ ruta: filas([]), nueva: conHora, antesDe })).toEqual(insertaElPar({ ruta: filas([]), nueva: conHora }));
+  });
+  it("sin relevos en la ruta, pasar los pares no cambia nada", () => {
+    const rnd = azar(5);
+    for (let k = 0; k < 60; k++) {
+      const { b, otras } = caso(rnd, 1 + (k % 4)), ruta = filas(otras);
+      expect(conLasEsperas(ruta, antesDe)).toBe(ruta);
+      expect(insertaElPar({ ruta, nueva: una(b).filas, antesDe })).toEqual(insertaElPar({ ruta, nueva: una(b).filas }));
+    }
+  });
+  it("sin ningún puesto posible, o si su paso a no entra, lo dice", () => {
+    const { a, b } = caso(azar(2), 0);
+    expect(insertaElPar({ ruta: filas([b]), nueva: una(a).filas, filasFijas: 2, antesDe })).toEqual({ ok: false, motivo: "relevo" });
+    const sinPin = { id: "a", filas: { ...una(a).filas, puntos: [a.p, null] } };
+    expect(insertaVarias({ ruta: filas([]), nuevas: [una(b), sinPin], antesDe }).sinColocar).toEqual([{ id: "a", motivo: "sin_punto" }, { id: "b", motivo: "relevo" }]);
+    expect(costeConCadaChofer({ nuevas: [una(a)], choferes: [{ clave: "x", ruta: filas([b]), filasFijas: 2 }], antesDe })[0].motivo?.codigo).toBe("relevo");
+  });
+  it("tres pasos, marcados al revés: a, b, c", () => {
+    const { a, b } = caso(azar(7), 0), c: R = { id: "c", de: "S3", p: b.a, a: en(1) };
+    expect(texto(insertaVarias({ ruta: filas([]), nuevas: [una(c), una(b), una(a)], antesDe: new Map([["b", "a"], ["c", "b"]]) }).entrada.paradas)).toBe("Pa Da Pb Db Pc Dc");
   });
 });

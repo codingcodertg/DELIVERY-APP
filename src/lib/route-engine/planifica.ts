@@ -10,7 +10,7 @@ import {
 } from "./evalua";
 import type {
   Alternativa, ChoferEntrada, Desglose, Entrada, Explicacion, MotivoSinAsignar, OrdenEntrada, ParadaRef, Parametros,
-  Plan, RutaEvaluada, SinAsignar, TipoDeViolacion, UnionDeVisitas,
+  Plan, RutaEvaluada, SinAsignar, TipoDeViolacion, UnionDeVisitas, Violacion,
 } from "./types";
 
 /**
@@ -138,7 +138,8 @@ export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_
   const aFondo = (e: Entrada, p: Parametros) => meteLasDeFuera(e, p, planificaConHistoria(e, p));
   let mejor = aFondo(entrada, parametros);
   // Ni la zona ni la costumbre dejan una orden fuera (D-421, D-427): si queda alguna con arreglo, se busca igual de a fondo sin cada
-  // una, y se queda el plan de menos órdenes fuera; a igualdad, el de las preferencias. Es lo que ya hacía el motor sin `aFondo`.
+  // una, y se queda el plan de menos órdenes fuera; a igualdad, el de las preferencias. Entre órdenes de la MISMA prioridad manda la cuenta
+  // (si no, la zona dejaría una fuera); lo que nunca pasa es que una ceda a otra de menos (D-415). Es lo que ya hacía el motor sin `aFondo`.
   const conZonas = zonasQueDeciden(entrada, parametros);
   const sin: [boolean, () => Plan][] = [
     [conZonas && entrada.ordenes.some((o) => claveDeZona(o.zonaRecogida)), () => aFondo({ ...entrada, ordenes: entrada.ordenes.map(({ zonaRecogida: _r, ...o }) => o) }, parametros)],
@@ -148,7 +149,7 @@ export function planifica(entrada: Entrada, parametros: Parametros = PARAMETROS_
   for (const [decide, otro] of sin) {
     if (!decide || !tieneArreglo(mejor)) continue;
     const plan = otro();
-    if (plan.sinAsignar.length < mejor.sinAsignar.length && plan.violaciones.length <= mejor.violaciones.length && reglasRotas(entrada, plan) <= reglasRotas(entrada, mejor)) mejor = plan;
+    if (plan.sinAsignar.length < mejor.sinAsignar.length && noEmpeora(entrada, mejor, plan, true)) mejor = plan;
   }
   // Una sola sacudida, al final y con las preferencias de siempre: es lo más caro.
   return sacudeElPlan(entrada, parametros, mejor);
@@ -160,14 +161,39 @@ const tieneArreglo = (p: Plan) => p.sinAsignar.some((s) => s.motivo === "no_cabe
 const secuenciasDe = (p: Plan) => Object.fromEntries(p.rutas.map((r) => [r.chofer, r.paradas.map(({ orden, tipo }) => ({ orden, tipo }))]));
 /** Reglas duras que rompe un plan (descarga primero, no volver a la misma tienda, capacidad…), con la cuenta del validador. Buscar a
  *  fondo no adopta NUNCA un plan que rompa una más, ni para meter otra orden: la regla del dueño es «no regresar a la tienda». */
-const reglasRotas = (entrada: Entrada, p: Plan): number => {
+const reglasRotas = (entrada: Entrada, p: Plan): Medida[] => {
   const { ordenes } = parteOrdenesGrandes(entrada.ordenes, entrada.choferes);
-  return p.rutas.reduce((n, r) => {
-    if (!r.paradas.length) return n;
+  return p.rutas.flatMap((r) => {
+    if (!r.paradas.length) return [];
     const suyas = new Set(r.paradas.map((x) => x.orden)), c = entrada.choferes.find((x) => x.id === r.chofer)!;
-    return n + validaLaRuta({ chofer: c, ordenes: ordenes.filter((o) => suyas.has(o.id)), secuencia: r.paradas.map(({ orden, tipo }) => ({ orden, tipo })) }).violaciones.length;
-  }, 0);
+    return validaLaRuta({ chofer: c, ordenes: ordenes.filter((o) => suyas.has(o.id)), secuencia: r.paradas.map(({ orden, tipo }) => ({ orden, tipo })) }).violaciones.map((v) => ({ clase: v.clave, cuanto: 1 }));
+  });
 };
+
+/** Un incumplimiento, para compararlo con otro DE SU CLASE: una ventana estrecha perdida no se paga con un retraso ancho. */
+type Medida = { clase: string; cuanto: number };
+/** Lo que mide una violación del motor: sus minutos («11 min»), lo que sobra de carga («12 de 10») o, si no dice cuánto, uno. */
+const medidaDe = (v: Violacion): Medida => {
+  const [a, b] = (v.detalle ?? "").match(/\d+(\.\d+)?/g)?.map(Number) ?? [];
+  return { clase: v.tipo, cuanto: v.tipo === "capacidad" && b != null ? a - b : / min$/.test(v.detalle ?? "") ? a : 1 };
+};
+/** ¿Trae `nuevo` algo que `antes` no traía? Clase a clase, de lo más grave a lo menos: ni una más, ni una mayor. */
+const sinNadaPeor = (antes: readonly Medida[], nuevo: readonly Medida[]): boolean => {
+  if (!nuevo.length) return true;
+  const de = (xs: readonly Medida[], clase: string) => xs.filter((x) => x.clase === clase).map((x) => x.cuanto).sort((a, b) => b - a);
+  return [...new Set(nuevo.map((x) => x.clase))].every((c) => { const a = de(antes, c); return de(nuevo, c).every((x, i) => i < a.length && x <= a[i]); });
+};
+/** ¿Siguen las paradas que fijó una persona en el orden en que las dejó? */
+const guardaLoFijado = (entrada: Entrada, p: Plan): boolean => Object.entries(entrada.secuenciaFijada ?? {}).every(([c, fija]) => {
+  const puesto = new Map(p.rutas.find((r) => r.chofer === c)?.paradas.map((x, i) => [claveDeParada(x), i]));
+  const donde = fija.map((x) => puesto.get(claveDeParada(x))).filter((i) => i != null);
+  return donde.every((i, k) => k === 0 || donde[k - 1]! < i!);
+});
+/** Lo que buscar a fondo promete, lo mire quien lo mire: ninguna violación ni regla rota que el plan de antes no tuviera (por clase y
+ *  tamaño, no por cuenta), nadie pierde su ruta salvo por algo de MÁS prioridad (D-415; con `entreIguales`, o de la misma), y lo fijado sigue en su orden. */
+const noEmpeora = (entrada: Entrada, antes: Plan, nuevo: Plan, entreIguales = false): boolean =>
+  sinNadaPeor(antes.violaciones.map(medidaDe), nuevo.violaciones.map(medidaDe)) && nadieSaleSinCeder(entrada, antes, nuevo, entreIguales)
+  && (guardaLoFijado(entrada, nuevo) || !guardaLoFijado(entrada, antes)) && sinNadaPeor(reglasRotas(entrada, antes), reglasRotas(entrada, nuevo));
 
 /** Cuántas veces se sacude un plan. Por cuenta, nunca por reloj. */
 const SACUDIDAS = 500, SACUDIDAS_PARA_METER = 2500;
@@ -188,9 +214,9 @@ function sacudeElPlan(entrada: Entrada, parametros: Parametros, plan: Plan): Pla
   const antes = new Set(plan.sinAsignar.map((s) => s.orden));
   const vacios = (p: Plan) => (parametros.usarTodos ? p.rutas.filter((r) => !r.paradas.length).length : 0);
   const igualOMejor = nuevo.sinAsignar.every((s) => antes.has(s.orden)) && vacios(nuevo) <= vacios(plan)
-    && nuevo.violaciones.length <= plan.violaciones.length && nuevo.coste.tardeMin <= plan.coste.tardeMin
+    && nuevo.coste.tardeMin <= plan.coste.tardeMin
     && (nuevo.coste.fueraDeZona ?? 0) <= (plan.coste.fueraDeZona ?? 0) && (nuevo.uniones?.length ?? 0) <= (plan.uniones?.length ?? 0)
-    && reglasRotas(entrada, nuevo) <= reglasRotas(entrada, plan);
+    && noEmpeora(entrada, plan, nuevo);
   if (!igualOMejor) return plan;
   const mete = nuevo.sinAsignar.length < plan.sinAsignar.length;
   const horas = (p: Plan) => p.rutas.reduce((s, r) => s + r.duracionMin, 0);
@@ -211,7 +237,7 @@ function meteLasDeFuera(entrada: Entrada, parametros: Parametros, plan: Plan): P
   if (prieto.sinAsignar.length >= plan.sinAsignar.length) return plan;
   const afinado = planificaUnaVez(entrada, parametros, { desde: secuenciasDe(prieto) });
   // Menos fuera, sin sacar a nadie que tuviera ruta, sin llegar tarde a una ventana más y sin romper una regla más; si no, se queda el de siempre.
-  const vale = (p: Plan) => p.sinAsignar.length < plan.sinAsignar.length && p.violaciones.length <= plan.violaciones.length && nadieSaleSinCeder(entrada, plan, p) && reglasRotas(entrada, p) <= reglasRotas(entrada, plan);
+  const vale = (p: Plan) => p.sinAsignar.length < plan.sinAsignar.length && noEmpeora(entrada, plan, p);
   if (vale(afinado) && afinado.sinAsignar.length <= prieto.sinAsignar.length) return afinado;
   return vale(prieto) ? prieto : plan;
 }
@@ -264,12 +290,12 @@ function planificaConOpciones(entrada: Entrada, parametros: Parametros): Plan {
 /** `desde`: rutas de las que partir en vez de construir desde cero. `sacudidas`: cuántas veces quitar unas pocas órdenes y volver a meterlas. */
 type Arranque = { desde?: Readonly<Record<string, readonly ParadaRef[]>>; sacudidas?: number; /** Sacudir solo para que entre algo más: al entrar todo, se para. */ paraMeter?: boolean };
 /** ¿Lo que `nuevo` deja fuera ya se quedaba fuera, o cedió el sitio a algo de MÁS prioridad (D-415)? Cambiar una por dos de la misma no vale. */
-const nadieSaleSinCeder = (entrada: Entrada, antes: Plan, nuevo: Plan): boolean => {
+const nadieSaleSinCeder = (entrada: Entrada, antes: Plan, nuevo: Plan, entreIguales = false): boolean => {
   const fuera0 = new Set(antes.sinAsignar.map((s) => s.orden)), fuera1 = new Set(nuevo.sinAsignar.map((s) => s.orden));
   const porId = new Map(entrada.ordenes.map((o) => [o.id, o]));
   const rango = (id: string) => { const o = porId.get(id) ?? porId.get(id.split("#")[0]); return o ? rangoDe(o) : 0; };
   const entro = Math.min(Infinity, ...[...fuera0].filter((x) => !fuera1.has(x)).map(rango));
-  return [...fuera1].every((x) => fuera0.has(x) || rango(x) > entro);
+  return [...fuera1].every((x) => fuera0.has(x) || rango(x) > entro || (entreIguales && rango(x) === entro));
 };
 
 function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arranque = {}): Plan {
@@ -645,12 +671,14 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
   function sacude(veces: number): void {
     let semilla = 17;
     const azar = () => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla / 2147483648; };
-    const violaciones = () => choferes.reduce((s, c) => s + estado.rutas.get(c.id)!.violaciones.length, 0);
+    const violaciones = () => choferes.flatMap((c) => estado.rutas.get(c.id)!.violaciones.map(medidaDe));
     const jornada = () => choferes.reduce((s, c) => s + estado.rutas.get(c.id)!.duracionMin, 0);
     const jornada0 = jornada(), inicial = coste(estado.rutas), viola0 = violaciones(), vacios0 = nota()[1];
     let actual = inicial.total, fueraAhora = fuera;
     let mejor = { estado: copia(), fuera, total: inicial.total };
     const huecoPara = (o: OrdenEntrada): Hueco | undefined => {
+      // Sin punto no cabe en ninguna ruta: probarla en cada sacudida, con la búsqueda larga, eran 35 segundos de un día de 30 órdenes.
+      if (!o.destino || (!o.origen && !o.recogidaHecha)) return undefined;
       let total = Infinity, haz: (() => Hueco) | undefined;
       for (const c of permitidos(o)) {
         const base = estado.secuencias.get(c.id)!;
@@ -683,7 +711,7 @@ function planificaUnaVez(entrada: Entrada, parametros: Parametros, arranque: Arr
       }
       if (cabenTodas && !arranque.paraMeter) for (const o of fueraAhora) { const h = huecoPara(o); if (h) { aplica(h); siguen = siguen.filter((x) => x !== o); } }
       const d = coste(estado.rutas), entra = siguen.length < fueraAhora.length;
-      if (!cabenTodas || siguen.length > fueraAhora.length || siguen.some((o) => !yaFuera.has(o.id)) || violaciones() > viola0 || !(entra || d.total < actual + 0.03 * inicial.total * (1 - k / veces) * azar())) { restaura(antes); continue; }
+      if (!cabenTodas || siguen.length > fueraAhora.length || siguen.some((o) => !yaFuera.has(o.id)) || !sinNadaPeor(viola0, violaciones()) || !(entra || d.total < actual + 0.03 * inicial.total * (1 - k / veces) * azar())) { restaura(antes); continue; }
       actual = d.total; fueraAhora = siguen;
       const cumple = siguen.length < fuera.length || (d.tardeMin <= inicial.tardeMin && (d.fueraDeZona ?? 0) <= (inicial.fueraDeZona ?? 0) && nota()[1] <= vacios0
         && (aCentesimas(d.millas) <= aCentesimas(inicial.millas) && jornada() <= jornada0));
