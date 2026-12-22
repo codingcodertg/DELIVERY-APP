@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Build;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -41,6 +42,7 @@ import java.util.concurrent.TimeUnit;
  *  · La dirección y la llave se guardan con la cola: si Android mata la app, lo pendiente sale al volver a abrirla.
  *  · La cola es del chofer de la llave: si en el mismo teléfono entra OTRO chofer, lo que quedaba no se sube a su nombre.
  *  · Si la respuesta dice que hoy ya se apagó (`corte`), avisa a BatteryGuardPlugin para que deje de leer la ubicación.
+ *  · La hora del corte sale de la del servidor (cabecera Date): un reloj mal puesto en el teléfono no lo adelanta ni lo atrasa.
  *  · Tras un fallo espera cada vez más (45 s, 90 s, 3 min); con la llave caducada no insiste hasta tener otra.
  */
 final class EnvioDeGps {
@@ -53,6 +55,15 @@ final class EnvioDeGps {
 
     private static EnvioDeGps unico;
 
+    /** La última hora que dio el servidor, y el contador del teléfono en ese momento. Juntas: se leen desde varios hilos. */
+    private static volatile long[] horaDelServidor = { 0L, 0L };
+
+    /** La hora buena para el corte (`CorteDelGps.hora`). */
+    static long ahora() {
+        long[] h = horaDelServidor;
+        return CorteDelGps.hora(h[0], h[1], SystemClock.elapsedRealtime(), System.currentTimeMillis());
+    }
+
     static synchronized EnvioDeGps de(Context ctx) {
         if (unico == null) unico = new EnvioDeGps(ctx);
         return unico;
@@ -61,6 +72,12 @@ final class EnvioDeGps {
     /** ¿Quedó algo sin subir de la última vez? Sin crear nada: quien no es chofer no arranca relojes. */
     static boolean hayGuardado(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLAVE, "[]").length() > 2;
+    }
+
+    /** El último día que el servidor dio por apagado, haya o no subida en marcha. Sin crear nada. */
+    static synchronized String diaApagado(Context ctx) {
+        if (unico != null) return unico.diaApagado;
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("apagado", null);
     }
 
     private final SharedPreferences prefs;
@@ -103,22 +120,29 @@ final class EnvioDeGps {
     }
 
     /** ¿Ya no toca leer la ubicación hoy? (`CorteDelGps`) Guardado: reabrir la app o reiniciar el proceso no lo olvida. */
-    boolean apagado() { return CorteDelGps.apagado(System.currentTimeMillis(), diaApagado); }
+    boolean apagado() { return CorteDelGps.apagado(ahora(), diaApagado); }
 
     void alCorte(Runnable r) { alCorte = r; }
 
     /**
      * Lee `corte` de la respuesta. Nunca lanza: los puntos ya entraron, y un fallo aquí los volvería a mandar.
      */
-    private void miraElCorte(HttpURLConnection c) {
+    private void miraElCorte(HttpURLConnection c, String token) {
         try (InputStream in = c.getInputStream()) {
             byte[] b = new byte[2048];
             int n = 0, k;
             while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
             String corte = new JSONObject(new String(b, 0, n, StandardCharsets.UTF_8)).optString("corte", "");
-            if (corte.isEmpty() || corte.equals(diaApagado)) return;
-            diaApagado = corte;
-            prefs.edit().putString("apagado", corte).apply();
+            if (corte.isEmpty()) return;
+            synchronized (cola) {
+                // Mientras contestaba pudo entrar otro chofer: este corte no es el suyo.
+                String de = choferDe(token);
+                if (de != null && !de.equals(dueno)) return;
+                // Lo atrasado de ayer no borra el corte de hoy.
+                if (diaApagado != null && corte.compareTo(diaApagado) <= 0) return;
+                diaApagado = corte;
+                prefs.edit().putString("apagado", corte).apply();
+            }
             Runnable r = alCorte;
             if (r != null && apagado()) r.run();
         } catch (Exception ignored) {
@@ -235,7 +259,9 @@ final class EnvioDeGps {
             c.setRequestProperty("Authorization", "Bearer " + token);
             try (OutputStream os = c.getOutputStream()) { os.write(cuerpo); }
             int code = c.getResponseCode();
-            if (code >= 200 && code < 300) miraElCorte(c);
+            long hora = c.getDate();
+            if (hora > 0) horaDelServidor = new long[] { hora, SystemClock.elapsedRealtime() };
+            if (code >= 200 && code < 300) miraElCorte(c, token);
             return code;
         } catch (Exception e) {
             ultimoError = e.getClass().getSimpleName();

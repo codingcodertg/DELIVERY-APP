@@ -88,15 +88,19 @@ describe("cableado", () => {
   });
   it("Android, en el corte del GPS (7 PM, o su tienda desde las 6): deja de LEER la ubicación y no vuelve a arrancar ese día", () => {
     const j = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/BatteryGuardPlugin.java");
-    expect(j).toContain("if (envio.apagado()) { apagaHastaManana(); return; }");
-    expect(j).toMatch(/if \(envio\.apagado\(\)\) \{\s*apagaHastaManana\(\);\s*call\.resolve\(new JSObject\(\)\.put\("started", false\)/);
+    // Primero se suben los puntos tomados antes del corte, y luego se apaga. Encender pasa siempre por `noTocaLeer`.
+    expect(j).toMatch(/for \(Location loc : result\.getLocations\(\)\) alPunto\(loc\);\s*if \(yaPasoElCorte\(\)\) apagaHastaManana\(\);/);
+    expect(j).toMatch(/if \(noTocaLeer\(call\.getString\("watcherId"\)\)\) \{\s*call\.resolve\(new JSObject\(\)\.put\("started", false\)/);
     expect(j).toContain('callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos))');
     // Tras recargar la página puede haber más de un vigilante: se quitan todos, y al llegar el nuevo, los anteriores.
-    expect(j).toMatch(/private void apagaHastaManana\(\) \{\s*stopTimed\(\);\s*stopDirect\(\);\s*quitaVigilantes\(null\);/);
+    expect(j).toMatch(/private void apagaHastaManana\(\) \{\s*stopTimed\(\);\s*stopDirect\(\);\s*synchronized \(vigilantes\) \{ quitadosEnElCorte\.addAll\(vigilantes\); \}\s*quitaVigilantes\(null\);/);
     expect(j).toMatch(/quitaVigilantes\(id\);\s*synchronized \(vigilantes\) \{ vigilantes\.add\(id\); \}/);
-    // Los dos caminos le dicen a Android cuál es, y el reloj también mira la hora: sin subida directa nadie más lo haría.
-    expect(j.match(/conoceVigilante\(call\.getString\("watcherId"\)\);/g)).toHaveLength(2);
-    expect(j).toContain("if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }");
+    // Los dos caminos le dicen a Android cuál es, y los dos se apagan solos aunque no llegue ningún punto (cada minuto).
+    expect(j.match(/noTocaLeer\(call\.getString\("watcherId"\)\)/g)).toHaveLength(2);
+    expect(j.match(/empiezaALeer\(\);\s*fused\.requestLocationUpdates/g)).toHaveLength(2);
+    // Lo encendido otro día también se apaga, y la página de ayer no lo vuelve a encender.
+    expect(j).toContain("|| CorteDelGps.esDeOtroDia(ahora, SystemClock.elapsedRealtime() - encendidoMs);");
+    expect(j).toContain("quitadosEnElCorte.contains(vigilante)");
     const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
     expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
     expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
