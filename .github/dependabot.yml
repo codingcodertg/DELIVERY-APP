@@ -1,5 +1,5 @@
 # Dependabot: actualiza dependencias npm (raíz del Hub y la app de escritorio) y las acciones de GitHub
-# fijadas a SHA en .github/workflows. Semanal, para no llenar la bandeja a diario.
+# fijadas a SHA en .github/workflows. Semanal y agrupado (un PR por ecosistema), para no gastar minutos de CI por cada paquete.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -7,15 +7,24 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      npm-raiz:
+        patterns: ["*"]
 
   - package-ecosystem: "npm"
     directory: "/desktop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      npm-desktop:
+        patterns: ["*"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      acciones:
+        patterns: ["*"]

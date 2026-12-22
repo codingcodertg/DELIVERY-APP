@@ -85,7 +85,7 @@ describe("desktop: una actualización que no se instala no hace bucle", () => {
     expect(tienda.enlaceTienda()).toBeNull();
     expect(tienda.enlaceTienda("iFloor")).toBeNull();
     expect(tienda.enlaceTienda("9NBLGGH4R32N")).toBe("ms-windows-store://pdp/?productid=9NBLGGH4R32N");
-    expect(tienda.INSTALADOR_MANUAL).toBe("https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe");
+    expect(tienda.INSTALADOR_MANUAL).toBe("https://rtg-hub.vercel.app/api/descargas/ifloor");
   });
   it("main.js apunta el intento antes de instalar, respeta el bloqueo, lee el registro y avisa (fuera de la Store)", () => {
     const main = readFileSync("desktop/main.js", "utf8");

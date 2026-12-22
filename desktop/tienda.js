@@ -39,8 +39,9 @@ function identidadDeTienda(env = {}, archivo = path.join(__dirname, "store-ident
  */
 const STORE_PRODUCT_ID = "";
 
-/** El instalador a mano (GitHub Releases, link fijo a la última versión). */
-const INSTALADOR_MANUAL = "https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe";
+/** El instalador a mano: link público y fijo del hub a la última versión (Blob). Antes GitHub Releases, que deja de
+ * servir sin login cuando el repositorio pasa a privado. */
+const INSTALADOR_MANUAL = "https://rtg-hub.vercel.app/api/descargas/ifloor";
 
 /** El enlace a la ficha de iFloor en la Store, o null si aún no hay ID: nunca una búsqueda por nombre. */
 function enlaceTienda(id = STORE_PRODUCT_ID) {

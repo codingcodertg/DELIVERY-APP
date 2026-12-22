@@ -43,8 +43,8 @@ type Fuente = {
   blobs: string[];
   /** Cómo se llama el fichero al guardarlo. */
   descarga: string;
-  /** El respaldo público, por si el almacén no está o falla. */
-  repo: string;
+  /** El respaldo público, por si el almacén no está o falla. Sin él (el repo del hub pasa a privado): 503. */
+  repo?: string;
   esElInstalador: (nombre: string) => boolean;
 };
 
@@ -52,7 +52,6 @@ const FUENTES: Record<string, Fuente> = {
   hub: {
     blobs: ["apps/RTG-Hub-Setup.exe", "apps/RDZ-Hub-Setup.exe"],
     descarga: "RTG-Hub-Setup.exe",
-    repo: "codingcodertg/DELIVERY-APP",
     // Los DOS nombres: el respaldo de GitHub tiene publicaciones con el nombre viejo, y una
     // publicación vieja que no se encuentre manda a la gente a la página de releases a buscar
     // a mano.
@@ -68,6 +67,7 @@ const FUENTES: Record<string, Fuente> = {
 
 /** El respaldo: la última publicación del repositorio, o su página si GitHub no contesta. */
 async function porGitHub(f: Fuente) {
+  if (!f.repo) return NextResponse.json({ error: "Download unavailable, try again later." }, { status: 503 });
   const pagina = `https://github.com/${f.repo}/releases/latest`;
   try {
     const r = await fetch(`https://api.github.com/repos/${f.repo}/releases/latest`, {

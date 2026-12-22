@@ -11,9 +11,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { eligeInstalador } from "./elige-instalador.mjs";
 const { put } = createRequire(import.meta.url)("@vercel/blob");
 
@@ -37,16 +34,8 @@ for (const [nombre, cuerpo, contentType] of subidas) {
   const r = await put(nombre, cuerpo, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType });
   console.log(`  ${nombre} → ${r.pathname}`);
 }
-const version = /version:\s*(\S+)/.exec(yml)?.[1] ?? "?";// Copia pública en GitHub Releases: link fijo sin login que siempre da la última versión
-//   https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe
-try {
-  const tmp = mkdtempSync(join(tmpdir(), "ifloor-"));
-  const fijo = join(tmp, "RTG-Hub-Setup.exe");
-  copyFileSync(join(dist, exe), fijo);
-  execFileSync("gh", ["release", "create", `hub-desktop-v${version}`, "-R", "codingcodertg/DELIVERY-APP",
-    "--title", `iFloor ${version} — escritorio Windows`, "--latest",
-    "--notes", "Link fijo a la última versión: https://github.com/codingcodertg/DELIVERY-APP/releases/latest/download/RTG-Hub-Setup.exe",
-    join(dist, exe), fijo], { stdio: "inherit" });
-  console.log("  GitHub Release publicado (link público fijo actualizado).");
-} catch (e) { console.error("  Aviso: no se pudo crear el GitHub Release:", e.message); }
+const version = /version:\s*(\S+)/.exec(yml)?.[1] ?? "?";
+// Ya no se crea un GitHub Release: el repositorio pasa a privado y su link dejaría de servir sin login. El link
+// público y fijo es la ruta del hub, que sirve el apps/RTG-Hub-Setup.exe recién subido.
+console.log("  Link público fijo: https://rtg-hub.vercel.app/api/descargas/ifloor");
 console.log(`Listo: ${version}. Las apps instaladas (1.2.0+) la bajan solas en ≤ 4 h.`);
