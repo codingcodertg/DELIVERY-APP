@@ -127,6 +127,37 @@ export function backgroundGeolocation(): BackgroundGeolocationPlugin | null {
   return capacitor()?.Plugins?.BackgroundGeolocation ?? null;
 }
 
+// Los vigilantes que este WebView tiene abiertos en Android. Recargar la página (cada versión publicada la recarga) no los quita:
+// el plugin los sigue teniendo, con su notificación, y solo se quitan por su id. Por eso el id se apunta donde sobrevive a la
+// recarga y muere con el WebView: sessionStorage. Con localStorage quedarían ids de otro proceso, y pedirle al plugin que quite
+// uno antes de que su servicio arranque tumba la app.
+const VIGILANTES_KEY = "rtg_gps_vigilantes_v1";
+function vigilantesAbiertos(): string[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(VIGILANTES_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch { return []; }
+}
+function apuntaVigilantes(ids: string[]): void {
+  try { sessionStorage.setItem(VIGILANTES_KEY, JSON.stringify(ids)); } catch { /* sin almacén: solo se conoce el de esta página */ }
+}
+/** Quita uno. Si falla, su id queda apuntado para la próxima vez. */
+function quitaVigilante(plugin: BackgroundGeolocationPlugin, id: string): void {
+  void plugin.removeWatcher({ id }).then(() => apuntaVigilantes(vigilantesAbiertos().filter((x) => x !== id)), () => { /* sigue apuntado */ });
+}
+
+/**
+ * Apaga TODO lo que Android siga leyendo, también lo que dejó una página anterior: cada vigilante apuntado, el reloj y la subida
+ * directa (lo pendiente de subir sale igual). Repetirlo no hace nada. Fuera de la app, tampoco.
+ */
+export function apagaElGpsNativo(): void {
+  const plugin = backgroundGeolocation();
+  if (plugin) for (const id of vigilantesAbiertos()) quitaVigilante(plugin, id);
+  const p = batteryGuard();
+  void p?.stopTimedPositions?.().catch(() => { /* ya no estaba */ });
+  void p?.stopDirectUpload?.().catch(() => { /* ya no estaba */ });
+}
+
 /**
  * Start reporting position from the native foreground service. Android shows
  * a permanent notification for the whole time this runs, so the driver can
@@ -146,6 +177,7 @@ export async function startNativeWatch(
   let watcherId: string | null = null;
   let stopped = false;
 
+  const deAntes = vigilantesAbiertos();
   try {
     watcherId = await plugin.addWatcher(
       {
@@ -179,10 +211,14 @@ export async function startNativeWatch(
     onError(e instanceof Error ? e.message : "Could not start location sharing", false);
     return null;
   }
+  if (watcherId) apuntaVigilantes([...vigilantesAbiertos(), watcherId]);
+  // Uno a la vez: fuera los de la página anterior a la recarga. DESPUÉS de abrir el nuevo: sin ninguno, el servicio deja el
+  // primer plano, y con el teléfono bloqueado Android puede no dejarlo volver.
+  for (const id of deAntes) quitaVigilante(plugin, id);
 
   const stop = () => {
     stopped = true;
-    if (watcherId) void plugin.removeWatcher({ id: watcherId }).catch(() => { /* shutting down */ });
+    if (watcherId) quitaVigilante(plugin, watcherId);
   };
   return Object.assign(stop, { watcherId: watcherId ?? undefined });
 }

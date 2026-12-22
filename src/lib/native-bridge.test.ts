@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { missingPermissions, type DriverPermissionState } from "./native-bridge";
 
 // The gate built on this function locks a driver out of the app. Getting it
@@ -75,5 +75,77 @@ describe("D-492 · «No pausar la app»: abre «Info de la app» y dice los paso
     expect(gate).toContain("data-pasos-no-pausar");
     expect(gate).toContain("onClick={() => void requestHibernationExemption()}");
     expect(gate).toContain("Pausar actividad de la app si no se usa");
+  });
+});
+
+describe("recargar la página a media jornada (cada versión publicada lo hace) no deja a Android leyendo el GPS", () => {
+  // Un Android de mentira: los vigilantes, el reloj y la subida directa sobreviven a location.reload(), como en el plugin.
+  // sessionStorage también; la memoria de la página, no, y nadie corre su limpieza.
+  let n = 0, vigilantes: string[] = [], minimo = 9, falla = false;
+  const encendido = { directa: false, reloj: false };
+  const plugins = {
+    BackgroundGeolocation: {
+      addWatcher: async () => { const id = `w${++n}`; vigilantes.push(id); return id; },
+      removeWatcher: async ({ id }: { id: string }) => { if (falla) throw new Error("no"); vigilantes = vigilantes.filter((x) => x !== id); minimo = Math.min(minimo, vigilantes.length); },
+      openSettings: async () => {},
+    },
+    BatteryGuard: {
+      addListener: async () => ({ remove: () => {} }),
+      startDirectUpload: async () => { encendido.directa = true; return { started: true }; }, stopDirectUpload: async () => { encendido.directa = false; return { stopped: true }; },
+      startTimedPositions: async () => { encendido.reloj = true; return { started: true }; }, stopTimedPositions: async () => { encendido.reloj = false; return { stopped: true }; },
+    },
+  };
+  const arranca = () => {
+    vigilantes = []; minimo = 9; falla = false; encendido.directa = encendido.reloj = false;
+    const almacen = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) });
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, Plugins: plugins } });
+  };
+  const pagina = async () => {
+    vi.resetModules();
+    const b = await import("./native-bridge");
+    const enTurno = async () => { const w = await b.startNativeWatch(() => {}, () => {}, { title: "", message: "" }); const d = await b.startDirectUpload("u", "t", () => {}, 5000, w!.watcherId); return () => { d!.stop(); w!(); }; };
+    return { enTurno, apaga: b.apagaElGpsNativo };
+  };
+  const nada = () => new Promise((r) => setTimeout(r, 0));
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("la página nueva se queda con un solo vigilante, sin pasar por ninguno, y al terminar el turno no queda nada", async () => {
+    arranca();
+    await (await pagina()).enTurno();
+    const fin = await (await pagina()).enTurno();
+    await nada();
+    expect([vigilantes.length, minimo]).toEqual([1, 1]);
+    fin(); await nada();
+    expect([vigilantes, encendido.directa]).toEqual([[], false]);
+  });
+  it("si la página nueva abre con el GPS ya apagado (pasó el corte), apaga lo que dejó la anterior", async () => {
+    arranca(); encendido.reloj = true;
+    await (await pagina()).enTurno();
+    (await pagina()).apaga(); await nada();
+    expect([vigilantes, encendido]).toEqual([[], { directa: false, reloj: false }]);
+  });
+  it("el que no se pudo quitar se vuelve a intentar", async () => {
+    arranca();
+    const { enTurno, apaga } = await pagina();
+    const fin = await enTurno();
+    falla = true; fin(); await nada();
+    expect(vigilantes).toHaveLength(1);
+    falla = false; apaga(); await nada();
+    expect(vigilantes).toEqual([]);
+  });
+  it("sin sessionStorage, y en un navegador, no revienta", async () => {
+    arranca(); vi.stubGlobal("sessionStorage", undefined);
+    const p = await pagina(); (await p.enTurno())(); await nada();
+    expect(vigilantes).toEqual([]);
+    vi.stubGlobal("window", {}); expect(() => p.apaga()).not.toThrow();
+  });
+  it("LocationTracker lo apaga cuando consta que no toca rastrear, y sin señal al marcar la entrada sube la página", async () => {
+    const { readFileSync } = await import("node:fs");
+    const lt = readFileSync("src/components/LocationTracker.tsx", "utf8");
+    expect(lt).toContain("const seguroApagado = !track && (apagado || (ready && deliveries.length > 0 && shifts.length > 0));");
+    expect(lt).toContain("if (seguroApagado && isNativeApp()) apagaElGpsNativo();");
+    expect(lt).toContain('useLiveLocation(track, !!shift?.id.startsWith("local-"));');
+    expect(readFileSync("src/lib/useLiveLocation.ts", "utf8")).toContain("const llave = sinRedRef.current ? null : await pideLlaveDeGps();");
   });
 });

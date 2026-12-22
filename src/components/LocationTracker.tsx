@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { useLiveLocation } from "@/lib/useLiveLocation";
 import { deviceId, isShiftDevice } from "@/lib/device-id";
-import { isNativeApp, openLocationSettings } from "@/lib/native-bridge";
+import { apagaElGpsNativo, isNativeApp, openLocationSettings } from "@/lib/native-bridge";
 import { avisoDeGps } from "@/lib/gps-del-turno";
 import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO, trabajoHoy, turnoEnciendeElGps } from "@/lib/turno-automatico";
 import { diaDelPunto, topeDelDia } from "@/lib/corte-del-gps";
@@ -102,7 +102,12 @@ export function LocationTracker({ me }: { me: Profile }) {
     return isNativeApp();
   }, [shift, apagado, hoy, trabajando]);
 
-  const { status, native } = useLiveLocation(track);
+  const { status, native } = useLiveLocation(track, !!shift?.id.startsWith("local-"));
+
+  // Una página recargada con el GPS ya apagado no tiene nada suyo que parar, pero la anterior pudo dejar a Android leyendo. Solo
+  // cuando consta que no toca rastrear: pasó el corte, o los turnos y las órdenes ya llegaron.
+  const seguroApagado = !track && (apagado || (ready && deliveries.length > 0 && shifts.length > 0));
+  useEffect(() => { if (seguroApagado && isNativeApp()) apagaElGpsNativo(); }, [seguroApagado]);
 
   // The shift remembers the last status, written once per change (not per fix).
   const escritoRef = useRef<string | null>(null);

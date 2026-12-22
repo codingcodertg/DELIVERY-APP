@@ -77,8 +77,11 @@ async function batteryPct(): Promise<number | null> {
   return Math.max(0, Math.min(100, Math.round(b.level * 100)));
 }
 
-/** Watch and report position while `active` is true. */
-export function useLiveLocation(active: boolean): { status: LocationStatus; lastAt: string | null; native: boolean } {
+/**
+ * Watch and report position while `active` is true. `sinRed`: el turno se marcó sin señal y aún no llegó al servidor; Android no
+ * sube solo (la ingesta tira lo que no cae en un turno que ella conozca) y la página lo hace, con su propia cola.
+ */
+export function useLiveLocation(active: boolean, sinRed = false): { status: LocationStatus; lastAt: string | null; native: boolean } {
   const { pushLocation } = useData();
   const [status, setStatus] = useState<LocationStatus>("off");
   const [lastAt, setLastAt] = useState<string | null>(null);
@@ -100,6 +103,8 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
   const acceptedRef = useRef<{ lat: number; lng: number; at: number } | null>(null);
   // D-838: con la APK 7, Android sube las posiciones solo: la página ya no sube nada, solo enseña el estado.
   const directRef = useRef(false);
+  const sinRedRef = useRef(sinRed);
+  sinRedRef.current = sinRed;
 
   useEffect(() => {
     if (!active) { setStatus("off"); lastRef.current = null; acceptedRef.current = null; pendingRef.current = []; return; }
@@ -256,7 +261,7 @@ export function useLiveLocation(active: boolean): { status: LocationStatus; last
           // D-838 (APK 7): Android sube las posiciones solo, cada 5 s / 10 m, aunque la página esté congelada. La llave se
           // renueva cada vez que la app vuelve al frente. Si no arranca, sigue el camino de siempre (abajo).
           if (directUploadAvailable()) {
-            const llave = await pideLlaveDeGps();
+            const llave = sinRedRef.current ? null : await pideLlaveDeGps();
             const directo = llave && !cancelled ? await startDirectUpload(`${window.location.origin}/api/gps/ingest`, llave, () => {
               if (cancelled) return;
               setStatus("live"); setLastAt(new Date().toISOString());
