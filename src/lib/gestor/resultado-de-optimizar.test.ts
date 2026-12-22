@@ -22,6 +22,8 @@ describe("la línea que deja «Optimizar» en su tarjeta", () => {
     expect(linea(m(10, 60), m(10, 60), false).texto.es).toBe("Ya está en su mejor orden · 10.0 mi · 1 h");
     expect(linea(m(10, 60), m(10, 60), false, false).texto.en).toBe("No better order found · 10.0 mi · 1 h");
   });
+  it("con un relevo que sigue al revés no dice «mejor orden»: dice que se queda como está", () =>
+    expect(resultadoEnLaTarjeta({ r: { cambio: false, antes: m(10, 60), despues: m(10, 60), exacta: true, relevosAlReves: ["b"] }, huella: "h", porCalles: true, detalle: { en: "", es: "" } }).texto.es).toBe("Se queda como está: relevo antes de su paso a · 10.0 mi · 1 h"));
   it("si se midió en línea recta, lo dice", () => expect(linea(m(10, 60), m(9, 50), true, true, false).texto.en).toMatch(/straight line$/));
   it("ofrece deshacer solo si ese Optimizar sigue siendo lo último", () => {
     expect(deshaceEsteOptimizar({ etiqueta: etiquetaDeOptimizar("Ana"), rutas: ["Ana"] }, "Ana", "Ana")).toBe(true);

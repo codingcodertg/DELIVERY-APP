@@ -8,7 +8,7 @@ import { forzaLasQueNoCaben, listaDeLasParadas } from "@/lib/reparto-desde-el-ge
 import { colocaEnLaRuta } from "./coloca-en-la-ruta";
 import { costeConElChofer } from "./coste-en-el-recuadro";
 import { rutaDetrasDeLaSuya } from "./ruta-a-un-chofer";
-import { conLosRelevosEnOrden, relevosAlReves } from "./relevo-en-la-ruta";
+import { conLosRelevosEnOrden, relevoEnUnaVisita, relevosAlReves } from "./relevo-en-la-ruta";
 import { sueltaEnElNombre } from "./soltar-en-el-nombre";
 import { repartoConRelevosEnOrden } from "./relevo-en-el-reparto";
 
@@ -115,6 +115,15 @@ describe("una lista ya armada", () => {
     expect(claves(conLosRelevosEnOrden(junta, new Set(["a"]), AB))).toEqual(["Pa", "Da", "Px", "Pb", "Db", "Dx"]);
     expect(conLosRelevosEnOrden(junta, new Set(["x"]), AB)).toBe(junta);
   });
+});
+
+it("a se descarga y b se carga en UNA parada: bien puestos solo si a va delante; en dos visitas, manda la hora", () => {
+  const l: ParadaDeLaLista[] = [{ tipo: "P", ordenes: ["a"], tienda: "S1" }, { tipo: "D", orden: "a" }, { tipo: "P", ordenes: ["b"], tienda: "S2" }, { tipo: "D", orden: "b" }];
+  const visita = [{ ordenes: ["a"] }, { ordenes: ["a", "b"], ordenesDeEntrega: ["a"] }, { ordenes: ["b"], ordenesDeEntrega: ["b"] }] as Parameters<typeof relevoEnUnaVisita>[0];
+  expect(relevoEnUnaVisita(visita, l, "b", "a")).toBe(true);
+  expect(relevoEnUnaVisita(visita, [l[0], l[2], l[1], l[3]], "b", "a")).toBe(false);
+  expect(relevoEnUnaVisita([visita[0], { ordenes: ["a"], ordenesDeEntrega: ["a"] }, { ordenes: ["b"] }, visita[2]] as typeof visita, l, "b", "a")).toBe(false);
+  expect(relevoEnUnaVisita(visita, l.slice(2), "b", "a")).toBe(false); // a va en otro camión
 });
 
 describe("«Asignar a varios choferes»: lo que se confirma ya va en orden", () => {

@@ -35,10 +35,21 @@ describe("un guardado que no termina no se calla", () => {
   });
 });
 
+describe("una sola hora de salida para la tarjeta, el recuadro, Asignar, Mejor lugar, Optimizar y repartir", () => {
+  it("la elegida ese día > la entrada de su turno > las 08:30 (`horaDeSalida`)", () => {
+    expect(p).toContain("const inicioDe = (laneKey: string): number => horaDeSalida({ delDia: salidaElegidaDe(laneKey), turno: entradaDelTurno.get(driverOf(laneKey).trim()), defecto: DAY_START_MIN }).min;");
+    expect(p).toContain("salidaPrevistaDe: inicioDe,");
+    // Las tres medidas de colocar y optimizar, y el reparto.
+    expect(p.match(/salidaMin: inicioDe\(laneKey\)/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(p).toContain("entrada: inicioDe(c.nombre)");
+    expect(p).not.toContain("salidaElegidaDe(laneKey) ?? DAY_START_MIN");
+  });
+});
+
 describe("cada camino que mete órdenes conoce los relevos del día (D-994)", () => {
   it("la misma tabla para todos, y la hora de un paso a que se mueve no cuenta", () => {
     expect(p).toContain("antesDe: relevosDelDia };");
     expect(p).toContain("recogidaDesde: esperasDeRelevo(l, enEsta),");
-    for (const x of ["lecturaDe(bucket, stops).paradas, relevosDelDia)", "repartoConRelevosEnOrden(forzaLasQueNoCaben(", "new Set(x.nuevas), relevosDelDia)", "optimizaConRelevos({ ...entrada, recogidaDesde,"]) expect(p).toContain(x);
+    for (const x of ["lecturaDe(bucket, stops).paradas, relevosDelDia)", "repartoConRelevosEnOrden(forzaLasQueNoCaben(", "r = repartir(desde)", "optimizaConRelevos({ ...entrada, recogidaDesde,"]) expect(p).toContain(x);
   });
 });

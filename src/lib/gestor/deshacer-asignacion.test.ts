@@ -140,6 +140,13 @@ describe("deshacer «Quitar» cuando otra persona metió una orden en ese puesto
       for (const w of p.escrituras) expect(w.parche.pickup_seq!).toBeLessThan(w.parche.route_seq!);
     }
   });
+  it("su puesto está libre pero otra tiene el número de su recogida: vuelve a su puesto, y la recogida al libre más cercano", () => {
+    const l: [string, number, number][] = [["o1", 0, -0.5], ["o3", 2, 0.5]];
+    const { p, parche } = tras(l);
+    expect(parche).toEqual({ assigned_driver: "Ana", route_seq: 1, pickup_seq: 0.501 });
+    const h = trasVolverAsignacion(anota(HISTORIAL_VACIO, quitada()), "deshacer", p.vuelven, p.conVecinas, p.reubicadas);
+    expect(vuelta(h.rehacer[0], [fila("o2", e("Ana", 1, 0.501))], { dir: "rehacer", ocupantes: ocupa(l) }).saltos).toEqual([]);
+  });
   it("Ctrl+Y después parte de donde quedó, no de donde estaba", () => {
     const l: [string, number, number][] = [["o1", 0, -0.5], ["o9", 1, 0.5], ["o3", 2, 1.5]];
     const p = tras(l).p;

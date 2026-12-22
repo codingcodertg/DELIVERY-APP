@@ -84,7 +84,7 @@ import { avisoDeOptimizar, entradaDeOptimizar, puntosDeLaEntrada, tiemposDeLaRut
 import { basesPorNombreDelDia, extremosDeLaRuta, opcionesDeSalida, salidaElegida, type BaseDelDia } from "@/lib/base-del-dia";
 import { useBasesDelDia } from "@/lib/usa-base-del-dia";
 import { useSalidasDelDia } from "@/lib/usa-salida-del-dia";
-import { minutosDeTexto, salidaTrasElCambio, salidasPorNombreDelDia, textoDeMinutos } from "@/lib/salida-del-dia";
+import { horaDeSalida, minutosDeTexto, salidaTrasElCambio, salidasPorNombreDelDia, textoDeMinutos } from "@/lib/salida-del-dia";
 import { esVentanaDura, minutosDeHora } from "@/lib/route-settings";
 import { useBasesDeChofer } from "@/lib/usa-bases";
 import { useAjustesDeChofer } from "@/lib/usa-ajustes-de-chofer";
@@ -159,7 +159,7 @@ import { destinoBajoElPuntero, superaElUmbral, type DestinoDelPuntero, type Moti
 import { CerrarAviso } from "@/components/CerrarAviso";
 import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { optimizaConRelevos } from "@/lib/gestor/optimiza-con-relevos";
-import { conLosRelevosEnOrden } from "@/lib/gestor/relevo-en-la-ruta";
+import { relevoEnUnaVisita } from "@/lib/gestor/relevo-en-la-ruta";
 import { repartoConRelevosEnOrden } from "@/lib/gestor/relevo-en-el-reparto";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
 import { rutaDetrasDeLaSuya } from "@/lib/gestor/ruta-a-un-chofer";
@@ -2060,8 +2060,10 @@ export default function RoutesPage() {
     const iniciales = [...(byDriver.get(laneKey) ?? [])];
     const listaInicial = lecturaDe(laneKey, iniciales).paradas;
     const { paradas: lista, colocadas, alFinal } = colocaEnLaRuta(paraMeterEnLaRuta(laneKey, marcadas, base));
-    // Una sola escritura con todo lo colocado. Si nada cambió de lugar, no se escribe nada (ni un deshacer vacío).
-    if (!mismaSecuencia(listaInicial, lista)) {
+    // Una sola escritura con todo lo colocado. Si nada cambió de lugar, no se escribe nada (ni un deshacer vacío)… salvo que la nueva
+    // se quede al final sin número en una ruta ya ordenada: ahí se guarda, o la tarjeta diría «sin orden guardado».
+    const faltaSuPuesto = marcadas.some((d) => d.route_seq == null) && iniciales.every((d) => d.route_seq != null || marcadas.some((x) => x.id === d.id));
+    if (faltaSuPuesto || !mismaSecuencia(listaInicial, lista)) {
       const nombre = marcadas.map((d) => orderLabel(d)).join(", ");
       if (!(await guardaLaLista(laneKey, iniciales, lista, { en: `Auto-place ${nombre}`, es: `Colocación automática de ${nombre}` }))) throw new Error("no se guardó la colocación");
       // Entra en la asignación que la causó: Ctrl+Z deshace las dos cosas de una vez.
@@ -2450,8 +2452,14 @@ export default function RoutesPage() {
   const [editandoTienda, setEditandoTienda] = useState<string | null>(null);
   const salidasDelDiaPorNombre = useMemo(() => (modo === "dia" ? salidasPorNombreDelDia(salidasDelDia.salidas, users) : new Map<string, number>()), [salidasDelDia.salidas, users, modo]);
   const salidaElegidaDe = (laneKey: string): number | undefined => salidasDelDiaPorNombre.get(driverOf(laneKey).trim());
-  /** La hora a la que sale esa ruta para las cuentas en línea recta (Optimizar, Mejor lugar, horario): la del día, o las 08:00. */
-  const inicioDe = (laneKey: string): number => salidaElegidaDe(laneKey) ?? DAY_START_MIN;
+  // D-906: la entrada de su turno (Ajustes → Rutas), por nombre.
+  const entradaDelTurno = useMemo(() => {
+    const nombreDe = new Map(users.map((x) => [x.id, (x.full_name ?? "").trim()]));
+    return new Map(ajustesDeChofer.flatMap((f): [string, number][] => { const m = minutosDeHora(f.shift_start), n = nombreDe.get(f.profile_id); return m != null && n ? [[n, m]] : []; }));
+  }, [ajustesDeChofer, users]);
+  /** A qué hora sale esa ruta, para TODO (la tarjeta, el recuadro, Asignar, Mejor lugar, Optimizar, repartir, el horario): la
+   *  elegida ese día > la entrada de su turno > las 08:30 (`horaDeSalida`). */
+  const inicioDe = (laneKey: string): number => horaDeSalida({ delDia: salidaElegidaDe(laneKey), turno: entradaDelTurno.get(driverOf(laneKey).trim()), defecto: DAY_START_MIN }).min;
 
   // Lo del día sin chofer. Es lo que cuentan el resumen, la pestaña y el tablero (y contaba «Auto-asignar», quitado en
   // D-437): el DÍA, sea cual sea el chip de la tabla. Hasta D-393 el chip «Atrasadas» cambiaba también esta lista, y con él el «Sin programar» del
@@ -2890,18 +2898,13 @@ export default function RoutesPage() {
   const delDiaDe = (clave: string): Delivery[] => rutaDelDia.get(clave) ?? [];
   const seMide = (clave: string) => delDiaDe(clave).length > 0 && pasaFiltro(clave) && (modo === "dia" || selected.has(clave));
   const rutasAMedir = [...lanes.filter((l) => selected.has(l.key)), ...lanes.filter((l) => !selected.has(l.key))].map((l) => l.key).filter(seMide);
-  // D-906: a qué hora sale cada chofer si aún no ha hecho nada —la entrada de su turno, de Ajustes → Rutas; sin fila, las
-  // 08:00 de siempre— y dónde está su camión ahora (TrackSolid, D-900), si lo tiene enlazado y está a la vista.
-  const entradaDelTurno = useMemo(() => {
-    const nombreDe = new Map(users.map((x) => [x.id, (x.full_name ?? "").trim()]));
-    return new Map(ajustesDeChofer.flatMap((f): [string, number][] => { const m = minutosDeHora(f.shift_start), n = nombreDe.get(f.profile_id); return m != null && n ? [[n, m]] : []; }));
-  }, [ajustesDeChofer, users]);
+  // D-906: dónde está el camión de cada chofer ahora (TrackSolid, D-900), si lo tiene enlazado y está a la vista.
   const camionDelChofer = useMemo(() => new Map((rastreadores.disponible ? rastreadores.camiones : []).flatMap((c): [string, { lat: number; lng: number; en: string }][] =>
     (c.chofer && c.lat != null && c.lng != null && c.posicionEn ? [[c.chofer.trim(), { lat: c.lat, lng: c.lng, en: c.posicionEn }]] : []))), [rastreadores.disponible, rastreadores.camiones]);
   const { finDeLaRuta, routeInfo, routeStats, routeLines, routeEtas, routeSinHora, depotCoords, routerInfo, getDepotCoords, baseDeLaRuta, clearRouteFor, reintentaLaMedida, estadoDeLaMedida } = useMedidaDeRutas<Delivery>({
     date, porChofer: rutaDelDia, rutasAMedir, seMide,
     listaDe: (clave, delDia) => listaDelDia(diaDe(clave, pendientesDelDia(delDia), undefined, false).paradas),
-    salidaPrevistaDe: (clave) => salidaElegidaDe(clave) ?? entradaDelTurno.get(driverOf(clave).trim()),
+    salidaPrevistaDe: inicioDe,
     salidaDelDiaDe: salidaElegidaDe,
     camionDe: (clave) => camionDelChofer.get(driverOf(clave).trim()) ?? null,
     tiendaBaseDe, coordsDeTienda,
@@ -3496,11 +3499,13 @@ export default function RoutesPage() {
     const etiqueta = etiquetaDelReparto(rutas.reduce((n, x) => n + x.nuevas.length, 0), rutas.map((x) => x.nombre));
     for (const x of rutas) {
       const laneKey = x.nombre;
-      const suyas = byDriver.get(laneKey) ?? [];
+      // Lo que se confirmó, tal cual: la suya sin mover (menos lo que se fue a otro) y las que llegan en su puesto (D-1201).
+      const estan = new Set(x.paradas.map((q) => q.orden));
+      const suyas = (byDriver.get(laneKey) ?? []).filter((d) => estan.has(d.id));
       const traidas = x.nuevas.filter((id) => !suyas.some((d) => d.id === id)).map((id) => porId.get(id)).filter((d): d is Delivery => !!d);
       const stops = [...suyas, ...traidas];
-      const lista = conLosRelevosEnOrden(listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null, suyas.map((d) => d.id)), new Set(x.nuevas), relevosDelDia);
-      const desde = inicioDeLaRuta(laneKey, stops);
+      const lista = listaDeLasParadas(x.paradas, (id) => porId.get(id)?.store ?? null);
+      const desde = numeracionSinLasTraidas(stops, traidas, (s) => inicioDeLaRuta(laneKey, s));
       const e = escrituraDeLaLista(lista, desde);
       const recogidas = hayRecogidaGuardada ? e.pickupSeqById : undefined;
       clearRouteFor(laneKey);
@@ -3534,7 +3539,8 @@ export default function RoutesPage() {
     try {
       // Lo que cada elegido ya lleva hoy, en el orden de su tarjeta (lo pendiente: lo hecho no se mueve ni cuenta, D-459).
       const yaLlevan = Object.fromEntries(elegidos.map((c) => [c.id, paradasDeLaLista(lecturaDe(c.nombre, byDriver.get(c.nombre) ?? []).paradas)]));
-      const peticion = { entrada: diaParaElMotor.entrada, seleccionadas, elegidos: elegidos.map((c) => c.id), yaLlevan };
+      const delDia = { ...diaParaElMotor.entrada, choferes: diaParaElMotor.entrada.choferes.map((c) => ({ ...c, entrada: inicioDe(c.nombre) })) };
+      const peticion = { entrada: delDia, seleccionadas, elegidos: elegidos.map((c) => c.id), yaLlevan };
       // Los tiempos por calles de los puntos que entran, como «🧭 Optimizar» (D-461): UNA petición a `/api/route-matrix`, con
       // memoria por forma mientras la pantalla esté abierta; lo que no conteste se estima en línea recta y el resumen lo dice.
       const puntos = puntosDelReparto(entradaDelReparto(peticion).entrada, diaParaElMotor.puntos);
@@ -3545,10 +3551,10 @@ export default function RoutesPage() {
       // en las rutas; si el paso a también se repartió aquí, con la llegada que le dio el motor, y se vuelve a repartir.
       const desdeFuera = recogidaDesdeDelRelevo(dayOrders, (id) => etaDeEntregaEn(routeEtas, id));
       // Lo que el motor deja fuera y se puede llevar se fuerza al final de un elegido (`forzaLasQueNoCaben`): se asigna, y se avisa.
-      const repartir = (desde: ReadonlyMap<string, number>) => { const pet = { ...peticion, entrada: { ...diaParaElMotor.entrada, ordenes: conRecogidaDesde(diaParaElMotor.entrada.ordenes, desde), matriz: medida.matriz }, parametros: diaParaElMotor.parametros }; return repartoConRelevosEnOrden(forzaLasQueNoCaben(reparteEntre(pet), pet), pet, relevosDelDia); };
+      const repartir = (desde: ReadonlyMap<string, number>) => { const pet = { ...peticion, entrada: { ...delDia, ordenes: conRecogidaDesde(delDia.ordenes, desde), matriz: medida.matriz }, parametros: diaParaElMotor.parametros }; return repartoConRelevosEnOrden(forzaLasQueNoCaben(reparteEntre(pet), pet), pet, relevosDelDia); };
       let r = repartir(desdeFuera);
       {
-        const llegadas = llegadasDelPlan(r.plan.rutas);
+        const llegadas = llegadasDelPlan(r.rutas.map((x) => x.ruta));
         const desde = new Map(desdeFuera);
         let cambio = false;
         for (const [b, a] of pasoAnteriorPorId(dayOrders)) {
@@ -3777,8 +3783,10 @@ export default function RoutesPage() {
     const sellos = sellosDe(await leeAsignaciones(Object.keys(m.despues)));
     setHistorial((h) => trasVolverAsignacion(resella(h, sellos), dir, volvieron, plan.conVecinas && fallidas.size === 0, plan.reubicadas));
     setAvisoMejorLugar(null);
-    const a = textoDeVuelta(dir, m.etiqueta, volvieron.length, saltos, (id) => { const d = deliveriesRef.current.find((x) => x.id === id); return d ? facturaYId(d).principal : id.slice(0, 6); }, Object.keys(plan.reubicadas).filter((id) => volvieron.includes(id)));
-    notify(t(a.en, a.es), saltos.length || Object.keys(plan.reubicadas).length ? { ms: 8000 } : undefined);
+    // Solo se avisa de la que cambió de PUESTO; la que solo cambió el número de su recogida quedó donde estaba.
+    const movidas = Object.keys(plan.reubicadas).filter((id) => volvieron.includes(id) && plan.reubicadas[id].route_seq !== objetivoDe(m, dir)[id]?.route_seq);
+    const a = textoDeVuelta(dir, m.etiqueta, volvieron.length, saltos, (id) => { const d = deliveriesRef.current.find((x) => x.id === id); return d ? facturaYId(d).principal : id.slice(0, 6); }, movidas);
+    notify(t(a.en, a.es), saltos.length || movidas.length ? { ms: 8000 } : undefined);
   };
   // Va EN FILA con los demás movimientos: pulsado mientras algo se guarda, espera su turno en vez de perderse.
   const vuelveYaRef = useRef<(dir: Direccion, soloSi?: string) => Promise<void>>(async () => undefined);
@@ -5367,7 +5375,7 @@ export default function RoutesPage() {
         // D-994: un paso b de relevo que esta ruta recoge antes de que llegue su paso a (+1 h), o sin saber cuándo llega.
         const enEstaRuta = new Set(stops.map((d) => d.id));
         const relevosTarde = relevosAntesDeTiempo(dayOrders, (id) => etaDeRecogidaEn({ [u.key]: routeEtas[u.key] }, id), (id) => etaDeEntregaEn(routeEtas, id))
-          .filter((x) => enEstaRuta.has(x.paso));
+          .filter((x) => enEstaRuta.has(x.paso) && !relevoEnUnaVisita(dia.paradas, lectura.paradas, x.paso, x.anterior));
         // Tapping anywhere on the card that isn't a stop row drops the
         // single-stop focus, so the map goes back to this driver's whole day.
         // That's the "tap outside" way back out.
@@ -5891,7 +5899,9 @@ export default function RoutesPage() {
                         );
                       }
                       // Flag a stop whose measured ETA lands after its window closes.
-                      const eta = routeEtas[u.key]?.[d.id];
+                      // Descargada en la misma visita en la que carga: su hora es la de esa visita (la medida la guarda como recogida).
+                      const visita = dia.paradas[dia.deFila[k] - 1];
+                      const eta = routeEtas[u.key]?.[d.id] ?? (visita?.ordenesDeEntrega?.includes(d.id) ? routeEtas[u.key]?.[claveDeRecogida(visita.ordenes)] : undefined);
                       const win = parseWindow(d.delivery_windows);
                       const etaMin = eta ? parseInt(eta.slice(0, 2), 10) * 60 + parseInt(eta.slice(3, 5), 10) : null;
                       const late = etaMin != null && win != null && etaMin > win[1];

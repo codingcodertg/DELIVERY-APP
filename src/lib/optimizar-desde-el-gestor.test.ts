@@ -472,6 +472,11 @@ describe("5 · el aviso al terminar dice lo ganado, y lo que queda mal", () => {
     const tarde = medida(156.7, 428, [{ orden: "3", minutos: 41, estrecha: true }]);
     expect(aviso({ antes: tarde, despues: tarde, cambio: false }).es).toBe("🧭 Chofer Uno: ya está en buen orden (156.7 mi · 7 h 8 min). No se cambió nada: ningún orden baja las millas o el tiempo sin empeorar otra cosa. ⚠ Aún llega tarde a 1 entrega(s): F-3 41 min — evitarlo costaría más millas o más tiempo.");
   });
+  it("un relevo que sigue al revés: ni «buen orden» ni silencio", () => {
+    const igual = medida(156.7, 428), a = aviso({ antes: igual, despues: igual, cambio: false }, { r: { cambio: false, sinPunto: 0, exacta: true, medida: "real", antes: igual, despues: igual, relevosAlReves: ["3"] } });
+    expect(a.en).toBe("🧭 Chofer Uno: left as it is (156.7 mi · 7 h 8 min). ⚠ Relay F-3 is picked up before its leg A arrives, and no order was found that fixes it without making something else worse: move it by hand.");
+    expect(a.es).not.toContain("buen orden");
+  });
   it("si NO hubo tiempos por calles —no contestó, contestó el estimado, o faltó algún tramo—, dice que es línea recta", () => {
     const r = { antes: medida(100, 300), despues: medida(90, 280) };
     const dice = " ⚠ Medido en línea recta (estimado): no se pudieron pedir los tiempos por calles.";

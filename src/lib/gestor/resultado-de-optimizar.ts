@@ -18,7 +18,7 @@ export interface ResultadoEnLaTarjeta {
 }
 
 export function resultadoEnLaTarjeta(a: {
-  r: Pick<ResultadoDeOptimizar, "cambio" | "antes" | "despues" | "exacta">; huella: string; porCalles: boolean; detalle: { en: string; es: string };
+  r: Pick<ResultadoDeOptimizar, "cambio" | "antes" | "despues" | "exacta"> & { relevosAlReves?: readonly string[] }; huella: string; porCalles: boolean; detalle: { en: string; es: string };
 }): ResultadoEnLaTarjeta {
   const { antes, despues, cambio, exacta } = a.r;
   const recta = a.porCalles ? { en: "", es: "" } : { en: " · straight line", es: " · en línea recta" };
@@ -28,7 +28,8 @@ export function resultadoEnLaTarjeta(a: {
     : `${mi(despues.millas)} mi · ${horas(jornada(despues))}`;
   const [nA, nD] = [antes.tarde.length, despues.tarde.length];
   // «En su mejor orden» solo si se probaron todos; en una ruta larga lo honrado es «no se encontró otro mejor».
-  const sinCambio = exacta ? { en: "Already in its best order", es: "Ya está en su mejor orden" } : { en: "No better order found", es: "No se encontró un orden mejor" };
+  const sinCambio = a.r.relevosAlReves?.length ? { en: "Left as it is: relay before its leg A", es: "Se queda como está: relevo antes de su paso a" }
+    : exacta ? { en: "Already in its best order", es: "Ya está en su mejor orden" } : { en: "No better order found", es: "No se encontró un orden mejor" };
   return {
     huella: a.huella, cambio, detalle: a.detalle,
     texto: cambio ? { en: cifras + recta.en, es: cifras + recta.es } : { en: `${sinCambio.en} · ${cifras}${recta.en}`, es: `${sinCambio.es} · ${cifras}${recta.es}` },

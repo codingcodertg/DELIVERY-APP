@@ -1,5 +1,6 @@
 import type { AntesDe } from "@/lib/inserta-el-par";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
+import type { ParadaFisica } from "./paradas-numeradas";
 
 /**
  * Los dos pasos de un relevo en la MISMA ruta: el paso b no se recoge antes de que el paso a llegue a la tienda de relevo
@@ -15,6 +16,13 @@ const filaDe = (l: Lista, tipo: "P" | "D", id: string): number => l.findIndex((p
 /** Los pasos b que en esta lista se recogen antes de que llegue su paso a. */
 export const relevosAlReves = (lista: Lista, antesDe: AntesDe): string[] => [...antesDe]
   .filter(([b, a]) => { const p = filaDe(lista, "P", b); return p >= 0 && p < filaDe(lista, "D", a); }).map(([b]) => b);
+
+/** ¿El paso a se descarga y el paso b se carga en UNA parada, y en ese orden? Entonces están bien puestos, y no hay dos horas que
+ *  comparar: la medida da una sola, la de la visita. `paradas`: las del día, numeradas; `lista`: las filas en su orden. */
+export function relevoEnUnaVisita(paradas: readonly Pick<ParadaFisica, "ordenes" | "ordenesDeEntrega">[], lista: Lista, b: string, a: string): boolean {
+  const descarga = filaDe(lista, "D", a), carga = filaDe(lista, "P", b);
+  return descarga >= 0 && descarga < carga && paradas.some((p) => !!p.ordenesDeEntrega?.includes(a) && p.ordenes.includes(b) && !p.ordenesDeEntrega.includes(b));
+}
 
 const saca = (lista: Lista, id: string): { resto: ParadaDeLaLista[]; suyas: ParadaDeLaLista[] } => {
   const resto: ParadaDeLaLista[] = [], suyas: ParadaDeLaLista[] = [];

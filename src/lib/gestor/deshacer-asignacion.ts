@@ -87,6 +87,11 @@ export function planDeVuelta(e: {
   return { escrituras, saltos, vuelven, conVecinas, reubicadas };
 }
 
+/** El número libre más cercano a `era` para una recogida, siempre delante de su entrega (`seq`). */
+function recogidaLibre(era: number, seq: number, ocupados: ReadonlySet<number>): number {
+  for (let k = 0; ; k++) for (const v of [era + k * 0.001, era - k * 0.001].map((x) => Math.round(x * 10000) / 10000)) if (v < seq && !ocupados.has(v)) return v;
+}
+
 /**
  * Otra persona pudo meter una orden en el puesto que dejó la que vuelve. Las que están no se mueven (D-1201) ni se pisan: la
  * que vuelve toma el puesto libre más cercano (a igual distancia, el de después) y se recoge justo antes de su entrega.
@@ -100,16 +105,22 @@ function alPuestoLibre(ids: readonly string[], objetivo: Foto, ahora: Foto, ocup
     const seqs = new Set(fijos.flatMap((x) => (x.route_seq == null ? [] : [x.route_seq])));
     const picks = new Set(fijos.flatMap((x) => (x.pickup_seq == null ? [] : [Number(x.pickup_seq)])));
     const suyas = ids.filter((id) => objetivo[id].assigned_driver === ruta && objetivo[id].route_seq != null);
-    const chocan = suyas.filter((id) => seqs.has(objetivo[id].route_seq!) && !mismoEstado(ahora[id], objetivo[id]));
-    for (const id of suyas) if (!chocan.includes(id)) { seqs.add(objetivo[id].route_seq!); if (objetivo[id].pickup_seq != null) picks.add(objetivo[id].pickup_seq!); }
+    const seMueve = (id: string) => !mismoEstado(ahora[id], objetivo[id]);
+    const chocan = suyas.filter((id) => seqs.has(objetivo[id].route_seq!) && seMueve(id));
+    for (const id of suyas) if (!chocan.includes(id)) seqs.add(objetivo[id].route_seq!);
+    // La entrega vuelve a su puesto, pero otra tiene ya el número de su recogida: el libre más cercano, delante de su entrega.
+    for (const id of suyas) if (!chocan.includes(id) && objetivo[id].pickup_seq != null) {
+      const pick = picks.has(objetivo[id].pickup_seq!) && seMueve(id) ? recogidaLibre(objetivo[id].pickup_seq!, objetivo[id].route_seq!, picks) : objetivo[id].pickup_seq!;
+      picks.add(pick);
+      if (pick !== objetivo[id].pickup_seq) out[id] = { route_seq: objetivo[id].route_seq!, pickup_seq: pick };
+    }
     for (const id of chocan) {
       const era = objetivo[id].route_seq!;
       let seq = era;
       for (let d = 1; seqs.has(seq); d++) seq = !seqs.has(era + d) ? era + d : era - d >= 0 && !seqs.has(era - d) ? era - d : era;
       seqs.add(seq);
       if (objetivo[id].pickup_seq == null) { out[id] = { route_seq: seq }; continue; }
-      let pick = seq - 0.5;
-      for (let k = 1; picks.has(pick); k++) pick = Math.round((seq - 0.5 + k * 0.001) * 10000) / 10000;
+      const pick = recogidaLibre(seq - 0.5, seq, picks);
       picks.add(pick);
       out[id] = { route_seq: seq, pickup_seq: pick };
     }
