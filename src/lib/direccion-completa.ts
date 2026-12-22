@@ -109,7 +109,8 @@ export interface DireccionARevisar {
 }
 
 type FilaConDirecciones = Pick<Partial<Delivery>,
-  "order_type" | "store" | "pickup_name" | "pickup_address" | "delivery_address" | "delivery_lat" | "delivery_lng" | "delivery_pin_source">;
+  "order_type" | "store" | "pickup_name" | "pickup_address" | "delivery_address" | "delivery_lat" | "delivery_lng" | "delivery_pin_source"
+  | "pickup_point_lat" | "pickup_point_lng">;
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -120,7 +121,7 @@ const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase().re
 export function direccionesARevisar(
   fila: FilaConDirecciones,
   anterior: FilaConDirecciones | null | undefined,
-  tiendas: readonly { name: string }[],
+  tiendas: readonly { name: string; address?: string | null }[],
   reglas: OrderTypeRules | undefined,
 ): DireccionARevisar[] {
   const out: DireccionARevisar[] = [];

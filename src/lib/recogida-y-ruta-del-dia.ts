@@ -30,12 +30,13 @@ export type RecogidaParaElChofer =
  * espacios de más, como `puntosDelTrazoPublicado`). Una orden sin ningún nombre de recogida no está en tienda.
  */
 export function recogidaParaElChofer(
-  d: { pickup_name?: string | null; pickup_address?: string | null; store?: string | null; order_type?: string | null },
-  tiendas: readonly { name: string }[],
+  d: { pickup_name?: string | null; pickup_address?: string | null; store?: string | null; order_type?: string | null;
+    pickup_point_lat?: number | null; pickup_point_lng?: number | null },
+  tiendas: readonly { name: string; address?: string | null }[],
   /** D-782 (223): con las reglas, una recogida LIBRE (Otro, Proveedor) nunca es tienda, diga lo que diga el nombre. */
   reglas?: OrderTypeRules,
 ): RecogidaParaElChofer {
-  if (reglas && recogidaLibreDeLaOrden(d, reglas)) {
+  if (reglas && recogidaLibreDeLaOrden(d, reglas, tiendas)) {
     return { enTienda: false, nombre: (d.pickup_name ?? "").trim() || null, direccion: (d.pickup_address ?? "").trim() || null };
   }
   const nombre = (d.pickup_name ?? "").trim() || (d.store ?? "").trim() || null;
