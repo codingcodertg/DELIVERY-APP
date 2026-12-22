@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         // the web app checks battery-optimisation state as soon as a driver
         // clocks in.
         registerPlugin(BatteryGuardPlugin.class);
+        registerPlugin(PlayUpdatePlugin.class); // APK 18: actualización de Google Play dentro de la app
         super.onCreate(savedInstanceState);
         // D-917: the camera of <input capture> when the app has no camera permission (asks; if denied, falls back to
         // the gallery with a hint instead of doing nothing). Still in onCreate, so its launchers register before onStart.
@@ -35,22 +36,10 @@ public class MainActivity extends BridgeActivity {
      * user agent mientras carga la primera página la vuelve a cargar con el nuevo, así que la marca llega desde el inicio.
      */
     private void marcaSiVieneDePlay() {
-        if (!"com.android.vending".equals(instaladorDeLaApp())) return;
+        if (!PlayUpdatePlugin.vieneDePlay(this)) return;
         android.webkit.WebSettings ajustes = getBridge().getWebView().getSettings();
         String ua = ajustes.getUserAgentString();
         if (ua != null && !ua.contains("RDZPlay")) ajustes.setUserAgentString(ua + " RDZPlay");
-    }
-
-    @SuppressWarnings("deprecation")
-    private String instaladorDeLaApp() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                return getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName();
-            }
-            return getPackageManager().getInstallerPackageName(getPackageName());
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /**
