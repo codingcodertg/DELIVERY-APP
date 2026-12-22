@@ -97,3 +97,37 @@ describe("cada quien, su tienda", () => {
     expect(corte(llega(PHR), mision).motivo).toBe("tope");
   });
 });
+
+describe("con solo lo que se guardó sale el mismo corte (un servidor recién arrancado en cada envío)", () => {
+  const p = (hhmm: string, lat: number): PuntoDelChofer => ({ recorded_at: new Date(h(hhmm)).toISOString(), lat, lng: -90, accuracy_m: 8 });
+  it("el GPS tiembla fuera del círculo justo a las 6 y vuelve: corta el punto que está EN la tienda, no el de fuera", () => {
+    const pts = [p("17:55", 30), p("17:59", 30), p("18:00:30", 30.003), p("18:01", 30), p("18:02", 30)];
+    const c = corte(pts);
+    expect(c).toEqual({ hasta: h("18:01"), motivo: "tienda" });
+    expect(corte(pts.filter((x) => !despuesDelCorte(Date.parse(x.recorded_at), c)))).toEqual(c);
+  });
+  it("120 tardes al azar, en lotes: nada guardado después del primer corte, y nada tirado si no llegó", () => {
+    let s = 5; const azar = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    const seis = seisDelDia(DIA); let fugas = 0, tirados = 0, cortes = 0;
+    for (let k = 0; k < 120; k++) {
+      const llega = -30 + Math.floor(azar() * 80), queda = 1 + Math.floor(azar() * 30), paso = 10 + Math.floor(azar() * 50);
+      const pts: PuntoDelChofer[] = [];
+      for (let seg = -2400; seg < 3540; seg += paso) {
+        const m = seg / 60, d = m < llega ? (llega - m) * 0.004 : m > llega + queda ? (m - llega - queda) * 0.004 : 0;
+        const x = { recorded_at: new Date(seis + seg * 1000).toISOString(), lat: 30 + d + (azar() - 0.5) * 0.0008, lng: -90, accuracy_m: 10 };
+        if (azar() < 0.05) x.accuracy_m = 60;
+        if (azar() < 0.03) x.lat += 0.02;
+        pts.push(x);
+      }
+      let guardado: PuntoDelChofer[] = [], primero: number | null = null;
+      for (let i = 0; i < pts.length; i += 4) {
+        const lote = pts.slice(i, i + 4), c = corte([...guardado.filter((x) => Date.parse(x.recorded_at) >= seis - 600_000), ...lote]);
+        guardado = guardado.concat(c.motivo === "tienda" ? lote.filter((x) => !despuesDelCorte(Date.parse(x.recorded_at), c)) : lote);
+        if (c.motivo === "tienda") primero ??= c.hasta;
+      }
+      if (primero != null) { cortes++; if (guardado.some((x) => Date.parse(x.recorded_at) > primero!)) fugas++; if (llega + queda < -1) tirados++; }
+    }
+    expect([fugas, tirados]).toEqual([0, 0]);
+    expect(cortes).toBeGreaterThan(40);
+  });
+});
