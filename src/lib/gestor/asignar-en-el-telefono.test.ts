@@ -17,9 +17,12 @@ describe("asignar desde el teléfono", () => {
   });
   it("nada pegado ni flotando (D-1036), y en el escritorio no sale", () => {
     expect(fila).not.toMatch(/sticky|fixed|absolute/);
-    const regla = css.slice(css.indexOf(".asignar-en-el-telefono {"), css.indexOf(".asignar-en-el-telefono .btn"));
+    const regla = css.slice(css.indexOf(".asignar-en-el-telefono {"), css.indexOf("min-height: 40px;", css.indexOf(".asignar-en-el-telefono select")));
     expect(regla).not.toMatch(/sticky|fixed|absolute/);
     expect(css).toContain(".orders tr.fila-de-telefono { display: none; }");
+  });
+  it("asignada desde su fila, deja de estar marcada", () => {
+    expect(pagina).toContain("else { manualAssign(d.id, target); setSelectedOrders((s) => new Set([...s].filter((x) => x !== d.id))); }");
   });
   it("la casilla, a tamaño de dedo (medía 4 px)", () => {
     expect(css).toContain('> input[type="checkbox"] { width: 22px; height: 22px;');

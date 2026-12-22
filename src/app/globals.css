@@ -1535,7 +1535,6 @@ body .timetracker-module .wrap { padding-bottom: var(--hueco-de-ayuda); }
   .orders tr.fila-de-telefono td { background: var(--accent-soft); padding: 4px 8px 8px; }
   .asignar-en-el-telefono { display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 80px); }
   .asignar-en-el-telefono select { flex: 1 1 auto; min-width: 0; min-height: 40px; }
-  .asignar-en-el-telefono .btn { flex: none; min-height: 40px; }
 }
 
 /* ---------- Drag-and-drop dispatch board ---------- */

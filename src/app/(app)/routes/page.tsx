@@ -3835,10 +3835,12 @@ export default function RoutesPage() {
       }
       if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
       cierraSinRecolocar(laneKey, huellaDeLaRutaCon(laneKey, lista, todas));
-      const aviso = colocadas[0]
-        ? avisoDelPar({ id: d.id, ruta: laneLabel(laneKey), tienda: tiendaDeRecogida(d), r: colocadas[0].r, paradas: lista, nombre: nombreDeLaOrden })
+      const n = lista.filter((p) => p.tipo === "D").length;
+      // En su propia ruta, lo que cuenta es lo que cambió, no lo que sumaría de cero.
+      const aviso = !cruza ? { en: `#${orderLabel(d)} is now delivery ${r.puesto + 1} of ${n} on ${laneLabel(laneKey)}.`, es: `#${orderLabel(d)} es ahora la entrega ${r.puesto + 1} de ${n} en ${laneLabel(laneKey)}.` }
+        : colocadas[0] ? avisoDelPar({ id: d.id, ruta: laneLabel(laneKey), tienda: tiendaDeRecogida(d), r: colocadas[0].r, paradas: lista, nombre: nombreDeLaOrden })
         : { en: `#${orderLabel(d)} → ${laneLabel(laneKey)}, at the end: ${notaEnPalabras(alFinal[0]?.claves.join(", ") ?? "", "en")}.`, es: `#${orderLabel(d)} → ${laneLabel(laneKey)}, al final: ${notaEnPalabras(alFinal[0]?.claves.join(", ") ?? "", "es")}.` };
-      const total = cruza ? { en: ` With ${laneLabel(origen)}'s route: ${previa.en}.`, es: ` Con la ruta de ${laneLabel(origen)}: ${previa.es}.` } : { en: "", es: "" };
+      const total = cruza ? { en: ` With ${laneLabel(origen)}'s route: ${previa.en}.`, es: ` Con la ruta de ${laneLabel(origen)}: ${previa.es}.` } : { en: ` Compared with before: ${previa.en}.`, es: ` Comparado con antes: ${previa.es}.` };
       addNote(d.id, `Timeline, Best fit: ${aviso.en}${total.en}`);
       notify(t(aviso.en + total.en, aviso.es + total.es));
     } finally {
@@ -4197,7 +4199,8 @@ export default function RoutesPage() {
           const target = v === "__newroute__" ? addBucket() : v;
           // If this row is part of a multi-selection, assign the WHOLE selection.
           if (selectedOrders.has(d.id) && selectedOrders.size > 1) bulkAssign(target);
-          else manualAssign(d.id, target);
+          // Ya asignada, no se queda marcada: el recuadro de abajo la seguía contando.
+          else { manualAssign(d.id, target); setSelectedOrders((s) => new Set([...s].filter((x) => x !== d.id))); }
         }} style={{ width: "auto" }}>
           <option value="">{t("Assign to…", "Asignar a…")}</option>
           {drivers.length > 0 && (
