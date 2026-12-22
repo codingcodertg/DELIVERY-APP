@@ -1,6 +1,6 @@
 {
-  "_comentario": "Copiar de Partner Center: la app > Product management > Product identity. No son secretos. Las variables RTG_STORE_IDENTITY_NAME, RTG_STORE_PUBLISHER y RTG_STORE_PUBLISHER_DISPLAY_NAME mandan sobre este archivo.",
-  "identityName": "PEGAR_Package-Identity-Name",
-  "publisher": "CN=PEGAR_Package-Identity-Publisher",
-  "publisherDisplayName": "PEGAR_PublisherDisplayName"
+  "_comentario": "La de iFloor en Partner Center, publicada (Store ID 9NGBSVQSDTK1, PFN RTGgroup.iFloor_r83dztctf8fdc): la app > Product management > Product identity. No son secretos. Las variables RTG_STORE_IDENTITY_NAME, RTG_STORE_PUBLISHER y RTG_STORE_PUBLISHER_DISPLAY_NAME mandan sobre este archivo.",
+  "identityName": "RTGgroup.iFloor",
+  "publisher": "CN=0E3779AB-35DC-4FCC-BA6E-1B7B177CB4A9",
+  "publisherDisplayName": "RTG group"
 }

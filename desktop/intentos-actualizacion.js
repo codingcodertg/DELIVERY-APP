@@ -118,7 +118,7 @@ function avisoBloqueo(version, idioma, hayTienda = false) {
         ? "Windows bloqueó la actualización (Smart App Control). Instala iFloor desde la Microsoft Store."
         : "Windows bloqueó la actualización (Smart App Control). Puedes seguir usando iFloor en esta versión.",
       detail: `iFloor ${version} no se pudo instalar: el «Control inteligente de aplicaciones» de Windows bloquea el instalador. La app no volverá a intentarlo con esta versión. ${hayTienda
-        ? "Instala iFloor desde la Microsoft Store (se actualiza sola) o descarga el instalador y ábrelo a mano."
+        ? "Instala iFloor desde la Microsoft Store (se actualiza sola); luego cierra y desinstala esta versión en Configuración → Aplicaciones, para no quedarte con dos, y abre la de la Store. O descarga el instalador y ábrelo a mano."
         : "Para actualizar, descarga el instalador oficial con este botón y ábrelo a mano. Si Windows también lo bloquea, avisa al administrador de RTG. No instales iFloor desde otro sitio."}`,
     };
   }
@@ -129,7 +129,7 @@ function avisoBloqueo(version, idioma, hayTienda = false) {
       ? "Windows blocked the update (Smart App Control). Install iFloor from the Microsoft Store."
       : "Windows blocked the update (Smart App Control). You can keep using this version of iFloor.",
     detail: `iFloor ${version} could not be installed: Windows Smart App Control blocks the installer. The app will not try this version again. ${hayTienda
-      ? "Install iFloor from the Microsoft Store (it updates itself) or download the installer and run it manually."
+      ? "Install iFloor from the Microsoft Store (it updates itself); then close and uninstall this version in Settings → Apps, so you do not keep two, and open the Store one. Or download the installer and run it manually."
       : "To update, download the official installer with this button and run it manually. If Windows blocks it too, tell your RTG administrator. Do not install iFloor from anywhere else."}`,
   };
 }
