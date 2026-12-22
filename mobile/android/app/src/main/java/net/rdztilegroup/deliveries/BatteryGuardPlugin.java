@@ -256,7 +256,8 @@ public class BatteryGuardPlugin extends Plugin {
     private LocationCallback directCallback;
     private Location ultimoEnviado;
     private long ultimoEnviadoMs = 0;
-    private String vigilante;
+    /** Los vigilantes de la página (otro plugin) que siguen abiertos. Recargar la página no quita el suyo: puede haber más de uno. */
+    private final java.util.LinkedHashSet<String> vigilantes = new java.util.LinkedHashSet<>();
 
     /** Si la última vez Android mató la app con posiciones sin subir, salen al abrirla, haya o no turno. No toma ninguna nueva. */
     @Override
@@ -281,8 +282,13 @@ public class BatteryGuardPlugin extends Plugin {
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();
-        // El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada.
-        vigilante = call.getString("watcherId", vigilante);
+        // El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada. Uno por proceso: al
+        // llegar el de una página nueva, fuera los de las anteriores.
+        String id = call.getString("watcherId");
+        if (id != null) {
+            quitaVigilantes(id);
+            synchronized (vigilantes) { vigilantes.add(id); }
+        }
         envio.alCorte(() -> new Handler(Looper.getMainLooper()).post(this::apagaHastaManana));
         // Ya pasó el corte de hoy: ni reabrir la app ni otra carga lo encienden. Lo pendiente sí se sube.
         if (envio.apagado()) {
@@ -318,21 +324,31 @@ public class BatteryGuardPlugin extends Plugin {
     }
 
     /**
-     * Deja de leer la ubicación: la subida directa, el reloj y el vigilante del otro plugin (el que lleva la notificación fija y
+     * Deja de leer la ubicación: la subida directa, el reloj y TODOS los vigilantes del otro plugin (los que llevan la notificación fija y
      * pide GPS cada segundo). Lo vuelve a encender la página al empezar el turno de mañana. En el hilo principal.
      */
     private void apagaHastaManana() {
         stopTimed();
         stopDirect();
-        String id = vigilante;
-        vigilante = null;
-        if (id == null) return;
-        try {
-            JSObject datos = new JSObject();
-            datos.put("id", id);
-            getBridge().callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos));
-        } catch (Exception ignored) {
-            // Lo quita la página al despertar.
+        quitaVigilantes(null);
+    }
+
+    /** Quita los vigilantes conocidos, menos `salvo`. Quitar uno que la página ya quitó no hace nada. */
+    private void quitaVigilantes(String salvo) {
+        java.util.List<String> fuera;
+        synchronized (vigilantes) {
+            fuera = new java.util.ArrayList<>(vigilantes);
+            fuera.remove(salvo);
+            vigilantes.removeAll(fuera);
+        }
+        for (String id : fuera) {
+            try {
+                JSObject datos = new JSObject();
+                datos.put("id", id);
+                getBridge().callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos));
+            } catch (Exception ignored) {
+                // Lo quita la página al despertar.
+            }
         }
     }
 

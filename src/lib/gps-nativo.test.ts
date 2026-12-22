@@ -91,6 +91,9 @@ describe("cableado", () => {
     expect(j).toContain("if (envio.apagado()) { apagaHastaManana(); return; }");
     expect(j).toMatch(/if \(envio\.apagado\(\)\) \{\s*apagaHastaManana\(\);\s*call\.resolve\(new JSObject\(\)\.put\("started", false\)/);
     expect(j).toContain('callPluginMethod("BackgroundGeolocation", "removeWatcher", new LlamadaSinPagina(datos))');
+    // Tras recargar la página puede haber más de un vigilante: se quitan todos, y al llegar el nuevo, los anteriores.
+    expect(j).toMatch(/private void apagaHastaManana\(\) \{\s*stopTimed\(\);\s*stopDirect\(\);\s*quitaVigilantes\(null\);/);
+    expect(j).toMatch(/quitaVigilantes\(id\);\s*synchronized \(vigilantes\) \{ vigilantes\.add\(id\); \}/);
     const c = leer("mobile/android/app/src/main/java/net/rdztilegroup/deliveries/CorteDelGps.java");
     expect(c).toContain(`static final int HORA_TOPE = ${HORA_TOPE};`);
     expect(c).toContain('TimeZone.getTimeZone("America/Chicago")');
