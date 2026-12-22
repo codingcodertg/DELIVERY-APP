@@ -10,7 +10,7 @@ import { COLUMNAS_DE_COTIZACION, COLUMNAS_DE_ORDEN, patronExacto, tratoDeCotizac
  * Sin la 245 (`customer_id` no existe: 42703 / PGRST204 nombrándola) se cae al nombre: `account` de la orden, o la
  * empresa del cliente de la cotización, igual a la cuenta (sin mayúsculas). `unidos` dice cuál de los dos caminos se usó.
  */
-export interface TratosLeidos { tratos: Trato[]; unidos: boolean; fallan: ("orden" | "cotizacion")[] }
+export interface TratosLeidos { tratos: Trato[]; unidos: boolean; fallan: ("orden" | "cotizacion")[]; /** De las que fallan, las que quien mira no puede ver (no es un fallo que se arregle reintentando). */ sinPermiso: ("orden" | "cotizacion")[] }
 
 export const LIMITE_DE_TRATOS = 300;
 
@@ -23,6 +23,12 @@ export async function leeTratos(sb: SupabaseClient<any, any, any>, cliente: { id
   const vacio: Lectura = { data: [], error: null };
   const conNombre = !!cliente.account.trim();
   const fallan: TratosLeidos["fallan"] = [];
+  const sinPermiso: TratosLeidos["sinPermiso"] = [];
+  const falla = (cual: "orden" | "cotizacion", e: NonNullable<Lectura["error"]>) => {
+    fallan.push(cual);
+    if (/^(42501|42P01|PGRST205)$/.test(e.code ?? "")) sinPermiso.push(cual);
+    return [];
+  };
   let unidos = true;
 
   let o: Lectura = await pub.from("deliveries").select(COLUMNAS_DE_ORDEN).eq("customer_id", cliente.id)
@@ -32,7 +38,7 @@ export async function leeTratos(sb: SupabaseClient<any, any, any>, cliente: { id
     o = !conNombre ? vacio : await pub.from("deliveries").select(COLUMNAS_DE_ORDEN).ilike("account", patronExacto(cliente.account))
       .order("created_at", { ascending: false }).range(0, LIMITE_DE_TRATOS - 1);
   }
-  const ordenes = o.error ? (fallan.push("orden"), []) : ((o.data ?? []) as Record<string, unknown>[])
+  const ordenes = o.error ? falla("orden", o.error) : ((o.data ?? []) as Record<string, unknown>[])
     .filter((f) => f.is_training !== true).map(tratoDeOrden);
 
   let q: Lectura = await pub.from("estimator_quotes").select(COLUMNAS_DE_COTIZACION).eq("customer_id", cliente.id)
@@ -42,7 +48,7 @@ export async function leeTratos(sb: SupabaseClient<any, any, any>, cliente: { id
     q = !conNombre ? vacio : await pub.from("estimator_quotes").select(COLUMNAS_DE_COTIZACION).ilike("customer->>company", patronExacto(cliente.account))
       .order("created_at", { ascending: false }).range(0, LIMITE_DE_TRATOS - 1);
   }
-  const cotizaciones = q.error ? (fallan.push("cotizacion"), []) : ((q.data ?? []) as Record<string, unknown>[]).map(tratoDeCotizacion);
+  const cotizaciones = q.error ? falla("cotizacion", q.error) : ((q.data ?? []) as Record<string, unknown>[]).map(tratoDeCotizacion);
 
-  return { tratos: [...ordenes, ...cotizaciones], unidos, fallan };
+  return { tratos: [...ordenes, ...cotizaciones], unidos, fallan, sinPermiso };
 }

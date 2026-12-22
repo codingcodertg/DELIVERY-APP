@@ -1,5 +1,12 @@
 import type { Cliente } from "./reglas";
 
+/** Lo que se enseña si no se conoce el nombre de alguien: nunca su id interno (D-707). */
+export const NOMBRE_NO_DISPONIBLE = { en: "Name not available", es: "Nombre no disponible" } as const;
+const ES_UN_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Un valor del historial o de una solicitud: si es el id de una persona, su nombre (o que no se sabe); lo demás, tal cual. */
+export const sinIdInterno = (v: string, t: (en: string, es: string) => string, nombres: Readonly<Record<string, string>> = {}): string =>
+  nombres[v] ?? (ES_UN_ID.test(v) ? t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es) : v);
+
 /**
  * El vendedor de cada cliente (D-683, migración 198). El dueño, 2026-10-25: «the customer app has a sales rep assigned
  * to each customer. Right now, they just have initials». `rep_id` es un perfil del hub con rol de vendedor; las iniciales
@@ -20,14 +27,14 @@ export function vendedoresParaElSegundo(vendedores: readonly Vendedor[], c: { st
   return vendedores.filter((v) => v.id === actual || (!!tienda && (v.store ?? "").toUpperCase() === tienda && v.id !== c.rep_id));
 }
 
-/** Los vendedores por nombre, para pintar la lista y la ficha. */
-export const nombresDeVendedores = (v: readonly Vendedor[]): ReadonlyMap<string, string> =>
-  new Map(v.map((x) => [x.id, (x.full_name ?? "").trim() || x.id]));
+/** Los vendedores por nombre, para pintar la lista y la ficha. Quien no tiene nombre no entra. */
+export const nombresDeVendedores = (v: readonly { id: string; full_name: string | null }[]): Map<string, string> =>
+  new Map(v.map((x) => [x.id, (x.full_name ?? "").trim()] as const).filter(([, n]) => n));
 
-/** Cada fila con el NOMBRE de su vendedor (`rep_name`), para la lista, el orden y la búsqueda. Sin vendedor, null. */
+/** Cada fila con el NOMBRE de su vendedor (`rep_name`), para la lista, el orden y la búsqueda. Sin vendedor, o sin nombre conocido, null. */
 export function conVendedores<T extends Pick<Cliente, "rep_id"> & { rep2_id?: string | null }>(filas: readonly T[], nombres: ReadonlyMap<string, string>): (T & { rep_name: string | null; rep2_name: string | null })[] {
   // D-NEXT (382): y el del segundo vendedor de comisión.
-  return filas.map((c) => ({ ...c, rep_name: c.rep_id ? nombres.get(c.rep_id) ?? c.rep_id : null, rep2_name: c.rep2_id ? nombres.get(c.rep2_id) ?? c.rep2_id : null }));
+  return filas.map((c) => ({ ...c, rep_name: c.rep_id ? nombres.get(c.rep_id) ?? null : null, rep2_name: c.rep2_id ? nombres.get(c.rep2_id) ?? null : null }));
 }
 
 /**
@@ -83,7 +90,7 @@ export function gruposPorIniciales(lista: readonly Cliente[]): GrupoDeIniciales[
     g.total++;
     g.ids.push(c.id);
     if (!c.rep_id) { g.sinVendedor++; g.idsSinVendedor.push(c.id); continue; }
-    const v = g._v.get(c.rep_id) ?? { nombre: c.rep_name ?? c.rep_id, n: 0 };
+    const v = g._v.get(c.rep_id) ?? { nombre: c.rep_name ?? NOMBRE_NO_DISPONIBLE.en, n: 0 };
     v.n++;
     g._v.set(c.rep_id, v);
   }
