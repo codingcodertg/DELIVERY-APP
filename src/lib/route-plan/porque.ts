@@ -1,6 +1,7 @@
 import { claveDeZona, type Desglose, type Explicacion, type PrioridadDeOrden, type TipoDeViolacion } from "@/lib/route-engine";
 import { etiquetaDePrioridad } from "@/lib/prioridad";
 import { fraseDeFaltan } from "@/lib/requisitos";
+import { MARGEN_DEL_RELEVO_MIN, type RelevoAntesDeTiempo } from "@/lib/relevo-a-tiempo";
 import { ordenDeLaParte } from "./publicar";
 
 /**
@@ -171,7 +172,7 @@ const REMEDIOS: Record<string, Remedio> = {
   sin_punto: "poner_pin", sin_chofer_disponible: "revisar_choferes", supera_capacidad: "partir_o_camion_mayor", ventana_imposible: "cambiar_ventana",
   retraso_sobre_el_tope: "cambiar_ventana", fuera_de_turno: "otro_dia_o_mas_choferes", no_cabe_con_el_resto: "otro_dia_o_mas_choferes",
   chofer_fijado_sin_hueco: "cambiar_chofer_fijado", chofer_no_rutea: "cambiar_chofer_fijado", en_un_carril_manual: "quitar_del_carril",
-  falta_requisito: "dar_requisito",
+  falta_requisito: "dar_requisito", espera_al_relevo: "otro_dia_o_mas_choferes",
 };
 
 /** Los motivos en los que la orden cabía SOLA y se quedó sin sitio por las demás: ahí la prioridad pudo decidir. */
@@ -212,6 +213,18 @@ export function fueraConPorque(
     if (mas > 0) f.masPrioritariasDentro = mas;
   }
   return [...filas.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Por qué se quedó fuera el paso b de un relevo (motivo `espera_al_relevo`, D-NEXT), para la lista de motivos de la pantalla. */
+export const MOTIVO_ESPERA_AL_RELEVO: readonly [en: string, es: string] = ["doesn't fit after its transfer step a arrives", "no cabe después de que llegue su paso a"];
+
+/** Lo que se avisa de un paso b que va en el plan sin poder cumplir el relevo (D-994, D-NEXT). */
+export function fraseDelRelevo(r: RelevoAntesDeTiempo, lang: "en" | "es"): string {
+  const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const es = lang === "es", b = hora(r.recogida);
+  if (r.llegadaDelAnterior == null) return es ? `Paso b a recoger a las ${b}, pero su paso a no tiene hora en este plan: confirme que ya llegó antes de mandarlo.` : `Step b is picked up at ${b}, but its step a has no time in this plan: confirm it has arrived before sending the driver.`;
+  const a = hora(r.llegadaDelAnterior), min = MARGEN_DEL_RELEVO_MIN;
+  return es ? `Paso b a recoger a las ${b}, antes de que su paso a llegue (${a}) más ${min} min.` : `Step b is picked up at ${b}, before its step a arrives (${a}) plus ${min} min.`;
 }
 
 // ---- Las frases de la prioridad (D-415): aquí, para que la pantalla solo las pinte y una prueba las fije ----

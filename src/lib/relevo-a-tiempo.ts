@@ -56,11 +56,24 @@ export function pasoAnteriorPorId<T extends PasoParaElRelevo>(ordenes: readonly 
 export function recogidaDesdeDelRelevo<T extends PasoParaElRelevo>(
   ordenes: readonly T[], etaDeEntrega: (id: string) => number | null, margen: number = MARGEN_DEL_RELEVO_MIN,
 ): Map<string, number> {
+  return recogidaDesdeDeLosPares(paresDeRelevo(ordenes), etaDeEntrega, margen);
+}
+
+/** Un paso b (`paso`) y el paso a que tiene que llegar antes (`anterior`). */
+export interface ParDeRelevo { paso: string; anterior: string }
+
+/** Los pares que ponen espera: el paso b sin recoger y su paso a sin entregar, en un orden estable. */
+export function paresDeRelevo<T extends PasoParaElRelevo>(ordenes: readonly T[]): ParDeRelevo[] {
+  return [...pasoAnteriorPorId(ordenes)].filter(([, a]) => !YA_ENTREGADO.has(a.stage ?? "")).map(([paso, a]) => ({ paso, anterior: a.id }))
+    .sort((x, y) => (x.paso < y.paso ? -1 : x.paso > y.paso ? 1 : 0));
+}
+
+/** La regla, por pares: el paso b se recoge desde la llegada del a + el margen. Sin hora del a, el par no pone nada. */
+export function recogidaDesdeDeLosPares(pares: readonly ParDeRelevo[], etaDeEntrega: (id: string) => number | null, margen: number = MARGEN_DEL_RELEVO_MIN): Map<string, number> {
   const out = new Map<string, number>();
-  for (const [b, a] of pasoAnteriorPorId(ordenes)) {
-    if (YA_ENTREGADO.has(a.stage ?? "")) continue;
-    const eta = etaDeEntrega(a.id);
-    if (eta != null && Number.isFinite(eta)) out.set(b, eta + margen);
+  for (const { paso, anterior } of pares) {
+    const eta = etaDeEntrega(anterior);
+    if (eta != null && Number.isFinite(eta)) out.set(paso, eta + margen);
   }
   return out;
 }
@@ -83,13 +96,19 @@ export function relevosAntesDeTiempo<T extends PasoParaElRelevo>(
   ordenes: readonly T[], etaDeRecogida: (id: string) => number | null, etaDeEntrega: (id: string) => number | null,
   margen: number = MARGEN_DEL_RELEVO_MIN,
 ): RelevoAntesDeTiempo[] {
+  return paresAntesDeTiempo(paresDeRelevo(ordenes), etaDeRecogida, etaDeEntrega, margen);
+}
+
+/** Lo mismo, por pares. */
+export function paresAntesDeTiempo(
+  pares: readonly ParDeRelevo[], etaDeRecogida: (id: string) => number | null, etaDeEntrega: (id: string) => number | null, margen: number = MARGEN_DEL_RELEVO_MIN,
+): RelevoAntesDeTiempo[] {
   const out: RelevoAntesDeTiempo[] = [];
-  for (const [b, a] of pasoAnteriorPorId(ordenes)) {
-    if (YA_ENTREGADO.has(a.stage ?? "")) continue;
-    const recogida = etaDeRecogida(b);
+  for (const { paso, anterior } of pares) {
+    const recogida = etaDeRecogida(paso);
     if (recogida == null) continue;
-    const llegada = etaDeEntrega(a.id);
-    if (llegada == null || recogida < llegada + margen) out.push({ paso: b, anterior: a.id, recogida, llegadaDelAnterior: llegada });
+    const llegada = etaDeEntrega(anterior);
+    if (llegada == null || recogida < llegada + margen) out.push({ paso, anterior, recogida, llegadaDelAnterior: llegada });
   }
   return out;
 }

@@ -243,7 +243,8 @@ describe("la ruta de planificar y la pantalla", () => {
     expect([...ruta.matchAll(/admin\s*\.from\("(\w+)"\)/g)].map((m) => m[1])).toEqual(["travel_time_cache"]);
     // La llave de servicio se crea UNA vez, y cada lectura del día sale de la sesión.
     expect(ruta.split("createAdminClient(").length - 1).toBe(1);
-    expect([...ruta.matchAll(/(\w+)\.from\("deliveries"\)/g)].map((m) => m[1])).toEqual(["supabase"]);
+    // Dos lecturas desde D-NEXT: las órdenes del día y, si hay un paso b, los pasos de su relevo. Las dos con la sesión.
+    expect([...ruta.matchAll(/(\w+)\.from\("deliveries"\)/g)].map((m) => m[1])).toEqual(["supabase", "supabase"]);
     expect(ruta).not.toMatch(/admin\s*\.from\("(deliveries|route_plans|route_plan_stops|notifications|profiles)"\)/);
   });
 

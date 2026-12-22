@@ -178,6 +178,9 @@ export interface Entrada {
   /** Paradas que el despachador fijó: se quedan con ese chofer y en ese orden entre sí. El motor coloca
    *  lo demás alrededor. */
   secuenciaFijada?: Record<string, ParadaRef[]>;
+  /** Los relevos del día (D-NEXT): `paso` no se recoge hasta que `anterior` llegue a la tienda de relevo (+1 h, D-994).
+   *  `planifica` y `evaluaPlan` no los miran: los cumple `lib/planifica-con-relevos`. Sin ninguno, ausente. */
+  relevos?: { paso: string; anterior: string }[];
 }
 
 /** Los cuatro términos del coste, por separado. Nunca se enseña solo el total. */
@@ -267,7 +270,9 @@ export type MotivoSinAsignar =
   | "chofer_fijado_sin_hueco"
   | "no_cabe_con_el_resto"
   /** Ningún chofer que rutea tiene lo que pide (D-418). `faltan` dice qué. */
-  | "falta_requisito";
+  | "falta_requisito"
+  /** El paso b de un relevo que ya no cabe después de que llegue su paso a (D-NEXT, `lib/planifica-con-relevos`). */
+  | "espera_al_relevo";
 
 export interface SinAsignar {
   orden: string;
