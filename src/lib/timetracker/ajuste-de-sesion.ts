@@ -3,6 +3,7 @@
 // las pausas y el tiempo inactivo. Aquí se les resta siempre lo que la sesión ya tiene guardado, con la resta de
 // `duracionNeta`, y si las horas no cambiaron no hay nada que escribir.
 
+import { formateadorDeFecha } from "@/lib/formateador";
 import { duracionNeta } from "./live-session";
 import { APP_SETTINGS, addDaysISO } from "./helpers";
 import type { Session, TimeRequest } from "./types";
@@ -12,7 +13,7 @@ const enMinutos = (t: string): number => { const p = String(t).split(":"); retur
 /** «HH:MM» en la zona de la app; vacío sin hora. */
 export function horaLocal(ms: number | null | undefined): string {
   if (!ms) return "";
-  try { return new Intl.DateTimeFormat("en-US", { timeZone: APP_SETTINGS.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); }
+  try { return formateadorDeFecha("en-US", { timeZone: APP_SETTINGS.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)); }
   catch { return ""; }
 }
 
