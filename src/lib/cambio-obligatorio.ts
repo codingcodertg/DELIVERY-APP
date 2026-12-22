@@ -34,8 +34,8 @@ export const QUITAR_MARCA = { [MARCA_CAMBIO]: false } as const;
 
 /**
  * La misma regla que todo el hub (mínimo 8 caracteres; `contrasena-regla.ts`). Ya no hay una contraseña
- * genérica literal que prohibir: la temporal la pone el servidor con `generaContrasenaTemporal` y es distinta cada vez.
- * Que la nueva no sea la actual lo dice Supabase (`same_password`, ver `profile-password.ts`).
+ * genérica literal que prohibir: la temporal la genera el servidor (`generaContrasenaTemporal`) o la escribe el admin
+ * (2026-12-22), y en los dos casos lleva la marca. Que la nueva no sea la actual lo dice Supabase (`same_password`, ver `profile-password.ts`).
  */
 export const MIN_CONTRASENA_NUEVA = MIN_CONTRASENA;
 

@@ -54631,3 +54631,21 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Ahora:** en un tipo de tienda a tienda, la casilla dice solo lo de D-537: qué tiendas puede elegir ventas. La recogida sale del punto tecleado; si no, de la tienda de `pickup_name`; si no, de la de `store` (`origenDeLaRecogida`). Un punto con el nombre y la dirección de una tienda nuestra es esa tienda.
 **Otro y Proveedor:** siguen con D-782, salvo que, sin punto y con el nombre y la dirección de una tienda nuestra, salen de esa tienda.
 **Se descartó:** desmarcar la casilla (puede ser deliberada) y arreglar solo el motor (la ficha seguía mal).
+
+## D-NEXT · La app de Google Play pide actualizar y no deja seguir sin hacerlo (2026-12-22, Entregas 1.689.0, app Android 18, sin migración)
+
+**Pidió:** el dueño: «mejor que me tire en el mismo app hey hay un update y que me obligue a update asi del apps tore».
+**Ahora:** de la 18 en adelante la app le pregunta a Google Play y abre su pantalla de actualización. La 17 no sabe preguntar: obedece a una versión mínima del servidor y abre iFloor en Play. Las APK puestas a mano siguen igual.
+**Decide la página, no Android:** Android «vuelve al frente» también al cerrar la cámara de una entrega. Abrir ahí la pantalla de Play cortaría el trabajo, y Android no sabe si hay una ruta en marcha.
+**Con trabajo en curso no se bloquea:** turno abierto, orden recogida sin entregar, algo a medio escribir o por enviar. Sale una franja que no se cierra y se exige al terminar o al abrir la app otra vez. Un turno de más de 16 horas sin nada cargado se toma por olvidado.
+**Ante la duda no se bloquea:** sin red, si falla la consulta o si Play no ofrece nada, aunque el servidor pida más.
+**La salida:** tras dos intentos fallidos se puede seguir 4 horas. En la 17 no hay forma de saber si Play ya la ofrece, así que quien abra Play dos veces sin actualizar también puede seguir. Se acepta.
+**La 16** no dice si vino de Play; solo ve un aviso que se puede cerrar.
+**Apagado al fusionar:** minima 0. El orden para publicar está en mobile/README.md.
+
+## D-NEXT · El admin puede escribir la contraseña nueva de otra persona (2026-12-22, Entregas 1.689.0, RR. HH. 0.117.0, sin migración)
+
+**Pidió:** el dueño: «dejame a mi poner el password nuevo ya que es interno y ellos lo pueden cambiar despues».
+**Ahora:** en «Poner contraseña nueva» (Usuarios y expediente de RR. HH.) se puede escribir, con mínimo 8 caracteres; en blanco se genera igual que antes. Cambia la regla de que el servidor solo la generaba.
+**Se mantiene D-486:** escrita o generada, la persona elige la suya al entrar.
+**Privacidad:** la escrita no se devuelve ni se registra; el registro de seguridad solo apunta que la escribió un admin.
