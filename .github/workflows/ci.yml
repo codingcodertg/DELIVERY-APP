@@ -62,11 +62,11 @@ jobs:
     steps:
       - name: Checkout
         # Fijado a SHA (v4 = 11d5960a…, resuelto con git ls-remote). Dependabot sube el SHA y el comentario.
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Node 24 (la version con la que se desarrolla)
         # Fijado a SHA (v4 = 49933ea5…, resuelto con git ls-remote).
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -74,7 +74,7 @@ jobs:
       # node_modules en caché por lockfile + versión de Node: con acierto se salta npm ci (~1 min por corrida).
       - name: Caché de node_modules
         id: nm
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
@@ -125,7 +125,7 @@ jobs:
       # build (next.config.mjs, enVercel), por eso tsc se queda aquí arriba.
       - name: Caché de .next/cache
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
