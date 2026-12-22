@@ -38,6 +38,17 @@ let descargandoDesde: number | null = null;
 let ultimaAccion: PeticionRastreada | null = null;
 let ultimaFallaDeRed: PeticionRastreada | null = null;
 let accionVistaEnPagina = false;
+let enVuelo = 0;
+
+/** Peticiones que escriben (todo menos GET y HEAD) y aún no tienen respuesta. Lo mira la actualización obligatoria. */
+export function escriturasEnVuelo(): number {
+  return enVuelo;
+}
+
+function esEscritura(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const metodo = init?.method ?? (typeof Request !== "undefined" && input instanceof Request ? input.method : "GET");
+  return !/^(GET|HEAD)$/i.test(metodo);
+}
 
 function enviarCola(): void {
   temporizador = null;
@@ -243,6 +254,11 @@ export function instalarRastreoDeRed(): void {
       const datos = datosDePeticion(input, init);
       const pendiente = original.call(window, input, init);
       if (!datos) return pendiente;
+      if (esEscritura(input, init)) {
+        enVuelo++;
+        const baja = () => { enVuelo--; };
+        pendiente.then(baja, baja);
+      }
       return pendiente.then(
         (res) => {
           try {

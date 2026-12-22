@@ -30,6 +30,7 @@ import { deviceId } from "@/lib/device-id";
 import { change, type SecurityKind } from "@/lib/security-log";
 import { detalleAConsola, mensajeEscrituraPerfil } from "@/lib/user-write-error";
 import { informarErrorDeEscritura } from "@/lib/fallas/cliente";
+import { leeRespuestaDeContrasena, type ResultadoDeContrasena } from "@/lib/contrasena-nueva";
 import { EVENTO_NO_ENCONTRADA, NOTA_NO_ENCONTRADA, avisoUbicacion, claveDireccion, necesitaUbicacion, parcheDeUbicacion, resultadoDeRespuesta } from "@/lib/geocode-on-save";
 import { EVENTO_FUERA_DE_REGION, NOTA_FUERA_DE_REGION, avisoFueraDeLaRegion, puntoDentroDeLaRegion } from "@/lib/direccion-completa";
 import { nextOrderCode, codeBand } from "@/lib/order-code";
@@ -272,9 +273,9 @@ export interface DataState {
   addUser: (input: { email?: string; username?: string; full_name: string; role: UserRole; password?: string; store?: string | null; quiet?: boolean }) => Promise<{ ok: boolean; id?: string; email?: string; username?: string | null; signInWith?: string; password?: string; can_reset_own_password?: boolean; error?: string }>;
   /** Change how someone signs in. Admin only; never touches passwords. */
   setUserIdentity: (id: string, patch: { username?: string | null; email?: string | null }) => Promise<{ ok: boolean; error?: string }>;
-  /** Give someone a new password, generated server-side and returned once.
-   * For the account with no email that can't reset its own. */
-  resetUserPassword: (id: string) => Promise<{ ok: boolean; password?: string; error?: string }>;
+  /** Give someone a new password: the one passed in, or (without it) one generated server-side and returned once.
+   * For the account with no email that can't reset its own. The caller shows why a password was rejected. */
+  resetUserPassword: (id: string, password?: string) => Promise<ResultadoDeContrasena>;
   updateUserRole: (userId: string, role: Profile["role"]) => Promise<void>;
   updateUserName: (userId: string, name: string) => Promise<void>;
   /** El título escrito a mano de la pastilla de esta persona, y su color (D-252).
@@ -2490,15 +2491,16 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     return { ok: true };
   }, [notify, reloadAll]);
 
-  const resetUserPassword = useCallback<DataState["resetUserPassword"]>(async (id) => {
+  const resetUserPassword = useCallback<DataState["resetUserPassword"]>(async (id, password) => {
     const res = await fetch("/api/reset-password", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, password }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { informarErrorDeEscritura("api /api/reset-password", { message: data.error || res.statusText }); notify("Error: " + (data.error || res.statusText)); return { ok: false, error: data.error }; }
-    return { ok: true, password: data.password };
-  }, [notify]);
+    // Una contraseña corta o débil (con `codigo`) es una respuesta normal, no una falla de la app.
+    if (!res.ok && !data.codigo) informarErrorDeEscritura("api /api/reset-password", { message: data.error || res.statusText });
+    return leeRespuestaDeContrasena(res.ok, data);
+  }, []);
 
   const updateUserRole = useCallback<DataState["updateUserRole"]>(
     async (userId, role) => {

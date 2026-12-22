@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 import { empaquetar } from "@/lib/impersonation-cookie";
 
@@ -131,6 +131,88 @@ describe("POST /api/reset-password pone la marca", () => {
     const { password } = await r.json();
     expect(password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}-[a-z]{5}-[a-z]{5}$/);
     expect(falso.updateUserById.mock.calls).toEqual([["chofer-1", { password, user_metadata: { must_change_password: true } }]]);
+  });
+});
+
+describe("POST /api/reset-password con la contraseña que escribe el admin (2026-12-22)", () => {
+  const ESCRITA = "camion-azul-9";
+  const manda = (cuerpo: unknown) =>
+    restablecer(new Request("http://localhost/api/reset-password", { method: "POST", body: JSON.stringify(cuerpo) }));
+  const consolas = () => (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+  // `Error` no sale en JSON.stringify: se mira también su mensaje.
+  const dicho = (espias: ReturnType<typeof consolas>) =>
+    espias.flatMap((e) => e.mock.calls.flat()).map((x) => (x instanceof Error ? x.message : typeof x === "string" ? x : JSON.stringify(x))).join("\n");
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("pone ESA contraseña con la marca, en una sola llamada, y no la devuelve ni la apunta", async () => {
+    const espias = consolas();
+    const r = await manda({ id: "chofer-1", password: ESCRITA });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, typed: true, name: "x@y" });
+    expect(falso.updateUserById.mock.calls).toEqual([["chofer-1", { password: ESCRITA, user_metadata: { must_change_password: true } }]]);
+    expect(falso.logSecurity).toHaveBeenCalledTimes(1);
+    expect(falso.logSecurity.mock.calls[0][0]).toMatchObject({ kind: "password_reset", detail: "Typed by the admin · Escrita por el admin" });
+    expect(JSON.stringify(falso.logSecurity.mock.calls)).not.toContain(ESCRITA);
+    expect(dicho(espias)).not.toContain(ESCRITA);
+  });
+
+  it("quita los espacios de los extremos, como /api/invite", async () => {
+    expect((await manda({ id: "chofer-1", password: `  ${ESCRITA} ` })).status).toBe(200);
+    expect((falso.updateUserById.mock.calls[0][1] as { password: string }).password).toBe(ESCRITA);
+  });
+
+  it("en blanco, con espacios o null: se genera, como sin el campo", async () => {
+    for (const password of ["", "   ", null]) {
+      falso.updateUserById.mockClear();
+      const d = await (await manda({ id: "chofer-1", password })).json();
+      expect(d.password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}-[a-z]{5}-[a-z]{5}$/);
+      expect(d.typed).toBeUndefined();
+      expect(falso.updateUserById.mock.calls).toEqual([["chofer-1", { password: d.password, user_metadata: { must_change_password: true } }]]);
+    }
+  });
+
+  it("corta: 400 con su motivo y no se toca la cuenta", async () => {
+    for (const password of ["camion7", " camion7 "]) {
+      const r = await manda({ id: "chofer-1", password });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ error: "Use at least 8 characters.", codigo: "corta" });
+    }
+    expect(falso.updateUserById).not.toHaveBeenCalled();
+    expect(falso.logSecurity).not.toHaveBeenCalled();
+  });
+
+  it("algo que no es texto: 400, en vez de generar otra en silencio", async () => {
+    for (const password of [12345678, true, { a: 1 }]) expect((await manda({ id: "chofer-1", password })).status).toBe(400);
+    expect(falso.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("si Auth la rechaza por débil: 400 legible, sin el valor aunque el error lo traiga", async () => {
+    const espias = consolas();
+    falso.updateUserById.mockImplementationOnce(async () => ({ error: Object.assign(new Error(`weak: ${ESCRITA}`), { code: "weak_password", status: 422, reasons: ["pwned"] }) }));
+    const r = await manda({ id: "chofer-1", password: ESCRITA });
+    expect(r.status).toBe(400);
+    const texto = await r.text();
+    expect(JSON.parse(texto)).toEqual({ error: "That password is too weak: it appears in a list of leaked passwords.", codigo: "debil", motivos: ["pwned"] });
+    expect(texto).not.toContain(ESCRITA);
+    expect(dicho(espias)).not.toContain(ESCRITA);
+    expect(falso.logSecurity).not.toHaveBeenCalled();
+  });
+
+  it("cualquier otro fallo sigue siendo un 500 genérico; al registro van solo el código y el estado", async () => {
+    const espias = consolas();
+    falso.updateUserById.mockImplementationOnce(async () => ({ error: Object.assign(new Error(`raro: ${ESCRITA}`), { code: "unexpected_failure", status: 500 }) }));
+    const r = await manda({ id: "chofer-1", password: ESCRITA });
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ error: "Could not reset the password." });
+    expect(dicho(espias)).toContain("unexpected_failure");
+    expect(dicho(espias)).not.toContain(ESCRITA);
+    expect(falso.logSecurity).not.toHaveBeenCalled();
+  });
+
+  it("quien no es admin: 403 aunque mande una contraseña", async () => {
+    falso.rolSsr = "manager";
+    expect((await manda({ id: "chofer-1", password: ESCRITA })).status).toBe(403);
+    expect(falso.updateUserById).not.toHaveBeenCalled();
   });
 });
 
