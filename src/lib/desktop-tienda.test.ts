@@ -42,7 +42,7 @@ describe("Microsoft Store: identidad del paquete (Partner Center)", () => {
 
 describe("Microsoft Store: la app no se actualiza ni instala el .cer por su cuenta", () => {
   const main = leer("desktop/main.js");
-  it("electron-updater, el certificado y el arranque con Windows quedan fuera cuando TIENDA", () => {
+  it("electron-updater, el certificado y el arranque con Windows por registro quedan fuera cuando TIENDA", () => {
     expect(main).toContain("const TIENDA = esTienda();");
     expect(main).toMatch(/if \(!TIENDA\) \{\n {2}autoUpdater\.autoDownload = true;/);
     expect(main).toContain("if (!TIENDA) setTimeout(() => { confiaEnCertificado(");
@@ -60,6 +60,14 @@ describe("Microsoft Store: la app no se actualiza ni instala el .cer por su cuen
     expect(conf.publish).toBeNull();
     expect(conf.files).not.toContain("build/rtg-hub-codesign.cer");
     expect(conf.appx).toMatchObject({ applicationId: "iFloor", identityName: "RTGgroup.iFloor", publisher: "CN=0E3779AB-35DC-4FCC-BA6E-1B7B177CB4A9", publisherDisplayName: "RTG group", displayName: "iFloor" });
+  });
+  it("la de la Store se abre con Windows: tarea en el manifiesto, encendida, con un TaskId que no cambia", () => {
+    const conf = requerir("../../desktop/electron-builder.store.js");
+    expect(conf.appx.customExtensionsPath).toBe("build/appx-extensiones.xml");
+    expect(conf.appx.addAutoLaunchExtension).toBeUndefined();   // pondría TaskId="SlackStartup"
+    const xml = leer("desktop/build/appx-extensiones.xml");
+    expect(xml).toContain('Category="windows.startupTask" Executable="app\\iFloor.exe" EntryPoint="Windows.FullTrustApplication"');
+    expect(xml).toContain('<desktop:StartupTask TaskId="iFloorStartup" Enabled="true" DisplayName="iFloor" />');
   });
   it("todo lo propio que la app carga (require, preload, html) va dentro del paquete de la Store", () => {
     const files: string[] = requerir("../../desktop/electron-builder.store.js").files;
