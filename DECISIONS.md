@@ -54667,3 +54667,13 @@ Colocar una orden en una ruta busca el mejor sitio de su recogida y su entrega j
 **Aviso del Gestor (D-541.5):** misma tarjeta; dice el porqué e incluye a quien marca órdenes sin turno; nada tras un corte normal. **Turno a mano:** se apaga el GPS, no el reloj del turno.
 **Límites:** los de «No verificado», más: un reloj adelantado corta unos minutos antes. La parte nativa va en la próxima APK.
 **Preguntas abiertas:** cargando en su propia tienda a las 6 con entregas pendientes; turno a mano; entrega después del corte.
+
+## D-NEXT · Recruiting: el Calendario solo enseña las llamadas que nadie ha hecho (2026-12-22, RR. HH. 0.118.0, sin migración)
+
+**Pidió:** el dueño: «los que ya se llamaron que no me aparezcan en el calendar y que asi se este actualizando». Sobre reagendar: «si y el candidato solo vuelve a salir asi como ahora si se hace un schedule a una entrevista presencial».
+**Antes:** salía todo candidato con `phone_date`, llamado o no, archivado o descartado.
+**Ahora:** la llamada sale si sigue en «Llamadas agendadas» de Llamadas y nunca hubo un intento, de cualquier fecha (`eventos-del-calendario.ts`, sobre `ya-contactados.ts`). Una atrasada sin hacer se queda. Las presenciales no cambian. «Próximas entrevistas» usa la misma lista.
+**Diferencia a propósito con Llamadas:** una llamada reagendada a alguien ya llamado vuelve a «Pendientes» allí, porque hay que hacerla, y no vuelve al Calendario. Quien ya pasó a presencial tampoco enseña su llamada.
+**Al día:** cambia en parte lo aceptado con la 431 («`contacts` … siguen sin ir en vivo»). Siguen fuera de realtime, pero los nuevos se piden al cambiar un candidato, al volver a la ventana y cada 60 s con la página a la vista. Se descartó publicar la tabla: es una migración, y un minuto basta.
+**Carga completa:** los contactos se leen por tramos; antes se cortaban en 1000 y faltaban los más viejos.
+**Contrasta con D-629:** allí un «📞 Llamar» sin resultado no resuelve la llamada. Desde el 2026-12-15 Llamadas sí lo cuenta como intento, y el Calendario sigue esa regla.
