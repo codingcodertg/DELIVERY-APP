@@ -322,6 +322,8 @@ export interface Movimiento {
   asignacion?: DatosDeAsignacion;
   /** Las órdenes a las que este movimiento quitó el 📌 (348): al deshacer lo recuperan. */
   sueltas?: readonly string[];
+  /** Las que este movimiento dejó con 📌: deshacer se la quita (y rehacer se la pone). */
+  fijadas?: readonly string[];
 }
 /** Lo que hay que saber de cada orden de una asignación, además de su puesto. */
 export interface MarcaDeOrden { fijadaAntes: boolean; fijadaDespues: boolean; etapa: string; dia: string | null; pallets: number }

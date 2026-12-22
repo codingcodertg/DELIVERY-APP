@@ -161,6 +161,7 @@ import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
 import { costeConElChofer, MAXIMO_PARA_EL_COSTE, textoDelCoste, type CosteEnPantalla } from "@/lib/gestor/coste-en-el-recuadro";
 import { notaEnPalabras } from "@/lib/gestor/reglas-en-palabras";
+import { deshaceEsteOptimizar, resultadoEnLaTarjeta, type ResultadoEnLaTarjeta } from "@/lib/gestor/resultado-de-optimizar";
 import { avisoDePisar, chipAutoEnPantalla, claveDeRutaAuto, mismaSecuencia, notaDeReglas, planAuto, reintentoAuto, type ResultadoAuto, violacionesNuevas } from "@/lib/auto-optimiza-la-ruta";
 import { huellaDeLaRuta, rutasAOptimizar, type CambioDeAsignacion } from "@/lib/auto-optimizar";
 import { planDeVuelta, pliegaColocacion, textoDeVuelta, trasVolverAsignacion, type FilaDeAsignacion, type Salto } from "@/lib/gestor/deshacer-asignacion";
@@ -1829,6 +1830,7 @@ export default function RoutesPage() {
 
   /** Optimizar una ruta (el botón). Con 348: pregunta antes de pisar paradas fijadas a mano, no escribe un resultado que
    *  añada una regla dura que la ruta no rompía, y al guardar suelta las fijadas y marca la ruta como hecha. */
+  const [optimizadas, setOptimizadas] = useState<ReadonlyMap<string, ResultadoEnLaTarjeta>>(new Map());
   const optimizaLaRuta = async (laneKey: string) => {
     if (optimizando != null || moviendo) return;
     if (bloqueada(laneKey)) {
@@ -1865,7 +1867,7 @@ export default function RoutesPage() {
       // (348) Regla dura: no se escribe un resultado que AÑADA una regla que la ruta de ahora no rompe. Las que ya rompía, se dicen.
       const reglasNuevas = hayAutoOptimizar ? violacionesNuevas(reglasDeLaEntrada({ ...entrada, recogidaDesde }), r.reglas.violaciones) : [];
       if (reglasNuevas.length) {
-        notify(t(`Not optimised: the result would break ${notaDeReglas(reglasNuevas)}. Nothing was changed.`, `No se optimizó: el resultado rompería ${notaDeReglas(reglasNuevas)}. No se cambió nada.`), { ms: 8000 });
+        notify(t(`Not optimised: ${notaEnPalabras(notaDeReglas(reglasNuevas), "en")}. Nothing was changed.`, `No se optimizó: ${notaEnPalabras(notaDeReglas(reglasNuevas), "es")}. No se cambió nada.`), { ms: 8000 });
         void marcaAutoDeRuta(date, laneKey, "fallo", { nota: notaDeReglas(reglasNuevas) }).catch(() => false);
         return;
       }
@@ -1877,10 +1879,21 @@ export default function RoutesPage() {
       // Si no hay nada mejor no se escribe: no hay nada que guardar ni que deshacer.
       if (r.cambio && !(await guardaLaLista(laneKey, stops, r.paradas, { en: `Optimize ${laneLabel(laneKey)}`, es: `Optimizar ${laneLabel(laneKey)}` }))) return;
       notify(t(aviso.en, aviso.es));
+      const porCalles = !!tiempos && tiempos.proveedor !== "estimado" && r.medida === "real";
+      const enLaTarjeta = resultadoEnLaTarjeta({ r, porCalles, detalle: aviso, huella: huellaDeLaRutaCon(laneKey, r.paradas, stops) });
+      setOptimizadas((m) => new Map(m).set(laneKey, enLaTarjeta));
       if (hayAutoOptimizar) {
         // (348) Optimizar rehace la ruta entera: las paradas fijadas dejan de estarlo, y la ruta queda hecha.
-        void fijaParadas(stops.map((d) => d.id), false).catch(() => false);
-        if (r.reglas.violaciones.length) notify(t(`This route already broke ${notaDeReglas(r.reglas.violaciones)} before; this change didn't cause it.`, `Esta ruta ya rompía ${notaDeReglas(r.reglas.violaciones)} antes; este cambio no lo causó.`));
+        // Solo las que tenían 📌: escribirlas todas gastaba una escritura por parada y rompía Deshacer (`sellaOtraVez`).
+        const fijadas = stops.filter((d) => d.route_fixed === true).map((d) => d.id);
+        if (fijadas.length) {
+          await fijaParadas(fijadas, false).catch(() => false);
+          if (r.cambio) {
+            setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas: fijadas } : m)) }));
+            await sellaOtraVez(fijadas);
+          }
+        }
+        if (r.reglas.violaciones.length) notify(t(`This route already had this problem before optimizing: ${notaEnPalabras(notaDeReglas(r.reglas.violaciones), "en")}.`, `Esta ruta ya tenía este problema antes de optimizar: ${notaEnPalabras(notaDeReglas(r.reglas.violaciones), "es")}.`));
         void marcaAutoDeRuta(date, laneKey, "hecha", { huella: huellaDeLaRutaCon(laneKey, r.paradas, stops), nota: notaDeReglas(r.reglas.violaciones) || null }).catch(() => false);
       }
     } finally {
@@ -1959,7 +1972,15 @@ export default function RoutesPage() {
   /** Una persona colocó estas órdenes en un puesto a mano: quedan fijadas y la auto-optimización no las vuelve a mover. */
   const fijaLasMovidas = (ids: readonly string[]) => {
     if (!hayAutoOptimizar || ids.length === 0) return;
-    void fijaParadas(ids, true).catch(() => false);
+    const nuevas = ids.filter((id) => deliveries.find((d) => d.id === id)?.route_fixed !== true);
+    setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 && !m.asignacion ? { ...m, fijadas: nuevas } : m)) }));
+    void fijaParadas(ids, true).catch(() => false).then(() => sellaOtraVez(ids));
+  };
+  /** Poner o quitar la 📌 cambia el `updated_at` de la fila DESPUÉS de anotar el movimiento, y Ctrl+Z creía que la había
+   *  tocado otra persona («alguien cambió…») y descartaba el movimiento. La escritura es nuestra: se sella otra vez. */
+  const sellaOtraVez = async (ids: readonly string[]) => {
+    const sellos = sellosDe(await leeFilasFrescas([...ids]));
+    setHistorial((h) => resella(h, sellos));
   };
 
   /** La lista SIN la orden `id` (su recogida y su entrega), para colocarla de nuevo. */
@@ -3734,6 +3755,7 @@ export default function RoutesPage() {
         if (!(await updateDelivery(e.id, e.parche))) return; // el proveedor ya avisó; el movimiento se queda donde estaba
       }
       if (m.sueltas?.length) await fijaParadas(m.sueltas, dir === "deshacer").catch(() => false);
+      if (m.fijadas?.length) await fijaParadas(m.fijadas, dir !== "deshacer").catch(() => false);
       const sellos = sellosDe(await leeFilasFrescas(ids));
       setHistorial((h) => trasVolver(resella(h, sellos), dir, sellos));
       notify(dir === "deshacer" ? t(`Undone: ${m.etiqueta.en}`, `Deshecho: ${m.etiqueta.es}`) : t(`Redone: ${m.etiqueta.en}`, `Rehecho: ${m.etiqueta.es}`));
@@ -4196,7 +4218,7 @@ export default function RoutesPage() {
     return (
       <div className="card" data-tabla-de-ordenes={vista.clave} style={{ margin: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={alternaPlegado} data-plegada={plegada ? "1" : "0"}>
-          <button className="btn btn-ghost btn-sm" style={{ padding: "0 6px" }} aria-expanded={!plegada}
+          <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} aria-expanded={!plegada}
             title={plegada ? t("Expand", "Expandir") : t("Collapse", "Contraer")}>{plegada ? "▸" : "▾"}</button>
           <h2 style={{ margin: 0 }}>{vista.icono} {vista.titulo}</h2>
           <span className="count-tag">{vista.total}</span>
@@ -5264,7 +5286,7 @@ export default function RoutesPage() {
                   queda pegada a ella. Solo trae la barra de acciones y la tabla. */}
               {conCabecera(modoDeTarjeta) && (<>
               {modoDeTarjeta === "ancha" && (
-                <button className="btn btn-ghost btn-sm" style={{ padding: "0 6px" }} onClick={() => toggleCollapse(u.key)} title={t("Collapse", "Contraer")}>{isC ? "▸" : "▾"}</button>
+                <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} onClick={() => toggleCollapse(u.key)} title={t("Collapse", "Contraer")}>{isC ? "▸" : "▾"}</button>
               )}
               {/* El NOMBRE (D-481, e): en «Ancho», resalta la ruta en el mapa, como siempre; en «Cuadrícula», despliega su tabla
                   abajo (otro nombre la cambia; el mismo la pliega). */}
@@ -5327,7 +5349,7 @@ export default function RoutesPage() {
                     "Aún sin orden guardado — póngalo con las flechas ↑/↓ o 📍 Mejor lugar, o planifique el día con «Armar rutas». Las etiquetas P/D en gris siguen el orden de ahora.",
                   )}>{t("no saved order", "sin orden guardado")}</span>
               )}
-              {bucket && acciones && <button className="btn btn-ghost btn-sm" style={{ padding: "0 6px" }} title={t("Rename temp driver", "Renombrar chofer temp")} onClick={() => renameBucket(u.key)}>✏</button>}
+              {bucket && acciones && <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} title={t("Rename temp driver", "Renombrar chofer temp")} onClick={() => renameBucket(u.key)}>✏</button>}
               {/* Órdenes, no paradas (D-443): cada orden son dos paradas —su recogida y su entrega— y las paradas de la lista
                   las cuenta la línea de totales de al lado. Con las dos diciendo «paradas», 4 y 7 se contradecían. */}
               <span className="count-tag">{stops.length} {t("orders", "órdenes")}</span>
@@ -5519,6 +5541,21 @@ export default function RoutesPage() {
               {/* «🚚 10» (D-655), en las dos vistas: pulsado pide la capacidad y guarda por el MISMO `setCapacity` que el campo. */}
               {camion && <BotonDelCamion capacidad={capacity} puedeCambiar={camion === "pulsable"} onGuarda={(v) => setCapacity(u.driver, v)} t={t} />}
             </div>
+            {/* D-NEXT: qué hizo «Optimizar» en ESTA ruta, hasta que se cierre o la ruta cambie. En la tarjeta que lleva el nombre. */}
+            {conCabecera(modoDeTarjeta) && (() => {
+              const hecho = optimizadas.get(u.key);
+              if (!hecho || hecho.huella !== huellaDeLaLane(u.key)) return null;
+              return (
+                <div data-resultado-de-optimizar={u.key} className="hint" title={hecho.detalle[lang]} style={{ margin: "2px 0 4px" }}>
+                  {hecho.cambio ? "🧭" : "✓"} {hecho.texto[lang].split(" · ").map((x, i) => <Fragment key={i}>{i > 0 && " · "}<span style={{ whiteSpace: "nowrap" }}>{x}</span></Fragment>)}
+                  {hecho.tarde && <> · <b style={{ color: hecho.tarde.queda ? "var(--red)" : "var(--green)", fontWeight: 600, whiteSpace: "nowrap" }}>{hecho.tarde[lang]}</b></>}
+                  {hecho.cambio && !soloLectura && deshaceEsteOptimizar(historial.deshacer[historial.deshacer.length - 1], u.key, laneLabel(u.key)) && (
+                    <button type="button" className="notif-clear" data-deshacer-optimizar style={{ padding: "8px 10px", margin: "-8px 0" }} disabled={moviendo} onClick={(e) => { e.stopPropagation(); void vuelve("deshacer"); }}>↶ {t("Undo", "Deshacer")}</button>
+                  )}
+                  <button type="button" className="notif-clear" aria-label={t("Close", "Cerrar")} style={{ padding: "8px 10px", margin: "-8px 0" }} onClick={(e) => { e.stopPropagation(); setOptimizadas((m) => { const n = new Map(m); n.delete(u.key); return n; }); }}>✕</button>
+                </div>
+              );
+            })()}
             {!sinCuerpo && <>
             {/* Los avisos de la ruta (tarde, relevo, sin pin, solo ciudad) no van aquí: van en su «⚠ N» de la cabecera. */}
             {hayFilas && !soloLectura && !eficienteAqui && (
