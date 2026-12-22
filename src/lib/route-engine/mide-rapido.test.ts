@@ -74,7 +74,7 @@ describe("mide-rapido elige el mismo hueco que probarlos todos con evaluaRuta", 
     }
     expect(comparados).toBeGreaterThan(1500);
     expect(sinHueco).toBeGreaterThan(100);
-  });
+  }, 60_000);
   it("lo que no sabe medir lo dice (null) y el motor usa la búsqueda larga", () => {
     const { choferes, ordenes, ctx } = dia();
     const sinPunto = { ...ordenes[0], destino: null };

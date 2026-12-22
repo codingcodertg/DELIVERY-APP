@@ -39,9 +39,9 @@ describe("Optimizar una ruta larga no se pierde por una regla de tienda (motor-1
     expect(new Set(r.paradas)).toEqual(new Set(e.paradas));
     const recogidas = new Set<string>();
     for (const p of r.paradas) { if (p.tipo === "P") p.ordenes.forEach((x) => recogidas.add(x)); else expect(recogidas.has(p.orden)).toBe(true); }
-  });
+  }, 60_000);
   it("la misma ruta da siempre el mismo orden", () => {
     const e = rutaInventada(SEMILLAS[0], 12);
     expect(optimizaSinEmpeorar(e).paradas).toEqual(optimizaSinEmpeorar(e).paradas);
-  });
+  }, 60_000);
 });

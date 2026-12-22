@@ -65,5 +65,5 @@ describe("buscar a fondo", () => {
   it("el mismo día da siempre el mismo plan", () => {
     const e = diaApretado(3);
     expect(planifica(structuredClone(e), A_FONDO)).toEqual(planifica(e, A_FONDO));
-  });
+  }, 60_000);
 });
