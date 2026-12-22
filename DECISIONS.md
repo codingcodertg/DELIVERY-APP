@@ -54624,3 +54624,10 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **Sin efecto hacia atrás:** no hay ningún traslado comprobable en el registro de seguridad, así que hoy no afecta a nadie. Las cuentas que alguien lleva en otra tienda sin un traslado apuntado no caducan.
 **Rendimiento:** la excepción va dentro de las dos políticas de lectura y no en una tercera: con una tercera la regla se calculaba dos veces por fila y la lista tardaba el doble.
 **Se acepta:** el formulario de orden, el cruce de Leads y las asociaciones dejan de ofrecer la cuenta el día 30 aunque haya una solicitud abierta. Quitar la tienda y poner otra en dos pasos no cuenta como traslado.
+
+## D-NEXT · Una Intertienda con «Origen libre» sale de su tienda (2026-12-21, Entregas 1.688.1, sin migración)
+
+**Qué había:** `recogidaLibre` (D-753, D-782) daba por tecleada la recogida de todo tipo con `anyOrigin`. Intertienda tiene esa casilla marcada en Datos, así que el motor se quedaba sin origen en las órdenes sin punto (23 de 24 de hoy en adelante) y la ficha escondía «Vendido desde».
+**Ahora:** en un tipo de tienda a tienda, la casilla dice solo lo de D-537: qué tiendas puede elegir ventas. La recogida sale del punto tecleado; si no, de la tienda de `pickup_name`; si no, de la de `store` (`origenDeLaRecogida`). Un punto con el nombre y la dirección de una tienda nuestra es esa tienda.
+**Otro y Proveedor:** siguen con D-782, salvo que, sin punto y con el nombre y la dirección de una tienda nuestra, salen de esa tienda.
+**Se descartó:** desmarcar la casilla (puede ser deliberada) y arreglar solo el motor (la ficha seguía mal).

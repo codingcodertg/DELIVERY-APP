@@ -67,9 +67,9 @@ describe("el diff de una edición", () => {
     expect(cambiosContraLaFila(s, null).map((x) => [x.antes, x.despues, x.desfasado])).toEqual([["Net 30", "Net 15", false]]);
   });
   it("lo que corrigió el admin, sobre lo que mandó quien pidió", () => {
-    expect(correccionesDelAdmin(alta({ account: "IDEA DONNA" }))).toEqual([]);
-    const s = alta({ account: "IDEA DONNA", terms: "Net 30" }, { payload_original: { account: "IDEA DONA" } });
-    expect(correccionesDelAdmin(s).map((x) => [x.key, x.antes, x.despues])).toEqual([["account", "IDEA DONA", "IDEA DONNA"], ["terms", "—", "Net 30"]]);
+    expect(correccionesDelAdmin(alta({ account: "DEMO STONE CO" }))).toEqual([]);
+    const s = alta({ account: "DEMO STONE CO", terms: "Net 30" }, { payload_original: { account: "IDEA DONA" } });
+    expect(correccionesDelAdmin(s).map((x) => [x.key, x.antes, x.despues])).toEqual([["account", "IDEA DONA", "DEMO STONE CO"], ["terms", "—", "Net 30"]]);
   });
 });
 
@@ -81,12 +81,12 @@ describe("corregir antes de aprobar", () => {
     expect(igual.cambiado).toBe(false);
     expect(igual.errores).toEqual([]);
     expect(igual.faltan).toContain("terms");
-    const c2 = contactos.map((c, i) => (i === 0 ? { ...c, phones: ["9565620132"] } : c));
-    const r = payloadCorregido(s, null, { ...form, account: "idea donna llc", terms: "Net 30" }, c2, redes);
+    const c2 = contactos.map((c, i) => (i === 0 ? { ...c, phones: ["9565550162"] } : c));
+    const r = payloadCorregido(s, null, { ...form, account: "demo stone co llc", terms: "Net 30" }, c2, redes);
     expect(r.errores).toEqual([]);
     expect(r.cambiado).toBe(true);
-    expect(r.payload).toMatchObject({ account: "IDEA DONNA LLC", terms: "Net 30", phone: "(956) 562-0132", rep_id: "demo-beto" });
-    expect((r.payload.contacts as { phones: string[] }[])[0].phones).toEqual(["(956) 562-0132"]);
+    expect(r.payload).toMatchObject({ account: "DEMO STONE CO LLC", terms: "Net 30", phone: "(956) 555-0162", rep_id: "demo-beto" });
+    expect((r.payload.contacts as { phones: string[] }[])[0].phones).toEqual(["(956) 555-0162"]);
     expect(r.payload).not.toHaveProperty("store");
     expect(r.faltan).not.toContain("terms");
   });
@@ -122,13 +122,13 @@ describe("el demo hace lo mismo que la 242", () => {
     let l = await a.solicitudes();
     const s = l.ok ? l.valor.find((x) => x.id === 3)! : null;
     expect(s).toMatchObject({ status: "review", review_note: "confirmar teléfono" });
-    expect((await a.corregirSolicitud(3, { ...s!.payload, account: "IDEA DONNA LLC", terms: "Net 30" })).ok).toBe(true);
+    expect((await a.corregirSolicitud(3, { ...s!.payload, account: "DEMO STONE CO LLC", terms: "Net 30" })).ok).toBe(true);
     l = await a.solicitudes();
-    expect(l.ok && l.valor.find((x) => x.id === 3)).toMatchObject({ payload: { account: "IDEA DONNA LLC" }, payload_original: { account: "IDEA DONNA" } });
+    expect(l.ok && l.valor.find((x) => x.id === 3)).toMatchObject({ payload: { account: "DEMO STONE CO LLC" }, payload_original: { account: "DEMO STONE CO" } });
     const ok = await a.aprobarSolicitud(3);
     expect(ok.ok).toBe(true);
     const clientes = await a.leer();
-    expect(clientes.ok && clientes.valor.find((c) => c.account === "IDEA DONNA LLC")).toMatchObject({ store: "PHR", terms: "Net 30" });
+    expect(clientes.ok && clientes.valor.find((c) => c.account === "DEMO STONE CO LLC")).toMatchObject({ store: "PHR", terms: "Net 30" });
     expect((await a.corregirSolicitud(3, { account: "X" })).ok).toBe(false);
   });
   it("una edición corregida mete en `before` el valor de hoy de cada campo nuevo", async () => {

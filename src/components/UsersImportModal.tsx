@@ -133,7 +133,7 @@ export function UsersImportModal({ onClose }: { onClose: () => void }) {
                 rows={7}
                 value={raw}
                 onChange={(e) => setRaw(e.target.value)}
-                placeholder={"acctmca2@rdztilegroup.net\tASST\tMCA\tClaudia Orozco\nsalesrtg@rdztilegroup.net\tSALES\tEDG\tHector Vega"}
+                placeholder={"jane.doe@example.com\tASST\tMCA\tJane Doe\njohn.doe@example.com\tSALES\tEDG\tJohn Doe"}
                 style={{ fontFamily: "monospace", fontSize: 12.5 }}
               />
             </div>
