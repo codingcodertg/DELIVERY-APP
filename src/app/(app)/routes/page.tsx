@@ -64,7 +64,6 @@ import { MARGEN_DEL_RELEVO_MIN, conRecogidaDesde, etaDeEntregaEn, etaDeRecogidaE
 import { carrilesDelDia, cargaDelPanel, encuadreDeLasRutas, lineasDeLasRutas, puntosDeLasRutas, rutaDeLaLinea, rutasPorChofer, type CarrilDeRuta } from "@/lib/mapa-de-rutas";
 import { listaDelDia, ordenesDeLaRutaDelDia, pendientesDelDia } from "@/lib/recogida-y-ruta-del-dia";
 import { PanelDeChoferes } from "@/components/PanelDeChoferes";
-import { SilencioDelChofer } from "@/components/SilencioDelChofer";
 import { CamarasEnVivo } from "@/components/CamarasEnVivo";
 import { puedeVerCamaras } from "@/lib/tracksolid/camiones";
 import { ingresoDe, ingresoPorMilla, textoPorMilla, veIngresoPorMilla } from "@/lib/ingreso-por-milla";
@@ -4537,7 +4536,6 @@ export default function RoutesPage() {
             const u = lanes.find((l) => l.key === clave);
             if (!u) return null;
             return (<>
-              {!soloLectura && isRealDriver(u.driver) && <SilencioDelChofer chofer={u.driver} fecha={date} />}
               {!isRealDriver(u.driver) && <span className="sema" style={{ background: "var(--accent)", color: "#fff", fontSize: 10 }}>🧭 {t("route", "ruta")}</span>}
               {bloqueada(u.key) && <span data-candado-en-el-panel title={t("Locked for this day", "Bloqueada este día")}>🔒</span>}
               {u.isBucket && !soloLectura && (
