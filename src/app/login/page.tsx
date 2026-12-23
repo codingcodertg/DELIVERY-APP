@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { usePrefs } from "@/lib/prefs";
 import { PasswordInput } from "@/components/PasswordInput";
 import { VersionFooter } from "@/components/VersionFooter";
-import { destinoAlEntrar } from "@/lib/auth-redirect";
+import { destinoAlEntrar, RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
 import { escribeEnsenanza, leeEnsenanza } from "@/lib/boton-general";
 import {
   loadAccounts, saveAccounts, upsertAccount, removeAccount, type RememberedAccount,
@@ -50,10 +50,9 @@ export default function LoginPage() {
   const [picked, setPicked] = useState<RememberedAccount | null>(null);
   const [showList, setShowList] = useState(false);
   // Where to return after signing in — set by middleware.ts when a guarded
-  // route bounced here signed-out (e.g. `/timetracker`). Falls back to `/home`:
-  // everyone lands on the hub after signing in (2026-11-25); /home only bounces
-  // someone with no module at all (landingRoute → /no-access).
-  const [next, setNext] = useState("/home");
+  // route bounced here signed-out (e.g. `/timetracker`). Falls back to `/entrar`:
+  // the hub's main menu, or the app this person picked in Customize.
+  const [next, setNext] = useState(RUTA_DE_ENTRADA);
 
   useEffect(() => {
     const list = loadAccounts(localStorage);

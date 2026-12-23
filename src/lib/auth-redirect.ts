@@ -23,15 +23,17 @@ export function safeNext(next: string | null | undefined, fallback = "/home"): s
   return n;
 }
 
+/** Por donde pasa quien ENTRA: el middleware la cambia por la app que eligió, o por el menú del hub (`entrada-al-app.ts`). */
+export const RUTA_DE_ENTRADA = "/entrar";
+
 /**
- * A dónde ir justo al entrar (D-839). Como `safeNext`, pero la raíz `/` va a `/home`.
+ * A dónde ir justo al entrar (D-839). Como `safeNext`, pero sin un destino concreto se va a `/entrar`.
  *
- * La app del teléfono y la del escritorio abren la raíz del sitio, que es la lista de órdenes de Entregas. Sin sesión,
- * el middleware mandaba a `/login?next=/` y, al entrar, todos acababan en Entregas en vez de en el inicio. `/home` ya
- * manda a cada uno a lo suyo: el chofer a su ruta, quien tiene una sola app a esa app.
+ * «Sin destino concreto» son la raíz pelada `/` (lo que abren la app del teléfono y la PWA) y `/home` (lo que abre la de
+ * escritorio): las dos las escribe el middleware en `?next=` al mandar al login, y no son una página que alguien pidiera.
  */
 export function destinoAlEntrar(next: string | null | undefined): string {
-  const d = safeNext(next, "/home");
+  const d = safeNext(next, RUTA_DE_ENTRADA);
   // Solo la raíz pelada: `/?order=…` es un enlace a una orden concreta y se respeta.
-  return d === "/" ? "/home" : d;
+  return d === "/" || d === "/home" ? RUTA_DE_ENTRADA : d;
 }

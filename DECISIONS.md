@@ -54705,6 +54705,26 @@ Colocar una orden en una ruta busca el mejor sitio de su recogida y su entrega j
 
 iFloor está publicada en la Store (`9NGBSVQSDTK1`, `RTGgroup.iFloor`). La identidad vive en `desktop/store-identidad.json` y no se cambia: con otra, la Store rechaza las actualizaciones. El aviso de bloqueo de Smart App Control vuelve a ofrecer la Store, con la ficha exacta y nunca con una búsqueda por nombre, además del instalador. La clásica y la de la Store comparten datos y candado, así que en cada PC debe quedar una sola. Descartado: dar otra carpeta de datos a la de la Store, porque quien ya la usa tendría que entrar de nuevo.
 
+## D-NEXT · Routes Manager: asignar muchas órdenes a un chofer ya no traba la página (2026-12-23, Entregas 1.692.0, sin migración)
+
+**Qué pasaba:** desde la 1.690.0, asignar 20 o más órdenes de una vez congelaba la página de 13 a 30 segundos: el cálculo corría de un tirón.
+**Qué se hizo:** la colocación va por tramos (`colocaPorTramos`) y las reglas se miran sin repetir cuentas (`reglas-rapidas.ts`). Con 28 órdenes la pausa más larga bajó de 29.8 a 1.7 s. Antes de escribir se vuelve a comprobar que la ruta no cambió ni está bloqueada.
+**No cambia:** el resultado. 1,500 rutas al azar dieron lo mismo que antes; una prueba de 900 queda en el repo.
+
+## D-NEXT · Cada persona elige a dónde cae al entrar; el chofer en la app de Android, siempre a «Mi ruta» (2026-12-23, sin migración)
+
+**Pidió:** el dueño: «haz una opcion donde el usuario elige donde cae cuando entra al app ya sea por desktop, mobil o web; por default que todos caigan al main menu del hub, pero que puedas elegir de entre las apps que tienes acceso».
+**Cambio:** por defecto, el menú del hub, en web, escritorio y móvil. En Personalizar → «Al entrar» se elige una de las apps propias; vale para la cuenta, no para el equipo. Se guarda la clave de la app, nunca una URL. Un enlace concreto gana siempre, y las puertas (contraseña, dispositivo, web bloqueada) van antes.
+**Excepción, decidida el mismo día:** en la app de Android el chofer con Entregas cae siempre en «Mi ruta», también después de escribir la contraseña, aunque haya elegido otra cosa. El GPS y el turno automático solo arrancan dentro de Entregas. En web, PWA y escritorio vale lo que eligió. Desde «Mi ruta» puede ir al menú.
+**Si no se puede leer el perfil:** vale el rol que ya leyó la puerta de dispositivo; sin ninguno de los dos, el menú. El rol nunca se adivina por el aparato.
+**Matiza** D-839, D-942 y D-1191.
+
 ## D-NEXT · El iFloor de la Microsoft Store se abre con Windows y pide quitar el clásico (2026-12-21, escritorio 1.7.6)
 
 Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la apaga en Windows y se respeta. Ese nombre no se cambia nunca. Como la clásica y la de la Store comparten datos y candado, la de la Store avisa como mucho una vez al día si encuentra la clásica y lleva a «Aplicaciones instaladas». Descartado: desinstalar la clásica sola, y `addAutoLaunchExtension`, porque fija un TaskId ajeno.
+
+## D-NEXT · Customer Sales Order: una SO que no se puede crear se dice antes de guardar, con su motivo (2026-12-23, sin migración)
+
+**Qué pasaba:** una persona puso en la SO «Vendido desde» = su propia tienda, que es a donde llega el material. La guarda de D-276 la rechazaba después de crear la factura, y el aviso genérico «No se pudieron crear las órdenes de venta» tapaba el motivo. Lo intentó siete veces.
+**Cambio:** las mismas guardas de `addDelivery` revisan todas las SO antes de escribir nada (`lib/alta-con-sus-so.ts`). El choque se ve junto al campo en cuanto se elige la tienda; al enviar se abre la SO mala y se dice cuál es y qué hacer. Si falla por otra causa (red, base), se deshace igual y el aviso lleva el motivo real. También en la Customer Invoice, cuando queda en borrador porque no se pudo enviar.
+**No cambia:** la regla (D-267, D-276, D-312, D-338). La tienda no se corrige sola ni se quita de la lista: quien vende lo decide la persona.

@@ -15,6 +15,7 @@
  * - Lo guardado es una lista de claves de módulo. Las que la persona ya no tiene se saltan; las que tiene y no están
  *   en la lista van después, en el orden de siempre: una app nueva aparece al final, no desaparece.
  */
+import { filaDelHub } from "./entrada-al-app";
 import type { ClienteDePrefs } from "./user-prefs";
 
 export const CLAVE_DE_ORDEN_DEL_HUB = "hub_order";
@@ -64,7 +65,8 @@ export function tarjetasDelHub<T extends { key: string }>(modulos: readonly T[],
 export async function leeOrdenDelHub(supabase: ClienteDePrefs, userId: string, navegador: (clave: string) => string | null): Promise<string[]> {
   try {
     const { data, error } = await supabase.from("user_prefs").select("value").eq("user_id", userId).eq("key", CLAVE_DE_ORDEN_DEL_HUB).maybeSingle();
-    if (!error && data) return ordenValido(data.value);
+    // La fila puede existir solo por la app de entrada (`entrada-al-app.ts`): sin `modules` no hay orden en la base.
+    if (!error && data && Array.isArray((data.value as { modules?: unknown } | null)?.modules)) return ordenValido(data.value);
   } catch { /* sin red o sin la 214: el navegador */ }
   try { return ordenValido(JSON.parse(navegador(claveDelNavegadorDelHub(userId)) ?? "null")); } catch { return []; }
 }
@@ -73,8 +75,11 @@ export async function leeOrdenDelHub(supabase: ClienteDePrefs, userId: string, n
 export async function guardaOrdenDelHub(supabase: ClienteDePrefs, userId: string, orden: readonly string[], navegador: (clave: string, valor: string) => void): Promise<boolean> {
   const valor = valorDeOrden(orden);
   try { navegador(claveDelNavegadorDelHub(userId), JSON.stringify(valor)); } catch { /* sin localStorage */ }
+  // La misma fila guarda la app de entrada: se lee antes y se conserva.
+  const fila = await filaDelHub(supabase, userId);
+  if (!fila) return false;
   try {
-    const { data, error } = await supabase.from("user_prefs").upsert({ user_id: userId, key: CLAVE_DE_ORDEN_DEL_HUB, value: valor }, { onConflict: "user_id,key" }).select("user_id");
+    const { data, error } = await supabase.from("user_prefs").upsert({ user_id: userId, key: CLAVE_DE_ORDEN_DEL_HUB, value: { ...fila, ...valor } }, { onConflict: "user_id,key" }).select("user_id");
     return !error && !!data && data.length === 1;
   } catch { return false; }
 }

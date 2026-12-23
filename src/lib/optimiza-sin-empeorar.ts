@@ -283,7 +283,7 @@ function filasYPallets(e: EntradaDeOptimizar): { filaP: Map<string, number>; fil
 
 /** Las órdenes de la entrada como las ve `arreglaLaLista`: dónde se cargan (el punto de su fila «P») y dónde se descargan (el
  *  punto de su fila «D»), cuántos pallets y si la recogida ya se hizo (no tiene fila «P»). */
-function ordenesDeLaEntrada(e: EntradaDeOptimizar): OrdenDeLaLista[] {
+export function ordenesDeLaEntrada(e: EntradaDeOptimizar): OrdenDeLaLista[] {
   const { filaP, filaD, pallets } = filasYPallets(e);
   const ids = [...new Set([...filaP.keys(), ...filaD.keys()])];
   return ids.map((id): OrdenDeLaLista => {

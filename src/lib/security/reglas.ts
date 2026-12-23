@@ -1,4 +1,5 @@
 import type { UserRole } from "@/lib/types";
+import { RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
 
 /**
  * La regla de acceso por dispositivo (D-811, migración 229), como función pura.
@@ -74,8 +75,8 @@ export function idDeDispositivoValido(id: string | null | undefined): id is stri
   return typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id);
 }
 
-/** Lo que un teléfono aprobado puede abrir: el Time Tracker entero, el hub y lo de la propia cuenta. */
-const SIEMPRE_EN_TELEFONO = ["/timetracker", "/home", "/change-password", "/no-access", RUTA_BLOQUEADO, RUTA_SOLO_ESCRITORIO] as const;
+/** Lo que un teléfono aprobado puede abrir: el Time Tracker entero, el hub (y `/entrar`, que lleva a él) y lo de la propia cuenta. */
+const SIEMPRE_EN_TELEFONO = ["/timetracker", "/home", RUTA_DE_ENTRADA, "/change-password", "/no-access", RUTA_BLOQUEADO, RUTA_SOLO_ESCRITORIO] as const;
 /** D-816: lo que un navegador de computadora bloqueado aún puede abrir: la pantalla del bloqueo y lo de la cuenta. */
 const EN_WEB_BLOQUEADA = [RUTA_SOLO_ESCRITORIO, RUTA_BLOQUEADO, "/change-password", "/no-access"] as const;
 /** Y Quote Builder, solo mientras hay una visita a cliente abierta. */

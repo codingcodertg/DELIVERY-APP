@@ -262,7 +262,7 @@ describe("las pantallas", () => {
 
   it("el demo guarda el `kind` que le pasan, como el proveedor real", () => {
     const local = plano(leer("src/lib/local-data-provider.tsx"));
-    expect(local).toContain('const setStage = useCallback<DataState["setStage"]>(async (id, stage, note, extra, kind) => {');
+    expect(local).toContain('const setStage = useCallback<DataState["setStage"]>(async (id, stage, note, extra, kind, opciones) => {');
     expect(local).toContain("events: addEvent(s, id, kind ?? (stage as Stage), note),");
     const real = plano(leer("src/lib/data-provider.tsx"));
     expect(real).toContain("void logEvent(id, kind ?? stage, note);");

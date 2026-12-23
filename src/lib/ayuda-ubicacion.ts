@@ -216,6 +216,7 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
   { prefijo: "/app-draft", nombre: modulo("app_draft"), inicio: b("Drafts list", "Lista de prototipos"), pantallas: { "quickbooks-online": b("QuickBooks Online prototype", "Prototipo de QuickBooks Online"), "comp-floor": b("Comp Floor prototype", "Prototipo de Comp Floor"), "quickbooks-desktop": b("QuickBooks Desktop prototype", "Prototipo de QuickBooks Desktop") } },
   { prefijo: "/ringcentral", nombre: b("RingCentral", "RingCentral"), pantallas: {} },
   { prefijo: "/change-password", nombre: b("Change password", "Cambiar contraseña"), pantallas: {} },
+  { prefijo: "/entrar", nombre: b("Signing in", "Al entrar"), pantallas: {} },
   { prefijo: "/no-access", nombre: b("No access screen", "Pantalla «sin acceso»"), pantallas: {} },
   { prefijo: "/device-blocked", nombre: b("Device blocked screen", "Pantalla «dispositivo bloqueado»"), pantallas: {} },
   { prefijo: "/web-blocked", nombre: b("Web blocked screen", "Pantalla «web bloqueada»"), pantallas: {} },

@@ -1,4 +1,4 @@
-import { insertaVarias, type AntesDe, type OrdenPorColocar, type ParColocado } from "@/lib/inserta-el-par";
+import { deUnaVez, insertaPasoAPaso, type AntesDe, type OrdenPorColocar, type ParColocado, type YaMedido } from "@/lib/inserta-el-par";
 import type { ParadaDeLaLista } from "@/lib/lista-unica";
 import type { EntradaDeOptimizar } from "@/lib/optimiza-la-ruta";
 
@@ -17,11 +17,31 @@ export interface Colocacion {
   alFinal: OrdenAlFinal[];
 }
 
-export function colocaEnLaRuta({ ruta, nuevas, antesDe }: { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[]; antesDe: AntesDe }): Colocacion {
+export interface PorColocar { ruta: EntradaDeOptimizar; nuevas: readonly OrdenPorColocar[]; antesDe: AntesDe; yaMedido?: YaMedido }
+
+export const colocaEnLaRuta = (p: PorColocar): Colocacion => deUnaVez(colocaPasoAPaso(p));
+
+/** Cuánto trabaja seguido `colocaPorTramos` antes de soltar la pantalla, en ms. */
+const TRAMO_MS = 40;
+/**
+ * Lo mismo que `colocaEnLaRuta` —mismo resultado, orden por orden—, soltando la pantalla cada poco: con 28 órdenes de golpe la
+ * cuenta dura un par de segundos. Mientras tanto la ruta puede cambiar: quien la llama comprueba que sigue igual ANTES de escribir.
+ */
+export async function colocaPorTramos(p: PorColocar): Promise<Colocacion> {
+  const pasos = colocaPasoAPaso(p);
+  for (let desde = performance.now(); ; ) {
+    const paso = pasos.next();
+    if (paso.done) return paso.value;
+    if (performance.now() - desde > TRAMO_MS) { await new Promise((r) => setTimeout(r, 0)); desde = performance.now(); }
+  }
+}
+
+function* colocaPasoAPaso({ ruta, nuevas, antesDe, yaMedido = new Map() }: PorColocar): Generator<void, Colocacion> {
   const alFinal: OrdenAlFinal[] = [];
   let quedan = [...nuevas];
   for (;;) {
-    const v = insertaVarias({ ruta, nuevas: quedan, antesDe });
+    // Cada vuelta repite la de antes hasta donde estaba la que no cupo: con lo ya medido, repetir no cuesta.
+    const v = yield* insertaPasoAPaso({ ruta, nuevas: quedan, antesDe, yaMedido });
     const noCabe = v.colocadas.find((c) => !c.r.cabe);
     if (noCabe) {
       const claves = [...new Set(noCabe.r.reglasNuevas.map((x) => x.clave))];

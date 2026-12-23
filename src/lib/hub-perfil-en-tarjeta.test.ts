@@ -39,6 +39,6 @@ describe("los dos componentes", () => {
   });
   it("sus páginas siguen existiendo (menú del nombre en cada app, TabGate)", () => {
     expect(leer("src/app/home/profile/page.tsx")).toContain("<ProfileView id=");
-    expect(leer("src/app/home/personalizar/page.tsx")).toContain("<Personalizador />");
+    expect(leer("src/app/home/personalizar/page.tsx")).toContain("<Personalizador yo={");
   });
 });

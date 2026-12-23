@@ -11,14 +11,14 @@ const leer = (r: string) => readFileSync(r, "utf8").split("\r\n").join("\n");
 
 describe("al entrar", () => {
   it("la raíz pelada va al inicio; lo demás, como siempre", () => {
-    expect(destinoAlEntrar("/")).toBe("/home");
-    expect(destinoAlEntrar(null)).toBe("/home");
+    expect(destinoAlEntrar("/")).toBe("/entrar");
+    expect(destinoAlEntrar(null)).toBe("/entrar");
     expect(destinoAlEntrar("/?order=123")).toBe("/?order=123");
     expect(destinoAlEntrar("/timetracker")).toBe("/timetracker");
-    expect(destinoAlEntrar("//evil.com")).toBe("/home");
+    expect(destinoAlEntrar("//evil.com")).toBe("/entrar");
   });
   it("con sesión pisando /login?next=/: al inicio", () => {
-    expect(decide("/login?next=%2F", "/", true)).toEqual({ kind: "redirect", to: "/home" });
+    expect(decide("/login?next=%2F", "/", true)).toEqual({ kind: "redirect", to: "/entrar" });
   });
   it("el login y el enlace del correo usan el mismo destino", () => {
     expect(leer("src/app/login/page.tsx")).toContain('setNext(destinoAlEntrar(params.get("next")));');

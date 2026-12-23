@@ -33,7 +33,8 @@ export const CLAVE_DE_COLUMNAS_DEL_GESTOR = "routes_columns";
 /** Las columnas de la tabla de RTG PROMOS (141). Misma forma: `{ "<rol>": [columnas] }`, y tampoco
  *  hay nada en el navegador que sembrar. */
 export const CLAVE_DE_COLUMNAS_DE_PROMOS = "promos_columns";
-/** El orden de las apps del hub que eligió el admin (214, D-739): `{ "modules": [claves] }`. Ver `orden-del-hub.ts`. */
+/** Lo del hub (214, D-739): el orden de las apps que eligió el admin, `modules` (`orden-del-hub.ts`), y la app en la que cae
+ *  cada persona al entrar, `entrada` (`entrada-al-app.ts`). Quien escribe una mitad conserva la otra. */
 export const CLAVE_DE_ORDEN_DEL_HUB = "hub_order";
 /** La lista CERRADA de la base (`user_prefs_key_permitida`). Una prueba la compara con la última migración que la toca. */
 export const CLAVES_DE_PREFERENCIA = [CLAVE_DE_COLUMNAS, CLAVE_DE_COLUMNAS_DEL_GESTOR, CLAVE_DE_COLUMNAS_DE_PROMOS, CLAVE_DE_ORDEN_DEL_HUB] as const;

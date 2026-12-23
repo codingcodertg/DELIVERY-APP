@@ -74,15 +74,15 @@ describe("ya dentro y pisando el login: a su next, saneado por safeNext (D-193)"
   const casos: [next: string | null, destino: string][] = [
     ["/erp/review?issue=X", "/erp/review?issue=X"],
     ["/timetracker", "/timetracker"],
-    [null, "/home"],
-    ["", "/home"],
-    ["/login", "/home"],           // bucle
-    ["/login?next=/x", "/home"],   // bucle
-    ["//evil.com", "/home"],       // protocol-relative: el navegador la lee como externa
-    ["/\\evil.com", "/home"],
-    ["https://evil.com/", "/home"],
+    [null, "/entrar"],
+    ["", "/entrar"],
+    ["/login", "/entrar"],           // bucle
+    ["/login?next=/x", "/entrar"],   // bucle
+    ["//evil.com", "/entrar"],       // protocol-relative: el navegador la lee como externa
+    ["/\\evil.com", "/entrar"],
+    ["https://evil.com/", "/entrar"],
     ["/%09/evil.com", "/%09/evil.com"], // codificado no es control: safeNext lo deja (D-193 miró el descodificado)
-    ["/\t/evil.com", "/home"],     // control real
+    ["/\t/evil.com", "/entrar"],     // control real
   ];
   for (const [next, destino] of casos) {
     it(`next=${JSON.stringify(next)} → ${destino}`, () => {
@@ -143,10 +143,10 @@ describe("updateSession sobre NextRequest, con getUser stubbeado (sin red)", () 
     const res = await updateSession(req("/home"), { getUser: async () => true });
     expect(res.headers.get("location")).toBeNull();
   });
-  it("con sesión pisando /login?next=//evil.com: a /home, nunca fuera", async () => {
+  it("con sesión pisando /login?next=//evil.com: a /entrar, nunca fuera", async () => {
     const res = await updateSession(req("/login?next=//evil.com"), { getUser: async () => true });
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/home");
+    expect(res.headers.get("location")).toBe("http://localhost/entrar");
   });
   it("con sesión pisando /login?next=/timetracker: a /timetracker, sin arrastrar la query", async () => {
     const res = await updateSession(req("/login?next=%2Ftimetracker"), { getUser: async () => true });
@@ -176,12 +176,12 @@ describe("con sesión, un /login que trae un error se sirve para que lo enseñe"
   });
 
   it("con sesión y sin error: sigue redirigiendo al hub, como siempre", () => {
-    expect(decide("/login", null, true)).toEqual({ kind: "redirect", to: "/home" });
+    expect(decide("/login", null, true)).toEqual({ kind: "redirect", to: "/entrar" });
     expect(decide("/login?next=%2Ftimetracker", "/timetracker", true)).toEqual({ kind: "redirect", to: "/timetracker" });
   });
 
   it("un error vacío no cuenta: no abre el login a quien ya entró", () => {
-    expect(decide("/login?error=", null, true)).toEqual({ kind: "redirect", to: "/home" });
+    expect(decide("/login?error=", null, true)).toEqual({ kind: "redirect", to: "/entrar" });
     expect(tieneError("/login?error=%20%20")).toBe(false);
   });
 

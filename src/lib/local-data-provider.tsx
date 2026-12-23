@@ -129,6 +129,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setToast(""); setAccionDelAviso(null); }, opciones?.ms ?? 2600);
   }, []);
+  // Como el proveedor real: el mismo aviso, y su texto a quien llamó.
+  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { notify(msg); alFallar?.(msg); }, [notify]);
 
   const addEvent = (s: Store, deliveryId: string, kind: string, note?: string): OrderEvent[] => [
     { id: uid(), delivery_id: deliveryId, kind, note: note ?? null, created_by: me.id, created_at: new Date().toISOString() },
@@ -164,7 +166,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     return next;
   }, [me]);
 
-  const addDelivery = useCallback<DataState["addDelivery"]>(async (dIn) => {
+  const addDelivery = useCallback<DataState["addDelivery"]>(async (dIn, opts) => {
+    const notify = avisaTambienA(opts?.alFallar);
     const d = conTelefonoEstandar(dIn); // como el proveedor real (D-630)
     const s = storeRef.current;
     // Same write guard as the real provider (D-276).
@@ -197,7 +200,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     }
     persist(conLaPartidaDeLaTienda(next, row.id));
     return row;
-  }, [me, persist, notify, conLaPartidaDeLaTienda]);
+  }, [me, persist, avisaTambienA, conLaPartidaDeLaTienda]);
 
   const updateDelivery = useCallback<DataState["updateDelivery"]>(async (id, patchCrudo) => {
     const patch = conTelefonoEstandar(patchCrudo); // como el proveedor real (D-630)
@@ -477,7 +480,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
 
   // Sin base no hay carga partida en una escritura: que quien llama use el camino de siempre.
   const cargaParcial = useCallback<DataState["cargaParcial"]>(async () => ({ estado: "sin-funcion" }), []);
-  const setStage = useCallback<DataState["setStage"]>(async (id, stage, note, extra, kind) => {
+  const setStage = useCallback<DataState["setStage"]>(async (id, stage, note, extra, kind, opciones) => {
+    const notify = avisaTambienA(opciones?.alFallar);
     const s = storeRef.current;
     // Hard guard: an order can't reach the warehouse without manager approval.
     // Admins may override to any status.
@@ -544,7 +548,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     }
     persist(final);
     return true;
-  }, [me, persist, notify, conLaPartidaDeLaTienda]);
+  }, [me, persist, avisaTambienA, conLaPartidaDeLaTienda]);
 
   // «Restaurar orden» (D-NEXT): el mismo plan y la misma escritura que el proveedor real, con lo que hay en el demo.
   const planDeRestaurarOrden = useCallback<DataState["planDeRestaurarOrden"]>(async (id) => {
