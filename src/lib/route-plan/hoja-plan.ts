@@ -90,7 +90,7 @@ export function planDeLaHoja(entrada: Entrada, parametros: Parametros, asignacio
   const enLaHoja = new Set(asignaciones.map((a) => a.ordenId));
   const resto = entrada.ordenes.filter((o) => !enLaHoja.has(o.id)).map((o) => o.id).sort();
   if (!resto.length) return { secuencias, evaluado: actual, movimientos, convergio: !mejoro, delMotor: [], sinAsignar: [] };
-  const completo = planifica({ ...entrada, secuenciaFijada: secuencias }, parametros);
+  const completo = planifica({ ...entrada, secuenciaFijada: secuencias }, { ...parametros, aFondo: false }); // sin buscar a fondo: aquí solo se rellena, y hay 60 s
   return {
     secuencias: Object.fromEntries(completo.rutas.map((r) => [r.chofer, r.paradas.map((p) => ({ orden: p.orden, tipo: p.tipo }))])),
     evaluado: { rutas: completo.rutas, coste: completo.coste, violaciones: completo.violaciones }, movimientos, convergio: !mejoro && completo.convergio,

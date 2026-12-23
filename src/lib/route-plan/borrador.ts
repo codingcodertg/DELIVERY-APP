@@ -51,6 +51,8 @@ const PEOR: Record<InformeDeTiempos["proveedor"], number> = { cache: 0, google: 
 
 export async function planificaElDia(datos: DatosDelDia, fechaISO: string, zona: string, deps: Dependencias): Promise<Borrador> {
   const dia = entradaDelDia(datos);
+  // Solo aquí se busca a fondo (motor-12): son segundos, en el servidor. «Repartir entre varios» corre en la pantalla y no lo lleva.
+  dia.parametros = { ...dia.parametros, aFondo: true };
   const base = await matrizBase(dia.puntos, deps);
   const entrada = { ...dia.entrada, matriz: base.matriz };
   const r = await planificaConTrafico(entrada, dia.parametros, fechaISO, dia.puntos, zona, deps);

@@ -343,8 +343,8 @@ describe("3 · «🧭 Optimizar» una ruta", () => {
       const candado = optimizar.indexOf("if (bloqueada(laneKey)) {");
       expect(candado).toBeGreaterThan(-1);
       expect(optimizar.indexOf("está bloqueada — Optimizar no la toca")).toBeGreaterThan(candado);
-      // **Puesto al día por D-1029**: el orden lo decide `optimizaSinEmpeorar` (nunca peor que lo que hay).
-      expect(optimizar.indexOf("const r = optimizaSinEmpeorar({")).toBeGreaterThan(optimizar.indexOf("return;", candado));
+      // **Puesto al día por D-1029**: el orden lo decide `optimizaSinEmpeorar` (nunca peor que lo que hay), con los relevos en orden (`optimizaConRelevos`).
+      expect(optimizar.indexOf("const r = optimizaConRelevos({")).toBeGreaterThan(optimizar.indexOf("return;", candado));
     });
     it("optimiza SOLO la lista de esa ruta, con sus puntos, sus pallets, su base y su capacidad", () => {
       // **Puesto al día por D-461**: lo que se le pasa lo arma `entradaDeOptimizar` (que añade ventanas y minutos de servicio).

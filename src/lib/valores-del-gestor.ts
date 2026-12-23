@@ -74,6 +74,8 @@ export function llegadaEnLasOrdenes(
   return eta || null;
 }
 
+const laDelTipo = <C,>(ordenes?: DeOrdenes<C>) => ordenes?.catalogo.find((c) => c.key === "type");
+
 /**
  * El valor crudo de la columna `clave` para la orden `d`. Texto vacío cuenta como «sin valor» (lo decide
  * `claveDeFiltro`), así que aquí no hace falta convertir «» en nulo.
@@ -84,7 +86,8 @@ export function valorDelGestor<C>(clave: string, d: Delivery, ordenes?: DeOrdene
   switch (clave) {
     // Las de la tabla de paradas (D-548), que desde ahora pintan también «Sin asignar» y «Todas». Ordenan y filtran por
     // lo que se ve en su celda: el tipo, la ciudad de la tienda donde se recoge, la ciudad de entrega, la llegada y las ventanas.
-    case "p_type": return d.order_type ?? null;
+    // El tipo se lee como en la columna «Tipo» que trae la página: en el Gestor, una Intertienda es Stock u Orden de venta.
+    case "p_type": return laDelTipo(ordenes)?.value(d, ordenes!.ctx) ?? d.order_type ?? null;
     case "p_ciudad_recogida": return zonaDeLaRecogida(d, extra?.tiendas ?? [], ciudadesConocidas, extra?.reglas) || null;
     case "p_address": return ciudadDeEntrega(d.delivery_address, ciudadesConocidas) || null;
     case "p_eta": return extra?.llegada?.(d) ?? null;
@@ -110,5 +113,6 @@ export function valorDelGestor<C>(clave: string, d: Delivery, ordenes?: DeOrdene
 export function etiquetaDelGestor<C>(clave: string, ordenes?: DeOrdenes<C>): ((v: ValorDeCelda) => string) | undefined {
   const deOrdenes = ordenes ? columnaDeOrdenes(clave, ordenes.catalogo) : undefined;
   if (deOrdenes) return deOrdenes.filterLabel;
+  if (clave === "p_type") return laDelTipo(ordenes)?.filterLabel;
   return clave === "date" ? (v) => fmtDate(v == null ? null : String(v)) : undefined;
 }

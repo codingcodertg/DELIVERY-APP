@@ -199,6 +199,23 @@ describe("prioridad: cuando no cabe todo, se queda fuera lo de menos prioridad",
     }
     expect(malos).toEqual([]);
   }, 60000);
+
+  it("buscando a fondo (motor-12), lo mismo; y ninguna con ruta la pierde si no es por otra de MÁS prioridad", () => {
+    const RANGO: Record<string, number> = { critical: 0, high: 1, normal: 2, low: 3 };
+    const malos: string[] = [];
+    let entraron = 0;
+    for (let s = 1; s <= 400; s++) {
+      const e = diaApretado(s), antes = planifica(e), plan = planifica(e, con({ aFondo: true }));
+      for (const m of cedeMal(e, plan)) malos.push(`día ${s}: ${m}`);
+      const rango = (id: string) => RANGO[e.ordenes.find((o) => o.id === id)!.prioridad ?? "normal"];
+      const f0 = antes.sinAsignar.map((x) => x.orden), f1 = plan.sinAsignar.map((x) => x.orden);
+      const entro = Math.min(9, ...f0.filter((x) => !f1.includes(x)).map(rango));
+      entraron += f0.length - f1.length;
+      for (const x of f1) if (!f0.includes(x) && rango(x) <= entro) malos.push(`día ${s}: ${x} perdió su ruta`);
+    }
+    expect(malos).toEqual([]);
+    expect(entraron).toBeGreaterThan(0);
+  }, 180_000);
 });
 
 // ---- Prioridad: el orden dentro de la ruta --------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import { installedApkVersion } from "@/lib/app-update";
 import type { LocationStatus } from "@/lib/useLiveLocation";
+import { isoInTZ } from "@/lib/utils";
 
 // ============================================================
 // Lo que el turno dice de su GPS (D-714).
@@ -40,14 +41,28 @@ export function avisoDeGps(args: { enTurno: boolean; nativa: boolean; estado: Lo
   return null;
 }
 
-/** Lo que va entre paréntesis junto al nombre del chofer que no reporta: la app y el último estado, si se saben. */
-export function porQueNoReporta(turno: { app?: string | null; gps?: string | null } | null | undefined, es: boolean): string | null {
+/** Con esta batería o menos en su último punto, lo más probable es que el teléfono se apagara. */
+export const BATERIA_AGOTADA_PCT = 10;
+
+/** ¿El turno se marcó desde un navegador? `app` nace como «navegador» y D-836 le añade « · web X.Y.Z». */
+export const esTurnoDeNavegador = (app: string | null | undefined): boolean => /^navegador\b/.test(app ?? "");
+
+/**
+ * Lo que va entre paréntesis junto al nombre del chofer que no reporta: la app y el último estado, si se saben; y, si el
+ * hueco los trae (`TrackingGap`), la batería agotada y el turno que quedó abierto de otro día.
+ */
+export function porQueNoReporta(turno: { app?: string | null; gps?: string | null; desde?: string | null; bateria?: number | null } | null | undefined, es: boolean, ahora: Date = new Date()): string | null {
   if (!turno) return null;
   const partes: string[] = [];
-  if (turno.app === "navegador") partes.push(es ? "navegador, no la app" : "browser, not the app");
+  if (esTurnoDeNavegador(turno.app)) partes.push(es ? "navegador, no la app" : "browser, not the app");
   else if (turno.app) partes.push(turno.app);
   if (turno.gps === "denied") partes.push(es ? "sin permiso de ubicación" : "location permission denied");
   else if (turno.gps === "unavailable") partes.push(es ? "sin GPS" : "no GPS");
   else if (turno.gps === "starting") partes.push(es ? "arrancando" : "starting");
+  if (turno.bateria != null && turno.bateria <= BATERIA_AGOTADA_PCT) partes.push(es ? `batería al ${turno.bateria}%` : `battery at ${turno.bateria}%`);
+  if (turno.desde) {
+    const dia = isoInTZ(new Date(turno.desde));
+    if (dia < isoInTZ(ahora)) partes.push(es ? `turno abierto desde el ${dia}` : `shift open since ${dia}`);
+  }
   return partes.length ? partes.join(", ") : null;
 }

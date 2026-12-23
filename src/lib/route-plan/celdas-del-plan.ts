@@ -1,6 +1,7 @@
 import { isStoreToStore, type OrderTypeRules } from "@/lib/required";
 import { tipoDeClienteDeLaOrden } from "@/lib/customer-type";
-import { esTramoEntreTiendas } from "@/lib/relevo-etiqueta";
+import { esTramoEntreTiendas, PASTILLA_DE_RELEVO } from "@/lib/relevo-etiqueta";
+import { esPasoDeVenta, esTipoIntertienda, TEXTO_DEL_TRASLADO, tipoEnElGestor, type OrdenConTipo } from "@/lib/gestor/tipo-en-el-gestor";
 import { zonaDeLaRecogida } from "@/lib/zonas";
 import { ciudadDeEntrega } from "@/lib/ciudad-de-entrega";
 import type { Delivery, NamedLocation } from "@/lib/types";
@@ -48,12 +49,20 @@ export function claseDeLaOrden(d: Pick<Partial<Delivery>, "order_type" | "accoun
   return null;
 }
 
-const TEXTO_DE_CLASE: Record<ClaseDeOrden, [string, string]> = {
+const TEXTO_DE_CLASE: Record<Exclude<ClaseDeOrden, "intertienda">, [string, string]> = {
   builder: ["Builder", "Builder"],
-  intertienda: ["Intertienda", "Intertienda"],
   counter_sale: ["Counter sale", "Venta al mostrador"],
   proveedor: ["Supplier", "Proveedor"],
 };
+
+/** D-NEXT: la clase «intertienda» se lee Stock u Orden de venta. Lo que va entre tiendas sin ser una Intertienda conserva su
+ *  nombre: el de su tipo (Transfer), y el tramo a de un relevo normal de un cliente, el de su pastilla (no es stock). */
+function textoDelTraslado(d: OrdenConTipo, ctx: Pick<ContextoDelPlan, "reglas" | "es">): string {
+  const lang = ctx.es ? "es" : "en";
+  if (esTipoIntertienda(d.order_type, ctx.reglas)) return tipoEnElGestor(d, ctx.reglas, lang);
+  if (esPasoDeVenta(d)) return TEXTO_DEL_TRASLADO["Sales order"][lang];
+  return isStoreToStore(d.order_type, ctx.reglas) ? String(d.order_type) : PASTILLA_DE_RELEVO[lang];
+}
 
 export interface ContextoDelPlan {
   reglas: OrderTypeRules;
@@ -69,9 +78,10 @@ export interface ContextoDelPlan {
  * la celda de Órdenes). La ciudad de recogida es `zonaDeLaRecogida` (D-427): la tienda de `pickup_name`, y si no está o no
  * tiene punto, la de `store` — la misma tienda que «Planificar el día» usa como origen.
  */
-export function celdaPropiaDelPlan(clave: string, d: Pick<Partial<Delivery>, "order_type" | "account" | "customer_type" | "pickup_name" | "pickup_address" | "store" | "delivery_address">, ctx: ContextoDelPlan): string | undefined {
+export function celdaPropiaDelPlan(clave: string, d: Pick<Partial<Delivery>, "order_type" | "account" | "customer_type" | "pickup_name" | "pickup_address" | "store" | "delivery_address" | "delivery_name" | "relay_step" | "sales_order_of">, ctx: ContextoDelPlan): string | undefined {
   if (clave === "pl_clase") {
     const c = claseDeLaOrden(d, ctx.reglas);
+    if (c === "intertienda") return textoDelTraslado(d, ctx);
     return c ? TEXTO_DE_CLASE[c][ctx.es ? 1 : 0] : "—";
   }
   if (clave === "pl_ciudad_recogida") return zonaDeLaRecogida(d, ctx.tiendas, ctx.conocidas, ctx.reglas) || "—";

@@ -1070,6 +1070,25 @@ export function mideLaLista(e: EntradaDeOptimizar): MedidaDeLaLista {
   return medidaDe(problemaDe(e), e, e.paradas.map((_, i) => i)).medida;
 }
 
+/** Lo que mide un orden, en los enteros de siempre: exceso en centésimas de pallet, minutos y centésimas de milla. */
+export interface MedidaRapida { exceso: number; tardeEstrecha: number; tardeAncha: number; minutos: number; esperaMin: number; centiMillas: number; carga: number }
+
+/**
+ * Para medir MUCHOS órdenes de la misma lista (motor-12, `inserta-el-par.ts`): el problema se arma una vez y cada orden se mide
+ * con la misma cuenta que «Optimizar» y la tarjeta. `orden` son índices de `e.paradas`; puede traer solo una parte de ellas.
+ * `carga`: la transportada, en la escala interna; solo sirve para comparar. Escribe siempre en el mismo objeto: cópielo si lo guarda.
+ */
+export function medidorDeOrdenes(e: EntradaDeOptimizar): (orden: ArrayLike<number>) => MedidaRapida {
+  const pr = problemaDe(e);
+  const n = notaVacia();
+  const m: MedidaRapida = { exceso: 0, tardeEstrecha: 0, tardeAncha: 0, minutos: 0, esperaMin: 0, centiMillas: 0, carga: 0 };
+  return (orden) => {
+    mide(pr, orden, orden.length, n);
+    m.exceso = n[0]; m.tardeEstrecha = n[1]; m.tardeAncha = n[2]; m.minutos = n[3]; m.centiMillas = n[4]; m.carga = n[5]; m.esperaMin = esperaDeLaUltimaMedida;
+    return m;
+  };
+}
+
 export function optimizaLaLista(e: EntradaDeOptimizar): ResultadoDeOptimizar {
   const pr = problemaDe(e);
   const m = pr.m;

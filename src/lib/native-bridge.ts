@@ -77,11 +77,11 @@ export interface TimedFix {
 }
 
 interface BatteryGuardPlugin {
-  startTimedPositions?(opts: { intervalMs: number }): Promise<{ started: boolean }>;
+  startTimedPositions?(opts: { intervalMs: number; watcherId?: string }): Promise<{ started: boolean }>;
   stopTimedPositions?(): Promise<{ stopped: boolean }>;
   addListener?(event: "timedPosition" | "directFix", cb: (f: TimedFix) => void): Promise<{ remove: () => void }>;
   /** D-838 (APK 7): Android sube las posiciones solo. Otra llamada con la subida en marcha solo renueva la llave. */
-  startDirectUpload?(opts: { url: string; token: string; intervalMs: number }): Promise<{ started: boolean; renewed?: boolean }>;
+  startDirectUpload?(opts: { url: string; token: string; intervalMs: number; watcherId?: string }): Promise<{ started: boolean; renewed?: boolean }>;
   stopDirectUpload?(): Promise<{ stopped: boolean }>;
   directUploadState?(): Promise<{ active: boolean; pending: number; lastOkAt: number; lastError: string | null }>;
   permissionState?(): Promise<DriverPermissionState>;
@@ -138,6 +138,36 @@ export function backgroundGeolocation(): BackgroundGeolocationPlugin | null {
   return capacitor()?.Plugins?.BackgroundGeolocation ?? null;
 }
 
+// Los vigilantes que este WebView tiene abiertos en Android. Recargar la página (cada versión publicada la recarga) no los quita:
+// el plugin los sigue teniendo, con su notificación, y solo se quitan por su id. Por eso el id se apunta donde sobrevive a la
+// recarga y muere con el WebView: sessionStorage. Con localStorage quedarían ids de otro proceso, y pedirle al plugin que quite
+// uno antes de que su servicio arranque tumba la app.
+const VIGILANTES_KEY = "rtg_gps_vigilantes_v1";
+function vigilantesAbiertos(): string[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(VIGILANTES_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch { return []; }
+}
+function apuntaVigilantes(ids: string[]): void {
+  try { sessionStorage.setItem(VIGILANTES_KEY, JSON.stringify(ids)); } catch { /* sin almacén: solo se conoce el de esta página */ }
+}
+/** Quita uno. Si falla, su id queda apuntado para la próxima vez. */
+function quitaVigilante(plugin: BackgroundGeolocationPlugin, id: string): void {
+  void plugin.removeWatcher({ id }).then(() => apuntaVigilantes(vigilantesAbiertos().filter((x) => x !== id)), () => { /* sigue apuntado */ });
+}
+
+/**
+ * Apaga TODO lo que Android siga leyendo, también lo que dejó una página anterior: cada vigilante apuntado, el reloj y la subida
+ * directa (lo pendiente de subir sale igual). Repetirlo no hace nada. Fuera de la app, tampoco.
+ */
+export function apagaElGpsNativo(): void {
+  const plugin = backgroundGeolocation();
+  if (plugin) for (const id of vigilantesAbiertos()) quitaVigilante(plugin, id);
+  paraElRelojNativo();
+  void batteryGuard()?.stopDirectUpload?.().catch(() => { /* ya no estaba */ });
+}
+
 /**
  * Start reporting position from the native foreground service. Android shows
  * a permanent notification for the whole time this runs, so the driver can
@@ -150,13 +180,14 @@ export async function startNativeWatch(
   onError: (message: string, denied: boolean) => void,
   labels: { title: string; message: string },
   distanceFilterM = 40,
-): Promise<(() => void) | null> {
+): Promise<((() => void) & { watcherId?: string }) | null> {
   const plugin = backgroundGeolocation();
   if (!plugin) return null;
 
   let watcherId: string | null = null;
   let stopped = false;
 
+  const deAntes = vigilantesAbiertos();
   try {
     watcherId = await plugin.addWatcher(
       {
@@ -171,7 +202,8 @@ export async function startNativeWatch(
       (position, error) => {
         if (stopped) return;
         if (error) {
-          onError(error.message || "Location error", error.code === "NOT_AUTHORIZED");
+          // El plugin usa el mismo código para «sin permiso» y para «la Ubicación del teléfono está apagada»; el arreglo es otro.
+          onError(error.message || "Location error", error.code === "NOT_AUTHORIZED" && !/services disabled/i.test(error.message ?? ""));
           return;
         }
         if (!position) return;
@@ -189,11 +221,16 @@ export async function startNativeWatch(
     onError(e instanceof Error ? e.message : "Could not start location sharing", false);
     return null;
   }
+  if (watcherId) apuntaVigilantes([...vigilantesAbiertos(), watcherId]);
+  // Uno a la vez: fuera los de la página anterior a la recarga. DESPUÉS de abrir el nuevo: sin ninguno, el servicio deja el
+  // primer plano, y con el teléfono bloqueado Android puede no dejarlo volver.
+  for (const id of deAntes) quitaVigilante(plugin, id);
 
-  return () => {
+  const stop = () => {
     stopped = true;
-    if (watcherId) void plugin.removeWatcher({ id: watcherId }).catch(() => { /* shutting down */ });
+    if (watcherId) quitaVigilante(plugin, watcherId);
   };
+  return Object.assign(stop, { watcherId: watcherId ?? undefined });
 }
 
 /** Open the OS settings page, so a driver who denied the permission can fix it. */
@@ -344,30 +381,49 @@ export function directUploadAvailable(): boolean {
   return !!batteryGuard()?.startDirectUpload;
 }
 
+let ultimaSubida = 0;
 /**
  * D-838: arranca la subida directa desde Android. `renueva(token)` cambia la llave sin parar nada (la página la pide al
  * volver al frente). null si esta APK no la tiene o no arrancó: la página sigue subiendo como antes.
  */
 export async function startDirectUpload(
   url: string, token: string, onFix: (fix: TimedFix) => void, intervalMs = 5_000,
+  /** El vigilante de `startNativeWatch`: las APK posteriores a la 17 lo quitan ellas en el corte del GPS. */
+  watcherId?: string,
 ): Promise<{ stop: () => void; renueva: (token: string) => void } | null> {
   const p = batteryGuard();
   if (!p?.startDirectUpload || !p.addListener) return null;
+  // En Android hay UNA subida. Si el rastreo se apagó y se volvió a encender mientras esta arrancaba, la que corre es la nueva: esta
+  // suelta lo suyo y no la toca.
+  const esta = ++ultimaSubida;
+  const para = () => { if (esta === ultimaSubida) void p.stopDirectUpload?.().catch(() => { /* cerrando */ }); };
+  let handle: { remove: () => void } | null = null;
+  const suelta = () => { try { handle?.remove(); } catch { /* cerrando */ } };
   try {
-    const handle = await p.addListener("directFix", (f) => { if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f); });
-    await p.startDirectUpload({ url, token, intervalMs });
+    handle = await p.addListener("directFix", (f) => { if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f); });
+    if (esta !== ultimaSubida) { suelta(); return null; }
+    await p.startDirectUpload({ url, token, intervalMs, watcherId });
     return {
-      stop: () => { try { handle.remove(); } catch { /* cerrando */ } void p.stopDirectUpload?.().catch(() => { /* cerrando */ }); },
-      renueva: (t: string) => { void p.startDirectUpload?.({ url, token: t, intervalMs }).catch(() => { /* la siguiente vuelta al frente lo intenta */ }); },
+      stop: () => { suelta(); para(); },
+      renueva: (t: string) => { void p.startDirectUpload?.({ url, token: t, intervalMs, watcherId }).catch(() => { /* la siguiente vuelta al frente lo intenta */ }); },
     };
   } catch {
+    // Que no siga subiendo una anterior a la vez que la página.
+    suelta(); para();
     return null;
   }
+}
+
+/** Apaga el reloj de Android aunque lo encendiera una página anterior a la recarga. Sin reloj, no hace nada. */
+export function paraElRelojNativo(): void {
+  void batteryGuard()?.stopTimedPositions?.().catch(() => { /* ya no estaba */ });
 }
 
 export async function startTimedPositions(
   onFix: (fix: TimedFix) => void,
   intervalMs = 120_000,
+  /** Como en `startDirectUpload`: las APK posteriores a la 17 lo quitan en el corte, aunque la página esté congelada. */
+  watcherId?: string,
 ): Promise<(() => void) | null> {
   const p = batteryGuard();
   if (!p?.startTimedPositions || !p.addListener) return null;
@@ -375,7 +431,7 @@ export async function startTimedPositions(
     const handle = await p.addListener("timedPosition", (f) => {
       if (typeof f?.lat === "number" && typeof f?.lng === "number") onFix(f);
     });
-    await p.startTimedPositions({ intervalMs });
+    await p.startTimedPositions({ intervalMs, watcherId });
     return () => {
       try { handle.remove(); } catch { /* shutting down */ }
       void p.stopTimedPositions?.().catch(() => { /* shutting down */ });

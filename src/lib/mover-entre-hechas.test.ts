@@ -139,4 +139,8 @@ describe("mover una RECOGIDA con dos hechas en medio", () => {
     expect(tarjeta(despues).slice(HECHAS.length, HECHAS.length + 2)).toEqual(["P149110", "PFW577"]);
     expect(despues.find((o) => o.id === "100408")!.route_seq).toBe(6);
   });
+  it("una parada NUEVA al final no toma el número de una entregada (revisión adversaria, m8)", () => {
+    const n = numeracionConHechas([{ route_seq: 1 }, { route_seq: 7 }, { route_seq: 9 }], [{ route_seq: 5 }, { route_seq: 6 }]);
+    expect([0, 1, 2, 3, 4].map((i) => puestoEn(n, i))).toEqual([5, 6, 8, 10, 11]);
+  });
 });

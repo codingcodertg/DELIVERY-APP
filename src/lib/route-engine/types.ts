@@ -160,6 +160,9 @@ export interface Parametros {
    *  esta banda de jornada y millas de más, sin sumar retraso, minutos-builder ni violaciones. Ausente o `null` = no:
    *  un plan guardado antes de que existiera se revalida igual (`motor-6`). */
   dePaso?: ToleranciaDePaso | null;
+  /** Buscar a fondo (motor-12): reintentar lo que quedó fuera y sacudir el plan sin empeorar nada. Ausente = no: un plan
+   *  guardado antes de que existiera se revalida igual (`motor-11`). */
+  aFondo?: boolean;
 }
 
 /** La banda de «casi lo mismo» del criterio de carga: hasta este tanto por ciento de jornada de más —y nunca más de

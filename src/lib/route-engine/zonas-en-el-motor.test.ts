@@ -235,4 +235,12 @@ describe("preferencia, no regla: nunca deja una orden fuera por la zona", { time
       expect({ dia: s, fuera: planifica(e).sinAsignar.length <= planifica(sinZonas(e)).sinAsignar.length }).toEqual({ dia: s, fuera: true });
     }
   }, 120_000);
+
+  it("y buscando a fondo (motor-12), que es como corre «Planificar el día», tampoco: ni más que sin zonas, ni más que sin buscar a fondo", () => {
+    const aFondo = { ...PARAMETROS_POR_DEFECTO, aFondo: true };
+    for (let s = 1; s <= 150; s++) {
+      const e = diaInventado(s), n = planifica(e, aFondo).sinAsignar.length;
+      expect({ dia: s, zonas: n <= planifica(sinZonas(e), aFondo).sinAsignar.length, normal: n <= planifica(e).sinAsignar.length }).toEqual({ dia: s, zonas: true, normal: true });
+    }
+  }, 240_000);
 });

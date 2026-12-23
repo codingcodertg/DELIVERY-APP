@@ -241,6 +241,29 @@ export function fraseDePrioridadFuera(f: Pick<FueraConPorque, "prioridad" | "mas
   return partes.length ? partes.join(" ") : null;
 }
 
+/**
+ * «Hoy no queda sitio», con números: cuánto del turno llevan ya las rutas del plan. `null` = el motivo es otro, o no hay turnos
+ * que contar. Con chofer puesto a mano cuenta solo el suyo, si se dice cuál. Los minutos son los del plan, no medidos en la calle.
+ */
+export function fraseDeDiaLleno(
+  f: Pick<FueraConPorque, "motivo">,
+  rutas: readonly { chofer: string; duracionMin: number }[] | null | undefined,
+  choferes: readonly { id: string; nombre: string; entrada: number; salida: number }[] | null | undefined,
+  lang: "en" | "es",
+  choferPuesto: string | null = null,
+): string | null {
+  if (!SIN_SITIO.has(f.motivo)) return null;
+  const suyos = (choferes ?? []).filter((c) => !choferPuesto || c.id === choferPuesto);
+  const turno = suyos.reduce((n, c) => n + Math.max(0, c.salida - c.entrada), 0);
+  if (!suyos.length || turno <= 0) return null;
+  const usado = suyos.reduce((n, c) => n + (rutas?.find((r) => r.chofer === c.id)?.duracionMin ?? 0), 0);
+  const h = (min: number) => (Math.round(min / 6) / 10).toFixed(1);
+  if (suyos.length === 1) {
+    return lang === "es" ? `${suyos[0].nombre} ya lleva ${h(usado)} h de su turno de ${h(turno)} h.` : `${suyos[0].nombre} already has ${h(usado)} h of a ${h(turno)} h shift.`;
+  }
+  return lang === "es" ? `Los ${suyos.length} choferes ya llevan ${h(usado)} h de ${h(turno)} h de turno.` : `The ${suyos.length} drivers already have ${h(usado)} h of ${h(turno)} shift hours.`;
+}
+
 // ---- Requisitos del camión (D-418): las frases, aquí, para que la pantalla solo las pinte y una prueba las fije ----
 
 /** El motivo de una orden fuera por requisitos: «falta Liftgate: ningún chofer que rutea hoy lo tiene». `null` = no es eso. */

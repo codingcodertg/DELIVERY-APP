@@ -1,5 +1,6 @@
+import { notaEnPalabras } from "@/lib/gestor/reglas-en-palabras";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
-import { costeDeLaRuta, mejorLugar, type LatLng, type ParadaDeRuta } from "@/lib/mejor-lugar";
+import { costeDeLaRuta, type LatLng, type ParadaDeRuta } from "@/lib/mejor-lugar";
 
 /**
  * Arrastrar paradas en la línea de tiempo («📅 Horario») del Gestor de Rutas (D-417), como el «drag and drop» de
@@ -16,7 +17,7 @@ import { costeDeLaRuta, mejorLugar, type LatLng, type ParadaDeRuta } from "@/lib
  * capacidad sola, solo si partirla de nuevo no daba lo dibujado. **Desde D-443 no hay viajes**: la ruta es una lista, la
  * pantalla la pasa como UN solo viaje, y lo que se escribe deja el viaje viejo (`load_no`) vacío en todas. Soltar a mano en
  * un hueco no mira la capacidad (la cuenta de pallets de la tabla avisa en la parada que se pase); soltar sobre el NOMBRE
- * («📍 Mejor lugar») sí la mira, parada a parada, con `admite`. La recogida de cada orden (`pickup_seq`) la decide la
+ * («📍 Mejor lugar») sí la mira: el puesto lo da `gestor/soltar-en-el-nombre`, la misma cuenta que «Asignar» (D-NEXT). La recogida de cada orden (`pickup_seq`) la decide la
  * pantalla con `listaConEntregasEn` (lib/lista-unica) y va en la foto, para que deshacer la devuelva también.
  */
 
@@ -37,14 +38,9 @@ export interface RutaDelGantt {
    *  vacío en todas). */
   manual: boolean;
   capacidad: number;
-  /** D-443: ¿cabe la parada de `pallets` metida en el puesto `puesto` de la lista? Solo lo mira «📍 Mejor lugar» (soltar
-   *  sobre el nombre). Sin esto, todo cabe. */
-  admite?: (puesto: number, pallets: number) => boolean;
   bloqueada: boolean;
   /** La recogida / base, para la estimación en línea recta. `null`: ruta abierta. */
   base: LatLng | null;
-  /** Dónde termina ese día, si no es la base (166); `null` = no vuelve. Solo cambia las millas de «📍 Mejor lugar». */
-  fin?: LatLng | null;
   /** A qué hora sale esa ruta ese día (360), si no es la general. */
   inicioMin?: number;
 }
@@ -66,7 +62,12 @@ export interface Previa {
   tardeExtraMin: number;
   /** Las paradas que llegan MÁS tarde que antes a su ventana (la ventana que se rompe o empeora). */
   rotas: string[];
+  /** Sobre el nombre: no cabía en ningún puesto y va al final; las reglas que lo impiden (se pintan con `notaEnPalabras`). */
+  alFinal?: string;
 }
+
+/** El puesto que la pantalla calcula al soltar sobre el nombre (`gestor/soltar-en-el-nombre`): entre las entregas, y su previa. */
+export interface PuestoPorNombre { ok: true; puesto: number; previa: Previa }
 
 export type MotivoDeNoSoltar = "no_esta" | "bloqueada" | "no_cabe" | "sin_cambio" | "sin_punto";
 
@@ -174,9 +175,9 @@ function tardePorParada(viajes: readonly (readonly ParadaDeRuta[])[], base: LatL
 /**
  * Qué pasa si se suelta `movida` en `destino`. No escribe nada: la pantalla lo llama en cada movimiento del puntero para
  * la vista previa, y otra vez al soltar para escribir. La estimación es la de «Mejor lugar» (línea recta × rodeo, sin
- * llamar a Google ni a OSRM).
+ * llamar a Google ni a OSRM). Sobre el nombre, el puesto y la previa los da `porNombre`, después de mirar el candado.
  */
-export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, destino: Destino, inicioMin: number): PlanDeSoltar {
+export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, destino: Destino, inicioMin: number, porNombre?: () => PuestoPorNombre | { ok: false; motivo: MotivoDeNoSoltar }): PlanDeSoltar {
   const origen = rutas.find((r) => r.viajes.some((v) => v.some((p) => p.id === movida)));
   const dest = rutas.find((r) => r.clave === destino.ruta);
   if (!origen || !dest) return { ok: false, motivo: "no_esta" };
@@ -187,11 +188,13 @@ export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, des
   const sin = viajesSinLaMovida(dest.viajes, movida);
   let viaje: number;
   let puesto: number;
+  let previaPorNombre: Previa | null = null;
   if (destino.tipo === "nombre") {
-    const r = mejorLugar({ viajes: sin, nueva: laMovida, base: dest.base, fin: dest.fin, capacidad: dest.capacidad, inicioMin: dest.inicioMin ?? inicioMin, admite: dest.admite ? (_v, puesto) => dest.admite!(puesto, laMovida.pallets || 0) : undefined });
-    if (!r.ok) return { ok: false, motivo: "sin_punto" };
-    viaje = r.hueco.viaje;
-    puesto = r.hueco.puesto;
+    const r = porNombre?.() ?? { ok: false as const, motivo: "no_esta" as const };
+    if (!r.ok) return r;
+    viaje = 0;
+    puesto = r.puesto;
+    previaPorNombre = r.previa;
   } else {
     viaje = destino.viaje;
     puesto = destino.puesto;
@@ -199,14 +202,15 @@ export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, des
   }
   const nuevoViaje = viaje >= sin.length;
   // Sin viajes (D-443) la carga de un «viaje» entero no dice nada: el camión recarga a media ruta. La capacidad se mira
-  // parada a parada, y solo al elegir el hueco solo (`admite`, arriba); soltado a mano, lo avisa la cuenta de la tabla.
+  // parada a parada, y solo al elegir el hueco solo (`porNombre`, arriba); soltado a mano, lo avisa la cuenta de la tabla.
 
   const nuevos: ParadaDelGantt[][] = sin.map((v) => [...v]);
   if (nuevoViaje) nuevos.push([laMovida]);
   else nuevos[viaje].splice(Math.max(0, Math.min(puesto, nuevos[viaje].length)), 0, laMovida);
   const puestoReal = nuevos[viaje].findIndex((p) => p.id === movida);
 
-  if (origen.clave === dest.clave && mismosViajes(nuevos, dest.viajes)) return { ok: false, motivo: "sin_cambio" };
+  // Por nombre, «sin cambio» ya lo miró quien eligió el puesto: puede cambiar solo dónde se recoge.
+  if (!previaPorNombre && origen.clave === dest.clave && mismosViajes(nuevos, dest.viajes)) return { ok: false, motivo: "sin_cambio" };
 
   const ids = nuevos.flat().map((p) => p.id);
   const fijaViajes = dest.manual || !mismosViajes(partePorCapacidad(nuevos.flat(), dest.capacidad), nuevos);
@@ -245,7 +249,7 @@ export function planDeSoltar(rutas: readonly RutaDelGantt[], movida: string, des
   return {
     ok: true, movida, origen: origen.clave, destino: dest.clave, viaje, puesto: puestoReal, nuevoViaje,
     porNombre: destino.tipo === "nombre", ids, loadNoById, parcheDeLaMovida, antes, despues,
-    previa: { millasExtra, tardeExtraMin: Math.round(tardeExtra), rotas },
+    previa: previaPorNombre ?? { millasExtra, tardeExtraMin: Math.round(tardeExtra), rotas },
     totalDelViaje: nuevos[viaje].length,
   };
 }
@@ -318,6 +322,21 @@ export interface Movimiento {
   despues: Foto;
   /** `updated_at` de cada parada justo después de escribir (`null` si no se pudo leer). */
   sellos: Record<string, string> | null;
+  /** Solo en una asignación: se vuelve orden por orden (`gestor/deshacer-asignacion`). */
+  asignacion?: DatosDeAsignacion;
+  /** Las órdenes a las que este movimiento quitó el 📌 (348): al deshacer lo recuperan. */
+  sueltas?: readonly string[];
+  /** Las que este movimiento dejó con 📌: deshacer se la quita (y rehacer se la pone). */
+  fijadas?: readonly string[];
+}
+/** Lo que hay que saber de cada orden de una asignación, además de su puesto. */
+export interface MarcaDeOrden { fijadaAntes: boolean; fijadaDespues: boolean; etapa: string; dia: string | null; pallets: number }
+export interface DatosDeAsignacion {
+  /** Para que el botón del aviso deshaga ESE gesto y no el último que haya. */
+  id: string;
+  ordenes: Record<string, MarcaDeOrden>;
+  /** Las rutas que ya estaban bloqueadas al asignar: asignar a mano en ellas se permite, y deshacerlo también. */
+  yaBloqueadas: readonly string[];
 }
 export interface Historial { deshacer: Movimiento[]; rehacer: Movimiento[] }
 export const HISTORIAL_VACIO: Historial = { deshacer: [], rehacer: [] };
@@ -485,9 +504,10 @@ export function textoDePrevia(p: Previa, nombre: (id: string) => string): { en: 
   const tardeEn = p.tardeExtraMin > 0 ? `+${p.tardeExtraMin} min late` : p.tardeExtraMin < 0 ? `${p.tardeExtraMin} min late` : "no new lateness";
   const tardeEs = p.tardeExtraMin > 0 ? `+${p.tardeExtraMin} min tarde` : p.tardeExtraMin < 0 ? `${p.tardeExtraMin} min tarde` : "sin retrasos nuevos";
   const rotas = p.rotas.map((id) => `#${nombre(id)}`).join(", ");
+  const final = p.alFinal ? { en: `⚠ at the end: ${notaEnPalabras(p.alFinal, "en")} · `, es: `⚠ al final: ${notaEnPalabras(p.alFinal, "es")} · ` } : { en: "", es: "" };
   return {
-    en: `${mi(p.millasExtra)} · ${tardeEn}${rotas ? ` · ⚠ breaks the window of ${rotas}` : ""}`,
-    es: `${mi(p.millasExtra)} · ${tardeEs}${rotas ? ` · ⚠ rompe la ventana de ${rotas}` : ""}`,
+    en: `${final.en}${mi(p.millasExtra)} · ${tardeEn}${rotas ? ` · ⚠ breaks the window of ${rotas}` : ""}`,
+    es: `${final.es}${mi(p.millasExtra)} · ${tardeEs}${rotas ? ` · ⚠ rompe la ventana de ${rotas}` : ""}`,
   };
 }
 

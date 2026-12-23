@@ -1,6 +1,7 @@
 import { ordenSinRecoger, type ParadaDeLaLista } from "./lista-unica";
 import { mideLaLista, optimizaLaLista, type EntradaDeOptimizar, type MedidaDeLaLista, type PuntoEnElMapa, type ResultadoDeOptimizar, type VentanaDeEntrega } from "./optimiza-la-ruta";
 import { aSecuencia, arreglaLaLista, validaLaLista, type OrdenDeLaLista } from "./reglas-de-la-lista";
+import { violacionesNuevas } from "./auto-optimiza-la-ruta";
 import type { Aviso, Violacion } from "./route-engine/validador";
 import PATRONES from "./patrones-de-despacho.json";
 
@@ -162,7 +163,86 @@ export function optimizaSinEmpeorar(e: EntradaDeOptimizar): ResultadoSinEmpeorar
       };
     }
   }
-  return { ...final, reglas: validaLaLista(final.paradas, ordenes, capacidad) };
+  const reglas = validaLaLista(final.paradas, ordenes, capacidad);
+  if (final.cambio) {
+    const deAntes = validaLaLista(e.paradas, ordenes, capacidad).violaciones;
+    if (violacionesNuevas(deAntes, reglas.violaciones).length > 0) {
+      const rescate = conLasReglas(e, final, ordenes, capacidad, deAntes);
+      if (rescate) return rescate;
+    }
+  }
+  return { ...final, reglas };
+}
+
+/** Cuántas listas mide como mucho el rescate. Se corta por cuenta, nunca por reloj: la misma ruta da siempre lo mismo.
+ *  Corre en la pantalla: es un tope de coste (una décima de segundo en la peor ruta medida). Con seis veces más no salía nada mejor. */
+const TOPE_DEL_RESCATE = 1_000;
+
+/**
+ * EL RESCATE (motor-12). La búsqueda de orden no conoce las reglas de la tienda (descargar primero, no recoger llevando algo
+ * para esa tienda, no volver): en una ruta larga encuentra un orden mucho más corto que rompe una, y la pantalla —bien hecho—
+ * no lo escribe: «Not optimised: the result would break…». Medido en 10 días reales: pasaba justo en las dos rutas más largas
+ * y peor ordenadas, y se perdía TODA la mejora.
+ *
+ * Aquí ese orden se repara (`arreglaLaLista`) y se afina moviendo órdenes enteras (su recogida y su entrega), aceptando solo
+ * listas sin ninguna violación que la ruta de ahora no tuviera. Lo que sale pasa la guarda de siempre contra la ruta de AHORA
+ * (`noEsPeor`): ni una milla, ni un minuto, ni un retraso ni un exceso de más. Si no hay ninguna, `null` y todo sigue como antes.
+ */
+function conLasReglas(
+  e: EntradaDeOptimizar, hallado: SinReglas, ordenes: readonly OrdenDeLaLista[], capacidad: number, deAntes: readonly Violacion[],
+): ResultadoSinEmpeorar | null {
+  type Lista = { paradas: ParadaDeLaLista[]; m: MedidaDeLaLista };
+  const limpia = (l: readonly ParadaDeLaLista[]) => violacionesNuevas(deAntes, validaLaLista(l, ordenes, capacidad).violaciones).length === 0;
+  const mide = (paradas: ParadaDeLaLista[]): Lista => ({ paradas, m: mideLaLista(entradaEnOrden(e, paradas)) });
+  // Lo que manda, en orden: exceso, retraso en ventana estrecha, retraso, jornada de tarjeta y millas.
+  const nota = (m: MedidaDeLaLista) => [Math.round(m.exceso * 100), minutosTarde(m, true), minutosTarde(m), jornadaDeTarjeta(m), m.centiMillas];
+  const mejor = (a: MedidaDeLaLista, b: MedidaDeLaLista): boolean => {
+    const x = nota(a), y = nota(b);
+    for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] < y[k];
+    return false;
+  };
+  let medidas = 0;
+  const afina = (desde: Lista): Lista => {
+    let actual = desde;
+    const ids = ordenes.map((o) => o.id);
+    for (let mejoro = true; mejoro && medidas < TOPE_DEL_RESCATE; ) {
+      mejoro = false;
+      for (const id of ids) {
+        const suyas = actual.paradas.filter((p) => (p.tipo === "P" ? p.ordenes[0] : p.orden) === id);
+        const base = actual.paradas.filter((p) => !suyas.includes(p));
+        const p = suyas.find((x) => x.tipo === "P"), d = suyas.find((x) => x.tipo === "D");
+        if (!d) continue;
+        let gana: Lista | null = null;
+        for (let i = 0; i <= (p ? base.length : 0); i++) {
+          for (let j = p ? i : 0; j <= base.length && medidas < TOPE_DEL_RESCATE; j++) {
+            medidas++;
+            const l = mide(p ? [...base.slice(0, i), p, ...base.slice(i, j), d, ...base.slice(j)] : [...base.slice(0, j), d, ...base.slice(j)]);
+            // Primero lo barato (la medida); las reglas, solo de lo que ganaría.
+            if (mejor(l.m, (gana ?? actual).m) && limpia(l.paradas)) gana = l;
+          }
+        }
+        if (gana) { actual = gana; mejoro = true; }
+      }
+    }
+    return actual;
+  };
+  // Dos arranques: el orden hallado, reparado; y la ruta de ahora, que siempre cumple («ninguna violación nueva»).
+  const reparada = filasEnElNuevoOrden(e, arreglaLaLista(hallado.paradas, ordenes, capacidad).lista);
+  const arranques = [...(reparada && limpia(reparada) ? [reparada] : []), [...e.paradas]];
+  if (e.paradas.some((p) => p.tipo === "P" && p.ordenes.length !== 1)) return null;
+  let elegida: Lista | null = null;
+  for (const a of arranques) {
+    if (elegida) break; // la ruta de ahora solo se afina si de la reparada no salió nada que valga
+    const l = afina(mide(a));
+    if (noEsPeor(hallado.antes, l.m) && mejor(l.m, hallado.antes)) elegida = l;
+  }
+  if (!elegida) return null;
+  const { paradas, m } = elegida;
+  const arregla = hallado.antes.exceso > m.exceso || minutosTarde(hallado.antes) > minutosTarde(m);
+  return {
+    ...hallado, paradas, cambio: true, despues: m, millasDespues: m.millas, excesoDespues: m.exceso, exacta: false,
+    como: arregla ? "arregla" : "ahorra", reglas: validaLaLista(paradas, ordenes, capacidad),
+  };
 }
 
 /**

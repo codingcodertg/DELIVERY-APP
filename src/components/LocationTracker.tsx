@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { useLiveLocation } from "@/lib/useLiveLocation";
 import { deviceId, isShiftDevice } from "@/lib/device-id";
-import { isNativeApp, openLocationSettings } from "@/lib/native-bridge";
+import { apagaElGpsNativo, isNativeApp, openLocationSettings } from "@/lib/native-bridge";
 import { avisoDeGps } from "@/lib/gps-del-turno";
-import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO } from "@/lib/turno-automatico";
+import { decideTurnoAutomatico, NOTA_TURNO_AUTOMATICO, trabajoHoy, turnoEnciendeElGps } from "@/lib/turno-automatico";
+import { diaDelPunto, topeDelDia } from "@/lib/corte-del-gps";
+import { useCorteDelGps } from "@/lib/usa-corte-del-gps";
 import { APK_DOWNLOAD_URL } from "@/lib/app-update";
 import { usePrefs } from "@/lib/prefs";
+import { todayISO } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 
 // ============================================================
@@ -39,26 +42,47 @@ import type { Profile } from "@/lib/types";
 // ============================================================
 
 export function LocationTracker({ me }: { me: Profile }) {
-  const { shifts, marcaGpsDelTurno, deliveries, clockIn, clockOut } = useData();
+  const { ready, shifts, marcaGpsDelTurno, deliveries, clockIn, clockOut } = useData();
   const { t } = usePrefs();
 
   const shift = useMemo(() => shifts.find((s) => s.driver_id === me.id && !s.ended_at) ?? null, [shifts, me.id]);
   const esteTelefono = !!shift && isShiftDevice(shift.device_id, deviceId());
 
+  // El dueño (2026-12-21): el GPS se apaga a las 7 PM, o desde las 6 al llegar a su tienda, «y hasta el dia siguiente».
+  const { dia: hoy, apagado, hasta: apagadoDesde, preguntando } = useCorteDelGps(me.role === "driver" && isNativeApp());
+
   // D-831: el turno empieza al cargar la primera orden y termina con la última entrega, sin tocar el botón. Solo en
   // la app Android (la única con GPS de verdad). Un turno abierto a mano no se toca. `clockIn` ya rechaza un segundo
   // turno abierto, así que repetir el efecto no duplica nada.
+  // Con las órdenes ya cargadas (una lista vacía al arrancar cerraba el turno) y contando solo la carga vigente: una orden
+  // olvidada en «recogida» de otro día no lo mantiene abierto de noche. Lo que cambie MIENTRAS se abre o se cierra se
+  // vuelve a mirar al terminar (`vuelta`); antes ese cambio se perdía.
   const decidiendoRef = useRef(false);
+  const cambioEsperandoRef = useRef(false);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
-    if (decidiendoRef.current) return;
-    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp() });
-    if (!que) return;
+    if (decidiendoRef.current) { cambioEsperandoRef.current = true; return; }
+    const que = decideTurnoAutomatico({ ordenes: deliveries, nombre: me.full_name, turnoAbierto: shift, nativa: isNativeApp(), hoy: todayISO(), cargado: ready && deliveries.length > 0, apagado });
+    if (!que || (que === "abrir" && preguntando)) return;
+    // El turno automático termina a la hora del corte, no cuando la página despierta (a veces a la mañana siguiente).
+    const deOtroDia = shift && diaDelPunto(Date.parse(shift.started_at)) < todayISO() ? new Date(topeDelDia(diaDelPunto(Date.parse(shift.started_at)))).toISOString() : null;
+    const fin = shift ? deOtroDia ?? (apagado ? apagadoDesde : null) : null;
+    const alCorte = fin && shift && fin > new Date(shift.started_at).toISOString() ? fin : null;
     decidiendoRef.current = true;
-    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : clockOut(me.id)).finally(() => { decidiendoRef.current = false; });
-  }, [deliveries, shift, me.id, me.full_name, clockIn, clockOut]);
+    (que === "abrir" ? clockIn(me.id, NOTA_TURNO_AUTOMATICO) : alCorte ? clockOut(me.id, alCorte) : clockOut(me.id)).finally(() => {
+      decidiendoRef.current = false;
+      // Solo si algo cambió mientras tanto: repetir siempre haría un bucle cuando la base rechaza el turno.
+      if (cambioEsperandoRef.current) { cambioEsperandoRef.current = false; setVuelta((n) => n + 1); }
+    });
+  }, [ready, deliveries, shift, me.id, me.full_name, clockIn, clockOut, vuelta, hoy, apagado, apagadoDesde, preguntando]);
+
+  // Solo importa para un turno a mano que sigue abierto de otro día.
+  const trabajando = useMemo(() => trabajoHoy(deliveries, me.full_name, hoy), [deliveries, me.full_name, hoy]);
 
   const track = useMemo(() => {
     if (!shift) return false;
+    // Pasó el corte de hoy, o es un turno de otro día que hoy no ha empezado: aunque siga abierto, no se rastrea.
+    if (apagado || !turnoEnciendeElGps({ note: shift.note, diaDeInicio: diaDelPunto(Date.parse(shift.started_at)), hoy, trabajoHoy: trabajando })) return false;
     // ONLY THE PHONE THAT CLOCKED IN.
     //
     // A driver's account can be signed in on more than one device — the office
@@ -76,9 +100,14 @@ export function LocationTracker({ me }: { me: Profile }) {
     // report with the screen off anyway, so this costs nothing real and shuts
     // the office's laptop out of the driver's track for good.
     return isNativeApp();
-  }, [shift]);
+  }, [shift, apagado, hoy, trabajando]);
 
-  const { status, native } = useLiveLocation(track);
+  const { status, native } = useLiveLocation(track, !!shift?.id.startsWith("local-"));
+
+  // Una página recargada con el GPS ya apagado no tiene nada suyo que parar, pero la anterior pudo dejar a Android leyendo. Solo
+  // cuando consta que no toca rastrear: pasó el corte, o los turnos y las órdenes ya llegaron.
+  const seguroApagado = !track && (apagado || (ready && deliveries.length > 0 && shifts.length > 0));
+  useEffect(() => { if (seguroApagado && isNativeApp()) apagaElGpsNativo(); }, [seguroApagado]);
 
   // The shift remembers the last status, written once per change (not per fix).
   const escritoRef = useRef<string | null>(null);
@@ -101,7 +130,7 @@ export function LocationTracker({ me }: { me: Profile }) {
           ? t("This phone isn't sharing its location", "Este teléfono no está compartiendo su ubicación")
           : aviso.tipo === "sin_permiso"
             ? t("Android is blocking the location", "Android está bloqueando la ubicación")
-            : t("No GPS on this phone", "Este teléfono no tiene GPS")}
+            : t("This phone's location is off", "La ubicación de este teléfono está apagada")}
       </b>
       <div className="hint" style={{ marginTop: 4 }}>
         {aviso.tipo === "navegador"
@@ -109,7 +138,7 @@ export function LocationTracker({ me }: { me: Profile }) {
               "Marcaste entrada desde el navegador. Abre la app RTG Hub y marca entrada ahí para que la oficina vea el camión.")
           : aviso.tipo === "sin_permiso"
             ? t("Allow location for RTG Hub (“Allow all the time”).", "Permite la ubicación a RTG Hub (“Permitir siempre”).")
-            : t("The app can't get a position from this phone. Tell the office.", "La app no consigue la posición de este teléfono. Avisa a la oficina.")}
+            : t("Turn on Location in the phone's quick settings (swipe down from the top). If it is already on, tell the office.", "Prende «Ubicación» en los ajustes rápidos del teléfono (desliza desde arriba). Si ya está prendida, avisa a la oficina.")}
       </div>
       {aviso.tipo === "navegador" && (
         <a className="btn btn-primary" href={APK_DOWNLOAD_URL} style={{ marginTop: 8, display: "inline-block" }}>
