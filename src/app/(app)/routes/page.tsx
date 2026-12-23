@@ -2068,7 +2068,8 @@ export default function RoutesPage() {
     const listaInicial = lecturaDe(laneKey, iniciales).paradas;
     const { paradas: lista, colocadas, alFinal } = await colocaPorTramos(paraMeterEnLaRuta(laneKey, marcadas, base));
     // Se calcula por tramos, sin parar la pantalla: si la ruta cambió mientras tanto, esto ya no vale; no se escribe y se vuelve a contar.
-    if (huellaVivaRef.current(laneKey) !== huellaInicial) return { estado: "reprograma" };
+    // Lo mismo si le pusieron el candado: al volver a contar, una ruta bloqueada no se toca.
+    if (huellaVivaRef.current(laneKey) !== huellaInicial || bloqueadaVivaRef.current(laneKey)) return { estado: "reprograma" };
     // Una sola escritura con todo lo colocado. Si nada cambió de lugar, no se escribe nada (ni un deshacer vacío)… salvo que la nueva
     // se quede al final sin número en una ruta ya ordenada: ahí se guarda, o la tarjeta diría «sin orden guardado».
     const faltaSuPuesto = marcadas.some((d) => d.route_seq == null) && iniciales.every((d) => d.route_seq != null || marcadas.some((x) => x.id === d.id));
@@ -2220,6 +2221,8 @@ export default function RoutesPage() {
   // nombre de un chofer, que es Mejor lugar); «Armar las rutas del día» lo lee en el servidor (D-414). A mano (flechas,
   // «Asignar») no se mira. Optimizar, Auto-asignar, Simular y el dibujo que optimizaba, que también lo miraban, se quitaron.
   const bloqueada = (laneKey: string) => estaBloqueada(bloqueos, date, laneKey);
+  const bloqueadaVivaRef = useRef(bloqueada);
+  bloqueadaVivaRef.current = bloqueada;
   const alternaCandado = async (laneKey: string) => {
     const r = await pulsaCandado(candados, date, laneKey, opcionesDeCandados());
     setCandados(r.estado);

@@ -122,6 +122,13 @@ export function sinLaOrden(e: EntradaDeOptimizar, id: string): EntradaDeOptimiza
   return out as unknown as EntradaDeOptimizar;
 }
 
+/** Lo de la ruta que no depende de la orden que entra: al probar muchas en la misma, se cuenta una vez. */
+interface RutaPreparada { ruta: EntradaDeOptimizar; antes: MedidaDeLaLista; reglas: ReturnType<typeof reglasDeLaEntrada> }
+function preparaLaRuta(dada: EntradaDeOptimizar, antesDe: AntesDe): RutaPreparada {
+  const ruta = conLasEsperas(dada, antesDe);
+  return { ruta, antes: mideLaLista(ruta), reglas: reglasDeLaEntrada(ruta) };
+}
+
 /**
  * (a) El mejor par de puestos para UNA orden en UNA ruta.
  *
@@ -130,8 +137,8 @@ export function sinLaOrden(e: EntradaDeOptimizar, id: string): EntradaDeOptimiza
  * `filasFijas`: cuántas filas del principio no admiten nada delante (lo ya hecho hoy). Por defecto, 0.
  * `antesDe`: los relevos del día. Con el otro paso en esta ruta, ningún puesto pone la recogida de b delante de la entrega de a.
  */
-export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = SIN_RELEVOS }: { ruta: EntradaDeOptimizar; nueva: EntradaDeOptimizar; filasFijas?: number; antesDe?: AntesDe }): ResultadoDelPar {
-  const ruta = conLasEsperas(rutaDada, antesDe);
+export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = SIN_RELEVOS, yaPreparada }: { ruta: EntradaDeOptimizar; nueva: EntradaDeOptimizar; filasFijas?: number; antesDe?: AntesDe; yaPreparada?: RutaPreparada }): ResultadoDelPar {
+  const { ruta, antes, reglas: deAntes } = yaPreparada ?? preparaLaRuta(rutaDada, antesDe);
   const m = ruta.paradas.length;
   const kP = nueva.paradas.findIndex((p) => p.tipo === "P"), kD = nueva.paradas.findIndex((p) => p.tipo === "D");
   const entrega = nueva.paradas[kD];
@@ -181,7 +188,6 @@ export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = 
   const bandaDe = (xs: readonly Puesto[]) => Math.min(...xs.map((x) => x.cmi)) + TOLERANCIA_DE_PASO.millas * 100;
   // A igual coste: lo que menos carga pasea, y luego lo más tarde posible (la nueva no adelanta a las que ya estaban).
   const porCriterio = (x: Puesto, y: Puesto) => x.tE - y.tE || x.tarde - y.tarde || x.coste - y.coste || x.carga - y.carga || y.j - x.j || y.i - x.i;
-  const deAntes = reglasDeLaEntrada(ruta);
   const enLista = (x: Puesto) => Array.from(arma(x.i, x.j), (k) => e.paradas[k]);
   const queda = (x: Puesto) => conLasEsperas(entradaEnOrden(e, enLista(x)), antesDe);
   const rompe = (x: Puesto) => violacionesNuevas(deAntes, reglasDeLaEntrada(queda(x)));
@@ -233,7 +239,7 @@ export function insertaElPar({ ruta: rutaDada, nueva, filasFijas = 0, antesDe = 
 
   const paradas = enLista(elegido);
   const entrada = queda(elegido);
-  const antes = mideLaLista(ruta), despues = mideLaLista(entrada);
+  const despues = (hayRelevo ? null : mide.completa(Array.from(arma(elegido.i, elegido.j)))) ?? mideLaLista(entrada);
   const tardeAntes = new Map(antes.tarde.map((t) => [t.orden, t.minutos]));
   const retrasos = despues.tarde.map((t) => ({ orden: t.orden, antesMin: tardeAntes.get(t.orden) ?? 0, despuesMin: t.minutos })).filter((r) => r.despuesMin > r.antesMin);
   const filaEntrega = paradas.indexOf(entrega);
@@ -285,10 +291,11 @@ export function* insertaPasoAPaso({ ruta, nuevas, filasFijas, antesDe = SIN_RELE
     const faltaSuA = (o: OrdenPorColocar) => quedan.some((x) => x.id === antesDe.get(o.id));
     const esperan = quedan.filter(faltaSuA);
     const pruebas: { o: OrdenPorColocar; r: ParColocado; coste: number }[] = [];
+    let yaPreparada: RutaPreparada | undefined;
     for (const o of quedan.filter((x) => !faltaSuA(x))) {
       const k = JSON.stringify([o.id, ...colocadas.map((x) => x.id)]);
       let r = yaMedido.get(k);
-      if (!r) { yield; r = insertaElPar({ ruta: entrada, nueva: o.filas, filasFijas, antesDe }); yaMedido.set(k, r); }
+      if (!r) { yield; yaPreparada ??= preparaLaRuta(entrada, antesDe); r = insertaElPar({ ruta: entrada, nueva: o.filas, filasFijas, antesDe, yaPreparada }); yaMedido.set(k, r); }
       if (r.ok) pruebas.push({ o, r, coste: costeDe(r.minutosExtra, r.millasExtra * 100) });
       else sinColocar.push({ id: o.id, motivo: r.motivo });
     }

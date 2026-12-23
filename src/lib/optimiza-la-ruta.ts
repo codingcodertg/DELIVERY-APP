@@ -175,6 +175,8 @@ export const MARGEN_MI = 0.1;
 // El problema, en números: todo entero (minutos, centésimas de milla y de pallet), como el motor.
 
 interface Problema {
+  /** Dos puntos distintos con la misma clave (iguales a cinco decimales). */
+  gemelos: boolean;
   m: number;
   esP: boolean[];
   /** Para una entrega, el índice de su recogida en la lista; −1 si no tiene (o es una recogida). */
@@ -232,11 +234,13 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
   const m = e.paradas.length;
   const claves: string[] = [];
   const puntoDe: PuntoEnElMapa[] = [];
+  let gemelos = false;
   const lugarDe = (p: PuntoEnElMapa | null | undefined): number => {
     if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return -1;
     const k = claveDePunto(p);
     let i = claves.indexOf(k);
     if (i < 0) { i = claves.length; claves.push(k); puntoDe.push(p); }
+    else if (puntoDe[i].lat !== p.lat || puntoDe[i].lng !== p.lng) gemelos = true;
     return i;
   };
   const base = lugarDe(e.base);
@@ -290,13 +294,18 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
   const L = claves.length;
   const min = new Int32Array(L * L), cmi = new Int32Array(L * L);
   let reales = 0, estimados = 0;
+  const enLinea = new Uint8Array(L * L);
   for (let a = 0; a < L; a++) {
     for (let b = 0; b < L; b++) {
       if (a === b) continue;
       const t = e.tiempos?.[claves[a]]?.[claves[b]];
       if (t && Number.isFinite(t.minutos) && Number.isFinite(t.millas)) {
         min[a * L + b] = Math.max(0, Math.round(t.minutos)); cmi[a * L + b] = Math.max(0, centesimas(t.millas)); reales++;
+      } else if (enLinea[b * L + a]) {
+        // La línea recta mide lo mismo de ida que de vuelta.
+        min[a * L + b] = min[b * L + a]; cmi[a * L + b] = cmi[b * L + a]; estimados++;
       } else {
+        enLinea[a * L + b] = 1;
         // El último escalón del motor (`proveedorEstimado`): la línea recta alargada por el rodeo, a la velocidad media.
         const millas = Math.round(millasEnLineaRecta(puntoDe[a], puntoDe[b]) * FACTOR_DE_RODEO * 100) / 100;
         min[a * L + b] = Math.round((millas / MILLAS_POR_HORA_ESTIMADAS) * 60); cmi[a * L + b] = centesimas(millas); estimados++;
@@ -304,7 +313,7 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
     }
   }
   return {
-    m, esP, antes, sitio, visita, visitas: visitaDe.size, cambio, servicio, fija, abre, cierra, desde, estrecha, lugares: L, base, fin, min, cmi,
+    gemelos, m, esP, antes, sitio, visita, visitas: visitaDe.size, cambio, servicio, fija, abre, cierra, desde, estrecha, lugares: L, base, fin, min, cmi,
     cap: e.capacidad != null && e.capacidad > 0 ? centesimas(e.capacidad) : null,
     salida: Math.round(e.salidaMin ?? SALIDA_POR_DEFECTO_MIN), recarga: Math.max(0, Math.round(e.recargaMinimaMin ?? RELOAD_MIN)),
     cargaInicial, tolerancia: e.tolerancia ?? TOLERANCIA_DE_PASO,
@@ -1098,6 +1107,9 @@ export interface MedidorDeOrdenes {
   (orden: ArrayLike<number>): MedidaRapida;
   anota(orden: ArrayLike<number>): MedidaRapida;
   sigue(orden: ArrayLike<number>, iguales: number): MedidaRapida;
+  /** Lo que daría `mideLaLista` con las paradas en ese orden (todas), sin armar el problema otra vez. `null` si hay dos sitios a
+   *  menos de un metro: ahí el que viene primero hace de los dos, y el orden podría cambiar una centésima. */
+  completa(orden: readonly number[]): MedidaDeLaLista | null;
 }
 export function medidorDeOrdenes(e: EntradaDeOptimizar): MedidorDeOrdenes {
   const pr = problemaDe(e);
@@ -1117,6 +1129,7 @@ export function medidorDeOrdenes(e: EntradaDeOptimizar): MedidorDeOrdenes {
       marcas.desde = k;
       return marcas.empieza[k] ? lee(orden, marcas) : lee(orden);
     },
+    completa: (orden: readonly number[]) => (pr.gemelos ? null : medidaDe(pr, e, orden).medida),
   });
 }
 
