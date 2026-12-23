@@ -46,6 +46,7 @@ const NO_SON_APPS: Record<string, string> = {
   "change-password": "pantalla de cuenta fuera de las apps",
   "web-blocked": "D-816: donde aterriza quien entró por la web con un rol que solo entra por la app de escritorio",
   "reset-password": "pantalla de cuenta fuera de las apps",
+  entrar: "el paso del login al menú del hub o a la app elegida: lo resuelve el middleware y no pinta nada",
   "no-access": "quien llega aquí no tiene ninguna app",
   security: "herramienta del hub solo admin (D-811): lleva la barra sencilla, pero no es un módulo de module_access",
   ringcentral: "herramienta del hub solo admin (RingCentral de los choferes, migración 329): lleva la barra sencilla, pero no es un módulo de module_access",

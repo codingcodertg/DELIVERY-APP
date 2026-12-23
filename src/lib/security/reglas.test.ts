@@ -114,7 +114,7 @@ describe("dónde está enchufado", () => {
   it("el middleware pregunta la puerta con la cookie y aplica la decisión antes del guard", () => {
     const src = leer("src/lib/supabase/middleware.ts");
     expect(src).toContain('supabase.rpc("security_gate", { p_device: dispositivo })');
-    expect(src).toContain("decideAcceso(path, puertaDeDispositivo)");
+    expect(src).toContain("decideAcceso(ruta, puertaDeDispositivo)");
   });
   it("el registro (security_touch_device) lo llama la ruta /api/security/seen con la sesión de quien entra", () => {
     const src = leer("src/app/api/security/seen/route.ts");
@@ -182,7 +182,7 @@ describe("D-816: la web bloqueada", () => {
     expect(sql).toContain("grant  execute on function public.security_gate(text) to authenticated");
     expect(sql).not.toMatch(/(^|\s)(begin|commit);/);
     const mw = leer("src/lib/supabase/middleware.ts");
-    expect(mw).toContain(`decideWeb(path, puertaDeDispositivo, request.headers.get("user-agent"))`);
+    expect(mw).toContain("decideWeb(ruta, puertaDeDispositivo, ua)");
     expect(leer("src/app/security/PanelDeSeguridad.tsx")).toContain("cambiaPoliticaWeb(!webBloqueada)");
     expect(leer("scripts/db/security-policy.mjs")).toContain("--web-on");
     const pantalla = leer("src/app/web-blocked/BloqueadoEnWeb.tsx");

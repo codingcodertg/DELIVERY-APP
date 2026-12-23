@@ -253,8 +253,8 @@ describe("al entrar: el hub por defecto, y el next de quien llegó a una página
     expect(destinoAlEntrar("/orders?order=1")).toBe("/orders?order=1");
   });
 
-  it("sin next, o con la raíz pelada, el hub", () => {
-    expect(destinoAlEntrar(null)).toBe("/home");
-    expect(destinoAlEntrar("/")).toBe("/home");
+  it("sin next, o con la raíz pelada, /entrar: el hub, o la app que la persona eligió (entrada-al-app.test.ts)", () => {
+    expect(destinoAlEntrar(null)).toBe("/entrar");
+    expect(destinoAlEntrar("/")).toBe("/entrar");
   });
 });

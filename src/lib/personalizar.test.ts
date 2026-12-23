@@ -68,7 +68,7 @@ describe("la pantalla", () => {
 
   it("vive en /home/personalizar y solo pide sesión, como Mi perfil: el chofer también entra", () => {
     expect(RUTA_PERSONALIZAR).toBe("/home/personalizar");
-    expect(leer("src/app/home/personalizar/page.tsx")).toContain("<Personalizador />");
+    expect(leer("src/app/home/personalizar/page.tsx")).toContain("<Personalizador yo={");
     const layout = sinComentarios(leer("src/app/home/personalizar/layout.tsx"));
     expect(layout).toContain("if (!user) redirect(`/login?next=${RUTA_PERSONALIZAR}`);");
     expect(layout).not.toContain("canReachHub");

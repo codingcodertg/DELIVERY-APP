@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { BotonCasa } from "@/components/BotonCasa";
 import { guardaModoDelTema } from "@/app/home/tema-actions";
 import type { ModoDelTema } from "@/lib/temas-del-hub";
+import { EligeLaEntrada } from "@/components/profile/EligeLaEntrada";
+import type { QuienEntra } from "@/lib/entrada-al-app";
 import { usePrefs } from "@/lib/prefs";
 import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
 
@@ -18,9 +20,11 @@ import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
  *
  * Cada grupo es un `radiogroup`: se ve cuál está puesto sin tener que adivinarlo por el color.
  */
-export function Personalizador({ onCerrar, modoDelTema }: {
+export function Personalizador({ onCerrar, yo, modoDelTema }: {
   /** D-765: dentro de la tarjeta del hub. Con `onCerrar`, el botón de arriba cierra en vez de «Volver al hub». */
   onCerrar?: () => void;
+  /** Quién elige: de aquí salen las apps de «Al entrar». Sin él (no se pudo leer el perfil), la sección no sale. */
+  yo?: QuienEntra & { id: string };
   /** Solo para el admin (lo pasa el hub): el interruptor del tema de temporada de la página principal. */
   modoDelTema?: ModoDelTema;
 } = {}) {
@@ -85,6 +89,7 @@ export function Personalizador({ onCerrar, modoDelTema }: {
           ))}
         </div>
       </div>
+      {yo && <EligeLaEntrada yo={yo} />}
       {modoDelTema && <InterruptorDelTema modo={modoDelTema} />}
     </>
   );
