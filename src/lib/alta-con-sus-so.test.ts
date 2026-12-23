@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { avisoDeProblemas, avisoDeSOFallida, conSuMotivo, creaFacturaConSusSO, problemasDeLasSO } from "./alta-con-sus-so";
 import { facturaVacia, filasAlGuardar, pestanaVacia, type PestanaSO } from "./formulario-nuevo-borrador";
+import { avisoNoVaANingunSitio } from "./order-sites";
+import { conflictosDeSitio } from "./required";
 import type { Delivery, OrderTypeRule } from "./types";
 
 // Las reglas y los nombres de tienda como en producción; las direcciones son inventadas.
@@ -106,6 +108,13 @@ describe("si falla por otra causa, el motivo se conserva", () => {
     const r = await alta(ventas(BUENA), escrituras(0, false));
     expect(r).toMatchObject({ tipo: "so-fallida", deshecho: false });
     if (r.tipo === "so-fallida") expect(avisoDeSOFallida(r, "7", "es")).not.toContain("No se guardó nada");
+  });
+
+  it("«se guardó como borrador» no lleva detrás un «No se guardó»", () => {
+    const misma = conflictosDeSitio({ order_type: "Customer", pickup_address: "1 Demo", delivery_address: "1 Demo" }, REGLAS, TIENDAS);
+    expect(misma).toHaveLength(1);
+    expect(conSuMotivo("Quedó como borrador.", avisoNoVaANingunSitio(misma, "es"), "es")).toMatch(/^Quedó como borrador\.\nMotivo: la orden va a su propio sitio\./);
+    expect(conSuMotivo("Saved as a draft.", avisoNoVaANingunSitio(misma, "en"), "en")).not.toContain("Not saved");
   });
 
   it("sin motivo no inventa uno", () => {

@@ -68,9 +68,9 @@ export function avisoDeProblemas(problemas: readonly ProblemaDeSO[], lang: "en" 
   return problemas.map((p) => `SO${p.indice + 1}: ${p[lang]}`).join("\n");
 }
 
-/** Añade el motivo de verdad a un aviso, sin el «Error: » con el que lo escribe el proveedor. */
+/** Añade el motivo de verdad a un aviso, sin el «Error: » o «No se guardó: » con el que lo empieza el proveedor. */
 export function conSuMotivo(aviso: string, motivo: string | null, lang: "en" | "es"): string {
-  const m = (motivo ?? "").replace(/^Error:\s*/i, "").trim();
+  const m = (motivo ?? "").replace(/^(Error:|(No se guardó|Not saved)(:| —))\s*/i, "").trim();
   return m ? `${aviso}\n${lang === "es" ? "Motivo" : "Reason"}: ${m}` : aviso;
 }
 
