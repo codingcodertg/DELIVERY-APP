@@ -62,21 +62,31 @@ export function accionesDeSolicitud(status: EstadoDeSolicitud, q: { esAdmin: boo
 /** Rechazar y «Revisar» piden una nota para quien pidió. */
 export const notaValida = (nota: string | null | undefined): boolean => (nota ?? "").trim().length > 0;
 
+/** La fila con el nombre de SUS vendedores: los de lo pedido, o los de la fila de hoy si son los mismos. */
+function conSusVendedores(fila: Cliente, s: Pick<SolicitudDeCliente, "nombres_de_vendedor">, actual: Cliente | null | undefined): Cliente {
+  const nombre = (id: string | null | undefined): string | null => {
+    if (!id) return null;
+    const deHoy = id === actual?.rep_id ? actual.rep_name : id === actual?.rep2_id ? actual.rep2_name : null;
+    return s.nombres_de_vendedor?.[id] ?? deHoy ?? null;
+  };
+  return { ...fila, rep_name: nombre(fila.rep_id), rep2_name: nombre(fila.rep2_id) };
+}
+
 const COMO_FILA = (c: Cliente): Record<string, unknown> => c as unknown as Record<string, unknown>;
 
 /**
  * La solicitud como si ya fuera un cliente, para pintarla con las tarjetas de la ficha: un alta, su payload en la primera
  * tienda; una edición, la fila de hoy con lo pedido encima (sin la fila, lo que vio quien pidió con lo pedido encima).
  */
-export function filaDeSolicitud(s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id">, actual: Cliente | null | undefined): Cliente {
+export function filaDeSolicitud(s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id" | "nombres_de_vendedor">, actual: Cliente | null | undefined): Cliente {
   // D-NEXT (429): pedir otra tienda: la fila de origen tal cual (lo que se copiará a la tienda pedida).
   // Sin la fila viva (no existe o no se ve) no se inventa nada: la tarjeta avisa y no deja aprobar.
   if (s.kind === "tienda") return actual ? { ...actual } : clienteDeLaBase({ id: s.customer_id ?? 0, account: "", store: "" });
   if (s.kind === "edicion") {
     const base = actual ? COMO_FILA(actual) : { id: s.customer_id ?? 0, store: s.stores[0] ?? "", ...(s.before ?? {}) };
-    return { ...clienteDeLaBase({ ...base, ...s.payload }), rep_name: actual?.rep_name ?? null };
+    return conSusVendedores(clienteDeLaBase({ ...base, ...s.payload }), s, actual);
   }
-  return clienteDeLaBase({ ...s.payload, id: 0, store: s.stores[0] ?? "" });
+  return conSusVendedores(clienteDeLaBase({ ...s.payload, id: 0, store: s.stores[0] ?? "" }), s, null);
 }
 
 /**
@@ -86,7 +96,7 @@ export function filaDeSolicitud(s: Pick<SolicitudDeCliente, "kind" | "payload" |
  * `anterior`: la fila con los valores de antes, para escribirlos con el mismo formato que la ficha.
  */
 export function cambiosParaLaFicha(
-  s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id" | "status">,
+  s: Pick<SolicitudDeCliente, "kind" | "payload" | "before" | "stores" | "customer_id" | "status" | "nombres_de_vendedor">,
   actual: Cliente | null | undefined,
 ): { anterior: Cliente; lista: Cambio[] } | null {
   if (s.kind !== "edicion") return null;
@@ -95,7 +105,7 @@ export function cambiosParaLaFicha(
   const base = actual ? COMO_FILA(actual) : { id: s.customer_id ?? 0, store: s.stores[0] ?? "", ...(s.before ?? {}) };
   const antes: Record<string, unknown> = {};
   for (const k of Object.keys(s.payload)) antes[k] = abierta && actual && k in base ? base[k] : s.before?.[k] ?? null;
-  return { anterior: { ...clienteDeLaBase({ ...base, ...antes }), rep_name: actual?.rep_name ?? null }, lista };
+  return { anterior: conSusVendedores(clienteDeLaBase({ ...base, ...antes }), s, actual), lista };
 }
 
 /** Contra qué se corrige: en una edición, la fila de hoy (o lo que vio quien pidió); en un alta, la solicitud tal cual. */

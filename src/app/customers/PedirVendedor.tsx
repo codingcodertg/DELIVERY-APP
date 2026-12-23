@@ -7,7 +7,7 @@ import { usePrefs } from "@/lib/prefs";
 import { APP_VERSIONS } from "@/lib/app-versions";
 import { enviaSolicitudDeAyuda, pideContactoDeAyuda, rolDeQuienEscribe } from "@/lib/help-send";
 import type { Cliente } from "@/lib/customers/reglas";
-import type { Vendedor } from "@/lib/customers/vendedores";
+import { NOMBRE_NO_DISPONIBLE, type Vendedor } from "@/lib/customers/vendedores";
 import { mensajeDePeticion, paginaDeLaPeticion } from "@/lib/customers/pedir-vendedor";
 import { selCls } from "./FichaDeCliente";
 
@@ -25,6 +25,9 @@ export function PedirVendedor({ cliente, vendedores, paraMi = false, onClose, t 
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
+  // Tiene vendedor aunque no se sepa su nombre: no es «Sin asignar».
+  const actual = cliente.rep_name ?? (cliente.rep_id ? t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es) : null);
+
   const enviar = async () => {
     setOcupado(true);
     setAviso(null);
@@ -33,7 +36,7 @@ export function PedirVendedor({ cliente, vendedores, paraMi = false, onClose, t 
     const vendedor = paraMi ? { id: quien.id, full_name: quien.nombre ?? "?" } : vendedores.find((v) => v.id === repId) ?? null;
     const r = await enviaSolicitudDeAyuda({
       userId: quien.id,
-      message: mensajeDePeticion({ cliente, vendedor, actual: cliente.rep_name ?? null, nota }, lang),
+      message: mensajeDePeticion({ cliente, vendedor, actual, nota }, lang),
       ficheros: [],
       page: paginaDeLaPeticion(cliente.id),
       senderName: quien.nombre,
@@ -62,7 +65,7 @@ export function PedirVendedor({ cliente, vendedores, paraMi = false, onClose, t 
           <button type="button" onClick={onClose} className="rounded px-2 text-lg text-slate-400 hover:bg-slate-100" aria-label={t("Close", "Cerrar")}>✕</button>
         </div>
         {paraMi ? (
-          <p className="mt-3 text-sm text-slate-700" data-pedido-para-mi>{t("The admin will be asked to make you the sales rep of this customer. Rep today:", "Se le pedirá al admin que seas el vendedor de este cliente. Vendedor hoy:")} <b>{cliente.rep_name ?? t("Unassigned", "Sin asignar")}</b></p>
+          <p className="mt-3 text-sm text-slate-700" data-pedido-para-mi>{t("The admin will be asked to make you the sales rep of this customer. Rep today:", "Se le pedirá al admin que seas el vendedor de este cliente. Vendedor hoy:")} <b>{actual ?? t("Unassigned", "Sin asignar")}</b></p>
         ) : (
         <label className="mt-3 block space-y-1">
           <span className="text-xs text-slate-500">{t("Sales rep to assign", "Vendedor a asignar")}</span>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getEmployeeWeek } from "@/app/timetracker/clock-in/actions/reports";
 import { APP_SETTINGS, fmtDayLong } from "@/lib/timetracker/helpers";
 import { useT } from "@/lib/timetracker/i18n";
+import { claveDeAviso } from "@/lib/clockin/comida-abierta";
 import { TablaEstandar } from "@/components/TablaEstandar";
 
 /**
@@ -34,8 +35,9 @@ export function EmployeeWeek({ employeeId }: { employeeId: string }) {
 
   const load = useCallback(async () => {
     const r = await getEmployeeWeek(employeeId);
-    if (!r.ok) setErr(r.message); else { setErr(null); setD(r); }
-  }, [employeeId]);
+    const aviso = r.ok ? null : claveDeAviso(r.message);
+    if (!r.ok) setErr(aviso ? t(aviso) : r.message); else { setErr(null); setD(r); }
+  }, [employeeId, t]);
 
   useEffect(() => { void load(); }, [load]);
 

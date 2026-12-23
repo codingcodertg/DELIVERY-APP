@@ -366,6 +366,8 @@ export async function clockOutInterno(entryId: string, input: ClockOutInputInter
     .from("exceptions")
     .select("id")
     .eq("employee_id", user.id)
+    // Solo la pausa de ESTE turno: una vieja que se quedó abierta no puede impedir la salida de hoy.
+    .eq("time_entry_id", entryId)
     .eq("type", "leaving_while_clocked_in")
     .is("returned_at", null)
     .limit(1)

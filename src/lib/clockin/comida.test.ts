@@ -7,6 +7,28 @@ import { utcToCentralInput } from "./tz";
 
 const turno = (t: Partial<TurnoBruto>): TurnoBruto => ({ clockIn: "2026-01-15T09:00", clockOut: "2026-01-15T17:00", lunchStart: null, lunchEnd: null, ...t });
 
+describe("el formulario con un almuerzo sin regreso (2026-12-22)", () => {
+  const e = { clock_out_at: "2026-01-16T02:00:00.000Z", lunch_minutes: 0, lunch_pending: "2026-01-15T18:00:00.000Z",
+    lunch_windows: [{ left: "2026-01-15T16:00:00.000Z", returned: "2026-01-15T16:15:00.000Z" }, { left: "2026-01-15T18:00:00.000Z", returned: "2026-01-16T02:00:00.000Z" }] };
+  const borrador = (x: Partial<BorradorTurno>): BorradorTurno => ({ clockIn: "2026-01-15T08:00", clockOut: "2026-01-15T17:00", modo: "horas", lunch: 0, lunchStart: "", lunchEnd: "", note: "", ...x });
+  it("trae el inicio y deja el regreso en blanco, aunque haya otra pausa ya cerrada", () => {
+    expect(modoDeComida(e)).toEqual({ modo: "horas", lunchStart: "2026-01-15T12:00", lunchEnd: "", sinRegreso: "2026-01-15T12:00", otrasMin: 15 });
+  });
+  it("no deja guardar el turno cerrado hasta poner el regreso o decir que no hubo almuerzo", () => {
+    const b = borrador({ sinRegreso: "2026-01-15T12:00", otrasMin: 15 });
+    expect(resumenDelBorrador(b, false).error).toMatch(/lunch with no return/);
+    // Con el inicio puesto y el regreso en blanco (como se abre), el aviso no ofrece «o ninguno».
+    expect(resumenDelBorrador({ ...b, lunchStart: "2026-01-15T12:00" }, false).error).toMatch(/lunch with no return/);
+    expect(resumenDelBorrador({ ...b, lunchStart: "2026-01-15T12:00", lunchEnd: "2026-01-15T13:00" }, false)).toEqual({ error: null, comidaMin: 75, pagadoMin: 9 * 60 - 75 });
+    expect(resumenDelBorrador({ ...b, sinComida: true }, false)).toEqual({ error: null, comidaMin: 15, pagadoMin: 9 * 60 - 15 });
+    expect(pagoDeComida({ ...b, sinComida: true })).toMatchObject({ lunchStart: null, lunchEnd: null, sinComida: true });
+  });
+  it("con el turno todavía abierto, el almuerzo en curso no estorba", () => {
+    expect(modoDeComida({ ...e, clock_out_at: null })).toMatchObject({ lunchStart: "", sinRegreso: "2026-01-15T12:00" });
+    expect(resumenDelBorrador(borrador({ clockOut: "", sinRegreso: "2026-01-15T12:00" }), false).error).toBeNull();
+  });
+});
+
 describe("validaTurno: la comida se valida y se convierte a UTC", () => {
   it("una comida de 35 minutos en invierno: 12:05 a 12:40 CST son 18:05Z a 18:40Z", () => {
     const r = validaTurno(turno({ lunchStart: "2026-01-15T12:05", lunchEnd: "2026-01-15T12:40" }), { exigeSalida: true });

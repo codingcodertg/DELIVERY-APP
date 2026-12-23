@@ -21,7 +21,7 @@ import { ESTILO_IMPRESION_LIMPIA } from "@/lib/impresion-limpia";
 import { computePay, projectWeekStart, weekStartISO } from "@/lib/timetracker/helpers";
 import { sumaDeAjustes, totalConAjustes } from "@/lib/timetracker/total-de-nomina";
 import type { Assignment, PayrollAdjustment, Project, Session } from "@/lib/timetracker/types";
-import { OT_WEEKLY_MIN, summarize, type PayEntry } from "@/lib/clockin/payroll";
+import { comidaPorRevisar, OT_WEEKLY_MIN, summarize, type PayEntry } from "@/lib/clockin/payroll";
 import { telefonoEstandar } from "@/lib/recruiting/formato";
 
 export type TipoDeTalon = "onsite" | "remote";
@@ -272,8 +272,8 @@ export interface PersonaPresencial { id: string; name: string; method: string | 
 
 /**
  * Los talones de la semana del presencial. Quién se queda fuera, y por qué, sale en listas para que
- * la pantalla lo diga: sin tarifa, con un fichaje sin salida (sus horas no estarían completas) o sin
- * horas. Quien ya tiene talón guardado sale con el guardado, tenga ahora tarifa o no.
+ * la pantalla lo diga: sin tarifa, con un fichaje sin salida (sus horas no estarían completas), con un
+ * almuerzo por revisar (lo mismo, y el talón ya no cambia después) o sin horas. Quien ya tiene talón guardado sale con el guardado, tenga ahora tarifa o no.
  */
 export function talonesPresenciales(args: {
   personas: PersonaPresencial[];
@@ -282,11 +282,12 @@ export function talonesPresenciales(args: {
   periodStart: string;
   periodEnd: string;
   payDate: string;
-}): { aGuardar: TalonDePago[]; aImprimir: TalonDePago[]; sinTarifa: string[]; conAbiertos: string[] } {
+}): { aGuardar: TalonDePago[]; aImprimir: TalonDePago[]; sinTarifa: string[]; conAbiertos: string[]; porRevisar: string[] } {
   const { personas, tarifas, existentes, periodStart, periodEnd, payDate } = args;
   const guardados = new Map(existentes.filter((t) => t.kind === "onsite" && t.periodStart === periodStart).map((t) => [t.employeeUid, t]));
   const sinTarifa: string[] = [];
   const conAbiertos: string[] = [];
+  const porRevisar: string[] = [];
   const calculados: TalonDePago[] = [];
   for (const p of personas) {
     const previo = guardados.get(p.id);
@@ -295,6 +296,7 @@ export function talonesPresenciales(args: {
     if (!tarifa) { sinTarifa.push(p.name); continue; }
     const pago = presencialDeFichajes(p.entries, tarifa);
     if (pago.openCount > 0) { conAbiertos.push(p.name); continue; }
+    if (p.entries.some(comidaPorRevisar)) { porRevisar.push(p.name); continue; }
     if (pago.totalMin <= 0) continue;
     calculados.push({
       employeeUid: p.id, employeeName: p.name, kind: "onsite", periodStart, periodEnd, payDate, method: p.method,
@@ -302,7 +304,7 @@ export function talonesPresenciales(args: {
       lines: [], gross: pago.gross, adjustments: [], net: neto(pago.gross, []), payrollId: null,
     });
   }
-  return { ...decideTalones(existentes, calculados), sinTarifa, conAbiertos };
+  return { ...decideTalones(existentes, calculados), sinTarifa, conAbiertos, porRevisar };
 }
 
 /** Una fila de la base → talón con números de verdad (numeric puede llegar como texto). */

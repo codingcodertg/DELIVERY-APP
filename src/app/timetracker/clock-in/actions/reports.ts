@@ -8,10 +8,11 @@ import { minutosDeVentanas, validaTurno, type VentanaComida } from "@/lib/clocki
 import { centralWallToUtc } from "@/lib/clockin/tz";
 import { canManageEmployee, isPeriodLocked, periodStartOf, type Me } from "@/lib/clockin/mgrScope";
 import { delEquipo, perfilesDeMiEquipo, personaDeMiEquipo } from "@/lib/clockin/equipo";
-import { saleEnLaNomina, sincronizaConRH } from "@/lib/clockin/fichas-de-rh";
+import { fechasDeRH, genteDeLaNomina, sincronizaConRH } from "@/lib/clockin/fichas-de-rh";
 import { maybeNotifyStoreReady } from "@/lib/clockin/notify";
 import { isOverlapError, OVERLAP_MESSAGE } from "@/lib/clockin/overlap";
-import { attachLunch, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
+import { attachLunch, minutosHasta, type PayEntry, type LunchRow } from "@/lib/clockin/payroll";
+import { COMIDA_SIN_REGRESO, faltaElRegreso, NO_SE_LEYO, sinMarcaDeRevisar } from "@/lib/clockin/comida-abierta";
 import { NO_MATCH, visibleStores } from "@/lib/clockin/scope";
 import { SIN_TIENDA } from "@/lib/clockin/managerCtx";
 import { shiftMinutes, payPeriodDates } from "@/lib/clockin/schedule";
@@ -79,30 +80,39 @@ async function audit(
 const VARIAS_PAUSAS = "This shift has several punched lunch breaks. Edit them from the shift's log, not here." as const;
 const COMIDA_FUERA = "Lunch must be inside the shift." as const;
 
-/** Las pausas de comida FICHADAS de un turno: filas de `exceptions` con `reason = lunch` y inicio y fin. */
-async function pausasDeComida(supabase: Supa, entryId: string): Promise<{ id: string; left: string; returned: string }[]> {
-  const { data } = await supabase
+const COMIDAS_ENCIMADAS = "This lunch overlaps another lunch of the same shift." as const;
+
+type Pausa = { id: string; left: string; returned: string | null; nota: string | null; sinRegreso: boolean };
+
+/** Las pausas de comida de un turno (filas de `exceptions` con `reason = lunch`), abiertas o cerradas. Null si no se leyeron. */
+async function pausasDeComida(supabase: Supa, entryId: string): Promise<Pausa[] | null> {
+  const { data, error } = await supabase
     .from("exceptions")
-    .select("id, left_at, returned_at")
+    .select("id, left_at, returned_at, note")
     .eq("time_entry_id", entryId)
     .eq("reason", "lunch")
     .not("left_at", "is", null)
-    .not("returned_at", "is", null);
-  return (data ?? []).map((r) => ({ id: r.id as string, left: r.left_at as string, returned: r.returned_at as string }));
+    .order("left_at", { ascending: true });
+  if (error) return null;
+  return (data ?? []).map((r) => {
+    const returned = (r.returned_at as string) ?? null, nota = (r.note as string) ?? null;
+    return { id: r.id as string, left: r.left_at as string, returned, nota, sinRegreso: faltaElRegreso({ returned_at: returned, note: nota }) };
+  });
 }
 
 /**
  * Pone la comida fichada del turno en lo que dijo el admin. Es una fila de `exceptions` con
  * `reason = 'lunch'`, la misma forma que la pausa que fichó el propio empleado: de ahí salen las
  * horas, el CSV, el XLSX, los talones y `timetracker.period_hours`. `comida = null` la quita.
- * Con varias pausas no se llama (lo decide quien llama).
+ * Con varias pausas no se llama (lo decide quien llama). La fila que ya existe se reutiliza, también si quedó abierta, y
+ * pierde la marca de «revisar»: la acaba de revisar un gerente.
  */
 async function fijaPausaDeComida(
   supabase: Supa,
   companyId: string,
   employeeId: string,
   entryId: string,
-  pausas: { id: string }[],
+  pausas: { id: string; nota?: string | null }[],
   comida: VentanaComida | null,
 ): Promise<string | null> {
   if (comida === null) {
@@ -113,7 +123,7 @@ async function fijaPausaDeComida(
   if (pausas.length === 1) {
     const { error } = await supabase
       .from("exceptions")
-      .update({ left_at: comida.left, returned_at: comida.returned })
+      .update({ left_at: comida.left, returned_at: comida.returned, note: sinMarcaDeRevisar(pausas[0].nota) })
       .eq("id", pausas[0].id);
     return error?.message ?? null;
   }
@@ -136,6 +146,8 @@ async function fijaPausaDeComida(
  * Manager corrects an existing punch. Records the before/after in audit_log.
  * La comida: `lunchStart`/`lunchEnd` (hora de Chicago, los dos o ninguno) la fijan como pausa fichada.
  * Si no llegan (`undefined`), la comida fichada no se toca y `lunch` son minutos (turnos viejos).
+ * Un almuerzo sin regreso es el que se corrige (los demás del turno se quedan como están). Para cerrar el turno hay que
+ * decir cuándo terminó, o que no lo hubo (`sinComida`).
  */
 export async function editEntry(input: {
   id: string;
@@ -144,6 +156,7 @@ export async function editEntry(input: {
   lunch: number;
   lunchStart?: string | null;
   lunchEnd?: string | null;
+  sinComida?: boolean;
   note?: string;
 }): Promise<ReportResult> {
   const corte = await corteDeCapacitacion();
@@ -160,8 +173,12 @@ export async function editEntry(input: {
   if (await isPeriodLocked(ctx.supabase, ctx.companyId, periodStartOf(old.clock_in_at))) return { ok: false, message: DENY_LOCKED };
 
   const pausas = await pausasDeComida(ctx.supabase, input.id);
+  if (!pausas) return { ok: false, message: NO_SE_LEYO };
   const conHoras = input.lunchStart !== undefined;
-  if (conHoras && pausas.length > 1) return { ok: false, message: VARIAS_PAUSAS };
+  // Lo que se corrige: el almuerzo sin regreso si lo hay; si no, el único que tiene.
+  const sinRegreso = pausas.filter((p) => p.sinRegreso);
+  const corrige = sinRegreso.length ? sinRegreso : pausas;
+  if (conHoras && corrige.length > 1) return { ok: false, message: VARIAS_PAUSAS };
   const turno = validaTurno(
     { clockIn: input.clockIn, clockOut: input.clockOut, lunchStart: input.lunchStart ?? null, lunchEnd: input.lunchEnd ?? null },
     { exigeSalida: false },
@@ -169,15 +186,24 @@ export async function editEntry(input: {
   if (!turno.ok) return { ok: false, message: turno.error };
   // El periodo NUEVO tampoco puede estar cerrado: si no, se movía un turno a una quincena ya firmada (auditoría 2026-12-14, #8).
   if (await isPeriodLocked(ctx.supabase, ctx.companyId, periodStartOf(turno.clockInAt))) return { ok: false, message: DENY_LOCKED };
-  // Sin horas nuevas, la pausa que ya está tiene que seguir dentro del turno corregido.
-  const fuera = pausas.some(
-    (p) => Date.parse(p.left) < Date.parse(turno.clockInAt) || (turno.clockOutAt !== null && Date.parse(p.returned) > Date.parse(turno.clockOutAt)),
+  const dicha = conHoras && (!!turno.comida || !!input.sinComida || !sinRegreso.length);
+  if (!dicha && sinRegreso.length && turno.clockOutAt) return { ok: false, message: COMIDA_SIN_REGRESO };
+  // Las pausas que se quedan como están tienen que seguir dentro del turno corregido, y no pisar la que se corrige.
+  const quedan = dicha ? pausas.filter((p) => !corrige.includes(p)) : pausas;
+  const cerradas = quedan.flatMap((p) => (p.returned ? [{ left: p.left, returned: p.returned }] : []));
+  const fuera = quedan.some(
+    (p) => Date.parse(p.left) < Date.parse(turno.clockInAt) || (turno.clockOutAt !== null && Date.parse(p.returned ?? p.left) > Date.parse(turno.clockOutAt)),
   );
-  if (!conHoras && fuera) return { ok: false, message: COMIDA_FUERA };
+  if (fuera) return { ok: false, message: COMIDA_FUERA };
+  const nueva = dicha ? turno.comida : null;
+  if (nueva && cerradas.some((p) => Date.parse(p.left) < Date.parse(nueva.returned) && Date.parse(nueva.left) < Date.parse(p.returned))) {
+    return { ok: false, message: COMIDAS_ENCIMADAS };
+  }
 
-  const comidaMin = conHoras ? turno.comidaMin : pausas.length ? minutosDeVentanas(pausas) : input.lunch;
   const ventanasAntes = pausas.map((p) => ({ left: p.left, returned: p.returned }));
-  const ventanasDespues = conHoras ? (turno.comida ? [turno.comida] : []) : ventanasAntes;
+  const ventanasDespues = nueva ? [...cerradas, nueva] : dicha ? cerradas : ventanasAntes;
+  const comidaMin = conHoras || pausas.length ? minutosDeVentanas(nueva ? [...cerradas, nueva] : cerradas) : input.lunch;
+  const nota = sinMarcaDeRevisar(input.note);
   const patch = {
     clock_in_at: turno.clockInAt,
     clock_out_at: turno.clockOutAt,
@@ -185,15 +211,15 @@ export async function editEntry(input: {
     status: turno.clockOutAt ? ("edited" as const) : ("open" as const),
     edited_at: new Date().toISOString(),
     edited_by: ctx.user.id,
-    edit_note: input.note ?? null,
+    edit_note: nota,
   };
   const { error } = await ctx.supabase.from("time_entries").update(patch).eq("id", input.id);
   // 085: mover un fichaje encima de otro ya registrado lo rechaza la base. Es por donde
   // entró el caso de Patricia —19 minutos manuales dentro de su jornada real— así que
   // conviene que diga qué pasa y no un mensaje de Postgres sobre una restricción.
   if (error) return { ok: false, message: isOverlapError(error) ? OVERLAP_MESSAGE : error.message };
-  if (conHoras) {
-    const fallo = await fijaPausaDeComida(ctx.supabase, ctx.companyId, old.employee_id, input.id, pausas, turno.comida);
+  if (dicha) {
+    const fallo = await fijaPausaDeComida(ctx.supabase, ctx.companyId, old.employee_id, input.id, corrige, turno.comida);
     if (fallo) return { ok: false, message: `The shift was saved, but its lunch was not: ${fallo}` };
   }
   await audit(
@@ -203,7 +229,7 @@ export async function editEntry(input: {
     input.id,
     "update",
     { clock_in_at: old.clock_in_at, clock_out_at: old.clock_out_at, lunch_minutes: old.lunch_minutes, lunch_windows: ventanasAntes },
-    { clock_in_at: turno.clockInAt, clock_out_at: turno.clockOutAt, lunch_minutes: comidaMin, lunch_windows: ventanasDespues, note: input.note ?? null },
+    { clock_in_at: turno.clockInAt, clock_out_at: turno.clockOutAt, lunch_minutes: comidaMin, lunch_windows: ventanasDespues, note: nota },
   );
   return { ok: true };
 }
@@ -415,13 +441,13 @@ export async function getPayrollPeriod(periodStart: string): Promise<
   const suyas = visibleStores(me.role, me.store_id, me.extra_store_ids);
   // D-1217: primero se ponen las fichas al día con RH (solo el dueño, que es quien lleva la nómina); luego, quién sale
   // esa semana lo decide la fecha de salida de RH, no el «activo» de Time Tracker.
-  const rh = me.role === "owner" ? await sincronizaConRH(me.company_id) : new Map();
-  const people = delEquipo(await perfilesDeMiEquipo(supabase), {
+  const rh = me.role === "owner" ? await sincronizaConRH(me.company_id) : await fechasDeRH();
+  const people = genteDeLaNomina(delEquipo(await perfilesDeMiEquipo(supabase), {
     companyId: me.company_id,
     tiendas: suyas,
     soloActivos: false,
     sinDuenos: me.role !== "owner",
-  }).filter((p) => saleEnLaNomina({ id: p.id as string, active: p.active === true }, rh, periodStart));
+  }), rh, periodStart);
   const allowedIds = (people ?? []).map((p) => p.id as string);
   const inIds = allowedIds.length ? allowedIds : NO_MATCH;
 
@@ -436,12 +462,12 @@ export async function getPayrollPeriod(periodStart: string): Promise<
     .gte("clock_in_at", startUtc)
     .lt("clock_in_at", endUtc)
     .order("clock_in_at", { ascending: true });
-  const [{ data: entryRowsCon, error: errorFichajes }, { data: lunchRows }, { data: approvals }, { data: signoff }, { data: siteRows }, { data: schedRows }, { data: tipos }] =
+  const [{ data: entryRowsCon, error: errorFichajes }, { data: lunchRows, error: errorComidas }, { data: approvals }, { data: signoff }, { data: siteRows }, { data: schedRows }, { data: tipos }] =
     await Promise.all([
       fichajesDelPeriodo("id, employee_id, clock_in_at, clock_out_at, lunch_minutes, status, manual, edit_note, work_store_id"),
       supabase
         .from("exceptions")
-        .select("time_entry_id, left_at, returned_at")
+        .select("time_entry_id, left_at, returned_at, note")
         .eq("reason", "lunch")
         .in("employee_id", inIds)
         .gte("left_at", startUtc)
@@ -459,9 +485,12 @@ export async function getPayrollPeriod(periodStart: string): Promise<
     ]);
 
   // 350 sin aplicar: sin la columna, los fichajes se leen como antes (sin tienda).
-  const entryRows = faltaLaColumnaDeTienda(errorFichajes)
-    ? (await fichajesDelPeriodo("id, employee_id, clock_in_at, clock_out_at, lunch_minutes, status, manual, edit_note")).data
-    : entryRowsCon;
+  const leidos = faltaLaColumnaDeTienda(errorFichajes)
+    ? await fichajesDelPeriodo("id, employee_id, clock_in_at, clock_out_at, lunch_minutes, status, manual, edit_note")
+    : { data: entryRowsCon, error: errorFichajes };
+  // Sin los almuerzos el total saldría de más, y sin los fichajes, vacío: se dice, no se enseña.
+  if (leidos.error || errorComidas) return { ok: false, message: NO_SE_LEYO };
+  const entryRows = leidos.data;
 
   const esRemoto = new Map((tipos ?? []).map((t) => [t.id as string, (t.worker_type as string) !== "inhouse"]));
 
@@ -526,7 +555,7 @@ export async function getEmployeeWeek(employeeId: string, periodStart?: string):
   const desde = centralWallToUtc(`${period[0]}T00:00`);
   const hasta = new Date(new Date(desde).getTime() + 7 * 86400000).toISOString();
 
-  const [{ data: entries }, { data: leaves }] = await Promise.all([
+  const [{ data: entries, error: errorFichajes }, { data: leaves, error: errorPausas }] = await Promise.all([
     ctx.supabase
       .from("time_entries")
       .select("id, clock_in_at, clock_out_at, lunch_minutes, clock_in_in_radius, manual")
@@ -536,13 +565,15 @@ export async function getEmployeeWeek(employeeId: string, periodStart?: string):
       .order("clock_in_at"),
     ctx.supabase
       .from("exceptions")
-      .select("id, reason, left_at, returned_at")
+      .select("id, time_entry_id, reason, left_at, returned_at")
       .eq("employee_id", employeeId)
       .eq("type", "leaving_while_clocked_in")
       .gte("left_at", desde)
       .lt("left_at", hasta)
       .order("left_at"),
   ]);
+
+  if (errorFichajes || errorPausas) return { ok: false, message: NO_SE_LEYO };
 
   const mins = (a: string, b: string | null) => {
     // Uno abierto cuenta hasta AHORA. En un detalle que se mira a media jornada, enseñar cero
@@ -551,11 +582,17 @@ export async function getEmployeeWeek(employeeId: string, periodStart?: string):
     return Math.max(0, Math.round((fin - Date.parse(a)) / 60000));
   };
 
-  const punches = (entries ?? []).map((e) => ({
+  // La misma cuenta que Nómina (`payroll.ts`): el almuerzo fichado manda sobre `lunch_minutes`.
+  const fichajes = attachLunch(
+    (entries ?? []) as unknown as (PayEntry & { clock_in_in_radius: boolean | null })[],
+    (leaves ?? []).filter((b) => b.reason === "lunch") as unknown as LunchRow[],
+  );
+  const ahora = Date.now();
+  const punches = fichajes.map((e) => ({
     id: e.id as string,
     clockInAt: e.clock_in_at as string,
     clockOutAt: (e.clock_out_at as string) ?? null,
-    minutes: Math.max(0, mins(e.clock_in_at as string, (e.clock_out_at as string) ?? null) - ((e.lunch_minutes as number) ?? 0)),
+    minutes: Math.round(minutosHasta(e, ahora)),
     onSite: (e.clock_in_in_radius as boolean) ?? null,
     manual: !!e.manual,
   }));
@@ -572,7 +609,7 @@ export async function getEmployeeWeek(employeeId: string, periodStart?: string):
     period,
     punches,
     breaks,
-    totalMin: punches.reduce((a, p) => a + p.minutes, 0),
+    totalMin: Math.round(fichajes.reduce((a, e) => a + minutosHasta(e, ahora), 0)),
     lunchMin: breaks.filter((b) => b.reason === "lunch").reduce((a, b) => a + b.minutes, 0),
     outMin: breaks.filter((b) => b.reason !== "lunch").reduce((a, b) => a + b.minutes, 0),
   };

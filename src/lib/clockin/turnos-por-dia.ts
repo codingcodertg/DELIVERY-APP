@@ -10,6 +10,7 @@
 
 import { formateadorDeFecha } from "@/lib/formateador";
 import { entryMinutes, type PayEntry } from "@/lib/clockin/payroll";
+import { sinMarcaDeRevisar } from "@/lib/clockin/comida-abierta";
 
 export type DiaDeTurnos = {
   /** Día calendario en Texas, `YYYY-MM-DD`. */
@@ -57,7 +58,7 @@ export function turnosPorDia(entradas: readonly PayEntry[]): DiaDeTurnos[] {
       : null;
     const notas: string[] = [];
     for (const e of delDia) {
-      const n = e.edit_note?.trim();
+      const n = sinMarcaDeRevisar(e.edit_note); // la marca de «revisar almuerzo» sale traducida, aparte
       if (n && !notas.includes(n)) notas.push(n);
     }
     dias.push({

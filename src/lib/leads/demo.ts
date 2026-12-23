@@ -325,6 +325,7 @@ export function almacenDemo(quien: () => Persona): AlmacenDeLeads {
       if (!c?.has_recording) return no("no_existe");
       return { ok: true, valor: wavSilencioDemo(c.duracion_demo) };
     },
+    async personas() { return { ok: true, valor: PERSONAS_DEMO.map((p) => ({ id: p.id, full_name: p.name })) }; },
     async llamadasPorVendedor(periodo) {
       const yo = quien();
       if (!puedeVerEstadisticas(yo)) return no("sin_permiso");

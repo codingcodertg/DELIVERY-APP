@@ -1,3 +1,4 @@
+import { diaDe } from "./fechas";
 import { claveDeFiltro, SIN_VALOR, type FiltrosPorColumna, type ValorDeCelda } from "@/lib/orden-y-filtro";
 import { codigoDeTienda } from "./duplicados";
 import { principalDe, tiendasDeLaEmpresa, type Empresa } from "./empresas";
@@ -69,7 +70,7 @@ export function valoresDeLaColumna(e: Empresa, key: ClaveDeColumna): ValorDeCeld
   if (key === "store") return [...new Set(e.filas.map((c) => codigoDeTienda(c.store)))];
   if (key === "store_count") return [tiendasDeLaEmpresa(e)];
   const v = valorDeColumna(e.principal, key);
-  if (key === "updated_at") return [typeof v === "string" ? v.slice(0, 10) : null];
+  if (key === "updated_at") return [typeof v === "string" ? diaDe(v) : null];
   return [typeof v === "number" || typeof v === "string" ? v : null];
 }
 
@@ -85,7 +86,7 @@ function valoresDeFiltroDeLaFila(c: Cliente, key: ClaveDeColumna): ValorDeCelda[
 /** El valor de UNA fila en una columna, como lo enseña la celda («Actualizado» por día). */
 function valorDeLaFila(c: Cliente, key: ClaveDeColumna): ValorDeCelda {
   const v = valorDeColumna(c, key);
-  if (key === "updated_at") return typeof v === "string" ? v.slice(0, 10) : null;
+  if (key === "updated_at") return typeof v === "string" ? diaDe(v) : null;
   return typeof v === "number" || typeof v === "string" ? v : null;
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { fcmSiNoHayWeb, HORAS_EXTRA_DE_MAS, notifyText, sendToSub, type Sub } from "@/lib/clockin/notify";
 import { centralShiftMs } from "@/lib/clockin/tz";
+import { conMarcaDeRevisar, faltaElRegreso, regresoAlCerrar } from "@/lib/clockin/comida-abierta";
 import { clockinRestHeaders } from "@/lib/clockin/rest";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
 import { autoCloseCutoffMs } from "@/lib/clockin/schedule";
@@ -20,22 +21,28 @@ type Row = Record<string, string | null>;
 function creds() {
   return { url: process.env.NEXT_PUBLIC_SUPABASE_URL!, key: process.env.SUPABASE_SERVICE_ROLE_KEY! };
 }
-async function q(path: string): Promise<Row[]> {
+/** Las filas, o null si no se pudieron leer. */
+async function lee(path: string): Promise<Row[] | null> {
   const { url, key } = creds();
   const r = await fetch(`${url}/rest/v1/${path}`, { headers: clockinRestHeaders(key), cache: "no-store" });
-  return r.ok ? await r.json() : [];
+  return r.ok ? await r.json() : null;
+}
+async function q(path: string): Promise<Row[]> {
+  return (await lee(path)) ?? [];
 }
 async function del(path: string) {
   const { url, key } = creds();
   await fetch(`${url}/rest/v1/${path}`, { method: "DELETE", headers: clockinRestHeaders(key, { Prefer: "return=minimal" }) });
 }
-async function patch(path: string, body: unknown) {
+/** Devuelve si la base lo aceptó. */
+async function patch(path: string, body: unknown): Promise<boolean> {
   const { url, key } = creds();
-  await fetch(`${url}/rest/v1/${path}`, {
+  const r = await fetch(`${url}/rest/v1/${path}`, {
     method: "PATCH",
     headers: clockinRestHeaders(key, { Prefer: "return=minimal" }),
     body: JSON.stringify(body),
   });
+  return r.ok;
 }
 async function record(companyId: string, employeeId: string, type: string, message: string) {
   const { url, key } = creds();
@@ -306,18 +313,29 @@ export async function GET(req: Request) {
       }
       if (now < deadline) continue;
 
+      const deadlineIso = new Date(deadline).toISOString();
+      // Su almuerzo primero: uno que siguiera abierto no se descontaría y se pagaría el turno entero. Se cierra a la hora del
+      // corte y queda «revisar». Si no se puede leer o cerrar, el turno espera a la vuelta siguiente (el corte no se mueve).
+      const comidas = await lee(`exceptions?select=id,left_at,returned_at,note&time_entry_id=eq.${en.id}&type=eq.leaving_while_clocked_in&reason=eq.lunch`);
+      if (!comidas) continue;
+      const porRevisar = comidas.filter((x) => x.left_at && faltaElRegreso({ returned_at: x.returned_at, note: x.note }));
+      const cerradas = await Promise.all(porRevisar.filter((x) => !x.returned_at).map((x) =>
+        patch(`exceptions?id=eq.${x.id}&returned_at=is.null`, { returned_at: regresoAlCerrar(x.left_at!, deadlineIso), note: conMarcaDeRevisar(x.note) })));
+      if (cerradas.includes(false)) continue;
+      const nota = "Automatically clocked out at the 8:00 PM cutoff (no response to the still-working prompt)";
+
       // Close it at the deadline itself, and mark it as the system's doing.
-      await patch(`time_entries?id=eq.${en.id}&status=eq.open`, {
-        clock_out_at: new Date(deadline).toISOString(),
+      const cerrado = await patch(`time_entries?id=eq.${en.id}&status=eq.open`, {
+        clock_out_at: deadlineIso,
         status: "closed",
         auto_closed: true,
-        edit_note: "Automatically clocked out at the 8:00 PM cutoff (no response to the still-working prompt)",
+        edit_note: porRevisar.length ? conMarcaDeRevisar(nota) : nota,
       });
+      if (!cerrado) continue;
 
       // The shift is closed, so an open run is nonsense — close it too. We can't
       // know the ending odometer, so it's left null and clearly labelled: a gap a
       // manager can see beats a run that stays open forever.
-      const deadlineIso = new Date(deadline).toISOString();
       const [openTrip] = await q(
         `vehicle_trips?select=id,paused_at,paused_minutes,note&employee_id=eq.${id}&ended_at=is.null&limit=1`,
       );
