@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { destinoAlEntrar } from "./auth-redirect";
+import { destinoTrasCambio } from "./cambio-obligatorio";
 import { MODULES } from "./constants";
 import { appsDelHub, COOKIE_YA_ENTRO, destinoDeEntrada, entradaDeValor, guardaEntrada, tipoDeEntrada } from "./entrada-al-app";
 import { guardaOrdenDelHub, leeOrdenDelHub } from "./orden-del-hub";
@@ -57,6 +59,79 @@ describe("a dónde cae quien viene del login", () => {
   });
   it("si la base tarda, no se queda esperando", async () => {
     expect((await abre("/entrar", { entrada: () => new Promise(() => undefined) })).a).toBe("/home");
+  });
+});
+
+describe("el chofer en la app de Android: siempre a Mi ruta (el dueño, 2026-12-23), que es donde arrancan el GPS y el turno", () => {
+  const TT = quien("driver", ["deliveries", "timetracker"], "timetracker");
+  const ANDROID_WEB = APK.replace(" RDZDeliveries/19", "");
+  const rol = (role: UserRole, extra: Partial<PuertaDeDispositivo> = {}) => ({ enforced: false, role, ...extra }) as Partial<PuertaDeDispositivo>;
+  const colgada = () => new Promise<null>(() => undefined);
+  it("después de la contraseña, elija lo que elija", async () => {
+    for (const elegida of [null, "timetracker", "deliveries", "app-que-no-existe"]) {
+      expect((await abre("/entrar", { ua: APK, datos: quien("driver", ["deliveries", "timetracker"], elegida) })).a, String(elegida)).toBe("/my-route");
+    }
+  });
+  it("de punta a punta: login con la raíz o /home, y de ahí a Mi ruta, que se sirve", async () => {
+    for (const next of ["/login", "/login?next=%2F", "/login?next=%2Fhome"]) {
+      const uno = await abre(next, { ua: APK, datos: TT });
+      expect(uno.a, next).toBe("/entrar");
+      const dos = await abre(uno.a, { ua: APK, datos: TT });
+      expect(dos.a, next).toBe("/my-route");
+      expect(await abre(dos.a, { ua: APK, datos: TT }), next).toMatchObject({ a: "(se sirve)", leido: 0 });
+    }
+  });
+  it("con contraseña temporal: primero a cambiarla, y al terminar a Mi ruta", async () => {
+    const uno = await abre("/entrar", { ua: APK, datos: TT, debeCambiar: true });
+    expect(uno).toMatchObject({ a: "/change-password?next=%2Fentrar", leido: 0 });
+    const vuelve = destinoTrasCambio(new URL("https://hub.example" + uno.a).searchParams.get("next"));
+    expect((await abre(vuelve, { ua: APK, datos: TT })).a).toBe("/my-route");
+    expect((await abre("/my-route", { ua: APK, datos: TT, debeCambiar: true })).a, "y Mi ruta tampoco se salta esa puerta").toBe("/change-password?next=%2Fmy-route");
+  });
+  it("en la web, el teléfono sin la app o el escritorio: el menú, o lo que eligió", async () => {
+    for (const ua of [CHROME, ANDROID_WEB, ESCRITORIO]) {
+      expect((await abre("/entrar", { ua, datos: quien("driver", ["deliveries", "timetracker"]) })).a, ua).toBe("/home");
+      expect((await abre("/entrar", { ua, datos: TT })).a, ua).toBe("/timetracker");
+    }
+  });
+  it("los demás roles, en la misma app: el menú, o lo que eligieron", async () => {
+    for (const role of ["admin", "manager", "sales", "logistics", "accounting", "warehouse"] as const) {
+      expect((await abre("/entrar", { ua: APK, datos: quien(role, TODOS), puerta: rol(role) })).a, role).toBe("/home");
+      expect((await abre("/entrar", { ua: APK, datos: quien(role, TODOS, "timetracker"), puerta: rol(role) })).a, role).toBe("/timetracker");
+    }
+  });
+  it("un enlace, una notificación, F5 y el menú pedido a propósito se quedan donde estaban, sin bucles", async () => {
+    for (const n of ["/?order=1", "/timetracker", "/home/ayuda", "/my-route"]) expect((await abre("/login?next=" + encodeURIComponent(n), { ua: APK, datos: TT })).a).toBe(n);
+    for (const r of ["/home", "/home/personalizar", "/?order=1", "/timetracker", "/my-route"]) {
+      for (const cabeceras of [DE_FUERA, { ...DE_FUERA, "sec-fetch-site": "same-origin" }, { ...DE_FUERA, "cache-control": "max-age=0" }]) {
+        expect(await abre(r, { ua: APK, datos: TT, cabeceras }), r).toMatchObject({ a: "(se sirve)", leido: 0 });
+      }
+    }
+  });
+  it("si no se pudo leer el perfil, vale el rol que ya leyó la puerta de dispositivo; sin ninguno de los dos, el menú", async () => {
+    for (const o of [{ datos: null }, { entrada: colgada }]) {
+      expect((await abre("/entrar", { ua: APK, puerta: rol("driver"), ...o })).a).toBe("/my-route");
+      expect((await abre("/entrar", { ua: APK, puerta: rol("sales"), ...o })).a).toBe("/home");
+      expect((await abre("/entrar", { ua: APK, ...o })).a).toBe("/home");
+      expect((await abre("/entrar", { ua: CHROME, puerta: rol("driver"), ...o })).a).toBe("/home");
+    }
+  });
+  it("quien no tiene Entregas no va a Mi ruta: el menú, que lo lleva a /no-access si no tiene nada", async () => {
+    expect((await abre("/entrar", { ua: APK, datos: quien("driver", []) })).a).toBe("/home");
+    expect((await abre("/entrar", { ua: APK, datos: quien("driver", ["timetracker"], "timetracker") })).a).toBe("/timetracker");
+  });
+  it("las puertas se miran en /entrar y otra vez en Mi ruta, con el rol que tenga ahí", async () => {
+    expect((await abre("/entrar", { ua: APK, datos: TT, sesion: false })).a).toBe("/login?next=%2Fentrar");
+    const cerrado = rol("sales", { enforced: true, device_status: "pending", device_kind: "phone" });
+    expect(await abre("/entrar", { ua: APK, datos: TT, puerta: cerrado })).toMatchObject({ a: "/device-blocked?motivo=no_autorizado&de=%2Fentrar", leido: 0 });
+    expect((await abre("/my-route", { ua: APK, datos: TT, puerta: cerrado })).a).toBe("/device-blocked?motivo=no_autorizado&de=%2Fmy-route");
+    expect((await abre("/my-route", { ua: APK, datos: TT, puerta: rol("sales", { web_blocked: true }) })).a).toBe("/timetracker?motivo=solo_telefono&de=%2Fmy-route");
+  });
+  it("Personalizar se lo dice como es, en los dos idiomas", () => {
+    const f = readFileSync("src/components/profile/EligeLaEntrada.tsx", "utf8");
+    expect(f).toContain("On the Android app you always start on My route, so the GPS and your shift start on their own. What you choose here is for the web and desktop.");
+    expect(f).toContain("En la app de Android siempre entras a Mi ruta, para que el GPS y el turno arranquen solos. Lo que elijas aquí vale para la web y el escritorio.");
+    expect(f).not.toMatch(/reopening it|al reabrirla/);
   });
 });
 

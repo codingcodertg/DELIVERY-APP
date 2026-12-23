@@ -6,7 +6,8 @@ import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { debeCerrarSesion } from "@/lib/session-cutoff";
 import { debeCambiarContrasena, decideCambioObligatorio } from "@/lib/cambio-obligatorio";
 import { RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
-import { COOKIE_YA_ENTRO, destinoDeEntrada, entradaDeValor, marcaQueEntro, seQuedaEnEntregas, tipoDeEntrada, type QuienEntra } from "@/lib/entrada-al-app";
+import { choferEnLaApk, COOKIE_YA_ENTRO, destinoDeEntrada, entradaDeValor, marcaQueEntro, tipoDeEntrada, type QuienEntra } from "@/lib/entrada-al-app";
+import { roleHome, tieneAccesoAEntregas } from "@/lib/constants";
 import { CABECERA_DISPOSITIVO, appsEnElTelefono, decideAcceso, decideWeb, dispositivoDeLaPeticion, type PuertaDeDispositivo } from "@/lib/security/reglas";
 
 // La lista de públicas vive ahora en lib/route-guard.ts; se reexporta para quien la importaba
@@ -433,8 +434,12 @@ async function updateSessionSinLimite(
   if (entrada) {
     const leer = deps.entrada ?? leerEntrada;
     const datos = leer ? await conLimite(leer(request), LIMITE_ENTRADA_MS).catch(() => null) : null;
-    const seQueda = datos ? seQuedaEnEntregas(entrada, datos.me.role, ua) : entrada !== "login";
-    const destino = seQueda ? path : datos ? destinoDeEntrada(datos.me, datos.elegida, soloApps) : "/home";
+    // El chofer en la app de Android, siempre a Entregas. Sin su perfil vale el rol que ya leyó la puerta de dispositivo, que
+    // también sale de la base: nunca se adivina por el aparato.
+    const chofer = choferEnLaApk(datos ? datos.me.role : puertaDeDispositivo?.role, ua);
+    const seQueda = entrada === "raiz" && chofer || !datos && entrada !== "login";
+    const aSuRuta = entrada === "login" && chofer && (!datos || tieneAccesoAEntregas(datos.me));
+    const destino = seQueda ? path : aSuRuta ? roleHome("driver") : datos ? destinoDeEntrada(datos.me, datos.elegida, soloApps) : "/home";
     // Si al final se sirve ESTA dirección, las puertas se miran sobre ella (arriba se miró `/entrar`). Una redirección no lo
     // necesita: el destino vuelve a pasar por aquí. El chofer no tiene límite de dispositivo: se queda con su GPS.
     if (destino === path) {

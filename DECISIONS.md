@@ -54708,3 +54708,11 @@ iFloor está publicada en la Store (`9NGBSVQSDTK1`, `RTGgroup.iFloor`). La ident
 ## D-NEXT · El iFloor de la Microsoft Store se abre con Windows y pide quitar el clásico (2026-12-21, escritorio 1.7.6)
 
 Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la apaga en Windows y se respeta. Ese nombre no se cambia nunca. Como la clásica y la de la Store comparten datos y candado, la de la Store avisa como mucho una vez al día si encuentra la clásica y lleva a «Aplicaciones instaladas». Descartado: desinstalar la clásica sola, y `addAutoLaunchExtension`, porque fija un TaskId ajeno.
+
+## D-NEXT · Cada persona elige a dónde cae al entrar; el chofer en la app de Android, siempre a «Mi ruta» (2026-12-23, sin migración)
+
+**Pidió:** el dueño: «haz una opcion donde el usuario elige donde cae cuando entra al app ya sea por desktop, mobil o web; por default que todos caigan al main menu del hub, pero que puedas elegir de entre las apps que tienes acceso».
+**Cambio:** por defecto, el menú del hub, en web, escritorio y móvil. En Personalizar → «Al entrar» se elige una de las apps propias; vale para la cuenta, no para el equipo. Se guarda la clave de la app, nunca una URL. Un enlace concreto gana siempre, y las puertas (contraseña, dispositivo, web bloqueada) van antes.
+**Excepción, decidida el mismo día:** en la app de Android el chofer con Entregas cae siempre en «Mi ruta», también después de escribir la contraseña, aunque haya elegido otra cosa. El GPS y el turno automático solo arrancan dentro de Entregas. En web, PWA y escritorio vale lo que eligió. Desde «Mi ruta» puede ir al menú.
+**Si no se puede leer el perfil:** vale el rol que ya leyó la puerta de dispositivo; sin ninguno de los dos, el menú. El rol nunca se adivina por el aparato.
+**Matiza** D-839, D-942 y D-1191.

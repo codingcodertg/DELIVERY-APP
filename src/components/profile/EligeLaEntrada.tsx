@@ -47,17 +47,17 @@ export function EligeLaEntrada({ yo }: { yo: QuienEntra & { id: string } }) {
     <div className="card" data-personalizar="entrada">
       <h2>{t("When you sign in", "Al entrar")}</h2>
       <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
-        {t(
-          "The first screen you see when you open the app: web, desktop or phone.",
-          "La primera pantalla que ves al abrir la app: web, escritorio o celular.",
-        )}{" "}
-        {/* El chofer no tiene la casita en la barra de Entregas (D-173): vuelve por aquí. */}
+        {/* El chofer: en la app de Android esto no manda (`choferEnLaApk`), y se le dice. Tampoco tiene la casita en la barra de
+            Entregas (D-173): vuelve al menú por aquí. */}
         {yo.role === "driver"
           ? t(
-            "On the drivers' phone app, reopening it goes to My route, so the GPS keeps reporting. To get to the main menu: your name → Customize → 🏠.",
-            "En la app del teléfono de choferes, al reabrirla se va a Mi ruta, para que el GPS siga reportando. Para ir al menú principal: tu nombre → Personalizar → 🏠.",
+            "On the Android app you always start on My route, so the GPS and your shift start on their own. What you choose here is for the web and desktop. To get to the main menu: your name → Customize → 🏠.",
+            "En la app de Android siempre entras a Mi ruta, para que el GPS y el turno arranquen solos. Lo que elijas aquí vale para la web y el escritorio. Para ir al menú principal: tu nombre → Personalizar → 🏠.",
           )
-          : t("🏠 always takes you back to the main menu.", "La 🏠 siempre te regresa al menú principal.")}
+          : t(
+            "The first screen you see when you open the app: web, desktop or phone. 🏠 always takes you back to the main menu.",
+            "La primera pantalla que ves al abrir la app: web, escritorio o celular. La 🏠 siempre te regresa al menú principal.",
+          )}
       </p>
       <div className="pers-opciones" role="radiogroup" aria-label={t("When you sign in", "Al entrar")} aria-busy={guardando}>
         {opciones.map((o) => (

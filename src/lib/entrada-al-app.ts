@@ -93,12 +93,12 @@ export function tipoDeEntrada(path: string, search: string, cabeceras: Pick<Head
 export const marcaQueEntro = (ua: string | null): boolean => esEscritorio(ua ?? "");
 
 /**
- * El chofer que ABRE la APK con la sesión viva se queda en Entregas, elija lo que elija. El turno automático y el GPS viven
- * en el marco de Entregas (`LocationTracker`, en `(app)/layout.tsx`): si Android reinicia la app a media ruta y cae en el
- * menú, el camión deja de reportar hasta que alguien toque Entregas.
+ * El chofer en la app de Android entra SIEMPRE a Entregas, elija lo que elija (el dueño, 2026-12-23): al poner la contraseña,
+ * a «Mi ruta»; al reabrirla con la sesión viva, se queda en `/`, que lo lleva ahí. El turno automático y el GPS viven en el
+ * marco de Entregas (`LocationTracker`, en `(app)/layout.tsx`): en el menú, el camión no reporta hasta que alguien toque
+ * Entregas. En la web y el escritorio no hay GPS que arrancar: ahí vale lo que eligió.
  */
-export const seQuedaEnEntregas = (tipo: TipoDeEntrada, role: UserRole, ua: string | null): boolean =>
-  tipo === "raiz" && role === "driver" && esLaApk(ua ?? "");
+export const choferEnLaApk = (role: string | null | undefined, ua: string | null): boolean => role === "driver" && esLaApk(ua ?? "");
 
 // ---------------------------------------------------------------------------------------------------------------
 // Guardar y leer
