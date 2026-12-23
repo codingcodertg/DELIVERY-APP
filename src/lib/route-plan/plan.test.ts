@@ -243,7 +243,8 @@ describe("la ruta de planificar y la pantalla", () => {
     expect([...ruta.matchAll(/admin\s*\.from\("(\w+)"\)/g)].map((m) => m[1])).toEqual(["travel_time_cache"]);
     // La llave de servicio se crea UNA vez, y cada lectura del día sale de la sesión.
     expect(ruta.split("createAdminClient(").length - 1).toBe(1);
-    expect([...ruta.matchAll(/(\w+)\.from\("deliveries"\)/g)].map((m) => m[1])).toEqual(["supabase"]);
+    // Dos lecturas desde D-NEXT: las órdenes del día y, si hay un paso b, los pasos de su relevo. Las dos con la sesión.
+    expect([...ruta.matchAll(/(\w+)\.from\("deliveries"\)/g)].map((m) => m[1])).toEqual(["supabase", "supabase"]);
     expect(ruta).not.toMatch(/admin\s*\.from\("(deliveries|route_plans|route_plan_stops|notifications|profiles)"\)/);
   });
 
@@ -332,7 +333,7 @@ describe("la ruta de planificar y la pantalla", () => {
     const lib = leer("src/lib/route-plan/porque.ts");
     const tabla = lib.slice(lib.indexOf("const REMEDIOS"), lib.indexOf("};", lib.indexOf("const REMEDIOS")));
     const remedios = [...tabla.matchAll(/: "([a-z_]+)"/g)].map((m) => m[1]);
-    expect(new Set(remedios).size).toBe(8); // 8 con «dar_requisito» (D-418)
+    expect(new Set(remedios).size).toBe(9); // 9 con «dar_requisito» (D-418) y «paso_a_primero» (D-NEXT)
     for (const x of new Set(remedios)) expect(panel).toContain(`  ${x}: [`);
     const vista = plano(sinComentarios(leer("src/components/RutaDelPlan.tsx")));
     // D-424: el dueño lo quitó («quita las justificaciones eso de porque aqui no fuciona»).

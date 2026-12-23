@@ -15,7 +15,7 @@ import { ETAPAS_RUTEABLES } from "@/lib/route-plan/publicar";
 import { cacheEnSupabase, type ClienteDeCache } from "@/lib/route-times/cache-supabase";
 import { proveedorEstimado, proveedorGoogle, proveedorOSRM, type FetchFn, type ProveedorDeTiempos } from "@/lib/route-times/proveedores";
 import { leeHistoriaDeRutas, type ClienteDeHistoria } from "@/lib/route-plan/historia";
-import { COLUMNAS_DE_AJUSTES, COLUMNAS_DE_CHOFER, COLUMNAS_OPCIONALES_DE_CHOFER, entradaDelDia, leeConOpcionales, leeOrdenesDelDia, type DatosDelDia } from "@/lib/route-plan/entrada";
+import { COLUMNAS_DE_AJUSTES, COLUMNAS_DE_CHOFER, COLUMNAS_DE_PASO, COLUMNAS_OPCIONALES_DE_CHOFER, entradaDelDia, leeConOpcionales, leeOrdenesDelDia, numerosConRelevo, type DatosDelDia } from "@/lib/route-plan/entrada";
 import { fotoDeLaCopia, type OrdenAhora } from "@/lib/route-plan/copia";
 import { hayQueReleer, parteEnLaBase, type ClienteDeCargas } from "@/lib/route-plan/partir-antes-de-planificar";
 import type { EscrituraDeOrden } from "@/lib/route-plan/publicar";
@@ -70,6 +70,12 @@ async function leeElDia(supabase: Sesion, fecha: string, extra = ""): Promise<{ 
   const fallo = ordenes.error ?? ajustes.error ?? choferes.error ?? deChofer.error ?? ausencias.error ?? publicado.error;
   if (fallo || !ajustes.data) return { ok: false, respuesta: NextResponse.json({ error: "Could not read the day.", detail: fallo?.message ?? "no settings" }, { status: 500 }) };
 
+  // Relevos (D-NEXT): si hay un paso b, sus pasos de ESE día en cualquier etapa — el a puede ir ya en camino o estar entregado, y
+  // las órdenes de arriba solo traen lo que se rutea. Sin pasos b no se pregunta nada. Si falla, NO sigue: saldría un b sin su a.
+  const conRelevo = numerosConRelevo((ordenes.data ?? []) as unknown as DatosDelDia["ordenes"]);
+  const pasos = conRelevo.length ? await supabase.from("deliveries").select(COLUMNAS_DE_PASO).eq("delivery_date", fecha).in("order_no", conRelevo).not("relay_step", "is", null) : null;
+  if (pasos?.error) return { ok: false, respuesta: NextResponse.json({ error: "Could not read the transfer steps.", detail: pasos.error.message }, { status: 500 }) };
+
   // Las rutas bloqueadas 🔒 de ese día (149, D-414): el motor no las toca. Sin la tabla, planifica como antes y lo dice;
   // con otro fallo, NO sigue: planificar sin saber qué está bloqueado movería rutas que alguien bloqueó.
   const candados = await rutasBloqueadasDelDia(supabase as unknown as ClienteDeCandados, fecha);
@@ -88,6 +94,7 @@ async function leeElDia(supabase: Sesion, fecha: string, extra = ""): Promise<{ 
       choferes: (choferes.data ?? []) as DatosDelDia["choferes"],
       ajustesDeChofer: (deChofer.data ?? []) as unknown as DatosDelDia["ajustesDeChofer"],
       settings: ajustes.data as unknown as DatosDelDia["settings"],
+      ...(pasos ? { pasosDelRelevo: (pasos.data ?? []) as unknown as NonNullable<DatosDelDia["pasosDelRelevo"]> } : {}),
       publicadoAntes: ((publicado.data?.writes ?? []) as DatosDelDia["publicadoAntes"]) ?? [],
       noDisponibles: [...unavailableDriverNames((ausencias.data ?? []) as { driver_id: string; start_date: string; end_date: string }[], nombrePorId, fecha)],
       bloqueadas: candados.fuente === "base" ? candados.rutas : [],
