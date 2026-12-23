@@ -54705,6 +54705,12 @@ Colocar una orden en una ruta busca el mejor sitio de su recogida y su entrega j
 
 iFloor está publicada en la Store (`9NGBSVQSDTK1`, `RTGgroup.iFloor`). La identidad vive en `desktop/store-identidad.json` y no se cambia: con otra, la Store rechaza las actualizaciones. El aviso de bloqueo de Smart App Control vuelve a ofrecer la Store, con la ficha exacta y nunca con una búsqueda por nombre, además del instalador. La clásica y la de la Store comparten datos y candado, así que en cada PC debe quedar una sola. Descartado: dar otra carpeta de datos a la de la Store, porque quien ya la usa tendría que entrar de nuevo.
 
+## D-NEXT · Routes Manager: asignar muchas órdenes a un chofer ya no traba la página (2026-12-23, Entregas 1.692.0, sin migración)
+
+**Qué pasaba:** desde la 1.690.0, asignar 20 o más órdenes de una vez congelaba la página de 13 a 30 segundos: el cálculo corría de un tirón.
+**Qué se hizo:** la colocación va por tramos (`colocaPorTramos`) y las reglas se miran sin repetir cuentas (`reglas-rapidas.ts`). Con 28 órdenes la pausa más larga bajó de 29.8 a 1.7 s. Antes de escribir se vuelve a comprobar que la ruta no cambió ni está bloqueada.
+**No cambia:** el resultado. 1,500 rutas al azar dieron lo mismo que antes; una prueba de 900 queda en el repo.
+
 ## D-NEXT · Cada persona elige a dónde cae al entrar; el chofer en la app de Android, siempre a «Mi ruta» (2026-12-23, sin migración)
 
 **Pidió:** el dueño: «haz una opcion donde el usuario elige donde cae cuando entra al app ya sea por desktop, mobil o web; por default que todos caigan al main menu del hub, pero que puedas elegir de entre las apps que tienes acceso».
