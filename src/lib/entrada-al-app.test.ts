@@ -138,6 +138,12 @@ describe("nunca se sirve / con la decisión tomada para /entrar", () => {
       expect((await abre("/", { ua: APK, puerta, entrada: colgada })).a).toBe("/timetracker?motivo=solo_telefono&de=%2F");
     }
   });
+  it("navegador de computadora con la web bloqueada: a /web-blocked, con la lectura fallida o colgada", async () => {
+    const puerta = { web_blocked: true, role: "sales" } as Partial<PuertaDeDispositivo>;
+    for (const o of [{ datos: null }, { entrada: colgada }]) {
+      expect((await abre("/", { puerta, ...o })).a).toBe("/web-blocked?motivo=solo_escritorio&de=%2F");
+    }
+  });
   it("y el rebote no da vueltas: su destino se sirve", async () => {
     expect((await abre("/timetracker?motivo=solo_telefono&de=%2F", { ua: APK, puerta: telefono("sales"), entrada: colgada })).a).toBe("(se sirve)");
   });
