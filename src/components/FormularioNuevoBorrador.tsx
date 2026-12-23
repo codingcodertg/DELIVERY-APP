@@ -33,6 +33,7 @@ import {
   estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
 } from "@/lib/formulario-nuevo-borrador";
+import { avisoDeProblemas, avisoDeSOFallida, conSuMotivo, creaFacturaConSusSO, problemasDeLasSO } from "@/lib/alta-con-sus-so";
 import type { Delivery, Profile } from "@/lib/types";
 
 /**
@@ -45,6 +46,9 @@ export type CamposDeLaFicha = {
   Txt: React.ComponentType<{ label: string; val: unknown; on: (v: string) => void; type?: string; disabled?: boolean; invalid?: boolean; min?: string; max?: string }>;
   WindowSel: React.ComponentType<{ val: unknown; fecha?: string | null; on: (v: string) => void; disabled?: boolean; invalid?: boolean; req?: boolean; t: (en: string, es: string) => string }>;
 };
+
+/** Un aviso con motivo se lee despacio: los 2,6 s de siempre no alcanzan. */
+const MS_PARA_LEER = 9000;
 
 /**
  * BORRADOR del formulario nuevo de Roberto (D-1268; revisado en la junta del 2026-12-04, D-1269). Solo lo ve el admin con
@@ -66,6 +70,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const { settings, users, deliveries, addDelivery, deleteDelivery, updateDelivery, setStage, notify, pushNotifs } = useData();
   const { AccountCombo, BuscaFactura, WindowSel } = campos;
   const { t, lang } = usePrefs();
+  const idioma = lang === "es" ? "es" : "en";
   const tiendas = useMemo(() => settings.stores ?? [], [settings.stores]);
   const direccionDe = (nombre: string) => tiendas.find((x) => x.name === nombre)?.address ?? "";
   const esSO = tipo === "customer_sales_order";
@@ -153,6 +158,12 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const malSO = problemaDeNumeroDeFactura(so.invoice_num, { soDeLaOrden: so.so_num });
   const malasAlGuardar = [malF, ...pestanas.map((p, i) => { const m = problemaDeNumeroDeFactura(p.invoice_num, { soDeLaOrden: p.so_num }); return m && { en: `SO${i + 1}: ${m.en}`, es: `SO${i + 1}: ${m.es}` }; })].filter((x): x is { en: string; es: string } => !!x);
 
+  // Las filas tal como se van a guardar, y las SO que las guardas de `addDelivery` rechazarían (D-267/D-276): el choque se
+  // dice al lado del campo en cuanto se elige la tienda; lo que solo falta, al enviar.
+  const filas = () => filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente: tipoCliente ?? "", tipoIntertienda: tipoIntertienda ?? "" });
+  const problemasSO = problemasDeLasSO(filas().ventas, settings.order_type_rules, tiendas).filter((p) => p.choque || intento);
+  const problemaDe = (k: keyof PestanaSO) => problemasSO.find((p) => p.indice === activa && p.campo === k) ?? null;
+
   /** La etapa de una Customer Invoice al guardarse: el cupo se cuenta justo al pulsar, como en la ficha de siempre. */
   const etapaAlGuardar = async (orden: Partial<Delivery>) => {
     const reglas = reglasDeAprobacion(settings.approval_rules);
@@ -175,26 +186,28 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
     setGuardando(true);
     try {
-      const { factura, ventas } = filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente, tipoIntertienda: tipoIntertienda ?? "" });
-      // La factura nace en borrador; si alguna SO no se puede crear se borra todo y no queda media orden.
+      const { factura, ventas } = filas();
+      // Primero se revisan todas las SO; si alguna no pasaría no se crea nada. La factura nace en borrador; si alguna SO no
+      // se puede crear por otra causa se borra todo y no queda media orden (`creaFacturaConSusSO`).
       // La fecha tentativa va DESPUÉS, aparte: sin la 392 la base no tiene la columna y el alta entera fallaría.
       const { tentative_date: tentativa, ...sinTentativa } = factura;
-      const madre = await addDelivery({ ...sinTentativa, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
-      if (!madre) return;
-      if (tentativa) await updateDelivery(madre.id, { tentative_date: tentativa }, { quiet: true });
-      const hechas: string[] = [];
-      const filasSO: Delivery[] = [];
-      for (const v of ventas) {
-        const fila = await addDelivery({ ...v, stage: "pending", sales_order_of: madre.id }, { motivo: "SO" + v.sales_order_tab + " de #" + (madre.order_code ?? madre.order_no) });
-        if (!fila) {
-          for (const id of hechas) await deleteDelivery(id);
-          await deleteDelivery(madre.id);
-          notify(t("Could not create the sales orders. Nothing was saved.", "No se pudieron crear las órdenes de venta. No se guardó nada."));
-          return;
-        }
-        hechas.push(fila.id);
-        filasSO.push(fila);
-      }
+      const alta = await creaFacturaConSusSO({
+        ventas, reglas: settings.order_type_rules, tiendas,
+        crearFactura: async () => {
+          const nueva = await addDelivery({ ...sinTentativa, stage: "draft" }, { motivo: "Formulario nuevo (borrador)" });
+          if (nueva && tentativa) await updateDelivery(nueva.id, { tentative_date: tentativa }, { quiet: true });
+          return nueva;
+        },
+        crearSO: (v, de, alFallar) => addDelivery({ ...v, stage: "pending", sales_order_of: de.id }, { motivo: "SO" + v.sales_order_tab + " de #" + (de.order_code ?? de.order_no), alFallar }),
+        borrar: deleteDelivery,
+      });
+      if (alta.tipo === "rechazada") { setActiva(alta.problemas[0].indice); notify(avisoDeProblemas(alta.problemas, idioma), { ms: MS_PARA_LEER }); return; }
+      if (alta.tipo === "sin-factura") return; // `addDelivery` ya dijo por qué, y nada lo tapa
+      if (alta.tipo === "so-fallida") { setActiva(alta.indice); notify(avisoDeSOFallida(alta, alta.madre.order_code ?? alta.madre.order_no, idioma), { ms: MS_PARA_LEER }); return; }
+      const { madre, filasSO } = alta;
+      // Si la factura no puede salir del borrador, el motivo que da `setStage` va dentro del aviso final, que si no lo tapa.
+      let motivo: string | null = null;
+      const alFallar = (m: string) => { motivo = m; };
       // Los mismos avisos que la ficha de siempre (matriz 2026-12-07), con la misma función: cada SO nace enviada
       // (como «Crear» en la ficha) y la factura avisa al salir del borrador. Un borrador no avisa de nada.
       const avisa = (antes: Delivery | null, despues: Delivery) =>
@@ -203,18 +216,18 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       // Cada SO va a aprobación («Pending Approval»). La factura de una Sales Order ya no se queda en borrador: entra en
       // Pending Material (392) y espera sus SO; pasa sola a Programmed cuando se entregan. Sin SO (Customer Invoice), como antes.
       const n = madre.order_code ?? madre.order_no;
-      if (etapaDeLaFacturaAlGuardar(hechas.length > 0, etapaDeLaFacturaAlCrear(f)) === PEND_MAT) {
-        const ok = await setStage(madre.id, PEND_MAT);
-        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be put in Pending Material.", "La orden #" + n + " se guardó como borrador pero no se pudo poner en Pendiente de material.")); onClose(); return; }
+      if (etapaDeLaFacturaAlGuardar(filasSO.length > 0, etapaDeLaFacturaAlCrear(f)) === PEND_MAT) {
+        const ok = await setStage(madre.id, PEND_MAT, undefined, undefined, undefined, { alFallar });
+        if (ok === false) { notify(conSuMotivo(t("Order #" + n + " was saved as a draft but could not be put in Pending Material.", "La orden #" + n + " se guardó como borrador pero no se pudo poner en Pendiente de material."), motivo, idioma), { ms: MS_PARA_LEER }); onClose(); return; }
         avisa(madre, { ...madre, stage: PEND_MAT });
-        notify(t("Order #" + n + " saved: Pending Material until its " + hechas.length + " sales order(s) arrive. The sales orders went for approval.",
-          "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + hechas.length + " orden(es) de venta. Las órdenes de venta se enviaron a aprobación."));
+        notify(t("Order #" + n + " saved: Pending Material until its " + filasSO.length + " sales order(s) arrive. The sales orders went for approval.",
+          "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + filasSO.length + " orden(es) de venta. Las órdenes de venta se enviaron a aprobación."));
       } else if (etapaDeLaFacturaAlCrear(f) === "pending") {
         // Customer Invoice: la MISMA regla que «Crear» en la ficha de siempre (tienda que aprueba sola, cuenta marcada,
         // hora de corte y cupo). Antes iba siempre a Pending Approval (bug 12–15 dic).
         const etapa = await etapaAlGuardar(sinTentativa);
-        const ok = await setStage(madre.id, etapa);
-        if (ok === false) { notify(t("Order #" + n + " was saved as a draft but could not be sent.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar.")); onClose(); return; }
+        const ok = await setStage(madre.id, etapa, undefined, undefined, undefined, { alFallar });
+        if (ok === false) { notify(conSuMotivo(t("Order #" + n + " was saved as a draft but could not be sent.", "La orden #" + n + " se guardó como borrador pero no se pudo enviar."), motivo, idioma), { ms: MS_PARA_LEER }); onClose(); return; }
         avisa(madre, { ...madre, stage: etapa });
         notify(etapa === "approved"
           ? t("Order #" + n + " created and approved.", "Orden #" + n + " creada y aprobada.")
@@ -233,19 +246,26 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       {k === "invoice_num" && malF && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malF.en, malF.es)}</div>}
     </Campo>
   );
-  const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean) => (
+  const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean, nota?: React.ReactNode) => (
     <Campo label={label} req={req} invalido={invalido}>
       <select className={invalido ? "invalid" : ""} value={val} onChange={(e) => on(e.target.value)}>
         <option value="">—</option>
         {nombresDeTienda.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
+      {nota}
     </Campo>
   );
+  /** El aviso de una SO que no se podría crear, al lado del campo que la persona puede cambiar. */
+  const notaSO = (k: keyof PestanaSO) => {
+    const p = problemaDe(k);
+    return p && <div className="hint" role="alert" data-problema-so={k} style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {p[idioma]}</div>;
+  };
   const soCampo = (k: keyof PestanaSO, label: string, type = "text") => (
-    <Campo label={label} req={reqSO.has(k)} invalido={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO)}>
-      <input className={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO) ? "invalid" : ""} type={type} value={so[k]} min={type === "date" ? minFechaDeEntrega() : undefined}
+    <Campo label={label} req={reqSO.has(k)} invalido={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO) || !!problemaDe(k)}>
+      <input className={marca(faltaSO.has(k)) || (k === "invoice_num" && !!malSO) || problemaDe(k) ? "invalid" : ""} type={type} value={so[k]} min={type === "date" ? minFechaDeEntrega() : undefined}
         inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setSO(k, e.target.value)} />
       {k === "invoice_num" && malSO && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malSO.en, malSO.es)}</div>}
+      {notaSO(k)}
     </Campo>
   );
   const textoTipo = TIPOS_NUEVOS.find((x) => x.valor === tipo)?.texto;
@@ -338,7 +358,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
             <div className="fn-tabs" role="tablist">
               {pestanas.map((p, i) => (
                 <button key={i} type="button" role="tab" aria-selected={i === activa} className={"btn btn-sm" + (i === activa ? " btn-primary" : "")} onClick={() => setActiva(i)}>
-                  SO{i + 1}{p.so_num.trim() ? ": " + p.so_num.trim() : ""}
+                  SO{i + 1}{p.so_num.trim() ? ": " + p.so_num.trim() : ""}{problemasSO.some((x) => x.indice === i) ? " ⚠" : ""}
                 </button>
               ))}
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPestanas((ps) => [...ps, pestanaVacia()]); setActiva(pestanas.length); }}>+ {t("Add SO", "Agregar SO")}</button>
@@ -354,9 +374,9 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
             <div className="fn-g fn-g2">
               {soCampo("so_num", "SO #")}
               {soCampo("po2", t("PO # (office)", "PO # (oficina)"))}
-              {lista(t("Store sold from", "Vendido desde"), so.store, (v) => setSO("store", v), true, marca(faltaSO.has("store")))}
+              {lista(t("Store sold from", "Vendido desde"), so.store, (v) => setSO("store", v), true, marca(faltaSO.has("store")) || !!problemaDe("store"), notaSO("store"))}
               {soCampo("invoice_num", t("Store Sold From Invoice #", "Factura # de la tienda vendedora"))}
-              {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")))}
+              {lista(t("Pickup warehouse", "Almacén de recolección"), so.pickup_name, (v) => setPestanas((ps) => ps.map((s, i) => (i === activa ? { ...s, pickup_name: v, pickup_address: direccionDe(v) } : s))), true, marca(faltaSO.has("pickup_name")) || !!problemaDe("pickup_name"), notaSO("pickup_name"))}
               {soCampo("pickup_address", t("Pickup Address", "Dirección de recolección"))}
               <Campo label={t("Dropoff name", "Nombre de destino")}><input value={miTienda} disabled /></Campo>
               <Campo label={t("Address (auto: your store)", "Dirección (automática: su tienda)")}><input value={direccionDe(miTienda)} disabled /></Campo>

@@ -93,7 +93,7 @@ describe("Pending Material: pasa sola a Programmed al llegar el material", () =>
 describe("Pending Material: el formulario y la base", () => {
   it("el formulario pone la factura en Pending Material, ya no la deja en borrador", () => {
     const form = lee("src/components/FormularioNuevoBorrador.tsx");
-    expect(form).toContain("await setStage(madre.id, PEND_MAT)");
+    expect(form).toContain("await setStage(madre.id, PEND_MAT,");
     expect(form).not.toContain("waits as a draft until they arrive");
   });
   it("la 392 copia la guardia viva y solo agrega lineas marcadas", () => {

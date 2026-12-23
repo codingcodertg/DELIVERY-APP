@@ -149,7 +149,8 @@ export interface DataState {
 
   // delivery CRUD
   /** `motivo`: por qué va a aprobación (D-639); se apunta en el historial y viaja en el aviso a la oficina. */
-  addDelivery: (d: Partial<Delivery>, opts?: { motivo?: string }) => Promise<Delivery | null>;
+  /** `alFallar`: recibe el mismo motivo que se avisa, para quien da después un aviso suyo que lo taparía. */
+  addDelivery: (d: Partial<Delivery>, opts?: { motivo?: string; alFallar?: (motivo: string) => void }) => Promise<Delivery | null>;
   /** `quiet` suppresses the error toast, for background patches the user
    * never asked for and can do nothing about — a failure there must not look
    * like a failure of whatever they just did. */
@@ -247,7 +248,7 @@ export interface DataState {
    * historial años después: hoy, «Dejar en tienda» (D-224), que vuelve a `ready` igual que una
    * reversión normal pero significa otra cosa.
    */
-  setStage: (id: string, stage: Stage, note?: string, extra?: Partial<Delivery>, kind?: string) => Promise<boolean>;
+  setStage: (id: string, stage: Stage, note?: string, extra?: Partial<Delivery>, kind?: string, opciones?: { alFallar?: (motivo: string) => void }) => Promise<boolean>;
   /**
    * Carga parcial al recoger en UNA escritura en la base (357, `carga_parcial`): el resto y la original, o nada.
    * `estado: "sin-funcion"` = la 357 no está aplicada (o modo enseñanza): quien llama usa el camino de antes.
@@ -547,6 +548,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setToast(""); setAccionDelAviso(null); }, opciones?.ms ?? 2600);
   }, []);
+  /** El mismo aviso, dándole además el texto a quien llamó (`alFallar` de `addDelivery` y `setStage`). */
+  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { notify(msg); alFallar?.(msg); }, [notify]);
 
   // What the app actually renders. In live mode that's just the real rows; in
   // teaching mode it's the real rows with the local sandbox diff applied on top
@@ -1335,6 +1338,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     async (dIn, opts) => {
       // El teléfono, siempre «(956) 555-0100» al guardar, venga de donde venga (D-630).
       const d = conTelefonoEstandar(dIn);
+      const notify = avisaTambienA(opts?.alFallar);
       // No order goes into pending or approved going to its own place, from any screen (D-276).
       const choqueAlCrear = escrituraQueNoVaANingunSitio(undefined, d, settings.order_type_rules, settings.stores);
       if (choqueAlCrear.length) { notify(avisoNoVaANingunSitio(choqueAlCrear, lang)); return null; }
@@ -1411,7 +1415,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       void partirRef.current?.(row);
       return row;
     },
-    [supabase, me, notify, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, avisaTambienA, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
   );
 
   /**
@@ -2008,7 +2012,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   );
 
   const setStage = useCallback<DataState["setStage"]>(
-    async (id, stage, note, extra, kind) => {
+    async (id, stage, note, extra, kind, opciones) => {
+      const notify = avisaTambienA(opciones?.alFallar);
       // Hard guard: reject illegal workflow moves (e.g. straight to fulfilling
       // without manager approval). Admins may override to any status.
       const current = effectiveDeliveries.find((c) => c.id === id);
@@ -2125,7 +2130,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (current && ETAPAS_PARA_PARTIR.includes(stage) && !ETAPAS_PARA_PARTIR.includes(current.stage)) void partirRef.current?.({ ...current, ...patch } as Delivery);
       return true;
     },
-    [supabase, me, realRole, notify, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, realRole, avisaTambienA, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
   );
 
   // «Restaurar orden» (D-NEXT). No pasa por `setStage`: ese pondría una aprobación nueva, avisaría «aprobada» y partiría
