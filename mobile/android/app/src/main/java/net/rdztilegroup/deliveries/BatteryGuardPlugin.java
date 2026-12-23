@@ -13,6 +13,7 @@ import android.location.Location;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import org.json.JSONObject;
 
@@ -187,8 +188,14 @@ public class BatteryGuardPlugin extends Plugin {
             return;
         }
         long interval = call.getLong("intervalMs", 120000L);
+        // Pasado el corte tampoco arranca este, aunque sin señal la página no sepa que hoy ya se apagó. Antes de parar el de
+        // antes: si es de ayer, hay que saber que seguía encendido.
+        boolean off = noTocaLeer(call.getString("watcherId"));
         stopTimed();
-        conoceVigilante(call.getString("watcherId"));
+        if (off) {
+            call.resolve(new JSObject().put("started", false).put("off", true));
+            return;
+        }
         try {
             fused = LocationServices.getFusedLocationProviderClient(getContext());
             LocationRequest req = LocationRequest.create();
@@ -205,10 +212,11 @@ public class BatteryGuardPlugin extends Plugin {
             timedCallback = new LocationCallback() {
                 @Override
                 public void onLocationResult(LocationResult result) {
-                    // Sin la subida directa (turno marcado sin señal) este reloj es el único que puede ver que pasó el corte.
-                    if (CorteDelGps.apagado(System.currentTimeMillis(), null)) { apagaHastaManana(); return; }
+                    // Sin la subida directa (turno marcado sin señal) este reloj también tiene que ver que pasó el corte.
+                    boolean corte = yaPasoElCorte();
                     Location loc = result == null ? null : result.getLastLocation();
-                    if (loc == null) return;
+                    // Lo tomado antes del corte se entrega aunque llegue después.
+                    if (loc == null || tomadoTrasElCorte(loc)) { if (corte) apagaHastaManana(); return; }
                     JSObject fix = new JSObject();
                     fix.put("lat", loc.getLatitude());
                     fix.put("lng", loc.getLongitude());
@@ -220,8 +228,10 @@ public class BatteryGuardPlugin extends Plugin {
                     // the truck was actually there.
                     fix.put("time", loc.getTime());
                     notifyListeners("timedPosition", fix, true);
+                    if (corte) apagaHastaManana();
                 }
             };
+            empiezaALeer();
             fused.requestLocationUpdates(req, timedCallback, Looper.getMainLooper());
             call.resolve(new JSObject().put("started", true).put("intervalMs", interval));
         } catch (SecurityException e) {
@@ -258,7 +268,14 @@ public class BatteryGuardPlugin extends Plugin {
     private EnvioDeGps envio;
     private LocationCallback directCallback;
     private Location ultimoEnviado;
+    /** Cuándo se tomó, en el contador del teléfono (no en su hora): atrasar el reloj no deja al camión callado. */
     private long ultimoEnviadoMs = 0;
+    /** Desde cuándo se lee la ubicación, en el mismo contador. */
+    private volatile long encendidoMs = 0;
+    private final Handler principal = new Handler(Looper.getMainLooper());
+    private static final long CADA_CUANTO_SE_MIRA_MS = 60_000L;
+    /** Los vigilantes que quitó el corte. Una página que despierta al día siguiente no vuelve a encender con uno de ellos. */
+    private final java.util.Set<String> quitadosEnElCorte = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     /** Los vigilantes de la página (otro plugin) que siguen abiertos. Recargar la página no quita el suyo: puede haber más de uno. */
     private final java.util.LinkedHashSet<String> vigilantes = new java.util.LinkedHashSet<>();
 
@@ -285,11 +302,9 @@ public class BatteryGuardPlugin extends Plugin {
         // Otra llamada con la subida ya en marcha solo renueva la llave (la página lo hace al volver al frente).
         envio.configura(url, token);
         envio.reintenta();
-        conoceVigilante(call.getString("watcherId"));
-        envio.alCorte(() -> new Handler(Looper.getMainLooper()).post(this::apagaHastaManana));
+        envio.alCorte(() -> principal.post(this::apagaHastaManana));
         // Ya pasó el corte de hoy: ni reabrir la app ni otra carga lo encienden. Lo pendiente sí se sube.
-        if (envio.apagado()) {
-            apagaHastaManana();
+        if (noTocaLeer(call.getString("watcherId"))) {
             call.resolve(new JSObject().put("started", false).put("off", true));
             return;
         }
@@ -306,9 +321,12 @@ public class BatteryGuardPlugin extends Plugin {
                 @Override
                 public void onLocationResult(LocationResult result) {
                     if (result == null) return;
+                    // Primero los puntos (lo tomado antes del corte se sube aunque llegue después) y luego se mira si toca apagar.
                     for (Location loc : result.getLocations()) alPunto(loc);
+                    if (yaPasoElCorte()) apagaHastaManana();
                 }
             };
+            empiezaALeer();
             fused.requestLocationUpdates(req, directCallback, Looper.getMainLooper());
             call.resolve(new JSObject().put("started", true));
         } catch (SecurityException e) {
@@ -327,8 +345,53 @@ public class BatteryGuardPlugin extends Plugin {
     private void apagaHastaManana() {
         stopTimed();
         stopDirect();
+        synchronized (vigilantes) { quitadosEnElCorte.addAll(vigilantes); }
         quitaVigilantes(null);
     }
+
+    /** ¿Toca dejar de leer? El corte de hoy, o lo que se lee se encendió otro día y nadie vio pasar su corte. */
+    private boolean yaPasoElCorte() {
+        long ahora = EnvioDeGps.ahora();
+        return CorteDelGps.apagado(ahora, EnvioDeGps.diaApagado(getContext()))
+            || CorteDelGps.esDeOtroDia(ahora, SystemClock.elapsedRealtime() - encendidoMs);
+    }
+
+    /** ¿Ese punto se tomó ya pasado el corte? Por cuándo se TOMÓ, no por cuándo llega. */
+    private boolean tomadoTrasElCorte(Location loc) {
+        long hace = SystemClock.elapsedRealtime() - loc.getElapsedRealtimeNanos() / 1_000_000L;
+        return CorteDelGps.apagado(EnvioDeGps.ahora() - hace, EnvioDeGps.diaApagado(getContext()));
+    }
+
+    private boolean leyendo() { return directCallback != null || timedCallback != null; }
+
+    /**
+     * Antes de encender: true si no toca (y lo deja todo apagado). Lo que siga encendido de otro día se apaga siempre. Con un
+     * vigilante que ya quitó el corte tampoco se enciende: es la página de ayer, y el turno de hoy abre otro.
+     */
+    private boolean noTocaLeer(String vigilante) {
+        boolean apagado = CorteDelGps.apagado(EnvioDeGps.ahora(), EnvioDeGps.diaApagado(getContext()));
+        if (apagado) conoceVigilante(vigilante);
+        if (apagado || (leyendo() && yaPasoElCorte())) apagaHastaManana();
+        if (apagado || (vigilante != null && quitadosEnElCorte.contains(vigilante))) return true;
+        conoceVigilante(vigilante);
+        return false;
+    }
+
+    /** Apunta desde cuándo se lee y mira la hora cada minuto: sin puntos (Ubicación apagada, bajo techo) nadie más vería el corte. */
+    private void empiezaALeer() {
+        encendidoMs = SystemClock.elapsedRealtime();
+        principal.removeCallbacks(miraLaHora);
+        principal.postDelayed(miraLaHora, CADA_CUANTO_SE_MIRA_MS);
+    }
+
+    private final Runnable miraLaHora = new Runnable() {
+        @Override
+        public void run() {
+            if (!leyendo()) return;
+            if (yaPasoElCorte()) apagaHastaManana();
+            else principal.postDelayed(this, CADA_CUANTO_SE_MIRA_MS);
+        }
+    };
 
     /**
      * El vigilante de la página (otro plugin): sin su id no se podría apagar con la página congelada. Uno por proceso: al llegar
@@ -370,16 +433,17 @@ public class BatteryGuardPlugin extends Plugin {
 
     private void alPunto(Location loc) {
         if (loc == null || envio == null) return;
-        if (envio.apagado()) { apagaHastaManana(); return; }
+        if (tomadoTrasElCorte(loc)) return;
         if (loc.hasAccuracy() && loc.getAccuracy() > 65f) return;
         long t = loc.getTime();
+        long tomado = loc.getElapsedRealtimeNanos() / 1_000_000L;
         if (ultimoEnviado != null) {
-            if (t - ultimoEnviadoMs < 4000L) return;
+            if (tomado - ultimoEnviadoMs < 4000L) return;
             boolean movido = loc.distanceTo(ultimoEnviado) >= 10f;
-            if (!movido && t - ultimoEnviadoMs < 60000L) return;
+            if (!movido && tomado - ultimoEnviadoMs < 60000L) return;
         }
         ultimoEnviado = loc;
-        ultimoEnviadoMs = t;
+        ultimoEnviadoMs = tomado;
         try {
             JSONObject f = new JSONObject();
             f.put("lat", loc.getLatitude());

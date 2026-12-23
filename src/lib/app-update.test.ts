@@ -222,8 +222,8 @@ describe("D-638: el APK publicado, el aviso y la cáscara dicen el mismo número
     const versionCode = Number(/versionCode (\d+)/.exec(gradle)?.[1]);
     expect(Number(/appendUserAgent: "RDZDeliveries\/(\d+)"/.exec(config)?.[1])).toBe(versionCode);
     expect(versionCode).toBeGreaterThanOrEqual(LATEST_APK_VERSION_CODE);
-    // 15 y 16 se compilaron pero no se publicaron como APK; 17 es la de Play. 18 trae la actualización de Play. Hasta 4 por delante.
-    expect(versionCode - LATEST_APK_VERSION_CODE).toBeLessThanOrEqual(4);
+    // 15 y 16 se compilaron pero no se publicaron como APK; 17 es la de Play. 18 trae la actualización de Play y 19 el corte del GPS. Hasta 5 por delante.
+    expect(versionCode - LATEST_APK_VERSION_CODE).toBeLessThanOrEqual(5);
     expect(LATEST_APK_VERSION_CODE).toBeGreaterThanOrEqual(6);
     // La cámara de varias fotos (D-637) usa getUserMedia: sin el permiso declarado, Android lo niega sin preguntar.
     expect(manifiesto).toContain('<uses-permission android:name="android.permission.CAMERA" />');
