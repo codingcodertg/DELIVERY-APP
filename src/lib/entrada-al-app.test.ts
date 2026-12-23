@@ -129,6 +129,33 @@ describe("las puertas van antes", () => {
   });
 });
 
+describe("nunca se sirve / con la decisión tomada para /entrar", () => {
+  const telefono = (role: UserRole, extra: Partial<PuertaDeDispositivo> = {}) => ({ enforced: true, role, device_status: "approved", device_kind: "phone", visit_open: false, ...extra }) as Partial<PuertaDeDispositivo>;
+  const colgada = () => new Promise<null>(() => undefined);
+  it("teléfono restringido y sin poder leer quién es (fallo o lectura colgada): rebota como antes, no ve Entregas", async () => {
+    for (const puerta of [telefono("sales"), { web_blocked: true, role: "sales" } as Partial<PuertaDeDispositivo>]) {
+      expect((await abre("/", { ua: APK, puerta, datos: null })).a).toBe("/timetracker?motivo=solo_telefono&de=%2F");
+      expect((await abre("/", { ua: APK, puerta, entrada: colgada })).a).toBe("/timetracker?motivo=solo_telefono&de=%2F");
+    }
+  });
+  it("y el rebote no da vueltas: su destino se sirve", async () => {
+    expect((await abre("/timetracker?motivo=solo_telefono&de=%2F", { ua: APK, puerta: telefono("sales"), entrada: colgada })).a).toBe("(se sirve)");
+  });
+  it("con permiso sigue entrando: sin regla, o en un equipo aprobado de computadora", async () => {
+    for (const o of [{ datos: null }, { entrada: colgada }]) {
+      expect((await abre("/", { ua: APK, ...o })).a).toBe("(se sirve)");
+      expect((await abre("/", { puerta: telefono("sales", { device_kind: "browser" }), ...o })).a).toBe("(se sirve)");
+    }
+  });
+  it("el chofer con mala señal se queda en Entregas, con su GPS, aunque la regla esté encendida", async () => {
+    for (const puerta of [undefined, telefono("driver"), telefono("driver", { device_status: "pending" })]) {
+      for (const o of [{ datos: null }, { entrada: colgada }, { datos: quien("driver", ["deliveries"]) }]) {
+        expect((await abre("/", { ua: APK, puerta, ...o })).a).toBe("(se sirve)");
+      }
+    }
+  });
+});
+
 describe("solo rutas de una lista cerrada", () => {
   it("una URL guardada, o cualquier cosa rara, vale como «menú»", () => {
     for (const e of ["https://evil.example", "//evil.example", "/timetracker", "constructor", "", 3, null, ["leads"]]) expect(entradaDeValor({ entrada: e })).toBeNull();

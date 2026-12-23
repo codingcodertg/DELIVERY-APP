@@ -372,6 +372,19 @@ async function updateSessionSinLimite(
   const entrada = hasUser ? tipoDeEntrada(path, request.nextUrl.search, request.headers, request.cookies.has(COOKIE_YA_ENTRO)) : null;
   const pathDeLasPuertas = entrada === "raiz" ? RUTA_DE_ENTRADA : path;
   let soloApps: string[] | null = null;
+  // Las dos puertas sobre UNA ruta. Se llaman con la ruta que se va a servir: lo decidido para `/entrar` no vale para `/`.
+  let puertaDeDispositivo: PuertaDeDispositivo | null = null;
+  const reboteDeLasPuertas = (ruta: string): NextResponse | null => {
+    // D-816: la web bloqueada para manager, sales y logistics (navegador de computadora → /web-blocked). Misma puerta.
+    const porDispositivo = decideAcceso(ruta, puertaDeDispositivo);
+    const acceso = porDispositivo.kind === "redirect" ? porDispositivo : decideWeb(ruta, puertaDeDispositivo, ua);
+    if (acceso.kind !== "redirect") return null;
+    // D-818: `de` = adónde iba, para que el registro del bloqueo lo diga.
+    const salto = NextResponse.redirect(new URL(`${acceso.to}?motivo=${acceso.motivo}&de=${encodeURIComponent(path)}`, request.nextUrl.origin));
+    for (const c of response.cookies.getAll()) salto.cookies.set(c);
+    if (barrer) salto.cookies.delete(COOKIE_RETORNO);
+    return salto;
+  };
 
   // La regla de acceso por dispositivo (D-811). Aquí por lo mismo que el cierre de las 20:00: es el único punto por el
   // que pasa cada navegación de todas las apps. Nace apagada (`security.policy.enforced = false`) y con ella apagada
@@ -379,18 +392,10 @@ async function updateSessionSinLimite(
   // el rol de la sesión es el del suplantado y bloquearle sería dejar al admin sin su propia cuenta.
   if (hasUser && !vuelta) {
     const leer = deps.dispositivo ?? leerDispositivo;
-    const puertaDeDispositivo = leer ? await leer(request).catch(() => null) : null;
-    // D-816: la web bloqueada para manager, sales y logistics (navegador de computadora → /web-blocked). Misma puerta.
-    const porDispositivo = decideAcceso(pathDeLasPuertas, puertaDeDispositivo);
-    const acceso = porDispositivo.kind === "redirect" ? porDispositivo : decideWeb(pathDeLasPuertas, puertaDeDispositivo, ua);
+    puertaDeDispositivo = leer ? await leer(request).catch(() => null) : null;
     soloApps = appsEnElTelefono(puertaDeDispositivo, ua);
-    if (acceso.kind === "redirect") {
-      // D-818: `de` = adónde iba, para que el registro del bloqueo lo diga.
-      const salto = NextResponse.redirect(new URL(`${acceso.to}?motivo=${acceso.motivo}&de=${encodeURIComponent(path)}`, request.nextUrl.origin));
-      for (const c of response.cookies.getAll()) salto.cookies.set(c);
-      if (barrer) salto.cookies.delete(COOKIE_RETORNO);
-      return salto;
-    }
+    const rebote = reboteDeLasPuertas(pathDeLasPuertas);
+    if (rebote) return rebote;
   }
 
   // Cambiar la contraseña temporal (D-486). Aquí por lo mismo que el cierre de las 20:00: es el
@@ -430,6 +435,12 @@ async function updateSessionSinLimite(
     const datos = leer ? await conLimite(leer(request), LIMITE_ENTRADA_MS).catch(() => null) : null;
     const seQueda = datos ? seQuedaEnEntregas(entrada, datos.me.role, ua) : entrada !== "login";
     const destino = seQueda ? path : datos ? destinoDeEntrada(datos.me, datos.elegida, soloApps) : "/home";
+    // Si al final se sirve ESTA dirección, las puertas se miran sobre ella (arriba se miró `/entrar`). Una redirección no lo
+    // necesita: el destino vuelve a pasar por aquí. El chofer no tiene límite de dispositivo: se queda con su GPS.
+    if (destino === path) {
+      const rebote = reboteDeLasPuertas(path);
+      if (rebote) return rebote;
+    }
     // Las cookies recién renovadas viajan en la redirección, como en el cambio de contraseña (D-119).
     const salida = destino === path ? response : NextResponse.redirect(new URL(destino, request.nextUrl.origin));
     if (salida !== response) for (const c of response.cookies.getAll()) salida.cookies.set(c);
