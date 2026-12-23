@@ -41,6 +41,8 @@ import type { Profile as PerfilDelHub } from "@/lib/types";
 import { contactoDelGuardado, TIPOS_QUE_GUARDAN, yaGuardadoEnRingCentral } from "@/lib/recruiting/contacto-ringcentral";
 import { notaDelGuardado } from "@/lib/recruiting/agendas-ringcentral";
 import { estandarizaCandidato } from "@/lib/recruiting/formato";
+import { LATIDO_DE_CONTACTOS_MS, creaContactosNuevos, fundeContactos } from "@/lib/recruiting/contactos-nuevos";
+import { todasLasFilas } from "@/lib/puntualidad";
 
 /** La interfaz que cumplen el proveedor real y el del demo (`recruiting-demo-data-provider.tsx`). */
 export interface DataState {
@@ -233,6 +235,17 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     cambia: setCandidates,
   }), [supabase, ensureSession]);
 
+  // Contactos de otras pestañas y personas: sin realtime, se piden los nuevos (contactos-nuevos.ts).
+  const contactosNuevos = useMemo(() => creaContactosNuevos({
+    sesion: ensureSession,
+    leeDesde: async (iso) => {
+      const r = await todasLasFilas<Contact>((a, b) => supabase.from("contacts").select("*")
+        .gte("created_at", iso).order("created_at").order("id").range(a, b));
+      return r.error ? null : r.filas;
+    },
+    cambia: setContacts,
+  }), [supabase, ensureSession]);
+
   // Envuelto entero, y no solo ensureSession() (D-088). Aquel arreglo tapó UNA de las
   // formas de que reloadAll() muriera antes de setReady(true); las consultas de abajo
   // pueden hacer lo mismo. Un fetch cancelado a media navegación —y abrir la app o
@@ -273,7 +286,10 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
           .not("recruiting_role", "is", null)
           .order("full_name"),
         supabase.from("candidates").select("*").order("created_at", { ascending: false }),
-        supabase.from("contacts").select("*").order("created_at", { ascending: false }),
+        // Por tramos: PostgREST corta en 1000 y ya hay más. Sin los viejos, alguien ya llamado parece no llamado.
+        todasLasFilas<Contact>((a, b) => supabase.from("contacts").select("*")
+          .order("created_at", { ascending: false }).order("id").range(a, b))
+          .then((r) => (r.error ? { data: null, error: { message: r.error } } : { data: r.filas, error: null })),
         supabase.from("jobs").select("*").order("created_at", { ascending: false }),
         supabase.from("stages").select("*").order("sort"),
         supabase.from("attachments").select("*").order("created_at", { ascending: false }),
@@ -298,7 +314,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         );
       }
       if (c.data) { setCandidates(c.data as Candidate[]); vivo.trasRecargar(marca); }
-      if (co.data) setContacts(co.data as Contact[]);
+      if (co.data) { setContacts(fundeContactos([], co.data)); contactosNuevos.cargados(co.data); }
       if (j.data) setJobs(j.data as Job[]);
       if (st.data && st.data.length) setStages(st.data as Stage[]);
       if (at.data) setAttachments(at.data as Attachment[]);
@@ -323,7 +339,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     } finally {
       setReady(true);
     }
-  }, [supabase, ensureSession, vivo]);
+  }, [supabase, ensureSession, vivo, contactosNuevos]);
 
   // Recuperación de una carga fallida.
   //
@@ -431,6 +447,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
     let intento = 0;
     let otraVez: ReturnType<typeof setTimeout> | null = null;
     let fueraDesde: number | null = null;
+    const alDia = () => { vivo.ponteAlDia(); contactosNuevos.pide(); };
     const conecta = () => {
       if (parado || canal) return;
       if (otraVez) { clearTimeout(otraVez); otraVez = null; }
@@ -439,12 +456,14 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       canal = c;
       c.on("postgres_changes", { event: "*", schema: "recruiting", table: "candidates" }, (e) => {
         vivo.evento(e.eventType, ((e.eventType === "DELETE" ? e.old : e.new) as { id?: unknown } | null)?.id);
+        // Registrar una llamada suele tocar también al candidato (etiqueta, etapa): el contacto llegó justo antes.
+        if (e.eventType !== "DELETE") contactosNuevos.pide();
       })
         // «ok» llega cuando la suscripción a Postgres ya está activa, también en cada reconexión: lo que cambió en el
         // hueco no lo trae ningún evento, así que se compara una vez.
         .on("system", {}, (m: { extension?: string; status?: string }) => {
           if (m.extension !== "postgres_changes" || canal !== c) return;
-          if (m.status === "ok") { vivo.ponteAlDia(); return; }
+          if (m.status === "ok") { alDia(); return; }
           canal = null;
           void supabase.removeChannel(c);
           if (!parado) otraVez = setTimeout(conecta, 5 * 60_000);
@@ -458,12 +477,14 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       fueraDesde = null;
       if (!estabaFuera || fuera < minimo) return;
       conecta();
-      vivo.ponteAlDia();
+      alDia();
     };
     const alVer = () => { if (document.visibilityState === "hidden") seFue(); else volvio(0); };
     // En el escritorio una ventana tapada no siempre se marca como oculta: también cuenta un minuto sin foco.
     const alFoco = () => { if (document.visibilityState !== "hidden") volvio(60_000); };
-    const alConectar = () => { conecta(); vivo.ponteAlDia(); };
+    const alConectar = () => { conecta(); alDia(); };
+    // Un «📞 Llamar» o un «Ya le llamé» de otra persona no toca al candidato, así que ningún evento lo trae.
+    const latido = setInterval(() => { if (document.visibilityState !== "hidden") contactosNuevos.pide(); }, LATIDO_DE_CONTACTOS_MS);
     conecta();
     document.addEventListener("visibilitychange", alVer);
     window.addEventListener("blur", seFue);
@@ -476,10 +497,12 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
       window.removeEventListener("blur", seFue);
       window.removeEventListener("focus", alFoco);
       window.removeEventListener("online", alConectar);
+      clearInterval(latido);
       vivo.para();
+      contactosNuevos.para();
       if (canal) void supabase.removeChannel(canal);
     };
-  }, [supabase, vivo]);
+  }, [supabase, vivo, contactosNuevos]);
 
   // ---------------- Candidate CRUD ----------------
   const addCandidate = useCallback<DataState["addCandidate"]>(
@@ -566,7 +589,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         notify("Error: " + error.message);
         return false;
       }
-      setContacts((prev) => [data as Contact, ...prev]);
+      setContacts((prev) => fundeContactos(prev, [data as Contact]));
       // D-591: al llamar o textear, el candidato se guarda en la agenda de RingCentral («Andres Ugarte WA BRO»), una
       // sola vez (su historial dice si ya está). Sin esperar: el toque ya abrió RingCentral.
       if (entry.type && TIPOS_QUE_GUARDAN.has(entry.type) && !yaGuardadoEnRingCentral(contacts.filter((k) => k.candidate_id === candidateId))) {
@@ -591,7 +614,7 @@ export function DataProvider({ children, me, hub = null }: { children: React.Rea
         const agendas: string[] = Array.isArray(b.agendas) ? b.agendas : [];
         const traza = { candidate_id: candidateId, created_by: me?.id ?? null, ...contactoDelGuardado(notaDelGuardado(b.display ?? "", agendas)) };
         const { data } = await supabase.from("contacts").insert(traza).select().single();
-        if (data) setContacts((prev) => [data as Contact, ...prev]);
+        if (data) setContacts((prev) => fundeContactos(prev, [data as Contact]));
         if (b.created) notify(`RingCentral ✓ ${b.display ?? ""}${agendas.length ? ` (${agendas.join(", ")})` : ""}`);
         if (Array.isArray(b.fallos) && b.fallos.length) notify("RingCentral: " + b.fallos.join(" · "));
       } else if (b.error) {

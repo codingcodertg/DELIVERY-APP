@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { mensajeDeErrorAlCargar } from "@/lib/mensaje-de-error";
 import { Button } from "@/components/erp/ui/button";
 import type { AlmacenDeClientes } from "@/lib/customers/almacen";
+import { NOMBRE_NO_DISPONIBLE } from "@/lib/customers/vendedores";
 import { cuandoDeNota, MAX_NOTA, notaValida, notasEnOrden, type NotaInterna } from "@/lib/customers/notas-internas";
 
 type T = (en: string, es: string) => string;
@@ -87,7 +88,7 @@ export function NotasInternas({ clienteId, almacen, t }: { clienteId: number; al
               {notas.map((n) => (
                 <li key={n.id} className="py-2" data-nota={n.id}>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span className="font-medium text-slate-700">{n.created_by_name ?? (n.created_by ? n.created_by.slice(0, 8) : t("unknown", "desconocido"))}</span>
+                    <span className="font-medium text-slate-700">{n.created_by_name ?? (n.created_by ? t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es) : t("unknown", "desconocido"))}</span>
                     <span>{cuandoDeNota(n.created_at)}</span>
                   </div>
                   <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-900">{n.body}</p>

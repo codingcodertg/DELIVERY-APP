@@ -11,6 +11,7 @@ import { cuerpoDeEdicion, historialDeLaBase, nombraVendedores, vendedoresDelHist
 import { leeTratos, type TratosLeidos } from "./tratos-de-la-base";
 import { asociadoDeLaBase, pendienteDeLaBase, resultadoDeLaBase, type Asociado, type AsociacionPendiente, type EmpresaParaAsociar, type ResultadoDePropuesta } from "./asociaciones";
 import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores";
+import type { Cambiadas } from "@/lib/al-volver";
 import { trasladoDeLaBase, type ClienteDelTraslado } from "./traslado";
 import { COLUMNAS_DE_NOTA, notaDeLaBase, type NotaInterna } from "./notas-internas";
 
@@ -68,6 +69,10 @@ export interface AlmacenDeClientes {
   solicitarAlta(parche: Parche, tiendas: readonly string[]): Promise<Res<SolicitudDeCliente>>;
   /** Las solicitudes que la política deja ver: las suyas, o todas si es admin. Con el nombre de quien pidió. */
   solicitudes(): Promise<Res<SolicitudDeCliente[]>>;
+  /** Cuáles esperan decisión, como «id:estado»: para saber, al volver a la ventana, si hay que releerlas. El demo no la tiene. */
+  solicitudesAbiertas?(): Promise<Res<string[]>>;
+  /** Las filas tocadas desde esa hora y cuántas ve ahora quien mira: la relectura barata al volver. El demo no la tiene. */
+  cambiados?(desde: string): Promise<Res<Cambiadas<Cliente>>>;
   aprobarSolicitud(id: number): Promise<Res<number[]>>;
   rechazarSolicitud(id: number, nota: string): Promise<Res<null>>;
   /** D-780 (221): la edición de vendedor y gerente es una solicitud (solo lo que cambia, con lo que había y el porqué). */
@@ -214,6 +219,13 @@ export const COLUMNAS_AL_PEDIR = "id, requested_by, stores, status, created_at, 
 /** Las columnas del historial (221). */
 export const COLUMNAS_DE_HISTORIAL = "id, customer_id, at, by, kind, before, after, note, request_id, requested_by, decision_note";
 
+/** Las tablas, para lo que no toca crédito: contar filas y mirar el estado de una solicitud. */
+const TABLA_DE_CLIENTES = "customers";
+const TABLA_DE_SOLICITUDES = "customer_requests";
+/** Una solicitud espera decisión, o ya la tiene (216, 242). */
+const ABIERTAS: readonly string[] = ["pending", "review"];
+const DECIDIDAS: readonly string[] = ["approved", "rejected"];
+
 /** PostgREST corta en 1.000 filas por petición: se pagina hasta que una página venga corta. */
 export const PAGINA = 1000;
 export const MAX_PAGINAS = 20;
@@ -232,10 +244,31 @@ const sinFila = (): Res<never> => ({ ok: false, sinTabla: false, sinPermiso: tru
 // El cliente del ERP (esquema `erp`): su tipo lleva el esquema, y el de Entregas no vale.
 export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenDeClientes {
   // D-683: los nombres de los vendedores, una vez; cada fila que vuelve de la base sale con el suyo (`rep_name`).
-  let nombres: ReadonlyMap<string, string> | null = null;
-  const conNombres = async <T extends Pick<Cliente, "rep_id">>(filas: T[]) => {
-    if (!nombres) { const r = await almacen.vendedores(); nombres = nombresDeVendedores(r.ok ? r.valor : []); }
+  // Entran TODOS los vendedores, también los que ya se fueron (D-707), y quien lleva un cliente sin ser hoy vendedor.
+  const nombres = new Map<string, string>();
+  let leidos = false;
+  const buscados = new Set<string>();
+  const conNombres = async <T extends Pick<Cliente, "rep_id"> & { rep2_id?: string | null }>(filas: T[]) => {
+    if (!leidos) await almacen.vendedores();
+    const faltan = [...new Set(filas.flatMap((f) => [f.rep_id, f.rep2_id]))].filter((id): id is string => !!id && !nombres.has(id) && !buscados.has(id));
+    if (leidos && faltan.length) {
+      const r = await nombresPorId(faltan);
+      // A quien no tiene nombre no se le vuelve a preguntar; si falló la lectura, sí.
+      if (r) for (const id of faltan) { buscados.add(id); if (r[id]) nombres.set(id, r[id]!); }
+    }
     return conVendedores(filas, nombres);
+  };
+  /** El nombre de cada persona por su id (un nombre vacío no entra). null si la lectura falla. */
+  const nombresPorId = async (ids: readonly string[]): Promise<Record<string, string> | null> => {
+    const mapa = new Map<string, string>();
+    try {
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await sb.schema("public").from("perfiles_publicos").select("id, full_name").in("id", ids.slice(i, i + 100) as string[]);
+        if (error) return null;
+        for (const [id, n] of nombresDeVendedores((data ?? []) as { id: string; full_name: string | null }[])) mapa.set(id, n);
+      }
+    } catch { return null; }
+    return Object.fromEntries(mapa);
   };
   // D-NEXT (427): el nombre de quien escribió cada nota.
   const nombraAutores = async (notas: NotaInterna[]) => {
@@ -287,28 +320,59 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     },
     async solicitudes() {
       // Sin la 221 (el código llega antes que la migración), las columnas de la 216.
-      const consulta = (cols: string, tabla = "customer_requests") => sb.from(tabla).select(cols).order("status").order("created_at", { ascending: false }).range(0, 499);
+      // Primero TODAS las que esperan decisión, por páginas; aparte, las últimas 500 decididas. Juntas y con el tope de 500,
+      // las aprobadas (que ordenan antes) dejaban fuera a las pendientes.
+      const lee = (estados: readonly string[], desde: number, hasta: number) => (cols: string, tabla = "customer_requests") =>
+        sb.from(tabla).select(cols).in("status", estados as string[]).order("created_at", { ascending: false }).order("id", { ascending: false }).range(desde, hasta);
+      const consulta = lee(ABIERTAS, 0, PAGINA - 1);
+      let conQue: [string, string?] = [COLUMNAS_DE_SOLICITUD_429, VISTA_DE_SOLICITUDES];
+      const prueba = (cols: string, tabla?: string) => { conQue = [cols, tabla]; return consulta(cols, tabla); };
       // Y sin la 242, sin sus columnas.
       // Y sin la 429, sin la marca de QuickBooks.
       // D-NEXT (432): por la vista; sin la 432, por la tabla.
-      let r = await consulta(COLUMNAS_DE_SOLICITUD_429, VISTA_DE_SOLICITUDES);
-      if (r.error && faltaLaTabla(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_429);
-      if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_242);
-      if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD);
-      if (r.error && faltaLa182(r.error)) r = await consulta(COLUMNAS_DE_SOLICITUD_216);
-      const { data, error } = r;
-      if (error) return fallo(error);
-      const filas = ((data ?? []) as unknown as Record<string, unknown>[]).map(solicitudDeLaBase);
-      // El nombre de quien pidió: los perfiles son de `public`; si no se pueden leer, sale el id recortado.
-      const ids = [...new Set(filas.flatMap((f) => [f.requested_by, f.qb_entered_by ?? ""]).filter(Boolean))];
-      if (ids.length) {
-        try {
-          const { data: perfiles } = await sb.schema("public").from("perfiles_publicos").select("id, full_name").in("id", ids);
-          const nombre = new Map(((perfiles ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
-          for (const f of filas) { f.requested_name = nombre.get(f.requested_by) ?? null; if (f.qb_entered_by) f.qb_entered_name = nombre.get(f.qb_entered_by) ?? null; }
-        } catch { /* sin nombres */ }
+      let r = await prueba(COLUMNAS_DE_SOLICITUD_429, VISTA_DE_SOLICITUDES);
+      if (r.error && faltaLaTabla(r.error)) r = await prueba(COLUMNAS_DE_SOLICITUD_429);
+      if (r.error && faltaLa182(r.error)) r = await prueba(COLUMNAS_DE_SOLICITUD_242);
+      if (r.error && faltaLa182(r.error)) r = await prueba(COLUMNAS_DE_SOLICITUD);
+      if (r.error && faltaLa182(r.error)) r = await prueba(COLUMNAS_DE_SOLICITUD_216);
+      if (r.error) return fallo(r.error);
+      const crudas = [...((r.data ?? []) as unknown as Record<string, unknown>[])];
+      for (let p = 1; p < MAX_PAGINAS && crudas.length === p * PAGINA; p++) {
+        const mas = await lee(ABIERTAS, p * PAGINA, (p + 1) * PAGINA - 1)(...conQue);
+        if (mas.error) return fallo(mas.error);
+        crudas.push(...((mas.data ?? []) as unknown as Record<string, unknown>[]));
+      }
+      const decididas = await lee(DECIDIDAS, 0, 499)(...conQue);
+      if (decididas.error) return fallo(decididas.error);
+      // Una que se decidió entre las dos lecturas sale en ambas: vale la decidida.
+      const porId = new Map([...crudas, ...((decididas.data ?? []) as unknown as Record<string, unknown>[])].map((f) => [Number(f.id), f]));
+      const filas = [...porId.values()].map(solicitudDeLaBase);
+      // Los nombres: quien pidió, quien la capturó y los vendedores que salen en lo pedido. Si no se pueden leer, se dice que no se saben.
+      const deVendedor = (f: SolicitudDeCliente) => [f.payload, f.before, f.payload_original].flatMap((x) => [x?.rep_id, x?.rep2_id]).filter((x): x is string => typeof x === "string" && x !== "");
+      const ids = [...new Set(filas.flatMap((f) => [f.requested_by, f.qb_entered_by ?? "", ...deVendedor(f)]).filter(Boolean))];
+      const nombre = await nombresPorId(ids);
+      if (nombre) for (const f of filas) {
+        f.requested_name = nombre[f.requested_by] ?? null;
+        if (f.qb_entered_by) f.qb_entered_name = nombre[f.qb_entered_by] ?? null;
+        f.nombres_de_vendedor = Object.fromEntries(deVendedor(f).filter((id) => nombre[id]).map((id) => [id, nombre[id]!]));
       }
       return { ok: true, valor: filas };
+    },
+    async solicitudesAbiertas() {
+      // Solo id y estado, de la tabla: ni crédito ni jsonb, y vale igual con la 432 que sin ella.
+      const { data, error } = await sb.from(TABLA_DE_SOLICITUDES).select("id, status").in("status", ABIERTAS as string[]).order("id").range(0, PAGINA - 1);
+      if (error) return fallo(error);
+      return { ok: true, valor: ((data ?? []) as { id: number; status: string }[]).map((f) => `${f.id}:${f.status}`) };
+    },
+    async cambiados(desde) {
+      const [r, n] = await Promise.all([
+        leeFichas((tabla, cols) => sb.from(tabla).select(cols).gte("updated_at", desde).order("updated_at").range(0, PAGINA - 1)),
+        sb.from(TABLA_DE_CLIENTES).select("id", { count: "exact", head: true }),
+      ]);
+      const error = r.error ?? n.error;
+      if (error) return fallo(error);
+      const filas = ((r.data ?? []) as unknown as Record<string, unknown>[]).map(clienteDeLaBase);
+      return { ok: true, valor: { filas: await conNombres(filas), total: n.count ?? -1, completa: filas.length < PAGINA } };
     },
     async aprobarSolicitud(id) {
       const { data, error } = await sb.rpc("aprueba_solicitud_de_cliente", { p_id: id });
@@ -481,12 +545,13 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
       return { ok: true, valor: n };
     },
     async vendedores() {
-      // Los perfiles son de `public`, no de `erp`. Si no se pueden leer, la lista sale igual, sin nombres (el id).
+      // Los perfiles son de `public`, no de `erp`. Si no se pueden leer, la lista sale igual, sin nombres.
       try {
         const { data, error } = await sb.schema("public").from("perfiles_publicos").select("id, full_name, left_at, store").eq("role", "sales").order("full_name");
         if (error) return fallo(error);
         const todos = (data ?? []) as { id: string; full_name: string | null; left_at: string | null; store?: string | null }[];
-        nombres = nombresDeVendedores(todos.map((p) => ({ id: p.id, full_name: p.full_name ?? "" })));
+        for (const [id, n] of nombresDeVendedores(todos)) nombres.set(id, n);
+        leidos = true;
         // D-707: los nombres de todos (un cliente viejo sigue diciendo quién lo llevaba); para elegir, solo activos.
         const valor = soloActivos(todos).map((p) => ({ id: p.id, full_name: p.full_name ?? "", ...(p.store ? { store: codigoDeTiendaDelPerfil(p.store) } : {}) }));
         return { ok: true, valor };

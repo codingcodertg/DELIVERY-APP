@@ -46,6 +46,8 @@ export interface SolicitudDeCliente {
   qb_entered_at?: string | null;
   qb_entered_by?: string | null;
   qb_entered_name?: string | null;
+  /** Los nombres de los vendedores que salen en lo pedido (`rep_id`, `rep2_id`), por id: en la tarjeta no sale el id (D-707). */
+  nombres_de_vendedor?: Record<string, string>;
 }
 
 /** D-NEXT (429): «pedir otra tienda»: agregarla (sigue también en la de hoy) o cambiarlo a ella. */

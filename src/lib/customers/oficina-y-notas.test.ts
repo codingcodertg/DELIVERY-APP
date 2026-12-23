@@ -45,7 +45,7 @@ describe("notas internas", () => {
     expect(a.created_by_name).toBeNull();
     expect(notasEnOrden([a, b]).map((n) => n.id)).toEqual([2, 1]);
     expect(cuandoDeNota("no-fecha")).toBe("no-fecha");
-    expect(cuandoDeNota("2026-12-02T10:05:00")).toBe("12/02/2026 10:05");
+    expect(cuandoDeNota("2026-12-02T16:05:00Z")).toBe("12/02/2026 10:05");
   });
   it("el almacén demo lista y agrega notas por cliente", async () => {
     const al = almacenDemoNuevo();

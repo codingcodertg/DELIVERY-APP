@@ -17,6 +17,9 @@ import { todayAlerts } from "@/lib/clockin/scorecard";
 import { NO_MATCH, visibleStores } from "@/lib/clockin/scope";
 import { centralDateStr, payPeriodDates, shiftMinutes } from "@/lib/clockin/schedule";
 import { centralWallToUtc } from "@/lib/clockin/tz";
+import { cierraComidaAbierta } from "@/lib/clockin/cierra-comida";
+import { conMarcaDeRevisar, NO_SE_LEYO } from "@/lib/clockin/comida-abierta";
+import { attachLunch, minutosHasta, type LunchRow, type PayEntry } from "@/lib/clockin/payroll";
 import { esMultiTienda } from "@/lib/timetracker/multitienda";
 import { faltaLaColumnaDeTienda, validarTiendaDelFichaje } from "@/lib/timetracker/fichaje-en-tienda";
 
@@ -163,17 +166,22 @@ export async function adminClock(input: {
   }
 
   if (!open) return { ok: false, message: "They're not clocked in." };
+  const salida = new Date().toISOString();
+  // Si estaba en su almuerzo, también se cierra, y el turno queda marcado para que alguien ponga el regreso de verdad.
+  const comida = await cierraComidaAbierta(supabase, open.id as string, salida);
+  if (!comida.ok) return { ok: false, message: comida.message };
+  const nota = `Clocked out by ${profile.full_name}: ${reason}`;
   const { error } = await supabase
     .from("time_entries")
     .update({
-      clock_out_at: new Date().toISOString(),
+      clock_out_at: salida,
       status: "closed",
       edited_by: user.id,
-      edited_at: new Date().toISOString(),
-      edit_note: `Clocked out by ${profile.full_name}: ${reason}`,
+      edited_at: salida,
+      edit_note: comida.revisar ? conMarcaDeRevisar(nota) : nota,
     })
     .eq("id", open.id);
-  if (error) return { ok: false, message: error.message };
+  if (error) { await comida.deshacer(); return { ok: false, message: error.message }; }
   await pushToUser(input.employeeId, profile.company_id, "admin_clocked_out", { name: profile.full_name });
   return { ok: true, action: "out" };
 }
@@ -352,7 +360,7 @@ export async function getMyDay(): Promise<
   const semana = payPeriodDates();
   const desdeSemana = centralWallToUtc(`${semana[0]}T00:00`);
 
-  const [{ data: turnos }, { data: sitios }, { data: descanso }, { data: deHoyPausas }] = await Promise.all([
+  const [{ data: turnos }, { data: sitios }, { data: descanso }, { data: deHoyPausas }, { data: comidas, error: errorComidas }] = await Promise.all([
     supabase
       .from("scheduled_shifts")
       .select("shift_date, start_time, end_time, lunch_minutes, site_id")
@@ -381,6 +389,13 @@ export async function getMyDay(): Promise<
       .eq("type", "leaving_while_clocked_in")
       .gte("left_at", todayStartUtc.toISOString())
       .order("left_at", { ascending: true }),
+    // Los almuerzos de la semana, para restarlos igual que Nómina.
+    supabase
+      .from("exceptions")
+      .select("time_entry_id, left_at, returned_at")
+      .eq("employee_id", user.id)
+      .eq("reason", "lunch")
+      .gte("left_at", desdeSemana),
   ]);
 
   // La tienda de cada fichaje (350). Si la base aún no tiene la columna, se lee sin ella y se dice (tiendaDisponible).
@@ -396,17 +411,14 @@ export async function getMyDay(): Promise<
     tiendaDisponible = false;
     ({ data, error } = await fichajesDeLaSemana("id, clock_in_at, clock_out_at, lunch_minutes"));
   }
-  if (error) return { ok: false, message: error.message };
+  if (error || errorComidas) return { ok: false, message: NO_SE_LEYO };
 
-  type Fila = { id: string; clock_in_at: string; clock_out_at: string | null; lunch_minutes: number | null; work_store_id?: string | null };
-  const filas = (data ?? []) as unknown as Fila[];
-  const mins = (e: Fila) => {
-    // Un fichaje sin salida cuenta hasta AHORA: es lo que la persona lleva trabajado, y
-    // enseñarlo como cero mientras está dentro sería el dato más confuso de la pantalla.
-    const fin = e.clock_out_at ? Date.parse(e.clock_out_at) : Date.now();
-    const bruto = Math.max(0, Math.round((fin - Date.parse(e.clock_in_at)) / 60000));
-    return Math.max(0, bruto - (e.lunch_minutes ?? 0));
-  };
+  // La misma cuenta que Nómina (`payroll.ts`): el almuerzo fichado manda sobre `lunch_minutes`.
+  const filas = attachLunch((data ?? []) as unknown as PayEntry[], (comidas ?? []) as LunchRow[]);
+  const ahora = Date.now();
+  // Un fichaje sin salida cuenta hasta AHORA: es lo que la persona lleva trabajado, y
+  // enseñarlo como cero mientras está dentro sería el dato más confuso de la pantalla.
+  const mins = (e: PayEntry) => minutosHasta(e, ahora);
 
   const hoyIso = todayStartUtc.toISOString();
   const deHoy = filas.filter((e) => e.clock_in_at >= hoyIso);
@@ -447,12 +459,12 @@ export async function getMyDay(): Promise<
       id: e.id,
       clockInAt: e.clock_in_at,
       clockOutAt: e.clock_out_at,
-      minutes: mins(e),
+      minutes: Math.round(mins(e)),
       tienda: nombreDeTienda(e.work_store_id),
     })),
     tiendaDisponible,
-    todayMinutes: deHoy.reduce((acc, e) => acc + mins(e), 0),
-    weekMinutes: filas.reduce((acc, e) => acc + mins(e), 0),
+    todayMinutes: Math.round(deHoy.reduce((acc, e) => acc + mins(e), 0)),
+    weekMinutes: Math.round(filas.reduce((acc, e) => acc + mins(e), 0)),
     leave: abiertoDescanso
       ? { id: abiertoDescanso.id as string, reason: (abiertoDescanso.reason as string) ?? "other", leftAt: abiertoDescanso.left_at as string }
       : null,

@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ALCANCE_SIN_REGLA, alcanceDeLaBase, type Alcance } from "./alcance";
 import { negativaDeCodigo, esTipoDeAccion, type EstadoLead, type Etiqueta, type EventoLead, type Lead, type Negativa, type TipoDeAccion } from "./reglas";
 import type { LlamadaDeLead } from "./llamadas-rc";
-import type { LlamadasDeVendedor, Periodo } from "./estadisticas";
+import type { LlamadasDeVendedor, PersonaConNombre, Periodo } from "./estadisticas";
+import type { Cambiadas } from "@/lib/al-volver";
 
 /**
  * Dónde viven los leads: `public.leads` y `public.lead_events` (migración 162; la etapa y el «visto en N cargas», 328).
@@ -19,6 +20,10 @@ export type Res<T> = { ok: true; valor: T } | { ok: false; sinTabla: boolean; mo
 export interface AlmacenDeLeads {
   /** Los leads que quien mira ALCANZA (los de su tienda y los suyos, o todos: lo decide la base, migración 163) y ese alcance. */
   leer(): Promise<Res<{ leads: Lead[]; alcance: Alcance }>>;
+  /** Los leads tocados desde esa hora y cuántos alcanza ahora: la relectura barata al volver a la ventana. El demo no la tiene. */
+  cambiados?(desde: string): Promise<Res<Cambiadas<Lead>>>;
+  /** Las personas de la app con su nombre: para saber de quién son las llamadas de quien no ha anotado nada. */
+  personas?(): Promise<Res<PersonaConNombre[]>>;
   /** El historial de UN lead, de lo más viejo a lo más nuevo. */
   historial(leadId: string): Promise<Res<EventoLead[]>>;
   /** Todo el historial (para el tablero del admin: cotizaciones, notas y ventas por persona y por tienda). */
@@ -86,7 +91,7 @@ export const COLUMNAS_SIN_253 =
   "type_of_work, scope_of_work, square_footage, estimated_cost, est_start_date, est_completion_date, permit_status, " +
   "site_address, site_city, site_zip, owner_name, owner_phone, owner_contact, tenant_name, tenant_phone, " +
   "design_firm_name, design_firm_phone, tdlr_link, status, holder, holder_name, taken_at, touched_at, " +
-  "follow_up_note, follow_up_at, last_outcome, last_note, last_by, last_by_name, last_at, source, imported_at, customer_match_id, customer_match_note";
+  "follow_up_note, follow_up_at, last_outcome, last_note, last_by, last_by_name, last_at, updated_at, source, imported_at, customer_match_id, customer_match_note";
 export const COLUMNAS_SIN_328 = COLUMNAS_SIN_253.replace("follow_up_at, last_outcome", "follow_up_at, follow_up_action, last_outcome");
 export const COLUMNAS_SIN_335 = COLUMNAS_SIN_328 + ", times_seen, last_seen_at";
 /** Los teléfonos añadidos a mano (335). Sin la 335, la lista baja a `COLUMNAS_SIN_335` y el lead sale sin ellos. */
@@ -143,6 +148,7 @@ export function leadDeLaBase(f: Record<string, unknown>): Lead {
     customer_match_id: num(f.customer_match_id), customer_match_note: texto(f.customer_match_note),
     // 328: sin la columna (base vieja), una carga y sin fecha de la última.
     times_seen: num(f.times_seen) ?? 1, last_seen_at: texto(f.last_seen_at),
+    updated_at: texto(f.updated_at),
     // 335: sin las columnas (base vieja), ningún teléfono a mano.
     owner_phone_manual: texto(f.owner_phone_manual), owner_phone_manual_contact: texto(f.owner_phone_manual_contact),
     owner_phone_manual_by: texto(f.owner_phone_manual_by), owner_phone_manual_by_name: texto(f.owner_phone_manual_by_name),
@@ -207,6 +213,26 @@ export function almacenDeLaBase(supabase: SupabaseClient): AlmacenDeLeads {
         if (filas.length < PAGINA) return { ok: true, valor: { leads, alcance } };
       }
       return { ok: false, sinTabla: false, motivo: null, error: `more than ${PAGINA * MAX_PAGINAS} leads` };
+    },
+    async cambiados(desde) {
+      const lee = async () => {
+        let r;
+        for (const cols of COLUMNAS_EN_ORDEN) {
+          r = await supabase.from("leads").select(cols).gte("updated_at", desde).order("updated_at", { ascending: true }).range(0, PAGINA - 1);
+          if (!faltaLaColumna(r.error)) break;
+        }
+        return r!;
+      };
+      const [cambiaron, cuantos] = await Promise.all([lee(), supabase.from("leads").select("id", { count: "exact", head: true })]);
+      const error = cambiaron.error ?? cuantos.error;
+      if (error) return fallo(error);
+      const filas = ((cambiaron.data ?? []) as unknown as Record<string, unknown>[]).map(leadDeLaBase);
+      return { ok: true, valor: { filas, total: cuantos.count ?? -1, completa: filas.length < PAGINA } };
+    },
+    async personas() {
+      const { data, error } = await supabase.from("perfiles_publicos").select("id, full_name").order("id").range(0, PAGINA - 1);
+      if (error) return fallo(error);
+      return { ok: true, valor: (data ?? []) as PersonaConNombre[] };
     },
     historial: (leadId) => eventos({ lead: leadId }),
     eventos: () => eventos({}),

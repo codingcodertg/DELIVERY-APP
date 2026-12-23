@@ -24,6 +24,25 @@ export function saleEnLaNomina(p: { id: string; active: boolean }, rh: ReadonlyM
   return !f.date_left || f.date_left >= inicio;
 }
 
+/**
+ * La gente de la nómina de una semana: la MISMA regla en la pantalla, el CSV y el Excel. Cada sitio enseña de esta lista
+ * solo a quien tiene fichajes. Si no hay fichas de RH que leer (`rh` vacío) no se quita a nadie: es mejor que salga alguien
+ * de más con sus horas que dejar a una persona sin cobrar.
+ */
+export function genteDeLaNomina<T extends { id: string; active: boolean | null }>(lista: readonly T[], rh: ReadonlyMap<string, EmpleadoDeRH>, inicio: string): T[] {
+  return rh.size ? lista.filter((p) => saleEnLaNomina({ id: p.id, active: p.active === true }, rh, inicio)) : [...lista];
+}
+
+/** Las fechas de salida de RH, SOLO lectura (exportar, o un gerente que mira). Vacío si no se pueden leer. */
+export async function fechasDeRH(): Promise<Map<string, EmpleadoDeRH>> {
+  try {
+    const { data } = await createAdminClient().schema("recruiting").from("employee_files").select("profile_id, date_left, store");
+    return new Map(((data ?? []) as EmpleadoDeRH[]).filter((f) => f.profile_id).map((f) => [f.profile_id as string, f]));
+  } catch {
+    return new Map();
+  }
+}
+
 /** Las fichas que faltan: empleados de RH sin baja, con usuario, que aún no tienen ficha de Time Tracker. */
 export function fichasQueFaltan(rh: readonly EmpleadoDeRH[], conFicha: ReadonlySet<string>, tiendas: readonly TiendaDelFichaje[], companyId: string) {
   return rh

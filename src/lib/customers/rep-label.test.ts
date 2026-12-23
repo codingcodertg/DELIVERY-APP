@@ -34,8 +34,8 @@ describe("repLabel: nombre completo del vendedor QB", () => {
     const viejo = { ...c, rep_id: null, rep_name: null, rep_store: "IM" };
     expect(celda(viejo, "rep_id", en)).toBe("Unassigned");
     expect(textoDeCampo(viejo, CAMPOS.find((x) => x.key === "rep_id")!, en)).toBe("Unassigned");
-    // perfil no cargado: el id, nunca las iniciales
-    expect(valorDeColumna({ ...c, rep_id: "u-x", rep_name: null, rep_store: "IM" }, "rep_id")).toBe("u-x");
+    // perfil no cargado: se dice que no se sabe; ni el id (D-707) ni las iniciales
+    expect(valorDeColumna({ ...c, rep_id: "u-x", rep_name: null, rep_store: "IM" }, "rep_id")).toBe("Name not available");
     // las iniciales viejas de QuickBooks se ven tal cual, solo en su columna rotulada como antigua
     expect(celda(viejo, "rep_store", en)).toBe("IM");
     expect(celda(c, "rep_store", en)).toBe("MR-PRE");

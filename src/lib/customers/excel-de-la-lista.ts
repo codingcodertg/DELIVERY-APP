@@ -1,5 +1,6 @@
 // Ayuda de Roberto (2026-12-05, Clientes · lista): «Allow admin to export to excel». El Excel lleva lo que se VE: las
 // empresas que deja el filtro, en el orden de la tabla, con las columnas visibles y en su orden. Lo puro, aquí.
+import { diaDe } from "@/lib/customers/fechas";
 import { tiendasDeLaEmpresa } from "@/lib/customers/empresas";
 import { celda, nombreDeTienda, type ClaveDeColumna, type Cliente } from "@/lib/customers/reglas";
 
@@ -21,4 +22,4 @@ export function excelDeLaLista(empresas: readonly Empresa[], columnas: readonly 
   return { cabeceras, filas };
 }
 
-export const nombreDelExcel = (hoy = new Date()): string => `customers-${hoy.toISOString().slice(0, 10)}.xlsx`;
+export const nombreDelExcel = (hoy = new Date()): string => `customers-${diaDe(hoy.toISOString())}.xlsx`;

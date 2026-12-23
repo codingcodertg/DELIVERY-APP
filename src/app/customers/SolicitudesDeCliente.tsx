@@ -17,7 +17,9 @@ import {
 } from "@/lib/customers/revision-de-solicitud";
 import { textoDeSolicitudDeAsociacion } from "@/lib/customers/asociaciones";
 import { resumenDeSolicitud, sinCapturarEnQb, type EstadoDeSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
-import { vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
+import { NOMBRE_NO_DISPONIBLE, sinIdInterno, vendedoresEnOrden, type Vendedor } from "@/lib/customers/vendedores";
+import { diaDe } from "@/lib/customers/fechas";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { TarjetasDeLaFicha } from "./FichaDeCliente";
 
 type T = (en: string, es: string) => string;
@@ -44,7 +46,7 @@ const cuentaDe = (s: SolicitudDeCliente, viva?: Cliente | null) => (s.kind === "
 /** La tienda (o tiendas) de la solicitud como «RDZ McAllen (MCA)»: el QuickBooks donde hay que capturarla. */
 const tiendasDe = (s: SolicitudDeCliente) => s.stores.map((c) => etiquetaDeTienda(c)).join(", ");
 /** D-NEXT (429): el texto de la columna QuickBooks: solo las aprobadas tienen algo que capturar. */
-const textoDeQb = (s: SolicitudDeCliente, t: T) => (s.status !== "approved" ? "" : s.qb_entered_at ? `✓ ${s.qb_entered_at.slice(0, 10)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}` : t("Not entered", "Sin capturar"));
+const textoDeQb = (s: SolicitudDeCliente, t: T) => (s.status !== "approved" ? "" : s.qb_entered_at ? `✓ ${diaDe(s.qb_entered_at)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}` : t("Not entered", "Sin capturar"));
 /** El chip extra de la lista: «Aprobadas sin capturar en QB». */
 type Filtro = EstadoDeSolicitud | "sin_qb";
 const enMayusculas = (k: string, v: string) => ((CAMPOS_EN_MAYUSCULAS as readonly string[]).includes(k) ? v.toUpperCase() : v);
@@ -56,7 +58,10 @@ const enMayusculas = (k: string, v: string) => ((CAMPOS_EN_MAYUSCULAS as readonl
  * «Revisar» (con nota) o la corrige antes de aprobar. Vendedor y gerente ven las suyas, solo para leer.
  * Cada decisión la escribe la base con su función; aquí solo se pinta lo que vuelve.
  */
-export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, esAdmin, esVendedor = false, almacen, onDecidida, onClose, t }: {
+export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, esAdmin, esVendedor = false, almacen, onDecidida, onClose, t, fallo = null, onReintentar }: {
+  /** La última lectura falló: el motivo. Las que ya se tenían se siguen viendo; sin ninguna, no se dice que no haya. */
+  fallo?: string | null;
+  onReintentar?: () => void;
   /** D-867: la solicitud que abre el enlace de un aviso (`?solicitud=N`): se abre su tarjeta, en su pestaña. */
   inicial?: number | null;
   solicitudes: readonly SolicitudDeCliente[];
@@ -92,6 +97,7 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
     setAbierta(inicial);
   }, [inicial, yaAbierta, solicitudes]);
 
+  const noSeSabe = fallo !== null && solicitudes.length === 0;
   const cuentas = useMemo(() => cuentaPorEstado(solicitudes), [solicitudes]);
   const sinQb = useMemo(() => solicitudes.filter(sinCapturarEnQb), [solicitudes]);
   const filas = useMemo(() => (filtro === "sin_qb" ? sinQb : filtraPorEstado(solicitudes, filtro)), [solicitudes, sinQb, filtro]);
@@ -113,6 +119,10 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
           <button type="button" onClick={onClose} className="rounded px-2 text-lg text-slate-400 hover:bg-slate-100" aria-label={t("Close", "Cerrar")}>✕</button>
         </div>
         {aviso && <p className={cn("mt-2 rounded-md p-2 text-sm", aviso.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800")} role="status">{aviso.texto}</p>}
+        {fallo !== null && (
+          <AvisoDeFallo className="mt-2 rounded-md bg-red-50 p-2 text-sm text-red-800" data-solicitudes-no-leidas onReintentar={onReintentar}
+            texto={`${t("The requests could not be read", "No se pudieron leer las solicitudes")}: ${fallo}`} />
+        )}
 
         {s ? (
           <TarjetaDeSolicitud
@@ -133,24 +143,24 @@ export function SolicitudesDeCliente({ inicial = null, solicitudes, clientes, es
             <div className="cli-estados mt-3 flex flex-wrap gap-2" role="group" aria-label={t("Status", "Estado")} data-chips-de-estado>
               {estadosAVer(revision, cuentas).map((e) => (
                 <button key={e} type="button" className={cn("chip", e === "pending" && "chip-pend", filtro === e && "on")} onClick={() => setFiltro(e)} data-chip-estado={e} aria-pressed={filtro === e}>
-                  {t(ETIQUETA_DE_ESTADO[e].en, ETIQUETA_DE_ESTADO[e].es)}<span className="cnt">{cuentas[e]}</span>
+                  {t(ETIQUETA_DE_ESTADO[e].en, ETIQUETA_DE_ESTADO[e].es)}<span className="cnt">{noSeSabe ? "—" : cuentas[e]}</span>
                 </button>
               ))}
               {esAdmin && (
                 <button type="button" className={cn("chip", filtro === "sin_qb" && "on")} onClick={() => setFiltro("sin_qb")} data-chip-estado="sin_qb" aria-pressed={filtro === "sin_qb"}>
-                  {t("Approved, not in QB", "Aprobadas sin capturar en QB")}<span className="cnt">{sinQb.length}</span>
+                  {t("Approved, not in QB", "Aprobadas sin capturar en QB")}<span className="cnt">{noSeSabe ? "—" : sinQb.length}</span>
                 </button>
               )}
             </div>
             <div className="mt-3">
               <TablaEstandar id="clientes-solicitudes" data-tabla="tabla-de-solicitudes" filas={filas} claveDe={(x) => String(x.id)} onFila={(x) => abre(x.id)}
-                vacio={filtro === "sin_qb" ? t("Everything approved is already in QuickBooks.", "Todo lo aprobado ya está capturado en QuickBooks.") : vaciaPorEstado(filtro, solicitudes.length, esAdmin, t)}
+                vacio={noSeSabe ? t("The requests could not be read, so it is not known if there are any.", "No se pudieron leer las solicitudes; no se sabe si hay alguna.") : filtro === "sin_qb" ? t("Everything approved is already in QuickBooks.", "Todo lo aprobado ya está capturado en QuickBooks.") : vaciaPorEstado(filtro, solicitudes.length, esAdmin, t)}
                 columnas={[
                   { key: "clase", en: "Type", es: "Clase", ancho: 150, valor: (x) => x.kind, celda: (x) => <Clase s={x} t={t} /> },
                   { key: "cuenta", en: "Account", es: "Cuenta", ancho: 220, fija: true, valor: (x) => cuentaDe(x, x.customer_id === null ? null : clientes.find((c) => c.id === x.customer_id)), clase: "font-medium text-slate-900" },
                   { key: "tienda", en: "Store / QuickBooks", es: "Tienda / QuickBooks", ancho: 190, valor: (x) => tiendasDe(x), clase: "font-medium text-slate-900" },
-                  { key: "pidio", en: "Requested by", es: "Pidió", ancho: 160, valor: (x) => x.requested_name ?? x.requested_by.slice(0, 8) },
-                  { key: "fecha", en: "Date", es: "Fecha", ancho: 110, clase: "tabular-nums", valor: (x) => x.created_at.slice(0, 10) },
+                  { key: "pidio", en: "Requested by", es: "Pidió", ancho: 160, valor: (x) => x.requested_name ?? t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es) },
+                  { key: "fecha", en: "Date", es: "Fecha", ancho: 110, clase: "tabular-nums", valor: (x) => diaDe(x.created_at) },
                   { key: "qb", en: "In QuickBooks", es: "En QuickBooks", ancho: 170, valor: (x) => textoDeQb(x, t), celda: (x) => <span className={cn("text-xs", x.status === "approved" && !x.qb_entered_at ? "font-semibold text-amber-700" : "text-slate-600")} data-qb-de-la-fila={x.id}>{textoDeQb(x, t)}</span> },
                   { key: "estado", en: "Status", es: "Estado", ancho: 130, valor: (x) => t(ETIQUETA_DE_ESTADO[x.status].en, ETIQUETA_DE_ESTADO[x.status].es), celda: (x) => <Estado status={x.status} t={t} /> },
                 ]} />
@@ -283,7 +293,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, esVendedor, revision, almacen,
         )}
         <span className="rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-300" title={t("Store: the QuickBooks it goes into", "Tienda: el QuickBooks donde va")} data-tienda-de-la-solicitud>🏬 {tiendasDe(s)}</span>
         <Estado status={s.status} t={t} />
-        <span className="ml-auto text-xs text-slate-500">#{s.id} · {s.requested_name ?? s.requested_by.slice(0, 8)} · {s.created_at.slice(0, 10)}</span>
+        <span className="ml-auto text-xs text-slate-500">#{s.id} · {s.requested_name ?? t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es)} · {diaDe(s.created_at)}</span>
       </div>
 
       {/* Las notas: por qué se pidió, qué hay que revisar, qué decidió el admin, qué corrigió. */}
@@ -294,7 +304,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, esVendedor, revision, almacen,
           {s.decision_note && <p className="text-slate-700">🗒️ {t("Admin", "Admin")}: {s.decision_note}</p>}
           {corregidas.length > 0 && (
             <p className="text-xs text-slate-500" data-correcciones-del-admin>
-              ✏️ {t("Corrected by the admin", "Corregida por el admin")}: {corregidas.map((c) => `${t(c.en, c.es)}: ${c.antes} → ${c.despues}`).join(" · ")}
+              ✏️ {t("Corrected by the admin", "Corregida por el admin")}: {corregidas.map((c) => `${t(c.en, c.es)}: ${sinIdInterno(c.antes, t, s.nombres_de_vendedor)} → ${sinIdInterno(c.despues, t, s.nombres_de_vendedor)}`).join(" · ")}
             </p>
           )}
         </div>
@@ -374,7 +384,7 @@ function TarjetaDeSolicitud({ s, actual, esAdmin, esVendedor, revision, almacen,
         <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm", s.qb_entered_at ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900")} data-capturada-en-qb={s.qb_entered_at ? "si" : "no"}>
           <span className="font-semibold">
             {s.qb_entered_at
-              ? `✓ ${t("Entered in QuickBooks", "Capturada en QuickBooks")} · ${s.qb_entered_at.slice(0, 10)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}`
+              ? `✓ ${t("Entered in QuickBooks", "Capturada en QuickBooks")} · ${diaDe(s.qb_entered_at)}${s.qb_entered_name ? ` · ${s.qb_entered_name}` : ""}`
               : `⏳ ${t("Not entered in QuickBooks yet", "Aún sin capturar en QuickBooks")} — ${tiendasDe(s)}`}
           </span>
           {esAdmin && almacen.marcarCapturadaEnQb && (

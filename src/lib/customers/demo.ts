@@ -201,7 +201,7 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
     },
     // D-874 (245): en el demo, una orden y una cotización de muestra para cualquier fila.
     async tratos(cliente) {
-      return { ok: true, valor: { unidos: true, fallan: [], tratos: [
+      return { ok: true, valor: { unidos: true, fallan: [], sinPermiso: [], tratos: [
         tratoDeOrden({ id: `demo-o-${cliente.id}`, order_code: "FA100", invoice_num: "INV-1001", stage: "delivered", store: "RDZ Brownsville", assigned_driver: "Demo Driver", delivery_fee: 85, est_pallets: 3, delivery_date: "2026-10-20" }),
         tratoDeCotizacion({ id: `demo-q-${cliente.id}`, estimate_num: "E-2001", store: "RDZ Brownsville", lines: [], created_at: "2026-10-15T10:00:00Z" }),
       ] } };

@@ -3,7 +3,7 @@
 import { esDiaDeHoy, hmm, type FilaDeLaHoja, type HojaDeLaSemana } from "@/lib/clockin/hoja-semanal";
 import { hoyEnTexas } from "@/lib/almacen-ops/fecha-del-dano";
 import { estadoDeTrabajo } from "@/lib/timetracker/trabajando-primero";
-import { entryMinutes, type PayEntry } from "@/lib/clockin/payroll";
+import { comidaPorRevisar, entryMinutes, type PayEntry } from "@/lib/clockin/payroll";
 import type { DiaDeTurnos } from "@/lib/clockin/turnos-por-dia";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import { DICT, getLang, useT } from "@/lib/timetracker/i18n";
@@ -80,7 +80,9 @@ const COLUMNAS: readonly ColumnaEstandar<FilaDeTabla>[] = [
   { key: "entrada", ...rotulo("hoja.c.inicioEntrada"), clase: "tt-hoja-celda", valor: (r) => r.f.entrada, celda: (r) => hora(r.f.entrada) },
   { key: "salidaAComer", ...rotulo("hoja.c.inicioSalida"), clase: "tt-hoja-celda", valor: (r) => r.f.salidaAComer, celda: (r) => hora(r.f.salidaAComer) },
   { key: "trabajoManana", ...rotulo("hoja.c.inicioTrabajado"), clase: "num tt-hoja-trabajo", numerico: true, valor: (r) => r.f.trabajoManana, celda: (r) => hmm(r.f.trabajoManana) },
-  { key: "regresoDeComer", ...rotulo("hoja.c.comidaRegreso"), clase: "tt-hoja-celda", valor: (r) => r.f.regresoDeComer, celda: (r) => hora(r.f.regresoDeComer) },
+  { key: "regresoDeComer", ...rotulo("hoja.c.comidaRegreso"), clase: "tt-hoja-celda", valor: (r) => r.f.regresoDeComer,
+    // El almuerzo que cerró el sistema no tiene regreso de verdad: va la marca en vez de una hora que nadie fichó.
+    celda: (r) => (r.tramos.some(comidaPorRevisar) ? <RevisarComida /> : hora(r.f.regresoDeComer)) },
   { key: "fuera", ...rotulo("hoja.c.comidaFuera"), clase: "num tt-hoja-fuera", numerico: true, valor: (r) => r.f.fuera,
     celda: (r) => (
       <>
@@ -115,6 +117,11 @@ const COLUMNAS_REMOTO: readonly ColumnaEstandar<FilaDeTabla>[] = [
       ? <button type="button" className="btn small" data-ver-diario={r.f.dia}>📷 {getLang() === "es" ? "Ver fotos" : "View photos"}</button>
       : "") },
 ];
+
+function RevisarComida() {
+  const t = useT();
+  return <span className="pill wait" title={t("nomina.revisarComidaTip")}>{t("nomina.revisarComida")}</span>;
+}
 
 /** Un rótulo bilingüe de una clave de i18n: `{ en, es }` para la tabla estándar. */
 function rotulo(clave: string): { en: string; es: string } {

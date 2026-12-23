@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { estadisticasDeUso, normalizaNombre, periodoDeDias, periodoPersonalizado, type Periodo } from "./estadisticas";
 import type { EventoLead } from "./reglas";
 
-// Hora local a propósito: los periodos se miden en días locales.
-const AHORA = new Date(2026, 10, 19, 15, 30);
-const dia = (d: number, h = 12) => new Date(2026, 10, d, h).toISOString();
+// Los periodos son días de Texas (en noviembre, UTC−6), corra donde corra la prueba.
+const texas = (d: number, h = 0, m = 0) => new Date(Date.UTC(2026, 10, d, h + 6, m));
+const AHORA = texas(19, 15, 30);
+const dia = (d: number, h = 12) => texas(d, h).toISOString();
 
 const PERIODO: Periodo = periodoDeDias(7, AHORA);
 
@@ -16,14 +17,14 @@ function evento(o: Partial<EventoLead> & Pick<EventoLead, "kind" | "lead_id" | "
 }
 
 describe("periodos", () => {
-  it("los últimos 7 días, hoy incluido: del día 13 00:00 al día 20 00:00 (local)", () => {
-    expect(PERIODO.desde).toEqual(new Date(2026, 10, 13, 0, 0));
-    expect(PERIODO.hasta).toEqual(new Date(2026, 10, 20, 0, 0));
+  it("los últimos 7 días, hoy incluido: del día 13 00:00 al día 20 00:00 (Texas)", () => {
+    expect(PERIODO.desde).toEqual(texas(13));
+    expect(PERIODO.hasta).toEqual(texas(20));
   });
   it("un rango a mano incluye los dos días; el fin es el día siguiente a las 00:00", () => {
     const p = periodoPersonalizado("2026-11-10", "2026-11-12");
-    expect(p?.desde).toEqual(new Date(2026, 10, 10, 0, 0));
-    expect(p?.hasta).toEqual(new Date(2026, 10, 13, 0, 0));
+    expect(p?.desde).toEqual(texas(10));
+    expect(p?.hasta).toEqual(texas(13));
   });
   it("un solo día vale; un inicio después del fin, o una fecha que no existe, no", () => {
     expect(periodoPersonalizado("2026-11-10", "2026-11-10")).not.toBeNull();
