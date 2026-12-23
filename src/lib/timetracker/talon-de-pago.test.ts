@@ -186,6 +186,15 @@ describe("6 · la foto no se recalcula", () => {
     expect(r.sinTarifa).toEqual(["Caro Prueba"]);
     expect(r.conAbiertos).toEqual(["Dani Prueba"]);
   });
+  it("un almuerzo por revisar deja a la persona sin talón hasta corregirlo: un talón guardado ya no cambia", () => {
+    const r = talonesPresenciales({
+      personas: [{ id: "eva", name: "Eva Prueba", method: null, entries: [fichaje(8, { lunch_pending: "2026-10-02T17:00:00.000Z" })] }],
+      tarifas: new Map([["eva", { hourlyRate: 15, otMultiplier: 1.5, otWeeklyHours: 40 }]]),
+      existentes: [], periodStart: "2026-10-02", periodEnd: "2026-10-08", payDate: "2026-10-09",
+    });
+    expect(r.aGuardar).toEqual([]);
+    expect(r.porRevisar).toEqual(["Eva Prueba"]);
+  });
   it("talonDeFila: los numeric que llegan como texto se vuelven números", () => {
     const t = talonDeFila({ id: "x", employeeUid: "ana", kind: "onsite", periodStart: "2026-10-02", gross: "950.00", net: "980", hourlyRate: null, lines: [{ label: "P", regular: "1", ot: 0, rate: "2", otRate: 3, pay: "2" }] });
     expect(t.gross).toBe(950);

@@ -12,11 +12,13 @@ import {
   addEntry, deleteEntry, editEntry, getPayrollPeriod,
   approveTimesheet, unapproveTimesheet, ownerSignoff, revokeSignoff,
 } from "@/app/timetracker/clock-in/actions/reports";
-import { entryMinutes, hrs, OT_WEEKLY_MIN, summarize, type PayEntry } from "@/lib/clockin/payroll";
+import { comidaPorRevisar, entryMinutes, hrs, OT_WEEKLY_MIN, type PayEntry } from "@/lib/clockin/payroll";
+import { claveDeAviso, sinMarcaDeRevisar } from "@/lib/clockin/comida-abierta";
+import { presencialPorSemana, sumaPorSemana } from "@/lib/clockin/suma-por-semana";
 import { hojaDeLaSemana } from "@/lib/clockin/hoja-semanal";
 import { estadoDeTrabajo, unionDeNomina } from "@/lib/timetracker/trabajando-primero";
 import { minutosDeVentanas, modoDeComida, pagoDeComida, resumenDelBorrador, type BorradorTurno } from "@/lib/clockin/comida";
-import { utcToCentralInput } from "@/lib/clockin/tz";
+import { centralWallToUtc, utcToCentralInput } from "@/lib/clockin/tz";
 import { turnosPorDia } from "@/lib/clockin/turnos-por-dia";
 import { sesionesComoFichajes } from "@/lib/timetracker/remoto-en-hoja";
 import { getLang, useT } from "@/lib/timetracker/i18n";
@@ -26,7 +28,7 @@ import { useData } from "@/lib/timetracker-data-provider";
 import { etiquetaDePuesto, necesitaProyecto } from "@/lib/timetracker/tienda-y-puesto";
 import { tiendasDeLaPersonaEnElPeriodo } from "@/lib/timetracker/fichaje-en-tienda";
 import {
-  TARIFA_POR_DEFECTO, acumuladoDelAnio, htmlDeTalones, presencialDeFichajes, talonesPresenciales, type TarifaPorHora,
+  TARIFA_POR_DEFECTO, acumuladoDelAnio, htmlDeTalones, talonesPresenciales, type TarifaPorHora,
 } from "@/lib/timetracker/talon-de-pago";
 import { imprimeDocumento } from "@/lib/slip";
 
@@ -154,12 +156,15 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
     guardarVistaDeHoras(me.id, v);
   }
 
+  // Lo que responden las acciones, en el idioma de la pantalla cuando es uno de los avisos conocidos.
+  const enSuIdioma = useCallback((m: string) => { const k = claveDeAviso(m); return k ? t(k) : m; }, [t]);
+
   // Una llamada por semana de pago, en paralelo, y se juntan por persona (`combinaSemanas`). Con una sola, es la de siempre.
   const load = useCallback(async () => {
     setLoading(true);
     const res = await Promise.all(semanasKey.split(",").map((s) => getPayrollPeriod(s)));
     const malo = res.find((r) => !r.ok);
-    if (malo && !malo.ok) { setErr(malo.message); setD(null); }
+    if (malo && !malo.ok) { setErr(enSuIdioma(malo.message)); setD(null); }
     else {
       const oks = res.filter((r): r is Data => r.ok);
       const junto = combinaSemanas(oks);
@@ -168,7 +173,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
       alCargarDatos?.(junto);
     }
     setLoading(false);
-  }, [semanasKey, alCargarDatos]);
+  }, [semanasKey, alCargarDatos, enSuIdioma]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -183,12 +188,12 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
     setBusy(true);
     const res = await fn();
     setBusy(false);
-    if (!res.ok) { setErr(res.message ?? "Could not save."); return; }
+    if (!res.ok) { setErr(enSuIdioma(res.message ?? "Could not save.")); return; }
     setErr(null);
     setEditando(null);
     setAnadiendo(null);
     await load();
-  }, [load]);
+  }, [load, enSuIdioma]);
 
   if (loading && !d) return <div className="card"><div className="hint">Loading…</div></div>;
   if (!d) return <div className="card"><div className="banner err">{err ?? "Could not read the period."}</div></div>;
@@ -246,9 +251,12 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
 
   let cReg = 0, cOt = 0, cTot = 0, cAbiertos = 0;
   for (const id of ids) {
-    const s = summarize(porEmpleado.get(id)!);
+    const s = sumaPorSemana(porEmpleado.get(id)!, semanas.length);
     cReg += s.regularMin; cOt += s.otMin; cTot += s.totalMin; cAbiertos += s.openCount;
   }
+
+  // Turnos cerrados con el almuerzo sin regreso: «Ana (Tue, Dec 15)». Se pagan cortos hasta que alguien los corrija.
+  const porRevisar = ids.flatMap((id) => porEmpleado.get(id)!.filter(comidaPorRevisar).map((e) => `${gente.get(id)?.name ?? "—"} (${fmtDia(e.clock_in_at)})`));
 
   function empiezaEdicion(e: PayEntry) {
     setAnadiendo(null);
@@ -261,7 +269,8 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
       lunch: comida.modo === "horas" ? minutosDeVentanas(e.lunch_windows ?? []) : comida.minutos,
       lunchStart: comida.modo === "horas" ? comida.lunchStart : "",
       lunchEnd: comida.modo === "horas" ? comida.lunchEnd : "",
-      note: e.edit_note ?? "",
+      note: sinMarcaDeRevisar(e.edit_note) ?? "",
+      ...(comida.modo === "horas" ? { sinRegreso: comida.sinRegreso, otrasMin: comida.otrasMin } : {}),
     });
   }
   function empiezaAlta(empId: string) {
@@ -321,6 +330,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
       const aImprimir = r.aImprimir.map((s) => guardados.get(s.employeeUid) ?? s);
       const partes: string[] = [];
       if (r.sinTarifa.length) partes.push(t("mgr.stub.noRate", { n: r.sinTarifa.join(", ") }));
+      if (r.porRevisar.length) partes.push(t("mgr.stub.reviewLunch", { n: r.porRevisar.join(", ") }));
       if (r.conAbiertos.length) partes.push(t("mgr.stub.open", { n: r.conAbiertos.join(", ") }));
       const dobl = aImprimir.filter((s) => dobles.has(s.employeeUid)).map((s) => s.employeeName ?? "—");
       if (dobl.length) partes.push(t("mgr.stub.both", { n: dobl.join(", ") }));
@@ -357,7 +367,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
       );
     }
     const tarifa = tarifas.get(id);
-    const pago = tarifa ? presencialDeFichajes(suyas, tarifa) : null;
+    const pago = tarifa ? presencialPorSemana(suyas, tarifa, semanas.length) : null;
     return (
       <div className="small muted" style={{ marginTop: 2 }}>
         {t("mgr.stub.rate")}{" "}
@@ -390,19 +400,32 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
             <input type="datetime-local" value={draft.clockOut} onChange={(e) => setDraft({ ...draft, clockOut: e.target.value })} />
           </div>
         </div>
+        {/* El almuerzo sin regreso: el gerente pone cuándo terminó, o dice que no lo hubo. No se propone ninguna hora. */}
+        {draft.sinRegreso && (
+          <div className="banner warn" style={{ marginTop: 8 }} data-almuerzo-sin-regreso>
+            {draft.sinComida
+              ? t("nomina.dichoSinAlmuerzo")
+              : <>
+                  {t("nomina.almuerzoEmpezo", { h: fmtHora(centralWallToUtc(draft.sinRegreso)) })}{" "}
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setDraft({ ...draft, sinComida: true, lunchStart: "", lunchEnd: "" })}>
+                    {t("nomina.noHuboAlmuerzo")}
+                  </button>
+                </>}
+          </div>
+        )}
         {horas && (
           <div className="grid g2">
             <div>
               <label>Lunch start</label>
-              <input type="datetime-local" value={draft.lunchStart} onChange={(e) => setDraft({ ...draft, lunchStart: e.target.value })} />
+              <input type="datetime-local" value={draft.lunchStart} onChange={(e) => setDraft({ ...draft, sinComida: false, lunchStart: e.target.value })} />
             </div>
             <div>
               <label>Lunch end</label>
-              <input type="datetime-local" value={draft.lunchEnd} onChange={(e) => setDraft({ ...draft, lunchEnd: e.target.value })} />
+              <input type="datetime-local" value={draft.lunchEnd} onChange={(e) => setDraft({ ...draft, sinComida: false, lunchEnd: e.target.value })} />
             </div>
           </div>
         )}
-        {horas && <div className="small muted" style={{ marginTop: 4 }}>Leave both lunch fields empty for no lunch.</div>}
+        {horas && !draft.sinRegreso && <div className="small muted" style={{ marginTop: 4 }}>Leave both lunch fields empty for no lunch.</div>}
         {draft.modo === "minutos" && (
           <div className="grid g2">
             <div>
@@ -428,7 +451,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
           </div>
         </div>
         {r.error
-          ? <div className="banner err" style={{ marginTop: 10 }}>{r.error}</div>
+          ? <div className="banner err" style={{ marginTop: 10 }}>{enSuIdioma(r.error)}</div>
           : (
             <div className="small" style={{ marginTop: 10 }}>
               Lunch <b>{r.comidaMin} min</b>
@@ -456,6 +479,11 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
 
   // La comida de una lista de fichajes: todas las pausas fichadas, y los minutos totales (las pausas, o el campo viejo).
   const lineaDeComida = (es: PayEntry[]) => {
+    // Una pausa por revisar no tiene regreso de verdad: se enseña su inicio y la marca, no unos minutos que nadie fichó.
+    const sinRegreso = es.filter(comidaPorRevisar);
+    if (sinRegreso.length) {
+      return <div className="small muted">🍽 {sinRegreso.map((e) => `${fmtHora(e.lunch_pending!)} – ?`).join(", ")} <span className="pill wait" title={t("nomina.revisarComidaTip")}>{t("nomina.revisarComida")}</span></div>;
+    }
     const ventanas = es.flatMap((e) => e.lunch_windows ?? []);
     const min = es.reduce((s, e) => s + ((e.lunch_windows?.length ?? 0) > 0 ? minutosDeVentanas(e.lunch_windows!) : (e.lunch_minutes ?? 0)), 0);
     if (ventanas.length > 0) {
@@ -478,7 +506,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
             <span className="chip" style={{ marginLeft: 6 }}>📍 {tiendaNombre.get(e.work_store_id)}</span>
           ) : null}
           {e.manual ? <span className="chip" style={{ marginLeft: 6 }}>manual</span> : null}
-          {e.edit_note ? <span className="small muted"> {e.edit_note}</span> : null}
+          {sinMarcaDeRevisar(e.edit_note) ? <span className="small muted"> {sinMarcaDeRevisar(e.edit_note)}</span> : null}
           {lineaDeComida([e])}
         </div>
         {/* Los dos botones juntos a la derecha: sueltos en un `between` se separaban a lo ancho de la fila. */}
@@ -505,7 +533,7 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
   // La caja de una persona de sitio (la de siempre, sin cambios): la usa la tabla de la lista única.
   const cajaDePersona = (id: string) => {
     const p = gente.get(id)!;
-    const s = summarize(porEmpleado.get(id)!);
+    const s = sumaPorSemana(porEmpleado.get(id)!, semanas.length);
     const ok = aprobados.has(id);
     const suyas = porEmpleado.get(id)!;
     return (
@@ -655,6 +683,12 @@ export function PayrollTimesheets({ semanas, revisar, soloUids, alCargarDatos, r
           // antes de aprobar nada, así que va arriba y no escondido dentro de la persona.
           <div className="banner warn" style={{ marginTop: 12 }}>
             ⚠️ {cAbiertos} punch{cAbiertos === 1 ? "" : "es"} with no clock-out in this period. Fix them before approving.
+          </div>
+        )}
+
+        {porRevisar.length > 0 && (
+          <div className="banner warn" style={{ marginTop: 12 }} data-almuerzos-por-revisar>
+            {t("nomina.revisarComidas", { n: porRevisar.length, who: porRevisar.join(", ") })}
           </div>
         )}
 

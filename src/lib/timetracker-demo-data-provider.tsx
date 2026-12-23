@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ctx, type DataState } from "@/lib/timetracker-data-provider";
 import { APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
+import { compruebaSinPagar } from "@/lib/timetracker/quita-asignacion";
 import type { AuditEntry, Assignment, Employee, Payroll, Project, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TalonDePago, TarifaPorHora } from "@/lib/timetracker/talon-de-pago";
 import { DEMO_TIENDAS, type AsignacionGuardada, type SemillaDemo, semillaDemo } from "@/lib/timetracker/demo-data";
@@ -352,6 +353,7 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
   }, [mutate]);
 
   const removeAssignment = useCallback<DataState["removeAssignment"]>(async (id) => {
+    compruebaSinPagar(storeRef.current.sessions.filter((s) => s.assignmentId === id && !s.payrollId));
     mutate((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id) }));
   }, [mutate]);
 

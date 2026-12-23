@@ -131,13 +131,18 @@ export function pasoElTopeWeb(s: { source?: string | null; startMs?: number | nu
   return s.source === WEB_SOURCE && !!s.startMs && now - s.startMs > TOPE_WEB_MS;
 }
 
+/** Lo que se paga de una sesión: el rango menos comida, descansos e inactividad. La única resta de este módulo. */
+export function duracionNeta(rangoSegundos: number, s: { lunchSeconds?: number | null; breakSeconds?: number | null; idleSeconds?: number | null }): number {
+  return Math.max(0, rangoSegundos - (s.lunchSeconds || 0) - (s.breakSeconds || 0) - (s.idleSeconds || 0));
+}
+
 /** El cierre en el tope: fin en arranque + 10 h, y 10 h menos comida, descansos e inactividad. Igual que la 372. */
 export function cierreTopeWeb(s: { startMs: number; lunchSeconds?: number | null; breakSeconds?: number | null; idleSeconds?: number | null }) {
   const tope = TOPE_WEB_MS / 1000;
   return {
     isLive: false as const,
     endMs: s.startMs + TOPE_WEB_MS,
-    durationSeconds: Math.max(0, tope - (s.lunchSeconds || 0) - (s.breakSeconds || 0) - (s.idleSeconds || 0)),
+    durationSeconds: duracionNeta(tope, s),
     liveNote: CAP_CLOSE_NOTE,
   };
 }

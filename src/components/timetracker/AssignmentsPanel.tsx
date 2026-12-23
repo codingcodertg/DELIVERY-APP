@@ -4,6 +4,7 @@ import { useState } from "react";
 import { estaDadoDeBaja, soloActivos } from "@/lib/baja";
 import { useData } from "@/lib/timetracker-data-provider";
 import { getLang, useT } from "@/lib/timetracker/i18n";
+import { AsignacionConHoras } from "@/lib/timetracker/quita-asignacion";
 import { APP_SETTINGS, money } from "@/lib/timetracker/helpers";
 import { necesitaProyecto, seOfreceParaAsignar, tiendaYPuesto } from "@/lib/timetracker/tienda-y-puesto";
 import { TablaEstandar } from "@/components/TablaEstandar";
@@ -45,6 +46,20 @@ export function AssignmentsPanel() {
   const [err, setErr] = useState("");
   const upd = <K extends keyof FormState>(k: K, v: string) => setF((p) => ({ ...p, [k]: v }));
   const methods = APP_SETTINGS.paymentMethods || [];
+
+  // Quitar una asignación: el motivo de que no se pueda sale arriba de la tabla, no en un aviso que se cierra.
+  const [noSeQuita, setNoSeQuita] = useState("");
+  async function quitar(a: (typeof assignments)[number]) {
+    if (!confirm(t("mgr.asn.removeConfirm"))) return;
+    setNoSeQuita("");
+    try { await removeAssignment(a.id); }
+    catch (e) {
+      const quien = [users.find((u) => u.id === a.employeeUid)?.fullName, projects.find((p) => p.id === a.projectId)?.name].filter(Boolean).join(" · ");
+      setNoSeQuita(e instanceof AsignacionConHoras
+        ? t("mgr.asn.unpaidHours", { who: quien, h: e.horas.toFixed(2) })
+        : t("mgr.asn.removeFail", { e: (e as { message?: string } | null)?.message || "unknown error" }));
+    }
+  }
 
   function startNew() { setEditId(null); setF(empty); setErr(""); setAbierta(true); }
   function startEdit(a: (typeof assignments)[number]) {
@@ -139,6 +154,7 @@ export function AssignmentsPanel() {
           <h2 style={{ margin: 0 }}>{t("mgr.tab.assign")}</h2>
           <button onClick={startNew}>{t("mgr.asn.newBtn")}</button>
         </div>
+        {noSeQuita && <div className="banner err" role="alert">{noSeQuita}</div>}
         {assignments.length === 0 ? <p className="muted">{t("mgr.asn.empty")}</p> : (
           <TablaEstandar id="tt-tarifas-asignaciones" claveDe={(a) => a.id} filas={assignments}
             columnas={[
@@ -163,7 +179,7 @@ export function AssignmentsPanel() {
             acciones={(a) => (
               <>
                 <button className="btn-ghost btn-sm" onClick={() => startEdit(a)}>{t("common.edit")}</button>{" "}
-                <button className="btn-danger btn-sm" onClick={() => { if (confirm(t("mgr.asn.removeConfirm"))) removeAssignment(a.id); }}>{t("common.remove")}</button>
+                <button className="btn-danger btn-sm" onClick={() => void quitar(a)}>{t("common.remove")}</button>
               </>
             )}
             anchoDeAcciones={160} />
