@@ -357,7 +357,8 @@ describe("D-570 · el interruptor «solo admins» (puesto en D-570 y D-759; quit
     }
     expect(puedeEntrarAClientes(null)).toBe(false);
     // Y el hub no enseña la tarjeta a quien la puerta va a rebotar.
-    expect(leer("src/components/HomeSelector.tsx")).toContain('.filter((m) => m.key !== "customers" || puedeEntrarAClientes(me))');
+    expect(leer("src/components/HomeSelector.tsx")).toContain("const available = appsDelHub(me, soloApps);");
+    expect(leer("src/lib/entrada-al-app.ts")).toContain('.filter((m) => m.key !== "customers" || puedeEntrarAClientes(me))');
   });
   it("la casilla de Usuarios se ofrece a todos los roles (D-773), y el diálogo pregunta antes de dibujar el bloque", () => {
     expect(seOfreceClientes("admin")).toBe(true);

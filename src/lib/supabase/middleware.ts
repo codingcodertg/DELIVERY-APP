@@ -5,7 +5,9 @@ import { impersonacionCaducada, MOTIVO_MARCA_PERDIDA, rutaConSesionDeCorreo, ses
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { debeCerrarSesion } from "@/lib/session-cutoff";
 import { debeCambiarContrasena, decideCambioObligatorio } from "@/lib/cambio-obligatorio";
-import { CABECERA_DISPOSITIVO, decideAcceso, decideWeb, dispositivoDeLaPeticion, type PuertaDeDispositivo } from "@/lib/security/reglas";
+import { RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
+import { COOKIE_YA_ENTRO, destinoDeEntrada, entradaDeValor, marcaQueEntro, seQuedaEnEntregas, tipoDeEntrada, type QuienEntra } from "@/lib/entrada-al-app";
+import { CABECERA_DISPOSITIVO, appsEnElTelefono, decideAcceso, decideWeb, dispositivoDeLaPeticion, type PuertaDeDispositivo } from "@/lib/security/reglas";
 
 // La lista de públicas vive ahora en lib/route-guard.ts; se reexporta para quien la importaba
 // de aquí (public-paths.test.ts, D-156).
@@ -72,6 +74,12 @@ export type PuertaDeSesion = {
 
 /** Tiempo total que el middleware espera a Supabase antes de cortar con 503. Auditoría lote 2 (25 nov: se colgó y las páginas daban 504 de Vercel a los ~25 s). */
 export const LIMITE_SUPABASE_MS = 4000;
+
+/** Lo que se espera a la preferencia de «a dónde caes al entrar». Es una comodidad: si tarda, el menú del hub. */
+const LIMITE_ENTRADA_MS = 1200;
+
+/** Lo que decide a dónde cae quien entra: quién es, y la app que eligió (`null` = el menú del hub). */
+export type DatosDeEntrada = { me: QuienEntra; elegida: string | null };
 
 /** Supabase no respondió: se pasó del límite, o hubo un fallo de red o del servidor de auth. No es «no hay sesión». */
 export class SupabaseNoResponde extends Error {
@@ -174,6 +182,8 @@ async function updateSessionSinLimite(
     dispositivo?: (req: NextRequest) => Promise<PuertaDeDispositivo | null>;
     /** Solo pruebas: si la sesión de `getUser` nació de «Entrar como» (claim `amr` de magic link). */
     deEntrarComo?: boolean;
+    /** Solo pruebas: quién entra y qué app eligió, con una respuesta fija. */
+    entrada?: (req: NextRequest) => Promise<DatosDeEntrada | null>;
   } = {},
 ) {
   // Local demo mode: skip all auth — the app has no backend.
@@ -234,6 +244,7 @@ async function updateSessionSinLimite(
   let deEntrarComo = false;
   let leerPuerta: (() => Promise<PuertaDeSesion | null>) | null = null;
   let leerDispositivo: (() => Promise<PuertaDeDispositivo | null>) | null = null;
+  let leerEntrada: (() => Promise<DatosDeEntrada | null>) | null = null;
   if (deps.getUser) {
     const v = await deps.getUser(request);
     hasUser = v === true;
@@ -287,6 +298,15 @@ async function updateSessionSinLimite(
       const dispositivo = dispositivoDeLaPeticion({ cabecera: request.headers.get(CABECERA_DISPOSITIVO), cookie: request.headers.get("cookie") })?.id ?? "";
       const { data, error } = await supabase.rpc("security_gate", { p_device: dispositivo }).single<PuertaDeDispositivo>();
       return error ? null : data;
+    };
+    // A dónde cae al entrar: solo se lee en una navegación que ES entrar, nunca en las demás.
+    if (user) leerEntrada = async () => {
+      const [perfil, prefs] = await Promise.all([
+        supabase.from("profiles").select("role, module_access").eq("id", user.id).maybeSingle(),
+        supabase.from("user_prefs").select("value").eq("user_id", user.id).eq("key", "hub_order").maybeSingle(),
+      ]);
+      if (perfil.error || !perfil.data) return null;
+      return { me: perfil.data as QuienEntra, elegida: prefs.error ? null : entradaDeValor(prefs.data?.value) };
     };
   }
 
@@ -346,6 +366,13 @@ async function updateSessionSinLimite(
   // pero es justo lo que esta rama promete que no pasa.
   const barrer = barrerHuerfana || (!!cruda && sinUsuarioConfirmado);
 
+  // ¿Es alguien ENTRANDO al app? (`entrada-al-app.ts`). Las dos puertas de abajo miran entonces `/entrar` y no la dirección
+  // de arranque: `/` es también Órdenes, y un teléfono que solo abre Time Tracker sí puede ver el menú.
+  const ua = request.headers.get("user-agent");
+  const entrada = hasUser ? tipoDeEntrada(path, request.nextUrl.search, request.headers, request.cookies.has(COOKIE_YA_ENTRO)) : null;
+  const pathDeLasPuertas = entrada === "raiz" ? RUTA_DE_ENTRADA : path;
+  let soloApps: string[] | null = null;
+
   // La regla de acceso por dispositivo (D-811). Aquí por lo mismo que el cierre de las 20:00: es el único punto por el
   // que pasa cada navegación de todas las apps. Nace apagada (`security.policy.enforced = false`) y con ella apagada
   // `decideAcceso` pasa siempre; y si la puerta no se pudo leer, también. Un admin dentro de «entrar como» no se mira:
@@ -354,8 +381,9 @@ async function updateSessionSinLimite(
     const leer = deps.dispositivo ?? leerDispositivo;
     const puertaDeDispositivo = leer ? await leer(request).catch(() => null) : null;
     // D-816: la web bloqueada para manager, sales y logistics (navegador de computadora → /web-blocked). Misma puerta.
-    const porDispositivo = decideAcceso(path, puertaDeDispositivo);
-    const acceso = porDispositivo.kind === "redirect" ? porDispositivo : decideWeb(path, puertaDeDispositivo, request.headers.get("user-agent"));
+    const porDispositivo = decideAcceso(pathDeLasPuertas, puertaDeDispositivo);
+    const acceso = porDispositivo.kind === "redirect" ? porDispositivo : decideWeb(pathDeLasPuertas, puertaDeDispositivo, ua);
+    soloApps = appsEnElTelefono(puertaDeDispositivo, ua);
     if (acceso.kind === "redirect") {
       // D-818: `de` = adónde iba, para que el registro del bloqueo lo diga.
       const salto = NextResponse.redirect(new URL(`${acceso.to}?motivo=${acceso.motivo}&de=${encodeURIComponent(path)}`, request.nextUrl.origin));
@@ -370,7 +398,7 @@ async function updateSessionSinLimite(
   // Va después del cierre (una sesión cerrada va al login, da igual su marca) y antes del guard.
   // Un admin dentro de «Entrar como» pasa: la cookie de retorno ya se validó arriba (`vuelta`).
   const cambio = decideCambioObligatorio({
-    pathWithSearch: path + request.nextUrl.search,
+    pathWithSearch: pathDeLasPuertas + request.nextUrl.search,
     debeCambiar: hasUser && debeCambiar,
     suplantando: !!vuelta,
   });
@@ -393,6 +421,20 @@ async function updateSessionSinLimite(
     const salto = NextResponse.redirect(new URL(d.to, request.nextUrl.origin));
     if (barrer) salto.cookies.delete(COOKIE_RETORNO);
     return salto;
+  }
+
+  // Entrar: a la app que la persona eligió, o al menú del hub. Después de todas las puertas. Sin poder leer quién es, el
+  // menú si venía del login y nada si no: la dirección de arranque se sirve como siempre.
+  if (entrada) {
+    const leer = deps.entrada ?? leerEntrada;
+    const datos = leer ? await conLimite(leer(request), LIMITE_ENTRADA_MS).catch(() => null) : null;
+    const seQueda = datos ? seQuedaEnEntregas(entrada, datos.me.role, ua) : entrada !== "login";
+    const destino = seQueda ? path : datos ? destinoDeEntrada(datos.me, datos.elegida, soloApps) : "/home";
+    // Las cookies recién renovadas viajan en la redirección, como en el cambio de contraseña (D-119).
+    const salida = destino === path ? response : NextResponse.redirect(new URL(destino, request.nextUrl.origin));
+    if (salida !== response) for (const c of response.cookies.getAll()) salida.cookies.set(c);
+    if (marcaQueEntro(ua)) salida.cookies.set(COOKIE_YA_ENTRO, "1", { path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
+    return salida;
   }
 
   // Lo público y lo protegido con sesión se sirven con LA MISMA respuesta que preparó el

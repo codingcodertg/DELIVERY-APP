@@ -10,8 +10,8 @@ import { VersionFooter } from "@/components/VersionFooter";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { Personalizador } from "@/components/profile/Personalizador";
 import { AvisoDeTutoriales } from "@/components/tutorials/AvisoDeTutoriales";
-import { accessibleModules, herramientasDelLanzador, HUB_TOOLS, INSTALLABLE_APPS, roleHome } from "@/lib/constants";
-import { puedeEntrarAClientes } from "@/lib/customers/reglas";
+import { herramientasDelLanzador, HUB_TOOLS, INSTALLABLE_APPS } from "@/lib/constants";
+import { appsDelHub, rutaDeApp } from "@/lib/entrada-al-app";
 import type { Profile } from "@/lib/types";
 import { veAppsParaInstalar } from "@/lib/hub-apps";
 import { RUTA_PERSONALIZAR } from "@/lib/personalizar";
@@ -22,13 +22,6 @@ import type { ClienteDePrefs } from "@/lib/user-prefs";
 import type { ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { CuentaDelHub, GorroDelHub, LucesDelHub, NieveDelHub, primerNombre } from "@/components/hub/TemaNavidad";
 import { TrineoDeSanta } from "@/components/hub/TrineoDeSanta";
-
-/** La tarjeta del Notification Center en el hub: solo el admin (el dueño, 2026-12-08: «solo es para admin ahora»). */
-const TARJETA_NOTIFICATION_CENTER = {
-  key: "notification-center", href: "/home/notificaciones", emoji: "🔔",
-  label_en: "Notification Center", label_es: "Notification Center",
-  desc_en: "All your notifications, and who gets what", desc_es: "Todos tus avisos, y quién recibe qué",
-};
 
 /** El Notification Center es solo del admin (2026-12-08). */
 const veNotificationCenter = (p: Profile) => p.role === "admin";
@@ -55,21 +48,15 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [tarjeta]);
-  // D-759: con Clientes «solo admins», la tarjeta no se enseña a quien la puerta del servidor va a rebotar.
-  const available = accessibleModules(me.module_access)
-    .filter((m) => m.key !== "customers" || puedeEntrarAClientes(me))
-    // D-811: lo que el middleware va a rebotar no se ofrece.
-    .filter((m) => soloApps === null || soloApps.includes(m.key))
-    // Notification Center (D-NEXT, el dueño 2026-12-08: «no solo un bell … que sea como un app, más grande»): una tarjeta
-    // grande para todos, en la misma lista (el admin la arrastra como las demás).
-    .concat(veNotificationCenter(me) ? [TARJETA_NOTIFICATION_CENTER] : []);
+  // Las apps de esta persona, el Notification Center incluido (el admin). La misma lista decide dónde se puede caer al entrar.
+  const available = appsDelHub(me, soloApps);
   // `suplantando` lo decide el servidor (home/page.tsx) y solo lo miran las herramientas del admin real.
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));
   // The deliveries card's own href is a placeholder ("/") — it's the same
   // ModuleInfo entry used by the app switcher and everywhere else, but where
   // deliveries actually lands depends on the person's role (warehouse -> its
   // own queue, logistics -> routes, not the Orders board everyone else gets).
-  const hrefFor = (key: string, fallback: string) => (key === "deliveries" ? roleHome(me.role) : fallback);
+  const hrefFor = (key: string, href: string) => rutaDeApp({ key, href }, me.role);
 
   // El orden de las apps, elegido por el admin (D-739): se lee de `user_prefs` (o del navegador), se aplica
   // sobre `available`, y con «Ordenar» cada tarjeta deja de ser enlace y enseña sus flechas.
@@ -172,7 +159,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
             <div className="modal hub-tarjeta" role="dialog" aria-modal="true" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
               {tarjeta === "perfil"
                 ? <ProfileView id={me.id} nombre={me.full_name} correo={cuenta?.correo ?? null} usuario={cuenta?.usuario ?? null} onCerrar={() => setTarjeta(null)} onPersonalizar={() => setTarjeta("personalizar")} />
-                : <Personalizador onCerrar={() => setTarjeta(null)} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} />}
+                : <Personalizador onCerrar={() => setTarjeta(null)} yo={me} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} />}
             </div>
           </div>
         )}
