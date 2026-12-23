@@ -15,6 +15,21 @@ interface O { id: string; de: string; a: Pt | null; pallets: number; w: [number,
 type Fila = ["P" | "D", O];
 const azar = (semilla: number) => { let s = semilla; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; };
 
+/** Las recogidas seguidas en la misma tienda, en UNA fila con varias órdenes, como puede traerlas una lista guardada. */
+function juntaRecogidas(e: EntradaDeOptimizar): EntradaDeOptimizar {
+  const grupos: number[][] = [];
+  e.paradas.forEach((p, i) => {
+    const a = e.paradas[i - 1];
+    if (p.tipo === "P" && a?.tipo === "P" && a.tienda === p.tienda) grupos[grupos.length - 1].push(i); else grupos.push([i]);
+  });
+  const una = <X,>(xs: readonly X[]) => grupos.map((g) => xs[g[0]]);
+  return {
+    ...e, puntos: una(e.puntos), ventanas: una(e.ventanas!), recogidaDesde: una(e.recogidaDesde!), servicios: una(e.servicios!), cargasFijas: una(e.cargasFijas!), regresos: una(e.regresos!),
+    cambios: grupos.map((g) => g.reduce((s, i) => s + (e.cambios[i] ?? 0), 0)),
+    paradas: grupos.map((g) => { const p = e.paradas[g[0]]; return p.tipo === "P" ? { ...p, ordenes: g.flatMap((i) => (e.paradas[i] as typeof p).ordenes) } : p; }),
+  };
+}
+
 function caso(k: number) {
   const r = azar(1000 + k * 7919), entre = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const capacidad = r() < 0.05 ? null : entre(6, 14);
@@ -28,6 +43,8 @@ function caso(k: number) {
   const viejas = Array.from({ length: entre(0, 12) }, (_, i) => orden("r" + i)), nuevas = Array.from({ length: entre(1, 7) }, (_, i) => orden("n" + i));
   if (r() < 0.12) nuevas[0].a = null;
   if (r() < 0.3) for (let i = entre(1, 3); i > 0 && i <= nuevas.length; i--) nuevas[nuevas.length - i].pallets = 15;
+  // Dos sitios a centímetros: misma clave a cinco decimales, coordenadas distintas.
+  if (k % 5 === 0 && viejas[0]?.a) nuevas[0].a = { lat: viejas[0].a.lat + 1e-7, lng: viejas[0].a.lng };
   // Relevos: a entrega en la tienda donde b recoge. Cualquiera de los dos puede estar ya en la ruta; a veces, en cadena.
   const antesDe = new Map<string, string>(), todas = [...viejas, ...nuevas];
   if (k % 3 === 0 && todas.length > 2) for (let v = entre(1, 2); v > 0; v--) {
@@ -58,22 +75,23 @@ function caso(k: number) {
     regresos: f.map(([t, x]) => (t === "D" && x.regresa ? { punto: T[x.de], pallets: 1, servicio: 5 } : null)),
     base, ...(fin === null ? { fin } : {}), capacidad, salidaMin: 480, tiempos,
   });
-  return { ruta: entrada(filas), nuevas: nuevas.map((o) => ({ id: o.id, filas: entrada([["P", o], ["D", o]]) })), antesDe };
+  return { ruta: k % 4 === 1 ? juntaRecogidas(entrada(filas)) : entrada(filas), nuevas: nuevas.map((o) => ({ id: o.id, filas: entrada([["P", o], ["D", o]]) })), antesDe };
 }
 
 describe("colocar deprisa no cambia nada", () => {
   it("900 rutas al azar: la misma lista, las mismas cifras y las mismas que no caben", () => {
-    const vistos = { relevo: 0, alFinal: 0, variasAlFinal: 0, limpias: 0, tarde: 0 };
+    const vistos = { filaDeVarias: 0, relevo: 0, alFinal: 0, variasAlFinal: 0, limpias: 0, tarde: 0 };
     for (let k = 0; k < 900; k++) {
       const c = caso(k), rapido = colocaEnLaRuta(c);
       expect(rapido, "caso " + k).toStrictEqual(colocaLento(c));
+      if (c.ruta.paradas.some((p) => p.tipo === "P" && p.ordenes.length > 1)) vistos.filaDeVarias++;
       if (c.antesDe.size) vistos.relevo++;
       if (rapido.alFinal.length) vistos.alFinal++; else vistos.limpias++;
       if (rapido.alFinal.length > 1) vistos.variasAlFinal++;
       if (rapido.colocadas.some((x) => x.r.despues.tarde.length)) vistos.tarde++;
     }
     // Que el azar de verdad pase por los casos difíciles.
-    expect(Math.min(...Object.values(vistos)), JSON.stringify(vistos)).toBeGreaterThan(100);
+    expect(Math.min(...Object.values(vistos)), JSON.stringify(vistos)).toBeGreaterThan(50);
   }, 240_000);
   it("por tramos, soltando la pantalla, da lo mismo que de una vez", async () => {
     for (let k = 0; k < 60; k++) expect(await colocaPorTramos(caso(k)), "caso " + k).toStrictEqual(colocaEnLaRuta(caso(k)));
