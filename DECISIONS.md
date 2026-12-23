@@ -54677,3 +54677,14 @@ Colocar una orden en una ruta busca el mejor sitio de su recogida y su entrega j
 **Al día:** cambia en parte lo aceptado con la 431 («`contacts` … siguen sin ir en vivo»). Siguen fuera de realtime, pero los nuevos se piden al cambiar un candidato, al volver a la ventana y cada 60 s con la página a la vista. Se descartó publicar la tabla: es una migración, y un minuto basta.
 **Carga completa:** los contactos se leen por tramos; antes se cortaban en 1000 y faltaban los más viejos.
 **Contrasta con D-629:** allí un «📞 Llamar» sin resultado no resuelve la llamada. Desde el 2026-12-15 Llamadas sí lo cuenta como intento, y el Calendario sigue esa regla.
+
+## D-NEXT · Nómina: un almuerzo sin regreso se paga hasta que empezó, y lo pagado no se cambia sin reabrir (2026-12-22, Time Tracker 1.51.0, reloj 0.51.0, sin migración)
+
+**Aprobó:** el dueño, el 2026-12-22, tras la revisión de nómina.
+**Cambio:** (1) un almuerzo sin regreso se cierra a la hora en que se cierra el turno y queda «por revisar»; hasta que un gerente ponga el regreso, o diga que no lo hubo, se paga solo hasta que empezó y no hay talón. (2) Cambiar horas de una sesión siempre descuenta el almuerzo y las pausas que ya tenía. (3) Lo que está dentro de un pago no se cambia sin reabrirlo. (4) Una asignación con horas sin pagar no se quita. (5) Una solicitud solo se aplica a una sesión de quien la pidió. (6) Pantalla, CSV y Excel usan las mismas personas y horas.
+**Por qué:** después de empezar el almuerzo no consta que la persona volviera, y no se inventa cuánto duró.
+**Falta:** repetir en la base las guardas de (3), (4) y (5); pide migración.
+
+## D-NEXT · Leads y Clientes: un fallo de lectura se dice, y las listas se ponen al día al volver (2026-12-22, Leads 0.42.0, Clientes 0.72.0, sin migración)
+
+(1) Un fallo de lectura se dice y ofrece reintentar; nunca se pinta como «0» o «vacío». (2) Un vendedor sin nombre conocido sale como «Nombre no disponible», nunca con su id (D-707). (3) Al volver a la ventana se lee solo lo cambiado, como mucho una vez por minuto y sin realtime. (4) Las solicitudes por decidir no entran en ningún tope. (5) Lo que se cuenta en Leads, se lista (D-799). (6) Fechas en hora de Texas.
