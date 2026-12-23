@@ -23,11 +23,11 @@ describe("el vendedor en el modelo", () => {
     expect(COLUMNAS_INICIALES.indexOf("rep_id")).toBeGreaterThan(-1);
     expect(COLUMNAS_INICIALES).not.toContain("rep_store"); // D-NEXT: las iniciales QB viejas no entran por defecto
   });
-  it("la fila de la base: `rep_id` llega (null sin la 198) y `rep_name` lo pone `conVendedores`; sin perfil conocido, el id", () => {
+  it("la fila de la base: `rep_id` llega (null sin la 198) y `rep_name` lo pone `conVendedores`; sin perfil conocido, null (nunca el id, D-707)", () => {
     expect(clienteDeLaBase({ id: 1, store: "MCA", account: "A", rep_id: "demo-ana" }).rep_id).toBe("demo-ana");
     expect(clienteDeLaBase({ id: 1, store: "MCA", account: "A" }).rep_id).toBeNull();
     const [a, b, c] = conVendedores([{ rep_id: "demo-ana" }, { rep_id: null }, { rep_id: "quien" }], nombres);
-    expect([a.rep_name, b.rep_name, c.rep_name]).toEqual(["Ana Demo", null, "quien"]);
+    expect([a.rep_name, b.rep_name, c.rep_name]).toEqual(["Ana Demo", null, null]);
   });
   it("en la lista y en la ficha sale el NOMBRE, no el id; sin vendedor, «—»; y se ordena/busca por el nombre", () => {
     const c = { ...CLIENTES_DEMO[0], rep_id: "demo-ana", rep_name: "Ana Demo" };

@@ -1,5 +1,6 @@
 "use client";
 
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { mensajeDeError, mensajeDeErrorAlCargar } from "@/lib/mensaje-de-error";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/erp/ui/badge";
@@ -18,7 +19,7 @@ import {
   textoDeTelefonos, type Contacto, type ContactoEnEdicion,
 } from "@/lib/customers/contactos";
 import { hayRedes, NOMBRE_DE_RED, parcheDeRedes, REDES, redesDe, redesEnEdicion, textoDeRed, urlDeRed, type Redes, type RedesEnEdicion } from "@/lib/customers/redes";
-import { vendedoresEnOrden, vendedoresParaElSegundo, type Vendedor } from "@/lib/customers/vendedores";
+import { NOMBRE_NO_DISPONIBLE, vendedoresEnOrden, vendedoresParaElSegundo, type Vendedor } from "@/lib/customers/vendedores";
 import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
 import type { Cambio } from "@/lib/customers/edicion-como-solicitud";
 import { HistorialDelCliente } from "./HistorialDelCliente";
@@ -131,9 +132,11 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
           ) : segundoAbierto && fila.key === "rep2_id" ? (
             // Ayuda b2b0ed94, punto 3: el vendedor propone el 2.º vendedor, de la misma tienda (va en la solicitud).
             <ControlDeCampo campo={fila.campo} valor={form.rep2_id ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)}
-              vendedores={vendedoresParaElSegundo(vendedores ?? [], { store: cliente?.store, rep_id: form.rep_id || cliente?.rep_id }, form.rep2_id)} t={t} />
+              vendedores={vendedoresParaElSegundo(vendedores ?? [], { store: cliente?.store, rep_id: form.rep_id || cliente?.rep_id }, form.rep2_id)}
+              nombreActual={form.rep2_id === cliente?.rep2_id ? cliente?.rep2_name : null} t={t} />
           ) : (
-            <ControlDeCampo campo={fila.campo} valor={form[fila.key] ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)} vendedores={vendedores} bloqueado={esVendedor || puedePedirVendedor} t={t} />
+            <ControlDeCampo campo={fila.campo} valor={form[fila.key] ?? ""} mal={errores.includes(fila.key)} onCambia={(v) => onCampo(fila.key, v)} vendedores={vendedores} bloqueado={esVendedor || puedePedirVendedor}
+              nombreActual={fila.key === "rep_id" ? (form.rep_id === cliente?.rep_id ? cliente?.rep_name : null) : fila.key === "rep2_id" && form.rep2_id === cliente?.rep2_id ? cliente?.rep2_name : null} t={t} />
           )}
         </label>
       );
@@ -218,7 +221,7 @@ export function TarjetasDeLaFicha({ cliente, form, editando = false, errores = [
 
 /** El control de un campo, según su tipo: los cerrados en desplegable, el teléfono con su molde, los nombres en MAYÚSCULAS. */
 // `bloqueado` (D-740): el vendedor no elige vendedor: el desplegable enseña el suyo y no se abre.
-function ControlDeCampo({ campo: f, valor, mal, onCambia, vendedores = [], bloqueado = false, t }: { campo: Campo; valor: string; mal: boolean; onCambia: (v: string) => void; vendedores?: Vendedor[]; bloqueado?: boolean; t: T }) {
+function ControlDeCampo({ campo: f, valor, mal, onCambia, vendedores = [], bloqueado = false, nombreActual, t }: { /** El nombre del vendedor ya puesto, por si no está en el desplegable (se fue, o cambió de puesto). */ nombreActual?: string | null; campo: Campo; valor: string; mal: boolean; onCambia: (v: string) => void; vendedores?: Vendedor[]; bloqueado?: boolean; t: T }) {
   // La tienda no sale aquí: es de la cabecera y se cambia en las pastillas de tiendas (`selectorDeTienda`).
   const marca = cn(mal && "border-red-400 ring-1 ring-red-300");
   if (f.tipo === "vendedor") {
@@ -228,7 +231,7 @@ function ControlDeCampo({ campo: f, valor, mal, onCambia, vendedores = [], bloqu
       <select className={cn(selCls, "w-full")} value={valor} onChange={(e) => onCambia(e.target.value)} data-vendedor disabled={bloqueado}>
         <option value="">{t("Unassigned", "Sin asignar")}</option>
         {vendedores.map((v) => <option key={v.id} value={v.id}>{v.full_name}</option>)}
-        {valor && !vendedores.some((v) => v.id === valor) && <option value={valor}>{valor}</option>}
+        {valor && !vendedores.some((v) => v.id === valor) && <option value={valor}>{nombreActual || t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es)}</option>}
       </select>
     );
   }
@@ -480,16 +483,18 @@ function RedesParaEditar({ redes, onCambia, t }: { redes: RedesEnEdicion; onCamb
 function ArchivosDeLaFicha({ cliente, almacen, puedeEditar, t }: { cliente: Cliente; almacen: AlmacenDeClientes; puedeEditar: boolean; t: T }) {
   const [archivos, setArchivos] = useState<ArchivoDeCliente[] | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Si no se pudieron leer, no hay lista: ni «sin archivos» ni «falta el formulario», que serían mentira.
+  const [noLeidos, setNoLeidos] = useState<{ texto: string; reintentar: boolean } | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [clase, setClase] = useState<ClaseDeArchivo>("no_sales_tax");
   const entrada = useRef<HTMLInputElement>(null);
   const lee = useCallback(async () => {
     const r = await almacen.archivos(cliente.id);
-    if (r.ok) { setArchivos(r.valor); return; }
-    setArchivos([]);
-    setAviso(r.sinTabla ? t("Files are not available yet (migration 195).", "Los archivos aún no están disponibles (migración 195).") : t("Could not load the files: ", "No se pudieron leer los archivos: ") + r.error);
+    if (r.ok) { setArchivos(r.valor); setNoLeidos(null); return; }
+    setArchivos(null);
+    setNoLeidos({ reintentar: !r.sinTabla, texto: r.sinTabla ? t("Files are not available yet (migration 195).", "Los archivos aún no están disponibles (migración 195).") : t("Could not load the files: ", "No se pudieron leer los archivos: ") + mensajeDeErrorAlCargar(r.error) });
   }, [almacen, cliente.id, t]);
-  useEffect(() => { setArchivos(null); setAviso(null); void lee(); }, [lee]);
+  useEffect(() => { setArchivos(null); setNoLeidos(null); setAviso(null); void lee(); }, [lee]);
   const sube = async (fichero: File | undefined) => {
     if (!fichero) return;
     if (fichero.size > MAX_BYTES_DE_ARCHIVO) { setAviso(t("That file is over 25 MB.", "Ese archivo pasa de 25 MB.")); return; }
@@ -499,6 +504,7 @@ function ArchivosDeLaFicha({ cliente, almacen, puedeEditar, t }: { cliente: Clie
     setSubiendo(false);
     if (entrada.current) entrada.current.value = "";
     if (!r.ok) { setAviso(t("Not uploaded: ", "No se subió: ") + mensajeDeError(r.error)); return; }
+    if (archivos === null) { void lee(); return; }
     setArchivos((a) => [r.valor, ...(a ?? [])]);
   };
   const abre = async (a: ArchivoDeCliente) => {
@@ -523,7 +529,9 @@ function ArchivosDeLaFicha({ cliente, almacen, puedeEditar, t }: { cliente: Clie
         </p>
       )}
       <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">📎 {t("Files", "Archivos")}</div>
-      {archivos === null ? (
+      {noLeidos ? (
+        <AvisoDeFallo className="text-xs text-red-600" data-archivos-no-leidos texto={noLeidos.texto} onReintentar={noLeidos.reintentar ? () => void lee() : undefined} />
+      ) : archivos === null ? (
         <p className="text-xs text-slate-400">{t("Loading…", "Cargando…")}</p>
       ) : archivos.length === 0 ? (
         <p className="text-xs text-slate-400">{t("No files for this store.", "Sin archivos de esta tienda.")}</p>

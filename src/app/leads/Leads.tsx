@@ -24,6 +24,10 @@ import { pasaSemanaSTXP, poolDelFiltro, unirPoolUnico } from "@/lib/leads/pool-u
 import { parecidosDe, tituloDeOtros, type Parecido } from "@/lib/leads/parecidos";
 // 337: las llamadas de RingCentral de la ficha y la pestaña de estadísticas (admin y gerente).
 import type { LlamadaDeLead } from "@/lib/leads/llamadas-rc";
+import { conLasCambiadas, desdeCuando, fundeCambiadas, useAlVolver } from "@/lib/al-volver";
+import { estadoTrasLeer, textoDelFallo, trasLeerPanel, type EstadoDeLista, type Panel } from "@/lib/leads/lectura";
+import { mensajeDeErrorAlCargar } from "@/lib/mensaje-de-error";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { Estadisticas } from "./Estadisticas";
 import { LlamadasDelLead } from "./LlamadasDelLead";
 import { etiquetaDeSemana, etiquetaDeSubida, semanaInicial, semanasDelPool } from "@/lib/leads/semanas";
@@ -36,7 +40,6 @@ import { telefonoEstandar } from "@/lib/recruiting/formato";
 import { enlaceDeBusqueda, sinTelefono, sinTelefonoPorPool, sugerenciaDeTelefono, telefonoDeContratista, telefonoDeOtro, telefonoParaMostrar, telefonosAMano, tieneTelefono, validaTelefono, type Sugerencia } from "@/lib/leads/telefonos";
 import { terminoLabel } from "@/lib/customers/terminos";
 
-type Estado = { tipo: "cargando" } | { tipo: "sinTabla" } | { tipo: "error"; texto: string } | { tipo: "listo" };
 type Pestana = "banco" | "sin_nota" | "admin" | "estadisticas";
 type Dialogo =
   | { tipo: "nota"; lead: Lead }
@@ -79,7 +82,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [alcance, setAlcance] = useState<Alcance>(ALCANCE_SIN_REGLA);
-  const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
+  const [estado, setEstado] = useState<EstadoDeLista>({ tipo: "cargando" });
   const [pestana, setPestana] = useState<Pestana>("banco");
   // El hueco de la barra de arriba (junto a la casa): los controles de la fila 1 suben ahí por un portal. Se busca después de montar.
   const [hueco, setHueco] = useState<HTMLElement | null>(null);
@@ -102,9 +105,11 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tono: "rojo" | "verde"; texto: string } | null>(null);
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
-  const [historial, setHistorial] = useState<{ id: string; eventos: EventoLead[] | null } | null>(null);
+  // Por qué no se guardó la nota: se dice dentro de su ventana, que tapa el aviso de la lista.
+  const [errorDeNota, setErrorDeNota] = useState<string | null>(null);
+  const [historial, setHistorial] = useState<Panel<EventoLead> | null>(null);
   // 337: las llamadas de RingCentral a los teléfonos del lead (arriba, con los demás estados: no después de un return).
-  const [llamadasDe, setLlamadasDe] = useState<{ id: string; lista: LlamadaDeLead[] | null } | null>(null);
+  const [llamadasDe, setLlamadasDe] = useState<Panel<LlamadaDeLead> | null>(null);
   // Lo que una solicitud de ayuda dirá de esta pantalla (D-901). Del lead no se nombra a la persona.
   useContextoDeAyuda("leads", contextoDeLeads({
     pestana, pool, etapa, grupo, buscando: !!busca.trim(), dialogo: dialogo?.tipo ?? null, historialAbierto: historial !== null, demo,
@@ -112,13 +117,28 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
 
   const cargar = useCallback(async () => {
     const r = await almacen.leer();
-    if (!r.ok) { setEstado(r.sinTabla ? { tipo: "sinTabla" } : { tipo: "error", texto: r.error }); return; }
+    setEstado((antes) => estadoTrasLeer(antes, r));
+    if (!r.ok) return;
     setLeads(r.valor.leads);
     setAlcance(r.valor.alcance);
-    setEstado({ tipo: "listo" });
   }, [almacen]);
   // En el demo, cambiar de persona es cambiar de sesión: se relee, porque cada una alcanza leads distintos.
   useEffect(() => { void cargar(); }, [cargar, idDemo]);
+  // «Actualizar» relee la lista y, en Estadísticas, también el historial y las llamadas.
+  const [vuelta, setVuelta] = useState(0);
+  const refresca = () => { setVuelta((n) => n + 1); void cargar(); };
+  // Al volver a la ventana: solo los leads tocados desde lo último que se tiene. Si no cuadra cuántos alcanza (uno que se
+  // fue a otra tienda, o se borró), la lista entera. Con una nota a medias se espera; en Admin y Estadísticas no se hace,
+  // porque sus números releen todo el historial con cada cambio de la lista.
+  useAlVolver(async () => {
+    const desde = desdeCuando(leads);
+    if (estado.tipo !== "listo" || !desde || !almacen.cambiados) { await cargar(); return; }
+    const r = await almacen.cambiados(desde);
+    if (!r.ok) return;
+    if (!conLasCambiadas(leads, r.valor)) { await cargar(); return; }
+    setLeads((prev) => fundeCambiadas(prev, r.valor.filas));
+    setEstado({ tipo: "listo" });
+  }, { activo: !demo, pausado: dialogo !== null || pestana === "admin" || pestana === "estadisticas" });
 
   // Las cotizaciones de cada lead (D-558): las que quien mira VE en el Quote Builder (RLS de la 148) y salieron de un
   // lead (`lead_id`, 175). Sin el módulo no se piden; sin la 175 vuelven cero, y no es un error.
@@ -140,12 +160,19 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   // D-762: de los cruzados, el cliente (enlace a su ficha) y el vendedor que lo lleva. Una lectura por tanda de ids.
   const [clientes, setClientes] = useState<Map<number, ClienteCruzado>>(() => new Map());
   const idsCruzados = useMemo(() => leads.map((l) => l.customer_match_id).filter((n): n is number => n != null).sort().join(","), [leads]);
+  // Si no se leen, los cruzados con mi tienda no se reconocen y faltarían sin que nadie lo diga.
+  const [falloDeCruzados, setFalloDeCruzados] = useState<string | null>(null);
+  const [otraDeCruzados, setOtraDeCruzados] = useState(0);
   useEffect(() => {
-    if (!idsCruzados) { setClientes(new Map()); return; }
+    if (!idsCruzados) { setClientes(new Map()); setFalloDeCruzados(null); return; }
     let vivo = true;
-    void almacen.clientesCruzados(idsCruzados.split(",").map(Number)).then((r) => { if (vivo && r.ok) setClientes(r.valor); });
+    void almacen.clientesCruzados(idsCruzados.split(",").map(Number)).then((r) => {
+      if (!vivo) return;
+      if (r.ok) setClientes(r.valor);
+      setFalloDeCruzados(r.ok ? null : r.error);
+    });
     return () => { vivo = false; };
-  }, [almacen, idsCruzados]);
+  }, [almacen, idsCruzados, otraDeCruzados]);
   // D-763: la búsqueda también encuentra por el cliente cruzado y su vendedor.
   const textoExtra = useCallback((l: Lead) => {
     const c = l.customer_match_id != null ? clientes.get(l.customer_match_id) : undefined;
@@ -236,12 +263,10 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   // Cuántos leads (vigentes) hay en cada grupo de etapas, con el origen elegido.
   const porGrupo = useMemo(() => Object.fromEntries(GRUPOS_DE_ETAPA.map((g) => [g.clave, vigentes(delOrigen).filter((l) => grupoDeLaEtapa(etapaDe(l)) === g.clave).length])) as Record<GrupoDeEtapa, number>, [delOrigen]);
   const buenas = useMemo(() => vigentes(delOrigen).filter((l) => categoriaBuena(l.category)).length, [delOrigen]);
+  // Los mismos que se cuentan arriba: también el cruzado con mi tienda cuyo pool es otra (D-799).
   const visibles = useMemo(
-    () => ordenar(filtrar(delBanco.filter((l) => {
-      const p = poolDelFiltro(l, poolFiltro, elige);
-      return p === null || l.pool === p;
-    }), { pool: null, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTelefono: sinTel, textoExtra, quien: vendedorElegido, origen, soloDeIds: soloPosibles ? idsPosibles : null }), orden),
-    [delBanco, poolFiltro, elige, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTel, textoExtra, orden, vendedorElegido, origen, soloPosibles, idsPosibles],
+    () => ordenar(filtrar(delPool, { pool: null, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTelefono: sinTel, textoExtra, quien: vendedorElegido, origen, soloDeIds: soloPosibles ? idsPosibles : null }), orden),
+    [delPool, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTel, textoExtra, orden, vendedorElegido, origen, soloPosibles, idsPosibles],
   );
   // D-1218: los leads del pool que se ve, en una etapa que pide nota y sin ella (pestaña «Missing Note»).
   const sinNota = useMemo(() => ordenar(delPool.filter(faltaNota), orden), [delPool, orden]);
@@ -252,7 +277,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   if (!yo) return <div className="ld-wrap leads-app"><p className="hint">{t("No session.", "Sin sesión.")}</p></div>;
 
   /** Lo que devolvió la base se pone en su sitio; un rechazo se dice con sus palabras y se relee. */
-  const tras = async (id: string, r: Res<Lead>, hecho: string): Promise<boolean> => {
+  const tras = async (id: string, r: Res<Lead>, hecho: string, enSuVentana = false): Promise<boolean> => {
     setOcupado(null);
     if (r.ok) {
       setLeads((prev) => prev.map((l) => (l.id === r.valor.id ? r.valor : l)));
@@ -260,7 +285,8 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
       if (historial?.id === id) setHistorial(null);
       return true;
     }
-    setAviso({ tono: "rojo", texto: r.motivo ? negativaTexto(r.motivo, lang) : `${t("Could not save", "No se pudo guardar")}: ${r.error}` });
+    // Si su ventana ya lo dice, no se repite detrás.
+    setAviso(enSuVentana ? null : { tono: "rojo", texto: textoDelFallo(r, lang) });
     void cargar();
     return false;
   };
@@ -272,27 +298,28 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
     return tras(l.id, r, telefono ? t("Phone saved.", "Teléfono guardado.") : t("Phone removed.", "Teléfono quitado."));
   };
 
-  const verHistorial = async (l: Lead) => {
-    if (historial?.id === l.id) { setHistorial(null); return; }
-    setHistorial({ id: l.id, eventos: null });
+  const leeHistorial = async (l: Lead) => {
+    setHistorial({ id: l.id, filas: null });
     const r = await almacen.historial(l.id);
-    setHistorial({ id: l.id, eventos: r.ok ? r.valor : [] });
+    setHistorial((h) => trasLeerPanel(h, l.id, r));
   };
-  const verLlamadas = async (l: Lead) => {
-    if (llamadasDe?.id === l.id) { setLlamadasDe(null); return; }
-    setLlamadasDe({ id: l.id, lista: null });
+  const leeLlamadas = async (l: Lead) => {
+    setLlamadasDe({ id: l.id, filas: null });
     const r = await almacen.llamadasDeLead(l.id);
-    setLlamadasDe({ id: l.id, lista: r.ok ? r.valor : [] });
+    // A quien la base se las niega (no ve el lead), la lista vacía: ver `llamadasDeLead` en el almacén.
+    setLlamadasDe((h) => trasLeerPanel(h, l.id, r, ["sin_permiso", "no_existe"]));
   };
+  const verHistorial = (l: Lead) => { if (historial?.id === l.id) setHistorial(null); else void leeHistorial(l); };
+  const verLlamadas = (l: Lead) => { if (llamadasDe?.id === l.id) setLlamadasDe(null); else void leeLlamadas(l); };
 
   const tarjeta = (l: Lead) => (
     <Tarjeta
       key={l.id} lead={l} ocupado={ocupado === l.id} almacen={almacen}
-      historial={historial?.id === l.id ? historial.eventos : undefined}
-      llamadas={llamadasDe?.id === l.id ? llamadasDe.lista : undefined}
-      onNota={() => setDialogo({ tipo: "nota", lead: l })}
-      onHistorial={() => void verHistorial(l)}
-      onLlamadas={() => void verLlamadas(l)}
+      historial={historial?.id === l.id ? historial : undefined}
+      llamadas={llamadasDe?.id === l.id ? llamadasDe : undefined}
+      onNota={() => { setErrorDeNota(null); setDialogo({ tipo: "nota", lead: l }); }}
+      onHistorial={() => verHistorial(l)} onReintentaHistorial={() => void leeHistorial(l)}
+      onLlamadas={() => verLlamadas(l)} onReintentaLlamadas={() => void leeLlamadas(l)}
       cotizar={puedeCotizarLead(cotiza)} cotizaciones={cotiza ? (cotizaciones.get(l.id) ?? []) : []}
       semana={semanasSTXP.semanaDeLead.get(l.id)}
       parecido={parecidos.get(l.id)}
@@ -376,7 +403,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
     </div>
   );
   const refrescar = (
-    <button type="button" className="btn btn-ghost btn-sm ld-releer" onClick={() => void cargar()}>↻ {t("Refresh", "Actualizar")}</button>
+    <button type="button" className="btn btn-ghost btn-sm ld-releer" onClick={refresca}>↻ {t("Refresh", "Actualizar")}</button>
   );
 
   return (
@@ -410,9 +437,14 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
         </div>
       )}
       {estado.tipo === "error" && (
-        <div className="ld-aviso rojo" data-aviso-error>{t("Could not read the leads", "No se pudieron leer los leads")}: {estado.texto}</div>
+        <AvisoDeFallo className="ld-aviso rojo" data-aviso-error onReintentar={() => void cargar()}
+          texto={`${t("Could not read the leads", "No se pudieron leer los leads")}: ${mensajeDeErrorAlCargar(estado.texto, lang)}`} />
       )}
       {estado.tipo === "cargando" && <p className="hint">{t("Loading…", "Cargando…")}</p>}
+      {estado.tipo === "listo" && falloDeCruzados !== null && (
+        <AvisoDeFallo className="ld-aviso rojo" data-cruzados-no-leidos onReintentar={() => setOtraDeCruzados((n) => n + 1)}
+          texto={`${t("The matched customers could not be read, so some leads may be missing here", "No se pudieron leer los clientes cruzados; aquí pueden faltar leads")}: ${mensajeDeErrorAlCargar(falloDeCruzados, lang)}`} />
+      )}
 
       {estado.tipo === "listo" && (
         <>
@@ -424,6 +456,11 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
               {!hueco && bloque}
               {refrescar}
             </div>
+          )}
+
+          {estado.fallo !== undefined && (
+            <AvisoDeFallo className="ld-aviso rojo" data-aviso-relectura onReintentar={() => void cargar()}
+              texto={`${t("The list could not be refreshed; this is the last one loaded", "No se pudo actualizar la lista; esta es la última que se cargó")}: ${mensajeDeErrorAlCargar(estado.fallo, lang)}`} />
           )}
 
           {aviso && <div className={`ld-aviso ${aviso.tono}`} data-aviso={aviso.tono} role="status">{aviso.texto}</div>}
@@ -589,7 +626,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
             />
           )}
 
-          {pestana === "estadisticas" && puedeVerEstadisticas(yo) && <Estadisticas almacen={almacen} leads={leads} puedeStxp={veStxp} />}
+          {pestana === "estadisticas" && puedeVerEstadisticas(yo) && <Estadisticas almacen={almacen} leads={leads} puedeStxp={veStxp} vuelta={vuelta} onReintentar={() => setVuelta((n) => n + 1)} />}
         </>
       )}
 
@@ -597,8 +634,12 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
       {dialogo && dialogo.tipo !== "cliente" && (
         <Accion
           dialogo={dialogo} almacen={almacen}
+          error={errorDeNota}
           onCerrar={() => setDialogo(null)}
-          onHecho={async (id, r, texto) => { if (await tras(id, r, texto)) setDialogo(null); }}
+          onHecho={async (id, r, texto) => {
+            setErrorDeNota(r.ok ? null : textoDelFallo(r, lang));
+            if (await tras(id, r, texto, true)) setDialogo(null);
+          }}
         />
       )}
     </div>
@@ -627,14 +668,14 @@ function EtiquetaDeParecido({ parecido, otrosTabs }: { parecido: Parecido; otros
   return <span className="chip ld-parecido" data-parecido={parecido.clase} title={otrosTabs}>{texto}</span>;
 }
 
-function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHistorial, onLlamadas, cotizar, cotizaciones, cliente, onCliente, semana, sugerencia, onTelefono, parecido, otrosTabs }: {
+function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHistorial, onReintentaHistorial, onLlamadas, onReintentaLlamadas, cotizar, cotizaciones, cliente, onCliente, semana, sugerencia, onTelefono, parecido, otrosTabs }: {
   lead: Lead; ocupado: boolean; almacen: AlmacenDeLeads;
   /** Si comparte lugar con otro del mismo origen (parecidos.ts), y los números de esos otros para el título. */
   parecido?: Parecido; otrosTabs?: string;
-  historial: EventoLead[] | null | undefined;
-  /** 337: las llamadas de RingCentral a los teléfonos del lead (null = cargando; undefined = cerrada). */
-  llamadas: LlamadaDeLead[] | null | undefined;
-  onNota: () => void; onHistorial: () => void; onLlamadas: () => void;
+  /** El historial abierto (sin `filas` = cargando, o su fallo); undefined = cerrado. Igual las llamadas de RingCentral (337). */
+  historial: Panel<EventoLead> | undefined;
+  llamadas: Panel<LlamadaDeLead> | undefined;
+  onNota: () => void; onHistorial: () => void; onReintentaHistorial: () => void; onLlamadas: () => void; onReintentaLlamadas: () => void;
   /** 335: un teléfono que este lead no tiene y otro lead (o el cliente) sí. Solo si el contratista no tiene ninguno. */
   sugerencia: Sugerencia | null;
   /** 335: pone (o quita, con telefono null) el teléfono a mano de un lado. Devuelve si se guardó. */
@@ -771,11 +812,15 @@ function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHis
         {tdlr && <a className="btn btn-ghost btn-sm" href={tdlr} target="_blank" rel="noopener noreferrer" data-tdlr>TDLR ↗</a>}
         <span className="hint ld-tabs">{l.tabs_project}</span>
       </footer>
-      {historial !== undefined && (
+      {historial?.fallo !== undefined && (
+        <AvisoDeFallo className="ld-aviso rojo" data-historial-fallo onReintentar={onReintentaHistorial}
+          texto={`${t("The history could not be read", "No se pudo leer el historial")}: ${mensajeDeErrorAlCargar(historial.fallo, lang)}`} />
+      )}
+      {historial && historial.fallo === undefined && (
         <ul className="ld-historial" data-historial-lista>
-          {historial === null && <li className="hint">{t("Loading…", "Cargando…")}</li>}
-          {historial?.length === 0 && <li className="hint">{t("No history yet.", "Sin historial todavía.")}</li>}
-          {historial?.map((e) => (
+          {historial.filas === null && <li className="hint">{t("Loading…", "Cargando…")}</li>}
+          {historial.filas?.length === 0 && <li className="hint">{t("No history yet.", "Sin historial todavía.")}</li>}
+          {historial.filas?.map((e) => (
             <li key={e.id}>
               <b>{eventoLabel(e, lang)}</b> · {e.actor_name ?? e.subject_name ?? "—"} · {fecha(e.at)}
               {e.note ? <> — «{e.note}»</> : null}
@@ -783,7 +828,8 @@ function Tarjeta({ lead: l, ocupado, almacen, historial, llamadas, onNota, onHis
           ))}
         </ul>
       )}
-      {llamadas !== undefined && <LlamadasDelLead lead={l} lista={llamadas} almacen={almacen} />}
+      {llamadas !== undefined && <LlamadasDelLead lead={l} lista={llamadas.filas} almacen={almacen} onReintentar={onReintentaLlamadas}
+        fallo={llamadas.fallo === undefined ? undefined : mensajeDeErrorAlCargar(llamadas.fallo, lang)} />}
     </article>
   );
 }
@@ -964,8 +1010,10 @@ function FichaCruzada({ dialogo, onCerrar }: { dialogo: Extract<Dialogo, { tipo:
 }
 
 /** El diálogo de una acción sobre un lead: anotar, con etapa o solo con una nota. */
-function Accion({ dialogo, almacen, onCerrar, onHecho }: {
+export function Accion({ dialogo, almacen, error, onCerrar, onHecho }: {
   dialogo: Dialogo; almacen: AlmacenDeLeads;
+  /** Por qué no se guardó la última vez. Lo escrito se queda en su sitio hasta que se guarde o se cancele. */
+  error: string | null;
   onCerrar: () => void; onHecho: (id: string, r: Res<Lead>, texto: string) => Promise<void>;
 }) {
   const { t, lang } = usePrefs();
@@ -1010,6 +1058,11 @@ function Accion({ dialogo, almacen, onCerrar, onHecho }: {
           <textarea data-nota-texto value={nota} maxLength={NOTA_MAX} rows={4} onChange={(e) => setNota(e.target.value)}
             placeholder={t("What happened: who you spoke with, what they said, what is next…", "Qué pasó: con quién hablaste, qué dijeron, qué sigue…")} />
         </label>
+        {error && (
+          <p className="ld-telefono-error" role="alert" data-nota-error>
+            {t("The note was not saved. What you wrote is still here.", "La nota no se guardó. Lo que escribiste sigue aquí.")} {error}
+          </p>
+        )}
         <div className="ld-botones">
           <button type="button" className="btn btn-ghost" data-cancelar onClick={onCerrar}>{t("Cancel", "Cancelar")}</button>
           {dialogo.tipo === "nota" && (
@@ -1034,15 +1087,22 @@ function Admin({ leads, almacen, demo, vista, puedeStxp, onVista }: {
   onVista: (v: VistaDePool) => void;
 }) {
   const { t, lang } = usePrefs();
-  const [eventos, setEventos] = useState<EventoLead[]>([]);
+  // null = aún no llegó (o falló): lo que sale del historial se enseña con «—», no con ceros.
+  const [eventos, setEventos] = useState<EventoLead[] | null>(null);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   // El historial se relee cuando cambian los leads: una nota nueva cambia el tablero.
-  useEffect(() => { void almacen.eventos().then((r) => { if (r.ok) setEventos(r.valor); }); }, [almacen, leads]);
+  useEffect(() => {
+    let vivo = true;
+    void almacen.eventos().then((r) => { if (!vivo) return; if (r.ok) setEventos(r.valor); setFallo(r.ok ? null : r.error); });
+    return () => { vivo = false; };
+  }, [almacen, leads, vuelta]);
 
   // Todo el tablero cuenta solo los leads de la vista (y su historial): el pool que se eligió, o los dos.
   const leadsDeVista = useMemo(() => leadsDeLaVista(leads, vista), [leads, vista]);
   const eventosDeVista = useMemo(() => {
     const ids = new Set(leadsDeVista.map((l) => l.id));
-    return eventos.filter((e) => ids.has(e.lead_id));
+    return (eventos ?? []).filter((e) => ids.has(e.lead_id));
   }, [eventos, leadsDeVista]);
   const etiquetaVista = vista === "stxp" ? "STXP Pool" : vista === "gov" ? "GOV Pool" : t("Both", "Los dos");
 
@@ -1052,6 +1112,10 @@ function Admin({ leads, almacen, demo, vista, puedeStxp, onVista }: {
 
   return (
     <div className="ld-admin">
+      {fallo !== null && (
+        <AvisoDeFallo className="ld-aviso rojo ld-ancho-total" data-historial-no-leido onReintentar={() => setVuelta((n) => n + 1)}
+          texto={`${t("The history could not be read, so the numbers that come from it are missing or old", "No se pudo leer el historial; los números que salen de él faltan o son viejos")}: ${mensajeDeErrorAlCargar(fallo, lang)}`} />
+      )}
       {puedeStxp && (
         <div className="card ld-ancho-total" data-bloque="vista">
           <div className="ld-segmento" role="tablist" aria-label={t("Pool of the numbers", "Pool de los números")}>
@@ -1070,7 +1134,7 @@ function Admin({ leads, almacen, demo, vista, puedeStxp, onVista }: {
         <TablaEstandar id="leads-por-tienda" data-tabla="por-tienda" sinCaja filas={porTienda} claveDe={(p) => p.pool} columnas={[
           { key: "pool", en: "GOV Pool", es: "GOV Pool", ancho: 200, fija: true, valor: (p) => poolLabel(p.pool, lang) },
           ...ETAPAS.map((e) => ({ key: e, en: etapaLabel(e, "en"), es: etapaLabel(e, "es"), ancho: 120, numerico: true, valor: (p: (typeof porTienda)[number]) => p.porEtapa[e] })),
-          { key: "cotizados", en: "Ever quoted", es: "Alguna vez cotizado", ancho: 130, numerico: true, valor: (p) => p.cotizadosAlgunaVez },
+          { key: "cotizados", en: "Ever quoted", es: "Alguna vez cotizado", ancho: 130, numerico: true, valor: (p) => (eventos === null ? null : p.cotizadosAlgunaVez) },
           { key: "total", en: "Total", es: "Total", ancho: 110, numerico: true, valor: (p) => p.total },
         ]} />
       </div>
@@ -1083,7 +1147,7 @@ function Admin({ leads, almacen, demo, vista, puedeStxp, onVista }: {
           {sinTelefonoPorPool(leadsDeVista).map((p) => `${poolLabel(p.pool, lang)} ${p.n}`).join(" · ") || "—"}
         </p>
         <p className="hint" data-a-mano-este-mes>
-          <b>{t("Added by hand this month:", "Añadidos a mano este mes:")} {telefonosAMano(eventosDeVista, new Date()).total}</b>
+          <b>{t("Added by hand this month:", "Añadidos a mano este mes:")} {eventos === null ? "—" : telefonosAMano(eventosDeVista, new Date()).total}</b>
           {telefonosAMano(eventosDeVista, new Date()).porPersona.length > 0 && (
             <> — {telefonosAMano(eventosDeVista, new Date()).porPersona.map((x) => `${x.nombre} ${x.n}`).join(" · ")}</>
           )}
@@ -1092,7 +1156,7 @@ function Admin({ leads, almacen, demo, vista, puedeStxp, onVista }: {
 
       <div className="card" data-bloque="vendedores">
         <h2>👥 {t("By person (from the history)", "Por persona (del historial)")}</h2>
-        {vendedores.length === 0 ? <p className="hint">{t("Nobody has added a note yet.", "Nadie ha anotado todavía.")}</p> : (
+        {eventos === null ? <p className="hint">{fallo === null ? t("Loading…", "Cargando…") : "—"}</p> : vendedores.length === 0 ? <p className="hint">{t("Nobody has added a note yet.", "Nadie ha anotado todavía.")}</p> : (
           <TablaEstandar id="leads-por-persona" data-tabla="por-persona" sinCaja filas={vendedores} claveDe={(v) => String(v.id)} columnas={[
             { key: "nombre", en: "Person", es: "Persona", ancho: 220, fija: true, valor: (v) => v.nombre },
             { key: "notas", en: "Notes", es: "Notas", ancho: 110, numerico: true, valor: (v) => v.notas },

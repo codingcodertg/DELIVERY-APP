@@ -8,6 +8,7 @@ import type { TratosLeidos } from "@/lib/customers/tratos-de-la-base";
 import { diaDeTexas, mezclaTratos, type FiltroDeTratos, type Trato } from "@/lib/customers/tratos";
 import { stageInfo, stageLabel } from "@/lib/constants";
 import { fmtDateShort } from "@/lib/utils";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { TablaEstandar } from "@/components/TablaEstandar";
 
 type T = (en: string, es: string) => string;
@@ -42,14 +43,16 @@ export function HistorialDeTratos({ cliente, almacen, t }: { cliente: { id: numb
     return () => { vivo = false; };
   }, [cliente.id, cliente.account, almacen, lectura]);
   const filas = useMemo(() => (leido ? mezclaTratos(leido.tratos.filter((x) => x.clase === "orden"), leido.tratos.filter((x) => x.clase === "cotizacion"), filtro) : []), [leido, filtro]);
-  const cuantas = (c: "orden" | "cotizacion") => leido?.tratos.filter((x) => x.clase === c).length ?? 0;
+  // Una fuente que no se pudo leer no tiene cero: no se sabe cuántas.
+  const cuantas = (c: "orden" | "cotizacion") => (!leido || leido.fallan.includes(c) ? "—" : leido.tratos.filter((x) => x.clase === c).length);
+  const falladas = leido?.fallan.filter((c) => !leido.sinPermiso.includes(c)) ?? [];
 
   return (
     <section className="mt-4 rounded-2xl border border-slate-200 bg-white px-5 py-3" data-historial-de-tratos>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">📦 {t("Orders & quotes", "Órdenes y cotizaciones")}</h2>
         <div className="ml-auto flex flex-wrap gap-1" role="group" aria-label={t("Filter by type", "Filtrar por tipo")}>
-          {([["todo", t("All", "Todo"), (leido?.tratos.length ?? 0)], ["orden", t("Orders", "Órdenes"), cuantas("orden")], ["cotizacion", t("Quotes", "Cotizaciones"), cuantas("cotizacion")]] as const).map(([k, rotulo, n]) => (
+          {([["todo", t("All", "Todo"), !leido || falladas.length ? "—" : leido.tratos.length], ["orden", t("Orders", "Órdenes"), cuantas("orden")], ["cotizacion", t("Quotes", "Cotizaciones"), cuantas("cotizacion")]] as const).map(([k, rotulo, n]) => (
             <button key={k} type="button" aria-pressed={filtro === k} data-filtro-de-tratos={k} onClick={() => setFiltro(k)}
               className={filtro === k ? "chip on" : "chip"}>
               {rotulo} <span className="cnt">{n}</span>
@@ -58,18 +61,24 @@ export function HistorialDeTratos({ cliente, almacen, t }: { cliente: { id: numb
         </div>
       </div>
       <div className="mt-2">
-        {error && <p className="text-xs text-red-600" role="status">{error}</p>}
+        {error && <AvisoDeFallo className="text-xs text-red-600" texto={error} onReintentar={() => setLectura((n) => n + 1)} />}
         {!error && leido === null && <p className="text-xs text-slate-400">{t("Loading…", "Cargando…")}</p>}
         {leido && !leido.unidos && (
           <p className="text-xs text-slate-500" data-tratos-por-nombre>{t("Matched by account name (the order link is not active yet).", "Encontradas por el nombre de la cuenta (el enlace con las órdenes aún no está activo).")}</p>
         )}
-        {leido && leido.fallan.length > 0 && (
+        {falladas.length > 0 && (
+          <AvisoDeFallo className="text-xs text-red-600" data-tratos-no-leidos onReintentar={() => setLectura((n) => n + 1)}
+            texto={falladas.length === 2 ? t("The orders and quotes could not be read.", "No se pudieron leer las órdenes ni las cotizaciones.")
+              : falladas[0] === "orden" ? t("The orders could not be read: they are missing here.", "No se pudieron leer las órdenes: aquí faltan.")
+                : t("The quotes could not be read: they are missing here.", "No se pudieron leer las cotizaciones: aquí faltan.")} />
+        )}
+        {leido && leido.sinPermiso.length > 0 && (
           <p className="text-xs text-slate-500" role="status">
-            {leido.fallan.includes("orden") && t("Orders are not available to you here. ", "Las órdenes no están disponibles para ti aquí. ")}
-            {leido.fallan.includes("cotizacion") && t("Quotes are not available to you here.", "Las cotizaciones no están disponibles para ti aquí.")}
+            {leido.sinPermiso.includes("orden") && t("Orders are not available to you here. ", "Las órdenes no están disponibles para ti aquí. ")}
+            {leido.sinPermiso.includes("cotizacion") && t("Quotes are not available to you here.", "Las cotizaciones no están disponibles para ti aquí.")}
           </p>
         )}
-        {leido && filas.length === 0 && <p className="text-xs text-slate-400">{t("Nothing recorded with this customer yet.", "Aún no hay nada con este cliente.")}</p>}
+        {leido && leido.fallan.length === 0 && filas.length === 0 && <p className="text-xs text-slate-400">{t("Nothing recorded with this customer yet.", "Aún no hay nada con este cliente.")}</p>}
         {filas.length > 0 && (
           <TablaEstandar id="clientes-historial-de-tratos" data-tabla="filas-de-tratos" sinCaja filas={filas} claveDe={(x) => `${x.clase}-${x.id}`} onFila={(x) => setAbierto(x)}
             columnas={[

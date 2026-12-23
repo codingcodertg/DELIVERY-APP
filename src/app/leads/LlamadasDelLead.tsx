@@ -5,6 +5,7 @@ import { telefonosDeLead, type LadoDelTelefono, type LlamadaDeLead } from "@/lib
 import { fecha, type Lead } from "@/lib/leads/reglas";
 import { telefonoBonito } from "@/lib/leads/telefonos";
 import { duracionDeLlamada, esLlamadaPerdida } from "@/lib/ringcentral-choferes/choferes";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { ReproductorDeGrabacion } from "@/components/ringcentral/ReproductorDeGrabacion";
 
 /**
@@ -12,7 +13,11 @@ import { ReproductorDeGrabacion } from "@/components/ringcentral/ReproductorDeGr
  * la duración y, si la hay, la grabación. La grabación se pide firmada al pulsar «Escuchar» y se toca con el mismo
  * reproductor de los candidatos (velocidad 1×, 1.5×, 2×). Sin llamadas, lo dice.
  */
-export function LlamadasDelLead({ lead, lista, almacen }: { lead: Lead; lista: LlamadaDeLead[] | null; almacen: AlmacenDeLeads }) {
+export function LlamadasDelLead({ lead, lista, fallo, onReintentar, almacen }: {
+  lead: Lead; lista: LlamadaDeLead[] | null; almacen: AlmacenDeLeads;
+  /** No se pudieron leer (y no porque la base las niegue): se dice, en vez de «aún no hay». */
+  fallo?: string; onReintentar?: () => void;
+}) {
   const { t } = usePrefs();
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +34,7 @@ export function LlamadasDelLead({ lead, lista, almacen }: { lead: Lead; lista: L
     setUrls((prev) => ({ ...prev, [llamada.id]: r.valor }));
   };
 
+  if (fallo) return <AvisoDeFallo className="ld-aviso rojo" data-llamadas-fallo texto={`${t("The calls could not be read", "No se pudieron leer las llamadas")}: ${fallo}`} onReintentar={onReintentar} />;
   if (lista === null) return <ul className="ld-historial" data-llamadas-lista><li className="hint">{t("Loading…", "Cargando…")}</li></ul>;
 
   return (

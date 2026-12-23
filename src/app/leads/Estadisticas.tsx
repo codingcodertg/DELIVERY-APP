@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
+import { hoyEnBrownsville, sumarDias } from "@/lib/recruiting/hora-de-brownsville";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import type { AlmacenDeLeads } from "@/lib/leads/almacen";
 import type { EventoLead, Lead, VistaDePool } from "@/lib/leads/reglas";
 import { fecha, leadsDeLaVista } from "@/lib/leads/reglas";
+import { textoDelFallo } from "@/lib/leads/lectura";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import {
-  estadisticasDeUso, periodoDeDias, periodoPersonalizado, type FilaDeUso, type LlamadasDeVendedor, type Periodo,
+  estadisticasDeUso, periodoDeDias, periodoPersonalizado, type FilaDeUso, type LlamadasDeVendedor, type Periodo, type PersonaConNombre,
 } from "@/lib/leads/estadisticas";
-
-/** «AAAA-MM-DD» del día local de una fecha. */
-const diaTexto = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 type Modo = "7" | "30" | "propio";
 
@@ -18,24 +18,29 @@ type Modo = "7" | "30" | "propio";
  * mano. El historial lo cuenta la pantalla; las llamadas las cuenta la base (337), por el nombre de RingCentral. Las
  * definiciones de cada columna están en `estadisticas.ts`.
  */
-export function Estadisticas({ almacen, leads, puedeStxp }: {
+export function Estadisticas({ almacen, leads, puedeStxp, vuelta, onReintentar }: {
   almacen: AlmacenDeLeads;
   /** Los leads a la vista: dicen de qué pool es cada movimiento del historial. */
   leads: readonly Lead[];
   /** ¿Puede ver el STXP Pool? Solo entonces hay interruptor de pool. */
   puedeStxp: boolean;
+  /** Sube con cada «Actualizar»: se releen también el historial y las llamadas (no con cada cambio de la lista). */
+  vuelta: number;
+  onReintentar: () => void;
 }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   // D-1145 (Roberto, 2026-11-23, con ESTA tabla delante: «I would like to be able to switch between government pool and
   // permit pool, because I don't know… what is this, both?»): eran los dos, y no lo decía. Ahora lo dice y se elige. Nace en
   // «los dos», que es lo que la tabla enseñaba: los números no cambian solos.
   const [vista, setVista] = useState<VistaDePool>("ambos");
   const [modo, setModo] = useState<Modo>("7");
-  const hoy = useMemo(() => new Date(), []);
-  const [desdeTxt, setDesdeTxt] = useState(() => { const d = new Date(hoy); d.setDate(d.getDate() - 6); return diaTexto(d); });
-  const [hastaTxt, setHastaTxt] = useState(() => diaTexto(hoy));
+  const hoy = useMemo(() => hoyEnBrownsville(), []);
+  const [desdeTxt, setDesdeTxt] = useState(() => sumarDias(hoy, -6));
+  const [hastaTxt, setHastaTxt] = useState(hoy);
   const [eventos, setEventos] = useState<EventoLead[] | null>(null);
-  const [llamadas, setLlamadas] = useState<{ porVendedor: LlamadasDeVendedor[]; total: number } | null>(null);
+  // `porVendedor` null = no se pudieron leer: la columna sale con «—», no con ceros, y abajo se dice por qué.
+  const [llamadas, setLlamadas] = useState<{ porVendedor: LlamadasDeVendedor[] | null; total: number; fallo?: string } | null>(null);
+  const [personas, setPersonas] = useState<PersonaConNombre[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const periodo: Periodo | null = useMemo(
@@ -45,9 +50,15 @@ export function Estadisticas({ almacen, leads, puedeStxp }: {
 
   useEffect(() => {
     let vivo = true;
-    void almacen.eventos().then((r) => { if (!vivo) return; if (r.ok) setEventos(r.valor); else setError(r.error); });
+    void almacen.eventos().then((r) => {
+      if (!vivo) return;
+      if (r.ok) { setEventos(r.valor); setError(null); } else setError(textoDelFallo(r, lang, "cargar"));
+    });
+    void almacen.personas?.().then((r) => { if (vivo && r.ok) setPersonas(r.valor); });
     return () => { vivo = false; };
-  }, [almacen]);
+    // El idioma no relee nada: solo es el del aviso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [almacen, vuelta]);
 
   useEffect(() => {
     if (!periodo) { setLlamadas(null); return; }
@@ -55,11 +66,12 @@ export function Estadisticas({ almacen, leads, puedeStxp }: {
     setLlamadas(null);
     void almacen.llamadasPorVendedor(periodo).then((r) => {
       if (!vivo) return;
-      // Sin la 337 o sin permiso, las llamadas no salen: la tabla sigue, con cero llamadas y el aviso de abajo.
-      setLlamadas(r.ok ? r.valor : { porVendedor: [], total: 0 });
+      // Sin la 337, sin permiso o con un fallo, la tabla sigue, sin las llamadas y con el aviso de abajo.
+      setLlamadas(r.ok ? r.valor : { porVendedor: null, total: 0, fallo: textoDelFallo(r, lang, "cargar") });
     });
     return () => { vivo = false; };
-  }, [almacen, periodo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [almacen, periodo, vuelta]);
 
   // El historial de la vista: con un pool elegido, solo los movimientos de sus leads. Las llamadas las cuenta la base por
   // vendedor, sin pool: con un pool elegido se dice que son de los dos.
@@ -68,7 +80,7 @@ export function Estadisticas({ almacen, leads, puedeStxp }: {
     const ids = new Set(leadsDeLaVista(leads, vista).map((l) => l.id));
     return eventos.filter((e) => ids.has(e.lead_id));
   }, [eventos, leads, vista, puedeStxp]);
-  const resumen = eventosDeVista && periodo && llamadas ? estadisticasDeUso(eventosDeVista, periodo, llamadas.porVendedor, llamadas.total) : null;
+  const resumen = eventosDeVista && periodo && llamadas ? estadisticasDeUso(eventosDeVista, periodo, llamadas.porVendedor, llamadas.total, personas) : null;
   const etiquetaVista = vista === "stxp" ? "STXP Pool" : vista === "gov" ? "GOV Pool" : t("GOV Pool and STXP Pool together", "GOV Pool y STXP Pool juntos");
 
   const columnas: ColumnaEstandar<FilaDeUso>[] = [
@@ -120,7 +132,14 @@ export function Estadisticas({ almacen, leads, puedeStxp }: {
             {!periodo && <p className="hint ld-telefono-error" role="alert">{t("Check the dates: the start cannot be after the end.", "Revisa las fechas: el inicio no puede ir después del fin.")}</p>}
           </div>
         )}
-        {error && <p className="hint ld-telefono-error" role="alert">{error}</p>}
+        {error && (
+          <AvisoDeFallo className="ld-aviso rojo" data-estadisticas-no-leidas onReintentar={onReintentar}
+            texto={`${t("The history could not be read", "No se pudo leer el historial")}: ${error}${eventos ? ` ${t("These are the last numbers loaded.", "Estos son los últimos números que se cargaron.")}` : ""}`} />
+        )}
+        {llamadas?.fallo && (
+          <AvisoDeFallo className="ld-aviso rojo" data-llamadas-no-leidas onReintentar={onReintentar}
+            texto={`${t("The calls could not be read, so that column is empty", "No se pudieron leer las llamadas; por eso esa columna va vacía")}: ${llamadas.fallo}`} />
+        )}
         {!resumen && !error && <p className="hint">{t("Loading…", "Cargando…")}</p>}
         {resumen && resumen.filas.length === 0 && <p className="hint" data-sin-uso>{t("Nobody has used the app in this period.", "Nadie ha usado la app en este periodo.")}</p>}
         {resumen && resumen.filas.length > 0 && (
@@ -139,8 +158,8 @@ export function Estadisticas({ almacen, leads, puedeStxp }: {
         {resumen && resumen.llamadasSinVendedor > 0 && (
           <p className="hint" data-sin-vendedor>
             {t(
-              `${resumen.llamadasSinVendedor} calls in this period are not assigned to a rep: their RingCentral name does not match a name in the app.`,
-              `${resumen.llamadasSinVendedor} llamadas de este periodo no se asignan a ningún vendedor: su nombre en RingCentral no coincide con el de la app.`,
+              `${resumen.llamadasSinVendedor} calls in this period are not assigned to a rep: RingCentral sent no name, or that name does not match one single person in the app.`,
+              `${resumen.llamadasSinVendedor} llamadas de este periodo no se asignan a ningún vendedor: RingCentral no mandó nombre, o ese nombre no coincide con el de una sola persona de la app.`,
             )}
           </p>
         )}

@@ -3,6 +3,8 @@
 import { mensajeDeErrorAlCargar } from "@/lib/mensaje-de-error";
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { contextoDeClientes } from "@/lib/ayuda-contextos";
+import { conLasCambiadas, desdeCuando, fundeCambiadas, useAlVolver } from "@/lib/al-volver";
+import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
@@ -54,7 +56,7 @@ import {
   type ClaveDeColumna, type Cliente, type Filtro, type Orden, type PreferenciaDeColumnas,
 } from "@/lib/customers/reglas";
 
-type Estado = { tipo: "cargando" } | { tipo: "sinTabla" } | { tipo: "error"; texto: string } | { tipo: "listo" };
+type Estado = { tipo: "cargando" } | { tipo: "sinTabla" } | { tipo: "error"; texto: string } | { tipo: "listo"; /** La última relectura falló: se sigue viendo la lista de antes. */ fallo?: string };
 /** La ficha abierta en su ventana; `editar`: abre ya editando («✏️ Editar» de la página, D-648). */
 // D-857: `borrador`, el alta abre con el borrador elegido en «💾 Borradores».
 type Ficha = { tipo: "ver"; cliente: Cliente; editar?: boolean } | { tipo: "nuevo"; borrador?: BorradorGuardado };
@@ -107,7 +109,11 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
 
   const cargar = useCallback(async () => {
     const r = await almacen.leer();
-    if (!r.ok) { setEstado(r.sinTabla ? { tipo: "sinTabla" } : { tipo: "error", texto: mensajeDeErrorAlCargar(r.error) }); return; }
+    if (!r.ok) {
+      const texto = mensajeDeErrorAlCargar(r.error);
+      setEstado((antes) => (antes.tipo === "listo" ? { tipo: "listo", fallo: texto } : r.sinTabla ? { tipo: "sinTabla" } : { tipo: "error", texto }));
+      return;
+    }
     // D-NEXT (385): en la demo de un vendedor, la lista que le daría la base (en la base real lo hace la RLS).
     setLista(demo && esVendedor ? r.valor.filter((c) => veLaFila({ store: c.store, rep_id: c.rep_id ?? null, rep2_id: c.rep2_id ?? null, created_by: c.created_by ?? null }, { id: userId, role: "sales", store: miTienda, tiendasQueVenTodo: demoTiendasQueVenTodo ?? [], tiendasVencidas: demoTraslado && demoTraslado.dias <= 0 ? [demoTraslado.tienda] : [] })) : r.valor);
     setEstado({ tipo: "listo" });
@@ -127,10 +133,12 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   const [solicitudes, setSolicitudes] = useState<SolicitudDeCliente[]>([]);
   const [verSolicitudes, setVerSolicitudes] = useState(false);
   const [avisoDeSolicitud, setAvisoDeSolicitud] = useState<string | null>(null);
+  const [falloDeSolicitudes, setFalloDeSolicitudes] = useState<string | null>(null);
   const cargaSolicitudes = useCallback(async () => {
     if (!esAdmin && !altaComoSolicitud && !edicionComoSolicitud) return;
     const r = await almacen.solicitudes();
     if (r.ok) setSolicitudes(r.valor);
+    setFalloDeSolicitudes(r.ok ? null : mensajeDeErrorAlCargar(r.error));
   }, [almacen, esAdmin, altaComoSolicitud, edicionComoSolicitud]);
   useEffect(() => { void cargaSolicitudes(); }, [cargaSolicitudes]);
   // D-NEXT (438): las cuentas de la tienda de la que se fue, con sus días. Sin la 438 no hay ninguna y nada cambia.
@@ -202,14 +210,22 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
   // D-740 (215): el vendedor busca en TODA la empresa. Con dos letras o más, y tras un respiro, se pregunta a la base;
   // lo que llegue y no esté ya en su lista se pinta como fila que no se abre (`puedeAbrirCliente`).
   const [encontrados, setEncontrados] = useState<Cliente[]>([]);
+  // Si esa búsqueda falla, no se dice «nada coincide»: no se sabe.
+  const [falloDeBusqueda, setFalloDeBusqueda] = useState<string | null>(null);
+  const [otraBusqueda, setOtraBusqueda] = useState(0);
   useEffect(() => {
+    setFalloDeBusqueda(null);
     if (!seBuscaEnTodaLaEmpresa(filtro.busca, vistaAcotada)) { setEncontrados([]); return; }
     let vivo = true;
     const h = setTimeout(() => {
-      void almacen.buscarEnTodaLaEmpresa(filtro.busca.trim()).then((r) => { if (vivo && r.ok) setEncontrados(r.valor); });
+      void almacen.buscarEnTodaLaEmpresa(filtro.busca.trim()).then((r) => {
+        if (!vivo) return;
+        setEncontrados(r.ok ? r.valor : []);
+        setFalloDeBusqueda(r.ok ? null : mensajeDeErrorAlCargar(r.error));
+      });
     }, RETARDO_DE_BUSQUEDA_MS);
     return () => { vivo = false; clearTimeout(h); };
-  }, [filtro.busca, vistaAcotada, almacen]);
+  }, [filtro.busca, vistaAcotada, almacen, otraBusqueda]);
   // Lo que solo llegó por la búsqueda viene con pocas columnas: no se abre, aunque diga ser suyo (438: la cuenta ya vencida).
   const enLista = useMemo(() => new Set(lista.map((c) => c.id)), [lista]);
   const listaConEncontrados = useMemo(() => conLosEncontrados(lista, encontrados), [lista, encontrados]);
@@ -334,8 +350,25 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
     setFicha({ tipo: "ver", cliente: c });
   };
 
+  // Al volver a la ventana (`al-volver.ts`): solo los clientes tocados desde lo último que se tiene; si no cuadra cuántos
+  // ve (uno que pasó a otro vendedor), la lista entera. Y las solicitudes, solo si cambió cuáles esperan decisión.
+  useAlVolver(async () => {
+    const desde = desdeCuando(lista);
+    if (estado.tipo !== "listo" || !desde || !almacen.cambiados) await cargar();
+    else {
+      const r = await almacen.cambiados(desde);
+      if (r.ok && !conLasCambiadas(lista, r.valor)) await cargar();
+      else if (r.ok) { setLista((prev) => fundeCambiadas(prev, r.valor.filas)); setEstado({ tipo: "listo" }); }
+    }
+    if ((!esAdmin && !altaComoSolicitud && !edicionComoSolicitud) || !almacen.solicitudesAbiertas) return;
+    const abiertas = await almacen.solicitudesAbiertas();
+    const mias = solicitudes.filter((s) => s.status === "pending" || s.status === "review").map((s) => `${s.id}:${s.status}`);
+    if (falloDeSolicitudes !== null || (abiertas.ok && [...abiertas.valor].sort().join() !== mias.sort().join())) await cargaSolicitudes();
+  }, { activo: !demo, pausado: !!ficha || verSolicitudes || verBorradores || verAjusteDeTiendas || !!pidiendo || !!abierta });
+
   // La tabla vacía dice por qué (solo texto: nada de esto cambia qué filas salen).
   const porQueVacia = () => {
+    if (falloDeBusqueda) return t("The search did not work.", "La búsqueda no funcionó.");
     if (lista.length === 0) return t("No customers yet.", "Aún no hay clientes.");
     if (filtro.archivados && vista.length === 0) return t("Nothing is archived.", "No hay nada archivado.");
     if (filtro.busca.trim()) return t(`Nothing matches «${filtro.busca.trim()}». Check the spelling or clear the search.`, `Nada coincide con «${filtro.busca.trim()}». Revisa cómo está escrito o borra la búsqueda.`);
@@ -393,6 +426,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
           {(esAdmin || altaComoSolicitud || edicionComoSolicitud) && (
             <Button variant="outline" onClick={() => setVerSolicitudes(true)} data-abrir-solicitudes>
               📝 {t("Requests", "Solicitudes")} {solicitudesPendientes > 0 && <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-xs text-amber-800" data-solicitudes-pendientes>{solicitudesPendientes}</span>}
+              {falloDeSolicitudes !== null && <span className="ml-1 rounded-full bg-red-100 px-1.5 text-xs text-red-800" title={t("The requests could not be read", "No se pudieron leer las solicitudes")} data-solicitudes-fallo>!</span>}
             </Button>
           )}
           {/* D-857: los borradores del alta, aparte, junto a «+ Nuevo cliente». Solo si hay alguno y solo quien puede crear. */}
@@ -503,7 +537,15 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
           {t("The customers table does not exist yet (migration 180 is not applied).", "La tabla de clientes aún no existe (la migración 180 no está aplicada).")}
         </p>
       )}
-      {estado.tipo === "error" && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" data-cli-aviso="error">{t("Could not load the customers: ", "No se pudieron cargar los clientes: ")}{estado.texto}</p>}
+      {estado.tipo === "error" && <AvisoDeFallo className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" data-cli-aviso="error" onReintentar={() => void cargar()} texto={t("Could not load the customers: ", "No se pudieron cargar los clientes: ") + estado.texto} />}
+      {estado.tipo === "listo" && estado.fallo !== undefined && (
+        <AvisoDeFallo className="mb-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" data-cli-aviso="relectura" onReintentar={() => void cargar()}
+          texto={t("The list could not be refreshed; this is the last one loaded: ", "No se pudo actualizar la lista; esta es la última que se cargó: ") + estado.fallo} />
+      )}
+      {estado.tipo === "listo" && falloDeBusqueda !== null && (
+        <AvisoDeFallo className="mb-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" data-busqueda-fallida onReintentar={() => setOtraBusqueda((n) => n + 1)}
+          texto={t("Could not search the whole company: ", "No se pudo buscar en toda la empresa: ") + falloDeBusqueda} />
+      )}
 
       {/* Cabecera bloqueada y barra de arriba (D-649), como Órdenes desde D-398. Roberto: «Need to be able to scroll down and
           still see headers» y «the bar is at the very bottom so probably better to have the bar above the locked headers». La
@@ -760,7 +802,7 @@ export function Clientes({ demo, puedeEditar, puedeDarDeAlta = false, esAdmin = 
         />
       )}
       {verSolicitudes && (
-        <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} esVendedor={esVendedor} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} />
+        <SolicitudesDeCliente inicial={solicitudInicial} solicitudes={solicitudes} clientes={lista} esAdmin={puedeDecidirSolicitudes} esVendedor={esVendedor} almacen={almacen} onDecidida={() => { void cargar(); void cargaSolicitudes(); }} onClose={() => { setVerSolicitudes(false); setSolicitudInicial(null); }} t={t} fallo={falloDeSolicitudes} onReintentar={() => void cargaSolicitudes()} />
       )}
       {verAjusteDeTiendas && <AjusteDeTiendas almacen={almacen} onClose={() => setVerAjusteDeTiendas(false)} t={t} />}
       {pidiendo && <PedirVendedor cliente={pidiendo} vendedores={vendedores} paraMi={esVendedor && !puedePedirVendedor} onClose={() => setPidiendo(null)} t={t} />}

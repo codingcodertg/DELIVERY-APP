@@ -10,6 +10,7 @@
 
 // Los teléfonos (335) viven en telefonos.ts, que solo importa tipos de aquí: no hay ciclo en tiempo de ejecución.
 import { sinTelefono } from "./telefonos";
+import { diaDeChicago } from "./semanas";
 
 export type EstadoLead = "free" | "taken" | "won" | "review" | "archived";
 
@@ -89,6 +90,8 @@ export interface Lead {
   times_seen?: number;
   /** La última carga que lo trajo (328). null = no se registró (las cargas viejas no lo guardaron). */
   last_seen_at?: string | null;
+  /** Cuándo se tocó la fila por última vez: de ahí sale qué releer al volver a la ventana (`al-volver.ts`). */
+  updated_at?: string | null;
   /**
    * Teléfonos añadidos A MANO (335). Viven en sus columnas: ningún import los toca. Si hay, la pantalla enseña este
    * y no el del Excel (`telefonoDeContratista` / `telefonoDeOtro` en telefonos.ts). Opcionales por la base vieja y el demo.
@@ -379,7 +382,7 @@ const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toL
  * texto o número, incluido quién anotó la última vez, teléfonos y la razón del cruce. Fuera quedan solo los ids y las
  * fechas en bruto (no se buscan a mano).
  */
-const NO_SE_BUSCA = new Set(["id", "holder", "last_by", "customer_match_id", "taken_at", "touched_at", "follow_up_at", "last_at", "matched_at", "distance_miles", "times_seen", "last_seen_at",
+const NO_SE_BUSCA = new Set(["id", "holder", "last_by", "customer_match_id", "taken_at", "touched_at", "follow_up_at", "last_at", "matched_at", "distance_miles", "times_seen", "last_seen_at", "updated_at",
   "owner_phone_manual_by", "owner_phone_manual_at", "tenant_phone_manual_by", "tenant_phone_manual_at"]);
 /** Los dígitos de los campos de teléfono: «9565550123» encuentra «(956) 555-0123» y sus versiones (335). */
 function textoDe(l: Lead, extra?: (l: Lead) => string): string {
@@ -682,9 +685,9 @@ export function dinero(n: number | null): string {
 export function numero(n: number | null): string {
   return n === null ? "—" : Math.round(n).toLocaleString("en-US");
 }
-/** Una fecha `AAAA-MM-DD` (o un instante ISO) como MM/DD/AAAA, sin pasar por zonas horarias. */
+/** Una fecha `AAAA-MM-DD` tal cual, o el día de Texas de un instante ISO, como MM/DD/AAAA. */
 export function fecha(iso: string | null): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((/^\d{4}-\d{2}-\d{2}$/.test(iso ?? "") ? iso : diaDeChicago(iso)) ?? "");
   return m ? `${m[2]}/${m[3]}/${m[1]}` : "—";
 }
 

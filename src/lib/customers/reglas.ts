@@ -4,7 +4,8 @@ import { colocaColumna, mueveColumna, ordenEfectivo } from "@/lib/orden-de-colum
 import { contactosDe } from "./contactos";
 import { espejoDeContactos, formatoDeCampo, normalizaContactos, type Contacto } from "./formato";
 import { SIN_ASIGNAR } from "./pedir-vendedor";
-import { ETIQUETA_PREEXISTENTE, esPreexistente } from "./vendedores";
+import { ETIQUETA_PREEXISTENTE, esPreexistente, NOMBRE_NO_DISPONIBLE } from "./vendedores";
+import { diaDe } from "./fechas";
 import { rangoDeTermino, terminoAceptado, terminoDeFicha, terminoLabel } from "./terminos";
 
 /**
@@ -735,7 +736,7 @@ export function textoDeFila(c: Cliente, fila: FilaDeFicha, t: T): string {
 }
 
 /**
- * D-NEXT: el vendedor de comisión SOLO sale de `rep_id` (su nombre, o el id si el perfil no está cargado), nunca de las
+ * D-NEXT: el vendedor de comisión SOLO sale de `rep_id` (su nombre, o «Name not available» si no se conoce), nunca de las
  * iniciales viejas de QuickBooks; «MR-PRE» le añade «· Pre-existing». Sin rep_id, null.
  */
 export function nombreDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_store" | "rep2_id" | "rep2_name" | "rep2_store">, t: T): string | null {
@@ -743,10 +744,10 @@ export function nombreDeComision(c: Pick<Cliente, "rep_id" | "rep_name" | "rep_s
   return nombres.length ? nombres.join(" + ") : null;
 }
 
-/** Uno de los dos vendedores: su nombre (o el id) y «· Pre-existing» si sus iniciales acaban en -PRE. */
+/** Uno de los dos vendedores: su nombre (nunca el id, D-707) y «· Pre-existing» si sus iniciales acaban en -PRE. */
 export function unVendedor(id: string | null | undefined, nombre: string | null | undefined, ini: string | null | undefined, t: T): string | null {
   if (!id) return null;
-  const n = (nombre ?? "").trim() || id;
+  const n = (nombre ?? "").trim() || t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es);
   return esPreexistente(ini) ? `${n} · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}` : n;
 }
 
@@ -891,9 +892,9 @@ export function dinero(n: number | null): string {
   return n === null ? "—" : `$${Math.round(n).toLocaleString("en-US")}`;
 }
 
-/** Una fecha `AAAA-MM-DD` (o un instante ISO) como MM/DD/AAAA, sin pasar por zonas horarias. */
+/** Una fecha `AAAA-MM-DD` tal cual, o el día de Texas de un instante ISO, como MM/DD/AAAA. */
 export function fecha(iso: string | null): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(diaDe(iso));
   return m ? `${m[2]}/${m[3]}/${m[1]}` : "—";
 }
 
@@ -945,7 +946,7 @@ export function textoDeValor(key: ClaveDeColumna, v: Cliente[keyof Cliente], t: 
     case "updated_at": return fecha(v as string | null);
     case "archived_reason": return motivoLabel(v as string | null, t);
     // D-742 (el dueño: «en vendedor en customer si está empty que se ponga unassigned»).
-    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v).replaceAll(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`);
+    case "rep_id": return v === null || v === undefined || v === "" ? t(SIN_ASIGNAR.en, SIN_ASIGNAR.es) : String(v).replaceAll(NOMBRE_NO_DISPONIBLE.en, t(NOMBRE_NO_DISPONIBLE.en, NOMBRE_NO_DISPONIBLE.es)).replaceAll(` · ${ETIQUETA_PREEXISTENTE.en}`, ` · ${t(ETIQUETA_PREEXISTENTE.en, ETIQUETA_PREEXISTENTE.es)}`);
     default: return v === null || v === undefined || v === "" ? "—" : String(v);
   }
 }
