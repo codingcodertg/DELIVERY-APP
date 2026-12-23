@@ -5,6 +5,7 @@ import { isStoreToStore, type OrderTypeRules } from "@/lib/required";
 import { origenDeLaRecogida } from "@/lib/recogida-libre";
 import { tipoDeClienteDeLaOrden } from "@/lib/customer-type";
 import { esTramoEntreTiendas } from "@/lib/relevo-etiqueta";
+import { paresDeRelevo, type PasoParaElRelevo } from "@/lib/relevo-a-tiempo";
 import { tiendaConPuntoDeAjustes } from "@/lib/tienda-de-ajustes";
 import { choferParaElMotor, COLUMNAS_DE_CHOFER, COLUMNAS_OPCIONALES_DE_CHOFER, esVentanaDura, opcionesDeReparto, pesosDeRuta, topeDeRetrasoMin, type ChoferParaElMotor } from "@/lib/route-settings";
 import { prioridadDe } from "@/lib/prioridad";
@@ -56,10 +57,15 @@ type OrdenDeLaBase = Pick<Delivery,
   /** D-418. Puede no venir: una base sin la 151 no tiene la columna. */
   requirements?: Delivery["requirements"];
   /** D-898 (256). Puede no venir: una base sin la 256 no tiene la columna. Marca el tramo a de un relevo (`esTramoEntreTiendas`). */
-  relay_step?: number | null };
+  relay_step?: number | null;
+  /** El número de la orden: lo comparten los pasos de un relevo. Opcional para quien construye la fila a mano. */
+  order_no?: number | null };
 
 export interface DatosDelDia {
   ordenes: readonly OrdenDeLaBase[];
+  /** Los pasos de los relevos de ese día EN CUALQUIER ETAPA (`ordenes` solo trae lo que se rutea): para saber si el paso a ya
+   *  se entregó, o va en camino sin hora en el plan (D-NEXT). Sin ellos, cuentan los de `ordenes`. */
+  pasosDelRelevo?: readonly PasoParaElRelevo[];
   choferes: readonly Pick<Profile, "id" | "full_name" | "role">[];
   ajustesDeChofer: readonly DriverSettings[];
   settings: Pick<Settings, "stores" | "accounts" | "order_type_rules" | "route_buckets" | "driver_capacity" | "default_truck_capacity" |
@@ -85,13 +91,18 @@ export interface DatosDelDia {
 /** Las columnas de una orden que lee «Planificar el día». `priority` (147) y `requirements` (151) no están: las añade
  *  `leeOrdenesDelDia` solo si la base las tiene. */
 export const COLUMNAS_DE_ORDEN =
-  "id, stage, order_code, order_type, store, pickup_name, pickup_address, delivery_name, delivery_address, delivery_lat, delivery_lng, delivery_windows, est_pallets, actual_pallets, pickup_duration, delivery_duration, assigned_driver, input_date, input_time, account, customer_type, is_training, updated_at, invoice_num";
+  "id, stage, order_code, order_type, store, pickup_name, pickup_address, delivery_name, delivery_address, delivery_lat, delivery_lng, delivery_windows, est_pallets, actual_pallets, pickup_duration, delivery_duration, assigned_driver, input_date, input_time, account, customer_type, order_no, is_training, updated_at, invoice_num";
 
 /** Las que se piden si la base las tiene, en este orden. */
 export const COLUMNAS_OPCIONALES_DE_ORDEN = ["priority", "requirements", "plan_rank", "pickup_point_lat", "pickup_point_lng", "relay_step"] as const;
 
 type Lectura = LecturaConError<unknown[] | null>;
 export { leeConOpcionales };
+
+/** Las columnas de un paso de relevo, y los números de las órdenes del día que tienen un paso b (o c…): si no hay, no se lee nada. */
+export const COLUMNAS_DE_PASO = "id, order_no, relay_step, stage, is_training";
+export const numerosConRelevo = (ordenes: readonly Pick<OrdenDeLaBase, "order_no" | "relay_step">[]): number[] =>
+  [...new Set(ordenes.filter((o) => (o.relay_step ?? 0) > 1 && o.order_no != null).map((o) => o.order_no as number))].sort((a, b) => a - b);
 
 /**
  * Lee las órdenes del día pidiendo también `priority` (147) y `requirements` (151). Sin una de ellas, se lee sin ella:
@@ -266,9 +277,13 @@ export function entradaDelDia(datos: DatosDelDia): EntradaDelDia {
     const validas = ruteables.has(chofer) ? paradas.filter((p) => enElPlan.has(ordenDeLaParte(p.orden))) : [];
     if (validas.length) secuenciaFijada[chofer] = validas.map((p) => ({ orden: p.orden, tipo: p.tipo }));
   }
+  // Los relevos del día (D-NEXT): el paso b que entra al plan y su paso a sin entregar, esté o no en el plan. Se miran ANTES
+  // de apartar nada: un a en una ruta bloqueada o ya en camino también cuenta (no tendrá hora, y se avisa).
+  const pasos = new Map<string, PasoParaElRelevo>([...datos.ordenes.map((d) => ({ ...d, order_no: d.order_no ?? null })), ...(datos.pasosDelRelevo ?? [])].map((d) => [d.id, d]));
+  const relevos = paresDeRelevo([...pasos.values()]).filter((r) => enElPlan.has(r.paso));
   // Entregar antes lo que está de paso (D-464): «Armar rutas» lo lleva siempre, con la banda de siempre; el motor solo, no.
   const parametros: Parametros = { ...PARAMETROS_POR_DEFECTO, pesos: { ...pesosDeRuta(settings), ...(afinidadDe ? { historia: pesoHistoria } : {}) }, topeTardeAnchaMin: topeDeRetrasoMin(settings), ...opcionesDeReparto(settings), dePaso: TOLERANCIA_DE_PASO };
-  return { entrada: { ordenes, choferes, matriz: {}, ...(Object.keys(secuenciaFijada).length ? { secuenciaFijada } : {}) }, parametros, puntos, fotos, fuera, choferesFuera };
+  return { entrada: { ordenes, choferes, matriz: {}, ...(Object.keys(secuenciaFijada).length ? { secuenciaFijada } : {}), ...(relevos.length ? { relevos } : {}) }, parametros, puntos, fotos, fuera, choferesFuera };
 }
 
 export interface FilaDeParada {

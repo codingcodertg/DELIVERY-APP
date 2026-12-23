@@ -1,5 +1,6 @@
+import { entradaConEsperas, evaluaConRelevos } from "@/lib/planifica-con-relevos";
 import {
-  evaluaPlan, parteOrdenesGrandes, type Entrada, type Parametros, type ParadaRef, type Violacion,
+  parteOrdenesGrandes, type Entrada, type Parametros, type ParadaRef, type Violacion,
 } from "@/lib/route-engine";
 import type { NamedLocation } from "@/lib/types";
 import type { FilaDePlan } from "./borrador";
@@ -172,7 +173,10 @@ export function revalida(guardado: PlanGuardado, estado: EstadoDelPlan, padre: s
   const parametros = guardado.params as unknown as Parametros;
   const ordenes = parteOrdenesGrandes(entrada.ordenes, entrada.choferes).ordenes;
   const fijadas = new Set(estado.fijadas.flatMap((o) => [`P:${o}`, `D:${o}`]));
-  const r = evaluaPlan({ secuencias: estado.secuencias, ordenes, choferes: entrada.choferes, matriz: entrada.matriz, porHora: entrada.porHora, parametros, fijadas });
+  const r = evaluaConRelevos(entrada, estado.secuencias, parametros, fijadas);
+  // Con relevos, la espera del paso b sale de la ruta NUEVA (D-NEXT): se mide otra vez y se guarda con ella.
+  const input = entrada.relevos?.length ? { ...guardado.input, entrada: entradaConEsperas(guardado.input.entrada, estado.secuencias, parametros) } : guardado.input;
+  const { relevos: _antes, ...resultado } = guardado.result;
 
   // ¿Cuántos tramos de lo que quedó NO tienen tráfico guardado? Solo importa si el plan se hizo con tráfico.
   const puntoDe = new Map(ordenes.map((o) => [o.id, o]));
@@ -195,8 +199,8 @@ export function revalida(guardado: PlanGuardado, estado: EstadoDelPlan, padre: s
   const enLaFoto = guardado.input.ordenes ? new Set(guardado.input.ordenes.map((f) => f.id)) : null;
   const plan: FilaDePlan = {
     plan_date: guardado.plan_date, source: "manual_edit", parent_plan_id: padre, algorithm_version: guardado.algorithm_version,
-    params: guardado.params, input: guardado.input,
-    result: { ...guardado.result, coste: r.coste, violaciones: r.violaciones, tramosSinTrafico, fijadas: estado.fijadas },
+    params: guardado.params, input,
+    result: { ...resultado, coste: r.coste, violaciones: r.violaciones, tramosSinTrafico, fijadas: estado.fijadas, ...(r.relevos ? { relevos: r.relevos } : {}) },
     writes: escriturasAlPublicar(r, entrada.choferes).filter((w) => !enLaFoto || enLaFoto.has(w.id)),
     provider: guardado.provider, traffic: guardado.traffic, converged: guardado.converged,
     total_minutes: r.rutas.reduce((s, x) => s + x.duracionMin, 0), total_miles: Math.round(r.coste.millas * 100) / 100,

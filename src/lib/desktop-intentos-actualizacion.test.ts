@@ -80,9 +80,10 @@ describe("desktop: una actualización que no se instala no hace bucle", () => {
     expect(en.message).toContain("Microsoft Store");
     expect(en.buttons).toHaveLength(3);
   });
-  it("el enlace de la Store: ninguno mientras no haya ID (nunca una búsqueda por nombre); la ficha con ID", () => {
-    expect(tienda.STORE_PRODUCT_ID).toBe("");
-    expect(tienda.enlaceTienda()).toBeNull();
+  it("el enlace de la Store: la ficha de iFloor (9NGBSVQSDTK1); sin un ID válido, ninguno (nunca una búsqueda por nombre)", () => {
+    expect(tienda.STORE_PRODUCT_ID).toBe("9NGBSVQSDTK1");
+    expect(tienda.enlaceTienda()).toBe("ms-windows-store://pdp/?productid=9NGBSVQSDTK1");
+    expect(tienda.enlaceTienda("")).toBeNull();
     expect(tienda.enlaceTienda("iFloor")).toBeNull();
     expect(tienda.enlaceTienda("9NBLGGH4R32N")).toBe("ms-windows-store://pdp/?productid=9NBLGGH4R32N");
     expect(tienda.INSTALADOR_MANUAL).toBe("https://rtg-hub.vercel.app/api/descargas/ifloor");

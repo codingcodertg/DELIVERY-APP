@@ -1,7 +1,8 @@
 import {
-  bloqueDe, evaluaPlan, MINUTOS_POR_BLOQUE, parteOrdenesGrandes, planifica,
+  bloqueDe, MINUTOS_POR_BLOQUE,
   type Entrada, type Matriz, type ParadaRef, type Parametros, type Plan, type Punto, type TiemposPorHora, type Tramo,
 } from "@/lib/route-engine";
+import { evaluaConRelevos, planificaConRelevos, type PlanConRelevos } from "@/lib/planifica-con-relevos";
 import { formateadorDeFecha } from "@/lib/formateador";
 import {
   CADUCIDAD_DIAS, claveDePunto, claveSinTrafico, diaDeLaSemana, textoDeClave, type ClaveDeTiempo, type LatLng,
@@ -323,7 +324,8 @@ const mezcla = (a: TiemposPorHora, b: TiemposPorHora): TiemposPorHora => {
 export const MAX_VUELTAS_DE_TRAFICO = 2;
 
 export interface PlanConTiempos {
-  plan: Plan; porHora: TiemposPorHora; vueltas: number; informe: InformeDeTiempos;
+  /** `relevos`: los pasos b que salen antes que su a, o cuyo a no tiene hora (D-NEXT). Ausente si no hay ninguno. */
+  plan: PlanConRelevos; porHora: TiemposPorHora; vueltas: number; informe: InformeDeTiempos;
   /** Se agotaron las vueltas y, con tráfico, el plan todavía incumple algo. Sus horas son las de verdad y sus
    *  violaciones van en `plan.violaciones`: no se esconde, se enseña. */
   sinResolver: boolean;
@@ -347,7 +349,7 @@ export async function planificaConTrafico(
   entrada: Entrada, parametros: Parametros, fechaISO: string, puntos: Readonly<Record<Punto, LatLng>>, zona: string, deps: Dependencias,
 ): Promise<PlanConTiempos> {
   let porHora: TiemposPorHora = entrada.porHora ?? {};
-  let plan = planifica({ ...entrada, porHora }, parametros);
+  let plan = planificaConRelevos({ ...entrada, porHora }, parametros);
   const informe: InformeDeTiempos = { deCache: 0, pedidos: 0, proveedor: "cache", presupuestoAgotado: false };
   let vueltas = 0;
   let sinResolver = false;
@@ -364,14 +366,15 @@ export async function planificaConTrafico(
     // mayor que el camión va en a/b/c, y partirlas es determinista.)
     //  Si aguanta sin romperse ni llegar más tarde, no hay que replanificar.
     const secuencias: Record<string, ParadaRef[]> = Object.fromEntries(plan.rutas.map((r) => [r.chofer, r.paradas.map((p) => ({ orden: p.orden, tipo: p.tipo }))]));
-    const conTrafico = evaluaPlan({ secuencias, ordenes: parteOrdenesGrandes(entrada.ordenes, entrada.choferes).ordenes, choferes: entrada.choferes, matriz: entrada.matriz, porHora, parametros });
+    const conTrafico = evaluaConRelevos({ ...entrada, porHora }, secuencias, parametros);
     const aguanta = !conTrafico.violaciones.length && conTrafico.coste.tardeMin <= plan.coste.tardeMin;
     // Las horas de verdad, SIEMPRE: aguante o no, el plan se queda con su secuencia evaluada con su tráfico.
-    plan = { ...plan, rutas: conTrafico.rutas, coste: conTrafico.coste, violaciones: conTrafico.violaciones };
+    const { relevos: _antes, ...sinAvisos } = plan;
+    plan = { ...sinAvisos, rutas: conTrafico.rutas, coste: conTrafico.coste, violaciones: conTrafico.violaciones, ...(conTrafico.relevos ? { relevos: conTrafico.relevos } : {}) };
     vueltas++;
     if (aguanta) break;
     if (vueltas >= MAX_VUELTAS_DE_TRAFICO) { sinResolver = conTrafico.violaciones.length > 0; break; }
-    plan = planifica({ ...entrada, porHora }, parametros);
+    plan = planificaConRelevos({ ...entrada, porHora }, parametros);
   }
   return { plan, porHora, vueltas, informe, sinResolver };
 }

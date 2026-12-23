@@ -54688,3 +54688,23 @@ Colocar una orden en una ruta busca el mejor sitio de su recogida y su entrega j
 ## D-NEXT · Leads y Clientes: un fallo de lectura se dice, y las listas se ponen al día al volver (2026-12-22, Leads 0.42.0, Clientes 0.72.0, sin migración)
 
 (1) Un fallo de lectura se dice y ofrece reintentar; nunca se pinta como «0» o «vacío». (2) Un vendedor sin nombre conocido sale como «Nombre no disponible», nunca con su id (D-707). (3) Al volver a la ventana se lee solo lo cambiado, como mucho una vez por minuto y sin realtime. (4) Las solicitudes por decidir no entran en ningún tope. (5) Lo que se cuenta en Leads, se lista (D-799). (6) Fechas en hora de Texas.
+
+## D-NEXT · «Planificar el día» respeta los relevos (2026-12-22, Entregas 1.691.0, sin migración)
+
+**Extiende D-994.** Al planificar el día, el paso B de un relevo no se recoge antes de la llegada de su paso A más 60 minutos, aunque vayan en rutas distintas. Los pares salen de `pasoAnteriorPorId`, la misma regla de Repartir, «Optimizar» y «Mejor lugar». Con el A entregado no hay espera; con un A que no se planifica aquí (en camino, ruta bloqueada, carril manual) no se inventa hora: B se planifica y se avisa. Quien cede es siempre un paso B que nadie fijó: si no cabe después de su A, o su A es de ese día y no va entero en el plan, queda fuera con el motivo `espera_al_relevo`, y con él el paso que lo esperaba. Por un relevo no pierde su sitio ninguna otra orden, ni nada que una persona fijó o numeró: eso se deja y se avisa, también cuando un B fijado espera a su A y atrasa su ruta. Un día sin relevos da el mismo plan que antes.
+**Pregunta abierta:** si el paso A está en un carril manual o con un chofer que hoy no rutea, ¿el B se planifica con aviso (hoy) o se deja fuera?
+
+## D-NEXT · App Android 19: Android apaga el GPS en el corte y no amanece encendido (app 1.23.0, sin migración)
+
+**Qué cambia:** la parte nativa del corte del GPS (7 PM, o su tienda desde las 6) sale en la app 19. Android mira la hora cada minuto, no solo al recibir un punto. Lo encendido un día se apaga al cambiar el día, y solo lo enciende un turno, con un vigilante nuevo.
+**La hora:** la del servidor desde su primera respuesta; antes, la del teléfono.
+**Orden:** primero la web 1.690.0, después la app.
+**Límite:** con la web anterior, el vigilante de la página sigue hasta que despierte.
+
+## D-NEXT · iFloor en la Microsoft Store: identidad fija y la Store como salida del bloqueo (2026-12-21, escritorio 1.7.5)
+
+iFloor está publicada en la Store (`9NGBSVQSDTK1`, `RTGgroup.iFloor`). La identidad vive en `desktop/store-identidad.json` y no se cambia: con otra, la Store rechaza las actualizaciones. El aviso de bloqueo de Smart App Control vuelve a ofrecer la Store, con la ficha exacta y nunca con una búsqueda por nombre, además del instalador. La clásica y la de la Store comparten datos y candado, así que en cada PC debe quedar una sola. Descartado: dar otra carpeta de datos a la de la Store, porque quien ya la usa tendría que entrar de nuevo.
+
+## D-NEXT · El iFloor de la Microsoft Store se abre con Windows y pide quitar el clásico (2026-12-21, escritorio 1.7.6)
+
+Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la apaga en Windows y se respeta. Ese nombre no se cambia nunca. Como la clásica y la de la Store comparten datos y candado, la de la Store avisa como mucho una vez al día si encuentra la clásica y lleva a «Aplicaciones instaladas». Descartado: desinstalar la clásica sola, y `addAutoLaunchExtension`, porque fija un TaskId ajeno.

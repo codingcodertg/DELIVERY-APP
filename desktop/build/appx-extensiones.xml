@@ -1,0 +1,5 @@
+
+        <desktop:Extension Category="windows.startupTask" Executable="app\iFloor.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="iFloorStartup" Enabled="true" DisplayName="iFloor" />
+        </desktop:Extension>
+      

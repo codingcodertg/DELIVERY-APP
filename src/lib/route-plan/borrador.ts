@@ -1,5 +1,7 @@
 import { VERSION_DEL_MOTOR, type Plan, type PrioridadDeOrden, type Violacion } from "@/lib/route-engine";
 import { matrizBase, planificaConTrafico, type Dependencias, type InformeDeTiempos } from "@/lib/route-times/tiempos";
+import { entradaConEsperas } from "@/lib/planifica-con-relevos";
+import type { RelevoAntesDeTiempo } from "@/lib/relevo-a-tiempo";
 import type { NamedLocation } from "@/lib/types";
 import { entradaDelDia, filasDeParadas, type DatosDelDia, type EntradaDelDia, type FilaDeParada } from "./entrada";
 import { escriturasAlPublicar, type EscrituraDeOrden } from "./publicar";
@@ -30,6 +32,9 @@ export interface FilaDePlan {
      *  tiene que verse nombrada en el plan, no solo en los minutos. Cuántos tramos van sin tráfico guardado, y qué órdenes
      *  quedaron fijadas: solo tras un ajuste a mano. */
     violaciones?: Violacion[]; tramosSinTrafico?: number; fijadas?: string[];
+    /** Los pasos b de un relevo que salen antes que su paso a, o cuyo paso a no tiene hora en el plan (D-NEXT; la frase,
+     *  `fraseDelRelevo`). Ausente si no hay ninguno. */
+    relevos?: RelevoAntesDeTiempo[];
     /** Solo en la copia de un plan PUBLICADO que se está cambiando (D-429, `./copia`): de qué versión salió, qué no se
      *  reescribe y qué cambió desde entonces. Viaja con cada ajuste siguiente, porque el `result` se copia entero. */
     copiaDelPublicado?: CopiaDelPublicado;
@@ -65,13 +70,14 @@ export async function planificaElDia(datos: DatosDelDia, fechaISO: string, zona:
     presupuestoAgotado: base.informe.presupuestoAgotado || r.informe.presupuestoAgotado,
   };
   const tiendas: readonly NamedLocation[] = datos.settings.stores ?? [];
-  const guardada = { ...entrada, porHora: r.porHora };
+  const secuencias = Object.fromEntries(r.plan.rutas.map((x) => [x.chofer, x.paradas.map((p) => ({ orden: p.orden, tipo: p.tipo }))]));
+  const guardada = entradaConEsperas({ ...entrada, porHora: r.porHora }, secuencias, dia.parametros);
   return {
     plan: {
       plan_date: fechaISO, source: "engine", algorithm_version: VERSION_DEL_MOTOR,
       params: { ...dia.parametros, ventanasDuras: datos.settings.route_hard_windows ?? null },
       input: { ordenes: dia.fotos, entrada: guardada, puntos: dia.puntos },
-      result: { coste: r.plan.coste, sinAsignar: r.plan.sinAsignar, explicaciones: r.plan.explicaciones, partes: r.plan.partes, fuera: dia.fuera, choferesFuera: dia.choferesFuera, tiempos, vueltas: r.vueltas, traficoSinResolver: r.sinResolver, violaciones: r.plan.violaciones, uniones: r.plan.uniones },
+      result: { coste: r.plan.coste, sinAsignar: r.plan.sinAsignar, explicaciones: r.plan.explicaciones, partes: r.plan.partes, fuera: dia.fuera, choferesFuera: dia.choferesFuera, tiempos, vueltas: r.vueltas, traficoSinResolver: r.sinResolver, violaciones: r.plan.violaciones, uniones: r.plan.uniones, ...(r.plan.relevos ? { relevos: r.plan.relevos } : {}) },
       writes: escriturasAlPublicar(r.plan, entrada.choferes),
       provider: proveedor, traffic: Object.keys(r.porHora).length > 0, converged: r.plan.convergio,
       total_minutes: r.plan.rutas.reduce((s, x) => s + x.duracionMin, 0),
@@ -97,6 +103,7 @@ export function resumenDelPlan(plan: Pick<FilaDePlan, "writes" | "result" | "tot
     proveedor: plan.provider, trafico: plan.traffic, convergio: plan.converged, tiempos: plan.result.tiempos,
     traficoSinResolver: !!plan.result.traficoSinResolver,
     violaciones: plan.result.violaciones ?? [], tramosSinTrafico: plan.result.tramosSinTrafico ?? 0,
+    ...(plan.result.relevos?.length ? { relevos: plan.result.relevos } : {}),
   };
 }
 

@@ -146,8 +146,15 @@ sirve, o la app descarta la descarga.
   - `Package/Identity/Name` → `identityName`
   - `Package/Identity/Publisher` (empieza por `CN=`) → `publisher`
   - `Package/Properties/PublisherDisplayName` → `publisherDisplayName`
-  Con los placeholders el paquete compila para probar, pero la Store lo rechaza.
+  Ya están puestos los de iFloor, publicada (Store ID `9NGBSVQSDTK1`, en `tienda.js` → `STORE_PRODUCT_ID`). No se cambian: con otra identidad la Store rechaza la actualización.
 - Dentro de la Store (`process.windowsStore === true`, ver `tienda.js`) la app no usa electron-updater (actualiza la
-  Store), no instala el certificado propio (.cer) y no se pone sola en el arranque de Windows.
+  Store), no instala el certificado propio (.cer) y no toca el arranque de Windows por el registro.
+- **Se abre con Windows (1.7.6):** lo declara el manifiesto (`build/appx-extensiones.xml`, tarea `iFloorStartup`, que no se
+  renombra). Según Microsoft: sin preguntar a la persona, después de abrir la app al menos una vez, y se apaga en
+  Configuración → Aplicaciones → Inicio o en el Administrador de tareas; si la persona lo apaga, la app no puede volver a
+  prenderlo. Qué pasa al **actualizar** desde una versión sin esa tarea no está documentado: se cuenta con que haga falta
+  abrir iFloor una vez después de actualizar.
 - Íconos de la Store: `build/appx/` (StoreLogo 50, Square44x44, Square150x150, Wide310x150), sacados de `build/icon.ico`.
-- La versión del paquete es la de `package.json`; la Store exige que cada envío suba de versión.
+- La versión del paquete es la de `package.json` (con un cuarto número que siempre es 0); cada envío sube de versión.
+- El .appx es un paquete MSIX: `msstore publish --inputFile` pide .msix o .msixupload; el mismo archivo con la extensión `.msix` se abre bien con makeappx, pero la CLI no se ha probado con él. En un envío va uno solo, no los dos.
+- **Clásica y Store en la misma PC:** son dos apps, las dos «iFloor», con la misma carpeta de datos (`%APPDATA%\RTG Hub`) y el mismo candado de instancia única: solo abre una a la vez, y abrir la segunda enfoca la primera. Desde la 1.7.6 las dos se abren con Windows y gana la que llegue primero. Hay que quedarse con una: se desinstala la clásica (no borra los datos). La de la Store la detecta (`clasica.js`, solo lee) y lo avisa como mucho una vez al día, con un botón a «Aplicaciones instaladas»; si la que está abierta es la clásica, la de la Store avisa y se cierra. El desinstalador clásico cierra todo `iFloor.exe`, también el de la Store: hay que volver a abrirlo.

@@ -233,6 +233,7 @@ const MOTIVO: Record<SinAsignar["motivo"], [string, string]> = {
   retraso_sobre_el_tope: ["would be too late", "llegaría demasiado tarde"], fuera_de_turno: ["doesn't fit in the shift", "no cabe en el turno"],
   chofer_fijado_sin_hueco: ["its driver has no room", "su chofer no tiene hueco"], no_cabe_con_el_resto: ["no room with the rest", "no cabe con lo demás"],
   falta_requisito: ["the truck lacks what it needs", "el camión no tiene lo que pide"],
+  espera_al_relevo: ["it waits for its relay's leg A, which doesn't arrive in time or isn't in this plan", "espera al paso A de su relevo, que no llega a tiempo o no va en este plan"],
 };
 
 const minutos = (min: number): string => {
