@@ -1,6 +1,6 @@
 // Microsoft Store (paquete MSIX/APPX). La Store firma el paquete y lo actualiza ella misma, así que cuando la app corre
 // instalada desde la Store NO se usa electron-updater, ni se instala el certificado propio de RTG (.cer), ni se toca el
-// arranque con Windows (en un paquete MSIX eso lo declara el manifiesto, no el registro).
+// arranque con Windows desde el código: lo declara el manifiesto (build/appx-extensiones.xml) y lo apaga la persona.
 // Electron pone `process.windowsStore === true` solo dentro de un paquete APPX/MSIX.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -34,16 +34,16 @@ function identidadDeTienda(env = {}, archivo = path.join(__dirname, "store-ident
 
 /**
  * El ID de producto de iFloor en la Microsoft Store (Partner Center → la app → Product identity → Store ID, p. ej.
- * "9NXXXXXXXXXX"). Vacío mientras no lo haya: entonces NO se ofrece la Store (una búsqueda por nombre podría enseñar la
+ * "9NXXXXXXXXXX"). iFloor está publicada desde diciembre de 2026. Si se deja vacío NO se ofrece la Store (una búsqueda por nombre podría enseñar la
  * app de otro), solo el instalador oficial.
  */
-const STORE_PRODUCT_ID = "";
+const STORE_PRODUCT_ID = "9NGBSVQSDTK1";
 
 /** El instalador a mano: link público y fijo del hub a la última versión (Blob). Antes GitHub Releases, que deja de
  * servir sin login cuando el repositorio pasa a privado. */
 const INSTALADOR_MANUAL = "https://rtg-hub.vercel.app/api/descargas/ifloor";
 
-/** El enlace a la ficha de iFloor en la Store, o null si aún no hay ID: nunca una búsqueda por nombre. */
+/** El enlace a la ficha de iFloor en la Store, o null si no hay ID válido: nunca una búsqueda por nombre. */
 function enlaceTienda(id = STORE_PRODUCT_ID) {
   const limpio = String(id || "").trim();
   return /^[A-Za-z0-9]{12}$/.test(limpio)

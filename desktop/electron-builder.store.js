@@ -24,7 +24,11 @@ module.exports = {
     publisherDisplayName: ok(id.publisherDisplayName, "RTG Placeholder"),
     displayName: "iFloor",
     backgroundColor: "#111827",
+    // Partner Center no acepta un .msix que admita Windows 10.0.17134 o anterior, y la CLI de la Store solo sube .msix.
+    minVersion: "10.0.17763.0",
     languages: ["es-MX", "en-US"],
-    // Sin «addAutoLaunchExtension»: en la Store el arranque con Windows lo elige la persona.
+    // Se abre con Windows (dueño, dic 2026). No se usa «addAutoLaunchExtension»: fija TaskId="SlackStartup". El TaskId de
+    // este archivo no se cambia nunca: Windows guarda con él si la persona lo apagó en Configuración → Inicio.
+    customExtensionsPath: "build/appx-extensiones.xml",
   },
 };

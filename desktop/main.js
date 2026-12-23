@@ -60,6 +60,7 @@ const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js
 // Microsoft Store: la Store firma y actualiza; nada de electron-updater, .cer propio ni arranque por registro (tienda.js).
 const { esTienda, enlaceTienda, INSTALADOR_MANUAL } = require("./tienda.js");
 const TIENDA = esTienda();
+const clasica = require("./clasica.js");
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
 
@@ -78,6 +79,9 @@ const ESTADO_HIJA = () => path.join(app.getPath("userData"), "ventana-hija.json"
 const INTENTOS = () => path.join(app.getPath("userData"), "actualizacion-intentos.json");
 // 1.7.0: pestañas: { activado, admin (última respuesta firme del sitio), urls, activa }.
 const PESTANAS = () => path.join(app.getPath("userData"), "pestanas.json");
+// 1.7.6, solo la de la Store: el día del último aviso de «hay dos iFloor» y el pid de la que está abierta (clasica.js).
+const AVISO_CLASICA = path.join(app.getPath("userData"), "aviso-clasica.json");
+const ABIERTA_TIENDA = path.join(app.getPath("userData"), "tienda-abierta.json");
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const escribeJson = (f, v) => { try { fs.writeFileSync(f, JSON.stringify(v)); } catch { /* nunca rompe la app */ } };
 const leePestanas = () => leeJson(PESTANAS()) || {};
@@ -166,6 +170,7 @@ function guardaEstado(win) {
  * Abrir al iniciar Windows (dueño, 11 nov: «que el RTG Hub haga launch on startup»). Se prende UNA vez, la primera
  * vez que corre esta versión; luego manda lo que la persona elija en Configuración de Windows → Aplicaciones →
  * Inicio (si lo apaga ahí, no se lo volvemos a prender). Solo en la app instalada, no con `npm start`.
+ * La de la Microsoft Store también se abre con Windows (1.7.6), pero lo declara su manifiesto y no pasa por aquí.
  */
 const ARRANQUE = () => path.join(app.getPath("userData"), "arranque.json");
 function abrirAlIniciarLaPrimeraVez() {
@@ -177,11 +182,36 @@ function abrirAlIniciarLaPrimeraVez() {
   } catch { /* sin permiso o sin carpeta: se intenta otra vez al siguiente arranque */ }
 }
 
+/**
+ * 1.7.6, solo la de la Store: si también está el iFloor clásico, se avisa (una vez al día) y se ofrece abrir
+ * «Aplicaciones instaladas». Nunca desinstala nada. `abierta`: la clásica tiene el candado y esta no puede abrir.
+ */
+async function avisaSiHayClasica(abierta) {
+  if (!TIENDA || !clasica.tocaAvisar(leeJson(AVISO_CLASICA))) return;
+  const hay = clasica.detectaClasica();
+  if (!hay) return;
+  // Se apunta ANTES de enseñarlo; si no se puede apuntar, no se enseña (saldría en cada arranque).
+  try { fs.writeFileSync(AVISO_CLASICA, JSON.stringify({ dia: clasica.diaDe(new Date()) })); } catch { return; }
+  const opciones = { type: "info", noLink: true, defaultId: 0, cancelId: 1, ...clasica.avisoClasica({ idioma: app.getLocale(), nombre: hay.nombre, abierta }) };
+  const [win] = BrowserWindow.getAllWindows();
+  const { response } = await (win ? dialog.showMessageBox(win, opciones) : dialog.showMessageBox(opciones));
+  if (response === 0) await shell.openExternal(clasica.APPS_INSTALADAS);
+}
+
 /** Una sola ventana por máquina: abrir el acceso directo dos veces enfoca la que ya está. */
 const unica = app.requestSingleInstanceLock();
-if (!unica) {
+if (!unica && TIENDA && !clasica.loTieneLaTienda(leeJson(ABIERTA_TIENDA))) {
+  // El candado lo tiene la clásica (que ya se enfocó sola): se avisa si toca y se cierra. Chromium trabaja en una carpeta
+  // aparte para no tocar la sesión de la que está abierta.
+  app.setPath("sessionData", path.join(app.getPath("temp"), "ifloor-aviso"));
+  app.whenReady().then(() => avisaSiHayClasica(true)).catch(() => undefined).finally(() => app.quit());
+} else if (!unica) {
   app.quit();
 } else {
+  if (TIENDA) {
+    escribeJson(ABIERTA_TIENDA, { pid: process.pid });
+    app.on("will-quit", () => { try { fs.unlinkSync(ABIERTA_TIENDA); } catch { /* ya no está */ } });
+  }
   app.on("second-instance", () => {
     const [win] = BrowserWindow.getAllWindows();
     if (win) {
@@ -194,6 +224,7 @@ if (!unica) {
     crearVentana();
     // 1.6.6: confiar en el certificado de firma de RTG; nunca frena la app (ver certificado.js).
     if (!TIENDA) setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
+    if (TIENDA) setTimeout(() => { avisaSiHayClasica(false).catch(() => undefined); }, 5000);
   });
   app.on("window-all-closed", () => app.quit());
   app.on("activate", () => {
