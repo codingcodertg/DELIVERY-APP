@@ -162,7 +162,7 @@ import { separaPorRequisitos } from "@/lib/mejor-lugar";
 import { optimizaConRelevos } from "@/lib/gestor/optimiza-con-relevos";
 import { relevoEnUnaVisita } from "@/lib/gestor/relevo-en-la-ruta";
 import { repartoConRelevosEnOrden } from "@/lib/gestor/relevo-en-el-reparto";
-import { avisoDelPar, colocaEnLaRuta } from "@/lib/gestor/coloca-en-la-ruta";
+import { avisoDelPar, colocaEnLaRuta, colocaPorTramos } from "@/lib/gestor/coloca-en-la-ruta";
 import { rutaDetrasDeLaSuya } from "@/lib/gestor/ruta-a-un-chofer";
 import { sueltaEnElNombre } from "@/lib/gestor/soltar-en-el-nombre";
 import { costeConElChofer, MAXIMO_PARA_EL_COSTE, textoDelCoste, type CosteEnPantalla } from "@/lib/gestor/coste-en-el-recuadro";
@@ -2063,10 +2063,12 @@ export default function RoutesPage() {
    * UNA sola vez por `guardaLaLista`. Lo que ya estaba no se mueve (D-1201). La que no cabe sin romper una regla dura se
    * queda al final (donde la dejó la asignación) y la ruta queda «fallo» con la regla en la nota.
    */
-  const escribeLasNuevas = async (laneKey: string, marcadas: readonly Delivery[], base: { lat: number; lng: number } | null): Promise<ResultadoAuto> => {
+  const escribeLasNuevas = async (laneKey: string, marcadas: readonly Delivery[], base: { lat: number; lng: number } | null, huellaInicial: string): Promise<ResultadoAuto> => {
     const iniciales = [...(byDriver.get(laneKey) ?? [])];
     const listaInicial = lecturaDe(laneKey, iniciales).paradas;
-    const { paradas: lista, colocadas, alFinal } = colocaEnLaRuta(paraMeterEnLaRuta(laneKey, marcadas, base));
+    const { paradas: lista, colocadas, alFinal } = await colocaPorTramos(paraMeterEnLaRuta(laneKey, marcadas, base));
+    // Se calcula por tramos, sin parar la pantalla: si la ruta cambió mientras tanto, esto ya no vale; no se escribe y se vuelve a contar.
+    if (huellaVivaRef.current(laneKey) !== huellaInicial) return { estado: "reprograma" };
     // Una sola escritura con todo lo colocado. Si nada cambió de lugar, no se escribe nada (ni un deshacer vacío)… salvo que la nueva
     // se quede al final sin número en una ruta ya ordenada: ahí se guarda, o la tarjeta diría «sin orden guardado».
     const faltaSuPuesto = marcadas.some((d) => d.route_seq == null) && iniciales.every((d) => d.route_seq != null || marcadas.some((x) => x.id === d.id));
@@ -2093,7 +2095,7 @@ export default function RoutesPage() {
     await enFila(async () => {
       if (huellaVivaRef.current(laneKey) !== huellaInicial) { res = { estado: "reprograma" }; return; }
       try {
-        res = await escribeLasNuevas(laneKey, marcadas, base);
+        res = await escribeLasNuevas(laneKey, marcadas, base, huellaInicial);
       } catch {
         res = { estado: "fallo", nota: t("The route couldn't be saved", "No se pudo guardar la ruta"), reintentar: true };
       }

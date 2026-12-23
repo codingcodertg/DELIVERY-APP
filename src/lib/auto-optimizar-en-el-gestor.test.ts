@@ -90,7 +90,11 @@ describe("la auto-optimización al asignar (348) en el Gestor", () => {
 
   it("no se escribe lo que añade una regla dura, y se guarda UNA sola vez al final (D-1201)", () => {
     const insertar = cuerpoDe("  const escribeLasNuevas = async (", ["  /** La colocación automática de las órdenes nuevas"]);
-    expect(insertar).toContain("colocaEnLaRuta(paraMeterEnLaRuta(laneKey, marcadas, base))");
+    expect(insertar).toContain("await colocaPorTramos(paraMeterEnLaRuta(laneKey, marcadas, base))");
+    // Entre tramos la ruta puede cambiar: se comprueba después de contar y antes de escribir.
+    const mira = insertar.indexOf("huellaVivaRef.current(laneKey) !== huellaInicial");
+    expect(mira).toBeGreaterThan(insertar.indexOf("colocaPorTramos("));
+    expect(mira).toBeLessThan(insertar.indexOf("guardaLaLista("));
     expect(insertar.split("guardaLaLista(").length - 1).toBe(1);
     // Lo que no cabe va al final y se dice con su regla: `gestor/coloca-en-la-ruta.test.ts` lo prueba con datos.
     expect(insertar).toContain("if (alFinal.length) return { estado: \"fallo\"");

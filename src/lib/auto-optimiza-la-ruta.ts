@@ -84,6 +84,9 @@ export function notaDeReglas(violaciones: readonly { clave: string }[]): string 
   return [...new Set(violaciones.map((v) => v.clave))].join(", ");
 }
 
+/** Lo que identifica una violación: su clave y sus órdenes, sin importar en qué orden vengan. */
+export const firmaDeViolacion = (v: { clave: string; ordenes?: readonly string[] }): string => `${v.clave}\u0000${[...(v.ordenes ?? [])].sort().join(",")}`;
+
 /**
  * Las violaciones de `despues` que NO estaban ya en `antes`. Una violación es la misma si tiene la misma `clave` y las
  * mismas órdenes (sin importar su orden). Así una ruta que ya rompe una regla no bloquea toda optimización: solo cuenta lo
@@ -93,9 +96,8 @@ export function violacionesNuevas<T extends { clave: string; ordenes?: readonly 
   antes: readonly { clave: string; ordenes?: readonly string[] }[],
   despues: readonly T[],
 ): T[] {
-  const firma = (v: { clave: string; ordenes?: readonly string[] }): string => `${v.clave}\u0000${[...(v.ordenes ?? [])].sort().join(",")}`;
-  const yaEstaban = new Set(antes.map(firma));
-  return despues.filter((v) => !yaEstaban.has(firma(v)));
+  const yaEstaban = new Set(antes.map(firmaDeViolacion));
+  return despues.filter((v) => !yaEstaban.has(firmaDeViolacion(v)));
 }
 
 /**

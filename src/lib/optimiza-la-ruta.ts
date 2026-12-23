@@ -323,10 +323,20 @@ function problemaDe(e: EntradaDeOptimizar): Problema {
  * base el recorrido empieza en la primera parada y acaba en la última. Escribe la nota en `nota` y devuelve los minutos al volante.
  * La carga transportada: en cada tramo, lo que va a bordo (lo recogido menos lo entregado, y lo que ya iba al salir) por sus millas.
  */
-function mide(pr: Problema, orden: ArrayLike<number>, n: number, nota: Nota, tarde?: (i: number, minutos: number) => void): number {
+function mide(pr: Problema, orden: ArrayLike<number>, n: number, nota: Nota, tarde?: (i: number, minutos: number) => void, marcas?: Marcas): number {
   const { lugares: L, cap } = pr;
-  let reloj = pr.salida, sitio = pr.base, carga = pr.cargaInicial, exceso = 0, tE = 0, tA = 0, cmi = 0, manejo = 0, paseo = 0, espera = 0;
-  for (let k = 0; k < n; ) {
+  let reloj = pr.salida, sitio = pr.base, carga = pr.cargaInicial, exceso = 0, tE = 0, tA = 0, cmi = 0, manejo = 0, paseo = 0, espera = 0, k = 0;
+  if (marcas && marcas.desde >= 0) {
+    const v = marcas.valores, x = marcas.desde * CIFRAS;
+    k = marcas.desde;
+    reloj = v[x]; sitio = v[x + 1]; carga = v[x + 2]; exceso = v[x + 3]; tE = v[x + 4]; tA = v[x + 5]; cmi = v[x + 6]; manejo = v[x + 7]; paseo = v[x + 8]; espera = v[x + 9];
+  }
+  while (k < n) {
+    if (marcas && marcas.desde < 0) {
+      const v = marcas.valores, x = k * CIFRAS;
+      marcas.empieza[k] = 1;
+      v[x] = reloj; v[x + 1] = sitio; v[x + 2] = carga; v[x + 3] = exceso; v[x + 4] = tE; v[x + 5] = tA; v[x + 6] = cmi; v[x + 7] = manejo; v[x + 8] = paseo; v[x + 9] = espera;
+    }
     const i = orden[k];
     const s = pr.sitio[i];
     if (s >= 0) {
@@ -383,6 +393,10 @@ function mide(pr: Problema, orden: ArrayLike<number>, n: number, nota: Nota, tar
   return manejo;
 }
 
+/** Las cuentas de `mide` a mitad de una lista, para no repetir el principio cuando muchas empiezan igual. `desde` < 0: se van
+ *  anotando en cada parada (de una visita de recogidas, solo al empezarla: se mide entera). Si no, se sigue desde ahí. */
+interface Marcas { desde: number; empieza: Uint8Array; valores: Float64Array }
+const CIFRAS = 10;
 /** Lo que pesa cada centésima de milla o minuto por encima de un tope (D-1029), en la casilla del exceso: más que cualquier
  *  exceso de pallets real (un camión de 30 pallets pasado entero en 40 paradas no llega a 200 000 centésimas). */
 const FUERA_DE_TOPE = 1_000_000;
@@ -1077,16 +1091,33 @@ export interface MedidaRapida { exceso: number; tardeEstrecha: number; tardeAnch
  * Para medir MUCHOS órdenes de la misma lista (motor-12, `inserta-el-par.ts`): el problema se arma una vez y cada orden se mide
  * con la misma cuenta que «Optimizar» y la tarjeta. `orden` son índices de `e.paradas`; puede traer solo una parte de ellas.
  * `carga`: la transportada, en la escala interna; solo sirve para comparar. Escribe siempre en el mismo objeto: cópielo si lo guarda.
+ * `anota` mide un orden y recuerda sus cuentas por el camino; `sigue` mide otro que empieza con las mismas `iguales` paradas que
+ * el anotado, sin repetirlas. Las dos dan lo mismo que medir el orden entero.
  */
-export function medidorDeOrdenes(e: EntradaDeOptimizar): (orden: ArrayLike<number>) => MedidaRapida {
+export interface MedidorDeOrdenes {
+  (orden: ArrayLike<number>): MedidaRapida;
+  anota(orden: ArrayLike<number>): MedidaRapida;
+  sigue(orden: ArrayLike<number>, iguales: number): MedidaRapida;
+}
+export function medidorDeOrdenes(e: EntradaDeOptimizar): MedidorDeOrdenes {
   const pr = problemaDe(e);
   const n = notaVacia();
   const m: MedidaRapida = { exceso: 0, tardeEstrecha: 0, tardeAncha: 0, minutos: 0, esperaMin: 0, centiMillas: 0, carga: 0 };
-  return (orden) => {
-    mide(pr, orden, orden.length, n);
+  const marcas: Marcas = { desde: -1, empieza: new Uint8Array(pr.m + 1), valores: new Float64Array((pr.m + 1) * CIFRAS) };
+  const lee = (orden: ArrayLike<number>, con?: Marcas) => {
+    mide(pr, orden, orden.length, n, undefined, con);
     m.exceso = n[0]; m.tardeEstrecha = n[1]; m.tardeAncha = n[2]; m.minutos = n[3]; m.centiMillas = n[4]; m.carga = n[5]; m.esperaMin = esperaDeLaUltimaMedida;
     return m;
   };
+  return Object.assign((orden: ArrayLike<number>) => lee(orden), {
+    anota(orden: ArrayLike<number>) { marcas.desde = -1; marcas.empieza.fill(0); return lee(orden, marcas); },
+    sigue(orden: ArrayLike<number>, iguales: number) {
+      let k = iguales;
+      while (k > 0 && !marcas.empieza[k]) k--;
+      marcas.desde = k;
+      return marcas.empieza[k] ? lee(orden, marcas) : lee(orden);
+    },
+  });
 }
 
 export function optimizaLaLista(e: EntradaDeOptimizar): ResultadoDeOptimizar {

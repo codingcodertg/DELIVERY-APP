@@ -29,7 +29,7 @@ export type OrdenDeLaLista = { id: string; codigo?: string | null; origen: strin
 const SIN_TOPE = 1e9;
 
 const normaliza = (s: string | null | undefined): string => (s ?? "").trim().toLowerCase();
-const capacidadDeLaLista = (c: number): number => (Number.isFinite(c) && c > 0 ? c : SIN_TOPE);
+export const capacidadDeLaLista = (c: number): number => (Number.isFinite(c) && c > 0 ? c : SIN_TOPE);
 
 /** La lista como secuencia de paradas sueltas: una «P» por orden (una fila de recogida de tres órdenes son tres «P» seguidas). */
 export function aSecuencia(lista: readonly ParadaDeLaLista[]): ParadaRef[] {
@@ -66,7 +66,7 @@ export function aLista(secuencia: readonly ParadaRef[], ordenes: readonly OrdenD
 }
 
 /** La orden como la lee el validador y el reparador del motor: sitios normalizados, sin ventana ni servicio (la lista no los tiene). */
-function aOrdenEntrada(o: OrdenDeLaLista): OrdenEntrada {
+export function aOrdenEntrada(o: OrdenDeLaLista): OrdenEntrada {
   return {
     id: o.id,
     codigo: o.codigo ?? null,

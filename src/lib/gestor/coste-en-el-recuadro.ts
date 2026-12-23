@@ -1,4 +1,4 @@
-import { costeConCadaChofer, type ChoferCandidato, type OrdenPorColocar } from "@/lib/inserta-el-par";
+import { costeConCadaChofer, type ChoferCandidato, type OrdenPorColocar, type YaMedido } from "@/lib/inserta-el-par";
 import { colocaEnLaRuta, minutosDeTarjeta } from "./coloca-en-la-ruta";
 import { notaEnPalabras } from "./reglas-en-palabras";
 import type { AntesDe } from "./relevo-en-la-ruta";
@@ -29,10 +29,11 @@ type Texto = { en: string; es: string };
 /** El coste con UN chofer: la colocación que se escribiría (`colocaEnLaRuta`), o por qué no se puede. */
 export function costeConElChofer(nuevas: readonly OrdenPorColocar[], chofer: ChoferCandidato, antesDe: AntesDe): CosteEnPantalla {
   const no = (motivo: Texto): CosteEnPantalla => ({ motivo, millas: 0, minutos: 0, cargaMax: 0, capacidad: chofer.ruta.capacidad, tarde: 0, peorMin: 0, sinPunto: false });
-  const v = chofer.bloqueada || chofer.leFalta?.length ? null : colocaEnLaRuta({ ruta: chofer.ruta, nuevas, antesDe });
+  const yaMedido: YaMedido = new Map();
+  const v = chofer.bloqueada || chofer.leFalta?.length ? null : colocaEnLaRuta({ ruta: chofer.ruta, nuevas, antesDe, yaMedido });
   if (!v || v.alFinal.length || !v.colocadas.length) {
     const clave = v?.alFinal[0]?.claves[0];
-    return no(costeConCadaChofer({ nuevas, choferes: [chofer], antesDe })[0].motivo ?? { en: `Can't be placed${clave ? `: ${notaEnPalabras(clave, "en")}` : ""}`, es: `No se puede colocar${clave ? `: ${notaEnPalabras(clave, "es")}` : ""}` });
+    return no(costeConCadaChofer({ nuevas, choferes: [chofer], antesDe, yaMedido })[0].motivo ?? { en: `Can't be placed${clave ? `: ${notaEnPalabras(clave, "en")}` : ""}`, es: `No se puede colocar${clave ? `: ${notaEnPalabras(clave, "es")}` : ""}` });
   }
   const antes = v.colocadas[0].r.antes, ultima = v.colocadas[v.colocadas.length - 1].r;
   const eran = new Map(antes.tarde.map((x) => [x.orden, x.minutos]));
