@@ -1,4 +1,4 @@
-import type { Assignment, AuditEntry, Employee, Payroll, Project, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
+import type { Assignment, AuditEntry, Employee, Handoff, Payroll, Project, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TalonDePago, TarifaPorHora } from "@/lib/timetracker/talon-de-pago";
 import { APP_SETTINGS, type AppSettings, dateISO, weekStartISO } from "@/lib/timetracker/helpers";
 
@@ -25,6 +25,9 @@ export interface SemillaDemo {
   screenshots: Screenshot[];
   payRates: (TarifaPorHora & { employeeUid: string })[];
   paystubs: TalonDePago[];
+  /** Opcionales: un navegador con la semilla de antes no los trae. */
+  handoffs?: Handoff[];
+  handoffDesde?: string;
 }
 
 const DIA_MS = 86_400_000;
@@ -104,12 +107,14 @@ export function demoSessions(now: number): Session[] {
     for (let diasAtras = 1; diasAtras <= 14; diasAtras++) {
       const inicio = lasNueveDe(now, diasAtras);
       if (new Date(inicio).getDay() === 0) continue; // domingo: la tienda descansa
-      const horas = horasDe(i, diasAtras);
+      // Rita vuelve por la tarde ayer y anteayer: dos días de más de 10 h, para ver el handoff en Nómina.
+      const deTarde = a.employeeUid === "u-rita" && diasAtras <= 2 ? [{ sufijo: "-tarde", inicio: inicio + 9 * HORA_MS, horas: 4.5 }] : [];
+      for (const { sufijo, inicio: desdeMs, horas } of [{ sufijo: "", inicio, horas: horasDe(i, diasAtras) }, ...deTarde]) {
       const dur = Math.round(horas * 3600);
-      const fin = inicio + dur * 1000;
+      const fin = desdeMs + dur * 1000;
       const remoto = quien.workerType === "remote";
       out.push({
-        id: `s-${a.id}-${diasAtras}`,
+        id: `s-${a.id}-${diasAtras}${sufijo}`,
         employeeUid: a.employeeUid,
         employeeName: quien.fullName,
         projectId: a.projectId,
@@ -118,7 +123,7 @@ export function demoSessions(now: number): Session[] {
         memo: remoto ? (diasAtras % 3 === 0 ? "Inventory reconciliation" : "Orders and follow-ups") : "",
         weekOf: weekStartISO(inicio),
         date: dateISO(inicio),
-        startMs: inicio,
+        startMs: desdeMs,
         endMs: fin,
         durationSeconds: dur,
         activeSeconds: remoto ? Math.round(dur * 0.82) : dur,
@@ -128,13 +133,14 @@ export function demoSessions(now: number): Session[] {
         clicks: remoto ? 600 + diasAtras * 31 : 0,
         lunchSeconds: horas > 6 ? 1800 : 0,
         breakSeconds: 0,
-        breakEvents: horas > 6 ? [{ kind: "lunch", start: inicio + 4 * HORA_MS, end: inicio + 4 * HORA_MS + 1800_000 }] : [],
+        breakEvents: horas > 6 ? [{ kind: "lunch", start: desdeMs + 4 * HORA_MS, end: desdeMs + 4 * HORA_MS + 1800_000 }] : [],
         manual: !remoto,
         source: remoto ? "web" : "manual",
         isLive: false,
         liveNote: null,
         createdAt: new Date(fin).toISOString(),
       });
+      }
     }
   });
   return out;
@@ -211,6 +217,18 @@ export function demoScreenshots(now: number): Screenshot[] {
   }));
 }
 
+/** El handoff de Rita de anteayer (el de ayer falta). */
+export function demoHandoffs(now: number): Handoff[] {
+  const inicio = lasNueveDe(now, 2);
+  const cuando = new Date(inicio + 13.6 * HORA_MS).toISOString();
+  return [{
+    employeeUid: "u-rita", day: dateISO(inicio),
+    body: "Done: inventory reconciliation for the warehouse, 42 of 60 lines.\nPending: 18 lines without a photo, and the call back to the supplier.\nWho continues: Lucia, first thing tomorrow.",
+    filePath: "demo/handoff", fileName: "pending-lines.png", fileType: "image/png", fileSize: 184_320,
+    version: 1, createdAt: cuando, updatedAt: cuando, editedAt: null,
+  }];
+}
+
 export function semillaDemo(now: number): SemillaDemo {
   return {
     settings: { ...APP_SETTINGS, appName: "TimeTracker", companyName: "Demo Tile Co.", locations: [{ name: "McAllen", weekStartDay: 5 }, { name: "Pharr", weekStartDay: 5 }, { name: "Remote", weekStartDay: 5 }] },
@@ -224,6 +242,8 @@ export function semillaDemo(now: number): SemillaDemo {
     screenshots: demoScreenshots(now),
     payRates: DEMO_PAY_RATES,
     paystubs: [],
+    handoffs: demoHandoffs(now),
+    handoffDesde: dateISO(now - 30 * DIA_MS),
   };
 }
 

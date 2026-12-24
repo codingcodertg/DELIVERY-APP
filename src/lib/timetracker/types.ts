@@ -101,6 +101,26 @@ export interface Session {
   createdAt: string;
 }
 
+/** El handoff de una persona en un día (timetracker.day_handoffs, 439): ver `handoff.ts`. */
+export interface Handoff {
+  employeeUid: string;
+  /** El día de la sesión en Texas, `YYYY-MM-DD`. */
+  day: string;
+  body: string;
+  filePath: string | null;
+  fileName: string | null;
+  fileType: string | null;
+  fileSize: number | null;
+  /** Sube con cada cambio: guardar sobre una versión que no es la que se vio se rechaza. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  /** La última vez que se cambió después de dejarlo; null = tal como se escribió. */
+  editedAt: string | null;
+}
+/** `desde`: el primer día con la regla. `sin-tabla`: la migración no está aplicada y la función no se enseña. */
+export type LecturaDeHandoffs = { estado: "sin-tabla" } | { estado: "ok"; desde: string; filas: Handoff[] };
+
 export type RequestType = "add" | "adjust" | "delete";
 export type RequestStatus = "pending" | "approved" | "rejected";
 

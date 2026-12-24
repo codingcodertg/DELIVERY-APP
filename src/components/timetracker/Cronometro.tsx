@@ -27,6 +27,7 @@ import {
   esSesionCorta,
 } from "@/lib/timetracker/live-session";
 import { PunchPanel } from "@/components/timetracker/PunchPanel";
+import { HandoffDelCronometro } from "@/components/timetracker/HandoffDelCronometro";
 import { necesitaProyecto } from "@/lib/timetracker/tienda-y-puesto";
 import {
   camposDeLugar, claveTiendaDelDia, errorDeInicioEnTienda, esMultiTienda, selectorDeProyecto, tiendaDelDiaDesde,
@@ -2283,10 +2284,14 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
     </div>
   ) : null;
 
+  // El handoff de los días de más de 10 h (439): solo mira al reloj, no lo toca. En las dos vistas y en el mismo sitio.
+  const handoff = <HandoffDelCronometro sesionRef={sessionIdRef} inicioRef={startMsRef} trabajado={worked} corriendo={running} remoto={!!remoteOwner} visible={visible} />;
+
   if (dosVistas && vista === "punch") {
     return (
       <>
         {avisoFuera}
+        {handoff}
         <div style={oculto}>
           <div className="tabs" style={{ marginBottom: 12 }}>
             <button onClick={() => setVista("timer")}>{t("track.viewTimer")}</button>
@@ -2301,6 +2306,7 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
   return (
     <>
       {avisoFuera}
+      {handoff}
       <div style={oculto}>
       {dosVistas && (
         // Las dos vistas, y las dos de verdad: ninguna se va a otra pantalla.

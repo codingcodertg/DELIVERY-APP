@@ -23,7 +23,7 @@ export type DiaDeSesiones = {
   segundos: number;
 };
 
-function diaDeSesion(s: Session): string {
+export function diaDeSesion(s: Pick<Session, "date" | "startMs">): string {
   if (s.date) return s.date;
   return s.startMs != null ? diaDeTexas(new Date(s.startMs).toISOString()) : "";
 }

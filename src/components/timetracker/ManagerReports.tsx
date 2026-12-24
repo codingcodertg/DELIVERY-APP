@@ -21,6 +21,7 @@ import { Modal } from "./Modal";
 import { CapturasDeSesion } from "./CapturasDeSesion";
 import { sesionesPorDia, type DiaDeSesiones } from "@/lib/timetracker/sesiones-por-dia";
 import { TablaReducida } from "./TablaReducida";
+import { useHandoffsDeNomina } from "./Handoff";
 import { TablaEstandar } from "@/components/TablaEstandar";
 import { telefonoEstandar } from "@/lib/recruiting/formato";
 import { celdaSegura } from "@/lib/celda-segura";
@@ -123,6 +124,8 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
   // Tras borrar una captura, la sesión pierde su tramo: se vuelven a leer para que los totales no mientan.
   function recargarSesiones() { sessionsSince(start, end).then(setSessions); }
   useEffect(() => { payrollsForWeek(week).then(setBatches); }, [week, payrollsForWeek]);
+
+  const handoff = useHandoffsDeNomina(start, end, sessions);
 
   const uMap = new Map(users.map((u) => [u.id, u]));
   const pMap = new Map(projects.map((p) => [p.id, p]));
@@ -492,6 +495,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
                   </span>
                 ) },
                 { key: "duracion", en: t("mgr.rep.colDuration"), es: t("mgr.rep.colDuration"), ancho: 110, numerico: true, celda: (d) => <span className="small nowrap">{fmtClock(d.segundos)}</span> },
+                ...(handoff.hay ? [{ key: "handoff", en: t("handoff.btn"), es: t("handoff.btn"), ancho: 230, celda: (d: DiaDeSesiones) => handoff.celda(uid, d.dia) }] : []),
               ]}
               acciones={(d) => (
                 <>
@@ -626,6 +630,7 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
     bloques: bloques.map((b) => ({ id: b.id, nombre: b.nombre, nodo: b.nodo, sesiones: b.sesiones })),
     modales: (
       <>
+      {handoff.tarjeta}
       {ajusteAbierto && (
         <Modal title={t("mgr.rep.adjTitle")} onClose={() => setAjusteAbierto(false)} maxWidth={520}>
           <div className="small muted" style={{ marginBottom: 10 }}>{t("mgr.rep.adjHint")}</div>
