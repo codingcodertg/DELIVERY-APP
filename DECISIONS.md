@@ -54728,3 +54728,11 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Qué pasaba:** una persona puso en la SO «Vendido desde» = su propia tienda, que es a donde llega el material. La guarda de D-276 la rechazaba después de crear la factura, y el aviso genérico «No se pudieron crear las órdenes de venta» tapaba el motivo. Lo intentó siete veces.
 **Cambio:** las mismas guardas de `addDelivery` revisan todas las SO antes de escribir nada (`lib/alta-con-sus-so.ts`). El choque se ve junto al campo en cuanto se elige la tienda; al enviar se abre la SO mala y se dice cuál es y qué hacer. Si falla por otra causa (red, base), se deshace igual y el aviso lleva el motivo real. También en la Customer Invoice, cuando queda en borrador porque no se pudo enviar.
 **No cambia:** la regla (D-267, D-276, D-312, D-338). La tienda no se corrige sola ni se quita de la lista: quien vende lo decide la persona.
+
+## D-NEXT · Time Tracker: quien pasa de 10 horas en un día deja un handoff (2026-12-24, migración 439)
+
+**Cambio:** a las 9 h 30 min del día (de Texas, sumando todas las sesiones) sale un aviso; desde las 10 h, «Subir handoff» en la pantalla del reloj, con texto obligatorio y un archivo opcional de hasta 10 MB. Al parar se pide si falta, también al volver después del cierre automático de 10 h. Nómina lleva un botón en cada día y la marca «Falta el handoff»; la persona lo escribe o corrige desde «Mi semana», también en días de menos de 10 h.
+**Quién:** quien usa el cronómetro (remotos y admins), con la misma regla que decide quién lo ve (`vistaDelCronometro`). No quien ficha en tienda ni los choferes. Lo leen la persona y los admins de Time Tracker; escribirlo, solo la persona.
+**No cambia:** ninguna hora ni pago. Parar el reloj ocurre primero y no espera nada: el handoff solo mira que ya paró.
+**Reglas elegidas:** cuentan las horas pagadas (sin almuerzo) y además toda sesión que cerró el tope de 10 h. Un día con el reloj en marcha todavía no «falta». Los días anteriores a aplicar la migración no se marcan. Si se corrige, se ve «Editado» con la fecha; el texto anterior no se guarda. Con un fallo de lectura no se marca a nadie.
+**Sin la migración:** la función no se enseña. Descartado: reutilizar la nota de la sesión, porque es de una sesión y no del día, y no lleva archivo.

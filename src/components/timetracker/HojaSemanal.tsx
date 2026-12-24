@@ -128,7 +128,9 @@ function rotulo(clave: string): { en: string; es: string } {
   return { en: DICT.en[clave] ?? clave, es: DICT.es[clave] ?? clave };
 }
 
-export function HojaSemanal({ bloques, trabajando, alAbrirDia, sinSemana = false }: {
+export function HojaSemanal({ bloques, trabajando, alAbrirDia, sinSemana = false, handoffDe }: {
+  /** Solo en la hoja del remoto: el botón de handoff de cada día con horas (439). Sin ella, la columna no sale. */
+  handoffDe?: (id: string, dia: string) => React.ReactNode;
   /** D-1223: con una sola semana, el rango ya va en la fila de filtros: aquí no se repite. */
   sinSemana?: boolean;
   bloques: BloqueDeHoja[];
@@ -140,6 +142,8 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia, sinSemana = false
   const hoy = hoyEnTexas();
   const t = useT();
   const lang = getLang();
+  const columnasDelRemoto = (id: string): readonly ColumnaEstandar<FilaDeTabla>[] => (!handoffDe ? COLUMNAS_REMOTO : [...COLUMNAS_REMOTO,
+    { key: "r_handoff", ...rotulo("handoff.btn"), ancho: 230, valor: (r) => r.tramos.length, celda: (r) => (r.tramos.length ? handoffDe(id, r.f.dia) : "") }]);
 
   return (
     <div>
@@ -168,7 +172,7 @@ export function HojaSemanal({ bloques, trabajando, alAbrirDia, sinSemana = false
               barra={cabecera}
               id={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
               data-tabla={b.remoto ? ID_DE_LA_HOJA_REMOTO : ID_DE_LA_HOJA}
-              columnas={b.remoto ? COLUMNAS_REMOTO : COLUMNAS}
+              columnas={b.remoto ? columnasDelRemoto(b.id) : COLUMNAS}
               filas={filas}
               claveDe={(r) => r.f.dia}
               ordenInicial={{ clave: "dia", direccion: "asc" }}

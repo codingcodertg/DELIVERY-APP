@@ -40,7 +40,9 @@ describe("D-1220 · hoja del remoto", () => {
   });
   it("la hoja del remoto tiene sus propias columnas y no las de comida", () => {
     const h = leer("HojaSemanal.tsx");
-    expect(h).toMatch(/columnas=\{b\.remoto \? COLUMNAS_REMOTO : COLUMNAS\}/);
+    // 439: las del remoto pueden llevar además la de handoff.
+    expect(h).toMatch(/columnas=\{b\.remoto \? columnasDelRemoto\(b\.id\) : COLUMNAS\}/);
+    expect(h).toMatch(/!handoffDe \? COLUMNAS_REMOTO : \[\.\.\.COLUMNAS_REMOTO/);
     expect(h).toMatch(/en: "Clock in → Clock out"/);
     expect(leer("PayrollTimesheets.tsx")).toMatch(/dias, remoto: true \}/);
   });

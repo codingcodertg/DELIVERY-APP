@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useData } from "@/lib/timetracker-data-provider";
 import { getLang, useT } from "@/lib/timetracker/i18n";
 import {
-  addWeeks, breaksText, computePay, dateISO, fmtClock, fmtDayLong, fmtTime, money,
+  addDaysISO, addWeeks, breaksText, computePay, dateISO, fmtClock, fmtDayLong, fmtTime, money,
   thisWeekStart, weekIsFinished, weekLabel, weekStartISO,
 } from "@/lib/timetracker/helpers";
 import type { Session } from "@/lib/timetracker/types";
@@ -15,6 +15,8 @@ import { effWorkerType } from "@/lib/timetracker/helpers";
 import { esAdminDeTt, seccionesDeMiSemana, verTablasDelCronometro } from "@/lib/timetracker/vista-empleado";
 import { MiBoletinSec } from "@/components/timetracker/MySections";
 import { FichajesDeHoy, useMiDiaDeFichaje } from "@/components/timetracker/FichajesDeHoy";
+import { BotonDeHandoff, TarjetaDeHandoff, useHandoffs } from "@/components/timetracker/Handoff";
+import { estadoDelDia, usaElCronometro } from "@/lib/timetracker/handoff";
 
 // Ported (D-066, pass 2) from timetracker-clean's employee/EmployeeWeek.jsx —
 // read-only weekly timesheet + estimated pay, grouped by day. No desktop-
@@ -56,6 +58,10 @@ export function MiSemana() {
   const [openDays, setOpenDays] = useState<Set<string>>(() => new Set([dateISO(new Date())]));
   const toggleDay = (d: string) => setOpenDays((prev) => { const n = new Set(prev); n.has(d) ? n.delete(d) : n.add(d); return n; });
   const aMap = new Map(assignments.map((a) => [a.id, a]));
+  // El handoff de cualquier día con horas, también de menos de 10 (439): se deja, se ve y se corrige aquí.
+  const handoffs = useHandoffs(week, addDaysISO(week, 6), me.id, usaElCronometro(me));
+  const handoffDe = (dia: string) => (handoffs.estado === "ok" ? handoffs.filas.find((h) => h.day === dia) ?? null : null);
+  const [handoffAbierto, setHandoffAbierto] = useState<string | null>(null);
 
   const weekSessions = sessions.filter((s) => weekStartISO(s.date ?? "") === week);
   const weekBatches = batches.filter((b) => b.weekOf === week);
@@ -173,7 +179,11 @@ export function MiSemana() {
                   {fmtDayLong(d.date)}
                   <span className="small muted" style={{ marginLeft: 6 }}>· {d.items.length} {d.items.length === 1 ? t("emp.week.entryOne") : t("emp.week.entryMany")}</span>
                 </div>
-                <b className="nowrap">{fmtClock(d.sec)}</b>
+                <div className="row" style={{ alignItems: "center" }}>
+                  <BotonDeHandoff dia={d.date} onAbrir={() => setHandoffAbierto(d.date)}
+                    estado={estadoDelDia({ persona: me, dia: d.date, sesiones: sessions, lectura: handoffs, handoff: handoffDe(d.date) })} />
+                  <b className="nowrap">{fmtClock(d.sec)}</b>
+                </div>
               </div>
               {open && (
                 <div style={{ marginTop: 8 }}>
@@ -208,6 +218,8 @@ export function MiSemana() {
       </p>
       </>}
     </div>
+
+    {handoffAbierto && <TarjetaDeHandoff key={handoffAbierto} uid={me.id} dia={handoffAbierto} inicial={handoffDe(handoffAbierto)} onCerrar={() => setHandoffAbierto(null)} />}
 
     {/* Mudados aquí desde Registrar tiempo, para el empleado presencial (D-489). */}
     {secciones.boletin && <MiBoletinSec />}

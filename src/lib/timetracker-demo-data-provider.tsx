@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ctx, type DataState } from "@/lib/timetracker-data-provider";
 import { APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
 import { compruebaSinPagar } from "@/lib/timetracker/quita-asignacion";
-import type { AuditEntry, Assignment, Employee, Payroll, Project, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
+import type { AuditEntry, Assignment, Employee, Handoff, Payroll, Project, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TalonDePago, TarifaPorHora } from "@/lib/timetracker/talon-de-pago";
 import { DEMO_TIENDAS, type AsignacionGuardada, type SemillaDemo, semillaDemo } from "@/lib/timetracker/demo-data";
 
@@ -334,6 +334,44 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
     mutate((s) => ({ ...s, paystubs: s.paystubs.filter((t) => t.payrollId !== payrollId) }));
   }, [mutate]);
 
+  // Handoff del día: como la base (una fila por persona y día, versión, marca de editado). El archivo es un blob: de esta visita.
+  const handoffs = useCallback<DataState["handoffs"]>(async (desde, hasta, quien) => ({
+    estado: "ok",
+    desde: storeRef.current.handoffDesde ?? "2026-01-01",
+    filas: (storeRef.current.handoffs ?? []).filter((h) => h.day >= desde && h.day <= hasta && (quien ? h.employeeUid === quien : isAdmin || h.employeeUid === me.id)),
+  }), [isAdmin, me.id]);
+
+  const archivosDeHandoff = useRef(new Map<string, Blob>());
+  const saveHandoff = useCallback<DataState["saveHandoff"]>(async ({ day, body, version, archivo }) => {
+    const antes = (storeRef.current.handoffs ?? []).find((h) => h.employeeUid === me.id && h.day === day);
+    if ((antes?.version ?? null) !== version) throw new Error("handoff_version");
+    const ahora = new Date().toISOString();
+    const nuevo = archivo && archivo !== "quitar" ? archivo : null;
+    const blob = nuevo ? archivosDeHandoff.current.get(nuevo.path) : undefined;
+    const fichero = nuevo
+      ? { filePath: nuevo.path, fileName: nuevo.name, fileType: blob?.type ?? null, fileSize: blob?.size ?? null }
+      : archivo === "quitar" || !antes ? { filePath: null, fileName: null, fileType: null, fileSize: null }
+      : { filePath: antes.filePath, fileName: antes.fileName, fileType: antes.fileType, fileSize: antes.fileSize };
+    const primerArchivo = !!antes && antes.body === body && !antes.filePath;
+    const fila: Handoff = {
+      employeeUid: me.id, day, body, ...fichero, version: (antes?.version ?? 0) + 1,
+      createdAt: antes?.createdAt ?? ahora, updatedAt: ahora, editedAt: !antes || primerArchivo ? antes?.editedAt ?? null : ahora,
+    };
+    mutate((s) => ({ ...s, handoffs: [fila, ...(s.handoffs ?? []).filter((h) => h !== antes)] }));
+    return fila;
+  }, [mutate, me.id]);
+
+  const uploadHandoffFile = useCallback<DataState["uploadHandoffFile"]>(async (_path, blob) => {
+    const path = URL.createObjectURL(blob);
+    archivosDeHandoff.current.set(path, blob);
+    return path;
+  }, []);
+
+  const handoffFileUrl = useCallback<DataState["handoffFileUrl"]>(async (h) => {
+    const p = h.filePath ?? "";
+    return p.startsWith("blob:") || p.startsWith("data:") ? p : CAPTURA_PLACEHOLDER;
+  }, []);
+
   const insertProject = useCallback<DataState["insertProject"]>(async (payload) => {
     mutate((s) => ({ ...s, projects: [...s.projects, filaDeProyecto(payload)] }));
   }, [mutate]);
@@ -407,6 +445,7 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
     insertSession, removeSession,
     payrollsForWeek, insertPayroll, updatePayroll, removePayroll,
     payRates, savePayRate, paystubsForPeriod, paystubsForYear, insertPaystubs, removePaystubOfPayroll,
+    handoffs, saveHandoff, uploadHandoffFile, handoffFileUrl,
     insertProject, updateProject, insertAssignment, updateAssignment, removeAssignment,
     claimRequest, resetRequestToPending, updateEmployeeSettings, updateSettings,
   };

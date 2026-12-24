@@ -55,6 +55,8 @@ const ARGS: Record<keyof typeof CLASE_DE_DATO, unknown[]> = {
   insertPayroll: [{}], updatePayroll: ["p", {}], removePayroll: ["p"], insertProject: [{}], updateProject: ["p", {}],
   payRates: [], savePayRate: ["e", { hourlyRate: 20, otMultiplier: 1.5, otWeeklyHours: 40 }], paystubsForPeriod: ["2026-10-02"],
   paystubsForYear: [2026, ["e"]], insertPaystubs: [[]], removePaystubOfPayroll: ["p"],
+  handoffs: ["2026-10-01", "2026-10-07"], saveHandoff: [{ day: "2026-10-07", body: "x", version: null, archivo: null }],
+  uploadHandoffFile: ["yo/2026-10-07/a.pdf", new Blob(["x"])], handoffFileUrl: [{ filePath: "a", fileName: "a", fileType: null }],
   insertAssignment: [{}], updateAssignment: ["a", {}], removeAssignment: ["a"],
   claimRequest: ["r", { status: "approved", resolvedBy: "yo" }], resetRequestToPending: ["r"],
   updateEmployeeSettings: ["e", { active: true }], updateSettings: [{}],

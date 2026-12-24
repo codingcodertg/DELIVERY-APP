@@ -16,7 +16,8 @@ import { isDesktop } from "@/lib/timetracker/desktop";
 import { dateISO, APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
 import { initOfflineQueue } from "@/lib/timetracker/offlineQueue";
 import { olvidarExencion } from "@/lib/use-cutoff-exempt";
-import type { AuditEntry, Assignment, Employee, Payroll, Project, RequestType, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
+import { CUBO_DE_HANDOFFS, faltaElHandoff, seVeEnLaTarjeta } from "@/lib/timetracker/handoff";
+import type { AuditEntry, Assignment, Employee, Handoff, LecturaDeHandoffs, Payroll, Project, RequestType, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TiendaElegible } from "@/lib/timetracker/multitienda";
 import { checkSession, SESSION_EXPIRED, isAuthDenied } from "@/lib/session-guard";
 import { SessionExpired } from "@/components/SessionExpired";
@@ -154,6 +155,13 @@ export interface DataState {
   insertPaystubs: (stubs: TalonDePago[]) => Promise<void>;
   /** Borra el talón de un lote remoto que se reabre: nunca fue definitivo. */
   removePaystubOfPayroll: (payrollId: string) => Promise<void>;
+  /** Handoffs (439) de un rango de días; sin `uid`, los que la base deje ver (el admin, todos). Lanza si la lectura falla. */
+  handoffs: (desde: string, hasta: string, uid?: string) => Promise<LecturaDeHandoffs>;
+  /** Guarda MI handoff de un día. `version` = la que se vio (null = no había). `archivo`: null = como está. */
+  saveHandoff: (h: { day: string; body: string; version: number | null; archivo: null | "quitar" | { path: string; name: string }; anterior?: string | null }) => Promise<Handoff>;
+  uploadHandoffFile: (path: string, blob: Blob) => Promise<string>;
+  /** Enlace firmado de 5 minutos. */
+  handoffFileUrl: (h: Pick<Handoff, "filePath" | "fileName" | "fileType">) => Promise<string>;
   insertProject: (payload: Partial<Project>) => Promise<void>;
   updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
   insertAssignment: (payload: Partial<Assignment>) => Promise<void>;
@@ -873,6 +881,58 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
     if (error && !["42P01", "PGRST205"].includes((error as { code?: string }).code ?? "")) throw error;
   }, [supabase]);
 
+  // ---- handoff del día (439). La persona solo escribe por la función: el autor y las fechas los pone la base ----
+  const handoffs = useCallback<DataState["handoffs"]>(async (desde, hasta, uid) => {
+    const regla = await supabase.from("handoff_rule").select("starts_on").maybeSingle();
+    if (regla.error) {
+      if (faltaElHandoff(regla.error)) return { estado: "sin-tabla" };
+      throw regla.error;
+    }
+    if (!regla.data) return { estado: "sin-tabla" };
+    const filas: Handoff[] = [];
+    // De mil en mil: PostgREST corta ahí, y una fila que no llega se leería como «falta».
+    for (let i = 0; ; i += 1000) {
+      let q = supabase.from("day_handoffs").select("*").gte("day", desde).lte("day", hasta);
+      if (uid) q = q.eq("employee_uid", uid);
+      const { data, error } = await q.order("day").order("employee_uid").range(i, i + 999);
+      if (error) throw error;
+      const trozo = (data as Record<string, unknown>[] | null) ?? [];
+      filas.push(...trozo.map((r) => rowToCamel<Handoff>(r)!));
+      if (trozo.length < 1000) break;
+    }
+    return { estado: "ok", desde: (regla.data as { starts_on: string }).starts_on, filas };
+  }, [supabase]);
+
+  const saveHandoff = useCallback<DataState["saveHandoff"]>(async ({ day, body, version, archivo, anterior }) => {
+    await requireSession();
+    const nuevo = archivo && archivo !== "quitar" ? archivo : null;
+    const { data, error } = await supabase.rpc("guardar_mi_handoff", {
+      p_day: day, p_body: body, p_version: version, p_keep_file: archivo === null,
+      p_file_path: nuevo?.path ?? null, p_file_name: nuevo?.name ?? null,
+    });
+    if (error) throw error;
+    const fila = rowToCamel<Handoff>(data as Record<string, unknown>)!;
+    // El archivo que ya no usa la fila se borra; si no se puede, solo sobra en el almacén.
+    if (anterior && anterior !== fila.filePath) void supabase.storage.from(CUBO_DE_HANDOFFS).remove([anterior]).catch(() => {});
+    return fila;
+  }, [supabase, requireSession]);
+
+  const uploadHandoffFile = useCallback<DataState["uploadHandoffFile"]>(async (path, blob) => {
+    await requireSession();
+    const { error } = await supabase.storage.from(CUBO_DE_HANDOFFS).upload(path, blob, { contentType: blob.type, upsert: false });
+    if (error) throw error;
+    return path;
+  }, [supabase, requireSession]);
+
+  const handoffFileUrl = useCallback<DataState["handoffFileUrl"]>(async (h) => {
+    // Lo que el navegador no enseña (Word, Excel, HEIC) baja con su nombre; imágenes y PDF se abren.
+    const abre = seVeEnLaTarjeta(h.fileType) || h.fileType === "application/pdf";
+    const { data, error } = await supabase.storage.from(CUBO_DE_HANDOFFS)
+      .createSignedUrl(h.filePath ?? "", 300, abre ? undefined : { download: h.fileName ?? true });
+    if (error) throw error;
+    return data.signedUrl;
+  }, [supabase]);
+
   const insertProject = useCallback<DataState["insertProject"]>(async (payload) => {
     const row = toSnakeRow(payload as Record<string, unknown>);
     const { error } = await supabase.from("projects").insert(row);
@@ -1037,9 +1097,10 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
     insertSession, removeSession,
     payrollsForWeek, insertPayroll, updatePayroll, removePayroll,
     payRates, savePayRate, paystubsForPeriod, paystubsForYear, insertPaystubs, removePaystubOfPayroll,
+    handoffs, saveHandoff, uploadHandoffFile, handoffFileUrl,
     insertProject, updateProject, insertAssignment, updateAssignment, removeAssignment,
     claimRequest, resetRequestToPending, updateEmployeeSettings, updateSettings,
-  }), [tiendas, addRequest, allAssignments, allEmployees, hubDisponible, allProjects, allRequests, assignments, auditLog, claimRequest, deleteMyRecentScreenshot, deleteScreenshot, ensureSessionsSince, getSession, insertAssignment, insertBlankScreenshot, insertPayroll, insertPaystubs, insertProject, insertSession, listLiveSessions, liveSessions, logAudit, me, notify, payRates, payrolls, payrollsForWeek, paystubsForPeriod, paystubsForYear, projects, ready, refrescarSesion, removeAssignment, removePayroll, removePaystubOfPayroll, removeSession, requests, resetRequestToPending, savePayRate, screenshotSignedUrl, screenshots, sessions, sessionsByProject, sessionsSince, settings, signOutEverywhere, startSession, toast, updateAssignment, updateEmployeeSettings, updateLiveSession, updateMyAccount, updatePayroll, updateProject, updateSession, updateSettings, uploadScreenshot]);
+  }), [tiendas, addRequest, allAssignments, allEmployees, hubDisponible, allProjects, allRequests, assignments, auditLog, claimRequest, deleteMyRecentScreenshot, deleteScreenshot, ensureSessionsSince, getSession, handoffFileUrl, handoffs, insertAssignment, insertBlankScreenshot, insertPayroll, insertPaystubs, insertProject, insertSession, listLiveSessions, liveSessions, logAudit, me, notify, payRates, payrolls, payrollsForWeek, paystubsForPeriod, paystubsForYear, projects, ready, refrescarSesion, removeAssignment, removePayroll, removePaystubOfPayroll, removeSession, requests, resetRequestToPending, saveHandoff, savePayRate, screenshotSignedUrl, screenshots, sessions, sessionsByProject, sessionsSince, settings, signOutEverywhere, startSession, toast, updateAssignment, updateEmployeeSettings, updateLiveSession, updateMyAccount, updatePayroll, updateProject, updateSession, updateSettings, uploadHandoffFile, uploadScreenshot]);
   // Modo capacitación (D-490): cada función clasificada en `capacitacion-datos.ts` —pasa, se practica
   // o se bloquea—. Ninguna escritura llega a la base desde aquí mientras dure. Las funciones se crean
   // UNA vez por práctica y leen el proveedor de cada momento por `realRef`: con identidades nuevas en

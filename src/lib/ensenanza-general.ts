@@ -89,6 +89,7 @@ export const RPC_QUE_SOLO_LEEN = [
 
 /** Las que escriben: se cortan. Están nombradas solo para que la prueba sepa que alguien las miró. */
 export const RPC_QUE_ESCRIBEN = [
+  "guardar_mi_handoff", // 439: la persona deja o corrige su propio handoff del día.
   "borrar_mi_captura_reciente", // 383: el empleado borra su captura recién tomada (aviso del escritorio); queda en audit.
   "crear_traslado_de_regreso", // 371: crea el Transfer de seguimiento de un regreso dejado en otra tienda.
   "dejar_en_tienda", // 412: el chofer deja su orden recogida en una tienda (vuelve a ready sin chofer) y escribe su evento. En enseñanza setStage no llega.
