@@ -156,7 +156,7 @@ export function falloAlGuardar(e: unknown): FalloAlGuardar {
 export const CUBO_DE_HANDOFFS = "timetracker-handoffs";
 export const MAX_MB_DE_HANDOFF = 10;
 export const MAX_BYTES_DE_HANDOFF = MAX_MB_DE_HANDOFF * 1024 * 1024;
-export const ACEPTA_DE_HANDOFF = ".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.doc,.docx,.xls,.xlsx";
+export const ACEPTA_DE_HANDOFF = ".pdf,.png,.jpg,.jpeg,.webp,.heic,.doc,.docx,.xls,.xlsx";
 
 const MIME: Record<string, string> = {
   pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", webp: "image/webp", heic: "image/heic",

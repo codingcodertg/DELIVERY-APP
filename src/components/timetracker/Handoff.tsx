@@ -15,7 +15,7 @@ import { Modal } from "./Modal";
 
 /** Lo lanza la tarjeta al guardar: el reloj, «Mi semana» y Nómina vuelven a leer. */
 const GUARDADO = "tt-handoff-guardado";
-const almacen = () => { try { return window.localStorage; } catch { return null; } };
+export const almacen = () => { try { return window.localStorage; } catch { return null; } };
 
 /** Los handoffs de un rango. Un fallo conserva lo último que se leyó y se reintenta solo; sin la tabla, «sin-tabla». */
 export function useHandoffs(desde: string, hasta: string, uid: string | undefined, activo = true): LecturaEnPantalla {

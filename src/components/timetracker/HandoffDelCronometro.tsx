@@ -10,7 +10,7 @@ import { diaDeSesion } from "@/lib/timetracker/sesiones-por-dia";
 import {
   avisoDelReloj, diasPendientes, estadoDelDia, primeraVez, primerDiaQueSeRecuerda, resumenDelDia, usaElCronometro, type SesionDelReloj,
 } from "@/lib/timetracker/handoff";
-import { TarjetaDeHandoff, useHandoffs } from "./Handoff";
+import { almacen, TarjetaDeHandoff, useHandoffs } from "./Handoff";
 
 /** Si el handoff falla al pintarse, desaparece él solo: el reloj que tiene al lado sigue montado y contando. */
 class SinTocarElReloj extends Component<{ children: ReactNode }, { roto: boolean }> {
@@ -43,25 +43,28 @@ function HandoffDelReloj({ sesionRef, inicioRef, trabajado, corriendo, remoto, v
   const lectura = useHandoffs(desde, hoy, me.id, usaElCronometro(me));
   const [abierto, setAbierto] = useState<{ dia: string; intro?: string } | null>(null);
 
+  // El día de su fila, que es el de Nómina; mientras no haya fila, el de Texas en que empezó.
+  const id = sesionRef.current;
+  const inicioMs = inicioRef.current;
+  const fechaDeLaFila = id ? mySessions.find((s) => s.id === id)?.date ?? null : null;
+  const dia = diaDeSesion({ date: fechaDeLaFila, startMs: inicioMs || null });
   // Lo último que contó el reloj de esta pantalla. Al parar se queda, porque la fila cerrada tarda en llegar (o no hay red).
   const ultimo = useRef<SesionDelReloj | null>(null);
   const [parado, setParado] = useState<SesionDelReloj | null>(null);
   const alParar = useRef<string | null>(null);
   useEffect(() => {
     if (corriendo) {
-      const inicioMs = inicioRef.current;
-      ultimo.current = remoto || !inicioMs ? null : { id: sesionRef.current, dia: diaDeSesion({ date: null, startMs: inicioMs }), inicioMs, segundos: trabajado, corriendo: true };
+      ultimo.current = remoto || !inicioMs ? null : { id, dia, inicioMs, segundos: trabajado, corriendo: true };
       setParado(null);
     } else if (ultimo.current) {
       alParar.current = ultimo.current.dia;
       setParado({ ...ultimo.current, corriendo: false });
       ultimo.current = null;
     }
-  }, [corriendo, remoto, trabajado, sesionRef, inicioRef]);
+  }, [corriendo, remoto, trabajado, id, dia, inicioMs]);
 
-  const inicioMs = inicioRef.current;
   const reloj: SesionDelReloj | null = corriendo
-    ? (remoto || !inicioMs ? null : { id: sesionRef.current, dia: diaDeSesion({ date: null, startMs: inicioMs }), inicioMs, segundos: trabajado, corriendo: true })
+    ? (remoto || !inicioMs ? null : { id, dia, inicioMs, segundos: trabajado, corriendo: true })
     : parado;
   const viva = mySessions.find((s) => s.isLive);
   const diaDelReloj = corriendo ? reloj?.dia ?? (viva ? diaDeSesion(viva) : null) : null;
@@ -77,7 +80,7 @@ function HandoffDelReloj({ sesionRef, inicioRef, trabajado, corriendo, remoto, v
   // 9 h 30: una vez por día y aparato, también con la ventana minimizada.
   const cerca = aviso === "cerca" && !hecho;
   useEffect(() => {
-    if (!cerca || !diaDelReloj || !primeraVez(window.localStorage, "cerca", me.id, diaDelReloj)) return;
+    if (!cerca || !diaDelReloj || !primeraVez(almacen(), "cerca", me.id, diaDelReloj)) return;
     notify(t("handoff.nearTitle"));
     avisoDeSistema(t("handoff.nearTitle"), t("handoff.nearBody"));
   }, [cerca, diaDelReloj, me.id, notify, t]);
@@ -88,7 +91,7 @@ function HandoffDelReloj({ sesionRef, inicioRef, trabajado, corriendo, remoto, v
   useEffect(() => {
     if (corriendo || abierto || !primero) return;
     const dia = faltaElDeAhora && alParar.current ? alParar.current : primero;
-    const primeraPeticion = (faltaElDeAhora || visible) && primeraVez(window.localStorage, "pedido", me.id, dia);
+    const primeraPeticion = (faltaElDeAhora || visible) && primeraVez(almacen(), "pedido", me.id, dia);
     if (!faltaElDeAhora && !primeraPeticion) return;
     alParar.current = null;
     setAbierto({ dia, intro: t("handoff.askIntro") });
