@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prefs", () => ({ usePrefs: () => ({ t: (en: string) => en, lang: "en" }) }));
 
 import { clavePublica, estadoDeAvisos, navegadorIos, plataformaDe, saleLaTarjeta, versionDeIos, type Dispositivo, type EstadoDeAvisos } from "@/lib/avisos-web/estado";
-import { CLAVE_MARCA, SW_DE_AVISOS, apaga, avisosWebEncendidos, enciende, estaSuscrito, leeMarca, ponAlDia, prueba, type Navegador } from "@/lib/avisos-web/dispositivo";
+import { CLAVE_MARCA, SW_DE_AVISOS, apaga, avisosWebEncendidos, enciende, estaSuscrito, leeMarca, cierraEnTodos, ponAlDia, prueba, quienDice, type Navegador } from "@/lib/avisos-web/dispositivo";
 import { endpointParaGuardar, suscripcionValida } from "@/lib/avisos-web/servidor";
 import { VistaDeAvisos } from "@/components/avisos-web/AvisosEnEsteDispositivo";
 import { VistaDeLaTarjeta } from "@/components/avisos-web/TarjetaDeAvisosWeb";
@@ -170,6 +170,28 @@ describe("el ciclo de la suscripción", () => {
     expect(avisosWebEncendidos(x.n.almacen)).toBe(false);
     await ponAlDia(x.n, "u1", si);
     expect(x.pedidos.map((p) => p.method)).toEqual(["POST", "DELETE", "POST"]);
+  });
+  it("sin red no se puede leer la sesión: no es haber salido, y no se toca nada", async () => {
+    expect(quienDice({ data: { session: null }, error: { message: "Failed to fetch" } })).toBeUndefined();
+    expect(quienDice({ data: { session: null }, error: null })).toBeNull();
+    expect(quienDice({ data: { session: { user: { id: "u1" } } }, error: null })).toBe("u1");
+    const x = navegador();
+    await enciende(x.n, "u1");
+    const antes = x.orden.length;
+    await ponAlDia(x.n, undefined, si);
+    expect(x.pedidos).toHaveLength(1);
+    expect(x.orden).toHaveLength(antes);
+    expect(x.marca()?.de).toBe("u1");
+  });
+  it("cerrar en todos: las sesiones se cierran siempre, aunque quitar los avisos falle, lance o se cuelgue", async () => {
+    for (const [quita, bien, intentos] of [
+      [async () => true, true, 1], [async () => false, false, 2],
+      [async () => { throw new Error("red"); }, false, 2], [() => new Promise<boolean>(() => {}), false, 2],
+    ] as [() => Promise<boolean>, boolean, number][]) {
+      const pasos: string[] = [];
+      expect(await cierraEnTodos(() => { pasos.push("avisos"); return quita(); }, async () => { pasos.push("sesiones"); }, 20)).toBe(bien);
+      expect(pasos).toEqual([...Array(intentos).fill("avisos"), "sesiones"]);
+    }
   });
   it("si el servidor no pudo olvidarlo, se reintenta y se quita la suscripción del navegador", async () => {
     let falla = false;

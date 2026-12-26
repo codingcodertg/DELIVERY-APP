@@ -12,7 +12,7 @@ import { COOKIE_CAPACITACION } from "@/lib/timetracker/capacitacion";
 import {
   clavePublica, estadoDeAvisos, navegadorIos, plataformaDe, versionDeIos, type EstadoDeAvisos, type NavegadorIos, type Plataforma,
 } from "@/lib/avisos-web/estado";
-import { apaga, enciende, estaSuscrito, ponAlDia, prueba, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
+import { apaga, enciende, estaSuscrito, ponAlDia, prueba, quienDice, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
 
 const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 // Next la mete en el código al compilar: si se agrega en Vercel, no vale hasta el siguiente despliegue.
@@ -39,9 +39,10 @@ function delNavegador(): Navegador {
   };
 }
 
-async function quienEntro(): Promise<string | null> {
+/** `null`: no hay nadie dentro. `undefined`: no se pudo saber (sin red, el refresco falló); no es lo mismo. */
+async function quienEntro(): Promise<string | null | undefined> {
   if (DEMO) return "demo";
-  try { return (await createClient().auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
+  try { return quienDice(await createClient().auth.getSession()); } catch { return undefined; }
 }
 
 /** Lo que corre en cada pantalla (una vez por cambio de ruta, y casi siempre sin salir a la red). */

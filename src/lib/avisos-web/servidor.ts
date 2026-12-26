@@ -1,5 +1,8 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { olvidaTodosLosDe } from "@/lib/avisos-web/olvida";
+import { COOKIE_ENSENANZA, valorDeEnsenanza } from "@/lib/ensenanza-general";
 import { endpointDePush } from "@/lib/clockin/endpoint-push";
 import { MARCA_ANDROID } from "@/lib/push-de-avisos";
 import { idDeDispositivoValido } from "@/lib/security/reglas";
@@ -83,6 +86,15 @@ export async function borraSuscripciones(userId: string, menos?: string | null):
     console.error("[avisos-web] no se borraron las suscripciones", (e as Error).message);
     return false;
   }
+}
+
+/**
+ * Un admin cerró TODAS las sesiones de otra persona: fuera también sus aparatos, con la app de Android. En modo enseñanza
+ * no: ahí la base cortó el cierre, y `device_tokens` es de las tablas que siguen (`TABLAS_QUE_SIGUEN`), se borraría de verdad.
+ */
+export async function borraSusAparatos(userId: string): Promise<boolean> {
+  if (valorDeEnsenanza((await cookies()).get(COOKIE_ENSENANZA)?.value)) return true;
+  return olvidaTodosLosDe(userId);
 }
 
 /** La de un dispositivo que el admin revocó o borró en Security. */

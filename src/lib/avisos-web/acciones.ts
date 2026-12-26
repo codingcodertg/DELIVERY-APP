@@ -2,16 +2,16 @@
 
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { COOKIE_DEL_DISPOSITIVO, olvidaEsteNavegador, olvidaTodasLasDe } from "@/lib/avisos-web/olvida";
+import { COOKIE_DEL_DISPOSITIVO, olvidaEsteNavegador, olvidaTodosLosDe } from "@/lib/avisos-web/olvida";
 import { borraSuscripciones } from "@/lib/avisos-web/servidor";
 
-/** Antes de «Cerrar sesión en todos los dispositivos»: ninguno de los navegadores de quien tiene la sesión sigue sonando. */
-export async function olvidaTodosMisNavegadores(): Promise<boolean> {
+/** Antes de «Cerrar sesión en todos los dispositivos»: ningún aparato de quien tiene la sesión sigue sonando. */
+export async function olvidaTodosMisAparatos(): Promise<boolean> {
   const { data: { user } } = await (await createClient()).auth.getUser();
   if (!user) return false;
   const galletas = await cookies();
   // El de aquí también, aunque la fila sea de otra persona (un admin dentro de «Cambiar usuario»).
-  const [todas, este] = await Promise.all([olvidaTodasLasDe(user.id), olvidaEsteNavegador(galletas, galletas)]);
+  const [todas, este] = await Promise.all([olvidaTodosLosDe(user.id), olvidaEsteNavegador(galletas, galletas)]);
   return todas && este;
 }
 

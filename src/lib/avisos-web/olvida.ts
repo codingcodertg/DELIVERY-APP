@@ -18,12 +18,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Lo que se espera a la base: la salida no se queda colgada por esto. */
 const LIMITE_MS = 1500;
 
-async function borraFilas(filtro: string): Promise<boolean> {
+async function borraFilas(filtro: string, tabla: "push_subscriptions" | "device_tokens" = "push_subscriptions"): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !llave) return false;
   try {
-    const r = await fetch(`${url}/rest/v1/push_subscriptions?${filtro}`, {
-      method: "DELETE", headers: clockinRestHeaders(llave, { Prefer: "return=minimal" }), cache: "no-store", signal: AbortSignal.timeout(LIMITE_MS),
+    const r = await fetch(`${url}/rest/v1/${tabla}?${filtro}`, {
+      method: "DELETE", headers: tabla === "push_subscriptions" ? clockinRestHeaders(llave, { Prefer: "return=minimal" }) : { apikey: llave, Authorization: `Bearer ${llave}`, Prefer: "return=minimal" }, cache: "no-store", signal: AbortSignal.timeout(LIMITE_MS),
     });
     return r.ok;
   } catch {
@@ -36,9 +36,15 @@ export async function olvidaEsteDispositivo(id: string | null | undefined): Prom
   return !id || !UUID.test(id) ? true : borraFilas(`id=eq.${id}`);
 }
 
-/** Todas las de una persona: «cerrar sesión en todos los dispositivos». Quien llama saca el id de la sesión. */
-export async function olvidaTodasLasDe(userId: string): Promise<boolean> {
-  return UUID.test(userId) && borraFilas(`employee_id=eq.${userId}`);
+/**
+ * Todos los aparatos de una persona, navegadores y app de Android: solo cuando se cierran TODAS sus sesiones. Quien llama
+ * ya comprobó que puede. La app vuelve a registrar su token al entrar de nuevo (`PushRegistrar`). Al cerrar sesión en un
+ * solo equipo no se toca: el servidor no sabe cuál de los tokens es el suyo.
+ */
+export async function olvidaTodosLosDe(userId: string): Promise<boolean> {
+  if (!UUID.test(userId)) return false;
+  const [web, app] = await Promise.all([borraFilas(`employee_id=eq.${userId}`), borraFilas(`user_id=eq.${userId}`, "device_tokens")]);
+  return web && app;
 }
 
 /**
@@ -69,7 +75,6 @@ export async function cuentaApagada(userId: string): Promise<boolean> {
     const r = await fetch(`${url}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
       headers: { apikey: llave, Authorization: `Bearer ${llave}` }, cache: "no-store", signal: AbortSignal.timeout(LIMITE_MS),
     });
-    if (r.status === 404) return true; // la cuenta se borró
     const hasta = r.ok ? ((await r.json()) as { banned_until?: string | null }).banned_until : null;
     return !!hasta && Date.parse(hasta) > Date.now();
   } catch {

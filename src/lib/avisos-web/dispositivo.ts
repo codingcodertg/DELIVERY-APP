@@ -104,7 +104,7 @@ const cuerpo = (sub: PushSubscription) => {
 async function pide(n: Navegador, method: "POST" | "DELETE", body: unknown): Promise<{ ok: boolean; caducada?: boolean }> {
   if (n.demo) return { ok: true };
   try {
-    const r = await n.fetch(RUTA_DE_AVISOS_WEB, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await n.fetch(RUTA_DE_AVISOS_WEB, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(method === "DELETE" ? 4000 : 15_000) });
     const j = (await r.json().catch(() => ({}))) as { caducada?: boolean };
     return { ok: r.ok, caducada: j.caducada === true };
   } catch {
@@ -183,6 +183,25 @@ export async function estaSuscrito(n: Navegador): Promise<boolean> {
   }
 }
 
+/** Quién dice auth-js que está dentro. Con error no dice «nadie»: dice que no lo sabe. */
+export function quienDice(r: { data: { session: { user: { id: string } } | null }; error: unknown }): string | null | undefined {
+  return r.data.session?.user.id ?? (r.error ? undefined : null);
+}
+
+/**
+ * «Cerrar sesión en todos los dispositivos»: primero se intenta quitar los avisos (dos veces, con la sesión todavía
+ * viva) y DESPUÉS se cierran las sesiones, pase lo que pase con lo primero. Devuelve si los avisos se quitaron.
+ */
+export async function cierraEnTodos(quitaAvisos: () => Promise<boolean>, cierraSesiones: () => Promise<void>, limiteMs = 5000): Promise<boolean> {
+  const intenta = () => Promise.race([
+    Promise.resolve().then(quitaAvisos).catch(() => false),
+    new Promise<boolean>((r) => { setTimeout(() => r(false), limiteMs); }),
+  ]);
+  const quitados = (await intenta()) || (await intenta());
+  await cierraSesiones();
+  return quitados;
+}
+
 /** Antes de una salida que no pasa por `/auth/signout`. Nunca lanza. */
 export async function olvidaEsteNavegadorAlSalir(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
@@ -196,7 +215,9 @@ export async function olvidaEsteNavegadorAlSalir(): Promise<void> {
  *
  * `puede` se pregunta solo cuando hay algo que guardar: dentro de «Cambiar usuario» o en modo enseñanza dice que no.
  */
-export async function ponAlDia(n: Navegador, userId: string | null, puede: () => Promise<boolean>): Promise<void> {
+export async function ponAlDia(n: Navegador, userId: string | null | undefined, puede: () => Promise<boolean>): Promise<void> {
+  // No se pudo leer la sesión: ni se guarda ni se olvida nada. Un teléfono sin señal no ha cerrado sesión.
+  if (userId === undefined) return;
   const marca = leeMarca(n.almacen);
   if (!userId) {
     if (!marca?.de) return;

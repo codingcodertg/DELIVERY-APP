@@ -271,7 +271,8 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
     if (!window.confirm(t(`Sign ${p.persona} out of every device and app right now?`, `¿Cerrar todas las sesiones de ${p.persona} en todos sus dispositivos ahora mismo?`))) return;
     setOcupado(true); setAviso(null);
     const r = await cierraSesionesDe(p.id);
-    if (!r.ok) setAviso(r.message); else setCerradas({ id: p.id, n: r.cerradas });
+    if (r.message) setAviso(r.message); // también una advertencia con las sesiones ya cerradas
+    if (r.ok) setCerradas({ id: p.id, n: r.cerradas });
     setOcupado(false);
   };
   const [aviso, setAviso] = useState<string | null>(null);
@@ -296,7 +297,7 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
   const corre = async (f: () => Promise<{ ok: boolean; message?: string }>) => {
     setOcupado(true); setAviso(null);
     const r = await f();
-    if (!r.ok) setAviso(r.message ?? "Error");
+    if (!r.ok || r.message) setAviso(r.message ?? "Error");
     setOcupado(false);
   };
 
