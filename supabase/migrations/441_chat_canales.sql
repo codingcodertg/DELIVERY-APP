@@ -38,10 +38,15 @@ create or replace function public.chat_sesion_propia()
   returns boolean language sql stable security invoker set search_path = '' as $$
   select coalesce(
     (select auth.uid()) is not null
+    -- Sin «amr» (o vacío) no se sabe cómo se abrió la sesión: ante la duda, cerrado.
+    and jsonb_typeof((select auth.jwt()) -> 'amr') = 'array'
+    and jsonb_array_length((select auth.jwt()) -> 'amr') > 0
     and not exists (
       select 1
-        from jsonb_array_elements(coalesce((select auth.jwt()) -> 'amr', '[]'::jsonb)) e
-       where coalesce(e ->> 'method', e #>> '{}') in ('magiclink', 'otp')
+        from jsonb_array_elements(case when jsonb_typeof((select auth.jwt()) -> 'amr') = 'array'
+                                       then (select auth.jwt()) -> 'amr' else '[]'::jsonb end) e
+       -- Una entrada que no diga su método cuenta igual que una de enlace: cerrado.
+       where coalesce(e ->> 'method', case when jsonb_typeof(e) = 'string' then e #>> '{}' end, '') in ('', 'magiclink', 'otp')
     ), false);
 $$;
 revoke all on function public.chat_sesion_propia() from public, anon;
@@ -193,6 +198,7 @@ revoke all on public.chat_ajustes, public.chat_conversaciones, public.chat_miemb
               public.chat_mensajes_versiones, public.chat_aviso_aceptado, public.chat_lecturas_admin,
               public.chat_registro, public.chat_puente_omitidos
   from public, anon, authenticated;
+revoke all on sequence public.chat_mensajes_seq_seq, public.chat_registro_id_seq from public, anon, authenticated;
 grant select on public.chat_ajustes, public.chat_conversaciones, public.chat_mensajes,
                 public.chat_aviso_aceptado to authenticated;
 -- De chat_miembros se ve QUIÉN está en una conversación, no sus cosas personales: hasta dónde leyó, si la silenció,
@@ -217,7 +223,7 @@ revoke all on function public.chat_puede_usar(uuid) from public, anon, authentic
 create or replace function public.chat_es_miembro(p_conv uuid)
   returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(exists (
-    select 1 from public.chat_miembros m where m.conversacion_id = p_conv and m.user_id = (select auth.uid())), false);
+    select 1 from public.chat_miembros m where m.conversacion_id = p_conv and m.user_id = (select auth.uid())) and public.chat_sesion_propia(), false);
 $$;
 
 -- ¿Quien llama es un admin de verdad? Rol admin en la base, cuenta activa y sesión propia (no «Cambiar usuario»).
@@ -266,7 +272,7 @@ create policy chat_mensajes_lee on public.chat_mensajes for select to authentica
 
 drop policy if exists chat_aviso_aceptado_lee on public.chat_aviso_aceptado;
 create policy chat_aviso_aceptado_lee on public.chat_aviso_aceptado for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (user_id = (select auth.uid()) and (select public.chat_sesion_propia()));
 
 -- 5 · Tiempo real: un tema privado por persona, solo para ESCUCHAR. Lo que viaja son ids, nunca texto. ---------------
 -- (RLS ya viene activada en realtime.messages; no se toca. Sin política de INSERT: el navegador no puede emitir.)
@@ -326,7 +332,7 @@ create or replace function public.chat_mi_acceso()
   returns table (puedo boolean, aviso_aceptado boolean, para_todos boolean, soy_admin boolean, vista_admin boolean)
   language sql stable security definer set search_path = '' as $$
   select public.chat_sesion_propia() and public.chat_puede_usar((select auth.uid())),
-         exists (select 1 from public.chat_aviso_aceptado x where x.user_id = (select auth.uid())),
+         public.chat_sesion_propia() and exists (select 1 from public.chat_aviso_aceptado x where x.user_id = (select auth.uid())),
          coalesce((select a.activo from public.chat_ajustes a where a.id = 1), false),
          public.chat_admin_real(),
          public.chat_admin_real() and public.chat_puede_usar((select auth.uid()))
@@ -486,7 +492,7 @@ create or replace function public.chat_salir(p_conv uuid)
   returns void language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := public.chat_exige_escritor();
 begin
-  if exists (select 1 from public.chat_conversaciones c where c.id = p_conv and (c.es_general or c.tipo <> 'canal')) then
+  if exists (select 1 from public.chat_conversaciones c where c.id = p_conv and (c.es_general or c.tipo <> 'canal')) and public.chat_es_miembro(p_conv) then
     raise exception 'chat: de aqui no se sale' using errcode = '22023';
   end if;
   delete from public.chat_miembros where conversacion_id = p_conv and user_id = v_uid;
@@ -509,7 +515,7 @@ create or replace function public.chat_enviar(
   p_conv uuid, p_cuerpo text, p_id uuid default null, p_hilo_de uuid default null, p_tambien_al_canal boolean default false,
   p_menciones uuid[] default '{}', p_mencion_masiva text default null, p_meta jsonb default '{}'::jsonb,
   p_adjuntos jsonb default '[]'::jsonb)
-  returns table (mensaje_id uuid, mensaje_seq bigint, enviado_en timestamptz, senal uuid[], avisar uuid[])
+  returns table (mensaje_id uuid, mensaje_seq bigint, enviado_en timestamptz, senal uuid[])
   language plpgsql security definer set search_path = '' as $$
 declare
   v_uid    uuid := public.chat_exige_escritor();
@@ -576,7 +582,7 @@ begin
   if v_m.id is null then   -- reintento: ya estaba
     select * into v_m from public.chat_mensajes x where x.id = v_id and x.autor_id = v_uid;
     if v_m.id is null then raise exception 'chat: id repetido' using errcode = '23505'; end if;
-    return query select v_m.id, v_m.seq, v_m.creado_en, '{}'::uuid[], '{}'::uuid[];
+    return query select v_m.id, v_m.seq, v_m.creado_en, '{}'::uuid[];
     return;
   end if;
   -- Archivos: en esta fase la función de abajo los rechaza; la fase 2 la sustituye por la de verdad.
@@ -587,22 +593,28 @@ begin
   return query
     select v_m.id, v_m.seq, v_m.creado_en,
       (select coalesce(array_agg(mm.user_id), '{}') from public.chat_miembros mm
-        where mm.conversacion_id = p_conv and public.chat_puede_usar(mm.user_id)),
-      (select coalesce(array_agg(mm.user_id), '{}') from public.chat_miembros mm
-        where mm.conversacion_id = p_conv and mm.user_id <> v_uid and mm.avisos <> 'nada'
-          and public.chat_puede_usar(mm.user_id)   -- nunca a quien está de baja o fuera del ensayo
-          and not mm.silenciado                     -- silenciada: no suena (ni con mención); el número sí sube
-          and (
-            mm.user_id = any(v_menc)
-            or v_m.mencion_masiva is not null
-            or (p_hilo_de is null and (
-                  v_c.tipo in ('directo', 'grupo') and mm.avisos in ('predeterminado', 'todo')
-                  or v_c.tipo = 'canal' and mm.avisos = 'todo'))
-            or (p_hilo_de is not null and exists (   -- sigue el hilo quien lo abrió o respondió
-                  select 1 from public.chat_mensajes h
-                   where (h.id = p_hilo_de or h.hilo_de = p_hilo_de) and h.autor_id = mm.user_id))
-          ));
+        where mm.conversacion_id = p_conv and public.chat_puede_usar(mm.user_id));
 end $$;
+
+-- A quién se avisa al teléfono por un mensaje. SOLO el servidor (service_role): la lista delata quién silenció.
+create or replace function public.chat_a_quien_avisar(p_mensaje uuid)
+  returns uuid[] language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(mm.user_id), '{}')
+    from public.chat_mensajes m
+    join public.chat_conversaciones c on c.id = m.conversacion_id
+    join public.chat_miembros mm on mm.conversacion_id = m.conversacion_id
+   where m.id = p_mensaje and m.borrado_en is null
+     and mm.user_id is distinct from m.autor_id and mm.avisos <> 'nada' and not mm.silenciado
+     and public.chat_puede_usar(mm.user_id)
+     and (mm.user_id = any(m.menciones)
+          or m.mencion_masiva is not null
+          or (m.hilo_de is null and (c.tipo in ('directo', 'grupo') and mm.avisos in ('predeterminado', 'todo')
+                                     or c.tipo = 'canal' and mm.avisos = 'todo'))
+          or (m.hilo_de is not null and exists (
+                select 1 from public.chat_mensajes h where (h.id = m.hilo_de or h.hilo_de = m.hilo_de) and h.autor_id = mm.user_id)));
+$$;
+revoke all on function public.chat_a_quien_avisar(uuid) from public, anon, authenticated;
+grant execute on function public.chat_a_quien_avisar(uuid) to service_role;
 
 -- Editar: solo el autor, y con LAS MISMAS PUERTAS que enviar, porque editar es publicar un texto nuevo: aviso aceptado,
 -- miembro, conversación sin archivar y, en un canal de anuncios, solo quien hoy puede publicar allí.
@@ -770,6 +782,18 @@ begin
       from public.chat_conversaciones c;
 end $$;
 
+-- Abrir una conversación ajena en la vista de administrador: SOLO deja el rastro (una fila por admin, conversación y
+-- día) y no devuelve nada. chat_admin_mensajes no contesta si antes no se pasó por aquí ese día.
+create or replace function public.chat_admin_abrir(p_conv uuid)
+  returns void language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := public.chat_exige_vista_admin();
+begin
+  if not exists (select 1 from public.chat_conversaciones c where c.id = p_conv) then
+    raise exception 'chat: conversacion no encontrada' using errcode = '22023';
+  end if;
+  insert into public.chat_lecturas_admin (admin_id, conversacion_id) values (v_uid, p_conv) on conflict do nothing;
+end $$;
+
 -- Los mensajes de una conversación ajena: TODOS, también los escritos antes del aviso (decisión del dueño, 2026-12-26),
 -- los borrados mientras dure la retención y cuántas versiones tuvo cada uno.
 create or replace function public.chat_admin_mensajes(p_conv uuid, p_antes bigint default null, p_limite integer default 50)
@@ -778,8 +802,12 @@ create or replace function public.chat_admin_mensajes(p_conv uuid, p_antes bigin
   language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := public.chat_exige_vista_admin();
 begin
-  -- Rastro: una fila por admin, conversación y día (no una por lectura).
-  insert into public.chat_lecturas_admin (admin_id, conversacion_id) values (v_uid, p_conv) on conflict do nothing;
+  -- El rastro se deja ANTES y en otra llamada (chat_admin_abrir), que no devuelve nada. Así el rastro ya está guardado
+  -- cuando sale el primer texto: una consulta que falle a propósito después de leer no puede deshacerlo.
+  if not exists (select 1 from public.chat_lecturas_admin l
+                  where l.admin_id = v_uid and l.conversacion_id = p_conv and l.dia = (now() at time zone 'America/Chicago')::date) then
+    raise exception 'chat: abre primero la conversacion' using errcode = '55000';
+  end if;
   return query
     select m.id, m.seq, m.autor_id, m.autor_nombre, m.cuerpo, m.hilo_de, m.creado_en, m.editado_en, m.borrado_en,
            (select count(*)::int from public.chat_mensajes_versiones v where v.mensaje_id = m.id)
@@ -824,7 +852,8 @@ revoke all on function
   public.chat_salir(uuid), public.chat_enviar(uuid, text, uuid, uuid, boolean, uuid[], text, jsonb, jsonb),
   public.chat_editar(uuid, text, uuid[]), public.chat_borrar(uuid), public.chat_marcar_leido(uuid, bigint),
   public.chat_marcar_no_leido(uuid, bigint), public.chat_mis_preferencias(uuid, jsonb),
-  public.chat_admin_conversaciones(), public.chat_admin_mensajes(uuid, bigint, integer), public.chat_admin_ajustes(jsonb)
+  public.chat_admin_conversaciones(), public.chat_admin_abrir(uuid), public.chat_admin_mensajes(uuid, bigint, integer),
+  public.chat_admin_ajustes(jsonb)
   from public, anon;
 grant execute on function
   public.chat_aceptar_aviso(), public.chat_abrir_directo(uuid[]), public.chat_crear_canal(text, boolean, text, uuid[]),
@@ -832,7 +861,8 @@ grant execute on function
   public.chat_salir(uuid), public.chat_enviar(uuid, text, uuid, uuid, boolean, uuid[], text, jsonb, jsonb),
   public.chat_editar(uuid, text, uuid[]), public.chat_borrar(uuid), public.chat_marcar_leido(uuid, bigint),
   public.chat_marcar_no_leido(uuid, bigint), public.chat_mis_preferencias(uuid, jsonb),
-  public.chat_admin_conversaciones(), public.chat_admin_mensajes(uuid, bigint, integer), public.chat_admin_ajustes(jsonb)
+  public.chat_admin_conversaciones(), public.chat_admin_abrir(uuid), public.chat_admin_mensajes(uuid, bigint, integer),
+  public.chat_admin_ajustes(jsonb)
   to authenticated;
 
 -- 9 · El canal general y la copia de los directos de la 184 ----------------------------------------------------------
@@ -914,7 +944,8 @@ begin
     select 'directo', true, par.clave, par.primero
       from (select least(m.from_user::text, m.to_user::text) || ':' || greatest(m.from_user::text, m.to_user::text) as clave,
                    min(m.created_at) as primero
-              from public.chat_messages m group by 1) par
+              from public.chat_messages m
+             where not exists (select 1 from public.chat_puente_omitidos o where o.id = m.id) group by 1) par
      where not exists (select 1 from public.chat_conversaciones c where c.clave = par.clave);
   -- 2) sus dos miembros
   insert into public.chat_miembros (conversacion_id, user_id, unido_en)
@@ -923,7 +954,8 @@ begin
       join public.chat_conversaciones c
         on c.clave = least(m.from_user::text, m.to_user::text) || ':' || greatest(m.from_user::text, m.to_user::text)
       cross join lateral (values (m.from_user), (m.to_user)) u(uid)
-     where not exists (select 1 from public.chat_miembros x where x.conversacion_id = c.id and x.user_id = u.uid);
+     where not exists (select 1 from public.chat_miembros x where x.conversacion_id = c.id and x.user_id = u.uid)
+       and not exists (select 1 from public.chat_puente_omitidos o where o.id = m.id);
   -- 3) los mensajes que falten, en su orden, con su id, su autor y su hora
   with nuevos as (
     insert into public.chat_mensajes (id, conversacion_id, autor_id, autor_nombre, cuerpo, creado_en, meta)
@@ -940,7 +972,7 @@ begin
   -- 4) «leído hasta»: el último mensaje que esa persona ya había leído (read_at) en esa conversación
   update public.chat_miembros mm set leido_hasta = x.hasta
     from (select n.conversacion_id, o.to_user as user_id, max(n.seq) as hasta
-            from public.chat_messages o join public.chat_mensajes n on n.id = o.id
+            from public.chat_messages o join public.chat_mensajes n on n.id = o.id and n.meta ->> 'origen' = '184'
            where o.read_at is not null group by 1, 2) x
    where mm.conversacion_id = x.conversacion_id and mm.user_id = x.user_id and mm.leido_hasta < x.hasta;
   return v_n;
@@ -980,7 +1012,15 @@ begin
   select count(*) into n from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
    where ns.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
      and p.proname in ('chat_exige_escritor', 'chat_exige_admin_real', 'chat_exige_vista_admin', 'chat_adjuntar_interno',
-                       'chat_puente_del_184', 'chat_copiar_del_184', 'chat_puede_usar', 'chat_exige_aviso', 'chat_apunta');
+                       'chat_puente_del_184', 'chat_copiar_del_184', 'chat_puede_usar', 'chat_exige_aviso', 'chat_apunta',
+                       'chat_a_quien_avisar');
+  if not has_function_privilege('service_role', 'public.chat_a_quien_avisar(uuid)', 'execute') then
+    raise exception 'chat: el servidor no puede calcular a quien avisar';
+  end if;
+  if has_sequence_privilege('authenticated', 'public.chat_mensajes_seq_seq', 'usage') or has_sequence_privilege('anon', 'public.chat_mensajes_seq_seq', 'usage')
+     or has_sequence_privilege('authenticated', 'public.chat_registro_id_seq', 'usage') or has_sequence_privilege('anon', 'public.chat_registro_id_seq', 'usage') then
+    raise exception 'chat: una secuencia del chat es usable desde el navegador';
+  end if;
   -- El registro y lo omitido por el puente no tienen ni lectura de cliente.
   if has_table_privilege('authenticated', 'public.chat_registro', 'select') or has_table_privilege('authenticated', 'public.chat_puente_omitidos', 'select')
      or has_table_privilege('authenticated', 'public.chat_lecturas_admin', 'select') or has_table_privilege('authenticated', 'public.chat_mensajes_versiones', 'select') then
@@ -1003,4 +1043,4 @@ end $$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('441_chat_canales.sql', '022dfb44e4c25d7a3f158cbe0d6f6f6896ec6b22652916e875074a9456b643fc') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('441_chat_canales.sql', '0b8b2a33dbaf1ff1d9d5474f471e6a49d4554e37b4b64d5e221523eebe65a0cb') on conflict (name) do nothing;
