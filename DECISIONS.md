@@ -54774,7 +54774,7 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 
 **Pidió:** el dueño: «cuando ellos le den delivered a un customer order que pida la foto y si no van a poner foto que pongan una justificación».
 **Qué pasaba:** con el comprobante apagado, se podía confirmar sin foto y sin decir nada. Almacén y admin ni siquiera veían la prueba de entrega: su botón entregaba directo.
-**Cambio:** en una orden de cliente, «Marcar entregado» abre la prueba para todos, con las fotos lo primero. «No puedo tomar la foto» abre razones rápidas y un texto. No se confirma sin una de las dos cosas. Poner una foto quita la justificación. La cámara sigue sin abrirse sola (D-637).
+**Cambio:** en una orden de cliente, «Marcar entregado» abre la prueba para todos, con las fotos lo primero. «No puedo tomar la foto» abre un texto que hay que escribir; las razones rápidas de la 1.696.0 se quitaron el mismo día (el dueño: «quiero que ellos tengan que escribir algo»). No se confirma sin una de las dos cosas. Poner una foto quita la justificación. La cámara sigue sin abrirse sola (D-637).
 **A qué órdenes:** las que tienen un cliente detrás, con la misma regla que decide si se le avisa al cliente. «Other» entra. No entran Intertienda, Transfer, Proveedor, el tramo entre tiendas de un relevo ni las devoluciones.
 **Qué foto vale:** la que se pone en la prueba, o la que esa misma persona agregó después de recoger la orden. Las de almacén o de la recogida, no. Si la entrega se deshace, la foto de la primera ya no vale y se vuelve a pedir.
 **Si la foto no sube:** se dice en la prueba, la foto sigue ahí y se ofrece entregar con una justificación. Sin señal, la justificación viaja en la cola con la entrega.
