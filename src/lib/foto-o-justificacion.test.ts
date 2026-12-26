@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  MAXIMO_DE_LA_JUSTIFICACION, RAZONES_SIN_FOTO, entregadaSinFoto, justificacionDeLaNota, notaSinFoto, pideFotoDeLaEntrega,
+  MAXIMO_DE_LA_JUSTIFICACION, entregadaSinFoto, justificacionDeLaNota, notaSinFoto, pideFotoDeLaEntrega,
   textoDeLaJustificacion, tieneFotoDeLaEntrega,
 } from "@/lib/foto-o-justificacion";
 import { podSinCumplir } from "@/lib/one-tap-stop";
@@ -68,23 +68,18 @@ describe("qué foto cuenta como la de la entrega", () => {
 });
 
 describe("qué justificación vale", () => {
-  it("una razón rápida basta sola, en el idioma de quien escribe; «Otro», no", () => {
-    expect(textoDeLaJustificacion({ razon: "camara", texto: "" }, en)).toBe("The camera isn't working");
-    expect(textoDeLaJustificacion({ razon: "camara", texto: "" }, es)).toBe("La cámara no funciona");
-    expect(textoDeLaJustificacion({ razon: "otro", texto: "" }, en)).toBeNull();
-    expect(textoDeLaJustificacion({ razon: null, texto: "" }, en)).toBeNull();
-    expect(textoDeLaJustificacion(null, en)).toBeNull();
+  it.each(["", "   ", "....", ". . . . . .", "\n\n", "12345678", "aaaaaaa", "n/a", "ok"])("«%s» no dice nada", (texto) => {
+    expect(textoDeLaJustificacion(texto)).toBeNull();
   });
-  it.each(["   ", "....", ". . . . . .", "\n\n", "12345678", "aaaaaaa", "n/a", "ok"])("«%s» no dice nada", (texto) => {
-    expect(textoDeLaJustificacion({ razon: "otro", texto }, es)).toBeNull();
-    expect(textoDeLaJustificacion({ razon: null, texto }, es)).toBeNull();
-    expect(textoDeLaJustificacion({ razon: "cliente", texto }, es)).toBe("El cliente no lo permitió");
-  });
+  it("cerrada, tampoco", () => expect(textoDeLaJustificacion(null)).toBeNull());
   it("texto de verdad: recortado, en una línea y con tope", () => {
-    expect(textoDeLaJustificacion({ razon: "otro", texto: "  estaba \n lloviendo  " }, es)).toBe("estaba lloviendo");
-    expect(textoDeLaJustificacion({ razon: null, texto: "estaba lloviendo" }, es)).toBe("estaba lloviendo");
-    expect(textoDeLaJustificacion({ razon: "cliente", texto: "pidió que no" }, es)).toBe("El cliente no lo permitió — pidió que no");
-    expect(textoDeLaJustificacion({ razon: "otro", texto: "palabra ".repeat(80) }, es)!.length).toBeLessThanOrEqual(MAXIMO_DE_LA_JUSTIFICACION);
+    expect(textoDeLaJustificacion("  estaba \n lloviendo  ")).toBe("estaba lloviendo");
+    expect(textoDeLaJustificacion("palabra ".repeat(80))!.length).toBeLessThanOrEqual(MAXIMO_DE_LA_JUSTIFICACION);
+  });
+  it("no hay razones rápidas: siempre se escribe", () => {
+    const c = readFileSync("src/components/JustificacionSinFoto.tsx", "utf8");
+    expect(c).not.toMatch(/aria-pressed|RAZONES/);
+    expect(c).toContain("<textarea");
   });
 });
 
@@ -97,31 +92,24 @@ describe("la nota del evento: se escribe y se vuelve a leer", () => {
     for (const t of [en, es]) {
       const nota = notaSinFoto(base, "it was raining: hard · really — yes", t);
       expect(nota.startsWith(base)).toBe(true);
-      expect(justificacionDeLaNota(nota, en)).toBe("it was raining: hard · really — yes");
-    }
-  });
-  it("la razón rápida se lee en el idioma de quien mira, y los detalles como se escribieron", () => {
-    for (const r of RAZONES_SIN_FOTO.filter((x) => x.id !== "otro")) {
-      const nota = notaSinFoto("Entregado", textoDeLaJustificacion({ razon: r.id, texto: "lo dijo el encargado" }, es)!, es);
-      expect(justificacionDeLaNota(nota, en)).toBe(`${r.en} — lo dijo el encargado`);
-      expect(justificacionDeLaNota(nota, es)).toBe(`${r.es} — lo dijo el encargado`);
+      expect(justificacionDeLaNota(nota)).toBe("it was raining: hard · really — yes");
     }
   });
   it("una nota sin justificación no inventa ninguna", () => {
-    for (const n of [...NOTAS, null, undefined, "", "Delivered by office (no signature): no photo"]) expect(justificacionDeLaNota(n, en)).toBeNull();
+    for (const n of [...NOTAS, null, undefined, "", "Delivered by office (no signature): no photo"]) expect(justificacionDeLaNota(n)).toBeNull();
   });
 });
 
 describe("lo que enseña la ficha de una entregada", () => {
-  const nota = notaSinFoto("Delivered", "The camera isn't working", en);
+  const nota = notaSinFoto("Delivered", "the camera broke", en);
   const d = { stage: "delivered" as const, pod_delivered_at: "2026-12-26T11:00:00Z" };
   it("el motivo, quién y cuándo (la hora del toque)", () => {
-    expect(entregadaSinFoto(d, [ev("delivered", "11:20", nota)], es)).toEqual({ justificacion: "La cámara no funciona", por: "u-drv", cuando: d.pod_delivered_at });
-    expect(entregadaSinFoto({ ...d, pod_delivered_at: null }, [ev("delivered", "11:20", nota)], es)?.cuando).toBe("2026-12-26T11:20:00Z");
+    expect(entregadaSinFoto(d, [ev("delivered", "11:20", nota)])).toEqual({ justificacion: "the camera broke", por: "u-drv", cuando: d.pod_delivered_at });
+    expect(entregadaSinFoto({ ...d, pod_delivered_at: null }, [ev("delivered", "11:20", nota)])?.cuando).toBe("2026-12-26T11:20:00Z");
   });
   it("deshecha, nada; y entregada otra vez con foto, manda la segunda", () => {
-    expect(entregadaSinFoto({ ...d, stage: "picked_up" }, [ev("delivered", "11:00", nota)], en)).toBeNull();
-    expect(entregadaSinFoto(d, [ev("delivered", "13:00", "Delivered"), ev("picked_up", "12:00"), ev("delivered", "11:00", nota)], en)).toBeNull();
+    expect(entregadaSinFoto({ ...d, stage: "picked_up" }, [ev("delivered", "11:00", nota)])).toBeNull();
+    expect(entregadaSinFoto(d, [ev("delivered", "13:00", "Delivered"), ev("picked_up", "12:00"), ev("delivered", "11:00", nota)])).toBeNull();
   });
 });
 

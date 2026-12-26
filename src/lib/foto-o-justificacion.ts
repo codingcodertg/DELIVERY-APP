@@ -65,14 +65,8 @@ export function tieneFotoDeLaEntrega(a: {
 
 // ---- La justificación ---------------------------------------------------------
 
-export const RAZONES_SIN_FOTO = [
-  { id: "cliente", en: "The customer didn't allow it", es: "El cliente no lo permitió" },
-  { id: "camara", en: "The camera isn't working", es: "La cámara no funciona" },
-  { id: "senal", en: "The photo won't upload (no signal)", es: "La foto no sube (sin señal)" },
-  { id: "otro", en: "Other", es: "Otro" },
-] as const;
-export type RazonSinFoto = (typeof RAZONES_SIN_FOTO)[number]["id"];
-export type Justificacion = { razon: RazonSinFoto | null; texto: string };
+/** Lo que se escribe en «No puedo tomar la foto». Sin razones rápidas: el dueño quiere que lo escriban. `null`: cerrado. */
+export type Justificacion = string;
 
 export const MAXIMO_DE_LA_JUSTIFICACION = 300;
 /** Letras que hacen falta para que un texto diga algo; y no todas la misma («aaaaa»). */
@@ -85,17 +79,8 @@ function textoDeVerdad(s: string): boolean {
   return letras.length >= MINIMO_DE_LETRAS && new Set(letras).size >= 3;
 }
 
-/**
- * Lo que se guarda, o `null` si todavía no vale. Una razón rápida basta sola; «Otro», o un texto sin elegir razón,
- * necesita texto de verdad. Con una razón rápida, un texto que no dice nada («...») se deja fuera.
- */
-export function textoDeLaJustificacion(j: Justificacion | null, t: T): string | null {
-  if (!j) return null;
-  const texto = textoDeVerdad(j.texto) ? limpio(j.texto) : "";
-  const razon = RAZONES_SIN_FOTO.find((r) => r.id === j.razon);
-  if (!razon || razon.id === "otro") return texto || null;
-  return texto ? `${t(razon.en, razon.es)} — ${texto}` : t(razon.en, razon.es);
-}
+/** Lo que se guarda, o `null` si todavía no vale: siempre hace falta texto de verdad. */
+export const textoDeLaJustificacion = (j: Justificacion | null): string | null => (j !== null && textoDeVerdad(j) ? limpio(j) : null);
 
 // ---- La nota del evento «delivered» -------------------------------------------
 
@@ -106,13 +91,9 @@ const MARCA = { en: "No delivery photo", es: "Sin foto de la entrega" } as const
 export const notaSinFoto = (nota: string, justificacion: string, t: T): string =>
   `${nota} · ${t(MARCA.en, MARCA.es)}: ${justificacion}`;
 
-/** La justificación que lleva una nota, con la razón rápida en el idioma de quien mira. `null` si no lleva. */
-export function justificacionDeLaNota(nota: string | null | undefined, t: T): string | null {
-  const m = new RegExp(` · (?:${MARCA.en}|${MARCA.es}): (.+)$`, "s").exec(nota ?? "");
-  if (!m) return null;
-  const [cabeza, ...resto] = m[1].split(" — ");
-  const razon = RAZONES_SIN_FOTO.find((r) => r.id !== "otro" && (r.en === cabeza || r.es === cabeza));
-  return razon ? [t(razon.en, razon.es), ...resto].join(" — ") : m[1];
+/** La justificación que lleva una nota, como se escribió. `null` si no lleva. */
+export function justificacionDeLaNota(nota: string | null | undefined): string | null {
+  return new RegExp(` · (?:${MARCA.en}|${MARCA.es}): (.+)$`, "s").exec(nota ?? "")?.[1] ?? null;
 }
 
 /** Los eventos que cierran una entrega: el del chofer o la oficina, y «Recibir» de almacén. */
@@ -127,11 +108,11 @@ export function ultimaEntrega<E extends Pick<EventoMinimo, "kind" | "created_at"
 
 /** Por qué una orden ENTREGADA se entregó sin foto, quién y cuándo. `null` si no lo dice o si ya no está entregada. */
 export function entregadaSinFoto(
-  d: Pick<Delivery, "stage" | "pod_delivered_at">, eventos: readonly EventoMinimo[], t: T,
+  d: Pick<Delivery, "stage" | "pod_delivered_at">, eventos: readonly EventoMinimo[],
 ): { justificacion: string; por: string | null; cuando: string } | null {
   if (d.stage !== "delivered") return null;
   const e = ultimaEntrega(eventos);
-  const justificacion = justificacionDeLaNota(e?.note, t);
+  const justificacion = justificacionDeLaNota(e?.note);
   // La hora del toque: sin señal, el evento lleva la hora en que llegó a la base.
   return e && justificacion ? { justificacion, por: e.created_by ?? null, cuando: d.pod_delivered_at ?? e.created_at } : null;
 }

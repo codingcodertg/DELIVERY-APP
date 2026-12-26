@@ -100,7 +100,7 @@ export function AttentionPanel({ deliveries, onOpen }: { deliveries: Delivery[];
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
             {rows.slice(0, 12).map((d) => {
               // D-NEXT: si quien la entregó dijo por qué no hay foto, va en la misma pastilla.
-              const motivo = kind === "no_proof" ? entregadaSinFoto(d, eventsFor(d.id), t)?.justificacion : undefined;
+              const motivo = kind === "no_proof" ? entregadaSinFoto(d, eventsFor(d.id))?.justificacion : undefined;
               return (
               <button
                 key={d.id}

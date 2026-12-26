@@ -1815,10 +1815,8 @@ export function OrderModal({
         ? t("A signature or a material photo is required before delivering.", "Se requiere una firma o una foto del material antes de entregar.")
         : t("A material photo is required before delivering.", "Se requiere una foto del material antes de entregar.");
     }
-    if (sinFoto && !textoDeLaJustificacion(justificacion, t)) {
-      return justificacion?.razon === "otro" || justificacion?.texto.trim()
-        ? t("Write why there is no photo, in a few words.", "Escriba en unas palabras por qué no hay foto.")
-        : t("Choose why there is no photo, or write it.", "Elija por qué no hay foto, o escríbalo.");
+    if (sinFoto && !textoDeLaJustificacion(justificacion)) {
+      return t("Write why there is no photo, in a few words.", "Escriba en unas palabras por qué no hay foto.");
     }
     if (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length) {
       return t("Add a photo of the delivery, or say why you can't take it.", "Ponga la foto de la entrega, o diga por qué no puede tomarla.");
@@ -1889,7 +1887,7 @@ export function OrderModal({
       : podName.trim()
         ? t(`Received by ${podName.trim()}`, `Recibido por ${podName.trim()}`)
         : t("Delivered", "Entregado");
-    const motivoSinFoto = sinFoto ? textoDeLaJustificacion(justificacion, t) : null;
+    const motivoSinFoto = sinFoto ? textoDeLaJustificacion(justificacion) : null;
     const note = motivoSinFoto ? notaSinFoto(notaDeLaEntrega, motivoSinFoto, t) : notaDeLaEntrega;
     // «Entregado» sin haberla recogido antes (`puedeEntregarSinRecoger`): la base no deja ese salto al chofer, así que
     // primero va la recogida, con la misma escritura que «Recogido» (y la nota de «sin listo» si la etapa lo pide), y luego

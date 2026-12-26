@@ -29,7 +29,7 @@ export function EntregadaSinFoto({ pedido }: { pedido: Delivery }) {
     return () => { vivo = false; };
   }, [falta, pedido.id]);
 
-  const x = entregadaSinFoto(pedido, falta && leido?.delivery_id === pedido.id ? [leido] : eventos, t);
+  const x = entregadaSinFoto(pedido, falta && leido?.delivery_id === pedido.id ? [leido] : eventos);
   if (!x) return null;
   const quien = users.find((u) => u.id === x.por)?.full_name;
   return (
