@@ -15,6 +15,9 @@ type Bloque = "piloto" | "activo" | "vista_admin" | "roles" | "dias";
 type Aviso = { bloque: Bloque; bien: boolean; texto: string };
 
 /** Los ajustes del chat, para un admin de verdad. La base lo comprueba en cada lectura y en cada cambio. */
+/** Los ajustes de lo que llega en la parte 2 (avisar a todo un canal, días que se guardan los borrados). */
+const CON_AJUSTES_DE_LA_PARTE_2: boolean = false;
+
 export function AjustesDelChat() {
   const { t } = usePrefs();
   const acceso = useAcceso();
@@ -214,6 +217,9 @@ function Formulario() {
         {dice("vista_admin")}
       </section>
 
+      {/* Parte 2: avisar a todo un canal (@canal) y la limpieza de borrados todavía no existen. Sus ajustes se guardan en
+          la base desde ya, pero no se enseñan hasta que hagan algo. */}
+      {CON_AJUSTES_DE_LA_PARTE_2 && (<>
       <section className="card">
         <fieldset className="chat-admin-roles">
           <legend>{t("Who can notify a whole channel", "Quién puede avisar a todo un canal")}</legend>
@@ -239,6 +245,7 @@ function Formulario() {
           {dice("dias")}
         </div>
       </section>
+      </>)}
     </div>
   );
 }
