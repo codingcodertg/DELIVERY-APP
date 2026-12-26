@@ -154,6 +154,29 @@ create table if not exists public.chat_lecturas_admin (
   primary key (admin_id, conversacion_id, dia)
 );
 
+-- Registro de cambios de quién está dónde y de qué es privado: alta de canales, cambios de privacidad, archivo y nombre,
+-- miembros añadidos y quitados, entradas y salidas, directos de grupo abiertos, y cada cambio de los ajustes (lista del
+-- ensayo, interruptor general, vista de administrador). Solo se AÑADE; ninguna función lo cambia ni lo borra. Sin llaves
+-- foráneas a propósito: el renglón sobrevive a que se quite al miembro, a que se borre la conversación o la cuenta.
+-- Sin lectura de cliente en esta parte: se consulta por SQL (la pantalla del registro es de una fase posterior).
+create table if not exists public.chat_registro (
+  id              bigint generated always as identity primary key,
+  cuando          timestamptz not null default now(),
+  actor_id        uuid,
+  conversacion_id uuid,
+  accion          text not null,
+  detalle         jsonb not null default '{}'::jsonb
+);
+create index if not exists chat_registro_por_conversacion on public.chat_registro (conversacion_id, id desc);
+
+-- Mensajes del chat de siempre (184) que el puente NO pasó al chat nuevo porque la sesión que los escribió no habría
+-- podido escribir aquí (dentro de «Cambiar usuario», o una cuenta dada de baja). La copia tampoco los trae después.
+create table if not exists public.chat_puente_omitidos (
+  id      uuid primary key,
+  cuando  timestamptz not null default now(),
+  motivo  text not null
+);
+
 -- 2 · Permisos de tabla: el navegador solo LEE; escribir es por función ---------------------------------------------
 
 alter table public.chat_ajustes            enable row level security;
@@ -163,16 +186,19 @@ alter table public.chat_mensajes           enable row level security;
 alter table public.chat_mensajes_versiones enable row level security;
 alter table public.chat_aviso_aceptado     enable row level security;
 alter table public.chat_lecturas_admin     enable row level security;
+alter table public.chat_registro           enable row level security;
+alter table public.chat_puente_omitidos    enable row level security;
 
 revoke all on public.chat_ajustes, public.chat_conversaciones, public.chat_miembros, public.chat_mensajes,
-              public.chat_mensajes_versiones, public.chat_aviso_aceptado, public.chat_lecturas_admin
+              public.chat_mensajes_versiones, public.chat_aviso_aceptado, public.chat_lecturas_admin,
+              public.chat_registro, public.chat_puente_omitidos
   from public, anon, authenticated;
 grant select on public.chat_ajustes, public.chat_conversaciones, public.chat_mensajes,
                 public.chat_aviso_aceptado to authenticated;
 -- De chat_miembros se ve QUIÉN está en una conversación, no sus cosas personales: hasta dónde leyó, si la silenció,
 -- en qué sección la tiene o si la ocultó. Lo propio llega por chat_resumen().
 grant select (conversacion_id, user_id, rol, unido_en) on public.chat_miembros to authenticated;
--- chat_mensajes_versiones y chat_lecturas_admin: ni SELECT. Solo las funciones de administrador.
+-- chat_mensajes_versiones, chat_lecturas_admin, chat_registro y chat_puente_omitidos: ni SELECT (y sin políticas).
 
 -- 3 · Funciones que deciden quién lee ---------------------------------------------------------------------------------
 
@@ -254,7 +280,7 @@ create policy "chat: cada quien escucha su tema" on realtime.messages for select
 
 -- 6 · Escrituras: funciones SECURITY DEFINER con todas las comprobaciones dentro ------------------------------------
 
--- Lo común a toda escritura: sesión propia, persona activa y chat encendido para ella (todos, admin o lista piloto).
+-- Lo común a toda escritura: sesión propia, persona activa y chat encendido para ella (todos, o la lista del ensayo).
 create or replace function public.chat_exige_escritor()
   returns uuid language plpgsql stable security definer set search_path = '' as $$
 declare v_uid uuid := (select auth.uid());
@@ -265,6 +291,24 @@ begin
   return v_uid;
 end $$;
 revoke all on function public.chat_exige_escritor() from public, anon, authenticated;
+
+-- Publicar o cambiar lo que otros ven pide haber aceptado el aviso de la empresa. (Leer, marcar leído, las preferencias
+-- propias, salir y borrar lo propio no lo piden: no publican nada.)
+create or replace function public.chat_exige_aviso(p_uid uuid)
+  returns void language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.chat_aviso_aceptado a where a.user_id = p_uid) then
+    raise exception 'chat: falta aceptar el aviso' using errcode = '42501';
+  end if;
+end $$;
+revoke all on function public.chat_exige_aviso(uuid) from public, anon, authenticated;
+
+-- Un renglón en el registro. Interna: solo la llaman las funciones de abajo.
+create or replace function public.chat_apunta(p_actor uuid, p_conv uuid, p_accion text, p_detalle jsonb default '{}'::jsonb)
+  returns void language sql security definer set search_path = '' as $$
+  insert into public.chat_registro (actor_id, conversacion_id, accion, detalle) values (p_actor, p_conv, p_accion, coalesce(p_detalle, '{}'::jsonb));
+$$;
+revoke all on function public.chat_apunta(uuid, uuid, text, jsonb) from public, anon, authenticated;
 
 create or replace function public.chat_aceptar_aviso()
   returns void language plpgsql security definer set search_path = '' as $$
@@ -300,6 +344,7 @@ declare
   v_clave text;
   v_conv  uuid;
 begin
+  perform public.chat_exige_aviso(v_uid);
   select array_agg(distinct x order by x) into v_todos from unnest(coalesce(p_otros, '{}') || v_uid) x where x is not null;
   if coalesce(array_length(v_todos, 1), 0) < 2 or array_length(v_todos, 1) > 9 then
     raise exception 'chat: un directo es de 2 a 9 personas' using errcode = '22023';
@@ -319,6 +364,7 @@ begin
     if v_conv is null then select id into v_conv from public.chat_conversaciones where clave = v_clave; end if;
     insert into public.chat_miembros (conversacion_id, user_id, agregado_por)
       select v_conv, x, v_uid from unnest(v_todos) x on conflict do nothing;
+    perform public.chat_apunta(v_uid, v_conv, 'abrir_directo', jsonb_build_object('personas', to_jsonb(v_todos)));
   else
     update public.chat_miembros set oculto = false where conversacion_id = v_conv and user_id = v_uid and oculto;
   end if;
@@ -330,6 +376,7 @@ create or replace function public.chat_crear_canal(p_nombre text, p_privado bool
   returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := public.chat_exige_escritor(); v_conv uuid;
 begin
+  perform public.chat_exige_aviso(v_uid);
   if not public.is_admin() then raise exception 'chat: solo el admin crea canales' using errcode = '42501'; end if;
   insert into public.chat_conversaciones (tipo, privado, nombre, descripcion, creado_por)
     values ('canal', coalesce(p_privado, false), lower(btrim(p_nombre)), nullif(btrim(coalesce(p_descripcion, '')), ''), v_uid)
@@ -339,17 +386,30 @@ begin
     select v_conv, p.id, v_uid from public.profiles p
      where p.id = any(coalesce(p_miembros, '{}')) and p.left_at is null and p.id <> v_uid
     on conflict do nothing;
+  perform public.chat_apunta(v_uid, v_conv, 'crear_canal', jsonb_build_object('privado', coalesce(p_privado, false),
+    'miembros', (select coalesce(jsonb_agg(mm.user_id order by mm.user_id), '[]'::jsonb) from public.chat_miembros mm where mm.conversacion_id = v_conv)));
   return v_conv;
 end $$;
 
 -- Cambiar un canal (nombre, tema, descripción, privado, anuncios, archivar): solo el admin.
 create or replace function public.chat_editar_canal(p_conv uuid, p_cambios jsonb)
   returns void language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := public.chat_exige_escritor(); v_general boolean;
+declare v_uid uuid := public.chat_exige_escritor(); v_general boolean; v_privado boolean; v_ajeno boolean := false;
+        v_antes public.chat_conversaciones%rowtype;
 begin
+  perform public.chat_exige_aviso(v_uid);
   if not public.is_admin() then raise exception 'chat: solo el admin cambia canales' using errcode = '42501'; end if;
-  select es_general into v_general from public.chat_conversaciones where id = p_conv and tipo = 'canal' for update;
+  select * into v_antes from public.chat_conversaciones where id = p_conv and tipo = 'canal' for update;
   if not found then raise exception 'chat: canal no encontrado' using errcode = '22023'; end if;
+  v_general := v_antes.es_general; v_privado := v_antes.privado;
+  -- Ser admin NO abre un canal privado ajeno. Un admin que no es miembro solo lo toca si la vista de administrador
+  -- está encendida y es para él (el mismo interruptor que le deja leerlo), y queda apuntado: en el rastro de lecturas
+  -- y, más abajo, en el registro, con la marca «admin_no_miembro».
+  if v_privado and not public.chat_es_miembro(p_conv) then
+    perform public.chat_exige_vista_admin();
+    v_ajeno := true;
+    insert into public.chat_lecturas_admin (admin_id, conversacion_id) values (v_uid, p_conv) on conflict do nothing;
+  end if;
   if v_general and ((p_cambios ? 'privado' and (p_cambios ->> 'privado')::boolean) or (p_cambios ? 'archivado' and (p_cambios ->> 'archivado')::boolean)) then
     raise exception 'chat: el canal general no se archiva ni se hace privado' using errcode = '22023';
   end if;
@@ -361,21 +421,51 @@ begin
     solo_admin_publica = case when p_cambios ? 'solo_admin_publica' then (p_cambios ->> 'solo_admin_publica')::boolean else c.solo_admin_publica end,
     archivado_en = case when p_cambios ? 'archivado' then (case when (p_cambios ->> 'archivado')::boolean then coalesce(c.archivado_en, now()) else null end) else c.archivado_en end
   where c.id = p_conv;
+  -- Al registro van los campos que deciden quién lee y quién escribe, con lo que había antes. El tema y la
+  -- descripción son texto libre: solo se apunta que cambiaron.
+  perform public.chat_apunta(v_uid, p_conv, 'editar_canal', jsonb_build_object(
+    'admin_no_miembro', v_ajeno,
+    'antes', jsonb_build_object('nombre', v_antes.nombre, 'privado', v_antes.privado, 'archivado', v_antes.archivado_en is not null,
+                                'solo_admin_publica', v_antes.solo_admin_publica),
+    'cambios', jsonb_strip_nulls(jsonb_build_object('nombre', p_cambios -> 'nombre', 'privado', p_cambios -> 'privado',
+                                'archivado', p_cambios -> 'archivado', 'solo_admin_publica', p_cambios -> 'solo_admin_publica',
+                                'tema', case when p_cambios ? 'tema' then true end,
+                                'descripcion', case when p_cambios ? 'descripcion' then true end))));
 end $$;
 
 -- Añadir o quitar miembros de un canal: el admin. (Unirse y salir de un público: chat_unirse / chat_salir.)
 create or replace function public.chat_miembros_de_canal(p_conv uuid, p_agregar uuid[] default '{}', p_quitar uuid[] default '{}')
   returns void language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := public.chat_exige_escritor(); v_general boolean;
+declare v_uid uuid := public.chat_exige_escritor(); v_general boolean; v_privado boolean; v_ajeno boolean := false;
+        v_puestos uuid[] := '{}'; v_quitados uuid[] := '{}';
 begin
+  perform public.chat_exige_aviso(v_uid);
   if not public.is_admin() then raise exception 'chat: solo el admin cambia los miembros' using errcode = '42501'; end if;
-  select es_general into v_general from public.chat_conversaciones where id = p_conv and tipo = 'canal';
+  select es_general, privado into v_general, v_privado from public.chat_conversaciones where id = p_conv and tipo = 'canal';
   if not found then raise exception 'chat: canal no encontrado' using errcode = '22023'; end if;
-  insert into public.chat_miembros (conversacion_id, user_id, agregado_por)
-    select p_conv, p.id, v_uid from public.profiles p where p.id = any(coalesce(p_agregar, '{}')) and p.left_at is null
-    on conflict do nothing;
+  -- Ser admin NO abre un canal privado ajeno. Un admin que no es miembro solo lo toca si la vista de administrador
+  -- está encendida y es para él (el mismo interruptor que le deja leerlo), y queda apuntado: en el rastro de lecturas
+  -- y, más abajo, en el registro, con la marca «admin_no_miembro».
+  if v_privado and not public.chat_es_miembro(p_conv) then
+    perform public.chat_exige_vista_admin();
+    v_ajeno := true;
+    insert into public.chat_lecturas_admin (admin_id, conversacion_id) values (v_uid, p_conv) on conflict do nothing;
+  end if;
+  with puestos as (
+    insert into public.chat_miembros (conversacion_id, user_id, agregado_por)
+      select p_conv, p.id, v_uid from public.profiles p where p.id = any(coalesce(p_agregar, '{}')) and p.left_at is null
+      on conflict do nothing
+      returning user_id)
+  select coalesce(array_agg(user_id), '{}') into v_puestos from puestos;
   if not v_general then
-    delete from public.chat_miembros where conversacion_id = p_conv and user_id = any(coalesce(p_quitar, '{}'));
+    with quitados as (
+      delete from public.chat_miembros where conversacion_id = p_conv and user_id = any(coalesce(p_quitar, '{}'))
+      returning user_id)
+    select coalesce(array_agg(user_id), '{}') into v_quitados from quitados;
+  end if;
+  if cardinality(v_puestos) > 0 or cardinality(v_quitados) > 0 or v_ajeno then
+    perform public.chat_apunta(v_uid, p_conv, 'miembros', jsonb_build_object('admin_no_miembro', v_ajeno,
+      'privado', v_privado, 'puestos', to_jsonb(v_puestos), 'quitados', to_jsonb(v_quitados)));
   end if;
 end $$;
 
@@ -383,10 +473,13 @@ create or replace function public.chat_unirse(p_conv uuid)
   returns void language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := public.chat_exige_escritor();
 begin
-  if not exists (select 1 from public.chat_conversaciones c where c.id = p_conv and c.tipo = 'canal' and not c.privado and c.archivado_en is null) then
+  perform public.chat_exige_aviso(v_uid);
+  -- «for share»: si en ese instante un admin lo está haciendo privado, se espera a ver cómo queda.
+  if not exists (select 1 from public.chat_conversaciones c where c.id = p_conv and c.tipo = 'canal' and not c.privado and c.archivado_en is null for share) then
     raise exception 'chat: solo se puede entrar a un canal publico abierto' using errcode = '42501';
   end if;
   insert into public.chat_miembros (conversacion_id, user_id, agregado_por) values (p_conv, v_uid, v_uid) on conflict do nothing;
+  if found then perform public.chat_apunta(v_uid, p_conv, 'unirse'); end if;
 end $$;
 
 create or replace function public.chat_salir(p_conv uuid)
@@ -397,6 +490,7 @@ begin
     raise exception 'chat: de aqui no se sale' using errcode = '22023';
   end if;
   delete from public.chat_miembros where conversacion_id = p_conv and user_id = v_uid;
+  if found then perform public.chat_apunta(v_uid, p_conv, 'salir'); end if;
 end $$;
 
 -- Archivos de un mensaje. En la fase 1 no hay: se rechaza. La fase 2 cambia SOLO esta función (no chat_enviar).
@@ -427,9 +521,7 @@ declare
   v_menc   uuid[];
   v_m      public.chat_mensajes%rowtype;
 begin
-  if not exists (select 1 from public.chat_aviso_aceptado a where a.user_id = v_uid) then
-    raise exception 'chat: falta aceptar el aviso' using errcode = '42501';
-  end if;
+  perform public.chat_exige_aviso(v_uid);
   select * into v_c from public.chat_conversaciones c where c.id = p_conv;
   if not found or not public.chat_es_miembro(p_conv) then raise exception 'chat: no eres miembro' using errcode = '42501'; end if;
   if v_c.archivado_en is not null then raise exception 'chat: conversacion archivada' using errcode = '22023'; end if;
@@ -512,16 +604,25 @@ begin
           ));
 end $$;
 
--- Editar: solo el autor. La versión anterior se guarda para la vista de administrador.
+-- Editar: solo el autor, y con LAS MISMAS PUERTAS que enviar, porque editar es publicar un texto nuevo: aviso aceptado,
+-- miembro, conversación sin archivar y, en un canal de anuncios, solo quien hoy puede publicar allí.
+-- La versión anterior se guarda para la vista de administrador.
 create or replace function public.chat_editar(p_id uuid, p_cuerpo text, p_menciones uuid[] default null)
   returns uuid[] language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := public.chat_exige_escritor(); v_m public.chat_mensajes%rowtype; v_cuerpo text := btrim(coalesce(p_cuerpo, ''));
+declare v_uid uuid := public.chat_exige_escritor(); v_m public.chat_mensajes%rowtype; v_cuerpo text := btrim(replace(coalesce(p_cuerpo, ''), E'\r\n', E'\n'));
+        v_c public.chat_conversaciones%rowtype;
 begin
+  perform public.chat_exige_aviso(v_uid);
   select * into v_m from public.chat_mensajes m where m.id = p_id for update;
   if not found or v_m.autor_id is distinct from v_uid or v_m.borrado_en is not null or v_m.tipo <> 'normal' then
     raise exception 'chat: solo el autor edita su mensaje' using errcode = '42501';
   end if;
   if not public.chat_es_miembro(v_m.conversacion_id) then raise exception 'chat: no eres miembro' using errcode = '42501'; end if;
+  select * into v_c from public.chat_conversaciones c where c.id = v_m.conversacion_id;
+  if v_c.archivado_en is not null then raise exception 'chat: conversacion archivada' using errcode = '22023'; end if;
+  if v_c.solo_admin_publica and not public.is_admin() and (v_m.hilo_de is null or v_m.tambien_al_canal) then
+    raise exception 'chat: aqui solo escribe el admin' using errcode = '42501';
+  end if;
   if char_length(v_cuerpo) < 1 or char_length(v_cuerpo) > 10000 then raise exception 'chat: mensaje vacio o demasiado largo' using errcode = '22023'; end if;
   if v_cuerpo = v_m.cuerpo then return '{}'; end if;
   insert into public.chat_mensajes_versiones (mensaje_id, cuerpo) values (p_id, v_m.cuerpo) on conflict do nothing;
@@ -534,7 +635,14 @@ begin
            where mm.conversacion_id = v_m.conversacion_id and public.chat_puede_usar(mm.user_id));
 end $$;
 
--- Borrar: el autor, o el admin si es miembro de esa conversación. No se borra la fila: deja de leerse (política).
+-- Borrar (y «deshacer envío», que es esta misma función): el autor, o el admin si es miembro de esa conversación. No se
+-- borra la fila: deja de leerse (política).
+-- DECIDIDO: en una conversación ARCHIVADA no se borra nada, tampoco lo propio y tampoco el admin. Un archivo es un
+-- registro que ya no se mueve; si se pudiera borrar, cualquiera podría quitar sus mensajes después de los hechos sin
+-- que se note. Quien de verdad lo necesite pide a un admin que la desarchive, y eso queda en el registro.
+-- En un canal de anuncios, quien ya no puede publicar SÍ puede borrar lo suyo: borrar no publica nada, y el texto sigue
+-- en la vista de administrador mientras dure la retención.
+-- No pide el aviso aceptado: quitar lo propio no publica nada.
 create or replace function public.chat_borrar(p_id uuid)
   returns uuid[] language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := public.chat_exige_escritor(); v_m public.chat_mensajes%rowtype;
@@ -544,6 +652,9 @@ begin
   if not found or v_m.borrado_en is not null or not public.chat_es_miembro(v_m.conversacion_id) then return '{}'; end if;
   if not (v_m.autor_id is not distinct from v_uid or public.is_admin()) then
     raise exception 'chat: no puedes borrar este mensaje' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.chat_conversaciones c where c.id = v_m.conversacion_id and c.archivado_en is not null) then
+    raise exception 'chat: conversacion archivada' using errcode = '22023';
   end if;
   update public.chat_mensajes set borrado_en = now(), borrado_por = v_uid where id = p_id;
   return (select coalesce(array_agg(mm.user_id), '{}') from public.chat_miembros mm
@@ -681,8 +792,9 @@ end $$;
 
 create or replace function public.chat_admin_ajustes(p_cambios jsonb)
   returns void language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := public.chat_exige_admin_real();
+declare v_uid uuid := public.chat_exige_admin_real(); v_antes public.chat_ajustes%rowtype; v_despues public.chat_ajustes%rowtype;
 begin
+  select * into v_antes from public.chat_ajustes a where a.id = 1 for update;
   update public.chat_ajustes a set
     activo      = case when p_cambios ? 'activo' then (p_cambios ->> 'activo')::boolean else a.activo end,
     mencion_masiva_roles = case when p_cambios ? 'mencion_masiva_roles'
@@ -692,7 +804,15 @@ begin
     piloto = case when p_cambios ? 'piloto'
       then (select coalesce(array_agg(x::uuid), '{}') from jsonb_array_elements_text(p_cambios -> 'piloto') x) else a.piloto end,
     actualizado_en = now(), actualizado_por = v_uid
-  where a.id = 1;
+  where a.id = 1
+  returning * into v_despues;
+  -- Cada cambio de los ajustes queda en el registro, con lo que había y lo que hay: quién metió a quién en el ensayo,
+  -- quién encendió o apagó la vista de administrador y cuándo.
+  perform public.chat_apunta(v_uid, null, 'ajustes', jsonb_build_object(
+    'antes', jsonb_build_object('activo', v_antes.activo, 'vista_admin', v_antes.vista_admin, 'piloto', to_jsonb(v_antes.piloto),
+                                'mencion_masiva_roles', to_jsonb(v_antes.mencion_masiva_roles), 'borrados_dias', v_antes.borrados_dias),
+    'despues', jsonb_build_object('activo', v_despues.activo, 'vista_admin', v_despues.vista_admin, 'piloto', to_jsonb(v_despues.piloto),
+                                'mencion_masiva_roles', to_jsonb(v_despues.mencion_masiva_roles), 'borrados_dias', v_despues.borrados_dias)));
   -- Al encenderlo para todos: se repasa la copia de la 184 y lo que cada quien ya había leído allí.
   if p_cambios ? 'activo' and (p_cambios ->> 'activo')::boolean then perform public.chat_copiar_del_184(); end if;
 end $$;
@@ -729,27 +849,53 @@ insert into public.chat_miembros (conversacion_id, user_id)
 -- Puente: cada mensaje NUEVO de la pantalla vieja (184) pasa también a las tablas nuevas. Una fila por mensaje; no
 -- hace nada al marcar leído (eso se repasa al encender, ver chat_admin_ajustes). Va ANTES de la copia para que no
 -- quede hueco: crear el disparador bloquea las altas en chat_messages hasta que termine esta migración.
+--
+-- El puente NUNCA impide guardar en la 184: el chat de hoy se comporta exactamente igual. Lo que hace es NO PASAR al
+-- chat nuevo lo que el chat nuevo no habría aceptado de esa sesión:
+--   · escrito dentro de «Cambiar usuario» (el chat nuevo está cerrado ahí);
+--   · escrito por una cuenta dada de baja, o por alguien que no es quien dice la fila;
+-- y la hora que guarda es la de la base, no la que traiga la fila (el navegador puede escribir created_at en la 184).
+-- Lo que no pasa queda anotado en chat_puente_omitidos, y la copia de más abajo tampoco lo trae después.
+-- Sin sesión (un alta hecha por el servidor o por SQL, que ya son de confianza) pasa tal cual, sin hora futura.
 create or replace function public.chat_puente_del_184()
   returns trigger language plpgsql security definer set search_path = '' as $$
 declare v_clave text := least(new.from_user::text, new.to_user::text) || ':' || greatest(new.from_user::text, new.to_user::text);
         v_conv uuid;
+        v_uid uuid := (select auth.uid());
+        v_cuando timestamptz := case when (select auth.uid()) is null then least(new.created_at, now()) else now() end;
+        v_motivo text;
 begin
+  if v_uid is not null then
+    v_motivo := case
+      when not public.chat_sesion_propia() then 'sesion de otra persona'
+      when new.from_user is distinct from v_uid then 'autor distinto de la sesion'
+      when not exists (select 1 from public.profiles p where p.id = v_uid and p.left_at is null) then 'cuenta dada de baja'
+    end;
+    if v_motivo is not null then
+      insert into public.chat_puente_omitidos (id, motivo) values (new.id, v_motivo) on conflict (id) do nothing;
+      return null;
+    end if;
+  end if;
   select id into v_conv from public.chat_conversaciones where clave = v_clave;
   if v_conv is null then
-    insert into public.chat_conversaciones (tipo, privado, clave, creado_en) values ('directo', true, v_clave, new.created_at)
+    insert into public.chat_conversaciones (tipo, privado, clave, creado_en) values ('directo', true, v_clave, v_cuando)
       on conflict (clave) where clave is not null do nothing returning id into v_conv;
     if v_conv is null then select id into v_conv from public.chat_conversaciones where clave = v_clave; end if;
     insert into public.chat_miembros (conversacion_id, user_id, unido_en)
-      values (v_conv, new.from_user, new.created_at), (v_conv, new.to_user, new.created_at) on conflict do nothing;
+      values (v_conv, new.from_user, v_cuando), (v_conv, new.to_user, v_cuando) on conflict do nothing;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('chat:' || v_conv::text, 0));
   insert into public.chat_mensajes (id, conversacion_id, autor_id, autor_nombre, cuerpo, creado_en, meta)
-    select new.id, v_conv, new.from_user, coalesce(nullif(btrim(p.full_name), ''), '?'), new.body, new.created_at, jsonb_build_object('origen', '184')
+    select new.id, v_conv, new.from_user, coalesce(nullif(btrim(p.full_name), ''), '?'), new.body, v_cuando, jsonb_build_object('origen', '184')
       from (select 1) uno left join public.profiles p on p.id = new.from_user
      where not exists (select 1 from public.chat_mensajes x where x.id = new.id);
   return null;
 exception when others then
   raise warning 'chat_puente_del_184: %', sqlerrm;   -- el puente nunca impide guardar en la 184
+  begin   -- y lo que falló tampoco lo trae la copia después, con la hora que trajera la fila
+    insert into public.chat_puente_omitidos (id, motivo) values (new.id, 'error del puente') on conflict (id) do nothing;
+  exception when others then null;
+  end;
   return null;
 end $$;
 revoke all on function public.chat_puente_del_184() from public, anon, authenticated;
@@ -787,6 +933,7 @@ begin
           on c.clave = least(m.from_user::text, m.to_user::text) || ':' || greatest(m.from_user::text, m.to_user::text)
         left join public.profiles p on p.id = m.from_user
        where not exists (select 1 from public.chat_mensajes x where x.id = m.id)
+         and not exists (select 1 from public.chat_puente_omitidos o where o.id = m.id)
        order by m.created_at, m.id
       returning 1)
   select count(*) into v_n from nuevos;
@@ -833,10 +980,16 @@ begin
   select count(*) into n from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
    where ns.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
      and p.proname in ('chat_exige_escritor', 'chat_exige_admin_real', 'chat_exige_vista_admin', 'chat_adjuntar_interno',
-                       'chat_puente_del_184', 'chat_copiar_del_184', 'chat_puede_usar');
+                       'chat_puente_del_184', 'chat_copiar_del_184', 'chat_puede_usar', 'chat_exige_aviso', 'chat_apunta');
+  -- El registro y lo omitido por el puente no tienen ni lectura de cliente.
+  if has_table_privilege('authenticated', 'public.chat_registro', 'select') or has_table_privilege('authenticated', 'public.chat_puente_omitidos', 'select')
+     or has_table_privilege('authenticated', 'public.chat_lecturas_admin', 'select') or has_table_privilege('authenticated', 'public.chat_mensajes_versiones', 'select') then
+    raise exception 'chat: una tabla interna se puede leer desde el navegador';
+  end if;
   if n <> 0 then raise exception 'chat: % funciones internas ejecutables por el navegador', n; end if;
   -- Lo copiado cuadra con la 184.
-  select count(*) into n from public.chat_messages o where not exists (select 1 from public.chat_mensajes m where m.id = o.id);
+  select count(*) into n from public.chat_messages o where not exists (select 1 from public.chat_mensajes m where m.id = o.id)
+     and not exists (select 1 from public.chat_puente_omitidos x where x.id = o.id);
   if n <> 0 then raise exception 'chat: faltan % mensajes de la 184 en la copia', n; end if;
 end $$;
 
@@ -844,10 +997,10 @@ end $$;
 --   drop trigger if exists chat_puente_del_184 on public.chat_messages;
 --   drop policy if exists "chat: cada quien escucha su tema" on realtime.messages;
 --   drop function if exists … (todas las public.chat_* de este fichero);
---   drop table if exists public.chat_lecturas_admin, public.chat_aviso_aceptado, public.chat_mensajes_versiones,
+--   drop table if exists public.chat_registro, public.chat_puente_omitidos, public.chat_lecturas_admin, public.chat_aviso_aceptado, public.chat_mensajes_versiones,
 --                        public.chat_mensajes, public.chat_miembros, public.chat_conversaciones, public.chat_ajustes;
 --   La 184 (chat_messages) no se tocó: el chat anterior sigue funcionando tal cual.
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('441_chat_canales.sql', 'e28ce165bec0cac8931c3a932c5c9de456a8e3e17d53c4e1fb30685121281cd0') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('441_chat_canales.sql', '022dfb44e4c25d7a3f158cbe0d6f6f6896ec6b22652916e875074a9456b643fc') on conflict (name) do nothing;
