@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUSINESS_TZ } from "@/lib/utils";
 import { filtroActivos } from "@/lib/baja";
 import { palletsDeLaOrden } from "@/lib/pallets";
+import { leeConOpcionales } from "@/lib/columnas-opcionales";
 import { fechaEnZona } from "@/lib/route-plan/llegadas";
 import { instanteLocalISO } from "@/lib/route-times/tiempos";
 import { formateadorDeFecha } from "@/lib/formateador";
@@ -99,10 +100,12 @@ export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?:
   const hoy = fechaEnZona(new Date(ahora).toISOString(), BUSINESS_TZ);
   const res: ResultadoDeRecogidas = { hoy, listas: 0, choferes: 0, decisiones: [], marcadas: 0, avisos: 0, sinEvento: 0, seco };
 
-  const { data: listas, error } = await admin.from("deliveries")
-    .select("id, order_code, order_no, invoice_num, store, pickup_name, pickup_point_lat, pickup_point_lng, assigned_driver, relay_step")
+  // `devolucion_num` (440), si la base ya la tiene: dónde se recoge una devolución no lo dice su `store` (`sitioDeRecogida`).
+  const { data: listas, error } = await leeConOpcionales<unknown[] | null>((columnas) => admin.from("deliveries")
+    .select(columnas)
     // Los pasos de un relevo no: su recogida espera a que el paso anterior se entregue (guard_relevo, 256).
-    .eq("delivery_date", hoy).eq("stage", "ready").not("assigned_driver", "is", null).not("is_training", "is", true).is("relay_step", null).limit(500);
+    .eq("delivery_date", hoy).eq("stage", "ready").not("assigned_driver", "is", null).not("is_training", "is", true).is("relay_step", null).limit(500),
+    "id, order_code, order_no, invoice_num, store, pickup_name, pickup_point_lat, pickup_point_lng, assigned_driver, relay_step", ["devolucion_num"]);
   if (error) throw new Error("deliveries");
   let filas = (listas ?? []) as FilaPorRecoger[];
   res.listas = filas.length;

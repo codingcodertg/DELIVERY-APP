@@ -2518,7 +2518,7 @@ export function OrderModal({
                   <b style={{ color: "var(--amber)" }}>⚠ {t("Wrong address reported by the driver", "El chofer reportó dirección incorrecta")}</b>
                   {chofer ? ` — ${chofer}` : ""}
                   <div className="hint" style={{ marginTop: 4 }}>
-                    {t(`Doesn't count against the driver's App use / accuracy. Counts as a salesperson miss${quien ? `: ${quien}` : ""}.`,
+                    {esDevolucion(existing) ? t("Doesn't count against the driver's App use / accuracy, nor against a salesperson: this is a return.", "No cuenta contra el Uso / Precisión del chofer ni como falla de un vendedor: es una devolución.") : t(`Doesn't count against the driver's App use / accuracy. Counts as a salesperson miss${quien ? `: ${quien}` : ""}.`,
                        `No cuenta contra el Uso / Precisión del chofer. Cuenta como falla del vendedor${quien ? `: ${quien}` : ""}.`)}
                   </div>
                 </div>

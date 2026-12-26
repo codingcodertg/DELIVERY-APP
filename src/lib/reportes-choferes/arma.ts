@@ -1,4 +1,5 @@
 import { serviceMin } from "@/lib/trip-timing";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { fechaEnZona } from "@/lib/route-plan/llegadas";
 import { claveDePunto } from "@/lib/route-times/claves";
 import { instanteLocalISO } from "@/lib/route-times/tiempos";
@@ -23,6 +24,8 @@ export interface FilaDeEntrega {
   pickup_gps_at: string | null; pod_delivered_at: string | null;
   /** Para «Eficiencia del día» (pallets recogidos / entregados). Opcionales: las pruebas viejas no los traen. */
   actual_pallets?: number | null; est_pallets?: number | null;
+  /** 440: la marca de una devolución. Puede no venir. */
+  devolucion_num?: number | null;
 }
 export interface FilaDeEvento { delivery_id: string; kind: string; created_by: string | null; created_at: string }
 export interface FilaDeEta { delivery_id: string; plan_date: string; kind: "P" | "D"; eta: string; first_eta?: string | null; plan_at?: string | null; created_at?: string | null }
@@ -70,7 +73,10 @@ export function sitioDeRecogida(d: FilaDeEntrega, tiendas: DatosCrudos["tiendas"
   const pin = punto(d.pickup_point_lat, d.pickup_point_lng);
   const nombre = d.pickup_name?.trim() || d.store?.trim() || "";
   if (pin) return { ...pin, nombre: nombre || "Pickup" };
-  const t = tiendas.find((s) => norm(s.name) === norm(d.pickup_name)) ?? tiendas.find((s) => norm(s.name) === norm(d.store));
+  const t = tiendas.find((s) => norm(s.name) === norm(d.pickup_name))
+    // 440: el `store` de una devolución es la tienda a la que VUELVE: sin punto propio no se sabe dónde se recoge, y el GPS no
+    // puede darla por recogida al pasar por ahí.
+    ?? (esDevolucion(d) ? undefined : tiendas.find((s) => norm(s.name) === norm(d.store)));
   const p = t ? punto(t.lat, t.lng) : null;
   return p ? { ...p, nombre: t!.name } : null;
 }

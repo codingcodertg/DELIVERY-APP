@@ -144,9 +144,8 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
     dir = { ordenes: [], eventos: evs.filas, personas: [] };
     const idsO = [...new Set(dir.eventos.map((e) => e.delivery_id))];
     for (let i = 0; i < idsO.length; i += 200) {
-      const { data, error } = await admin.from("deliveries")
-        .select("id, assigned_driver, assigned_sales_rep, created_by, store, is_training, order_code, order_no, delivery_date, account, delivery_name")
-        .in("id", idsO.slice(i, i + 200));
+      const { data, error } = await leeConOpcionales<unknown[] | null>((columnas) => admin.from("deliveries").select(columnas).in("id", idsO.slice(i, i + 200)),
+        "id, assigned_driver, assigned_sales_rep, created_by, store, is_training, order_code, order_no, delivery_date, account, delivery_name", ["devolucion_num"]);
       if (error) return { ok: false, message: error.message };
       dir.ordenes.push(...((data ?? []) as OrdenParaDireccion[]));
     }

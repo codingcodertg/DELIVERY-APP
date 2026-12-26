@@ -13,6 +13,8 @@ import {
   palletsPorDevolver, porQueNoSeDevuelve, problemaDeLaDevolucion, puedeIniciarDevolucion, recogidaDeLaDevolucion, tiendaPropuesta, tiendasParaDevolver,
   type DatosDeDevolucion,
 } from "./devolucion";
+import { direccionesIncorrectas } from "./direccion-incorrecta-ventas";
+import { sitioDeRecogida } from "./reportes-choferes/arma";
 import { esDevolucion, numeroConFormaDeDevolucion } from "./devolucion-etiqueta";
 import { etiquetaDeOrden } from "./etiqueta-de-parada";
 import { numeroDeLaOrden } from "./numero-de-la-orden";
@@ -246,6 +248,21 @@ describe("la orden que nace", () => {
     // El patrón del código no se usa fuera de escribir el número.
     const usan = execFileSync("git", ["grep", "-l", "-e", "numeroConFormaDeDevolucion", "--", "src"], { encoding: "utf8" }).trim().split("\n").filter((f) => !f.endsWith(".test.ts")).sort();
     expect(usan.filter((f) => !["src/lib/devolucion-etiqueta.ts", "src/lib/relevo-etiqueta.ts"].includes(f))).toEqual([]);
+  });
+  it("el GPS no la da por recogida en la tienda a la que vuelve: sin punto del cliente, no se sabe dónde se recoge", () => {
+    const tiendas = TIENDAS.filter((s) => s.lat != null).map((s) => ({ name: s.name, lat: s.lat as number, lng: s.lng as number }));
+    const d = nace(cliente);
+    expect(sitioDeRecogida(d as never, tiendas)).toMatchObject({ lat: 26.4, lng: -98.3, nombre: "Obra Uno" });
+    expect(sitioDeRecogida({ ...d, pickup_point_lat: null, pickup_point_lng: null } as never, tiendas)).toBeNull();
+    expect(sitioDeRecogida(nace(inter) as never, tiendas)).toMatchObject({ nombre: "Tienda Sur" });
+    // Una orden normal sigue cayendo en «Vendido desde», también si se llama DE-123.
+    expect(sitioDeRecogida(mkDelivery({ order_code: "DE-123", pickup_name: "Otro sitio", store: "Tienda Norte" }) as never, tiendas)).toMatchObject({ nombre: "Tienda Norte" });
+  });
+  it("«Dirección incorrecta» en una devolución no se le carga a quien la inició; en una orden normal, sí", () => {
+    const personas = [{ id: "c1", full_name: "Chofer Uno" }];
+    const cuenta = (d: Delivery) => direccionesIncorrectas({ ordenes: [{ ...d, assigned_driver: "Chofer Uno", created_by: "jefe" }], personas, desde: HOY, hasta: HOY,
+      eventos: [{ delivery_id: d.id, kind: "wrong_address", created_by: "c1", created_at: HOY + "T18:00:00Z" }] as never }).length;
+    expect([cuenta(nace(cliente)), cuenta({ ...cliente, order_code: "DE-123" })]).toEqual([0, 1]);
   });
   it("una devolución no se lleva por relevo; un Transfer normal, sí", () => {
     const d = nace(inter);
