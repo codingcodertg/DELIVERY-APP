@@ -2654,3 +2654,17 @@ tr.nc-bloqueado td { background: color-mix(in srgb, var(--line) 25%, transparent
 .play-bloqueo-salida .btn { min-height: 46px; margin-top: 10px; font-size: 15px; }
 .play-aviso { position: sticky; top: 0; z-index: 45; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 64px 8px 14px; background: var(--amber-soft); color: var(--text); font-size: 13.5px; line-height: 1.35; }
 .play-aviso a, .play-aviso button { padding: 6px 10px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* Notificaciones en este dispositivo (Web Push): el control de Personalizar y la tarjeta de la portada. */
+.avisos-web-on { margin: 0 0 10px; font-weight: 600; color: var(--green); }
+.avisos-web-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.avisos-web-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: left; }
+.avisos-web-pasos li { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 1.4; }
+.avisos-web-icono { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; color: var(--accent); background: var(--card); }
+.avisos-web-icono img { border-radius: 8px; }
+.avisos-web-tarjeta { display: grid; gap: 10px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-soft); text-align: left; }
+.avisos-web-fila { display: flex; align-items: center; gap: 8px; }
+.avisos-web-texto { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.avisos-web-tarjeta .btn { flex: none; white-space: nowrap; }
+.avisos-web-x { flex: none; width: 32px; height: 32px; border-radius: 8px; color: var(--gray); }
+.avisos-web-x:hover { background: var(--card-hover); color: var(--text); }

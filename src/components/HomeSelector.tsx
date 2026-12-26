@@ -9,6 +9,7 @@ import { usePrefs } from "@/lib/prefs";
 import { VersionFooter } from "@/components/VersionFooter";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { Personalizador } from "@/components/profile/Personalizador";
+import { TarjetaDeAvisosWeb } from "@/components/avisos-web/TarjetaDeAvisosWeb";
 import { AvisoDeTutoriales } from "@/components/tutorials/AvisoDeTutoriales";
 import { herramientasDelLanzador, HUB_TOOLS, INSTALLABLE_APPS } from "@/lib/constants";
 import { appsDelHub, rutaDeApp } from "@/lib/entrada-al-app";
@@ -164,6 +165,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
         )}
         {/* D-913: los tutoriales de su rol que aún no vio, al entrar. Decide solo (sesión, aplazado, enseñanza, la 267). */}
         <AvisoDeTutoriales me={{ id: me.id, role: me.role }} />
+        <TarjetaDeAvisosWeb />
         {/* Un div (no <p>): dentro va la campana, que es un div. */}
         <div style={{ color: "var(--ink-soft)", margin: "0 0 20px", display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ flex: 1 }}>{t("Which one do you want to open?", "¿Cuál quieres abrir?")}</span>

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { esImportante } from "@/lib/clase-del-aviso";
+import { avisosWebEncendidos } from "@/lib/avisos-web/dispositivo";
 import type { Profile } from "@/lib/types";
 
 // ============================================================
@@ -74,6 +75,8 @@ export function AssignmentPing({ role }: { role: Profile["role"] }) {
       const batch = pending.current;
       pending.current = [];
       if (!batch.length || Notification.permission !== "granted") return;
+      // Con los avisos de este navegador encendidos, el mismo aviso ya llega por push: aquí saldría dos veces.
+      if (avisosWebEncendidos(localStorage)) return;
       const body = batch.length === 1
         ? batch[0]
         : t(`${batch.length} new notifications`, `${batch.length} avisos nuevos`);

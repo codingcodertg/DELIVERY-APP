@@ -141,9 +141,8 @@ describe("push solo a servicios de push (F-134d57352b, F-91bbeec8b0)", () => {
     }
   });
   it("se revisa al guardar y antes de cada envío", () => {
-    expect(leer("src/app/timetracker/clock-in/actions/push.ts")).toMatch(/esEndpointDePush\(sub\?\.endpoint\)/);
-    expect(leer("src/lib/clockin/push.ts")).toMatch(/esEndpointDePush\(sub\.endpoint\)/);
-    expect(leer("src/lib/clockin/notify.ts")).toMatch(/esEndpointDePush\(sub\.endpoint\)/);
+    expect(leer("src/lib/avisos-web/servidor.ts")).toMatch(/!esEndpointDePush\(endpoint\)/);
+    expect(leer("src/lib/web-push-envio.ts")).toMatch(/esEndpointDePush\(sub\.endpoint\)/);
   });
 });
 

@@ -1,33 +1,17 @@
 // Server-side notification engine: bilingual message catalog + Web Push senders.
 // Used by the scheduler (/api/cron) and by event actions (time-off, off-site).
-import webpush from "web-push";
 import { clockinRestHeaders } from "./rest";
-import { fcmConfigured, sendPush as sendFcm } from "@/lib/fcm";
-import { canalDelPush } from "@/lib/push-de-avisos";
-import { esEndpointDePush } from "./endpoint-push";
+import { fcmConfigured } from "@/lib/fcm";
+import { repartePush } from "@/lib/reparte-push";
+import type { Sub } from "@/lib/web-push-envio";
+
+export type { Sub } from "@/lib/web-push-envio";
 
 type Lang = "en" | "es";
 type P = Record<string, string | number>;
 
-let configured = false;
-/** ¿Hay claves VAPID? Devuelve la respuesta en vez de callarse — ver sendToSub. */
-function ensureVapid(): boolean {
-  if (configured) return true;
-  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const priv = process.env.VAPID_PRIVATE_KEY;
-  const subj = process.env.VAPID_SUBJECT || "mailto:admin@example.com";
-  if (pub && priv) {
-    webpush.setVapidDetails(subj, pub, priv);
-    configured = true;
-  }
-  return configured;
-}
-
 /** Matriz del dueño (2026-12-07, fila 37): «horas extra de más» = más de 5 horas extra, o sea 45 h en la semana de pago. */
 export const HORAS_EXTRA_DE_MAS = 45;
-
-/** Un envío que no vuelve no puede quedarse colgado del cron entero. */
-const PUSH_TIMEOUT_MS = 5000;
 
 // --- Message catalog (recipient's language) ---
 export const MSG: Record<string, { en: (p: P) => string; es: (p: P) => string }> = {
@@ -106,55 +90,22 @@ export function notifyText(type: string, lang: Lang, params: P = {}): string {
   return (lang === "es" ? m.es : m.en)(params);
 }
 
-export type Sub = { id?: string; endpoint: string; p256dh: string; auth: string };
-
-/** Low-level send to one subscription. Returns whether it's dead (410/404 → delete). */
-export async function sendToSub(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string }) {
-  // Sin claves VAPID no se intenta siquiera. No es una optimización: era un cuelgue.
-  // web-push sin firmar no falla rápido — sale a la red igual y se queda esperando, y como
-  // esto se llama una vez por suscripción dentro del cron, el trabajo entero pasaba de dos
-  // segundos a no terminar nunca. Se comprobó midiendo: roll-schedules y cleanup-photos, con
-  // las mismas consultas, tardan 2 s y 0.7 s; /api/cron no volvía en 300 s.
-  //
-  // El aviso EN LA APP se guarda igual (lo escribe record(), aparte): lo que se salta es el
-  // empujón al teléfono, que sin claves no iba a llegar de ninguna manera.
-  if (!ensureVapid()) return { ok: false, gone: false };
-  // Auditoría 2026-12-14: nunca un POST a un endpoint que no sea de un servicio de push (se borra como muerta).
-  if (!esEndpointDePush(sub.endpoint)) return { ok: false, gone: true };
-  try {
-    // Y aun con claves, un endpoint muerto no puede parar el reloj de los demás.
-    await Promise.race([
-      webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify(payload),
-      ),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("push timeout")), PUSH_TIMEOUT_MS)),
-    ]);
-    return { ok: true, gone: false };
-  } catch (e) {
-    const code = (e as { statusCode?: number })?.statusCode;
-    // Un tiempo agotado NO es una suscripción muerta: marcarla como `gone` la borraría, y
-    // perder la suscripción de alguien por un hipo de red es peor que reintentar mañana.
-    return { ok: false, gone: code === 404 || code === 410 };
-  }
-}
-
 /**
- * Push unificado (2026-12-05): quien no tiene ninguna suscripción Web Push de Time Tracker (o el servidor no tiene
- * claves VAPID) pero sí la app del hub en el teléfono (FCM, `public.device_tokens`) recibe el aviso por FCM.
- * Nunca por los dos: si hay suscripción web, esta función no hace nada.
+ * El push de un aviso de Time Tracker a todos los aparatos de la persona: sus navegadores (`subs`, ya leídos) y la app
+ * del hub en Android (FCM, `public.device_tokens`), una vez en cada uno (2026-12-26, ver `destinosDelPush`). Antes la app
+ * de Android se callaba en cuanto había un navegador apuntado, aunque fuera el de otro aparato.
  */
-export async function fcmSiNoHayWeb(userId: string, suscripciones: number, payload: { title: string; body: string; tag?: string }) {
-  if (suscripciones > 0 && ensureVapid()) return;
-  if (!fcmConfigured()) return;
-  const { url, key } = env();
-  const r = await fetch(`${url}/rest/v1/device_tokens?select=token&user_id=eq.${encodeURIComponent(userId)}`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
-    cache: "no-store",
-  }).catch(() => null);
-  const tokens: string[] = r?.ok ? ((await r.json()) as { token: string }[]).map((x) => x.token) : [];
-  if (canalDelPush("web", { web: suscripciones, fcm: tokens.length, webListo: ensureVapid(), fcmListo: true }) !== "fcm") return;
-  await sendFcm(tokens, { title: payload.title, body: payload.body, data: { kind: payload.tag ?? "timetracker" } });
+export async function empujaASusAparatos(userId: string, subs: Sub[], payload: { title: string; body: string; url?: string; tag?: string }) {
+  let tokens: string[] = [];
+  if (fcmConfigured()) {
+    const { url, key } = env();
+    const r = await fetch(`${url}/rest/v1/device_tokens?select=token&user_id=eq.${encodeURIComponent(userId)}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      cache: "no-store",
+    }).catch(() => null);
+    tokens = r?.ok ? ((await r.json()) as { token: string }[]).map((x) => x.token) : [];
+  }
+  await repartePush({ tokens, subs, msg: { ...payload, data: { kind: payload.tag ?? "timetracker" } }, borraSub: deleteSub });
 }
 
 // --- Service-role REST helpers (for event-driven notifications) ---
@@ -192,12 +143,7 @@ export async function pushToUser(userId: string, companyId: string, type: string
   const lang = (pr.ok ? (await pr.json())[0]?.language : "en") === "es" ? "es" : "en";
   const body = notifyText(type, lang, params);
   if (!body) return;
-  const subs = await subsForEmployees([userId]);
-  for (const s of subs) {
-    const r = await sendToSub(s, { title: "RTG Clock-In", body, url: "/timetracker", tag: type });
-    if (r.gone && s.id) await deleteSub(s.id);
-  }
-  await fcmSiNoHayWeb(userId, subs.length, { title: "RTG Clock-In", body, tag: type });
+  await empujaASusAparatos(userId, await subsForEmployees([userId]), { title: "RTG Clock-In", body, url: "/timetracker", tag: type });
   await recordNotification(companyId, userId, type, body);
 }
 
@@ -245,12 +191,7 @@ export async function pushToOwners(companyId: string, type: string, params: P = 
     const body = notifyText(type, lang, params);
     if (!body) continue;
     await recordNotification(companyId, o.id, type, body);
-    const propias = subs.filter((x) => x.employee_id === o.id);
-    for (const s of propias) {
-      const r = await sendToSub(s, { title: "RTG Clock-In", body, url, tag: type });
-      if (r.gone && s.id) await deleteSub(s.id);
-    }
-    await fcmSiNoHayWeb(o.id, propias.length, { title: "RTG Clock-In", body, tag: type });
+    await empujaASusAparatos(o.id, subs.filter((x) => x.employee_id === o.id), { title: "RTG Clock-In", body, url, tag: type });
   }
 }
 
@@ -269,11 +210,6 @@ export async function pushToManagers(companyId: string, type: string, params: P 
     const body = notifyText(type, lang, params);
     if (!body) continue;
     await recordNotification(companyId, m.id, type, body); // once per recipient
-    const propias = subs.filter((x) => x.employee_id === m.id);
-    for (const s of propias) {
-      const r = await sendToSub(s, { title: "RTG Clock-In", body, url, tag: type });
-      if (r.gone && s.id) await deleteSub(s.id);
-    }
-    await fcmSiNoHayWeb(m.id, propias.length, { title: "RTG Clock-In", body, tag: type });
+    await empujaASusAparatos(m.id, subs.filter((x) => x.employee_id === m.id), { title: "RTG Clock-In", body, url, tag: type });
   }
 }

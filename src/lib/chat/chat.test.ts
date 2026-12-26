@@ -103,7 +103,7 @@ describe("chat interno", () => {
     expect(comp).toContain('table: "chat_messages"');
     const ruta = readFileSync(new URL("app/api/chat/send/route.ts", raiz), "utf8");
     expect(ruta).toContain("requireUser()");
-    expect(ruta).toContain("if (llevaPush(yo.role) && fcmConfigured())");
+    expect(ruta).toContain("if (llevaPush(yo.role)) {");
     expect(ruta).toContain('from("chat_messages")');
     expect(ruta).toContain("kind: KIND_CHAT");
     const sql = readFileSync(new URL("../supabase/migrations/184_chat_interno.sql", raiz), "utf8");

@@ -1,0 +1,209 @@
+import { clavePublica } from "@/lib/avisos-web/estado";
+
+/**
+ * La suscripción Web Push de este navegador: encender, apagar, probar y ponerla al día al arrancar. Sin React y con todo
+ * lo del navegador por parámetro (`Navegador`), para probar el ciclo entero en node.
+ *
+ * Lo que la persona eligió vive en este dispositivo (`rtg_avisos_web`), no se deduce del permiso: Time Tracker también
+ * pide permiso de notificaciones, y quien apagó los avisos aquí sigue con el permiso concedido.
+ */
+export const SW_DE_AVISOS = "/avisos-sw.js";
+export const RUTA_DE_AVISOS_WEB = "/api/push/web";
+export const CLAVE_MARCA = "rtg_avisos_web";
+/** Con el permiso dado, se vuelve a guardar una vez al día: si el servidor la borró por caducada, vuelve sola. */
+export const CADA_CUANTO_SE_GUARDA_MS = 24 * 3600_000;
+
+export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number }
+type Almacen = Pick<Storage, "getItem" | "setItem">;
+
+export interface Navegador {
+  sw: ServiceWorkerContainer;
+  permiso: () => NotificationPermission;
+  pidePermiso: () => Promise<NotificationPermission>;
+  almacen: Almacen;
+  fetch: typeof fetch;
+  clave: string | undefined;
+  /** El demo no tiene servidor: guardar siempre va bien y la prueba la enseña el propio navegador. */
+  demo?: boolean;
+  ahora?: () => number;
+}
+
+export type Resultado = { ok: true } | { ok: false; motivo: "permiso" | "clave" | "navegador" | "servidor" | "caducada" };
+
+export function leeMarca(a: Almacen): Marca | null {
+  try {
+    const m = JSON.parse(a.getItem(CLAVE_MARCA) ?? "null") as Partial<Marca> | null;
+    if (!m || typeof m.quiere !== "boolean") return null;
+    return { quiere: m.quiere, de: typeof m.de === "string" ? m.de : null, endpoint: typeof m.endpoint === "string" ? m.endpoint : null, guardado: Number(m.guardado) || 0 };
+  } catch {
+    return null;
+  }
+}
+function escribeMarca(a: Almacen, m: Marca) {
+  try { a.setItem(CLAVE_MARCA, JSON.stringify(m)); } catch { /* sin almacén: se vuelve a guardar la próxima vez */ }
+}
+
+/** ¿Suena ya por push este dispositivo? Lo miran los avisos que pinta la propia página, para no salir dos veces. */
+export function avisosWebEncendidos(a: Almacen | null | undefined): boolean {
+  const m = a ? leeMarca(a) : null;
+  return !!m?.quiere && !!m.de;
+}
+
+const esElNuestro = (r: ServiceWorkerRegistration) =>
+  [r.active, r.waiting, r.installing].some((s) => s && new URL(s.scriptURL).pathname === SW_DE_AVISOS);
+
+async function registroActual(n: Navegador): Promise<ServiceWorkerRegistration | null> {
+  return (await n.sw.getRegistrations()).find(esElNuestro) ?? null;
+}
+
+async function registra(n: Navegador): Promise<ServiceWorkerRegistration> {
+  const r = await n.sw.register(SW_DE_AVISOS, { scope: "/", updateViaCache: "none" });
+  const s = r.active ? null : r.installing ?? r.waiting;
+  if (s) await new Promise<void>((bien, mal) => {
+    const mira = () => { if (s.state === "activated") bien(); else if (s.state === "redundant") mal(new Error("sw")); };
+    s.addEventListener("statechange", mira);
+    mira();
+  });
+  return r;
+}
+
+/** ¿La suscripción se hizo con la clave de ahora? Con otra, el servicio de push rechaza cada envío: cuenta como caducada. */
+export function mismaClave(sub: PushSubscription, clave: Uint8Array): boolean {
+  const k = sub.options?.applicationServerKey;
+  if (!k) return false;
+  const b = new Uint8Array(k);
+  return b.length === clave.length && b.every((x, i) => x === clave[i]);
+}
+
+/** Da de baja el service worker de la app de fichaje vieja. Devuelve si tenía avisos encendidos (la persona ya dijo que sí). */
+export async function limpiaRegistrosViejos(n: Navegador): Promise<boolean> {
+  let tenia = false;
+  for (const r of await n.sw.getRegistrations()) {
+    const s = r.active ?? r.waiting ?? r.installing;
+    if (!s || !new URL(s.scriptURL).pathname.endsWith("/clockin-sw.js")) continue;
+    const sub = await r.pushManager?.getSubscription().catch(() => null);
+    if (sub) { tenia = true; await sub.unsubscribe().catch(() => false); }
+    await r.unregister().catch(() => false);
+  }
+  return tenia;
+}
+
+async function suscribe(n: Navegador, clave: Uint8Array<ArrayBuffer>, deNuevo = false): Promise<PushSubscription> {
+  const r = await registra(n);
+  const vieja = await r.pushManager.getSubscription();
+  if (vieja && !deNuevo && mismaClave(vieja, clave)) return vieja;
+  if (vieja) await vieja.unsubscribe();
+  return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clave });
+}
+
+const cuerpo = (sub: PushSubscription) => {
+  const j = sub.toJSON();
+  return { endpoint: sub.endpoint, p256dh: j.keys?.p256dh ?? "", auth: j.keys?.auth ?? "" };
+};
+
+async function pide(n: Navegador, method: "POST" | "DELETE", body: unknown): Promise<{ ok: boolean; caducada?: boolean }> {
+  if (n.demo) return { ok: true };
+  try {
+    const r = await n.fetch(RUTA_DE_AVISOS_WEB, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = (await r.json().catch(() => ({}))) as { caducada?: boolean };
+    return { ok: r.ok, caducada: j.caducada === true };
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function guarda(n: Navegador, sub: PushSubscription, userId: string): Promise<boolean> {
+  const { ok } = await pide(n, "POST", cuerpo(sub));
+  // Si no se pudo, queda «la quiere, pero sin dueño»: el control sale apagado y se reintenta en la próxima carga.
+  escribeMarca(n.almacen, { quiere: true, de: ok ? userId : null, endpoint: sub.endpoint, guardado: ok ? (n.ahora ?? Date.now)() : 0 });
+  return ok;
+}
+
+/** El botón «Encender». El permiso se pide lo PRIMERO, sin esperar a nada antes: Safari solo lo deja dentro del toque. */
+export async function enciende(n: Navegador, userId: string): Promise<Resultado> {
+  const permiso = await n.pidePermiso().catch(() => "default" as const);
+  if (permiso !== "granted") return { ok: false, motivo: "permiso" };
+  const clave = clavePublica(n.clave);
+  if (!clave) return { ok: false, motivo: "clave" };
+  try {
+    await limpiaRegistrosViejos(n);
+    return (await guarda(n, await suscribe(n, clave), userId)) ? { ok: true } : { ok: false, motivo: "servidor" };
+  } catch {
+    return { ok: false, motivo: "navegador" };
+  }
+}
+
+/** «Apagar»: aunque el servidor no conteste, sin suscripción el navegador ya no recibe nada y el servidor la borra al primer envío. */
+export async function apaga(n: Navegador): Promise<void> {
+  const sub = await (await registroActual(n))?.pushManager.getSubscription();
+  escribeMarca(n.almacen, { quiere: false, de: null, endpoint: null, guardado: 0 });
+  if (!sub) return;
+  await pide(n, "DELETE", { endpoint: sub.endpoint });
+  await sub.unsubscribe().catch(() => false);
+}
+
+/** «Mándame una prueba»: la guarda otra vez y la manda solo a este dispositivo. Si estaba caducada, la renueva. */
+export async function prueba(n: Navegador, userId: string, textoDelDemo: { title: string; body: string }): Promise<Resultado> {
+  const clave = clavePublica(n.clave);
+  if (!clave) return { ok: false, motivo: "clave" };
+  try {
+    const sub = await suscribe(n, clave);
+    if (n.demo) {
+      await (await registra(n)).showNotification(textoDelDemo.title, { body: textoDelDemo.body, icon: "/icon-192.png", data: { url: "/home" } });
+      return { ok: true };
+    }
+    const r = await pide(n, "POST", { ...cuerpo(sub), prueba: true });
+    if (r.ok) return { ok: true };
+    if (!r.caducada) return { ok: false, motivo: "servidor" };
+    await guarda(n, await suscribe(n, clave, true), userId);
+    return { ok: false, motivo: "caducada" };
+  } catch {
+    return { ok: false, motivo: "navegador" };
+  }
+}
+
+/** ¿Está suscrito y guardado este dispositivo? */
+export async function estaSuscrito(n: Navegador): Promise<boolean> {
+  const clave = clavePublica(n.clave);
+  if (!clave || !avisosWebEncendidos(n.almacen)) return false;
+  try {
+    const sub = await (await registroActual(n))?.pushManager.getSubscription();
+    return !!sub && mismaClave(sub, clave);
+  } catch {
+    return false;
+  }
+}
+
+/** Antes de una salida que no pasa por `/auth/signout`: borra en el servidor este dispositivo, o todos los de la persona. */
+export async function olvidaEnElServidor(cual: "este" | "todos"): Promise<void> {
+  await fetch(RUTA_DE_AVISOS_WEB, {
+    method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(cual === "todos" ? { todos: true } : { salir: true }),
+  }).catch(() => undefined);
+}
+
+/**
+ * Al arrancar, sin preguntar nada a nadie: si aquí se encendieron los avisos y el permiso sigue dado, la suscripción se
+ * renueva si caducó o cambió la clave, y pasa a nombre de quien entró. Sin sesión solo se olvida el dueño (cerrar sesión
+ * ya borró la fila en el servidor), para que quien entre después la guarde a su nombre.
+ *
+ * `puede` se pregunta solo cuando hay algo que guardar: dentro de «Cambiar usuario» o en modo enseñanza dice que no.
+ */
+export async function ponAlDia(n: Navegador, userId: string | null, puede: () => Promise<boolean>): Promise<void> {
+  const marca = leeMarca(n.almacen);
+  if (!userId) {
+    if (marca?.de) escribeMarca(n.almacen, { ...marca, de: null, guardado: 0 });
+    return;
+  }
+  const clave = clavePublica(n.clave);
+  if (!clave || n.permiso() !== "granted" || marca?.quiere === false) return;
+  try {
+    const registros = await n.sw.getRegistrations();
+    if (!marca && !registros.length) return;
+    const reciente = marca?.de === userId && (n.ahora ?? Date.now)() - marca.guardado < CADA_CUANTO_SE_GUARDA_MS;
+    if (reciente && (await estaSuscrito(n))) return;
+    if (!(await puede())) return;
+    const teniaVieja = await limpiaRegistrosViejos(n);
+    if (!marca?.quiere && !teniaVieja) return;
+    await guarda(n, await suscribe(n, clave), userId);
+  } catch { /* se reintenta en la próxima carga */ }
+}

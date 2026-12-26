@@ -59,6 +59,16 @@ export type CandidatosDeSalto = { users: Profile[]; stores: NamedLocation[] };
  */
 let pedidoDelEstado: Promise<unknown> | null = null;
 
+/** ¿Está esta pantalla dentro de otra persona? La misma petición compartida. Sin respuesta, `false`: el servidor decide. */
+export async function estaSuplantando(): Promise<boolean> {
+  try {
+    const d: unknown = await (pedidoDelEstado ?? (pedidoDelEstado = fetch(RUTA_DEL_ESTADO).then((r) => r.json())));
+    return marcaPerdidaDelEstado(d) || suplantacionDelEstado(d, null) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Solo lee si esta pantalla está dentro de otra persona, para el chip de la barra de arriba (`BarraDeApp`). Sin reloj
  * ni redirección: eso lo hace `useSuplantacion` una vez, en la burbuja.

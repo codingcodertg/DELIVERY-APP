@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { errorAlCliente } from "@/lib/api-error";
-import { fcmConfigured, sendPush } from "@/lib/fcm";
+import { enviaAPersona } from "@/lib/push-de-avisos-servidor";
 import { KIND_CHAT, cuerpoValido, llevaPush, textoDelAviso } from "@/lib/chat/chat";
 import { limita, respuesta429 } from "@/lib/rate-limit";
 
@@ -10,7 +10,7 @@ import { limita, respuesta429 } from "@/lib/rate-limit";
 // POST /api/chat/send · { to, body } (D-609, 2026-10-20; migración 184). Manda un mensaje del chat interno:
 //   1. la fila en `chat_messages`, con la SESIÓN del remitente (la RLS exige from_user = auth.uid());
 //   2. el aviso en la campana del destinatario (`notifications`, kind «chat»), como cualquier otro aviso;
-//   3. si quien escribe es ADMIN, además el push al teléfono (FCM a sus `device_tokens`, lo mismo que `/api/push`).
+//   3. si quien escribe es ADMIN, además el push a sus aparatos (`enviaAPersona`: la app de Android y los navegadores con avisos).
 //      El dueño: «si es un admin siempre son como que push messages, para que le caiga a la persona».
 // Sin remitente con sesión no hay mensaje (`requireUser`). El rol se lee del perfil en la base, no del cuerpo.
 // ============================================================
@@ -46,15 +46,12 @@ export async function POST(req: Request) {
   // Sin `.select()`: el aviso no se pide de vuelta (regla del repo: el RETURNING de `notifications` es lo que la lectura rechaza).
   await admin.from("notifications").insert({ user_id: to, kind: KIND_CHAT, message: aviso });
 
-  let push: { sent: number; dropped: number } | null = null;
-  if (llevaPush(yo.role) && fcmConfigured()) {
-    const { data: rows } = await admin.from("device_tokens").select("token").eq("user_id", to);
-    const tokens = (rows ?? []).map((r) => r.token as string);
-    if (tokens.length) {
-      const r = await sendPush(tokens, { title: "RTG Hub", body: aviso, data: { kind: KIND_CHAT, from: auth.user.id } });
-      if (r.dead.length) await admin.from("device_tokens").delete().in("token", r.dead);
-      push = { sent: r.sent, dropped: r.dead.length };
-    } else push = { sent: 0, dropped: 0 };
+  let push: { sent: number } | null = null;
+  if (llevaPush(yo.role)) {
+    // El mensaje ya está guardado: si el push falla, no se le dice a quien escribe que no se mandó.
+    const r = await enviaAPersona(admin, to, { title: "RTG Hub", body: aviso, url: "/", tag: "chat-" + auth.user.id, data: { kind: KIND_CHAT, from: auth.user.id } })
+      .catch(() => ({ enviados: 0 }));
+    push = { sent: r.enviados };
   }
   return NextResponse.json({ id: msg.id, created_at: msg.created_at, push });
 }

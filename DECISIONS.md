@@ -54788,3 +54788,19 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 
 **Qué pasaba:** al duplicar, la ficha enseña la copia (D-286), pero el formulario se quedaba con la original. Al editar y guardar, la copia recibía el id de la otra y la base lo rechazaba: «duplicate key value violates unique constraint deliveries_pkey». No se escribió nada.
 **Cambio:** el formulario pasa a la copia con ella. Y `guardaOrdenConCandado` no escribe nunca un formulario que trae el id de otra orden: lo dice en claro. Descartado: quitarle el id y guardar, porque pisaría una orden con los datos de la otra.
+
+## D-NEXT · Notificaciones en la web, con el iPhone por delante (2026-12-26, sin migración)
+
+**Pidió:** el dueño: «quiero saber cómo habilitar notificaciones hasta si se usa la web versión, más que todo para los users de iPhone».
+**Qué pasaba:** el servidor ya sabía mandar Web Push, pero ninguna pantalla registraba un service worker ni se suscribía.
+**La regla de Apple:** iOS 16.4 o más, el sitio puesto en la pantalla de inicio y abierto desde ese icono, y el permiso al tocar un botón. En una pestaña no hay, tampoco en Chrome para iPhone.
+**Cambio:** «Notificaciones en este dispositivo» en Personalizar (encender, prueba, apagar; los tres pasos del iPhone; cómo desbloquear) y una tarjeta que se cierra 30 días en la portada y en la ruta del chofer. En las apps de Android y de escritorio no sale. Sin la clave pública VAPID en el build, tampoco.
+**Service worker:** `avisos-sw.js`, para todo el hub, solo push y clic: sin `fetch` ni caché. El viejo `clockin-sw.js` se da de baja al arrancar.
+**A qué aparatos:** a todos los de la persona, una vez en cada uno. Cambia el «nunca por los dos» del push unificado (2026-12-05): quien tenía la app de Android y además un iPhone o una PC perdía avisos en uno. El navegador de un Android se guarda con `#android` al final del endpoint y se calla si la persona tiene la app. Descartado: una columna nueva, que pedía migración. Quien solo tiene la app de Android recibe lo mismo que antes.
+**Quién la guarda:** `/api/push/web`, con la llave de servicio y el dueño sacado de la sesión. La política `push_rw_self` sirve para todos los roles, pero quien no tiene ficha de fichaje no puede leer `company_id`, y nadie puede pasar a su nombre un dispositivo que era de otro.
+**Nunca:** dentro de «Cambiar usuario» (409 en el servidor, por la cookie y por el token) ni en modo enseñanza. Al cerrar sesión se borra la fila de ese navegador. El cierre de las 20:00 no la borra: los avisos siguen, como en la app de Android.
+**Caducadas:** 404, 410 y las hechas con otra clave VAPID, reconocidas por el motivo. Un 403 a secas no borra nada: también sale cuando la clave del servidor está mal.
+**Qué suena:** lo mismo que decide el Notification Center. Ningún kind nuevo. El mensaje de chat de un admin, que ya sonaba en la app de Android, suena también en la web.
+**Para mandar desde otra función:** `enviaAPersona(admin, userId, { title, body, url, tag, data })` en `push-de-avisos-servidor.ts`. No mira el Notification Center: quien llama decide si toca. El chat interno nuevo debe entrar por ahí.
+**Al publicar:** primero `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` en Vercel, y después el despliegue: la pública se mete en el código al compilar.
+**No comprobado:** en un iPhone de verdad.

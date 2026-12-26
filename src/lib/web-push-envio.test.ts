@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import webpush from "web-push";
+import { sendToSub, suscripcionMuerta, webListo } from "@/lib/web-push-envio";
+
+const SUB = { id: "1", endpoint: "https://web.push.apple.com/abc", p256dh: "p", auth: "a" };
+const envia = vi.spyOn(webpush, "sendNotification");
+
+beforeEach(() => {
+  envia.mockReset();
+  // Claves de usar y tirar, hechas aquí mismo.
+  const k = webpush.generateVAPIDKeys();
+  vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", " " + k.publicKey + "\n");
+  vi.stubEnv("VAPID_PRIVATE_KEY", k.privateKey);
+  vi.stubEnv("VAPID_SUBJECT", "");
+});
+
+describe("webListo", () => {
+  it("con claves buenas, aunque se pegaran con espacios", () => expect(webListo()).toBe(true));
+  it("sin claves o con una clave mala: no, y sin lanzar", async () => {
+    const calla = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "mala");
+    expect(webListo()).toBe(false);
+    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "");
+    expect(webListo()).toBe(false);
+    expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: false });
+    expect(envia).not.toHaveBeenCalled();
+    calla.mockRestore();
+  });
+});
+
+describe("cuándo se borra una suscripción", () => {
+  it("404 y 410", () => { expect(suscripcionMuerta(404, "")).toBe(true); expect(suscripcionMuerta(410, "")).toBe(true); });
+  it("hecha con otra clave VAPID: Apple y Google lo dicen en el cuerpo", () => {
+    expect(suscripcionMuerta(400, '{"reason":"VapidPkHashMismatch"}')).toBe(true);
+    expect(suscripcionMuerta(403, "the VAPID credentials in the authorization header do not correspond to the credentials used to create the subscriptions.")).toBe(true);
+  });
+  it("un 403 por la clave o el correo mal puestos NO borra las de todos", () => {
+    for (const c of ['{"reason":"BadJwtToken"}', '{"reason":"BadVapidPublicKey"}', "", undefined]) expect(suscripcionMuerta(403, c)).toBe(false);
+    expect(suscripcionMuerta(500, "VapidPkHashMismatch")).toBe(false);
+    expect(suscripcionMuerta(undefined, undefined)).toBe(false);
+  });
+});
+
+describe("sendToSub", () => {
+  it("manda con caducidad de un día y prioridad alta", async () => {
+    envia.mockResolvedValue({ statusCode: 201, body: "", headers: {} });
+    expect(await sendToSub(SUB, { title: "t", body: "b", url: "/home" })).toEqual({ ok: true, gone: false });
+    expect(envia.mock.calls[0][2]).toMatchObject({ TTL: 86400, urgency: "high" });
+  });
+  it("nunca a una dirección que no es de un servicio de push", async () => {
+    expect(await sendToSub({ ...SUB, endpoint: "https://evil.com/x" }, { title: "t", body: "b" })).toEqual({ ok: false, gone: true });
+    expect(envia).not.toHaveBeenCalled();
+  });
+  it("410: muerta; un corte de red, no", async () => {
+    envia.mockRejectedValueOnce({ statusCode: 410, body: "" });
+    expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: true });
+    envia.mockRejectedValueOnce(new Error("ECONNRESET"));
+    expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: false });
+  });
+  it("la marca de Android no viaja al servicio de push", () => {
+    const d = webpush.generateRequestDetails({ endpoint: "https://fcm.googleapis.com/fcm/send/x#android", keys: {} as never });
+    expect(new URL(d.endpoint).pathname).toBe("/fcm/send/x");
+  });
+});

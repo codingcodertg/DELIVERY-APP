@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { canalDelPush, creadorPuedeAvisar, KINDS_CON_PUSH, suenaEnElTelefono, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
+import { creadorPuedeAvisar, destinosDelPush, KINDS_CON_PUSH, MARCA_ANDROID, suenaEnElTelefono, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 
 describe("qué suena en el teléfono", () => {
   it("lo que pidió el dueño suena", () => {
@@ -49,20 +49,26 @@ describe("el push en el idioma de quien lo recibe", () => {
   });
 });
 
-describe("push unificado: un solo canal", () => {
+describe("a qué aparatos: a todos, y a cada uno una vez", () => {
   const listo = { fcmListo: true, webListo: true };
-  it("hub: FCM si hay teléfono; si no, Web Push; nunca los dos", () => {
-    expect(canalDelPush("fcm", { fcm: 1, web: 2, ...listo })).toBe("fcm");
-    expect(canalDelPush("fcm", { fcm: 0, web: 2, ...listo })).toBe("web");
-    expect(canalDelPush("fcm", { fcm: 0, web: 0, ...listo })).toBeNull();
+  const iphone = { endpoint: "https://web.push.apple.com/a" };
+  const pc = { endpoint: "https://fcm.googleapis.com/fcm/send/pc" };
+  const chromeAndroid = { endpoint: "https://fcm.googleapis.com/fcm/send/tel" + MARCA_ANDROID };
+  it("solo la app de Android: igual que antes", () => {
+    expect(destinosDelPush({ tokens: ["t"], subs: [], ...listo })).toEqual({ tokens: ["t"], subs: [], reserva: [] });
   });
-  it("Time Tracker: Web Push si hay suscripción; si no, FCM", () => {
-    expect(canalDelPush("web", { fcm: 1, web: 1, ...listo })).toBe("web");
-    expect(canalDelPush("web", { fcm: 1, web: 0, ...listo })).toBe("fcm");
+  it("app de Android + iPhone + PC: los tres", () => {
+    expect(destinosDelPush({ tokens: ["t"], subs: [iphone, pc], ...listo })).toEqual({ tokens: ["t"], subs: [iphone, pc], reserva: [] });
   });
-  it("un sistema sin configurar no cuenta", () => {
-    expect(canalDelPush("fcm", { fcm: 1, web: 1, fcmListo: false, webListo: true })).toBe("web");
-    expect(canalDelPush("web", { fcm: 1, web: 1, fcmListo: true, webListo: false })).toBe("fcm");
+  it("la app y el navegador del mismo Android: suena la app y el navegador queda de reserva", () => {
+    expect(destinosDelPush({ tokens: ["t"], subs: [chromeAndroid, iphone], ...listo })).toEqual({ tokens: ["t"], subs: [iphone], reserva: [chromeAndroid] });
+  });
+  it("Android sin la app: suena su navegador", () => {
+    expect(destinosDelPush({ tokens: [], subs: [chromeAndroid], ...listo }).subs).toEqual([chromeAndroid]);
+  });
+  it("un sistema sin configurar no cuenta, ni calla al otro", () => {
+    expect(destinosDelPush({ tokens: ["t"], subs: [chromeAndroid], fcmListo: false, webListo: true })).toEqual({ tokens: [], subs: [chromeAndroid], reserva: [] });
+    expect(destinosDelPush({ tokens: ["t"], subs: [pc], fcmListo: true, webListo: false })).toEqual({ tokens: ["t"], subs: [], reserva: [] });
   });
 });
 
