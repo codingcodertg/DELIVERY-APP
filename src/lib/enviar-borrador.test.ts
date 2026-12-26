@@ -175,7 +175,7 @@ describe("la pantalla llama a la decisión, no la copia", () => {
   it("el corte duro de D-049 se mira por de dónde sale, no por a dónde va", () => {
     // Si siguiera siendo solo `to === "pending"`, enviar desde una tienda que aprueba sola se
     // saltaría entera la puerta de los bultos y el documento.
-    expect(llano).toContain('if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && blockSubmit(existing)) return;');
+    expect(llano).toContain('if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && !viejaSinTienda && blockSubmit(existing)) return;');
   });
 
   it("ningún SMS automático de seguimiento (matriz del dueño 2026-12-07: quitado)", () => {

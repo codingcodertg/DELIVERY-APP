@@ -17,7 +17,7 @@ import { changedFieldsNote, orderOwner, todayISO } from "@/lib/utils";
 import { nextOrderCode } from "@/lib/order-code";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
-import { escrituraSinTienda } from "@/lib/required";
+import { escrituraSinTienda, origenDeLaCopia } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
 import { avisosDeRestaurar, CAMPOS_DE_LA_ANULACION, escrituraDeRestaurar, notaDeRestaurar, planDeRestaurar, puedeRestaurar } from "@/lib/restaurar-orden";
@@ -176,7 +176,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     // Same invoice guard as the real provider (D-399).
     const sinFacturaAlCrear = escrituraSinFactura(undefined, d, s.settings.order_type_rules);
     if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, "en")); return null; }
-    const sinTiendaAlCrear = escrituraSinTienda(undefined, d, s.settings.order_type_rules);
+    const sinTiendaAlCrear = escrituraSinTienda(undefined, d, s.settings.order_type_rules, origenDeLaCopia(d, s.deliveries));
     if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, "en")); return null; }
     const nextNo = s.deliveries.reduce((m, x) => Math.max(m, x.order_no), 1000) + 1;
     const now = new Date().toISOString();
@@ -495,6 +495,8 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
     const sinFacturaAlMover = escrituraSinFactura(cur, { stage, ...extra }, s.settings.order_type_rules);
     if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
+    const sinTiendaAlMover = escrituraSinTienda(cur, { stage, ...extra }, s.settings.order_type_rules);
+    if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, "en")); return false; }
     const soSinPO = faltaParaAprobarLaSO(cur, stage, extra);
     if (soSinPO) { notify(soSinPO.en); return false; }
     // Mismo espejo del guard que el proveedor real (D-291, 122).

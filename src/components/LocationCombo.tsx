@@ -33,6 +33,8 @@ export function LocationCombo({
   addressPlaceholder,
   nameInvalid,
   addressInvalid,
+  campo,
+  aviso,
   t,
 }: {
   nameLabel: string;
@@ -50,6 +52,9 @@ export function LocationCombo({
   /** Highlight the name / address as missing required fields. */
   nameInvalid?: boolean;
   addressInvalid?: boolean;
+  /** Clave del campo del nombre, para llevar ahí a la persona, y qué hacer si falta, en rojo debajo. */
+  campo?: string;
+  aviso?: string;
   /** D-753: abrir en modo escribir (nombre tecleado + dirección buscada) salvo que el nombre ya sea uno guardado. Para la
    *  recogida libre de «Otro» y «Proveedor»; «Elegir guardado» sigue ahí para quien quiera uno de la lista. */
   escribirPorDefecto?: boolean;
@@ -74,7 +79,7 @@ export function LocationCombo({
 
   return (
     <>
-      <div className="field">
+      <div className="field" data-campo={campo}>
         <label>{nameLabel}{nameInvalid && <span className="req-star"> *</span>}</label>
         {manual ? (
           <div style={{ display: "flex", gap: 8 }}>
@@ -98,6 +103,7 @@ export function LocationCombo({
             <option value={NEW}>➕ {t("Type a new one…", "Escribir uno nuevo…")}</option>
           </select>
         )}
+        {aviso && <div className="hint" role="alert" style={{ color: "var(--red)", fontWeight: 600 }}>⚠ {aviso}</div>}
       </div>
 
       <div className="field">
