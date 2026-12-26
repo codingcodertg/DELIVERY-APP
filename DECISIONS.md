@@ -54783,3 +54783,8 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** «Marcar entregada ya», que ya pide motivo, ni el admin desde Routes Manager (2026-11-25: «no pidas más confirmación»). Entregar en bloque y forzar el estado, solo del admin, siguen sin pedir motivo.
 **No cubierto:** la base no lo comprueba. Una pestaña con la versión anterior entrega sin preguntar.
 **De paso:** al tomar una orden por factura, una devolución se nombra «#DE-…».
+
+## D-NEXT · Duplicar y editar enseguida guardaba con los datos de la original (2026-12-26, sin migración)
+
+**Qué pasaba:** al duplicar, la ficha enseña la copia (D-286), pero el formulario se quedaba con la original. Al editar y guardar, la copia recibía el id de la otra y la base lo rechazaba: «duplicate key value violates unique constraint deliveries_pkey». No se escribió nada.
+**Cambio:** el formulario pasa a la copia con ella. Y `guardaOrdenConCandado` no escribe nunca un formulario que trae el id de otra orden: lo dice en claro. Descartado: quitarle el id y guardar, porque pisaría una orden con los datos de la otra.

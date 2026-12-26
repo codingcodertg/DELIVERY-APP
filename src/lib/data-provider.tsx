@@ -66,7 +66,7 @@ import { EVENTO_DEJADO } from "@/lib/leave-at-store";
 import { avisoDeEventoFallido } from "@/lib/evento-fallido";
 import { llamarCargaParcial, type ResultadoCargaParcial } from "@/lib/carga-parcial";
 import { metaDeFotosAlGuardar, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
-import { AVISO_CONFLICTO, AVISO_SIN_GUARDAR, escritorDeOrdenes, guardaOrdenConCandado } from "@/lib/guardado-con-candado";
+import { AVISO_CONFLICTO, AVISO_OTRA_ORDEN, AVISO_SIN_GUARDAR, escritorDeOrdenes, guardaOrdenConCandado } from "@/lib/guardado-con-candado";
 import { COLUMNAS_DE_LA_LISTA, COLUMNAS_DE_LA_LISTA_SIN_CONTEO, COLUMNAS_OPCIONALES_DE_LA_LISTA, faltaPhotoCount, sinPhotoCount } from "@/lib/columnas-de-la-lista";
 import { leeConOpcionales, nombraLaColumna } from "@/lib/columnas-opcionales";
 import { claveDeRutaAuto } from "@/lib/auto-optimiza-la-ruta";
@@ -1529,6 +1529,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
           if (r.motivo === "error") {
             // D-1018: lo que rechaza el guard del relevo (fechas, 302; orden, 256) se dice en claro, no como error de la base.
             notify(mensajeDelRelevo(r.mensaje, lang) ?? "Error: " + r.mensaje);
+          } else if (r.motivo === "otra_orden") {
+            notify(lang === "es" ? AVISO_OTRA_ORDEN.es : AVISO_OTRA_ORDEN.en);
           } else if (r.motivo === "no_leida") {
             notify(lang === "es" ? "No se pudieron leer las fotos de la orden; no se guardó. Reintente." : "Could not read the order's photos; nothing was saved. Try again.");
           } else {
