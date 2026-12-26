@@ -79,6 +79,8 @@ describe("la ficha (OrderModal) carga las fotos aparte", () => {
   it("no deja guardar fotos mientras las de la orden no han llegado", () => {
     expect(fuente).toContain("if (!fotosOrden.listas) return;");
     expect(fuente).toContain("disabled={!canDeliver(me) || photoBusy || !fotosOrden.listas}");
-    expect(fuente).toContain("if (fotosDeLaEntrega.length && !fotosOrden.listas) {");
+    // D-NEXT: salvo que se entregue con una justificación, que no escribe ninguna foto.
+    expect(fuente).toContain("if (!sinFoto && fotosDeLaEntrega.length && !fotosOrden.listas) {");
+    expect(fuente).toContain("let fotosSubidas: string[] = sinFoto ? [] : fotosDeLaEntrega;");
   });
 });

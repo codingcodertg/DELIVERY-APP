@@ -54769,3 +54769,17 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **La puerta de la 371:** la función entra por la que `guard_delivery_stage` ya tenía para el Transfer de regreso, y un trigger nuevo vacía `return_of`. Así no se recrea el guard. Alternativa: darle puerta propia, partiendo de su definición viva.
 **No es** «Regresar a tienda» (311) ni el cambio con regreso (367/371): los dos siguen igual.
 **Sin la 440** la opción no sale. **No cubierto:** Routes Manager no calcula la llegada de una recogida que no es en una tienda (ya pasaba con Proveedor y Otro), aunque el planificador sí usa su punto.
+
+## D-NEXT · Entregar una orden de cliente pide la foto de la entrega; sin foto, una justificación (2026-12-26, sin migración)
+
+**Pidió:** el dueño: «cuando ellos le den delivered a un customer order que pida la foto y si no van a poner foto que pongan una justificación».
+**Qué pasaba:** con el comprobante apagado, se podía confirmar sin foto y sin decir nada. Almacén y admin ni siquiera veían la prueba de entrega: su botón entregaba directo.
+**Cambio:** en una orden de cliente, «Marcar entregado» abre la prueba para todos, con las fotos lo primero. «No puedo tomar la foto» abre razones rápidas y un texto. No se confirma sin una de las dos cosas. Poner una foto quita la justificación. La cámara sigue sin abrirse sola (D-637).
+**A qué órdenes:** las que tienen un cliente detrás, con la misma regla que decide si se le avisa al cliente. «Other» entra. No entran Intertienda, Transfer, Proveedor, el tramo entre tiendas de un relevo ni las devoluciones.
+**Qué foto vale:** la que se pone en la prueba, o la que esa misma persona agregó después de recoger la orden. Las de almacén o de la recogida, no. Si la entrega se deshace, la foto de la primera ya no vale y se vuelve a pedir.
+**Si la foto no sube:** se dice en la prueba, la foto sigue ahí y se ofrece entregar con una justificación. Sin señal, la justificación viaja en la cola con la entrega.
+**`require_pod`:** si se enciende, va antes y no se salta con una justificación. Cumplido con una firma o con una foto de almacén, falta además la foto de la entrega o su justificación.
+**Dónde queda:** en la nota del evento de entrega, detrás de «Recibido por…». La ficha enseña «Entregada sin foto», con quién y cuándo. Sin avisos.
+**No cambia:** «Marcar entregada ya», que ya pide motivo, ni el admin desde Routes Manager (2026-11-25: «no pidas más confirmación»). Entregar en bloque y forzar el estado, solo del admin, siguen sin pedir motivo.
+**No cubierto:** la base no lo comprueba. Una pestaña con la versión anterior entrega sin preguntar.
+**De paso:** al tomar una orden por factura, una devolución se nombra «#DE-…».

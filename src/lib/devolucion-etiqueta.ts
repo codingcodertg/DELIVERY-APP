@@ -21,6 +21,9 @@ export const esDevolucion = (d: Pick<ConDevolucion, "devolucion_num"> | null | u
 /** ¿El TEXTO de un número se lee como el de una devolución? Solo para escribirlo (dónde va el guion de la letra). NUNCA en una regla. */
 export const numeroConFormaDeDevolucion = (numero: string | number | null | undefined): boolean => /^DE-[^ ]*\d/.test(String(numero ?? ""));
 
+/** El código de una devolución, para escribirlo donde solo llega `order_code` y no su marca; `null` si no lo es. NUNCA en una regla. */
+export const codigoDeDevolucion = (codigo: string | null | undefined): string | null => (numeroConFormaDeDevolucion(codigo) ? codigo!.trim() : null);
+
 /** «DE-170059», y desde la segunda «DE-170059-2». `null` si la original no tenía factura: entonces la nombra su código. */
 export function facturaDeLaDevolucion(d: ConDevolucion): string | null {
   const f = (d.devolucion_factura ?? "").trim();

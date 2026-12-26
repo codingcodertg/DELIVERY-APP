@@ -136,6 +136,9 @@ import {
 import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
+import { notaSinFoto, pideFotoDeLaEntrega, textoDeLaJustificacion, tieneFotoDeLaEntrega, type Justificacion } from "@/lib/foto-o-justificacion";
+import { JustificacionSinFoto } from "@/components/JustificacionSinFoto";
+import { EntregadaSinFoto } from "@/components/EntregadaSinFoto";
 import { MOLDE_DEL_TELEFONO, telefonoAlEscribir, telefonoParaVer } from "@/lib/telefono-de-la-orden";
 import { CupoDeDias, revisaCupoAlGuardar, revisaDiaLleno, useChoferes } from "@/components/CupoDeDias";
 import { condadoDeOrden } from "@/lib/condado";
@@ -353,6 +356,11 @@ export function OrderModal({
   // D-637: mientras la prueba de entrega lee o comprime fotos (cámara, galería o ráfaga), «Confirmar entregado» espera:
   // entregar en ese momento las dejaría fuera. Antes lo vigilaba `camara.procesando`, la cámara de D-527.
   const [fotosProcesando, setFotosProcesando] = useState(false);
+  // D-NEXT: «No puedo tomar la foto» en una orden de cliente (`null`: cerrado), y si la última subida falló. Cambiar las fotos
+  // quita las dos cosas: con foto ya no hace falta justificar.
+  const [justificacion, setJustificacion] = useState<Justificacion | null>(null);
+  const [falloAlSubir, setFalloAlSubir] = useState(false);
+  useEffect(() => { setJustificacion(null); setFalloAlSubir(false); }, [fotosDeLaEntrega]);
   // Pallet confirmations: warehouse confirms the count on "Mark ready";
   // the driver confirms what actually fit on the truck at pickup (a short
   // load splits the order into #Na / #Nb).
@@ -1725,6 +1733,15 @@ export function OrderModal({
   // lib/one-tap-stop.ts para que las dos pantallas no puedan discrepar.
   const podFormNeeded = pruebaPendiente(settings, fotosQueCuentan);
 
+  // D-NEXT: una orden de cliente pide la foto de la entrega a quien la entregue; sin foto, una justificación
+  // (`lib/foto-o-justificacion`). Va además de `require_pod`: lo que esa regla exige no se salta con una justificación.
+  const pideFoto = !!existing && pideFotoDeLaEntrega(existing, settings.order_type_rules);
+  const faltaLaFoto = pideFoto && !tieneFotoDeLaEntrega({ pedido: existing, yo: me.id, fotos: fotosOrden, eventos: events });
+  // Se ofrece sin foto nueva, y también con ella si no se puede guardar ahora: no subió, o las de la orden no cargan sin señal.
+  const seJustifica = faltaLaFoto && !podSinCumplir(settings, fotosQueCuentan, podSig)
+    && (!fotosDeLaEntrega.length || falloAlSubir || !fotosOrden.listas);
+  const sinFoto = seJustifica && justificacion !== null;
+
   /**
    * Who took each photo, ready for the grid.
    *
@@ -1788,7 +1805,7 @@ export function OrderModal({
     }
     // D-527: cuentan también las fotos tomadas al entregar, que aún no están en la orden (se guardan con la entrega).
     // Con fotos nuevas, se guardan JUNTO a las de la orden: sin estas cargadas se borrarían (D-562, 177).
-    if (fotosDeLaEntrega.length && !fotosOrden.listas) {
+    if (!sinFoto && fotosDeLaEntrega.length && !fotosOrden.listas) {
       return t("Loading the order's photos… try again in a moment.", "Cargando las fotos de la orden… inténtelo en un momento.");
     }
     if (podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig)) {
@@ -1797,6 +1814,14 @@ export function OrderModal({
       return signatureOn
         ? t("A signature or a material photo is required before delivering.", "Se requiere una firma o una foto del material antes de entregar.")
         : t("A material photo is required before delivering.", "Se requiere una foto del material antes de entregar.");
+    }
+    if (sinFoto && !textoDeLaJustificacion(justificacion, t)) {
+      return justificacion?.razon === "otro" || justificacion?.texto.trim()
+        ? t("Write why there is no photo, in a few words.", "Escriba en unas palabras por qué no hay foto.")
+        : t("Choose why there is no photo, or write it.", "Elija por qué no hay foto, o escríbalo.");
+    }
+    if (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length) {
+      return t("Add a photo of the delivery, or say why you can't take it.", "Ponga la foto de la entrega, o diga por qué no puede tomarla.");
     }
     return null;
   })();
@@ -1822,13 +1847,15 @@ export function OrderModal({
     const ahora = new Date().toISOString();
     // `podBlocker` ya paró si hay fotos nuevas y las de la orden no han llegado; esto lo vuelve a mirar en el sitio
     // donde se escribe, por si un día alguien cambia el orden de arriba.
-    if (fotosDeLaEntrega.length && !fotosOrden.listas) { setBusy(false); return; }
+    if (!sinFoto && fotosDeLaEntrega.length && !fotosOrden.listas) { setBusy(false); return; }
     // Las fotos de la cámara son `data:` hasta aquí; se suben al cubo ANTES de escribir la entrega (178, D-565) y la fila
     // guarda sus rutas. Si una no sube (el cubo no existe, sin red), no se entrega: la orden no se guarda a medias.
-    let fotosSubidas: string[] = fotosDeLaEntrega;
-    if (fotosDeLaEntrega.length) {
+    // D-NEXT: con justificación no se sube ninguna; la foto que no pudo subir se queda en la ficha mientras siga abierta.
+    let fotosSubidas: string[] = sinFoto ? [] : fotosDeLaEntrega;
+    if (fotosSubidas.length) {
       const subida = await subirFotos(fotosDeLaEntrega);
       if (!subida.ok) {
+        setFalloAlSubir(true);
         notify(t(`Couldn't upload the delivery photo: ${subida.message}. Nothing was saved.`, `No se pudo subir la foto de la entrega: ${subida.message}. No se guardó nada.`));
         setBusy(false);
         return;
@@ -1839,6 +1866,7 @@ export function OrderModal({
     // («pisar») las que otra persona subió después de abrirla. Si no se pueden leer, no se entrega.
     const enBase = fotosSubidas.length ? await leerFotosDeLaOrden(createClient() as unknown as LectorDeFotos, existing.id) : null;
     if (fotosSubidas.length && !enBase) {
+      setFalloAlSubir(true);
       notify(t("Could not read the order's photos; nothing was delivered. Try again.", "No se pudieron leer las fotos de la orden; no se entregó. Reintente."));
       setBusy(false);
       return;
@@ -1855,12 +1883,14 @@ export function OrderModal({
       ...(fotos ? { photos: fotos, photo_meta: autoresDeFotos(fotos, enBase?.photo_meta ?? null, me.id, ahora) } : {}),
     };
     // The audit note reports an off-address delivery loudly so the office sees it.
-    const note = altAddr
+    const notaDeLaEntrega = altAddr
       ? t(`⚠ Delivered at a DIFFERENT address: ${altAddr} (ordered: ${existing.delivery_address || "—"}). Received by ${podName.trim()}`,
           `⚠ Entregado en OTRA dirección: ${altAddr} (pedido: ${existing.delivery_address || "—"}). Recibido por ${podName.trim()}`)
       : podName.trim()
         ? t(`Received by ${podName.trim()}`, `Recibido por ${podName.trim()}`)
         : t("Delivered", "Entregado");
+    const motivoSinFoto = sinFoto ? textoDeLaJustificacion(justificacion, t) : null;
+    const note = motivoSinFoto ? notaSinFoto(notaDeLaEntrega, motivoSinFoto, t) : notaDeLaEntrega;
     // «Entregado» sin haberla recogido antes (`puedeEntregarSinRecoger`): la base no deja ese salto al chofer, así que
     // primero va la recogida, con la misma escritura que «Recogido» (y la nota de «sin listo» si la etapa lo pide), y luego
     // la entrega. Si la recogida falla, no se entrega nada. Si la entrega falla, la orden se queda recogida (`picked_up`).
@@ -1884,12 +1914,52 @@ export function OrderModal({
     const ok = await setStage(existing.id, "delivered", note, pod);
     setBusy(false);
     if (ok) {
-      notify(t("Delivered — proof captured", "Entregado — comprobante guardado"));
+      notify(motivoSinFoto ? t("Delivered — reason for no photo saved", "Entregado — justificación guardada") : t("Delivered — proof captured", "Entregado — comprobante guardado"));
       // Keep the dialog open on a success screen so the driver can print the slip.
       setShowPod(false);
       setJustDelivered({ ...existing, stage: "delivered", ...pod, updated_at: new Date().toISOString() });
     }
   };
+
+  /* The camera belongs HERE, not only further up the order.
+  A driver who reached this sheet and was told "a material
+  photo is required" had nowhere in it to take one — so he
+  typed the name, pressed Confirm, and nothing happened. The
+  requirement has to be satisfiable where it is demanded. */
+  /* D-527: las fotos de este paso se guardan CON la entrega, en la misma
+  escritura, y no al tomarlas: el guard (157) no le deja al chofer tocar las fotos de una orden en reparto
+  sin cambiar de etapa —ese `updateDelivery` le contestaba «You cannot edit an order in the picked_up
+  stage»—, y al pasar a entregada sí. Cancelar este paso no las pierde mientras la ficha siga abierta.
+  Nota D-637: ya no se llega con la cámara abierta; aquí están las tres opciones —«📸 Varias fotos» (la
+  ráfaga dentro de la app), «📷 Una foto» (la cámara del teléfono) y «🖼 Galería» (varias ya tomadas)—. */
+  // D-NEXT: en una orden de cliente va lo primero de la prueba, con la justificación debajo.
+  const fotosDeLaPrueba = (!!settings.require_pod || entregaConCamara(me.role) || fotosDeLaEntrega.length > 0 || pideFoto) && (
+    <div style={{ marginTop: 12 }} data-fotos-de-la-entrega>
+      <label>
+        📷 {pideFoto ? t("Photo of the delivery", "Foto de la entrega") : t("Delivery photo", "Foto de la entrega")}
+        {(podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig) || (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length)) && (
+          <span style={{ color: "var(--amber)", marginLeft: 6 }}>· {t("required", "requerida")}</span>
+        )}
+      </label>
+      {fotosQueCuentan.length > 0 && (
+        <div className="hint" style={{ marginTop: 0, marginBottom: 4 }}>
+          {!pideFoto ? t(`The order already has ${fotosQueCuentan.length} photo(s).`, `La orden ya tiene ${fotosQueCuentan.length} foto(s).`)
+            : !faltaLaFoto ? t("✓ You already added a photo of this delivery.", "✓ Ya agregó una foto de esta entrega.")
+            : t(`The order has ${fotosQueCuentan.length} photo(s) from before. Yours of the delivery is missing.`, `La orden tiene ${fotosQueCuentan.length} foto(s) de antes. Falta la suya de la entrega.`)}
+        </div>
+      )}
+      <PhotoUpload photos={fotosDeLaEntrega} disabled={busy} onChange={setFotosDeLaEntrega} t={t} rafaga onOcupado={setFotosProcesando} />
+      {falloAlSubir && fotosDeLaEntrega.length > 0 && (
+        <div className="hint" role="alert" data-foto-no-subio style={{ marginTop: 6, color: "var(--red)", fontWeight: 600 }}>
+          {t("The photo didn't upload. It's still here.", "La foto no subió. Sigue aquí.")}{" "}
+          {seJustifica ? t("Try again, or deliver with a reason.", "Intente otra vez, o entregue con una justificación.") : t("Try again.", "Intente otra vez.")}
+        </div>
+      )}
+      {seJustifica && (
+        <JustificacionSinFoto valor={justificacion} onChange={setJustificacion} hayFotoSinSubir={fotosDeLaEntrega.length > 0} disabled={busy || fotosProcesando} t={t} />
+      )}
+    </div>
+  );
 
   // Auto-assign suggestion (#6): least-loaded driver across active orders.
   const suggestAndSet = () => {
@@ -2168,7 +2238,8 @@ export function OrderModal({
       // y él elige. Los demás, como antes.
       onRequestDeliver={() => {
         if (entregaConCamara(me.role)) { setShowPod(true); return; }
-        if (podFormNeeded) setShowPod(true); else void deliverWithPod();
+        // D-NEXT: y quien no es chofer (almacén, admin), también, si es de cliente y le falta la foto de la entrega.
+        if (podFormNeeded || faltaLaFoto) setShowPod(true); else void deliverWithPod();
       }}
       podOpen={showPod}
       onAddMaterial={() => { setMatFactura(""); setMatPallets(String(existing.est_pallets ?? "")); setShowAddMaterial(true); }}
@@ -2498,6 +2569,7 @@ export function OrderModal({
               </>
             )}
 
+            <EntregadaSinFoto pedido={existing} />
             {/* Role-targeted notes — added on demand, everyone sees them tagged. */}
             <RoleNotes notes={existing.role_notes ?? []} me={me} onAdd={addRoleNote} onRemove={removeRoleNote} t={t} lang={lang} />
 
@@ -3790,7 +3862,8 @@ export function OrderModal({
           <div className="hint" style={{ marginTop: -6, marginBottom: 12 }}>
             #{orderLabel(existing)}{existing.account ? ` · ${existing.account}` : ""}
           </div>
-              <label>{t("Received by", "Recibido por")}</label>
+              {pideFoto && fotosDeLaPrueba}
+              <label style={pideFoto ? { marginTop: 14 } : undefined}>{t("Received by", "Recibido por")}</label>
               <input value={podName} onChange={(e) => setPodName(e.target.value)} placeholder={t("Name of person who received it", "Nombre de quien recibió")} />
               {signatureOn && (
                 <>
@@ -3799,33 +3872,7 @@ export function OrderModal({
                 </>
               )}
 
-              {/* The camera belongs HERE, not only further up the order.
-                  A driver who reached this sheet and was told "a material
-                  photo is required" had nowhere in it to take one — so he
-                  typed the name, pressed Confirm, and nothing happened. The
-                  requirement has to be satisfiable where it is demanded. */}
-              {/* D-527: las fotos de este paso se guardan CON la entrega, en la misma
-                  escritura, y no al tomarlas: el guard (157) no le deja al chofer tocar las fotos de una orden en reparto
-                  sin cambiar de etapa —ese `updateDelivery` le contestaba «You cannot edit an order in the picked_up
-                  stage»—, y al pasar a entregada sí. Cancelar este paso no las pierde mientras la ficha siga abierta.
-                  Nota D-637: ya no se llega con la cámara abierta; aquí están las tres opciones —«📸 Varias fotos» (la
-                  ráfaga dentro de la app), «📷 Una foto» (la cámara del teléfono) y «🖼 Galería» (varias ya tomadas)—. */}
-              {(!!settings.require_pod || entregaConCamara(me.role) || fotosDeLaEntrega.length > 0) && (
-                <div style={{ marginTop: 12 }} data-fotos-de-la-entrega>
-                  <label>
-                    📷 {t("Delivery photo", "Foto de la entrega")}
-                    {podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig) && (
-                      <span style={{ color: "var(--amber)", marginLeft: 6 }}>· {t("required", "requerida")}</span>
-                    )}
-                  </label>
-                  {fotosQueCuentan.length > 0 && (
-                    <div className="hint" style={{ marginTop: 0, marginBottom: 4 }}>
-                      {t(`The order already has ${fotosQueCuentan.length} photo(s).`, `La orden ya tiene ${fotosQueCuentan.length} foto(s).`)}
-                    </div>
-                  )}
-                  <PhotoUpload photos={fotosDeLaEntrega} disabled={busy} onChange={setFotosDeLaEntrega} t={t} rafaga onOcupado={setFotosProcesando} />
-                </div>
-              )}
+              {!pideFoto && fotosDeLaPrueba}
 
               {/* Override: delivered somewhere other than the ordered address. */}
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer", textTransform: "none", letterSpacing: 0 }}>
@@ -3888,7 +3935,7 @@ export function OrderModal({
               )}
               {/* Full-size targets: this is tapped standing at a tailgate. */}
               <div className="modal-actions" style={{ marginTop: 14 }}>
-                <button className="btn btn-ghost" onClick={() => { setShowPod(false); setPodName(""); setPodSig(null); setDeliveredElsewhere(false); setDeliveredAddress(""); }} disabled={busy}>{t("Cancel", "Cancelar")}</button>
+                <button className="btn btn-ghost" onClick={() => { setShowPod(false); setPodName(""); setPodSig(null); setJustificacion(null); setDeliveredElsewhere(false); setDeliveredAddress(""); }} disabled={busy}>{t("Cancel", "Cancelar")}</button>
                 <button className="btn btn-green" data-confirmar-entregado disabled={busy || !!podBlocker || fotosProcesando} onClick={deliverWithPod}>{t("Confirm delivered", "Confirmar entregado")}</button>
               </div>
         </div>
