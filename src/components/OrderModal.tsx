@@ -743,10 +743,6 @@ export function OrderModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew, settings.order_types.length, me.role]);
 
-  /** Hard gate (D-049): pallets and the document reference actually refuse a
-   * draft → pending submission — there's nothing to plan a truck for or bill
-   * against without them. Every other required field stays a dismissible
-   * warning below. Never called for a draft save. */
   /** Ya se intentó enviar y algo lo paró: debajo de la tienda o de la recogida que falta se dice qué hacer. */
   const [intentoDeEnvio, setIntentoDeEnvio] = useState(false);
   /** El campo al que hay que llevar a la persona. Un objeto nuevo cada vez, para que un segundo intento vuelva a ir. */
@@ -758,6 +754,10 @@ export function OrderModal({
     campo?.scrollIntoView({ block: "center" });
     campo?.focus({ preventScroll: true });
   }, [campoAlQueIr]);
+  /** Hard gate (D-049): pallets and the document reference actually refuse a
+   * draft → pending submission — there's nothing to plan a truck for or bill
+   * against without them. Every other required field stays a dismissible
+   * warning below. Never called for a draft save. */
   const blockSubmit = (draft: Partial<Delivery>): boolean => {
     // La cuenta, para ventas en una orden de cliente (`lib/cuenta-obligatoria.ts`): tope duro con su propio aviso, y el
     // foco va al campo. Vale al crear y al guardar una ya existente que siga sin cuenta.
