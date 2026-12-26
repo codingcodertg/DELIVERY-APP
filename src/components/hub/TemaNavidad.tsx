@@ -80,7 +80,7 @@ export function GorroDelHub() {
 }
 
 /** 7 · Cuenta regresiva, en la esquina de la tarjeta. */
-export function CuentaDelHub({ tema, t }: { tema: TemaActivo; t: (en: string, es: string) => string }) {
+export function CuentaDelHub({ tema, t }: { tema: Extract<TemaActivo, { id: "navidad" }>; t: (en: string, es: string) => string }) {
   const d = tema.diasQueFaltan;
   if (d <= 0) return <div className="tema-cuenta is-hoy" data-tema-cuenta="0">🎄 {t("Merry Christmas!", "¡Feliz Navidad!")}</div>;
   return (

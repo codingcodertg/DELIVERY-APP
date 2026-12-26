@@ -3,13 +3,13 @@
  * filas ni nada. Se encienden por fechas (huso del negocio, `ahoraDelNegocio`) y el admin tiene un interruptor de tres
  * posiciones: auto (por fechas), forzar encendido, apagado. Nadie lo apaga para sí mismo.
  *
- * Registro pequeño a propósito: hoy solo Navidad (1–25 dic, «fiesta»). Año Nuevo y los demás se añaden aquí con su
- * ventana de fechas y su componente. */
+ * Registro pequeño a propósito: Navidad (1–25 dic) y Año Nuevo (1–5 ene), los dos «fiesta». Un tema más se añade aquí
+ * con su ventana de fechas, y sus piezas en `components/hub/AdornosDelTema.tsx`. */
 
 export type ModoDelTema = "auto" | "on" | "off";
 export const MODOS_DEL_TEMA: readonly ModoDelTema[] = ["auto", "on", "off"];
 
-export type IdDeTema = "navidad";
+export type IdDeTema = "navidad" | "ano-nuevo";
 
 export type Tema = {
   id: IdDeTema;
@@ -18,14 +18,19 @@ export type Tema = {
   hasta: { mes: number; dia: number };
   es: string;
   en: string;
+  emoji: string;
 };
 
 export const TEMAS: readonly Tema[] = [
-  { id: "navidad", desde: { mes: 12, dia: 1 }, hasta: { mes: 12, dia: 25 }, es: "Navidad", en: "Christmas" },
+  { id: "navidad", desde: { mes: 12, dia: 1 }, hasta: { mes: 12, dia: 25 }, es: "Navidad", en: "Christmas", emoji: "🎄" },
+  { id: "ano-nuevo", desde: { mes: 1, dia: 1 }, hasta: { mes: 1, dia: 5 }, es: "Año Nuevo", en: "New Year", emoji: "🎉" },
 ];
 
-/** Lo que el hub necesita para pintarse: qué tema y, para Navidad, cuántos días faltan (0 = es el día). */
-export type TemaActivo = { id: IdDeTema; diasQueFaltan: number };
+/** Lo que el hub necesita para pintarse: qué tema y su dato. Navidad, cuántos días faltan (0 = es el día); Año Nuevo, el
+ *  año que empieza. */
+export type TemaActivo =
+  | { id: "navidad"; diasQueFaltan: number; anio?: undefined }
+  | { id: "ano-nuevo"; anio: number; diasQueFaltan?: undefined };
 
 export function esModoDelTema(v: unknown): v is ModoDelTema {
   return typeof v === "string" && (MODOS_DEL_TEMA as readonly string[]).includes(v);
@@ -57,12 +62,43 @@ export function diasHastaNavidad(fecha: string): number {
   return Math.round((navidad - hoy) / 86_400_000);
 }
 
-/** La regla entera: `off` apaga, `on` fuerza Navidad (el único tema que hay), `auto` sigue las fechas. */
+/** El año que se celebra: el de la fecha hasta que cierra la ventana (5 de enero); después (forzado), el que viene. */
+export function anioNuevo(fecha: string): number {
+  const p = partes(fecha);
+  if (!p) return 0;
+  const { hasta } = TEMAS.find((t) => t.id === "ano-nuevo")!;
+  return clave(p.mes, p.dia) <= clave(hasta.mes, hasta.dia) ? p.anio : p.anio + 1;
+}
+
+/** Qué enseña «siempre encendido»: el tema de hoy o, si no toca ninguno, el próximo que empieza (dando la vuelta al año). */
+export function temaForzado(fecha: string): Tema {
+  const deHoy = temaPorFecha(fecha);
+  const p = partes(fecha);
+  if (deHoy || !p) return deHoy ?? TEMAS[0];
+  const hoy = clave(p.mes, p.dia);
+  // Lo que ya empezó este año pasa detrás de todo lo que falta.
+  const turno = (t: Tema) => { const c = clave(t.desde.mes, t.desde.dia); return c > hoy ? c : c + 10_000; };
+  return TEMAS.reduce((a, b) => (turno(b) < turno(a) ? b : a));
+}
+
+const MESES = {
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  es: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+};
+
+/** La ventana de un tema, escrita: «Dec 1–25» / «1–25 dic». */
+export function ventanaEnTexto({ desde, hasta }: Tema, lang: "en" | "es"): string {
+  const dia = (f: Tema["desde"]) => (lang === "es" ? `${f.dia} ${MESES.es[f.mes - 1]}` : `${MESES.en[f.mes - 1]} ${f.dia}`);
+  if (desde.mes !== hasta.mes) return `${dia(desde)} – ${dia(hasta)}`;
+  return lang === "es" ? `${desde.dia}–${dia(hasta)}` : `${dia(desde)}–${hasta.dia}`;
+}
+
+/** La regla entera: `off` apaga, `on` fuerza el tema de hoy o el próximo, `auto` sigue las fechas. */
 export function temaActivo(fecha: string, modo: ModoDelTema = "auto"): TemaActivo | null {
   if (modo === "off") return null;
-  const tema = modo === "on" ? TEMAS[0] : temaPorFecha(fecha);
+  const tema = modo === "on" ? temaForzado(fecha) : temaPorFecha(fecha);
   if (!tema) return null;
-  return { id: tema.id, diasQueFaltan: diasHastaNavidad(fecha) };
+  return tema.id === "navidad" ? { id: "navidad", diasQueFaltan: diasHastaNavidad(fecha) } : { id: "ano-nuevo", anio: anioNuevo(fecha) };
 }
 
 /** Dónde se guarda el interruptor: una fila propia en `timetracker.settings` (la tabla de ajustes con `data jsonb` que

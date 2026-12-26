@@ -54746,3 +54746,13 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Las viejas siguen:** chofer, fecha y cualquier paso entre etapas vivas, partirlas y reentregarlas. Al editarlas en la ficha se pide la tienda.
 **En la ficha:** el aviso dice qué hacer, lleva al campo y lo deja en rojo. «Recolección (tienda que envía)» también se marca en rojo si falta.
 **No cubierto:** la base no lo comprueba. Una escritura que no pase por la app necesitaría una migración.
+**Almacén:** al editar una orden vieja sin tienda queda exento, porque ese campo lo tiene bloqueado; puede guardar los pallets.
+
+## D-NEXT · Tema de Año Nuevo en la página principal del hub, del 1 al 5 de enero (2026-12-26, sin migración)
+
+**Pidió:** el dueño: «TRABAJA EN UN THEME DE ANNO NUEVO PARA EL 1ER AL 5 DE ENERO».
+**Cambio:** del 1 al 5 de enero (hora de Texas), fuegos artificiales y confeti detrás de la tarjeta, banderines, gorrito, el año nuevo en la esquina y el saludo con el nombre de pila. El año sale de la fecha del negocio. Del 26 al 31 de diciembre no hay tema.
+**Igual que en Navidad (D-1231):** solo la página principal, todo encima y sin mover nada, para todos, con el interruptor del admin. Sin sonido. Con «reducir movimiento» va más despacio (D-1232). Navidad no cambia.
+**Interruptor:** «Siempre encendido» era siempre Navidad; ahora enseña el tema de la fecha o, si no hay, el próximo que empieza. El texto del admin dice cuál toca hoy.
+**En el teléfono** la tarjeta tapa casi todo el fondo: ahí no se calculan los fuegos del fondo y salen dos dibujados junto a los enlaces. Descartado: pasarlos por encima de la tarjeta, porque estorban al leer.
+**Uno más:** ventana en `lib/temas-del-hub.ts` y piezas en `components/hub/AdornosDelTema.tsx`.
