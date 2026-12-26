@@ -20,6 +20,12 @@ export const AVISO_SIN_GUARDAR = {
   en: "Not saved: no permission or the order changed",
 } as const;
 
+/** El formulario trae los datos de OTRA orden: nunca se escribe. */
+export const AVISO_OTRA_ORDEN = {
+  es: "No se guardó: esta ventana tenía datos de otra orden. Ciérrela, ábrala de nuevo y repita el cambio.",
+  en: "Not saved: this window had data from another order. Close it, open it again and redo the change.",
+} as const;
+
 export const AVISO_CONFLICTO = {
   es: "Otra persona cambió esta orden mientras la editabas. Revisa los cambios y vuelve a guardar.",
   en: "Someone else changed this order while you were editing it. Review the changes and save again.",
@@ -58,6 +64,7 @@ export type Escritor = {
 export type ResultadoDeGuardar =
   | { ok: true; updated_at: string | null; patch: Record<string, unknown> }
   | { ok: false; motivo: "sin_filas" }
+  | { ok: false; motivo: "otra_orden" }
   | { ok: false; motivo: "conflicto"; updated_at: string | null }
   | { ok: false; motivo: "no_leida" }
   | { ok: false; motivo: "error"; mensaje: string };
@@ -81,6 +88,8 @@ export async function guardaOrdenConCandado(
   patch: Record<string, unknown>,
   opts: OpcionesDeGuardar = {},
 ): Promise<ResultadoDeGuardar> {
+  // Un formulario que se quedó con otra orden: se para aquí. Quitarle el id sería peor, pisaría esta con lo de aquella.
+  if ("id" in patch && patch.id !== undefined && patch.id !== id) return { ok: false, motivo: "otra_orden" };
   const porFotos = opts.fotosAntes !== undefined && Array.isArray(patch.photos);
   // Con fotos: hasta dos vueltas (lee, une, escribir con el `updated_at` que leyó). Sin fotos: una.
   for (let intento = 0; intento < (porFotos ? 2 : 1); intento++) {

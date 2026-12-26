@@ -54769,3 +54769,8 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **La puerta de la 371:** la función entra por la que `guard_delivery_stage` ya tenía para el Transfer de regreso, y un trigger nuevo vacía `return_of`. Así no se recrea el guard. Alternativa: darle puerta propia, partiendo de su definición viva.
 **No es** «Regresar a tienda» (311) ni el cambio con regreso (367/371): los dos siguen igual.
 **Sin la 440** la opción no sale. **No cubierto:** Routes Manager no calcula la llegada de una recogida que no es en una tienda (ya pasaba con Proveedor y Otro), aunque el planificador sí usa su punto.
+
+## D-NEXT · Duplicar y editar enseguida guardaba con los datos de la original (2026-12-26, sin migración)
+
+**Qué pasaba:** al duplicar, la ficha enseña la copia (D-286), pero el formulario se quedaba con la original. Al editar y guardar, la copia recibía el id de la otra y la base lo rechazaba: «duplicate key value violates unique constraint deliveries_pkey». No se escribió nada.
+**Cambio:** el formulario pasa a la copia con ella. Y `guardaOrdenConCandado` no escribe nunca un formulario que trae el id de otra orden: lo dice en claro. Descartado: quitarle el id y guardar, porque pisaría una orden con los datos de la otra.

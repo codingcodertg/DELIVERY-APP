@@ -1974,6 +1974,13 @@ export function OrderModal({
     if (row) {
       notify(t(`Duplicated as #${orderLabel(row)} (draft)`, `Duplicada como #${orderLabel(row)} (borrador)`));
       setCopia(row);
+      // El formulario también pasa a la copia: con el de la original, «Guardar» mandaba a la copia los datos (y el id) de la
+      // otra orden, y la base lo rechazaba («duplicate key … deliveries_pkey», 2026-12-26). Lo que quedara a medias, fuera.
+      setD(row);
+      setPinDraft(null); setPinDraftSource(null); setShowPinPicker(false); setPuntoDeDireccion(null);
+      setSharedInvoice(false); setIntentoDeEnvio(false);
+      setDepartedAt(row.departed_at ?? null); setArrivedAt(row.arrived_at ?? null);
+      routeSeq.current++; setRouting(false); setRouteErr(""); // una ruta de la original que llegue tarde no escribe aquí
       setEditing(false);
     }
   };
