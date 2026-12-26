@@ -39,7 +39,7 @@ import { exportExcelByEmployee, exportPDFByEmployee } from "@/lib/export";
 import { ventasVeLaOrden } from "@/lib/visibilidad-ventas";
 import { tiendasDeAlmacen } from "@/lib/almacen";
 import { orderTypeRule } from "@/lib/required";
-import { resumenSinFactura } from "@/lib/factura-obligatoria";
+import { resumenSinFactura, resumenSinTienda } from "@/lib/factura-obligatoria";
 import type { Delivery, Stage, UserRole } from "@/lib/types";
 import { todasLasMiasAutoAprueban } from "@/lib/auto-aprueban-las-mias";
 import { presetInicialDe, type PresetDeFechas } from "@/lib/preset-inicial";
@@ -650,10 +650,11 @@ export default function OrdersPage() {
     setBulkBusy(true);
     // Las que se quedan por la factura, nombradas en el resumen (D-399): el aviso de cada una lo pisa este.
     const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);
+    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang);
     let ok = 0;
     for (const d of chosen) { if (await setStage(d.id, to, nota, extra)) ok++; }
     setBulkBusy(false);
-    notify(t(`${ok} of ${chosen.length} order(s) updated`, `${ok} de ${chosen.length} orden(es) actualizadas`) + sinFactura);
+    notify(t(`${ok} of ${chosen.length} order(s) updated`, `${ok} de ${chosen.length} orden(es) actualizadas`) + sinFactura + sinTienda);
     setSelected(new Set());
   };
 
@@ -671,6 +672,7 @@ export default function OrdersPage() {
     if (!ok) return;
     setBulkBusy(true);
     const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang);
+    const sinTienda = resumenSinTienda(chosen, "delivered", settings.order_type_rules, orderLabel, lang);
     let done = 0;
     for (const d of chosen) {
       const note = t(
@@ -680,7 +682,7 @@ export default function OrdersPage() {
       if (await setStage(d.id, "delivered", note)) done++;
     }
     setBulkBusy(false);
-    notify(t(`${done} of ${chosen.length} order(s) marked delivered`, `${done} de ${chosen.length} orden(es) marcadas como entregadas`) + sinFactura);
+    notify(t(`${done} of ${chosen.length} order(s) marked delivered`, `${done} de ${chosen.length} orden(es) marcadas como entregadas`) + sinFactura + sinTienda);
     setSelected(new Set());
   };
 
@@ -698,6 +700,7 @@ export default function OrdersPage() {
     if (!ok) return;
     setBulkBusy(true);
     const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);
+    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang);
     let done = 0;
     for (const d of chosen) {
       const note = t(
@@ -707,7 +710,7 @@ export default function OrdersPage() {
       if (await setStage(d.id, to, note)) done++;
     }
     setBulkBusy(false);
-    notify(t(`${done} of ${chosen.length} order(s) set to ${label}`, `${done} de ${chosen.length} orden(es) a ${label}`) + sinFactura);
+    notify(t(`${done} of ${chosen.length} order(s) set to ${label}`, `${done} de ${chosen.length} orden(es) a ${label}`) + sinFactura + sinTienda);
     setSelected(new Set());
   };
 

@@ -1,6 +1,7 @@
 import type { Delivery, NamedLocation, OrderTypeRule } from "@/lib/types";
 import { mismaDireccion, origenEsDestino } from "@/lib/order-endpoints";
 import { esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
+import { recogidaLibre } from "@/lib/recogida-libre";
 
 // ============================================================
 // Required-field rules for an order.
@@ -21,7 +22,7 @@ import { esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
 //
 // Nothing here hard-blocks by itself: the rep is shown exactly what's missing and
 // asked whether to continue anyway — except the keys in SUBMIT_BLOCKING_KEYS
-// (pallets, the document and, since 2026-12-17, Store (Sold From)).
+// (pallets, the document, since 2026-12-17 Store (Sold From), and since 2026-12-26 having a pickup place at all).
 // ============================================================
 
 export interface MissingField {
@@ -83,13 +84,41 @@ export const hayClienteDetras = (orderType: string | null | undefined, rules?: O
 
 const filled = (v: unknown) => !!String(v ?? "").trim();
 
+/**
+ * ¿Este tipo de orden vende desde una tienda, y por tanto exige «Vendido desde»?
+ * - Una transferencia no vende (D-741): «Vendido desde» no existe en la ficha y `store` sigue a la recogida.
+ * - El tipo de origen libre («Other», `anyOrigin`) tampoco (D-1015): no vende desde ninguna.
+ * - **Uno de tienda a tienda sí, aunque lleve `anyOrigin`.** Intertienda la tiene marcada en producción, y ahí dice solo qué
+ *   tiendas puede elegir ventas (D-537), no que la tienda sobre. Es la misma lectura que `recogidaLibre` (2026-12-21).
+ */
+function vendeDesdeUnaTienda(regla: OrderTypeRule): boolean {
+  return !esTransferenciaSinVenta(regla) && (regla.anyOrigin !== true || regla.storeToStore === true);
+}
+
+/**
+ * El tope duro de la recogida: lo que falta para que la orden diga dónde se recoge, o nada. Es estrecho a propósito; lo demás
+ * que falte sigue siendo un aviso que se puede saltar.
+ * - Tipos que venden desde una tienda (Customer, Intertienda): basta «Vendido desde», que ya es obligatoria. El motor de rutas
+ *   y la hoja del chofer caen en esa tienda.
+ * - Transfer: el nombre del almacén. La dirección sola no vale: Routes Manager y el chofer leen el nombre, y sin él la orden
+ *   vuelve a salir como «la orden no dice la tienda».
+ * - Recogida tecleada (Other, Proveedor): el nombre O la dirección. Una obra puede no tener nombre, y de un proveedor conocido
+ *   puede saberse solo el nombre. «Vendido desde» no cuenta: ahí no se recoge en nuestra tienda.
+ */
+function faltaDondeRecoger(d: Partial<Delivery>, rules?: OrderTypeRules): MissingField[] {
+  const regla = orderTypeRule(d.order_type, rules);
+  if (filled(d.pickup_name)) return [];
+  if (recogidaLibre(regla)) {
+    return filled(d.pickup_address) ? [] : [{ key: "pickup_name", en: "Pickup place (its name or its address)", es: "Lugar de recolección (su nombre o su dirección)" }];
+  }
+  return vendeDesdeUnaTienda(regla) ? [] : [{ key: "pickup_name", en: "Pickup warehouse", es: "Almacén de recolección" }];
+}
+
 export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): MissingField[] {
   const out: MissingField[] = [];
 
   if (!filled(d.order_type)) out.push({ key: "order_type", en: "Order Type", es: "Tipo de Orden" });
-  // Una transferencia no vende (D-741): «Vendido desde» no existe en la ficha y no se exige; `store` sigue a la recogida.
-  // D-1015 (Roberto, 12 nov): el tipo de origen libre («Other», `anyOrigin`) tampoco exige tienda: no vende desde ninguna.
-  if (!filled(d.store) && !esTransferenciaSinVenta(orderTypeRule(d.order_type, rules)) && orderTypeRule(d.order_type, rules).anyOrigin !== true) out.push({ key: "store", en: "Store (Sold From)", es: "Tienda (Vendido Desde)" });
+  if (!filled(d.store) && vendeDesdeUnaTienda(orderTypeRule(d.order_type, rules))) out.push({ key: "store", en: "Store (Sold From)", es: "Tienda (Vendido Desde)" });
   if (!filled(d.pickup_name)) out.push({ key: "pickup_name", en: "Pickup warehouse", es: "Almacén de recolección" });
   if (!filled(d.pickup_address)) out.push({ key: "pickup_address", en: "Pickup Address", es: "Dirección de Recolección" });
   // Dropoff Name is optional **en una entrega a cliente** — ahí lo que importa es la dirección, y el
@@ -170,7 +199,7 @@ export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): Mis
 // ------------------------------------------------------------------
 // «Store (Sold From)» se sumó el 2026-12-17 (Roberto, ayuda en Rutas sobre la PO 15942, una Intertienda sin tienda:
 // «make it to where this is required to be inputted or they cant save»). Sigue sin pedirse donde no existe: en una
-// transferencia (no vende, D-741) ni en el tipo de origen libre (`anyOrigin`, D-1015) — `missingFields` ya no la lista ahí.
+// transferencia (no vende, D-741) ni en el tipo de origen libre que no es de tienda a tienda (D-1015): `vendeDesdeUnaTienda`.
 const SUBMIT_BLOCKING_KEYS: ReadonlySet<string> = new Set(["est_pallets", "doc_ref", "po2", "invoice_num", "store"]);
 
 /** La orden debería tener «Store (Sold From)» y no la tiene. Para marcarla en la ficha y que se arreglen las viejas. */
@@ -178,24 +207,42 @@ export function faltaTiendaQueVende(d: Partial<Delivery>, rules?: OrderTypeRules
   return missingFields(d, rules).some((m) => m.key === "store");
 }
 
+/** Lo que impide que una orden viva: la tienda que vende (si su tipo vende) y un sitio donde recoger. */
+export function faltaTiendaORecogida(d: Partial<Delivery>, rules: OrderTypeRules): MissingField[] {
+  return [
+    ...missingFields(d, rules).filter((m) => m.key === "store"),
+    ...faltaDondeRecoger(d, rules),
+  ];
+}
+
+/** Las etapas en las que una orden puede estar incompleta. */
+const ETAPAS_SIN_EXIGIR: ReadonlySet<string> = new Set(["draft", "rejected", "canceled"]);
+
 /**
- * La misma regla en cada escritura de los proveedores de datos (como la factura, `factura-obligatoria.ts`): no se guarda
- * una orden fuera de borrador sin «Store (Sold From)» cuando se **crea**, cuando se le **cambia el tipo** o cuando se
- * **vacía** la tienda. Lo que no para, a propósito: tocar otra cosa de una orden vieja que ya estaba sin tienda (asignar
- * chofer, mover de etapa), para que nada reviente al leerla o moverla; esas se arreglan al editarlas en la ficha, que sí
- * pide la tienda al guardar.
+ * La misma regla en cada escritura de los proveedores de datos (como la factura, `factura-obligatoria.ts`): ninguna orden
+ * queda fuera de borrador sin «Store (Sold From)» ni sin sitio de recogida cuando se **crea**, cuando **sale del borrador**
+ * (o de rechazada o anulada) por cualquier botón, cuando se le **cambia el tipo** o cuando se **vacía** lo que tenía.
+ *
+ * Lo que no para, a propósito: tocar o mover entre etapas vivas una orden vieja que ya estaba así (chofer, fecha, aprobar,
+ * recoger, entregar). Se arregla al editarla en la ficha, que sí lo pide al guardar. Tampoco una **copia** de una de esas
+ * (`origen`: el resto de una carga partida, la reentrega): pararla dejaría al chofer con la carga a medias.
  */
-export function escrituraSinTienda(antes: Delivery | undefined, cambioIn: Partial<Delivery>, rules: OrderTypeRules): MissingField[] {
+export function escrituraSinTienda(antes: Delivery | undefined, cambioIn: Partial<Delivery>, rules: OrderTypeRules, origen?: Delivery): MissingField[] {
   const cambio = Object.fromEntries(Object.entries(cambioIn).filter(([, v]) => v !== undefined)) as Partial<Delivery>;
   const despues: Partial<Delivery> = { ...(antes ?? {}), ...cambio };
-  const etapa = despues.stage ?? "draft";
-  if (etapa === "draft" || etapa === "rejected" || etapa === "canceled") return [];
-  const falta = missingFields(despues, rules).filter((m) => m.key === "store");
-  if (!falta.length) return [];
-  if (!antes) return falta;
-  const cambiaTipo = cambio.order_type !== undefined && (cambio.order_type ?? "").trim() !== (antes.order_type ?? "").trim();
-  const vaciaTienda = "store" in cambio && filled(antes.store);
-  return cambiaTipo || vaciaTienda ? falta : [];
+  if (ETAPAS_SIN_EXIGIR.has(despues.stage ?? "draft")) return [];
+  const falta = faltaTiendaORecogida(despues, rules);
+  const previa = antes ?? origen;
+  if (!falta.length || !previa || ETAPAS_SIN_EXIGIR.has(previa.stage ?? "draft")) return falta;
+  if ((despues.order_type ?? "").trim() !== (previa.order_type ?? "").trim()) return falta;
+  const yaFaltaba = new Set(faltaTiendaORecogida(previa, rules).map((m) => m.key));
+  return falta.filter((m) => !yaFaltaba.has(m.key));
+}
+
+/** La orden de la que `d` es copia: la original de una reentrega, o la carga hermana de una partida. `undefined` si es nueva. */
+export function origenDeLaCopia(d: Partial<Delivery>, ordenes: readonly Delivery[]): Delivery | undefined {
+  if (d.redelivery_of) return ordenes.find((x) => x.id === d.redelivery_of);
+  return d.order_suffix && d.order_no != null ? ordenes.find((x) => x.order_no === d.order_no) : undefined;
 }
 
 /** The subset of missingFields() that must hard-block a draft → pending
@@ -203,7 +250,11 @@ export function escrituraSinTienda(antes: Delivery | undefined, cambioIn: Partia
  * `tiendas` (settings.stores) is required: the same-store rule compares the
  * origin store's saved address too (D-276). */
 export function submitBlockers(d: Partial<Delivery>, rules: OrderTypeRules, tiendas: NamedLocation[], rol?: string | null): MissingField[] {
-  return [...sinElPODeOficina(missingFields(d, rules), d, rules, rol).filter((m) => SUBMIT_BLOCKING_KEYS.has(m.key)), ...conflictosDeSitio(d, rules, tiendas)];
+  return [
+    ...sinElPODeOficina(missingFields(d, rules), d, rules, rol).filter((m) => SUBMIT_BLOCKING_KEYS.has(m.key)),
+    ...faltaDondeRecoger(d, rules),
+    ...conflictosDeSitio(d, rules, tiendas),
+  ];
 }
 
 const ROLES_DE_OFICINA = new Set(["admin", "logistics", "manager", "accounting"]);
@@ -230,6 +281,13 @@ export function textoDeBloqueo(blockers: MissingField[], lang: "en" | "es"): str
   const partes: string[] = [];
   if (choques.length) partes.push(lang === "es" ? `No va a ningún sitio:\n\n${lista(choques)}` : `It goes nowhere:\n\n${lista(choques)}`);
   if (faltan.length) partes.push(lang === "es" ? `Todavía falta:\n\n${lista(faltan)}` : `Still missing:\n\n${lista(faltan)}`);
+  // Dónde recoger, con palabras y no solo con el nombre del campo: hubo quien lo dejó vacío dos veces sin entender qué faltaba.
+  if (faltan.some((m) => m.key === "store")) {
+    partes.push(lang === "es" ? "→ Elija la tienda que vende el material: sin ella la orden no dice de dónde sale." : "→ Choose the store that is selling the material: without it the order doesn't say where it comes from.");
+  }
+  if (faltan.some((m) => m.key === "pickup_name")) {
+    partes.push(lang === "es" ? "→ Ponga dónde recoge el chofer." : "→ Fill in where the driver picks it up.");
+  }
   return partes.join("\n\n");
 }
 

@@ -160,7 +160,7 @@ export function borradorDeReentrega(src: Delivery, a: { cargo: string; motivo: s
     order_type: src.order_type, store: src.store, account: src.account,
     po2: src.po2, so_num: src.so_num, invoice_num: src.invoice_num,
     est_pallets: src.est_pallets, delivery_date: src.delivery_date,
-    delivery_windows: src.delivery_windows, pickup_address: src.pickup_address,
+    delivery_windows: src.delivery_windows, pickup_name: src.pickup_name, pickup_address: src.pickup_address,
     pickup_duration: src.pickup_duration, delivery_duration: src.delivery_duration,
     delivery_address: src.delivery_address, contact: src.contact,
     delivery_phone: src.delivery_phone, delivery_notes: src.delivery_notes,

@@ -138,7 +138,7 @@ describe("el aviso es el del envío", () => {
   });
   it("el botón de enviar del modal arma su aviso con `textoDeBloqueo`", () => {
     const modal = leer("src/components/OrderModal.tsx");
-    expect(modal).toContain(`notify(t("Can't submit for approval — ", "No se puede enviar a aprobación — ") + textoDeBloqueo(blockers, lang));`);
+    expect(modal).toContain(`t("Can't submit for approval — ", "No se puede enviar a aprobación — ")) + textoDeBloqueo(blockers, lang)`);
   });
 });
 
@@ -162,9 +162,9 @@ describe("en bloque: el resumen dice cuáles se quedaron por la factura", () => 
     expect(pagina).toContain("const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);");
     expect(pagina).toContain(`const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang);`);
     expect(pagina.split("resumenSinFactura(chosen, to,").length - 1).toBe(2);   // enviar/aprobar/anular y forzar estado
-    expect(pagina.split("orden(es) actualizadas`) + sinFactura);").length - 1).toBe(1);
-    expect(pagina.split("marcadas como entregadas`) + sinFactura);").length - 1).toBe(1);
-    expect(pagina.split("orden(es) a ${label}`) + sinFactura);").length - 1).toBe(1);
+    expect(pagina.split("orden(es) actualizadas`) + sinFactura + sinTienda);").length - 1).toBe(1);
+    expect(pagina.split("marcadas como entregadas`) + sinFactura + sinTienda);").length - 1).toBe(1);
+    expect(pagina.split("orden(es) a ${label}`) + sinFactura + sinTienda);").length - 1).toBe(1);
   });
 });
 

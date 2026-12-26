@@ -54,7 +54,7 @@ import { problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { blankDelivery } from "@/lib/blank-delivery";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
-import { escrituraSinTienda } from "@/lib/required";
+import { escrituraSinTienda, origenDeLaCopia } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { mensajeDelGuard } from "@/lib/recogida-del-chofer";
 import {
@@ -1346,7 +1346,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const sinFacturaAlCrear = escrituraSinFactura(undefined, d, settings.order_type_rules);
       if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return null; }
       // Ni sin «Store (Sold From)» (Roberto, 2026-12-17; `escrituraSinTienda`).
-      const sinTiendaAlCrear = escrituraSinTienda(undefined, d, settings.order_type_rules);
+      const sinTiendaAlCrear = escrituraSinTienda(undefined, d, settings.order_type_rules, origenDeLaCopia(d, effectiveDeliveries));
       if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, lang)); return null; }
       // Teaching mode: build the order entirely client-side and keep it in the
       // local overlay. It never touches the DB, so no order number/code is
@@ -2029,6 +2029,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // «Forzar estado» del admin pasan por aqui (D-399, 146). El admin tambien: el dueno dijo «siempre».
       const sinFacturaAlMover = escrituraSinFactura(current, { stage, ...extra }, settings.order_type_rules);
       if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
+      // Ni sale del borrador sin tienda o sin sitio de recogida, desde ningún botón. Entre etapas vivas no se para (`escrituraSinTienda`).
+      // Una orden que esta pantalla no tiene cargada no se puede juzgar: pasa, como con las otras guardas.
+      const sinTiendaAlMover = current ? escrituraSinTienda(current, { stage, ...extra }, settings.order_type_rules) : [];
+      if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, lang)); return false; }
       // SOP 2026-12-10: la SO (Intertienda de una Customer Sales Order) no se aprueba sin PO y fecha de llegada; los pone la oficina.
       const soSinPO = faltaParaAprobarLaSO(current, stage, extra);
       if (soSinPO) { notify(soSinPO[lang]); return false; }
@@ -2200,7 +2204,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const restante = total - pallets;
       const sinEscribir = { estado: "error", mensaje: "", reintentable: false } as const;
 
-      // Lo que se crea: el resto, con lo que addDelivery comprobaba.
+      // Lo que se crea: el resto, con lo que addDelivery comprobaba. La tienda no se mira: el resto es copia de una orden que ya
+      // está en la calle, y si a esa le falta se deja partir igual (`escrituraSinTienda`).
       const resto: Partial<Delivery> = { ...pedido, stage: "ready", order_suffix: pedido.order_suffix ?? "a", est_pallets: restante, actual_pallets: restante, assigned_driver: null };
       const choqueAlCrear = escrituraQueNoVaANingunSitio(undefined, resto, settings.order_type_rules, settings.stores);
       if (choqueAlCrear.length) { notify(avisoNoVaANingunSitio(choqueAlCrear, lang)); return sinEscribir; }
