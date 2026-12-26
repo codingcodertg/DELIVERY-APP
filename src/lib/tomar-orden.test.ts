@@ -69,6 +69,10 @@ describe("lo que se ofrece para tomar", () => {
   it("la etiqueta: número, carga y factura", () => {
     expect(etiquetaDeLaOrden({ order_no: 1140, order_suffix: "b", invoice_num: " 171280 " })).toBe("#1140b · INV 171280");
     expect(etiquetaDeLaOrden({ order_no: 7, order_suffix: null, invoice_num: null })).toBe("#7");
+    // Una devolución (440), con su «DE-»; las demás siguen con su número.
+    expect(etiquetaDeLaOrden({ order_no: 7, order_suffix: null, order_code: "DE-FZ487", invoice_num: null })).toBe("#DE-FZ487");
+    expect(etiquetaDeLaOrden({ order_no: 7, order_suffix: "a", order_code: "DE-FZ487", invoice_num: null })).toBe("#DE-FZ487-a");
+    expect(etiquetaDeLaOrden({ order_no: 7, order_suffix: null, order_code: "FZ487", invoice_num: null })).toBe("#7");
   });
 });
 

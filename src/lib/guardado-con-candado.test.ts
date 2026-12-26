@@ -58,6 +58,23 @@ describe("uneFotos", () => {
   });
 });
 
+describe("un formulario con los datos de otra orden (duplicar y editar, 2026-12-26)", () => {
+  it("no escribe nada en ninguna de las dos", async () => {
+    const t = tablaCon([{ id: "copia", updated_at: "t1", photos: null, photo_meta: null, stage: "draft" }, { id: "original", updated_at: "t2", photos: null, photo_meta: null, stage: "approved" }]);
+    const r = await guardaOrdenConCandado(escritorDeOrdenes(falso(t)), "copia", { id: "original", stage: "approved" }, { versionEsperada: "t1" });
+    expect(r).toEqual({ ok: false, motivo: "otra_orden" });
+    expect(t.filas.get("copia")).toMatchObject({ id: "copia", stage: "draft", updated_at: "t1" });
+    expect(t.filas.get("original")).toMatchObject({ stage: "approved", updated_at: "t2" });
+  });
+  it("con su propio id, o sin id, guarda como siempre", async () => {
+    for (const patch of [{ id: "copia", stage: "pending" }, { stage: "pending" }]) {
+      const t = tablaCon([{ id: "copia", updated_at: "t1", photos: null, photo_meta: null, stage: "draft" }]);
+      expect((await guardaOrdenConCandado(escritorDeOrdenes(falso(t)), "copia", patch, { versionEsperada: "t1" })).ok).toBe(true);
+      expect(t.filas.get("copia")?.stage).toBe("pending");
+    }
+  });
+});
+
 describe("guardaOrdenConCandado", () => {
   it("0 filas por permiso es un fallo, no un guardado", async () => {
     const t = tablaCon([{ id: "o1", updated_at: "t1", photos: null, photo_meta: null, stage: "approved" }], false);

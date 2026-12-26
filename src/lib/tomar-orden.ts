@@ -14,6 +14,7 @@
  * lectura de los errores y las etiquetas; `numerosDeFactura` es la copia de la de la base para el modo demo, que no
  * tiene base (y una prueba fija que las dos parten igual los casos del ensayo).
  */
+import { codigoDeDevolucion } from "./devolucion-etiqueta";
 import { numeroConLetra } from "./relevo-etiqueta";
 
 /** Por debajo de esto la base no busca (devuelve nada): un número de 3 cifras casa con demasiadas facturas. */
@@ -85,9 +86,10 @@ export function ajenasParaTomar(filas: readonly OrdenParaTomar[], misIds: Readon
   return filas.filter((f) => !f.es_mia && !misIds.has(f.id) && ETAPAS_PARA_TOMAR.has(f.stage));
 }
 
-export function etiquetaDeLaOrden(o: Pick<OrdenParaTomar, "order_no" | "order_suffix" | "invoice_num"> & { relay_step?: number | null }): string {
+/** Una devolución se nombra con su código, «#DE-FZ487»: la búsqueda (188) devuelve `order_code`, no las columnas de la 440. */
+export function etiquetaDeLaOrden(o: Pick<OrdenParaTomar, "order_no" | "order_suffix" | "invoice_num"> & { order_code?: string | null; relay_step?: number | null }): string {
   const inv = (o.invoice_num ?? "").trim();
-  return `#${numeroConLetra(o.order_no, o)}${inv ? ` · INV ${inv}` : ""}`;
+  return `#${numeroConLetra(codigoDeDevolucion(o.order_code) ?? o.order_no, o)}${inv ? ` · INV ${inv}` : ""}`;
 }
 
 export type FalloAlTomar = "sin-sesion" | "no-permitido" | "etapa" | "ya-es-tuya" | "sin-motivo" | "no-existe" | "sin-funcion" | "otro";

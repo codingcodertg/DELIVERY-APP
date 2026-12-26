@@ -5,6 +5,7 @@ import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { attentionItems, type AttentionKind } from "@/lib/attention";
 import { orderLabel } from "@/lib/utils";
+import { entregadaSinFoto } from "@/lib/foto-o-justificacion";
 import type { Delivery } from "@/lib/types";
 
 // ============================================================
@@ -31,7 +32,7 @@ const STYLE: Record<AttentionKind, { icon: string; color: string; bg: string }> 
  * de quien mira. Antes leía `useData().deliveries` por su cuenta y le enseñaba al gerente las de la empresa.
  */
 export function AttentionPanel({ deliveries, onOpen }: { deliveries: Delivery[]; onOpen?: (d: Delivery) => void }) {
-  const { settings } = useData();
+  const { settings, eventsFor } = useData();
   const { t } = usePrefs();
   // D-785: nace PLEGADO (el dueño: «que esté oculto por default y que solo se vea un botón que diga requiere
   // atención, en la misma posición […] sin que afecte mucho la página»). Un botón con la cuenta abre el detalle;
@@ -97,17 +98,22 @@ export function AttentionPanel({ deliveries, onOpen }: { deliveries: Delivery[];
           </div>
           <div className="hint" style={{ marginTop: 2 }}>{label[kind].why}</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-            {rows.slice(0, 12).map((d) => (
+            {rows.slice(0, 12).map((d) => {
+              // D-NEXT: si quien la entregó dijo por qué no hay foto, va en la misma pastilla.
+              const motivo = kind === "no_proof" ? entregadaSinFoto(d, eventsFor(d.id), t)?.justificacion : undefined;
+              return (
               <button
                 key={d.id}
                 className="chip"
                 onClick={() => onOpen?.(d)}
-                title={[d.account, d.delivery_address, d.delivery_date].filter(Boolean).join(" · ")}
+                title={[d.account, d.delivery_address, d.delivery_date, motivo].filter(Boolean).join(" · ")}
               >
                 #{orderLabel(d)}
                 {d.delivery_date && <span className="cnt">{d.delivery_date.slice(5)}</span>}
+                {motivo && <span style={{ marginLeft: 6, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{motivo}</span>}
               </button>
-            ))}
+              );
+            })}
             {rows.length > 12 && <span className="hint">+{rows.length - 12}</span>}
           </div>
         </div>
