@@ -21,7 +21,7 @@
 // bajar nada (D-029/D-087) y se queda con codigo viejo sin que nadie lo note.
 // Ver "Flujo de ramas" en CLAUDE.md y docs/WORKFLOW-PARALELO.md.
 export const APP_VERSIONS = {
-  deliveries: "1.692.0",
+  deliveries: "1.693.0",
   recruiting: "0.118.0",
   timetracker: "1.52.0",
   clockin: "0.51.0",

@@ -10,7 +10,7 @@ import { ProfileReadError } from "@/components/ProfileReadError";
 import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
 import { identidadVisible } from "@/lib/profile-identity";
 import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
-import { temaActivo, type ModoDelTema } from "@/lib/temas-del-hub";
+import { temaActivo, temaForzado, type ModoDelTema } from "@/lib/temas-del-hub";
 import { leeModoDelTema } from "@/lib/temas-del-hub-servidor";
 import { CABECERA_DISPOSITIVO, appsEnElTelefono, dispositivoDeLaPeticion, type PuertaDeDispositivo } from "@/lib/security/reglas";
 
@@ -31,9 +31,10 @@ import { CABECERA_DISPOSITIVO, appsEnElTelefono, dispositivoDeLaPeticion, type P
 /** El demo (`NEXT_PUBLIC_LOCAL_MODE`, D-940): sin base ni sesión. */
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
-/** El tema de hoy (fechas del negocio + interruptor) y el interruptor mismo, como props del hub. */
+/** El tema de hoy (fechas del negocio + interruptor), el interruptor mismo y qué enseñaría forzado, como props del hub. */
 function temaDelHub(modoDelTema: ModoDelTema) {
-  return { tema: temaActivo(ahoraDelNegocio().fecha, modoDelTema), modoDelTema };
+  const { fecha } = ahoraDelNegocio();
+  return { tema: temaActivo(fecha, modoDelTema), modoDelTema, temaSiSeFuerza: temaForzado(fecha).id };
 }
 
 export default async function HomePage({
@@ -41,7 +42,7 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  // Tema de temporada (Navidad, 1–25 dic): fechas del negocio + el interruptor del admin. Se decide aquí, en el
+  // Tema de temporada (Navidad, Año Nuevo): fechas del negocio + el interruptor del admin. Se decide aquí, en el
   // servidor, para que el navegador no calcule fechas al pintar (y no haya diferencia de hidratación).
   if (LOCAL_MODE) return <HomeSelector me={PERFIL_DEMO} suplantando={false} cuenta={CUENTA_DEMO} soloApps={null} {...temaDelHub(await leeModoDelTema())} />;
 

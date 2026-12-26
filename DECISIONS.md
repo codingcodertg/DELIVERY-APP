@@ -54736,3 +54736,12 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** ninguna hora ni pago. Parar el reloj ocurre primero y no espera nada: el handoff solo mira que ya paró.
 **Reglas elegidas:** cuentan las horas pagadas (sin almuerzo) y además toda sesión que cerró el tope de 10 h. Un día con el reloj en marcha todavía no «falta». Los días anteriores a aplicar la migración no se marcan. Si se corrige, se ve «Editado» con la fecha; el texto anterior no se guarda. Con un fallo de lectura no se marca a nadie.
 **Sin la migración:** la función no se enseña. Descartado: reutilizar la nota de la sesión, porque es de una sesión y no del día, y no lleva archivo.
+
+## D-NEXT · Tema de Año Nuevo en la página principal del hub, del 1 al 5 de enero (2026-12-26, sin migración)
+
+**Pidió:** el dueño: «TRABAJA EN UN THEME DE ANNO NUEVO PARA EL 1ER AL 5 DE ENERO».
+**Cambio:** del 1 al 5 de enero (hora de Texas), fuegos artificiales y confeti detrás de la tarjeta, banderines, gorrito, el año nuevo en la esquina y el saludo con el nombre de pila. El año sale de la fecha del negocio. Del 26 al 31 de diciembre no hay tema.
+**Igual que en Navidad (D-1231):** solo la página principal, todo encima y sin mover nada, para todos, con el interruptor del admin. Sin sonido. Con «reducir movimiento» va más despacio (D-1232). Navidad no cambia.
+**Interruptor:** «Siempre encendido» era siempre Navidad; ahora enseña el tema de la fecha o, si no hay, el próximo que empieza. El texto del admin dice cuál toca hoy.
+**En el teléfono** la tarjeta tapa casi todo el fondo: ahí no se calculan los fuegos del fondo y salen dos dibujados junto a los enlaces. Descartado: pasarlos por encima de la tarjeta, porque estorban al leer.
+**Uno más:** ventana en `lib/temas-del-hub.ts` y piezas en `components/hub/AdornosDelTema.tsx`.
