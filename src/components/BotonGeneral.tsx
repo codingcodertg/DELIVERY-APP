@@ -16,7 +16,7 @@ import { botonDeVista, enlaceAVistaMovil, esLaVistaMovil } from "@/lib/mobile-pr
 import { useVistaEscritorio } from "@/lib/vista-escritorio";
 import {
   EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA, RUTA_TUTORIALES,
-  destinoDeLaApp, escribeEnsenanza, leeEnsenanza, opcionesDelBotonGeneral, type OpcionGeneral,
+  destinoDeLaApp, escribeEnsenanza, leeEnsenanza, opcionesDelBotonGeneral, sinBotonGeneral, type OpcionGeneral,
 } from "@/lib/boton-general";
 import { burbujaEnLaRuta, colorDeLaBurbuja, textosDeSuplantacion } from "@/lib/suplantacion-en-burbuja";
 import { traduce } from "@/lib/aviso-de-suplantacion";
@@ -107,6 +107,7 @@ export function BotonGeneral() {
   }, [abierto, sinVer]);
 
   if (!sale) return null;
+  if (sinBotonGeneral(pathname, suplantando)) return null;
 
   const opciones = opcionesDelBotonGeneral({ adminReal: servidor.adminReal, switchHabilitado: servidor.habilitado, suplantando, ayudaAqui });
   const cierra = () => { setAbierto(false); setCambiando(false); };

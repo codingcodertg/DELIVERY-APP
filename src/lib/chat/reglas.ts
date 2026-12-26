@@ -1,0 +1,137 @@
+import {
+  LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, urlDeConversacion,
+  type AccionDeConversacion, type AccionDeMensaje, type CambiosDeCanal, type Envio, type TipoDeConversacion,
+} from "./contrato";
+
+/**
+ * iFloor Chat · las reglas puras del servidor: qué entrada se acepta y qué dice el aviso del teléfono. Sin red ni base.
+ * Lo que aquí se rechaza ahorra un viaje; la base repite sus propias comprobaciones y es la que manda.
+ */
+
+// ---------------------------------------------------------------------------------------------------------------------
+// La entrada de las tres rutas
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Tope de personas en una lista (menciones, miembros). Muy por encima de lo que se usa; acota el cuerpo. */
+export const MAXIMO_EN_UNA_LISTA = 200;
+const LARGO_DE_TEXTO_CORTO = 250;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** El carácter nulo: Postgres no lo guarda en un texto. */
+const NULO = String.fromCharCode(0);
+
+type Objeto = Record<string, unknown>;
+const esObjeto = (x: unknown): x is Objeto => typeof x === "object" && x !== null && !Array.isArray(x);
+const esId = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
+const esLista = (x: unknown, maximo = MAXIMO_EN_UNA_LISTA): x is string[] => Array.isArray(x) && x.length <= maximo && x.every(esId);
+const esListaOpcional = (x: unknown): x is string[] | undefined => x === undefined || esLista(x);
+const esTextoCorto = (x: unknown): x is string | null => x === null || (typeof x === "string" && [...x].length <= LARGO_DE_TEXTO_CORTO && !x.includes(NULO));
+
+/** El texto como lo cuenta la base: saltos de línea normales, sin blancos alrededor, y por caracteres (un emoji es uno). */
+function leeCuerpo(x: unknown): string | null {
+  if (typeof x !== "string" || x.length > LARGO_MAXIMO_DE_MENSAJE * 4) return null;
+  const s = x.replace(/\r\n/g, "\n").trim();
+  return s && [...s].length <= LARGO_MAXIMO_DE_MENSAJE && !s.includes(NULO) ? s : null;
+}
+function leeNombreDeCanal(x: unknown): string | null {
+  const s = typeof x === "string" ? x.trim().toLowerCase() : "";
+  return NOMBRE_DE_CANAL.test(s) ? s : null;
+}
+
+// Cada validador recibe lo que llegó y devuelve el valor armado solo con las claves que se conocen, o null.
+
+export function leeEnvio(x: unknown): Envio | null {
+  if (!esObjeto(x) || !esId(x.conversacion_id) || !esId(x.id) || !esListaOpcional(x.menciones)) return null;
+  const cuerpo = leeCuerpo(x.cuerpo);
+  return cuerpo === null ? null : { conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };
+}
+
+export function leeAccionDeMensaje(x: unknown): AccionDeMensaje | null {
+  if (!esObjeto(x) || !esId(x.id)) return null;
+  if (x.accion === "borrar") return { accion: "borrar", id: x.id };
+  if (x.accion !== "editar" || !esListaOpcional(x.menciones)) return null;
+  const cuerpo = leeCuerpo(x.cuerpo);
+  return cuerpo === null ? null : { accion: "editar", id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };
+}
+
+function leeCambios(x: unknown): CambiosDeCanal | null {
+  if (!esObjeto(x)) return null;
+  const c: CambiosDeCanal = {};
+  if (x.nombre !== undefined) {
+    const nombre = leeNombreDeCanal(x.nombre);
+    if (nombre === null) return null;
+    c.nombre = nombre;
+  }
+  for (const k of ["tema", "descripcion"] as const) {
+    const v = x[k];
+    if (v === undefined) continue;
+    if (!esTextoCorto(v)) return null;
+    c[k] = v;
+  }
+  for (const k of ["privado", "solo_admin_publica", "archivado"] as const) {
+    const v = x[k];
+    if (v === undefined) continue;
+    if (typeof v !== "boolean") return null;
+    c[k] = v;
+  }
+  return Object.keys(c).length ? c : null;
+}
+
+export function leeAccionDeConversacion(x: unknown): AccionDeConversacion | null {
+  if (!esObjeto(x)) return null;
+  if (x.accion === "abrir_directo") {
+    return esLista(x.otros, MAXIMO_EN_UN_GRUPO - 1) && x.otros.length ? { accion: "abrir_directo", otros: x.otros } : null;
+  }
+  if (x.accion === "crear_canal") {
+    const nombre = leeNombreDeCanal(x.nombre), descripcion = x.descripcion ?? null;
+    if (nombre === null || typeof x.privado !== "boolean" || !esTextoCorto(descripcion) || !esListaOpcional(x.miembros)) return null;
+    return { accion: "crear_canal", nombre, privado: x.privado, descripcion, miembros: x.miembros ?? [] };
+  }
+  const conversacion_id = x.conversacion_id;
+  if (!esId(conversacion_id)) return null;
+  switch (x.accion) {
+    case "editar_canal": {
+      const cambios = leeCambios(x.cambios);
+      return cambios && { accion: "editar_canal", conversacion_id, cambios };
+    }
+    case "miembros":
+      return esListaOpcional(x.agregar) && esListaOpcional(x.quitar)
+        ? { accion: "miembros", conversacion_id, agregar: x.agregar ?? [], quitar: x.quitar ?? [] } : null;
+    case "unirse": return { accion: "unirse", conversacion_id };
+    case "salir": return { accion: "salir", conversacion_id };
+    default: return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// El aviso al teléfono
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** ¿El aviso enseña el principio del mensaje? En false dice solo «Mensaje nuevo». Pregunta abierta con el dueño: se cambia aquí. */
+export const AVISO_ENSENA_EL_TEXTO: boolean = true;
+export const LARGO_DEL_AVISO = 140;
+
+export interface DatosDelTexto {
+  conversacion_id: string;
+  mensaje_id: string;
+  autor: string;
+  cuerpo: string;
+  tipo: TipoDeConversacion;
+  /** El nombre del canal; en un directo, null. */
+  nombre: string | null;
+  /** El idioma de quien lo recibe. Solo cuenta cuando el aviso no enseña el texto. */
+  es: boolean;
+}
+
+/** Lo que se le pasa a `enviaAPersona`. `data` lleva solo ids. */
+export function textoDelAviso(d: DatosDelTexto, ensena = AVISO_ENSENA_EL_TEXTO) {
+  const letras = [...d.cuerpo.replace(/\s+/g, " ").trim()];
+  const principio = letras.length > LARGO_DEL_AVISO ? letras.slice(0, LARGO_DEL_AVISO - 1).join("").trimEnd() + "…" : letras.join("");
+  return {
+    title: d.autor + (d.tipo === "canal" && d.nombre ? " · #" + d.nombre : ""),
+    body: ensena ? principio : d.es ? "Mensaje nuevo" : "New message",
+    url: urlDeConversacion(d.conversacion_id, d.mensaje_id),
+    tag: "chat:" + d.conversacion_id,
+    data: { kind: "chat", c: d.conversacion_id, m: d.mensaje_id },
+  };
+}

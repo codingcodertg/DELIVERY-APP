@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Las tres rutas con todo lo de fuera simulado: la base (con la sesión y con la llave de servicio), el POST de la señal,
+// el envío al teléfono y `after`. Nada sale de aquí.
+type Respuesta = { data: unknown; error: { code: string; message: string; details?: string } | null };
+type Consulta = { quien: "sesion" | "servicio"; tabla: string; op: string };
+const g = vi.hoisted(() => ({
+  sesion: true, token: "", libre: true, limites: [] as { clave: string; max: number; usuario?: string }[],
+  rpc: [] as { quien: string; fn: string; args: Record<string, unknown> }[], consultas: [] as Consulta[],
+  respuesta: { data: null, error: null } as Respuesta, miembro: { data: true, error: null } as Respuesta, avisar: { data: [], error: null } as Respuesta, tablas: {} as Record<string, unknown>, falla: {} as Record<string, boolean>,
+  despues: [] as (() => Promise<void>)[], sinAfter: false,
+}));
+
+function cliente(quien: "sesion" | "servicio") {
+  return {
+    auth: { getSession: async () => ({ data: { session: { access_token: g.token } } }) },
+    rpc: async (fn: string, args: Record<string, unknown>) => { g.rpc.push({ quien, fn, args }); return fn === "chat_a_quien_avisar" ? g.avisar : fn === "chat_es_miembro" ? g.miembro : g.respuesta; },
+    from: (tabla: string) => {
+      const c: Consulta = { quien, tabla, op: "select" };
+      g.consultas.push(c);
+      const da = () => (g.falla[tabla] ? { data: null, error: { code: "XX000" } } : { data: g.tablas[tabla] ?? null, error: null });
+      let filtro: string[] | null = null;
+      const q: Record<string, unknown> = {
+        in: (_c: string, ids: string[]) => { filtro = ids; return q; }, maybeSingle: async () => da(),
+        then: (ok: (r: unknown) => unknown) => {
+          const r = da();
+          if (Array.isArray(r.data) && filtro) r.data = (r.data as { id?: string; user_id?: string }[]).filter((f) => filtro!.includes(f.user_id ?? f.id ?? ""));
+          return Promise.resolve(r).then(ok);
+        },
+      };
+      for (const f of ["select", "eq", "is"]) q[f] = () => q;
+      for (const f of ["insert", "update", "upsert", "delete"]) q[f] = () => { c.op = f; return q; };
+      return q;
+    },
+  };
+}
+vi.mock("next/server", async (real) => ({
+  ...(await real<typeof import("next/server")>()),
+  after: (f: () => Promise<void>) => { if (g.sinAfter) throw new Error("fuera de una petición"); g.despues.push(f); },
+}));
+vi.mock("@/lib/api-auth", () => ({ requireUser: async () => (g.sesion
+  ? { ok: true, user: { id: "00000000-0000-0000-0000-0000000000a0" }, supabase: cliente("sesion") }
+  : { ok: false, response: new Response(JSON.stringify({ error: "Not signed in." }), { status: 401 }) }) }));
+vi.mock("@/lib/rate-limit", () => ({
+  limita: async (_r: Request, o: { clave: string; max: number; usuario?: string }) => { g.limites.push(o); return g.libre ? { ok: true } : { ok: false, reset: Date.now() / 1000 + 30 }; },
+  respuesta429: () => new Response(null, { status: 429, headers: { "Retry-After": "30" } }),
+}));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => cliente("servicio") }));
+const push = vi.hoisted(() => ({ enviaAPersona: vi.fn(async (_a: unknown, _uid: string, _m: Record<string, unknown>) => ({ canal: null, enviados: 0 })) }));
+vi.mock("@/lib/push-de-avisos-servidor", () => push);
+
+import { POST as conversacion } from "@/app/api/chat/conversacion/route";
+import { POST as enviar } from "@/app/api/chat/enviar/route";
+import { POST as mensaje } from "@/app/api/chat/mensaje/route";
+import { ESPERA_ANTES_DE_AVISAR_MS } from "./avisos";
+
+const YO = "00000000-0000-0000-0000-0000000000a0", ANA = "00000000-0000-0000-0000-0000000000a1", LUIS = "00000000-0000-0000-0000-0000000000a2";
+const C = "00000000-0000-0000-0000-0000000000c1", M = "00000000-0000-0000-0000-0000000000d1";
+const TEXTO = "texto que no debe salir";
+const token = (metodo: string) => "e30." + btoa(JSON.stringify({ amr: [{ method: metodo, timestamp: 1 }] })) + ".firma";
+const pide = (cuerpo: unknown) => new Request("http://x/api/chat", { method: "POST", body: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo) });
+const ENVIO = { conversacion_id: C, id: M, cuerpo: TEXTO, menciones: [ANA] };
+const red = vi.fn(async (_u: string, _i: RequestInit) => new Response(null, { status: 202 }));
+const senales = () => red.mock.calls.map(([, i]) => JSON.parse(String(i.body)).messages as { topic: string; event: string; private: boolean; payload: Record<string, unknown> }[]);
+const errores = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+beforeEach(() => {
+  Object.assign(g, { sesion: true, token: token("password"), libre: true, limites: [], rpc: [], consultas: [], falla: {}, despues: [], sinAfter: false });
+  g.respuesta = { data: [{ mensaje_id: M, mensaje_seq: 7, enviado_en: "2026-12-26T00:00:00Z", senal: [YO, ANA, LUIS] }], error: null };
+  g.avisar = { data: [ANA, LUIS], error: null };
+  g.tablas = {
+    chat_mensajes: { conversacion_id: C, autor_nombre: "Persona Uno", cuerpo: TEXTO, borrado_en: null }, chat_conversaciones: { tipo: "canal", nombre: "ventas" },
+    chat_miembros: [{ user_id: YO, leido_hasta: 7 }, { user_id: ANA, leido_hasta: 6 }, { user_id: LUIS, leido_hasta: "6" }],
+    chat_ajustes: { activo: true, piloto: [] }, profiles: [{ id: YO }, { id: ANA }, { id: LUIS }],
+  };
+  red.mockClear(); red.mockImplementation(async () => new Response(null, { status: 202 }));
+  push.enviaAPersona.mockClear(); errores.mockClear();
+  vi.stubGlobal("fetch", red);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://base.test");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "llave-falsa");
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
+
+const RUTAS = [
+  ["enviar", enviar, ENVIO, 60], ["mensaje", mensaje, { accion: "borrar", id: M }, 30], ["conversacion", conversacion, { accion: "unirse", conversacion_id: C }, 30],
+] as const;
+
+describe.each(RUTAS)("la puerta de %s", (_n, ruta, bueno, max) => {
+  const nada = () => { expect(g.rpc).toEqual([]); expect(g.consultas).toEqual([]); expect(red).not.toHaveBeenCalled(); expect(g.despues).toEqual([]); };
+  it("sin sesión: 401 y nada", async () => { g.sesion = false; expect((await ruta(pide(bueno))).status).toBe(401); nada(); });
+  it.each(["magiclink", "otp"])("en «Cambiar usuario» (%s): 403 sin tocar la base, ni la del tope", async (m) => {
+    g.token = token(m);
+    const r = await ruta(pide(bueno));
+    expect([r.status, (await r.json()).codigo]).toEqual([403, "no-disponible"]);
+    nada(); expect(g.limites).toEqual([]);
+  });
+  it.each([["que no es JSON", "{"], ["vacía", {}], ["nula", "null"]])("entrada %s: 400", async (_x, malo) => {
+    const r = await ruta(pide(malo));
+    expect([r.status, (await r.json()).codigo]).toEqual([400, "no-valido"]);
+    nada();
+  });
+  it("al pasar el tope, por persona: 429 y nada", async () => {
+    g.libre = false;
+    const r = await ruta(pide(bueno));
+    expect([r.status, r.headers.get("Retry-After"), (await r.json()).codigo]).toEqual([429, "30", "muy-seguido"]);
+    expect(g.limites).toMatchObject([{ max, ventanaSeg: 60, usuario: YO }]);
+    nada();
+  });
+  it.each([
+    ["42501", "chat: falta aceptar el aviso", 403, "falta-aviso"], ["42501", "chat: no eres miembro", 403, "sin-permiso"],
+    ["42501", "chat: no disponible para esta cuenta", 403, "no-disponible"],
+    ["22023", "chat: conversacion archivada", 400, "no-valido"], ["PGRST202", "no function", 404, "no-disponible"], ["XX000", TEXTO, 500, "sin-conexion"],
+  ])("la base dice %s «%s» → %i %s, sin su texto en la respuesta ni en el log", async (code, message, estado, codigo) => {
+    g.respuesta = { data: null, error: { code, message, details: TEXTO } };
+    const r = await ruta(pide(bueno)), cuerpo = await r.json();
+    expect([r.status, cuerpo.codigo]).toEqual([estado, codigo]);
+    expect(JSON.stringify(cuerpo)).not.toContain(message);
+    expect(JSON.stringify(errores.mock.calls)).not.toContain(TEXTO);
+    expect(red).not.toHaveBeenCalled(); expect(g.despues).toEqual([]);
+  });
+});
+
+describe("enviar", () => {
+  it("escribe con la sesión, y solo con ella; responde el mensaje guardado", async () => {
+    const r = await enviar(pide(ENVIO));
+    expect([r.status, await r.json()]).toEqual([200, { id: M, seq: 7, creado_en: "2026-12-26T00:00:00Z" }]);
+    expect(g.rpc).toEqual([{ quien: "sesion", fn: "chat_enviar", args: { p_conv: C, p_cuerpo: TEXTO, p_id: M, p_menciones: [ANA] } }]);
+  });
+  it("la respuesta nunca dice a quién le suena, ni aunque la base lo devolviera", async () => {
+    g.respuesta = { data: [{ mensaje_id: M, mensaje_seq: 7, enviado_en: "x", senal: [YO, ANA, LUIS], avisar: [ANA] }], error: null };
+    const cuerpo = await (await enviar(pide({ ...ENVIO, menciones: [] }))).json();
+    expect(Object.keys(cuerpo).sort()).toEqual(["creado_en", "id", "seq"]);
+    for (const x of [ANA, LUIS]) expect(JSON.stringify(cuerpo)).not.toContain(x);
+  });
+  it("la señal: un POST, un tema privado por persona, solo ids, y x solo para quien se menciona", async () => {
+    await enviar(pide(ENVIO));
+    expect(red).toHaveBeenCalledTimes(1);
+    expect(red.mock.calls[0][0]).toBe("http://base.test/realtime/v1/api/broadcast");
+    const de = (a: string, x?: 1) => ({ topic: "chat:u:" + a, event: "chat", private: true, payload: { t: "mensaje", c: C, m: M, s: 7, a: YO, ...(x ? { x } : {}) } });
+    expect(senales()[0]).toEqual([de(YO), de(ANA, 1), de(LUIS)]);
+    expect(String(red.mock.calls[0][1].body)).not.toContain(TEXTO);
+  });
+  it("Authorization solo si la llave tiene forma de JWT", async () => {
+    await enviar(pide(ENVIO));
+    expect(red.mock.calls[0][1].headers).toEqual({ "content-type": "application/json", apikey: "llave-falsa" });
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "a.b.c");
+    await enviar(pide(ENVIO));
+    expect(red.mock.calls[1][1].headers).toMatchObject({ apikey: "a.b.c", authorization: "Bearer a.b.c" });
+  });
+  it.each([
+    ["la señal no conecta", () => red.mockRejectedValue(new Error("red"))], ["la señal contesta 500", () => red.mockResolvedValue(new Response(null, { status: 500 }))],
+    ["no hay llave", () => vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")], ["after no está", () => { g.sinAfter = true; }],
+  ])("si %s, responde bien igual", async (_n, rompe) => { rompe(); expect((await enviar(pide(ENVIO))).status).toBe(200); });
+  it("un reintento (la base no devuelve a nadie) no señala ni avisa", async () => {
+    g.respuesta = { data: [{ mensaje_id: M, mensaje_seq: 7, enviado_en: "x", senal: [] }], error: null };
+    expect((await enviar(pide(ENVIO))).status).toBe(200);
+    expect(red).not.toHaveBeenCalled(); expect(g.despues).toEqual([]);
+  });
+});
+
+describe("el aviso al teléfono", () => {
+  const corre = async () => {
+    vi.useFakeTimers();
+    await enviar(pide(ENVIO));
+    expect(g.despues).toHaveLength(1);
+    const p = g.despues[0]();
+    await vi.advanceTimersByTimeAsync(ESPERA_ANTES_DE_AVISAR_MS - 1);
+    expect(push.enviaAPersona).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await p;
+    return push.enviaAPersona.mock.calls.map((c) => c[1]);
+  };
+  it("espera, y va exactamente a quien dijo la base; nada se escribe en la campana", async () => {
+    expect(await corre()).toEqual([ANA, LUIS]);
+    expect(push.enviaAPersona.mock.calls[0][2]).toEqual({
+      title: "Persona Uno · #ventas", body: TEXTO, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
+    });
+    expect(g.consultas.filter((c) => c.op !== "select" || c.tabla === "notifications")).toEqual([]);
+    expect(g.rpc.filter((x) => x.quien === "servicio")).toEqual([{ quien: "servicio", fn: "chat_a_quien_avisar", args: { p_mensaje: M } }]);
+  });
+  it("solo a quien está en la lista, aunque haya más miembros sin leer", async () => { g.avisar = { data: [LUIS], error: null }; expect(await corre()).toEqual([LUIS]); });
+  it.each([["vacía", { data: [], error: null }], ["que no se pudo leer", { data: null, error: { code: "42883", message: "" } }]])("con la lista %s, nadie", async (_n, lista) => {
+    g.avisar = lista as Respuesta;
+    expect(await corre()).toEqual([]);
+  });
+  it("quien ya lo leyó no suena", async () => {
+    g.tablas.chat_miembros = [{ user_id: ANA, leido_hasta: 7 }, { user_id: LUIS, leido_hasta: 6 }];
+    expect(await corre()).toEqual([LUIS]);
+  });
+  it("quien ya no es miembro tampoco", async () => { g.tablas.chat_miembros = [{ user_id: ANA, leido_hasta: 0 }]; expect(await corre()).toEqual([ANA]); });
+  it("un mensaje ya borrado no suena", async () => { g.tablas.chat_mensajes = { autor_nombre: "P", cuerpo: "x", borrado_en: "2026-12-26" }; expect(await corre()).toEqual([]); });
+  it("si no se puede comprobar, no suena", async () => { g.falla.chat_miembros = true; expect(await corre()).toEqual([]); });
+  it("que falle uno no calla a los demás ni lanza", async () => { push.enviaAPersona.mockRejectedValueOnce(new Error("x")); expect(await corre()).toEqual([ANA, LUIS]); });
+});
+
+describe("mensaje", () => {
+  beforeEach(() => { g.respuesta = { data: [YO, ANA], error: null }; });
+  it.each([
+    [{ accion: "editar", id: M, cuerpo: TEXTO }, "chat_editar", { p_id: M, p_cuerpo: TEXTO, p_menciones: null }],
+    [{ accion: "borrar", id: M }, "chat_borrar", { p_id: M }],
+  ])("%o: con la sesión, y señala el cambio con ids", async (cuerpo, fn, args) => {
+    expect((await mensaje(pide(cuerpo))).status).toBe(200);
+    expect(g.rpc).toEqual([{ quien: "sesion", fn, args }]);
+    expect(g.consultas.every((c) => c.quien === "sesion")).toBe(true);
+    expect(senales()[0].map((m) => [m.topic, m.payload])).toEqual([YO, ANA].map((u) => ["chat:u:" + u, { t: "cambio", c: C, m: M }]));
+    expect(g.despues).toEqual([]);
+  });
+  it("si la base no devuelve a nadie, no se señala", async () => {
+    g.respuesta = { data: [], error: null };
+    expect((await mensaje(pide({ accion: "borrar", id: M }))).status).toBe(200);
+    expect(red).not.toHaveBeenCalled();
+  });
+});
+
+describe("conversacion", () => {
+  beforeEach(() => { g.respuesta = { data: null, error: null }; g.miembro = { data: true, error: null }; });
+  const a = () => senales()[0].map((m) => m.topic.slice(7)).sort();
+  it.each([
+    [{ accion: "abrir_directo", otros: [ANA] }, "chat_abrir_directo", { p_otros: [ANA] }, C],
+    [{ accion: "crear_canal", nombre: "Ventas", privado: true, miembros: [ANA] }, "chat_crear_canal", { p_nombre: "ventas", p_privado: true, p_descripcion: null, p_miembros: [ANA] }, C],
+    [{ accion: "editar_canal", conversacion_id: C, cambios: { tema: null, es_general: true, creado_por: YO } }, "chat_editar_canal", { p_conv: C, p_cambios: { tema: null } }, null],
+    [{ accion: "miembros", conversacion_id: C, agregar: [ANA] }, "chat_miembros_de_canal", { p_conv: C, p_agregar: [ANA], p_quitar: [] }, null],
+    [{ accion: "unirse", conversacion_id: C }, "chat_unirse", { p_conv: C }, null],
+    [{ accion: "salir", conversacion_id: C }, "chat_salir", { p_conv: C }, null],
+  ])("%o", async (cuerpo, fn, args, data) => {
+    g.respuesta = { data, error: null };
+    const r = await conversacion(pide(cuerpo));
+    expect([r.status, await r.json()]).toEqual([200, { id: C }]);
+    expect(g.rpc.filter((x) => x.fn !== "chat_es_miembro")).toEqual([{ quien: "sesion", fn, args }]);
+    expect(g.consultas.every((c) => c.op === "select")).toBe(true);
+    expect(senales()[0].every((m) => JSON.stringify(m.payload) === JSON.stringify({ t: "conversacion", c: C }) && m.private)).toBe(true);
+  });
+  it("a quien quitan y a quien sale también les llega", async () => {
+    g.tablas.chat_miembros = [{ user_id: ANA }];
+    await conversacion(pide({ accion: "miembros", conversacion_id: C, quitar: [LUIS] }));
+    expect(a()).toEqual([ANA, LUIS]);
+    red.mockClear();
+    await conversacion(pide({ accion: "salir", conversacion_id: C }));
+    expect(a()).toEqual([YO, ANA]);
+  });
+  it("salir de donde no se está: ni toca la base ni señala a sus miembros", async () => {
+    g.miembro = { data: false, error: null };
+    const r = await conversacion(pide({ accion: "salir", conversacion_id: C }));
+    expect([r.status, await r.json()]).toEqual([200, { id: C }]);
+    expect(g.rpc.map((x) => x.fn)).toEqual(["chat_es_miembro"]);
+    expect(g.consultas).toEqual([]);
+    expect(red).not.toHaveBeenCalled();
+  });
+  it("en el ensayo, solo a quien está en él; y nunca a una cuenta de baja", async () => {
+    g.tablas.chat_ajustes = { activo: false, piloto: [YO, LUIS] };
+    g.tablas.profiles = [{ id: YO }, { id: ANA }];
+    await conversacion(pide({ accion: "unirse", conversacion_id: C }));
+    expect(a()).toEqual([YO]);
+  });
+  it("si no se sabe a quién, responde bien y no señala", async () => {
+    g.falla.chat_ajustes = true;
+    expect((await conversacion(pide({ accion: "unirse", conversacion_id: C }))).status).toBe(200);
+    expect(red).not.toHaveBeenCalled();
+  });
+});

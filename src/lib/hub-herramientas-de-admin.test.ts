@@ -29,12 +29,26 @@ const SEGURIDAD = ["security"] as const;
 const FALLAS = ["fallas"] as const;
 // RingCentral de los choferes (migración 329): herramienta del hub solo para el admin real, como Seguridad.
 const RINGCENTRAL = ["ringcentral"] as const;
+// iFloor Chat (2026-12-26): va la primera, pero solo la ve quien ya tiene el chat (`chat === true`, lo dice la base).
+const CHAT = ["chat"] as const;
 
 describe("las dos herramientas nuevas del hub", () => {
   it("existen, con su ruta, y son las únicas nuevas", () => {
-    expect(HUB_TOOLS.map((t) => t.key)).toEqual([...SEGURIDAD, ...FALLAS, ...RINGCENTRAL, ...VIEJAS, ...NUEVAS]);
+    expect(HUB_TOOLS.map((t) => t.key)).toEqual([...CHAT, ...SEGURIDAD, ...FALLAS, ...RINGCENTRAL, ...VIEJAS, ...NUEVAS]);
     expect(HUB_TOOLS.find((t) => t.key === "vista-movil")?.href).toBe("/home/vista-movil");
     expect(HUB_TOOLS.find((t) => t.key === "switch-user")?.href).toBe("/home/switch-user");
+  });
+
+  it("sin el dato del chat, el admin ve exactamente las de siempre y ningún rol ve la tarjeta; con él, solo se añade esa", () => {
+    const ve = (me: Parameters<(typeof HUB_TOOLS)[number]["visible"]>[0]) => HUB_TOOLS.filter((t) => t.visible(me)).map((t) => t.key);
+    // «my-help» no la ve el admin: él tiene «help-requests».
+    expect(ve({ role: "admin" })).toEqual([...SEGURIDAD, ...FALLAS, ...RINGCENTRAL, ...VIEJAS.filter((k) => k !== "my-help"), ...NUEVAS]);
+    for (const role of ROLE_ORDER) {
+      expect([role, ve({ role })]).toEqual([role, ve({ role }).filter((k) => k !== "chat")]);
+      expect([role, ve({ role, chat: false })]).toEqual([role, ve({ role })]);
+      expect([role, ve({ role, chat: true })]).toEqual([role, [...CHAT, ...ve({ role })]]);
+      expect([role, ve({ role, chat: true, suplantando: true })]).toEqual([role, ve({ role, suplantando: true })]);
+    }
   });
 
   it("las ve el admin real, rol por rol", () => {

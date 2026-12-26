@@ -28,7 +28,7 @@ const veNotificationCenter = (p: Profile) => p.role === "admin";
 
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
-export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null, tema = null, modoDelTema = "auto", temaSiSeFuerza }: { me: Profile; suplantando?: boolean; cuenta?: { correo: string | null; usuario: string | null };
+export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null, tema = null, modoDelTema = "auto", temaSiSeFuerza }: { me: Profile & { chat?: boolean }; suplantando?: boolean; cuenta?: { correo: string | null; usuario: string | null };
   /** El tema de temporada que toca hoy (lo decide el servidor: fechas del negocio + interruptor del admin); null = ninguno. */
   tema?: TemaActivo | null;
   /** El interruptor (auto / on / off), para enseñarlo al admin en Personalizar. */

@@ -64,7 +64,11 @@ export interface Mensaje {
   meta: Record<string, unknown>;
   creado_en: string;
   editado_en: string | null;
-  /** Borrado: la fila sigue, el cuerpo NO se enseña («Mensaje borrado»). */
+  /**
+   * Un mensaje borrado DEJA DE LEERSE: la política de la base no lo devuelve, así que aquí siempre llega null.
+   * Al recibir la señal «cambio», la pantalla pide mensaje(id); si contesta null, el mensaje se quita de la lista.
+   * (El texto borrado solo lo ve la vista de administrador, por MensajeParaAdmin.)
+   */
   borrado_en: string | null;
 }
 export const COLUMNAS_DE_MENSAJE =

@@ -57,6 +57,8 @@ export { valorDeCapacitacion as valorDeEnsenanza };
  * lista o en la de abajo, para que una nueva no se cuele sin que alguien decida.
  */
 export const RPC_QUE_SOLO_LEEN = [
+  "chat_mi_acceso", "chat_resumen", "chat_es_miembro", "chat_admin_conversaciones", "chat_admin_mensajes", // 441: iFloor Chat; solo leen.
+  "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
   "salud_bot_resumen", // 397: el resumen del bot de salud (tamaño, conexiones, fallas de cron); solo service_role, solo lee.
@@ -89,6 +91,7 @@ export const RPC_QUE_SOLO_LEEN = [
 
 /** Las que escriben: se cortan. Están nombradas solo para que la prueba sepa que alguien las miró. */
 export const RPC_QUE_ESCRIBEN = [
+  "chat_admin_ajustes", // 441: encender el chat o cambiar la lista del ensayo es configurar, no conversar: en práctica se corta.
   "guardar_mi_handoff", // 439: la persona deja o corrige su propio handoff del día.
   "borrar_mi_captura_reciente", // 383: el empleado borra su captura recién tomada (aviso del escritorio); queda en audit.
   "iniciar_devolucion", // 440: crea la orden DE-… que recoge lo entregado y lo devuelve a una tienda.
@@ -156,6 +159,12 @@ export const RPC_QUE_ESCRIBEN = [
 export const TABLAS_QUE_SIGUEN = [
   "chat_messages", "help_messages", "help_reads", "help_requests", "device_tokens", "notifications", "security_events",
 ] as const;
+/** Las funciones que escriben y SÍ siguen, por lo mismo: el chat (441) escribe solo por funciones. */
+export const RPC_QUE_SIGUEN = [
+  "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
+  "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias",
+  "chat_admin_abrir", // la vista de administrador deja su rastro, que no se puede perder.
+] as const;
 export const CUBOS_QUE_SIGUEN = [CUBO_DE_ADJUNTOS] as const;
 
 /** ¿Esta petición se corta en enseñanza? Lo que corta Time Tracker, menos lo que lee y lo que sigue. */
@@ -169,7 +178,7 @@ export function escrituraBloqueadaEnEnsenanza(metodo: string | null | undefined,
   if (!esEscrituraBloqueada(metodo, url)) return false;
   const rest = ruta.split("/rest/v1/")[1];
   if (rest !== undefined) {
-    if (rest.startsWith("rpc/")) return !(RPC_QUE_SOLO_LEEN as readonly string[]).includes(rest.slice(4).split("/")[0]);
+    if (rest.startsWith("rpc/")) return !([...RPC_QUE_SOLO_LEEN, ...RPC_QUE_SIGUEN] as readonly string[]).includes(rest.slice(4).split("/")[0]);
     return !(TABLAS_QUE_SIGUEN as readonly string[]).includes(rest.split("/")[0]);
   }
   const cubo = ruta.split("/storage/v1/object/")[1]?.split("/")[0];
@@ -221,6 +230,9 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
 /** Las que tienen efecto y siguen en práctica, con su porqué. */
 export const RUTAS_CON_EFECTO_QUE_SIGUEN: Record<string, string> = {
   "/api/chat/send": "hablar con la gente no es practicar con los datos",
+  "/api/chat/enviar": "lo mismo, en iFloor Chat",
+  "/api/chat/mensaje": "editar o borrar un mensaje propio",
+  "/api/chat/conversacion": "abrir un directo, y los canales y sus miembros",
   "/api/help": "pedir ayuda tampoco",
   "/api/impersonate": "entrar como otro y volver: es cómo se enseña",
   "/api/route-plan/actuals": "solo pregunta el nombre de un chofer a Auth (getUserById)",
