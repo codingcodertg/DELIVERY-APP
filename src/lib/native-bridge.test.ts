@@ -148,3 +148,41 @@ describe("recargar la página a media jornada (cada versión publicada lo hace) 
     expect(lt).toContain('useLiveLocation(track, !!shift?.id.startsWith("local-"));');
   });
 });
+
+describe("volver al frente en la app de Google Play (18 y 19): nada de esto puede tumbar la pantalla", () => {
+  const conPlay = (addListener: unknown) => vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, Plugins: { PlayUpdate: { addListener } } } });
+  const nada = () => new Promise((r) => setTimeout(r, 0));
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  // Así lo devuelve native-bridge.js de Capacitor: el objeto, sin promesa. Con `.then` la app se caía al abrir.
+  for (const [forma, envuelve] of [["el objeto tal cual", (h: unknown) => h], ["una promesa", (h: unknown) => Promise.resolve(h)]] as const) {
+    it(`escucha y deja de escuchar si Android devuelve ${forma}`, async () => {
+      const { alVolverAlFrente } = await import("./native-bridge");
+      let avisa = () => {};
+      const remove = vi.fn(async () => {}), cb = vi.fn();
+      conPlay((_: string, f: () => void) => { avisa = f; return envuelve({ remove }); });
+      const quita = alVolverAlFrente(cb);
+      await nada();
+      avisa();
+      expect(cb).toHaveBeenCalledTimes(1);
+      quita(); avisa();
+      expect([remove.mock.calls.length, cb.mock.calls.length]).toEqual([1, 1]);
+    });
+  }
+  it("si se deja de escuchar antes de que Android conteste, también se quita", async () => {
+    const { alVolverAlFrente } = await import("./native-bridge");
+    const remove = vi.fn(async () => {});
+    conPlay(() => ({ remove }));
+    alVolverAlFrente(() => {})();
+    await nada();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+  it("si Android falla al escuchar, o no hay plugin, no se lanza nada", async () => {
+    const { alVolverAlFrente } = await import("./native-bridge");
+    conPlay(() => { throw new Error("no"); });
+    expect(() => alVolverAlFrente(() => {})()).not.toThrow();
+    vi.stubGlobal("window", {});
+    expect(() => alVolverAlFrente(() => {})()).not.toThrow();
+    await nada();
+  });
+});

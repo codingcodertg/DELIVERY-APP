@@ -108,7 +108,7 @@ export type ResultadoDePlay = "ok" | "cancelado" | "fallo" | "no_disponible" | "
 interface PlayUpdatePlugin {
   state(): Promise<{ estado: EstadoDePlay; version: number }>;
   start(): Promise<{ resultado: ResultadoDePlay }>;
-  addListener(event: "resumed", cb: () => void): Promise<{ remove: () => void }>;
+  addListener(event: "resumed", cb: () => void): Promise<{ remove: () => void }> | { remove: () => void };
 }
 
 interface CapacitorGlobal {
@@ -468,10 +468,16 @@ export async function actualizaConPlay(): Promise<ResultadoDePlay> {
 export function alVolverAlFrente(cb: () => void): () => void {
   let vivo = true;
   let quita: (() => void) | null = null;
-  void capacitor()?.Plugins?.PlayUpdate?.addListener("resumed", () => { if (vivo) cb(); })
-    .then((h) => { if (vivo) quita = h.remove; else h.remove(); })
-    .catch(() => { /* queda visibilitychange */ });
-  return () => { vivo = false; quita?.(); };
+  // El puente que Android inyecta devuelve el `{ remove }` tal cual, NO una promesa: un `.then` aquí tumbaba la app entera al
+  // abrirla (18 y 19 de Google Play). `await` vale para las dos formas, y dentro del try nada de esto llega a la pantalla.
+  void (async () => {
+    try {
+      const h = await capacitor()?.Plugins?.PlayUpdate?.addListener("resumed", () => { if (vivo) cb(); });
+      if (!h) return;
+      if (vivo) quita = () => { void h.remove(); }; else void h.remove();
+    } catch { /* queda visibilitychange */ }
+  })();
+  return () => { vivo = false; try { quita?.(); } catch { /* cerrando */ } };
 }
 
 /** ¿Está Android subiendo posiciones, y cuántas le quedan? Ceros si esta app no lo sabe decir. */
