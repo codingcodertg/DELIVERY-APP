@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { decide, isApiPath, isPublicPath, skipsSession } from "@/lib/route-guard";
 import { impersonacionCaducada, MOTIVO_MARCA_PERDIDA, rutaConSesionDeCorreo, sesionDeEntrarComo } from "@/lib/impersonation";
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
+import { olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 import { debeCerrarSesion } from "@/lib/session-cutoff";
 import { debeCambiarContrasena, decideCambioObligatorio } from "@/lib/cambio-obligatorio";
 import { RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
@@ -353,6 +354,8 @@ async function updateSessionSinLimite(
       for (const c of request.cookies.getAll()) {
         if (c.name.startsWith("sb-")) fuera.cookies.delete(c.name);
       }
+      // Como en `/auth/signout`: sin nadie dentro, este navegador deja de recibir avisos (2026-12-26).
+      await olvidaEsteNavegador(request.cookies, fuera.cookies);
       return fuera;
     }
   }

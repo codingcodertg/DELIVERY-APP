@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { borraDelDispositivo, borraSusAparatos } from "@/lib/avisos-web/servidor";
 import type { EstadoDeDispositivo, TipoDeDispositivo } from "@/lib/security/reglas";
 
 /**
@@ -21,7 +22,11 @@ async function admin() {
   return { ok: true as const, supabase, user };
 }
 
-type R = { ok: true } | { ok: false; message: string };
+/** `ok` con `message`: se hizo, con una advertencia. */
+type R = { ok: true; message?: string } | { ok: false; message: string };
+
+/** La revocación va primero y no depende de esto: si no se pudieron quitar las notificaciones, se advierte. */
+const conAviso = (quitadas: boolean) => (quitadas ? {} : { message: "Done, but notifications could not be removed from the device. · Hecho, pero no se pudieron quitar las notificaciones del dispositivo." });
 
 /** Aprobar (con nombre), revocar o volver a pendiente. Siempre queda quién y cuándo. */
 export async function cambiaEstadoDeDispositivo(id: string, estado: Exclude<EstadoDeDispositivo, "none">, label?: string): Promise<R> {
@@ -36,7 +41,7 @@ export async function cambiaEstadoDeDispositivo(id: string, estado: Exclude<Esta
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "The database refused the change." };
   revalidatePath("/security");
-  return { ok: true };
+  return { ok: true, ...(estado === "revoked" ? conAviso(await borraDelDispositivo(id)) : {}) };
 }
 
 /** Aprobar VARIOS dispositivos de un tiro (D-940, selección en bloque en la tabla). Una sola escritura con `.in`,
@@ -73,10 +78,10 @@ export async function renombraDispositivo(id: string, label: string, kind: TipoD
 export async function borraDispositivo(id: string): Promise<R> {
   const a = await admin();
   if (!a.ok) return a;
-  const { error } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved");
+  const { error, data } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved").select("id");
   if (error) return { ok: false, message: error.message };
   revalidatePath("/security");
-  return { ok: true };
+  return { ok: true, ...(data?.length ? conAviso(await borraDelDispositivo(id)) : {}) };
 }
 
 /**
@@ -84,13 +89,13 @@ export async function borraDispositivo(id: string): Promise<R> {
  * borra sus filas de auth.sessions (los refresh tokens caen en cascada) y deja rastro en security_events. En cualquier
  * app que tuviera abierta, la siguiente petición la manda al login. Devuelve cuántas cerró.
  */
-export async function cierraSesionesDe(userId: string): Promise<{ ok: true; cerradas: number } | { ok: false; message: string }> {
+export async function cierraSesionesDe(userId: string): Promise<{ ok: true; cerradas: number; message?: string } | { ok: false; message: string }> {
   const a = await admin();
   if (!a.ok) return a;
   const { data, error } = await a.supabase.rpc("security_sign_out_user", { p_user: userId });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/security");
-  return { ok: true, cerradas: Number(data ?? 0) };
+  return { ok: true, cerradas: Number(data ?? 0), ...conAviso(await borraSusAparatos(userId)) };
 }
 
 /** El interruptor. Encender es lo que activa la regla para todo el mundo; se deja quién y cuándo. */

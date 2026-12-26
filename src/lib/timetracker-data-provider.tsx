@@ -16,6 +16,8 @@ import { isDesktop } from "@/lib/timetracker/desktop";
 import { dateISO, APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
 import { initOfflineQueue } from "@/lib/timetracker/offlineQueue";
 import { olvidarExencion } from "@/lib/use-cutoff-exempt";
+import { olvidaTodosMisAparatos } from "@/lib/avisos-web/acciones";
+import { cierraEnTodos } from "@/lib/avisos-web/dispositivo";
 import { CUBO_DE_HANDOFFS, faltaElHandoff, seVeEnLaTarjeta } from "@/lib/timetracker/handoff";
 import type { AuditEntry, Assignment, Employee, Handoff, LecturaDeHandoffs, Payroll, Project, RequestType, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TiendaElegible } from "@/lib/timetracker/multitienda";
@@ -1058,11 +1060,15 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   }, [supabase, me.id]);
 
   const signOutEverywhere = useCallback<DataState["signOutEverywhere"]>(async () => {
-    const { error } = await supabase.auth.signOut({ scope: "global" });
-    if (error) throw error;
+    // Los avisos de sus aparatos se quitan antes, con la sesión todavía viva; si no se puede, se cierra igual.
+    const sinAvisos = await cierraEnTodos(olvidaTodosMisAparatos, async () => {
+      const { error } = await supabase.auth.signOut({ scope: "global" });
+      if (error) throw error;
+    });
     // Igual que en el otro cierre: la exención del corte de las 20:00 es de la persona, y esto
     // no recarga la página (D-248).
     olvidarExencion();
+    if (!sinAvisos) throw new Error("Signed out everywhere, but some devices may still show notifications. Sign in and try again. · Se cerró sesión en todos, pero algún dispositivo puede seguir mostrando notificaciones. Entra e inténtalo otra vez.");
   }, [supabase]);
 
   // Flush any session patches / screenshots buffered locally from a prior

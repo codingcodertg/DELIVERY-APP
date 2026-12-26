@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BotonCasa } from "@/components/BotonCasa";
 import { guardaModoDelTema } from "@/app/home/tema-actions";
 import { TEMAS, ventanaEnTexto, type IdDeTema, type ModoDelTema } from "@/lib/temas-del-hub";
+import { AvisosEnEsteDispositivo } from "@/components/avisos-web/AvisosEnEsteDispositivo";
 import { EligeLaEntrada } from "@/components/profile/EligeLaEntrada";
 import type { QuienEntra } from "@/lib/entrada-al-app";
 import { usePrefs } from "@/lib/prefs";
@@ -91,6 +92,7 @@ export function Personalizador({ onCerrar, yo, modoDelTema, temaSiSeFuerza }: {
           ))}
         </div>
       </div>
+      <AvisosEnEsteDispositivo />
       {yo && <EligeLaEntrada yo={yo} />}
       {modoDelTema && <InterruptorDelTema modo={modoDelTema} siSeFuerza={temaSiSeFuerza} />}
     </>

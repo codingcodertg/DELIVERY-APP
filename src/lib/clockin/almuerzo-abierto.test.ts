@@ -11,7 +11,7 @@ vi.mock("@/lib/cron-boleto-base", () => ({ cronAutorizadoORBoleto: async () => t
 vi.mock("@/lib/clockin/notify", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   pushToManagers: async () => undefined, pushToUser: async () => undefined, maybeNotifyStoreReady: async () => undefined,
-  sendToSub: async () => true, fcmSiNoHayWeb: async () => undefined,
+  empujaASusAparatos: async () => undefined,
 }));
 vi.mock("@/lib/clockin/supabase/server", () => ({ isSupabaseConfigured: true, createClient: async () => base().cliente() }));
 

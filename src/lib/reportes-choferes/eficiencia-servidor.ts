@@ -211,7 +211,7 @@ export async function revisaRecogidas(admin: SupabaseClient, opciones: { ahora?:
     const es = new Set(((idiomas ?? []) as { id: string; language: string | null }[]).filter((p) => (p.language ?? "").startsWith("es")).map((p) => p.id));
     for (const a of avisos) {
       try {
-        await enviaAPersona(admin, a.user_id, "fcm", {
+        await enviaAPersona(admin, a.user_id, {
           title: es.has(a.user_id) ? "RTG Hub · Recogida por GPS" : "RTG Hub · GPS pickup", body: es.has(a.user_id) ? a.message_es : a.message,
           data: { kind: KIND_RECOGIDA_AUTO_GPS, delivery_id: d.ordenId }, url: `/?order=${d.ordenId}`, tag: `recogida-auto-${d.ordenId}`,
         });

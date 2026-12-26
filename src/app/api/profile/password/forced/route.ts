@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/api-auth";
 import { codigoDeFalloAlGuardar } from "@/lib/profile-password";
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { logSecurity } from "@/lib/security-log-server";
+import { COOKIE_DEL_DISPOSITIVO } from "@/lib/avisos-web/olvida";
+import { borraSuscripciones } from "@/lib/avisos-web/servidor";
 import { debeCambiarContrasena, QUITAR_MARCA, validaNuevaObligatoria } from "@/lib/cambio-obligatorio";
 
 /**
@@ -49,6 +51,9 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: false, codigo: fallo.codigo, ...(fallo.motivos ? { motivos: fallo.motivos } : {}) }, { status: 400 });
   }
+
+  // Como en «Mi perfil»: solo este navegador sigue recibiendo avisos.
+  await borraSuscripciones(user.id, (await cookies()).get(COOKIE_DEL_DISPOSITIVO)?.value);
 
   // Que quede que la temporal se cambió, y quién: la propia persona. Nunca la contraseña.
   const { data: perfil } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle();

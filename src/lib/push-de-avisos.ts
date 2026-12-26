@@ -72,15 +72,26 @@ export function textoDelPush(n: { message: string; message_es?: string | null },
 }
 
 /**
- * Por dónde se manda (un solo sistema, nunca los dos): el del hub es FCM (`device_tokens`, la app del teléfono) y el
- * de Time Tracker es Web Push (`clockin.push_subscriptions`). Se usa el propio; si la persona no tiene ninguno ahí,
- * el otro. Sin ninguno, nada.
+ * Las suscripciones hechas desde el navegador de un teléfono Android llevan esta marca en el endpoint (`endpointParaGuardar`). Es un
+ * fragmento de URL: no viaja al servicio de push, y dice de qué aparato es sin una columna nueva.
  */
-export function canalDelPush(propio: "fcm" | "web", hay: { fcm: number; web: number; fcmListo: boolean; webListo: boolean }): "fcm" | "web" | null {
-  const fcm = hay.fcm > 0 && hay.fcmListo;
-  const web = hay.web > 0 && hay.webListo;
-  if (propio === "fcm") return fcm ? "fcm" : web ? "web" : null;
-  return web ? "web" : fcm ? "fcm" : null;
+export const MARCA_ANDROID = "#android";
+
+/**
+ * A qué aparatos de una persona se manda: a TODOS, y a cada uno una sola vez (2026-12-26). Antes era un solo sistema, y
+ * quien tenía la app de Android y además un iPhone o un navegador en la PC se quedaba sin avisos en uno de los dos.
+ *
+ * Los dos sistemas solo coinciden en el mismo aparato cuando un teléfono Android tiene la app Y los avisos encendidos en
+ * su navegador: ahí suena la app, y el navegador queda en `reserva` por si la app ya no está. Quien solo tiene la app de
+ * Android recibe lo mismo que antes.
+ */
+export function destinosDelPush<S extends { endpoint: string }>(hay: { tokens: string[]; subs: S[]; fcmListo: boolean; webListo: boolean }): { tokens: string[]; subs: S[]; reserva: S[] } {
+  const tokens = hay.fcmListo ? hay.tokens : [];
+  const subs = hay.webListo ? hay.subs : [];
+  const enAndroid = (s: S) => (`#${s.endpoint.split("#")[1] ?? ""}`).split(".")[0] === MARCA_ANDROID;
+  return tokens.length
+    ? { tokens, subs: subs.filter((s) => !enAndroid(s)), reserva: subs.filter(enAndroid) }
+    : { tokens, subs, reserva: [] };
 }
 
 /**

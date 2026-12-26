@@ -5,6 +5,7 @@ import { apuntarImpersonacion } from "@/lib/impersonation-log";
 import { EVENTO_VOLVER, MOTIVO_MARCA_PERDIDA, sesionDeEntrarComo } from "@/lib/impersonation";
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { revocarSesionImpersonada } from "@/lib/impersonation-revoke";
+import { olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 
 /**
  * La vuelta que nadie pulsa (D-248, al rebasar «entrar como» con el cierre de las 20:00).
@@ -67,6 +68,7 @@ export async function GET(request: Request) {
     // `local`: la sesión que hay en esta cookie puede ser la del VENDEDOR impersonado. Un
     // `signOut()` sin alcance es global en auth-js y lo sacaría también de su teléfono y su PC.
     await ssr.auth.signOut({ scope: "local" }).catch(() => {});
+    await olvidaEsteNavegador(galletas, galletas);
     return alLogin();
   }
 
@@ -77,6 +79,7 @@ export async function GET(request: Request) {
   const { error } = await ssr.auth.refreshSession({ refresh_token: guardado.refresh });
   if (error) {
     await ssr.auth.signOut({ scope: "local" }).catch(() => {});
+    await olvidaEsteNavegador(galletas, galletas);
     return alLogin();
   }
 

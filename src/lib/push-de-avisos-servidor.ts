@@ -1,8 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fcmConfigured, sendPush } from "@/lib/fcm";
-import { sendToSub, type Sub } from "@/lib/clockin/notify";
-import { canalDelPush, creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
+import { cuentaApagada } from "@/lib/avisos-web/olvida";
+import { repartePush, type Mensaje } from "@/lib/reparte-push";
+import type { Sub } from "@/lib/web-push-envio";
+import { creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 import { planDeCorte, yaPasoAlgunCorte, type OrdenPendiente } from "@/lib/corte-de-pendientes";
 import { filtroActivos } from "@/lib/baja";
 import { decideAviso, kindsQuePuedenSonar, renglonesDeLaBase, type RenglonDeAviso } from "@/lib/avisos-config";
@@ -27,37 +28,27 @@ export function faltaEnLaBase(e: { code?: string; message?: string } | null | un
   return ["42703", "42P01", "PGRST204", "PGRST205"].includes(e.code ?? "") || (e.message ?? "").includes(nombre);
 }
 
-const webListo = () => !!(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-
-export interface Mensaje { title: string; body: string; data?: Record<string, string>; url?: string; tag?: string }
-
 /**
- * Manda a UNA persona por su sistema (`propio`), o por el otro si no tiene ninguno registrado en el suyo.
- * Nunca por los dos. Limpia los registros muertos.
+ * LA función para mandar un push a una persona: `enviaAPersona(createAdminClient(), userId, { title, body, url, tag, data })`.
+ * Llega a todos sus aparatos (la app de Android, y los navegadores e iPhones con los avisos encendidos), una vez en cada
+ * uno, y limpia los registros muertos. A una cuenta dada de baja no le manda nada. Quien la llama decide ANTES si toca avisar y a quién: no mira el Notification
+ * Center (para un aviso de la campana se usa `empujaAviso`, que sí). `url` es una ruta del hub («/home/…»); el mismo
+ * `tag` reemplaza el aviso anterior en vez de apilarlo (uno por conversación, por ejemplo); `data` solo la lee la app de
+ * Android. El texto se ve con el teléfono bloqueado: lo mínimo. Lanza solo si la base no contesta.
  */
-export async function enviaAPersona(admin: Admin, userId: string, propio: "fcm" | "web", msg: Mensaje): Promise<{ canal: "fcm" | "web" | null; enviados: number }> {
+export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje): ReturnType<typeof repartePush> {
   const [{ data: tokens }, { data: subs }] = await Promise.all([
     admin.from("device_tokens").select("token").eq("user_id", userId),
     admin.schema("clockin").from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("employee_id", userId),
   ]);
   const t = (tokens ?? []).map((r) => r.token as string);
   const s = (subs ?? []) as (Sub & { id: string })[];
-  const canal = canalDelPush(propio, { fcm: t.length, web: s.length, fcmListo: fcmConfigured(), webListo: webListo() });
-  if (canal === "fcm") {
-    const r = await sendPush(t, { title: msg.title, body: msg.body, data: msg.data });
-    if (r.dead.length) await admin.from("device_tokens").delete().in("token", r.dead);
-    return { canal, enviados: r.sent };
-  }
-  if (canal === "web") {
-    let enviados = 0;
-    for (const sub of s) {
-      const r = await sendToSub(sub, { title: msg.title, body: msg.body, url: msg.url, tag: msg.tag });
-      if (r.ok) enviados++;
-      if (r.gone) await admin.schema("clockin").from("push_subscriptions").delete().eq("id", sub.id);
-    }
-    return { canal, enviados };
-  }
-  return { canal: null, enviados: 0 };
+  if ((t.length || s.length) && (await cuentaApagada(userId))) return { canal: null, enviados: 0 };
+  return repartePush({
+    tokens: t, subs: s, msg,
+    borraTokens: (muertos) => admin.from("device_tokens").delete().in("token", muertos),
+    borraSub: (id) => admin.schema("clockin").from("push_subscriptions").delete().eq("id", id),
+  });
 }
 
 interface FilaDeAviso { id: string; user_id: string; message: string; message_es?: string | null; kind: string; delivery_id: string | null; created_at: string; created_by?: string | null }
@@ -128,7 +119,7 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), 
     texto = textoDelPush(fila, lang);
   }
   const { title, body } = texto;
-  const r = await enviaAPersona(admin, fila.user_id, "fcm", {
+  const r = await enviaAPersona(admin, fila.user_id, {
     title, body,
     data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "" },
     url: fila.delivery_id ? `/?order=${fila.delivery_id}` : "/",

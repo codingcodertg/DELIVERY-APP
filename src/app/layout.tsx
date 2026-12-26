@@ -8,6 +8,7 @@ import { ChatFlotante } from "@/components/ChatFlotante";
 import { BotonGeneral } from "@/components/BotonGeneral";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
+import { AvisosWebAlArrancar } from "@/components/avisos-web/AvisosWebAlArrancar";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
 import { AvisoDeEscritorio } from "@/components/AvisoDeEscritorio";
 import { ActualizacionDePlay } from "@/components/ActualizacionDePlay";
@@ -79,6 +80,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               No pinta ni bloquea nada; registra el dispositivo y la hora para la app Security. */}
           <SoloEnHub><div className="marco-hub" style={{ display: "contents" }}>
           <IdentidadDelDispositivo />
+          {/* Los avisos en este navegador (2026-12-26): renueva la suscripción y la pasa a quien entró. No pinta ni pregunta nada. */}
+          <AvisosWebAlArrancar />
           {/* «Tu app de escritorio tiene versión nueva» (D-813): solo lo ve la app vieja (la 1.1.1 no se actualiza sola). */}
           <AvisoDeEscritorio />
           {/* La actualización obligatoria de la app Android de Google Play: tapa la pantalla, o franja si hay ruta en curso. */}

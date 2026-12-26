@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fcmSiNoHayWeb, HORAS_EXTRA_DE_MAS, notifyText, sendToSub, type Sub } from "@/lib/clockin/notify";
+import { empujaASusAparatos, HORAS_EXTRA_DE_MAS, notifyText, type Sub } from "@/lib/clockin/notify";
 import { centralShiftMs } from "@/lib/clockin/tz";
 import { conMarcaDeRevisar, faltaElRegreso, regresoAlCerrar } from "@/lib/clockin/comida-abierta";
 import { clockinRestHeaders } from "@/lib/clockin/rest";
@@ -176,11 +176,7 @@ export async function GET(req: Request) {
 
   let fired = 0;
   async function send(subs: Sub[], recipientId: string, companyId: string, dedupKey: string, body: string) {
-    for (const s of subs) {
-      const r = await sendToSub(s, { title: "RTG Clock-In", body, url: "/timetracker/clock-in/clock", tag: dedupKey });
-      if (r.gone && s.id) await del(`push_subscriptions?id=eq.${s.id}`);
-    }
-    await fcmSiNoHayWeb(recipientId, subs.length, { title: "RTG Clock-In", body, tag: dedupKey });
+    await empujaASusAparatos(recipientId, subs, { title: "RTG Clock-In", body, url: "/timetracker", tag: dedupKey });
     await record(companyId, recipientId, dedupKey, body);
     already.add(`${recipientId}|${dedupKey}`);
     fired++;

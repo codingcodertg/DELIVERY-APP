@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { olvidarExencion } from "@/lib/use-cutoff-exempt";
+import { olvidaEsteNavegadorAlSalir } from "@/lib/avisos-web/dispositivo";
 
 /** Sin esto la única salida sería borrar la cookie a mano: no hay barra ni menú aquí. */
 export default function SignOut() {
@@ -11,6 +12,7 @@ export default function SignOut() {
     <button
       className="btn btn-ghost btn-sm"
       onClick={async () => {
+        await olvidaEsteNavegadorAlSalir();
         // Solo este equipo (`local`): sin alcance, auth-js cierra la cuenta en todos.
         await createClient().auth.signOut({ scope: "local" });
         // La respuesta de «¿estás exento del cierre de las 20:00?» va con la persona, y esta

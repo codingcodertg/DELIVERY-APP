@@ -44,7 +44,6 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => sinSesion() 
 vi.mock("@/lib/clockin/notify", () => ({
   pushToManagers: falso.avisos, pushToUser: falso.avisos, maybeNotifyStoreReady: falso.avisos,
 }));
-vi.mock("@/lib/clockin/push", () => ({ sendPush: falso.avisos }));
 
 import { clockIn, clockOut, adminClock } from "@/app/timetracker/clock-in/actions/clock";
 import { startLeave, endLeave } from "@/app/timetracker/clock-in/actions/leave";
@@ -54,7 +53,6 @@ import { markAllRead } from "@/app/timetracker/clock-in/actions/notifications";
 import { submitTimeOff, reviewTimeOff } from "@/app/timetracker/clock-in/actions/timeoff";
 import { approveTimesheet } from "@/app/timetracker/clock-in/actions/reports";
 import { setEmployeeActive } from "@/app/timetracker/clock-in/actions/team";
-import { sendTestPush } from "@/app/timetracker/clock-in/actions/push";
 import { POST as latido } from "@/app/timetracker/api/heartbeat/route";
 
 beforeEach(() => {
@@ -197,13 +195,6 @@ describe("de verdad: con la cookie, la acción contesta sin crear el cliente ni 
       expect(falso.avisos).not.toHaveBeenCalled();
     });
   }
-
-  it("la prueba de push tampoco manda nada", async () => {
-    falso.cookie = "en";
-    expect(await sendTestPush()).toEqual({ ok: false, sent: 0 });
-    expect(falso.crearCliente).not.toHaveBeenCalled();
-    expect(falso.avisos).not.toHaveBeenCalled();
-  });
 
   it("sin la cookie, la misma acción sigue su camino (control: la guarda no lo corta todo)", async () => {
     const r = await addNote("hola");

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { parse } from "node:url";
 import { join } from "node:path";
 import { esCorreoDeLaEmpresa, planDeAlta, type EstadoActual, type PlanDeAlta } from "@/lib/altas/plan-de-alta";
-import { esEndpointDePush } from "@/lib/clockin/endpoint-push";
+import { endpointDePush } from "@/lib/clockin/endpoint-push";
 import { toCSV as toCSVRecruiting } from "@/lib/recruiting/utils";
 import { nombreDeRuta, partesDeRuta } from "@/lib/ayuda-ubicacion";
 import { tiendasDelKpi } from "@/lib/almacen-ops/kpi-entregas";
@@ -134,16 +135,33 @@ describe("CSV sin fórmulas (F-edf548a2f7, F-23e9b3876d, F-6264001e1d, goals)", 
 describe("push solo a servicios de push (F-134d57352b, F-91bbeec8b0)", () => {
   it("lista", () => {
     for (const ok of ["https://web.push.apple.com/abc", "https://fcm.googleapis.com/fcm/send/x", "https://updates.push.services.mozilla.com/wpush/v2/x",
-      "https://wns2-par02p.notify.windows.com/w/?token=x"]) expect(esEndpointDePush(ok)).toBe(true);
+      "https://wns2-par02p.notify.windows.com/w/?token=x"]) expect(endpointDePush(ok)).toBe(ok);
     for (const malo of ["http://web.push.apple.com/x", "https://169.254.169.254/latest", "https://localhost/x", "https://web.push.apple.com.evil.com/x",
       "https://evil.com/?h=fcm.googleapis.com", "https://u:p@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x", "notaurl", "", null]) {
-      expect(esEndpointDePush(malo as string)).toBe(false);
+      expect(endpointDePush(malo)).toBeNull();
     }
   });
+  it("ningún host que `URL` y el `url.parse` de web-push lean distinto (revisión 2026-12-26)", () => {
+    const interno = "169.254.169.254";
+    for (const c of [";", "{", "`", "'", '"', "\\", "@", "|", "^", "}", " ", "<", ">", "%3b", "#", "?", "/", "\t", "\n", ":80@", ":x@"]) {
+      for (const crudo of [`https://${interno}${c}.push.apple.com/x`, `https://${interno}${c}web.push.apple.com/x`, `https://web.push.apple.com${c}@${interno}/x`, `https://web.push.apple.com${c}${interno}/x`]) {
+        const limpio = endpointDePush(crudo);
+        // O se rechaza, o lo que se guarda y se llama es el servicio de push también para el lector viejo.
+        if (limpio !== null) {
+          expect(parse(limpio).hostname, crudo).toBe(new URL(limpio).hostname);
+          expect(parse(limpio).hostname, crudo).toMatch(/\.push\.apple\.com$/);
+        }
+      }
+    }
+    expect(parse(`https://${interno};.push.apple.com/x`).hostname).not.toBe(new URL(`https://${interno};.push.apple.com/x`).hostname); // el ataque era real
+    expect(endpointDePush(`https://${interno};.push.apple.com/x`)).toBeNull();
+    expect(endpointDePush("https://user@web.push.apple.com/x")).toBeNull();
+    expect(endpointDePush("https://malpush.apple.com/x")).toBeNull();
+    expect(endpointDePush("https://WEB.push.apple.com:443/x")).toBe("https://web.push.apple.com/x");
+  });
   it("se revisa al guardar y antes de cada envío", () => {
-    expect(leer("src/app/timetracker/clock-in/actions/push.ts")).toMatch(/esEndpointDePush\(sub\?\.endpoint\)/);
-    expect(leer("src/lib/clockin/push.ts")).toMatch(/esEndpointDePush\(sub\.endpoint\)/);
-    expect(leer("src/lib/clockin/notify.ts")).toMatch(/esEndpointDePush\(sub\.endpoint\)/);
+    expect(leer("src/lib/avisos-web/servidor.ts")).toMatch(/endpointDePush\(endpoint\)/);
+    expect(leer("src/lib/web-push-envio.ts")).toMatch(/endpointDePush\(sub\.endpoint\)/);
   });
 });
 

@@ -14,6 +14,7 @@ import { routeOrder } from "@/lib/dispatch";
 import { OrdersTable } from "@/components/OrdersTable";
 import { OrderModal } from "@/components/OrderModalLazy";
 import { ShiftClock } from "@/components/ShiftClock";
+import { TarjetaDeAvisosWeb } from "@/components/avisos-web/TarjetaDeAvisosWeb";
 import { InterruptorTextoGrande } from "@/components/TextoGrande";
 import { useTextoGrande } from "@/lib/texto-grande";
 import { TomarFacturaAjena } from "@/components/TomarFacturaAjena";
@@ -183,6 +184,7 @@ function ListaDelChofer({ plegada = false }: { plegada?: boolean }) {
   return (
     <>
       {me.role === "driver" && <ShiftClock driverId={me.id} />}
+      {me.role === "driver" && <TarjetaDeAvisosWeb />}
       {/* A driver sees only their own stops, so a heading reading "Driver" and
           a store filter over a list that is already one person's work were
           both taking space and answering nothing. The office roles that share
