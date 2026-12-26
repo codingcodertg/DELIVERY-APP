@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BotonCasa } from "@/components/BotonCasa";
 import { guardaModoDelTema } from "@/app/home/tema-actions";
-import type { ModoDelTema } from "@/lib/temas-del-hub";
+import { TEMAS, ventanaEnTexto, type IdDeTema, type ModoDelTema } from "@/lib/temas-del-hub";
 import { EligeLaEntrada } from "@/components/profile/EligeLaEntrada";
 import type { QuienEntra } from "@/lib/entrada-al-app";
 import { usePrefs } from "@/lib/prefs";
@@ -20,13 +20,15 @@ import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
  *
  * Cada grupo es un `radiogroup`: se ve cuál está puesto sin tener que adivinarlo por el color.
  */
-export function Personalizador({ onCerrar, yo, modoDelTema }: {
+export function Personalizador({ onCerrar, yo, modoDelTema, temaSiSeFuerza }: {
   /** D-765: dentro de la tarjeta del hub. Con `onCerrar`, el botón de arriba cierra en vez de «Volver al hub». */
   onCerrar?: () => void;
   /** Quién elige: de aquí salen las apps de «Al entrar». Sin él (no se pudo leer el perfil), la sección no sale. */
   yo?: QuienEntra & { id: string };
   /** Solo para el admin (lo pasa el hub): el interruptor del tema de temporada de la página principal. */
   modoDelTema?: ModoDelTema;
+  /** El tema que enseñaría «siempre encendido» hoy (lo calcula el servidor). */
+  temaSiSeFuerza?: IdDeTema;
 } = {}) {
   const { t, lang, setLang, theme, setTheme } = usePrefs();
 
@@ -90,21 +92,24 @@ export function Personalizador({ onCerrar, yo, modoDelTema }: {
         </div>
       </div>
       {yo && <EligeLaEntrada yo={yo} />}
-      {modoDelTema && <InterruptorDelTema modo={modoDelTema} />}
+      {modoDelTema && <InterruptorDelTema modo={modoDelTema} siSeFuerza={temaSiSeFuerza} />}
     </>
   );
 }
 
-/** El tema de temporada del hub (Navidad, 1–25 dic), para TODOS: por eso solo el admin lo toca y nadie lo apaga para sí. */
-function InterruptorDelTema({ modo }: { modo: ModoDelTema }) {
+/** El tema de temporada del hub, para TODOS: por eso solo el admin lo toca y nadie lo apaga para sí. Los nombres y las
+ *  fechas salen del registro (`TEMAS`). */
+function InterruptorDelTema({ modo, siSeFuerza }: { modo: ModoDelTema; siSeFuerza?: IdDeTema }) {
   const { t } = usePrefs();
   const router = useRouter();
   const [actual, setActual] = useState<ModoDelTema>(modo);
   const [error, setError] = useState<string | null>(null);
   const [guardando, empieza] = useTransition();
+  const forzado = TEMAS.find((x) => x.id === siSeFuerza);
+  const temas = (l: "en" | "es") => TEMAS.map((x) => `${x[l]} (${ventanaEnTexto(x, l)})`).join(l === "es" ? " y " : " and ");
   const opciones: { valor: ModoDelTema; emoji: string; en: string; es: string }[] = [
-    { valor: "auto", emoji: "📅", en: "Auto (Dec 1–25)", es: "Auto (1–25 dic)" },
-    { valor: "on", emoji: "🎄", en: "Always on", es: "Siempre encendido" },
+    { valor: "auto", emoji: "📅", en: "Auto (by date)", es: "Auto (por fechas)" },
+    { valor: "on", emoji: forzado?.emoji ?? "✨", en: "Always on", es: "Siempre encendido" },
     { valor: "off", emoji: "⛔", en: "Off", es: "Apagado" },
   ];
   const cambia = (v: ModoDelTema) => empieza(async () => {
@@ -119,8 +124,12 @@ function InterruptorDelTema({ modo }: { modo: ModoDelTema }) {
       <h2>{t("Seasonal theme · hub home (admin)", "Tema de temporada · inicio del hub (admin)")}</h2>
       <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
         {t(
-          "Christmas decorations on the hub's main page, for everyone. Auto turns them on from Dec 1 to Dec 25 (Texas time).",
-          "Adornos de Navidad en la página principal del hub, para todos. Auto los enciende del 1 al 25 de diciembre (hora de Texas).",
+          `Decorations on the hub's main page, for everyone. Auto turns them on by date (Texas time): ${temas("en")}.`,
+          `Adornos en la página principal del hub, para todos. Auto los enciende por fechas (hora de Texas): ${temas("es")}.`,
+        )}{" "}
+        {forzado && t(
+          `Always on shows the theme in season, or the next one: today, ${forzado.en}.`,
+          `Siempre encendido enseña el tema de la temporada, o el próximo: hoy, ${forzado.es}.`,
         )}
       </p>
       <div className="pers-opciones" role="radiogroup" aria-label={t("Seasonal theme", "Tema de temporada")}>
