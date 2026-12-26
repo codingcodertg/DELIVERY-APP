@@ -54736,3 +54736,23 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** ninguna hora ni pago. Parar el reloj ocurre primero y no espera nada: el handoff solo mira que ya paró.
 **Reglas elegidas:** cuentan las horas pagadas (sin almuerzo) y además toda sesión que cerró el tope de 10 h. Un día con el reloj en marcha todavía no «falta». Los días anteriores a aplicar la migración no se marcan. Si se corrige, se ve «Editado» con la fecha; el texto anterior no se guarda. Con un fallo de lectura no se marca a nadie.
 **Sin la migración:** la función no se enseña. Descartado: reutilizar la nota de la sesión, porque es de una sesión y no del día, y no lleva archivo.
+
+## D-NEXT · Una Intertienda no se guarda sin «Vendido desde», y ninguna orden sale de borrador sin decir dónde se recoge (2026-12-26, sin migración)
+
+**Qué pasaba:** una Intertienda se creó, se aprobó sola y llegó al chofer sin tienda, sin recogida y sin dirección. La tienda era obligatoria desde el 2026-12-17, pero la excepción de D-1015 para el origen libre («Other») miraba solo `anyOrigin`, y en producción Intertienda también lleva esa casilla. Las pruebas usaban reglas sin ella.
+**Cambio:** en un tipo de tienda a tienda, `anyOrigin` ya no quita la tienda: dice solo qué tiendas se pueden elegir (D-537). Es la misma lectura que ya se hizo con la recogida el 2026-12-21. Other y Transfer siguen sin pedirla. **Matiza** D-1015.
+**La recogida, tope duro y estrecho:** en Customer e Intertienda basta «Vendido desde»; en Transfer, el nombre del almacén (con la dirección sola, Routes Manager sigue diciendo «la orden no dice la tienda»); en Other y Proveedor, el nombre o la dirección tecleada. Lo demás que falte sigue siendo un aviso que se puede saltar. Un borrador puede estar incompleto.
+**Dónde vale:** al crear, al editar y también al cambiar de etapa (`setStage`, que no lo miraba): ni en bloque ni forzando el estado sale una orden del borrador así.
+**Las viejas siguen:** chofer, fecha y cualquier paso entre etapas vivas, partirlas y reentregarlas. Al editarlas en la ficha se pide la tienda.
+**En la ficha:** el aviso dice qué hacer, lleva al campo y lo deja en rojo. «Recolección (tienda que envía)» también se marca en rojo si falta.
+**No cubierto:** la base no lo comprueba. Una escritura que no pase por la app necesitaría una migración.
+**Almacén:** al editar una orden vieja sin tienda queda exento, porque ese campo lo tiene bloqueado; puede guardar los pallets.
+
+## D-NEXT · Tema de Año Nuevo en la página principal del hub, del 1 al 5 de enero (2026-12-26, sin migración)
+
+**Pidió:** el dueño: «TRABAJA EN UN THEME DE ANNO NUEVO PARA EL 1ER AL 5 DE ENERO».
+**Cambio:** del 1 al 5 de enero (hora de Texas), fuegos artificiales y confeti detrás de la tarjeta, banderines, gorrito, el año nuevo en la esquina y el saludo con el nombre de pila. El año sale de la fecha del negocio. Del 26 al 31 de diciembre no hay tema.
+**Igual que en Navidad (D-1231):** solo la página principal, todo encima y sin mover nada, para todos, con el interruptor del admin. Sin sonido. Con «reducir movimiento» va más despacio (D-1232). Navidad no cambia.
+**Interruptor:** «Siempre encendido» era siempre Navidad; ahora enseña el tema de la fecha o, si no hay, el próximo que empieza. El texto del admin dice cuál toca hoy.
+**En el teléfono** la tarjeta tapa casi todo el fondo: ahí no se calculan los fuegos del fondo y salen dos dibujados junto a los enlaces. Descartado: pasarlos por encima de la tarjeta, porque estorban al leer.
+**Uno más:** ventana en `lib/temas-del-hub.ts` y piezas en `components/hub/AdornosDelTema.tsx`.

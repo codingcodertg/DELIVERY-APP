@@ -96,7 +96,7 @@ import { tiendasParaElMapa } from "@/lib/store-pins";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { suggestDriver, windowConflicts } from "@/lib/dispatch";
 import { checkSchedule } from "@/lib/scheduling";
-import { faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
+import { faltaTiendaORecogida, faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
 import { AVISO_CUENTA_OBLIGATORIA, faltaLaCuenta } from "@/lib/cuenta-obligatoria";
 import { eligeDestino, eligeOrigen, mismaDireccion, opcionesDeDestino, opcionesDeOrigen, origenEsDestino, tiendaDestinoMostrada, eligeRecogida, opcionesDeRecogida } from "@/lib/order-endpoints";
 import { conTiendaDeLaRecogida, esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
@@ -605,6 +605,8 @@ export function OrderModal({
     return base;
   };
   const missing = computeMissing(d);
+  /** De lo que falta, lo que NO deja enviar (lo demás se puede confirmar). */
+  const topes = new Set(submitBlockers(d, settings.order_type_rules, settings.stores, me.role).filter((m) => !m.conflict).map((m) => m.key));
   const missingSet = new Set(missingKeys(d, settings.order_type_rules));
   // Junta 2026-12-16: una SO en el campo de factura se rechaza (solo si el valor cambió: las viejas siguen editándose).
   const facturaMal = problemaDeNumeroDeFactura(d.invoice_num, { soDeLaOrden: d.so_num, antes: existing?.invoice_num ?? "" });
@@ -741,6 +743,17 @@ export function OrderModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew, settings.order_types.length, me.role]);
 
+  /** Ya se intentó enviar y algo lo paró: debajo de la tienda o de la recogida que falta se dice qué hacer. */
+  const [intentoDeEnvio, setIntentoDeEnvio] = useState(false);
+  /** El campo al que hay que llevar a la persona. Un objeto nuevo cada vez, para que un segundo intento vuelva a ir. */
+  const [campoAlQueIr, setCampoAlQueIr] = useState<{ campo: string } | null>(null);
+  useEffect(() => {
+    if (!campoAlQueIr) return;
+    const caja = fichaRef.current?.querySelector(`[data-campo="${campoAlQueIr.campo}"]`);
+    const campo = caja?.querySelector<HTMLElement>("select, input") ?? fichaRef.current?.querySelector<HTMLElement>("select.invalid, input.invalid");
+    campo?.scrollIntoView({ block: "center" });
+    campo?.focus({ preventScroll: true });
+  }, [campoAlQueIr]);
   /** Hard gate (D-049): pallets and the document reference actually refuse a
    * draft → pending submission — there's nothing to plan a truck for or bill
    * against without them. Every other required field stays a dismissible
@@ -755,12 +768,22 @@ export function OrderModal({
       campo?.focus();
       return true;
     }
+    // Una orden VIEJA ya viva a la que le falta la tienda o la recogida no se para si aquí no se puede poner: almacén edita los
+    // bultos con esos campos bloqueados, y «desbloquear» no pasa por el formulario. A quien sí puede ponerla se le pide.
+    const deAntes = existing && !salesFields && !esEnvioDeBorrador(existing.stage, "pending")
+      ? new Set<string>(faltaTiendaORecogida(existing, settings.order_type_rules).map((m) => m.key)) : new Set<string>();
     const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role);
-    if (!blockers.length) return false;
+    if (blockers.every((m) => !m.conflict && deAntes.has(m.key))) return false;
     // What is MISSING and what CONTRADICTS itself read differently (D-267): «still missing: the
     // origin and destination are the same» would make no sense. The wording lives in `textoDeBloqueo`
     // (D-399), shared with the invoice guard of the data providers.
-    notify(t("Can't submit for approval — ", "No se puede enviar a aprobación — ") + textoDeBloqueo(blockers, lang));
+    // Guardar una orden que ya salió del borrador no es enviarla: se dice con su palabra.
+    const guardando = !!existing && !esEnvioDeBorrador(existing.stage, "pending") && draft.stage === existing.stage;
+    notify((guardando ? t("Can't save — ", "No se puede guardar — ") : t("Can't submit for approval — ", "No se puede enviar a aprobación — ")) + textoDeBloqueo(blockers, lang), { ms: 9000 });
+    // Y se lleva a la persona al primer campo que lo para. Desde la vista (enviar un borrador) se abre antes la edición.
+    setIntentoDeEnvio(true);
+    if (!editing && alcance === "todo") setEditing(true);
+    setCampoAlQueIr({ campo: blockers[0].key });
     return true;
   };
 
@@ -3154,7 +3177,8 @@ export function OrderModal({
               <Sel label={homeIsDestination ? t("What store are you buying from? (Sold From)", "¿A qué tienda le compras? (Vendido Desde)") : t("Store (Sold From)", "Tienda (Vendido Desde)")} val={d.store} opts={origenesPermitidos(opcionesDeOrigen(d, settings.stores, reglaDelTipo))} on={(v) => {
                 // Choosing a saved store auto-fills the pickup name + address from it.
                 setD((p) => (recogidaLibreDelTipo ? { ...p, store: v } : eligeOrigen(p, v, settings.stores)));
-              }} disabled={!salesFields || origenFijo} placeholder={t("Select store", "Seleccione tienda")} invalid={missingSet.has("store")} />
+              }} disabled={!salesFields || origenFijo} placeholder={t("Select store", "Seleccione tienda")} invalid={missingSet.has("store")} campo="store"
+                aviso={intentoDeEnvio && missingSet.has("store") ? t("Choose the store that is selling the material. It's required.", "Elija la tienda que vende el material. Es obligatoria.") : undefined} />
               {/* La dirección de la tienda que vende, de solo lectura y sacada de Ajustes (D-309:
                   «store sold from should have the address»). Desde D-312 «Vendido desde» ya no está
                   congelado en un tipo que recibe: es justo lo que se elige. */}
@@ -3184,7 +3208,7 @@ export function OrderModal({
               // sale de Ajustes y no se teclea.
               <div className="grid g2">
                 <Sel label={t("Pickup (shipping store)", "Recolección (tienda que envía)")} val={d.pickup_name} opts={opcionesDeRecogida(d, settings.stores)}
-                  on={(v) => setD((p) => eligeRecogida(p, v, settings.stores))} disabled={!salesFields} placeholder={t("Select store", "Seleccione tienda")} />
+                  on={(v) => setD((p) => eligeRecogida(p, v, settings.stores))} disabled={!salesFields} placeholder={t("Select store", "Seleccione tienda")} invalid={missingSet.has("pickup_name")} campo="pickup_name" />
                 <div className="field">
                   <label>{t("Pickup Address", "Dirección de Recolección")}</label>
                   <input value={d.pickup_address ?? ""} disabled placeholder={t("from the selected store", "de la tienda seleccionada")} />
@@ -3203,6 +3227,8 @@ export function OrderModal({
                 onAddress={(v) => set("pickup_address", v)}
                 onSave={savePickupLocation}
                 disabled={!salesFields}
+                campo="pickup_name"
+                aviso={intentoDeEnvio && topes.has("pickup_name") ? t("Fill in where the driver picks it up. It's required.", "Ponga dónde recoge el chofer. Es obligatorio.") : undefined}
                 nameInvalid={missingSet.has("pickup_name")}
                 addressInvalid={missingSet.has("pickup_address")}
                 namePlaceholder={recogidaLibreDelTipo ? t("e.g. the supplier's name", "p. ej. el nombre del proveedor") : t("Select a pickup point…", "Seleccione un punto de recolección…")}
@@ -3593,9 +3619,11 @@ export function OrderModal({
           <div className="card" style={{ marginTop: 14, marginBottom: 0, background: "var(--red-tint)", borderColor: "var(--red)" }}>
             <b style={{ color: "var(--red)" }}>{t("Still missing", "Faltan")} ({missing.length})</b>
             <ul style={{ margin: "6px 0 0 18px", fontSize: 12.5, lineHeight: 1.5 }}>
-              {missing.map((m) => <li key={m.key}>{t(m.en, m.es)}</li>)}
+              {missing.map((m) => <li key={m.key} data-tope={topes.has(m.key) || undefined}>{topes.has(m.key) ? <b>{t(m.en, m.es)} — {t("required", "obligatorio")}</b> : t(m.en, m.es)}</li>)}
             </ul>
-            <div className="hint" style={{ marginTop: 4 }}>{t("Marked in red above. You can still submit — you'll be asked to confirm.", "Marcados en rojo arriba. Aún puede enviar — se le pedirá confirmar.")}</div>
+            <div className="hint" style={{ marginTop: 4 }}>{topes.size > 0
+              ? t("Marked in red above. The ones marked required must be filled in before you can submit; a draft can be saved without them.", "Marcados en rojo arriba. Los obligatorios hay que llenarlos para poder enviar; un borrador se guarda sin ellos.")
+              : t("Marked in red above. You can still submit — you'll be asked to confirm.", "Marcados en rojo arriba. Aún puede enviar — se le pedirá confirmar.")}</div>
           </div>
         )}
 
@@ -4989,17 +5017,20 @@ function WindowSel({ val, fecha, on, disabled, invalid, req, t }: {
   );
 }
 
-function Sel({ label, val, opts, on, disabled, placeholder, invalid, labels }: {
+function Sel({ label, val, opts, on, disabled, placeholder, invalid, labels, campo, aviso }: {
   label: string; val: unknown; opts: string[]; on: (v: string) => void; disabled?: boolean; placeholder?: string; invalid?: boolean; labels?: Record<string, string>;
+  /** La clave del campo (`required.ts`), para llevar ahí a la persona, y qué hacer si falta, en rojo debajo. */
+  campo?: string; aviso?: string;
 }) {
   const list = useMemo(() => opts ?? [], [opts]);
   return (
-    <div className="field">
+    <div className="field" data-campo={campo}>
       <label>{label}{invalid && <span className="req-star"> *</span>}</label>
       <select className={invalid ? "invalid" : ""} value={(val as string) ?? ""} disabled={disabled} onChange={(e) => on(e.target.value)}>
         <option value="">{placeholder ?? "—"}</option>
         {list.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
       </select>
+      {aviso && <div className="hint" role="alert" style={{ color: "var(--red)", fontWeight: 600 }}>⚠ {aviso}</div>}
     </div>
   );
 }

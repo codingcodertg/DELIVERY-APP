@@ -1,5 +1,5 @@
 import type { Delivery, Stage } from "./types";
-import { missingFields, textoDeBloqueo, type MissingField, type OrderTypeRules } from "./required";
+import { escrituraSinTienda, missingFields, textoDeBloqueo, type MissingField, type OrderTypeRules } from "./required";
 
 /**
  * Una orden cuyo tipo pide factura (hoy, Customer) no sale de borrador ni se entrega sin ella (D-399).
@@ -81,6 +81,15 @@ export function resumenSinFactura(
   const faltan = escrituraSinFactura(sin[0], { stage: hacia }, reglas);
   return (lang === "es" ? `\n\nSin factura, no se movieron: ${cuales}. ` : `\n\nNo invoice, not moved: ${cuales}. `)
     + textoDeBloqueo(faltan, lang);
+}
+
+/** Lo mismo con las que no salen del borrador por no tener tienda o sitio de recogida (`escrituraSinTienda`). */
+export function resumenSinTienda(ordenes: Delivery[], hacia: Stage, reglas: OrderTypeRules, etiqueta: (d: Delivery) => string, lang: "en" | "es"): string {
+  // Las que además no tienen factura ya las nombra `resumenSinFactura`.
+  const sin = ordenes.filter((d) => !escrituraSinFactura(d, { stage: hacia }, reglas).length && escrituraSinTienda(d, { stage: hacia }, reglas).length > 0);
+  if (!sin.length) return "";
+  const cuales = sin.map((d) => `#${etiqueta(d)}`).join(", ");
+  return (lang === "es" ? `\n\nSin tienda o sin lugar de recolección, no se movieron: ${cuales}. Ábralas y complételas.` : `\n\nNo store or pickup place, not moved: ${cuales}. Open them and fill it in.`);
 }
 
 /** El aviso: el mismo texto que el envío («Todavía falta: • Factura #»), con la entrada de un guardado. */

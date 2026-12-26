@@ -3,6 +3,7 @@ import { stageLabel, STAGES } from "@/lib/constants";
 import { faltaParaAprobarLaSO } from "@/lib/formulario-nuevo-borrador";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
 import { escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
+import { escrituraSinTienda } from "@/lib/required";
 import { fechaDeEntregaPasada } from "@/lib/fecha-de-entrega";
 import { soloActivos } from "@/lib/baja";
 import { orderLabel, orderOwner } from "@/lib/utils";
@@ -143,10 +144,15 @@ export function planDeRestaurar(p: {
   if (destino === "pending" || destino === "approved") {
     const sinFactura = escrituraSinFactura(orden, { stage: destino }, p.reglas);
     const sinSitio = escrituraQueNoVaANingunSitio(orden, { stage: destino }, p.reglas, p.tiendas);
-    const incompleta = sinFactura.length > 0 || sinSitio.length > 0;
+    // Sin tienda o sin recogida no se impide volver (ya había salido así), pero se dice. Sin historial, es un borrador.
+    const sinTienda = escrituraSinTienda(orden, { stage: destino }, p.reglas);
+    const incompleta = sinFactura.length > 0 || sinSitio.length > 0 || sinTienda.length > 0;
     if (incompleta && !antes && !orden.approved_at) destino = "draft";
     else if (sinFactura.length) return no(avisoSinFactura(sinFactura, "en"), avisoSinFactura(sinFactura, "es"));
     else if (sinSitio.length) return no("Pickup and delivery are the same place: the order can't come back like this.", "Recogida y entrega son el mismo sitio: la orden no puede volver así.");
+    if (sinTienda.length && destino !== "draft") {
+      avisos.push({ en: `It has no ${sinTienda[0].en}: edit it after restoring it.`, es: `No tiene ${sinTienda[0].es}: edítela después de restaurarla.` });
+    }
     const po = destino === "approved" ? faltaParaAprobarLaSO(orden, "approved", {}) : null;
     if (po) destino = "pending";
   }

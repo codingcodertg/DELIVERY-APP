@@ -55,6 +55,13 @@ describe("a dónde vuelve", () => {
   it("sin historial y sin factura era un borrador", () => {
     expect(destino(plan(orden({ approved_at: null, invoice_num: null })))).toBe("draft");
   });
+  it("sin tienda: si ya había salido vuelve, y se avisa; sin historial era un borrador", () => {
+    const sin = { store: "", pickup_name: "", pickup_address: "" };
+    const p = plan(orden(sin));
+    expect(destino(p)).toBe("approved");
+    expect(p.ok && p.avisos.some((a) => a.en.includes("Store (Sold From)") && a.es.includes("Tienda (Vendido Desde)"))).toBe(true);
+    expect(destino(plan(orden({ ...sin, approved_at: null })))).toBe("draft");
+  });
   it("lee el último evento de etapa, no el orden de la lista ni las notas", () => {
     expect(etapaAntesDeAnular(ev("draft", "pending", "note", "canceled").reverse())).toBe("pending");
     expect(etapaAntesDeAnular(ev("created", "note"))).toBeNull();
