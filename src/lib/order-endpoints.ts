@@ -1,5 +1,6 @@
 import type { Delivery, NamedLocation, OrderTypeRule } from "./types";
 import { mismaTiendaOGrupo } from "./store-group";
+import { esDevolucion } from "./devolucion-etiqueta";
 
 /**
  * Una orden no puede ir de un sitio a ese mismo sitio (D-267).
@@ -59,9 +60,11 @@ function direccionDeTienda(nombre: string | null | undefined, tiendas: NamedLoca
  * este caso especial desaparece. La regla ya no hace falta para saberlo.
  */
 export function origenDeLaOrden(
-  d: Pick<Partial<Delivery>, "store">,
+  d: Pick<Partial<Delivery>, "store"> & Partial<Pick<Delivery, "pickup_name" | "pickup_address" | "order_code" | "devolucion_num">>,
   tiendas: NamedLocation[],
 ): { nombre: string; direccion: string } {
+  // 440: una devolución recogida en casa del cliente lleva en `store` la tienda a la que vuelve; sale de donde se recoge.
+  if (esDevolucion(d)) return { nombre: d.pickup_name ?? "", direccion: d.pickup_address ?? "" };
   return { nombre: d.store ?? "", direccion: direccionDeTienda(d.store, tiendas) };
 }
 
@@ -75,7 +78,7 @@ export function origenDeLaOrden(
  * El origen lo decide `origenDeLaOrden`, que desde D-312 es «Vendido desde» en todos los tipos.
  */
 export function origenEsDestino(
-  d: Pick<Partial<Delivery>, "store" | "pickup_name" | "pickup_address" | "delivery_name" | "delivery_address">,
+  d: Pick<Partial<Delivery>, "store" | "pickup_name" | "pickup_address" | "delivery_name" | "delivery_address"> & Partial<Pick<Delivery, "order_code" | "devolucion_num">>,
   regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">,
   tiendas: NamedLocation[],
 ): boolean {

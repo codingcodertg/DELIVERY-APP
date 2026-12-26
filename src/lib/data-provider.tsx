@@ -47,6 +47,7 @@ import { cumpleFiltroDeLaLista, fusionarFilas, planDeRafaga, porCampoDesc, porCr
 import { avisoDePartirSola, cargasAlGuardar, esFuncionAusente, parteEnCadena, restosParaPartir } from "@/lib/cargas-partidas";
 import { ETAPAS_PARA_PARTIR, hayQuePartirla } from "./intertienda-cliente";
 import { entraEnElCamion, mensajeDelRelevo, pasosDelRelevo as pasosDeLaFamilia, pasosParaVer, porQueNoSeRecoge, relevoParaElAviso, type PasoParaVer } from "@/lib/relevo";
+import { argumentosDeDevolucion, codigoDeDevolucion, mensajeDeDevolucion } from "@/lib/devolucion";
 import { capacidadDelChofer } from "@/lib/agregar-material-avisos";
 import { argumentosDeReprogramar, caminoTrasReprogramar, notaDeReprogramacion } from "@/lib/reprogramar-orden";
 import { planDeDeshacer, type FotoDeReprogramacion } from "@/lib/deshacer-reprogramar";
@@ -229,6 +230,9 @@ export interface DataState {
    *  a ser el paso a («Tr-1111-a», hasta la tienda de relevo) y nace el paso b («Tr-1111-b», de ahí al destino), que se
    *  recoge el día `fecha`. Devuelve el id del paso b (`null` si no se pudo: la base lo dice, o no tiene la 256). */
   activarRelevo: (id: string, tienda: string, fecha: string) => Promise<string | null>;
+  /** «↩ Iniciar devolución» (440, `iniciar_devolucion`): crea la orden DE-… que recoge lo entregado y lo lleva a una tienda.
+   *  El error vuelve dicho en claro, con su código, para que la tarjeta lo enseñe sin cerrarse. */
+  iniciarDevolucion: (datos: import("@/lib/devolucion").DatosDeDevolucion) => Promise<import("@/lib/devolucion").ResultadoDeDevolucion>;
   /** Deshace el relevo mientras el paso a no se haya recogido: vuelve a ser UNA orden, con su destino final. */
   deshacerRelevo: (id: string) => Promise<boolean>;
   /** Los pasos del relevo de esa orden con quién y cuándo (`pasos_del_relevo`: también los que la RLS no deja leer a un
@@ -1839,6 +1843,23 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     const { error } = await supabase.rpc("deshacer_relevo", { p_id: id });
     return trasElRelevo(error);
   }, [supabase, teaching, notify, trasElRelevo]);
+  const iniciarDevolucion = useCallback<DataState["iniciarDevolucion"]>(async (datos) => {
+    if (teaching) return { ok: false, codigo: null, mensaje: lang === "es" ? "No está disponible en modo de enseñanza." : "Not available in teaching mode." };
+    const { data, error } = await supabase.rpc("iniciar_devolucion", argumentosDeDevolucion(datos));
+    if (error || typeof data !== "string") {
+      const sinBase = !!error && esFuncionAusente(error);
+      return { ok: false, codigo: codigoDeDevolucion(error?.message), mensaje: sinBase
+        ? (lang === "es" ? "Las devoluciones necesitan la actualización de la base (migración 440). No se cambió nada." : "Returns need the database update (migration 440). Nothing was changed.")
+        : mensajeDeDevolucion(error?.message, lang) };
+    }
+    // Ya está creada: lo que sigue (avisar al almacén, recargar) no puede hacerla parecer un fallo.
+    try {
+      const { data: fila } = await supabase.from("deliveries").select("order_no, order_code, stage").eq("id", data).maybeSingle();
+      if (fila) await emitStageNotifs({ stage: fila.stage as Stage, order_no: fila.order_no as number, order_code: fila.order_code as string, delivery_id: data, creatorId: me?.id ?? null });
+      await reloadTables(["deliveries", "order_events"]);
+    } catch { /* se verá en la próxima recarga */ }
+    return { ok: true, id: data };
+  }, [supabase, teaching, lang, me, emitStageNotifs, reloadTables]);
   // Intertienda Customer (migración 346): la orden que pasa por la tienda que vende se parte sola en el paso a (X → Y) y el
   // paso b (Y → cliente) cuando está aprobada. Va DESPUÉS de la escritura de la orden: si la partición falla, la orden ya
   // está guardada y el error se dice como el del relevo. Sin la función (346 sin aplicar) no pasa nada.
@@ -3050,14 +3071,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   const value: DataState = useMemo(() => ({
     ready, me: effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, deliveries: effectiveDeliveries, ensureDeliveriesSince, events: effectiveEvents, notifications, toast, notify,
     markNotifRead, markAllNotifsRead, pushNotifs,
-    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada,
+    addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, iniciarDevolucion, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada,
     saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser,
     availability, addAvailability, removeAvailability,
     shifts: shiftsView, clockIn, clockOut, marcaGpsDelTurno,
     incidents, addIncident, removeIncident,
     pushLocation,
     pendingSync: outbox.length, syncing,
-  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
+  }), [ready, effectiveMe, realRole, viewAs, setViewAs, teaching, setTeaching, clearTrainingData, settings, users, effectiveDeliveries, ensureDeliveriesSince, effectiveEvents, notifications, toast, notify, markNotifRead, markAllNotifsRead, pushNotifs, addDelivery, updateDelivery, ponerDocumento, agregarMaterial, reprogramarOrden, buscarFacturaParaRecoger, tomarOrdenParaRecoger, reorderStops, hayAutoOptimizar, fijaParadas, estadoAutoDeRutas, marcaAutoDeRuta, partirCarga, reentregaComoCarga, reparteCargas, editarCargas, juntarCargas, juntarOrdenes, activarRelevo, iniciarDevolucion, deshacerRelevo, pasosDelRelevo, deleteDelivery, setStage, planDeRestaurarOrden, restaurarOrden, cargaParcial, eventsFor, addNote, marcarParada, saveSettings, addUser, setUserIdentity, resetUserPassword, updateUserRole, updateUserName, updateUserTitle, updateUserStore, updateUserVisibleStores, updateUserPermissions, updateUserRecruitingAccess, updateUserTimetrackerAccess, updateUserErpAccess, updateUserPromosAccess, updateUserEstimatorAccess, updateUserSurveysAccess, updateUserLeadsAccess, updateUserCustomersAccess, updateUserWarehouseOpsAccess, updateUserWarehouseOpsRole, updateUserDeliveriesAccess, updateUserModules, deleteUser, availability, addAvailability, removeAvailability, shiftsView, clockIn, clockOut, marcaGpsDelTurno, incidents, addIncident, removeIncident, pushLocation, outbox.length, syncing]);
 
   return (
     <UbicacionesDeChoferesCtx.Provider value={almacenUbicaciones}>

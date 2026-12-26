@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { soloActivos } from "@/lib/baja";
 import { useData } from "@/lib/data-provider";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { usePrefs } from "@/lib/prefs";
 import { roleLabel, stageInfo, stageLabel } from "@/lib/constants";
 import { OrderModal } from "@/components/OrderModalLazy";
@@ -46,7 +47,7 @@ export default function SummaryPage() {
       const days = new Set([todayISO(), yesterdayISO()]);
       return deliveries.filter((d) => (d.assigned_driver === subject.full_name || d.created_by === subject.id) && d.delivery_date != null && days.has(d.delivery_date));
     }
-    if (subject.role === "sales") return deliveries.filter((d) => orderOwner(d) === subject.id);
+    if (subject.role === "sales") return deliveries.filter((d) => orderOwner(d) === subject.id && !esDevolucion(d));
     return deliveries.filter((d) => d.created_by === subject.id);
   }, [deliveries, subject]);
 

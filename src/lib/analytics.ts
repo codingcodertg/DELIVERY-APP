@@ -1,5 +1,6 @@
 import type { Delivery, DriverShift, OrderEvent, Profile, Stage } from "@/lib/types";
 import { isOverdue, orderOwner } from "@/lib/utils";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { parseWindow } from "@/lib/dispatch";
 import { distanceMeters } from "@/lib/geo";
 import { palletsDeLaOrden, sumaPallets } from "./pallets";
@@ -496,7 +497,7 @@ export function salesRepStatsThisMonth(deliveries: Delivery[], users: Profile[],
   const map = new Map<string, { deliveries: number; suyas: Delivery[] }>();
   for (const d of deliveries) {
     const owner = orderOwner(d);
-    if (!owner || !d.created_at.startsWith(monthPrefix)) continue;
+    if (!owner || esDevolucion(d) || !d.created_at.startsWith(monthPrefix)) continue; // 440: una devolución no es una venta suya
     const rep = nameById.get(owner) ?? "—";
     const s = map.get(rep) ?? { deliveries: 0, suyas: [] as Delivery[] };
     s.deliveries++;

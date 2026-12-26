@@ -244,6 +244,15 @@ export interface Delivery {
   return_dropped_store?: string | null;
   /** 371 — en el Transfer de seguimiento: la orden con regreso de la que viene. */
   return_of?: string | null;
+  /** 440 — DEVOLUCIÓN de una orden entregada (otra cosa que las dos de arriba): esta orden recoge donde se entregó la original y
+   * la deja en una tienda. `devolucion_num` es la marca (1, 2…); las escribe solo `iniciar_devolucion`. Opcionales: una base
+   * sin la 440 no las trae, y entonces la opción no sale. */
+  devolucion_de?: string | null;
+  devolucion_num?: number | null;
+  /** La factura con la que se nombraba la original («DE-170059»): el chofer puede no ver la original. */
+  devolucion_factura?: string | null;
+  devolucion_motivo?: string | null;
+  devolucion_nota?: string | null;
   /** 340: la hora con la que se ORDENA una entrega ya hecha que el admin acomodó a mano (la real no cambia). */
   done_sort_at?: string | null;
 

@@ -30,6 +30,9 @@ export interface OrdenNombrable {
   /** D-NEXT: el PO (`po2` en `deliveries`; `po` en las paradas del plan). Sin factura, nombra la orden «PO 17263». */
   po2?: string | null;
   po?: string | null;
+  /** 440: una devolución se nombra «DE-<factura de la original>». */
+  devolucion_num?: number | null;
+  devolucion_factura?: string | null;
 }
 
 export interface EtiquetaDeOrden {
@@ -53,7 +56,8 @@ export function etiquetaDeOrden(o: OrdenNombrable): EtiquetaDeOrden {
   const factura = limpia(o.invoice_num) || limpia(o.factura) || null;
   const codigo = conLetra(limpia(o.order_code) || limpia(o.codigo));
   // D-NEXT: factura → PO → código (`numeroDeLaOrden`).
-  const n = numeroDeLaOrden({ invoice_num: factura, po2: o.po2 ?? o.po ?? null, order_code: limpia(o.order_code) || limpia(o.codigo) });
+  const n = numeroDeLaOrden({ invoice_num: factura, po2: o.po2 ?? o.po ?? null, order_code: limpia(o.order_code) || limpia(o.codigo), order_suffix: o.order_suffix, devolucion_num: o.devolucion_num, devolucion_factura: o.devolucion_factura });
+  if (!factura && n.tipo === "factura") return { texto: n.texto, suplente: false, codigo, factura: n.texto, po: n.po };
   if (factura) return { texto: conLetra(factura), suplente: false, codigo, factura: conLetra(factura), po: n.po };
   if (n.tipo === "po") return { texto: n.texto, suplente: false, codigo, factura: null, po: n.po };
   return { texto: codigo ? `#${codigo}` : "—", suplente: true, codigo, factura: null, po: null };

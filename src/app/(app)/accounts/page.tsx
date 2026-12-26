@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { usePrefs } from "@/lib/prefs";
 import { stageInfo, stageLabel } from "@/lib/constants";
 import { OrderModal } from "@/components/OrderModalLazy";
@@ -60,6 +61,7 @@ export default function AccountsPage() {
       // se puede abrir para nada útil. Las de tienda a tienda que SÍ llevan cuenta —las de antes de
       // este cambio— siguen contando donde contaban.
       if (!(d.account || "").trim() && isStoreToStore(d.order_type, settings.order_type_rules)) continue;
+      if (esDevolucion(d)) continue; // 440: su «cuenta» es la tienda a la que vuelve, no un cliente
       const key = (d.account || "").trim() || t("(no account)", "(sin cuenta)");
       (map.get(key) ?? map.set(key, []).get(key)!).push(d);
     }

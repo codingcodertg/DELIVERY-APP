@@ -9,7 +9,7 @@ import { numeroDeLaOrden, type TipoDeNumero } from "@/lib/numero-de-la-orden";
  * VIVO de la orden (`deliveries`), no de la foto del plan: los planes ya guardados no la llevan, y quien ve el plan ve
  * esas órdenes. Una orden que ya no está a la vista se nombra por el principio de su referencia, como antes.
  */
-export type OrdenParaNombrar = { id: string; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null; invoice_num?: string | null; invoices_extra?: readonly (string | null)[] | null; po2: string | null | undefined };
+export type OrdenParaNombrar = { id: string; order_code?: string | null; order_no: number; order_suffix?: string | null; relay_step?: number | null; invoice_num?: string | null; invoices_extra?: readonly (string | null)[] | null; po2: string | null | undefined; devolucion_num?: number | null; devolucion_factura?: string | null };
 
 export function etiquetaDeOrden(d: OrdenParaNombrar, es: boolean): string {
   // D-NEXT: factura, y si no PO, al lado del código (`numeroDeLaOrden`).

@@ -37,7 +37,9 @@ export const etiquetaDeRelevo = (numero: string | number, letra: string): string
  */
 export function numeroConLetra(numero: string | number, d: ConRelevo): string {
   const letra = d.order_suffix ?? (esPasoDeRelevo(d) ? letraDelPaso(d.relay_step as number) : "");
-  return esPasoDeRelevo(d) && letra ? etiquetaDeRelevo(numero, letra) : `${numero}${letra}`;
+  if (esPasoDeRelevo(d) && letra) return etiquetaDeRelevo(numero, letra);
+  // 440: la carga a de una devolución es «DE-FZ487-a»; pegada, «DE-FZ487a» es la devolución de la carga a de FZ487.
+  return letra && /^DE-[^ ]*\d/.test(String(numero)) ? `${numero}-${letra}` : `${numero}${letra}`;
 }
 
 /** Lo que dice la pastilla. */
@@ -54,6 +56,9 @@ export function textoDeRelevoParaBuscar(d: { order_code?: string | null; order_n
 export function mensajeDelRelevo(mensaje: string | null | undefined, lang: "en" | "es"): string | null {
   const m = mensaje ?? "";
   const es = lang === "es";
+  // 440: lo que el guard de la devolución no deja hacer al editarla.
+  if (/DEVOLUCION_TIPO/.test(m)) return es ? "Es una devolución: no se le cambia el tipo de orden." : "This is a return: its order type can't be changed.";
+  if (/DEVOLUCION_RELEVO/.test(m)) return es ? "Una devolución no se puede llevar por relevo." : "A return can't be a relay transfer.";
   if (/RELEVO_ORDEN_DESHACER/.test(m)) return es ? "No se puede deshacer esta entrega: el siguiente paso de la transferencia ya se recogió." : "This delivery can't be undone: the next transfer step was already picked up.";
   if (/RELEVO_ORDEN/.test(m)) return es ? "Todavía no: el paso anterior de la transferencia no se ha entregado en la tienda de relevo. Este paso solo se puede recoger después." : "Not yet: the previous transfer step has not been delivered at the relay store. This step can only be picked up after that.";
   if (/RELEVO_FORBIDDEN/.test(m)) return es ? "Solo quien planifica rutas (o un admin) puede activar o deshacer un relevo." : "Only route planners (or an admin) can set up or undo a relay transfer.";

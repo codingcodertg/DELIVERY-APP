@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { tieneAccesoAEntregas } from "@/lib/constants";
 import type { UserRole } from "@/lib/types";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import {
   KIND_FALTA_DE_VENTAS, NOMBRES_DEMO, diaDe, calculaKpis, detalleDeFalta, esTipoDeFalta, faltasDemo, notaLimpia, ordenesDemo,
   motivoResponsableInvalido, motivoDeBorrado, periodoAnterior, puedeBorrarFalta, faltasVivas, puedeReportarFalta, puedeVerFaltas, rangoValido, responsableDeLaOrden,
@@ -123,10 +124,11 @@ export async function salesKpis(args: { desde: string; hasta: string; tienda?: s
     ordenes = [];
     const desdeO = new Date(Date.parse(args.desde + "T00:00:00Z") - 86_400_000).toISOString();
     for (let i = 0; i < 50; i++) {
-      const { data, error } = await admin.from("deliveries").select("created_at, store, assigned_sales_rep, created_by, is_training")
+      const { data, error } = await admin.from("deliveries").select("created_at, store, assigned_sales_rep, created_by, is_training, order_code")
         .gte("created_at", desdeO).lt("created_at", hastaUtc).order("created_at").range(i * 1000, i * 1000 + 999);
       if (error) return { ok: false, message: error.message };
-      ordenes.push(...((data ?? []) as OrdenParaKpi[]));
+      // Una devolución (DE-…, 440) no es una orden que alguien vendió: no baja la tasa de faltas de quien la inició.
+      ordenes.push(...((data ?? []) as (OrdenParaKpi & { order_code: string | null })[]).filter((o) => !esDevolucion(o)));
       if (!data || data.length < 1000) break;
     }
     // «Dirección incorrecta» del chofer (2026-12-14): los eventos del rango, sus órdenes (pueden ser de antes del rango)

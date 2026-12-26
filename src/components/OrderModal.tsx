@@ -85,6 +85,10 @@ import { RestaurarOrden } from "@/components/RestaurarOrden";
 import { MenuDeAcciones } from "@/components/MenuDeAcciones";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
 import { ReportarFalta } from "@/components/ReportarFalta";
+import { IniciarDevolucion, ofertaDeDevolucion } from "@/components/IniciarDevolucion";
+import { EnlaceDeDevolucion } from "@/components/EnlaceDeDevolucion";
+import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { puedeReportarFalta, responsableDeLaOrden } from "@/lib/faltas-de-ventas";
 import { KIND_DIRECCION_MALA } from "@/lib/acciones-parada";
 import { LOCAL_LATLNG as LOCAL_ZONE_LATLNG } from "@/lib/zonas-de-entrega";
@@ -362,6 +366,7 @@ export function OrderModal({
   const [showCorregirPallets, setShowCorregirPallets] = useState(false);
   // Faltas de ventas (kpi-ventas): el diálogo «⚠ Reportar».
   const [showFalta, setShowFalta] = useState(false);
+  const [showDevolucion, setShowDevolucion] = useState(false);
   const [showRestaurar, setShowRestaurar] = useState(false);
   const [matFactura, setMatFactura] = useState("");
   const [matPallets, setMatPallets] = useState("");
@@ -708,9 +713,9 @@ export function OrderModal({
    *
    * A TODOS los tipos, sin excepción (D-148): también un traslado entre tiendas mueve un
    * camión. Aquí no se decide si hay que cobrar —eso es negocio— solo se dice en voz alta
-   * que no se cobró, y confirmarlo lo calla.
+   * que no se cobró, y confirmarlo lo calla. La excepción es una devolución (440): no es una venta y nunca lleva tarifa.
    */
-  const sinCobrar = existing != null && llegaSinTarifa(existing.delivery_fee);
+  const sinCobrar = existing != null && !esDevolucion(existing) && llegaSinTarifa(existing.delivery_fee);
   // The document this order's type asks for — invoice, PO or estimate — highlighted when viewing it
   // (D-278). Of the SAVED order: the view shows what is stored, not the draft being typed.
   const documento = existing ? documentoPrincipal(existing, settings.order_type_rules) : null;
@@ -939,6 +944,8 @@ export function OrderModal({
       // D-782 (223): la recogida LIBRE guarda su punto (el que se acaba de buscar; o nada, si la dirección cambió y no se
       // encontró), para que el motor de rutas y el mapa salgan de ahí y no de una tienda.
       if (r.que === "recogida" && r.geocodificar && admiteRecogidaTecleada(reglaDelTipo)) Object.assign(parche, parcheDePuntoDeRecogida(punto));
+      // 440: y la devolución que se recoge en casa del cliente, que es un Transfer.
+      if (r.que === "recogida" && r.geocodificar && esDevolucion(existing)) Object.assign(parche, parcheDePuntoDeRecogida(punto));
       if (punto && puntoDentroDeLaRegion(punto.lat, punto.lng, settings.stores ?? []) === false) { notify(avisoFueraDeLaRegion(r.que, lang)); return { ok: false }; }
     }
     return { ok: true, parche };
@@ -2200,6 +2207,8 @@ export function OrderModal({
       onDelete={() => void remove()}
       reportaFalta={!teaching && puedeReportarFalta(me)}
       onReportarFalta={() => setShowFalta(true)}
+      devolucion={ofertaDeDevolucion(me, existing, deliveries, teaching)}
+      onIniciarDevolucion={() => setShowDevolucion(true)}
       onRestaurar={() => setShowRestaurar(true)}
     />
   ) : null;
@@ -2249,6 +2258,7 @@ export function OrderModal({
               {isNew ? t("New delivery order", "Nueva orden de entrega") : `${t("Order", "Orden")} #${orderLabel(existing!)}`}
               {/* D-898 (256): un paso de transferencia por relevo lleva su pastilla junto al número («Orden #Tr-1111-a»). */}
               {!isNew && existing && <PastillaDeRelevo d={existing} lang={lang} style={{ marginLeft: 8 }} />}
+              {!isNew && existing && <PastillaDeDevolucion d={existing} lang={lang} style={{ marginLeft: 8 }} />}
               {!isNew && existing && <PastillaDeRegreso d={existing} lang={lang} />}
               {!isNew && existing && <EtiquetaDelPasoAnterior d={existing} todas={deliveries} lang={lang} style={{ marginLeft: 8 }} />}
               {!isNew && existing && <EtiquetaDeSO d={existing} todas={deliveries} lang={lang} style={{ marginLeft: 8 }} />}
@@ -2514,6 +2524,7 @@ export function OrderModal({
                 </div>
               );
             })()}
+            <EnlaceDeDevolucion pedido={existing} />
             {existing.redelivery_of && (
               <div className="card" style={{ marginTop: 14, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
                 <b style={{ color: "var(--amber)" }}>{t("🔁 Re-delivery", "🔁 Reentrega")}</b>
@@ -2533,7 +2544,8 @@ export function OrderModal({
                 accounting gets neither — it bills for the delivery, it doesn't
                 tell the customer where the truck is. */}
             {me.role !== "sales" && me.role !== "warehouse" && me.role !== "accounting" && (
-              <ShareTracking order={existing} enabled={!!settings.rc_auto_sms_enabled} notify={notify} t={t} />
+              // 440: una devolución no le llega al cliente: no hay seguimiento que mandarle.
+              esDevolucion(existing) ? null : <ShareTracking order={existing} enabled={!!settings.rc_auto_sms_enabled} notify={notify} t={t} />
             )}
             {me.role !== "accounting" && (
             <div style={{ marginTop: 10 }}>
@@ -3895,6 +3907,7 @@ export function OrderModal({
     {showFalta && existing && (
       <ReportarFalta pedido={existing} users={users} onClose={() => setShowFalta(false)} onSaved={(m) => notify(m)} />
     )}
+    {showDevolucion && existing && <IniciarDevolucion pedido={existing} onClose={() => setShowDevolucion(false)} />}
     {showCorregirPallets && existing && <CorregirPallets pedido={existing} onCerrar={() => setShowCorregirPallets(false)} />}
     {showAddMaterial && existing && (() => {
       const problema = matFactura.trim() ? problemaDeFactura(matFactura, existing) : null;
@@ -4156,7 +4169,7 @@ function StageActions({
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
   deshaceAqui, deshacerRecogida: deshacerLaRecogida, onDeshacerRecogida, sinListo,
   borraAqui, motivoDeSaltoAbierto, onEntregarYa, onDeshacer, reentregaAbierta, onReentrega, onDuplicate, onDelete,
-  reportaFalta, onReportarFalta, onRestaurar,
+  reportaFalta, onReportarFalta, devolucion, onIniciarDevolucion, onRestaurar,
 }: {
   me: Profile; stage: Stage; busy: boolean;
   /** El pedido, para las acciones que necesitan sus datos y no solo su etapa. */
@@ -4203,6 +4216,8 @@ function StageActions({
   onDuplicate: () => void; onDelete: () => void;
   /** «⚠ Reportar» una falta del vendedor (kpi-ventas). */
   reportaFalta: boolean; onReportarFalta: () => void;
+  /** «↩ Iniciar devolución» (440): `null`, no se ofrece. */
+  devolucion: ReturnType<typeof ofertaDeDevolucion>; onIniciarDevolucion: () => void;
   /** «↩ Restaurar orden» (admin, en una anulada): abre su confirmación. */
   onRestaurar: () => void;
 }) {
@@ -4210,7 +4225,7 @@ function StageActions({
   // «Dejar en tienda» (D-224) se abre desde el menú; su formulario se pinta aquí, en el sitio de su botón de antes.
   const [dejarAbierto, setDejarAbierto] = useState(false);
   const fa = accionesDeLaFicha({
-    yo: me, pedido: { ...pedido, stage }, edicion, etapaDeEnvio, puedeRecibirla, deshaceAqui, borraAqui, ocupado: busy, reportaFalta,
+    yo: me, pedido: { ...pedido, stage }, edicion, etapaDeEnvio, puedeRecibirla, deshaceAqui, borraAqui, ocupado: busy, reportaFalta, devolucion, esDevolucion: esDevolucion(pedido),
     deshacerRecogida: deshacerLaRecogida,
     salidaEn: departedAt, llegadaEn: arrivedAt,
     abierto: {
@@ -4246,6 +4261,7 @@ function StageActions({
     politica: onPrintPolicy,
     duplicar: onDuplicate,
     reportar_falta: onReportarFalta,
+    iniciar_devolucion: onIniciarDevolucion,
     restaurar: onRestaurar,
     rechazar: () => setShowReject(true),
     anular: () => setShowCancel(true),

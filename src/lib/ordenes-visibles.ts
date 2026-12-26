@@ -6,6 +6,7 @@ import { esDeMisTiendas } from "@/lib/almacen";
 import { facturasDeLaOrden } from "@/lib/agregar-material";
 import { vaAAtrasadas } from "@/lib/atrasadas";
 import { textoDeRelevoParaBuscar } from "@/lib/relevo-etiqueta";
+import { textoDeDevolucionParaBuscar } from "@/lib/devolucion-etiqueta";
 import { alcanceDelPanel, esDelAlcance, type AlcanceDelPanel } from "@/lib/panel-por-tienda";
 
 /**
@@ -228,6 +229,8 @@ export function coincideConLaBusqueda(d: Delivery, busqueda: string): boolean {
     d.delivery_address, d.contact, d.assigned_driver, d.delivery_name, d.pickup_name,
     // D-898 (256): un paso de relevo también se encuentra por su etiqueta entera («tr-1111-a») o por «transfer».
     textoDeRelevoParaBuscar(d),
+    // 440: una devolución, por «de-170059», «de-fz487» o «devolución».
+    textoDeDevolucionParaBuscar(d),
   ].map((x) => String(x ?? "").toLowerCase()).join(" ");
   return hay.includes(needle);
 }

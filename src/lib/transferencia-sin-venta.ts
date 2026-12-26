@@ -12,6 +12,7 @@
  *   sigue teniendo una tienda: la que manda el material, que es la que de verdad lo mueve.
  */
 import type { NamedLocation, OrderTypeRule } from "./types";
+import { esDevolucion } from "./devolucion-etiqueta";
 
 export function esTransferenciaSinVenta(regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">): boolean {
   return regla.storeToStore === true && regla.homeIsDestination !== true;
@@ -25,7 +26,10 @@ export function tiendaDeLaRecogida(pickupName: string | null | undefined, tienda
 }
 
 /** En una transferencia, `store` sigue a la recogida; en los demás tipos no se toca. */
-export function conTiendaDeLaRecogida<T extends { pickup_name?: string | null; store?: string | null }>(p: T, tiendas: readonly NamedLocation[], regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">): T {
+export function conTiendaDeLaRecogida<T extends { pickup_name?: string | null; store?: string | null; order_code?: string | null; devolucion_num?: number | null }>(p: T, tiendas: readonly NamedLocation[], regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">): T {
   if (!esTransferenciaSinVenta(regla)) return p;
-  return { ...p, store: tiendaDeLaRecogida(p.pickup_name, tiendas) };
+  const tienda = tiendaDeLaRecogida(p.pickup_name, tiendas);
+  // 440: la devolución que se recoge en casa del cliente conserva su tienda (a la que vuelve); sin ella nadie la vería como suya.
+  if (!tienda && esDevolucion(p)) return p;
+  return { ...p, store: tienda };
 }

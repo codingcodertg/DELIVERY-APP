@@ -3,6 +3,8 @@
 import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
+import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { createPortal } from "react-dom";
 import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
@@ -193,6 +195,7 @@ export const ORDER_COLUMNS: OrderColumn[] = [
     value: (d) => d.delivery_fee,
     filterLabel: (v) => (v == null ? "—" : fmtMoney(Number(v))),
     cell: (d, { t }) => {
+      if (esDevolucion(d)) return "—"; // 440: una devolución no se cobra; no es una tarifa que falte
       if (d.delivery_fee == null) return <span className="no-fee">🚩 {t("NO FEE", "SIN TARIFA")}</span>;
       if (Number(d.delivery_fee) === 0) return <span className="no-fee">🚩 {fmtMoney(0)}</span>;
       return fmtMoney(d.delivery_fee);
@@ -317,7 +320,7 @@ const ID_COLUMN: OrderColumn = {
                   driver shouldn't have to decode an abbreviation. */}
               {d.store && <span className="store-tag">{d.store}</span>}
             </span>
-            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><PastillaDeRegreso d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} conSO={false} /></span>
+            <span className="drv-r drv-code">ID #{orderLabel(d)} <PastillaDeRelevo d={d} lang={lang} /><PastillaDeDevolucion d={d} lang={lang} /><PastillaDeRegreso d={d} lang={lang} /><ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} conSO={false} /></span>
             <SODeLaTarjeta d={d} lang={lang} />
             {/* D-1018: en el teléfono la rechazada dice por qué en su tarjeta (en la tabla va junto a la pastilla de etapa). */}
             {d.stage === "rejected" && (d.rejected_reason ?? "").trim() && (
@@ -329,7 +332,7 @@ const ID_COLUMN: OrderColumn = {
             #{orderLabel(d)}
             {accionEnLinea}
             {/* D-898 (256): un paso de transferencia por relevo, con su pastilla junto al número. */}
-            <PastillaDeRelevo d={d} lang={lang} style={{ marginLeft: 6 }} /><PastillaDeRegreso d={d} lang={lang} />
+            <PastillaDeRelevo d={d} lang={lang} style={{ marginLeft: 6 }} /><PastillaDeDevolucion d={d} lang={lang} style={{ marginLeft: 6 }} /><PastillaDeRegreso d={d} lang={lang} />
             <ChipDelPasoDeLaFila d={d} lang={lang} style={{ marginLeft: 6 }} />
             {/* Status stack, right-aligned: where the order stands, then what
                 it is. Mobile-only; desktop has its own Stage/Type/Store

@@ -6,6 +6,12 @@ import { reportSalesFault } from "@/app/(app)/faltas-de-ventas-actions";
 import { FAULT_TYPES, MAX_NOTA, responsableDeLaOrden, type TipoDeFalta } from "@/lib/faltas-de-ventas";
 import type { Delivery, Profile } from "@/lib/types";
 
+/** A quién se le puede cargar, para el desplegable: ventas, gerentes y oficina, más quien ya está elegido. */
+export function opcionesDeResponsable<T extends Pick<Profile, "id" | "full_name" | "role">>(users: readonly T[], elegido: string): T[] {
+  return users.filter((u) => u.role === "sales" || u.role === "manager" || u.role === "accounting" || u.id === elegido)
+    .sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? ""));
+}
+
 /**
  * «⚠ Reportar» una falta del vendedor sobre esta orden (rama kpi-ventas). Lo abren admin y gerente desde la
  * ficha de la orden (también la que abre una parada del Gestor de rutas). Tipo, nota opcional y el vendedor responsable
@@ -24,10 +30,7 @@ export function ReportarFalta({ pedido, users, onClose, onSaved }: {
   const [vendedor, setVendedor] = useState<string>(responsableDeLaOrden(pedido) ?? "");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const opciones = useMemo(() => {
-    const l = users.filter((u) => u.role === "sales" || u.role === "manager" || u.role === "accounting" || u.id === vendedor);
-    return [...l].sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? ""));
-  }, [users, vendedor]);
+  const opciones = useMemo(() => opcionesDeResponsable(users, vendedor), [users, vendedor]);
   const orden = pedido.order_code || (pedido.order_no != null ? String(pedido.order_no) : "—");
   const cliente = pedido.account || pedido.delivery_name || "—";
 
