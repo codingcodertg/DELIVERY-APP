@@ -154,7 +154,14 @@ function Formulario() {
             </ul>
           )}
         <label htmlFor="chat-admin-buscar">{t("Add someone", "Añadir a alguien")}</label>
-        <input id="chat-admin-buscar" type="search" autoComplete="off" value={busqueda} placeholder={t("Search by name", "Buscar por nombre")} onChange={(e) => setBusqueda(e.target.value)} />
+        <input id="chat-admin-buscar" type="search" autoComplete="off" value={busqueda} placeholder={t("Search by name", "Buscar por nombre")} onChange={(e) => setBusqueda(e.target.value)}
+          // Enter añade a la primera persona que coincide: nombre, Enter, nombre, Enter, Guardar.
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || ocupado || !busqueda.trim()) return;
+            const primera = paraElEnsayo(personas, piloto, busqueda)[0];
+            if (!primera) return;
+            e.preventDefault(); setPiloto((l) => conPersona(l, primera.id)); setBusqueda("");
+          }} />
         {busqueda.trim() !== "" && (
           <ul className="chat-admin-personas">
             {paraElEnsayo(personas, piloto, busqueda).map((p) => (

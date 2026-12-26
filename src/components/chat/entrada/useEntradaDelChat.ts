@@ -36,6 +36,8 @@ async function pregunta(): Promise<LoQueSabe | null> {
   let yo: string | null = null;
   try {
     if (LOCAL_MODE) {
+      // Solo en el demo: ?acceso=no-se-sabe enseña el estado «no se pudo comprobar» sin tener que cortar la red.
+      if (new URLSearchParams(window.location.search).get("acceso") === "no-se-sabe") return { yo: null, modo: "sin-saber" };
       const { yo: demo, ...acceso } = await fuenteDelChat().acceso();
       return { yo: demo, modo: modoDeLaEntrada({ data: acceso, error: null }) };
     }
