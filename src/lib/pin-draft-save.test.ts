@@ -176,7 +176,7 @@ describe("la ficha usa esa regla, y las dos vías de mapa la comparten", () => {
     expect(src).not.toContain("as PinSource | null");
   });
   it("y limpiar el borrador limpia también su procedencia, en los dos mapas", () => {
-    expect(src.match(/setPinDraft\(null\); setPinDraftSource\(null\); setShowPinPicker\(false\);/g) ?? []).toHaveLength(4);
+    expect(src.match(/setPinDraft\(null\); setPinDraftSource\(null\); setShowPinPicker\(false\);/g) ?? []).toHaveLength(5);
   });
   it("el aviso del chofer sigue dependiendo de «manual» — es la razón de todo esto", () => {
     expect(src).toMatch(/order\.delivery_pin_source === "manual" && \(/);
