@@ -58,6 +58,7 @@ export { valorDeCapacitacion as valorDeEnsenanza };
  */
 export const RPC_QUE_SOLO_LEEN = [
   "chat_mi_acceso", "chat_resumen", "chat_es_miembro", "chat_admin_conversaciones", "chat_admin_mensajes", // 441: iFloor Chat; solo leen.
+  "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.

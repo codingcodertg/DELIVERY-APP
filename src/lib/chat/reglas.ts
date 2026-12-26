@@ -1,5 +1,5 @@
 import {
-  LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, urlDeConversacion,
+  LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, NOMBRE_DEL_CHAT, urlDeConversacion,
   type AccionDeConversacion, type AccionDeMensaje, type CambiosDeCanal, type Envio, type TipoDeConversacion,
 } from "./contrato";
 
@@ -107,29 +107,47 @@ export function leeAccionDeConversacion(x: unknown): AccionDeConversacion | null
 // El aviso al teléfono
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** ¿El aviso enseña el principio del mensaje? En false dice solo «Mensaje nuevo». Pregunta abierta con el dueño: se cambia aquí. */
-export const AVISO_ENSENA_EL_TEXTO: boolean = true;
+/**
+ * Qué se lee en la pantalla bloqueada. «neutro»: que hay un mensaje, sin decir de quién ni qué dice. «texto»: el autor y
+ * el principio del mensaje. NO se pone en «texto» hasta que pasen LAS DOS cosas: que el dueño lo decida, y que
+ * device_tokens esté arreglado (un teléfono que cambió de manos puede seguir registrado a nombre de la persona anterior).
+ */
+export type DetalleDelAviso = "neutro" | "texto";
+export const DETALLE_DEL_AVISO: DetalleDelAviso = "neutro";
 export const LARGO_DEL_AVISO = 140;
 
 export interface DatosDelTexto {
   conversacion_id: string;
   mensaje_id: string;
-  autor: string;
-  cuerpo: string;
   tipo: TipoDeConversacion;
   /** El nombre del canal; en un directo, null. */
   nombre: string | null;
-  /** El idioma de quien lo recibe. Solo cuenta cuando el aviso no enseña el texto. */
+  /** Solo un «false» claro es público: si no se sabe, se trata como privado. */
+  privado: boolean | null | undefined;
+  /** El idioma de quien lo recibe. */
   es: boolean;
+  /** Solo con «texto». Si faltan, el aviso sale neutro. */
+  autor?: string;
+  cuerpo?: string;
 }
 
-/** Lo que se le pasa a `enviaAPersona`. `data` lleva solo ids. */
-export function textoDelAviso(d: DatosDelTexto, ensena = AVISO_ENSENA_EL_TEXTO) {
-  const letras = [...d.cuerpo.replace(/\s+/g, " ").trim()];
-  const principio = letras.length > LARGO_DEL_AVISO ? letras.slice(0, LARGO_DEL_AVISO - 1).join("").trimEnd() + "…" : letras.join("");
+function visible(d: DatosDelTexto, detalle: DetalleDelAviso): { title: string; body: string } {
+  const canal = d.tipo === "canal" && d.nombre ? "#" + d.nombre : null;
+  if (detalle === "texto" && d.autor && d.cuerpo) {
+    const letras = [...d.cuerpo.replace(/\s+/g, " ").trim()];
+    return {
+      title: d.autor + (canal ? " · " + canal : ""),
+      body: letras.length > LARGO_DEL_AVISO ? letras.slice(0, LARGO_DEL_AVISO - 1).join("").trimEnd() + "…" : letras.join(""),
+    };
+  }
+  if (canal && d.privado === false) return { title: canal, body: d.es ? "Mensaje nuevo" : "New message" };
+  return { title: NOMBRE_DEL_CHAT, body: d.es ? `Mensaje nuevo en ${NOMBRE_DEL_CHAT}` : `New message in ${NOMBRE_DEL_CHAT}` };
+}
+
+/** Lo que se le pasa a `enviaAPersona`. `url`, `tag` y `data` llevan solo ids. */
+export function textoDelAviso(d: DatosDelTexto, detalle: DetalleDelAviso = DETALLE_DEL_AVISO) {
   return {
-    title: d.autor + (d.tipo === "canal" && d.nombre ? " · #" + d.nombre : ""),
-    body: ensena ? principio : d.es ? "Mensaje nuevo" : "New message",
+    ...visible(d, detalle),
     url: urlDeConversacion(d.conversacion_id, d.mensaje_id),
     tag: "chat:" + d.conversacion_id,
     data: { kind: "chat", c: d.conversacion_id, m: d.mensaje_id },

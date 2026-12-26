@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { ChatCerrado, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatCerrado, ChatSinComprobar, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
 import { PrefsConIdioma } from "@/lib/prefs";
 import { accessibleModules, canReachHub, HUB_TOOLS, herramientasDelLanzador, landingRoute, ROLE_ORDER } from "@/lib/constants";
 import { alcanceDe, otrasApps } from "@/lib/mapa-de-apps";
-import { sinBotonGeneral } from "@/lib/boton-general";
+import { EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, sinBotonGeneral } from "@/lib/boton-general";
 import { ayudaEnLaRuta } from "@/lib/ayuda-flotante";
 import { ACCESO_CERRADO, ErrorDeChat, RUTA_DEL_CHAT, type Acceso, type ConversacionParaAdmin, type FilaDeResumen, type MensajeParaAdmin } from "./contrato";
 import {
   conPersona, contadorDeFila, diasValidos, enElChat, errorEnPalabras, filtraConversaciones, juntaMensajes, mismaLista, modoDeLaEntrada,
-  nombreDeConversacion, paraElEnsayo, recientesDelChat, sinLeerDelChat, sinPersona, tieneElChat, trozosDeTexto,
+  nombreDeConversacion, paraElEnsayo, puedeCambiarElGeneral, recientesDelChat, sinLeerDelChat, sinPersona, tieneElChat, trozosDeTexto,
 } from "./entrada";
 
 const es = (_en: string, e: string) => e;
@@ -22,22 +22,42 @@ const fila = (x: Partial<FilaDeResumen>): FilaDeResumen => ({
 });
 
 describe("qué enseña la burbuja", () => {
-  it("todas las combinaciones de puedo y para_todos", () => {
-    expect(modoDeLaEntrada({ puedo: false, para_todos: false })).toBe("siempre");
-    expect(modoDeLaEntrada({ puedo: true, para_todos: false })).toBe("ensayo");
-    expect(modoDeLaEntrada({ puedo: true, para_todos: true })).toBe("rapida");
+  const bien = (x: Partial<Acceso>) => modoDeLaEntrada({ data: [{ ...ACCESO_CERRADO, ...x }], error: null });
+  const falla = (code: unknown, data: unknown = null) => modoDeLaEntrada({ data, error: { code, message: "x" } });
+
+  it("respuesta correcta: las combinaciones de puedo y para_todos; ser admin no cambia nada", () => {
+    expect(bien({})).toBe("siempre");
+    expect(bien({ puedo: true })).toBe("ensayo");
+    expect(bien({ puedo: true, para_todos: true })).toBe("rapida");
     // Encendido para todos y esta sesión no: es «Cambiar usuario». No vuelve al chat de antes de esa persona.
-    expect(modoDeLaEntrada({ puedo: false, para_todos: true })).toBe("cerrada");
+    expect(bien({ para_todos: true })).toBe("cerrada");
+    expect(bien({ soy_admin: true, vista_admin: true, aviso_aceptado: true })).toBe("siempre");
+    expect(modoDeLaEntrada({ data: ACCESO_CERRADO, error: null })).toBe("siempre"); // la fila suelta también vale
   });
 
-  it("sin respuesta, cerrado o con basura: la de siempre; ser admin no cambia nada", () => {
-    expect(modoDeLaEntrada(null)).toBe("siempre");
-    expect(modoDeLaEntrada(undefined)).toBe("siempre");
-    expect(modoDeLaEntrada(ACCESO_CERRADO)).toBe("siempre");
-    expect(modoDeLaEntrada({ ...ACCESO_CERRADO, soy_admin: true, vista_admin: true, aviso_aceptado: true } as Acceso)).toBe("siempre");
-    expect(modoDeLaEntrada({} as never)).toBe("siempre");
-    expect(modoDeLaEntrada({ puedo: "true", para_todos: 1 } as never)).toBe("siempre");
-  });
+  it.each(["PGRST202", "42883"])("la función no existe (%s): la de siempre", (code) => expect(falla(code)).toBe("siempre"));
+
+  it.each([
+    ["la llamada no terminó (red, excepción)", null],
+    ["fallo de red del cliente", { data: null, error: { code: "", message: "TypeError: Failed to fetch" } }],
+    ["401", { data: null, error: { code: "PGRST301", message: "JWT expired" } }],
+    ["403", { data: null, error: { code: "42501", message: "permission denied" } }],
+    ["500", { data: null, error: { code: "XX000", message: "x" } }],
+    ["504 sin código", { data: null, error: { message: "upstream" } }],
+    ["otro código", { data: null, error: { code: "57014" } }],
+    ["un error manda aunque traiga datos", { data: [ACCESO_CERRADO], error: { code: "57014" } }],
+    ["un código que no es texto", { data: null, error: { code: 42883 } }],
+    ["data null", { data: null, error: null }],
+    ["data undefined", { data: undefined, error: null }],
+    ["sin filas", { data: [], error: null }],
+    ["dos filas", { data: [ACCESO_CERRADO, ACCESO_CERRADO], error: null }],
+    ["una fila vacía", { data: [{}], error: null }],
+    ["puedo como texto", { data: [{ ...ACCESO_CERRADO, puedo: "false" }], error: null }],
+    ["para_todos null", { data: [{ ...ACCESO_CERRADO, para_todos: null }], error: null }],
+    ["para_todos como número", { data: [{ ...ACCESO_CERRADO, para_todos: 0 }], error: null }],
+    ["falta un dato", { data: [{ puedo: false, para_todos: false }], error: null }],
+    ["un texto", { data: "false", error: null }],
+  ])("no se sabe: %s", (_caso, r) => expect(modoDeLaEntrada(r)).toBe("sin-saber"));
 
   it("en el chat y debajo no hay burbuja; la Ayuda sigue escuchando ahí; dentro de otra persona el botón sale siempre", () => {
     for (const r of ["/home/chat", "/home/chat/ajustes", "/home/chat/administrador"]) {
@@ -86,7 +106,7 @@ describe("el panel de la burbuja", () => {
     const html = pinta(createElement(EntradaRapida, {
       onCerrar: () => {},
       entrada: {
-        modo: "rapida", yo: "yo", sinLeer: 2, fallo: false, refresca: () => {},
+        modo: "rapida", yo: "yo", sinLeer: 2, fallo: false, refresca: () => {}, comprueba: () => {}, preguntando: false,
         filas: [fila({ conversacion_id: "c-1", sin_leer: 2 })],
         personas: [{ id: "a", full_name: "Ana <b>Prueba</b>", store: null, role: null, title: null, avatar_url: null, left_at: null }],
       },
@@ -102,48 +122,12 @@ describe("el panel de la burbuja", () => {
     expect(pinta(createElement(ChatCerrado, { onCerrar: () => {} }), "en")).toContain("iFloor Chat is not available in this session");
   });
 
-  it("cerrada: ChatFlotante no toca la base, no abre canal y cuenta 0; en «siempre», sí pide lo de antes", async () => {
-    // Sin DOM: los efectos se apuntan al pintar y se corren después, con todo lo de fuera simulado.
-    const corre = async (modo: string) => {
-      vi.resetModules();
-      const base: string[] = [];
-      const cuentas: number[] = [];
-      const efectos: (() => void)[] = [];
-      vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, dispatchEvent: (e: CustomEvent<number>) => cuentas.push(e.detail) });
-      vi.stubGlobal("localStorage", { getItem: () => null });
-      vi.doMock("react", async (original) => ({ ...(await original<typeof import("react")>()), useEffect: (f: () => void) => { efectos.push(f); } }));
-      vi.doMock("next/navigation", () => ({ usePathname: () => "/home" }));
-      vi.doMock("@/lib/prefs", () => ({ usePrefs: () => ({ t: es, lang: "es" }) }));
-      vi.doMock("@/lib/supabase/client", () => ({ createClient: () => ({
-        auth: { getUser: async () => { base.push("getUser"); return { data: { user: { id: "yo" } } }; } },
-        from: (tabla: string) => {
-          base.push(tabla);
-          const q = { select: () => q, eq: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: { id: "yo" } }), then: (r: (x: unknown) => void) => r({ data: [] }) };
-          return q;
-        },
-        channel: (c: string) => { base.push("canal " + c); throw new Error("no toca"); },
-      }) }));
-      vi.doMock("@/components/chat/entrada/useEntradaDelChat", () => ({ useEntradaDelChat: () => ({ modo, yo: "yo", filas: null, personas: null, sinLeer: 7, fallo: false, refresca() {} }) }));
-      try {
-        const { ChatFlotante } = await import("@/components/ChatFlotante");
-        const html = renderToStaticMarkup(createElement<{ sinBurbuja?: boolean }>(ChatFlotante, { sinBurbuja: true }));
-        expect(efectos.length).toBeGreaterThan(5);
-        efectos.forEach((f) => f());
-        await new Promise((r) => setTimeout(r, 0));
-        return { base, cuentas, html };
-      } finally {
-        for (const m of ["react", "next/navigation", "@/lib/prefs", "@/lib/supabase/client", "@/components/chat/entrada/useEntradaDelChat"]) vi.doUnmock(m);
-        vi.unstubAllGlobals();
-        vi.resetModules();
-      }
-    };
-    const cerrada = await corre("cerrada");
-    expect(cerrada.base).toEqual([]);
-    expect(new Set(cerrada.cuentas)).toEqual(new Set([0]));
-    expect(cerrada.html).toBe("");
-    expect((await corre("siempre")).base).toContain("chat_messages"); // la prueba sí ve las consultas cuando las hay
-    expect((await corre("rapida")).base).toEqual([]);
-  }, 30_000); // carga el componente tres veces: con la máquina ocupada, 5 s se quedan cortos
+  it("si no se pudo saber, una línea y «Reintentar», en los dos idiomas", () => {
+    const x = createElement(ChatSinComprobar, { onCerrar: () => {}, onReintentar: () => {}, preguntando: false });
+    expect(pinta(x)).toContain("No se pudo comprobar el chat. Reintenta.");
+    expect(pinta(x)).toContain(">Reintentar</button>");
+    expect(pinta(x, "en")).toContain("We couldn&#x27;t check the chat. Try again.");
+  });
 
   it("puerta: el chat de siempre solo se pide en «siempre» y «ensayo», y la burbuja no abre canal en vivo del nuevo", () => {
     const chat = leer("src/components/ChatFlotante.tsx");
@@ -152,7 +136,7 @@ describe("el panel de la burbuja", () => {
     expect(chat).toContain('{nuevo.modo === "ensayo" && (');
     const gancho = leer("src/components/chat/entrada/useEntradaDelChat.ts");
     expect(gancho.split(".acceso()").length - 1).toBe(1);
-    expect(gancho).not.toContain(".escuchar(");
+    expect(gancho).not.toMatch(/\.escuchar\(|setInterval|setTimeout/);
   });
 
   it("puerta: la vista de administrador solo lee", () => {
@@ -160,6 +144,168 @@ describe("el panel de la burbuja", () => {
     expect([...vista.matchAll(/fuenteDelChat\(\)\.([\w.]+)\(/g)].map((m) => m[1]).sort()).toEqual(["admin.conversaciones", "admin.mensajes", "personas"]);
     expect(vista).not.toMatch(/dangerouslySetInnerHTML|<textarea/);
   });
+});
+
+/**
+ * ChatFlotante con su gancho de verdad. Aquí no hay DOM: un React mínimo guarda el estado entre vueltas y corre los efectos
+ * cuando cambian sus dependencias, y la base es de mentira y apunta todo lo que se le pide.
+ */
+describe("ChatFlotante, de la respuesta de la base a lo que pide y enseña", () => {
+  type Res = { data: unknown; error: unknown };
+  const SI = (x: Partial<Acceso>): Res => ({ data: [{ ...ACCESO_CERRADO, ...x }], error: null });
+  const AUSENTE: Res = { data: null, error: { code: "PGRST202" } };
+  const CAIDA: Res = { data: null, error: { code: "", message: "Failed to fetch" } };
+  const DEL_VIEJO = ["getUser", "profiles", "perfiles_publicos", "chat_messages", "canal chat-yo"];
+  const SIMULADOS = ["react", "next/navigation", "@/lib/prefs", "@/lib/supabase/client"];
+  afterEach(() => { for (const m of SIMULADOS) vi.doUnmock(m); vi.unstubAllGlobals(); vi.resetModules(); });
+
+  async function monta(contesta: () => Res | Promise<Res>) {
+    vi.resetModules();
+    const base: string[] = [], cuentas: number[] = [];
+    const mundo = { yo: "yo" as string | null, ruta: "/home", contesta };
+    type Hueco = { v?: unknown; deps?: readonly unknown[]; suelta?: (() => void) | void };
+    const huecos: Hueco[] = [];
+    let i = 0, sucio = true, porCorrer: (() => void)[] = [];
+    const hueco = (inicio: () => Hueco) => (huecos[i] ??= inicio(), huecos[i++]);
+    const cambia = (h: Hueco, deps?: readonly unknown[]) => !h.deps || !deps || deps.some((d, k) => !Object.is(d, h.deps![k]));
+    const memo = (f: () => unknown, deps: readonly unknown[]) => { const h = hueco(() => ({})); if (cambia(h, deps)) { h.v = f(); h.deps = deps; } return h.v; };
+    vi.doMock("react", async (original) => ({
+      ...(await original<typeof import("react")>()),
+      useState: (x: unknown) => {
+        const h = hueco(() => ({ v: typeof x === "function" ? x() : x }));
+        return [h.v, (n: unknown) => { const v = typeof n === "function" ? n(h.v) : n; if (!Object.is(v, h.v)) { h.v = v; sucio = true; } }];
+      },
+      useRef: (x: unknown) => hueco(() => ({ v: { current: x } })).v,
+      useMemo: memo,
+      useCallback: (f: unknown, deps: readonly unknown[]) => memo(() => f, deps),
+      useEffect: (f: () => (() => void) | void, deps?: readonly unknown[]) => {
+        const h = hueco(() => ({}));
+        if (cambia(h, deps)) porCorrer.push(() => { h.suelta?.(); h.deps = deps; h.suelta = f(); });
+      },
+    }));
+    const oyentes = new Map<string, Set<(e: Event) => void>>();
+    const oye = {
+      addEventListener: (n: string, f: (e: Event) => void) => { oyentes.set(n, (oyentes.get(n) ?? new Set()).add(f)); },
+      removeEventListener: (n: string, f: (e: Event) => void) => { oyentes.get(n)?.delete(f); },
+    };
+    vi.stubGlobal("window", { ...oye, dispatchEvent: (e: CustomEvent<number>) => { if (e.type === EVENTO_CHAT_SIN_LEER) cuentas.push(e.detail); oyentes.get(e.type)?.forEach((f) => f(e)); } });
+    vi.stubGlobal("document", { hidden: false, ...oye });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+    vi.doMock("next/navigation", () => ({ usePathname: () => mundo.ruta }));
+    vi.doMock("@/lib/prefs", () => ({ usePrefs: () => ({ t: es, lang: "es" }) }));
+    vi.doMock("@/lib/supabase/client", () => ({ createClient: () => ({
+      auth: {
+        getSession: async () => ({ data: { session: mundo.yo ? { user: { id: mundo.yo } } : null }, error: null }),
+        getUser: async () => { base.push("getUser"); return { data: { user: { id: mundo.yo } } }; },
+      },
+      rpc: async (f: string) => { base.push("rpc " + f); return f === "chat_mi_acceso" ? mundo.contesta() : { data: [], error: null }; },
+      from: (tabla: string) => {
+        base.push(tabla);
+        const filas = tabla === "chat_messages" ? [{ id: "m1", from_user: "otra", to_user: mundo.yo, body: "secreto", created_at: "2026-12-26T10:00:00Z", read_at: null }] : [];
+        const q: Record<string, unknown> = { maybeSingle: async () => ({ data: { id: mundo.yo, full_name: "Persona Uno" } }), then: (r: (x: unknown) => void) => r({ data: filas, error: null }) };
+        for (const k of ["select", "eq", "is", "order", "limit"]) q[k] = () => q;
+        return q;
+      },
+      channel: (c: string) => { base.push("canal " + c); const ch = { on: () => ch, subscribe: () => ch, c }; return ch; },
+      removeChannel: async (ch: { c: string }) => { base.push("suelta " + ch.c); },
+    }) }));
+    const { ChatFlotante } = await import("@/components/ChatFlotante");
+    let vista: React.ReactElement<Record<string, unknown>> | null = null;
+    const asienta = async () => {
+      for (let n = 0, quieto = 0; quieto < 3; n++) {
+        if (n > 80) throw new Error("no se asienta");
+        if (sucio) {
+          sucio = false; i = 0; porCorrer = [];
+          vista = ChatFlotante({ sinBurbuja: true }) as typeof vista;
+          for (const f of porCorrer) f();
+          quieto = 0;
+        } else quieto++;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    };
+    const pasa = async (f: () => void) => { f(); sucio = true; await asienta(); };
+    await asienta();
+    return {
+      base, cuentas, mundo, pasa,
+      abre: () => pasa(() => { window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_CHAT)); }),
+      cierra: () => pasa(() => (vista!.props.onCerrar as () => void)()),
+      reintenta: () => pasa(() => (vista!.props.onReintentar as () => void)()),
+      panel: () => (vista === null ? null : typeof vista.type === "function" ? vista.type.name : "ChatDeSiempre"),
+      preguntas: () => base.filter((x) => x === "rpc chat_mi_acceso").length,
+      delViejo: () => base.filter((x) => DEL_VIEJO.includes(x)),
+    };
+  }
+
+  it("función ausente: el chat de siempre, como hoy, y con una sola pregunta por carga", async () => {
+    const c = await monta(() => AUSENTE);
+    expect(c.delViejo()).toEqual(DEL_VIEJO);
+    expect(c.cuentas.at(-1)).toBe(1);
+    await c.abre();
+    expect(c.panel()).toBe("ChatDeSiempre");
+    expect(c.preguntas()).toBe(1);
+  }, 30_000);
+
+  it("mientras se pregunta: ni lecturas, ni canal, ni panel, ni número", async () => {
+    const c = await monta(() => new Promise<Res>(() => {}));
+    await c.abre();
+    expect([c.base, c.panel(), new Set(c.cuentas)]).toEqual([["rpc chat_mi_acceso"], null, new Set([0])]);
+  }, 30_000);
+
+  it("cerrada: ni lecturas ni canal, número 0 y la línea", async () => {
+    const c = await monta(() => SI({ para_todos: true }));
+    await c.abre();
+    expect([c.base, c.panel(), new Set(c.cuentas)]).toEqual([["rpc chat_mi_acceso"], "ChatCerrado", new Set([0])]);
+  }, 30_000);
+
+  it.each<[string, () => Res]>([["sin red", () => CAIDA], ["la llamada revienta", () => { throw new Error("red"); }], ["data null", () => ({ data: null, error: null })]])(
+    "no se sabe (%s): no toca el chat de siempre; pregunta al abrir y al reintentar, y con una respuesta buena pasa a su modo", async (_caso, falla) => {
+      const c = await monta(falla);
+      expect(c.preguntas()).toBe(1);
+      await c.abre();
+      expect([c.panel(), c.preguntas()]).toEqual(["ChatSinComprobar", 2]);
+      await c.cierra(); await c.abre();
+      expect(c.preguntas()).toBe(3);
+      await c.reintenta();
+      expect([c.panel(), c.preguntas()]).toEqual(["ChatSinComprobar", 4]); // sigue sin saberse, y no se queda preguntando
+      expect([c.delViejo(), new Set(c.cuentas)]).toEqual([[], new Set([0])]);
+      c.mundo.contesta = () => SI({ puedo: true, para_todos: true });
+      await c.reintenta();
+      expect([c.panel(), c.preguntas(), c.delViejo()]).toEqual(["EntradaRapida", 5, ["perfiles_publicos"]]); // los nombres del chat nuevo
+    }, 30_000);
+
+  it("no se sabe y al reintentar la función no existe, o está cerrada: a cada cual lo suyo", async () => {
+    const c = await monta(() => CAIDA);
+    await c.abre();
+    c.mundo.contesta = () => SI({ para_todos: true });
+    await c.reintenta();
+    expect([c.panel(), c.delViejo()]).toEqual(["ChatCerrado", []]);
+    const d = await monta(() => CAIDA);
+    await d.abre();
+    d.mundo.contesta = () => AUSENTE;
+    await d.reintenta();
+    expect([d.panel(), d.delViejo()]).toEqual(["ChatDeSiempre", DEL_VIEJO]);
+  }, 30_000);
+
+  it("si el de siempre ya estaba y deja de saberse, se suelta su canal, el número vuelve a 0 y no queda a la vista", async () => {
+    const c = await monta(() => SI({}));
+    expect([c.delViejo(), c.cuentas.at(-1)]).toEqual([DEL_VIEJO, 1]);
+    c.mundo.contesta = () => CAIDA;
+    await c.pasa(() => { c.mundo.ruta = "/home/chat"; });
+    await c.pasa(() => { c.mundo.ruta = "/home"; });
+    expect(c.base).toContain("suelta chat-yo");
+    expect(c.cuentas.at(-1)).toBe(0);
+    await c.abre();
+    expect([c.panel(), c.delViejo()]).toEqual(["ChatSinComprobar", DEL_VIEJO]); // nada nuevo pedido
+  }, 30_000);
+
+  it("sin sesión no pregunta ni enseña nada", async () => {
+    const c = await monta(() => AUSENTE);
+    c.base.length = 0;
+    await c.pasa(() => { c.mundo.yo = null; c.mundo.ruta = "/login"; });
+    await c.pasa(() => { c.mundo.ruta = "/home"; });
+    await c.abre();
+    expect([c.panel(), c.preguntas(), c.delViejo(), c.cuentas.at(-1)]).toEqual([null, 0, [], 0]);
+  }, 30_000);
 });
 
 describe("la tarjeta del hub", () => {
@@ -209,6 +355,11 @@ describe("la tarjeta del hub", () => {
 });
 
 describe("ajustes", () => {
+  it("el interruptor general: apagar siempre; encender, solo si consta que el cierre está aplicado", () => {
+    for (const listo of [true, false, null]) expect([listo, puedeCambiarElGeneral(true, listo)]).toEqual([listo, true]);
+    expect([true, false, null].map((l) => puedeCambiarElGeneral(false, l))).toEqual([true, false, false]);
+  });
+
   it("la lista del ensayo: añadir sin duplicar, quitar, y comparar sin importar el orden; no cambia la original", () => {
     const l = ["a", "b"];
     expect(conPersona(l, "c")).toEqual(["a", "b", "c"]);

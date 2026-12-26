@@ -233,6 +233,9 @@ export function fuenteDeSupabase(): FuenteDelChat {
         .select("activo, piloto, vista_admin, mencion_masiva_roles, borrados_dias, actualizado_en").eq("id", 1).maybeSingle()),
       // Puede cambiar mi propio acceso (entrar o salir del ensayo): se vuelve a preguntar.
       async cambiarAjustes(cambios) { await listo(cliente().rpc("chat_admin_ajustes", { p_cambios: cambios })); guardado = null; },
+      async listoParaTodos() {
+        try { return (await cliente().rpc("chat_cierre_del_chat_viejo")).data === true; } catch { return false; }
+      },
       async conversaciones() { return (await listo<ConversacionParaAdmin[] | null>(cliente().rpc("chat_admin_conversaciones"))) ?? []; },
       /**
        * Como «mensajes»: del más viejo al más nuevo. La base pide dejar antes el rastro del día (chat_admin_abrir): se deja

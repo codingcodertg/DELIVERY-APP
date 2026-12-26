@@ -82,9 +82,13 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   const nombreDeFila = useCallback((f: Pick<FilaDeResumen, "tipo" | "nombre" | "miembros">) => nombreDeConversacion(f, yo, estado.personas, guardados, t), [yo, estado.personas, guardados, t]);
 
   // ---- Ctrl+K, el título de la pestaña y los avisos cortos ----
+  const todoLeido = useRef(chat.hace.todoLeido);
+  useEffect(() => { todoLeido.current = chat.hace.todoLeido; });
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setVentana((x) => (x === null ? "saltar" : x === "saltar" ? null : x)); }
+      // Mayús+Esc: todo leído, desde cualquier parte de la pantalla.
+      else if (e.key === "Escape" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); todoLeido.current(); }
     };
     window.addEventListener("keydown", tecla);
     ponSaltar(() => setVentana("saltar"));

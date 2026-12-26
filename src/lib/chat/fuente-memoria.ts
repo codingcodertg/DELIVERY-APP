@@ -9,10 +9,10 @@ import {
  * encuentre aquí los mismos «no» que en la de verdad. Al recargar, todo vuelve a la siembra.
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
- * Los parámetros de dirección ?como=admin|ventas|chofer y ?acceso=cerrado|sin-aviso se leen aquí y en ningún otro sitio.
+ * Los parámetros de dirección ?como=admin|ventas|chofer ?acceso=cerrado|sin-aviso y ?cierre=falta se leen aquí y en ningún otro sitio.
  */
 export type Papel = "admin" | "ventas" | "chofer";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado" | "sin-aviso"; ahora?: () => number }
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado" | "sin-aviso"; cierre?: "falta"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string };
 type FilaDeMensaje = Mensaje & { versiones: number };
@@ -54,6 +54,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
   return {
     como: como === "ventas" || como === "chofer" ? como : "admin",
     acceso: acceso === "cerrado" || acceso === "sin-aviso" ? acceso : undefined,
+    cierre: q.get("cierre") === "falta" ? "falta" : undefined,
   };
 }
 
@@ -392,6 +393,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
         if (k.borrados_dias !== undefined && !(Number.isInteger(k.borrados_dias) && k.borrados_dias >= 0 && k.borrados_dias <= 3650)) no("no-valido");
         Object.assign(ajustes, k, { actualizado_en: iso() });
       },
+      async listoParaTodos() { return opciones.cierre !== "falta"; },
       async conversaciones() {
         exigeVistaAdmin();
         return [...conversaciones.values()].map((c) => ({

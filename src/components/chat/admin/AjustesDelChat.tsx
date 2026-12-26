@@ -7,7 +7,7 @@ import { ConfirmProvider, useConfirm } from "@/lib/confirm";
 import { ROLE_ORDER, roleLabel } from "@/lib/constants";
 import { usePrefs } from "@/lib/prefs";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, RUTA_DE_ADMINISTRADOR, type Ajustes, type CambioDeAjustes, type Persona } from "@/lib/chat/contrato";
-import { conPersona, diasValidos, errorEnPalabras, mismaLista, paraElEnsayo, sinPersona } from "@/lib/chat/entrada";
+import { conPersona, diasValidos, errorEnPalabras, mismaLista, paraElEnsayo, puedeCambiarElGeneral, sinPersona } from "@/lib/chat/entrada";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { useAcceso } from "./useAcceso";
 
@@ -42,6 +42,8 @@ function Formulario() {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [guardando, setGuardando] = useState<Bloque | null>(null);
   const [cambiado, setCambiado] = useState(false);
+  /** ¿Se puede encender para todos? `null`: aún no se sabe, y hasta entonces no. */
+  const [listo, setListo] = useState<boolean | null>(null);
   // Lo que se está editando; se iguala a lo guardado cada vez que se lee.
   const [piloto, setPiloto] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
@@ -59,6 +61,7 @@ function Formulario() {
   }, []);
   const carga = useCallback(() => {
     setFallo(null);
+    fuenteDelChat().admin.listoParaTodos().then(setListo, () => setListo(false));
     // Primero las personas: sin sus nombres, la lista del ensayo no se entiende.
     fuenteDelChat().personas().then(setPersonas).then(() => lee()).catch((e) => setFallo(errorEnPalabras(e, t)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` cambia con el idioma; no hay que volver a pedir nada
@@ -101,6 +104,7 @@ function Formulario() {
   const nDias = diasValidos(dias);
 
   const alternaActivo = async () => {
+    if (!puedeCambiarElGeneral(ajustes.activo, listo)) return;
     const enciende = !ajustes.activo;
     const si = await confirma(enciende
       ? t(`Turn ${NOMBRE_DEL_CHAT} on for everyone?\n\n• Everyone in the company will see the new chat.\n• The chat bubble will show the new chat instead of the current one.\n• The existing direct messages are checked again and anything missing is copied.`,
@@ -172,12 +176,18 @@ function Formulario() {
       <section className="card" aria-labelledby="chat-admin-activo">
         <div className="chat-admin-interruptor">
           <h3 id="chat-admin-activo">{t("On for everyone", "Encendido para todos")}</h3>
-          <Interruptor puesto={ajustes.activo} etiqueta="chat-admin-activo" disabled={ocupado} onClick={() => void alternaActivo()} />
+          <Interruptor puesto={ajustes.activo} etiqueta="chat-admin-activo" disabled={ocupado || !puedeCambiarElGeneral(ajustes.activo, listo)} onClick={() => void alternaActivo()} />
         </div>
         <p className="chat-admin-nota">
           {t("Everyone sees the new chat, the bubble changes to it, and the existing direct messages are checked and copied.",
             "Todos ven el chat nuevo, la burbuja cambia a él, y se repasa la copia de los directos de siempre.")}
         </p>
+        {listo === false && !ajustes.activo && (
+          <p className="chat-admin-atencion">
+            {t(`Before turning ${NOMBRE_DEL_CHAT} on for everyone, the update that closes the old chat inside “Switch user” has to be applied. Ask whoever maintains the hub.`,
+              `Antes de encender ${NOMBRE_DEL_CHAT} para todos hay que aplicar la actualización que cierra el chat de siempre dentro de “Cambiar usuario”. Pídesela a quien mantiene el hub.`)}
+          </p>
+        )}
         {dice("activo")}
       </section>
 

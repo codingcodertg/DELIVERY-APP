@@ -13,7 +13,7 @@ import {
 } from "@/lib/chat/chat";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT } from "@/lib/chat/contrato";
 import { enElChat } from "@/lib/chat/entrada";
-import { ChatCerrado, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
+import { ChatCerrado, ChatSinComprobar, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
 import { useEntradaDelChat } from "@/components/chat/entrada/useEntradaDelChat";
 
 /**
@@ -25,6 +25,7 @@ import { useEntradaDelChat } from "@/components/chat/entrada/useEntradaDelChat";
  * iFloor Chat (2026-12-26): qué se enseña lo decide `modoDeLaEntrada` con lo que contesta la base. Mientras el chat nuevo no
  * esté encendido para todos, este sigue siendo el de aquí abajo; a quien está en el ensayo le sale una fila para probar el
  * nuevo. Encendido para todos, el panel son las conversaciones del nuevo (`EntradaRapida`) y lo de abajo ni se pide.
+ * Mientras se pregunta, o si no se pudo saber, tampoco: ni mensajes, ni canal en vivo, ni número.
  */
 type Yo = { id: string; full_name: string; store: string | null; role: string | null };
 
@@ -83,9 +84,11 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
     })();
     return () => { vivo = false; };
   }, [sale, deSiempre, supabase]);
+  // Si deja de tocar el de siempre, lo que ya se había cargado se suelta (y con «yo», su canal en vivo).
+  useEffect(() => { if (!deSiempre) { setYo(null); setMensajes([]); setCon(null); } }, [deSiempre]);
 
   useEffect(() => {
-    if (!yo) return;
+    if (!yo || !deSiempre) return;
     const ch = supabase.channel(`chat-${yo.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `to_user=eq.${yo.id}` },
         (p) => setMensajes((l) => conMensaje(l, p.new as Mensaje)))
@@ -93,11 +96,11 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
         (p) => setMensajes((l) => conMensaje(l, p.new as Mensaje)))
       .subscribe();
     return () => { void supabase.removeChannel(ch); };
-  }, [yo, supabase]);
+  }, [yo, deSiempre, supabase]);
 
   const porId = useMemo(() => new Map(contactos.map((c) => [c.id, c])), [contactos]);
   const h = useMemo(() => (yo ? hilos(mensajes, yo.id) : new Map<string, Hilo>()), [mensajes, yo]);
-  const sinLeer = nuevo.modo === "rapida" ? nuevo.sinLeer : noLeidosTotal(h);
+  const sinLeer = nuevo.modo === "rapida" ? nuevo.sinLeer : deSiempre ? noLeidosTotal(h) : 0;
   // La burbuja general enseña el contador (D-623): se le manda cada vez que cambia.
   useEffect(() => { window.dispatchEvent(new CustomEvent(EVENTO_CHAT_SIN_LEER, { detail: sinLeer })); }, [sinLeer]);
   const hilo = con ? h.get(con) : undefined;
@@ -131,7 +134,10 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
 
   if (sale && !dentro && estado === "abierta" && nuevo.modo === "rapida") return <EntradaRapida entrada={nuevo} onCerrar={() => cambiaEstado("burbuja")} />;
   if (sale && !dentro && estado === "abierta" && nuevo.modo === "cerrada") return <ChatCerrado onCerrar={() => cambiaEstado("burbuja")} />;
-  if (!sale || !yo || dentro) return null;
+  if (sale && !dentro && estado === "abierta" && nuevo.modo === "sin-saber") {
+    return <ChatSinComprobar onReintentar={nuevo.comprueba} preguntando={nuevo.preguntando} onCerrar={() => cambiaEstado("burbuja")} />;
+  }
+  if (!sale || !yo || !deSiempre || dentro) return null;
   if (sinBurbuja && estado !== "abierta") return null;
 
   const hora = (iso: string) => new Date(iso).toLocaleTimeString(lang === "es" ? "es-MX" : "en-US", { hour: "numeric", minute: "2-digit" });

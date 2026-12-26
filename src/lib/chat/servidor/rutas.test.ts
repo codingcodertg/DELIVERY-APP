@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Las tres rutas con todo lo de fuera simulado: la base (con la sesión y con la llave de servicio), el POST de la señal,
 // el envío al teléfono y `after`. Nada sale de aquí.
 type Respuesta = { data: unknown; error: { code: string; message: string; details?: string } | null };
-type Consulta = { quien: "sesion" | "servicio"; tabla: string; op: string };
+type Consulta = { quien: "sesion" | "servicio"; tabla: string; op: string; columnas?: string };
 const g = vi.hoisted(() => ({
   sesion: true, token: "", libre: true, limites: [] as { clave: string; max: number; usuario?: string }[],
   rpc: [] as { quien: string; fn: string; args: Record<string, unknown> }[], consultas: [] as Consulta[],
@@ -28,7 +28,8 @@ function cliente(quien: "sesion" | "servicio") {
           return Promise.resolve(r).then(ok);
         },
       };
-      for (const f of ["select", "eq", "is"]) q[f] = () => q;
+      for (const f of ["eq", "is"]) q[f] = () => q;
+      q.select = (columnas: string) => { c.columnas = columnas; return q; };
       for (const f of ["insert", "update", "upsert", "delete"]) q[f] = () => { c.op = f; return q; };
       return q;
     },
@@ -52,7 +53,7 @@ vi.mock("@/lib/push-de-avisos-servidor", () => push);
 import { POST as conversacion } from "@/app/api/chat/conversacion/route";
 import { POST as enviar } from "@/app/api/chat/enviar/route";
 import { POST as mensaje } from "@/app/api/chat/mensaje/route";
-import { ESPERA_ANTES_DE_AVISAR_MS } from "./avisos";
+import { ESPERA_ANTES_DE_AVISAR_MS, avisaSiNoLoVio } from "./avisos";
 
 const YO = "00000000-0000-0000-0000-0000000000a0", ANA = "00000000-0000-0000-0000-0000000000a1", LUIS = "00000000-0000-0000-0000-0000000000a2";
 const C = "00000000-0000-0000-0000-0000000000c1", M = "00000000-0000-0000-0000-0000000000d1";
@@ -69,9 +70,9 @@ beforeEach(() => {
   g.respuesta = { data: [{ mensaje_id: M, mensaje_seq: 7, enviado_en: "2026-12-26T00:00:00Z", senal: [YO, ANA, LUIS] }], error: null };
   g.avisar = { data: [ANA, LUIS], error: null };
   g.tablas = {
-    chat_mensajes: { conversacion_id: C, autor_nombre: "Persona Uno", cuerpo: TEXTO, borrado_en: null }, chat_conversaciones: { tipo: "canal", nombre: "ventas" },
+    chat_mensajes: { conversacion_id: C, autor_nombre: "Persona Uno", cuerpo: TEXTO, borrado_en: null }, chat_conversaciones: { tipo: "canal", nombre: "ventas", privado: false },
     chat_miembros: [{ user_id: YO, leido_hasta: 7 }, { user_id: ANA, leido_hasta: 6 }, { user_id: LUIS, leido_hasta: "6" }],
-    chat_ajustes: { activo: true, piloto: [] }, profiles: [{ id: YO }, { id: ANA }, { id: LUIS }],
+    chat_ajustes: { activo: true, piloto: [] }, profiles: [{ id: YO, language: "es" }, { id: ANA, language: "es" }, { id: LUIS, language: "en" }],
   };
   red.mockClear(); red.mockImplementation(async () => new Response(null, { status: 202 }));
   push.enviaAPersona.mockClear(); errores.mockClear();
@@ -173,10 +174,37 @@ describe("el aviso al teléfono", () => {
   it("espera, y va exactamente a quien dijo la base; nada se escribe en la campana", async () => {
     expect(await corre()).toEqual([ANA, LUIS]);
     expect(push.enviaAPersona.mock.calls[0][2]).toEqual({
-      title: "Persona Uno · #ventas", body: TEXTO, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
+      title: "#ventas", body: "Mensaje nuevo", url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
     });
     expect(g.consultas.filter((c) => c.op !== "select" || c.tabla === "notifications")).toEqual([]);
     expect(g.rpc.filter((x) => x.quien === "servicio")).toEqual([{ quien: "servicio", fn: "chat_a_quien_avisar", args: { p_mensaje: M } }]);
+  });
+  const salieron = () => push.enviaAPersona.mock.calls.map((c) => c[2] as { title: string; body: string });
+  it("de un directo no sale ni el autor ni el texto, y ni siquiera se leen; cada quien en su idioma", async () => {
+    g.tablas.chat_conversaciones = { tipo: "directo", nombre: null, privado: true };
+    expect(await corre()).toEqual([ANA, LUIS]);
+    expect(JSON.stringify(salieron())).not.toMatch(new RegExp(TEXTO + "|Persona Uno"));
+    expect(salieron().map((m) => [m.title, m.body])).toEqual([["iFloor Chat", "Mensaje nuevo en iFloor Chat"], ["iFloor Chat", "New message in iFloor Chat"]]);
+    expect(g.consultas.filter((c) => c.quien === "servicio" && c.tabla === "chat_mensajes").map((c) => c.columnas)).toEqual(["borrado_en"]);
+  });
+  it.each([["privado", true], ["que no se sabe si es privado", undefined]])("de un canal %s no sale su nombre", async (_n, privado) => {
+    g.tablas.chat_conversaciones = { tipo: "canal", nombre: "recorte-secreto", privado };
+    await corre();
+    expect(salieron()).toHaveLength(2);
+    expect(JSON.stringify(salieron())).not.toContain("recorte-secreto");
+    expect(g.consultas.find((c) => c.tabla === "chat_conversaciones")?.columnas).toContain("privado");
+  });
+  it("si no se puede leer el idioma, suena igual y en inglés", async () => {
+    g.falla.profiles = true;
+    expect(await corre()).toEqual([ANA, LUIS]);
+    expect(salieron().map((m) => m.body)).toEqual(["New message", "New message"]);
+  });
+  it("con «texto» (apagado hoy) sí lleva autor y principio", async () => {
+    vi.useFakeTimers();
+    const p = avisaSiNoLoVio({ conversacion_id: C, mensaje_id: M, seq: 7 }, "texto");
+    await vi.advanceTimersByTimeAsync(ESPERA_ANTES_DE_AVISAR_MS);
+    await p;
+    expect(salieron()[0]).toMatchObject({ title: "Persona Uno · #ventas", body: TEXTO });
   });
   it("solo a quien está en la lista, aunque haya más miembros sin leer", async () => { g.avisar = { data: [LUIS], error: null }; expect(await corre()).toEqual([LUIS]); });
   it.each([["vacía", { data: [], error: null }], ["que no se pudo leer", { data: null, error: { code: "42883", message: "" } }]])("con la lista %s, nadie", async (_n, lista) => {

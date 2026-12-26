@@ -8,6 +8,7 @@ import {
  * Ajustes y de la vista de administrador. Puro: solo depende del contrato, para probarlo sin navegador ni base.
  *
  * La regla de fondo: con la 441 sin aplicar, o con sus interruptores como nacen, todo contesta lo mismo que antes de existir.
+ * Y si no se sabe, no se enseña nada: el chat de antes solo sale cuando consta que toca.
  */
 
 type T = (en: string, es: string) => string;
@@ -18,18 +19,30 @@ const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replac
 
 /**
  * Qué enseña la burbuja:
- * - `siempre`: el chat de antes, tal cual. Es la respuesta ante cualquier duda (sin función en la base, fallo, apagado).
+ * - `siempre`: el chat de antes, tal cual. SOLO si la base dice que la función no existe (la 441 sin aplicar) o si contesta
+ *   bien que el nuevo no le toca a esta persona.
  * - `ensayo`: el de antes, más la fila para probar el nuevo.
  * - `rapida`: las conversaciones del chat nuevo.
  * - `cerrada`: el nuevo ya es el de todos, pero esta sesión no puede usarlo (dentro de «Cambiar usuario», o de baja). Ni el
  *   chat de antes: sería dejar leer y escribir los directos de esa persona, justo lo que se cierra (el dueño, 2026-12-26).
+ * - `sin-saber`: cualquier otra cosa (sin red, sesión rechazada, otro error, una respuesta con otra forma). No se enseña ni
+ *   se pide ningún mensaje: si un fallo devolviera el chat de antes, bastaría con cortar la llamada para saltarse `cerrada`.
  */
-export type ModoDeLaEntrada = "siempre" | "ensayo" | "rapida" | "cerrada";
+export type ModoDeLaEntrada = "siempre" | "ensayo" | "rapida" | "cerrada" | "sin-saber";
 
-export function modoDeLaEntrada(acceso: Pick<Acceso, "puedo" | "para_todos"> | null | undefined): ModoDeLaEntrada {
-  const puedo = acceso?.puedo === true;
-  if (acceso?.para_todos === true) return puedo ? "rapida" : "cerrada";
-  return puedo ? "ensayo" : "siempre";
+/** Los códigos con los que la base dice «esa función no existe». */
+const FUNCION_AUSENTE: readonly unknown[] = ["PGRST202", "42883"];
+const DATOS_DEL_ACCESO = ["puedo", "aviso_aceptado", "para_todos", "soy_admin", "vista_admin"] as const satisfies readonly (keyof Acceso)[];
+
+/** `respuesta`: lo que devolvió `rpc("chat_mi_acceso")`, sin interpretar; `null` si la llamada ni terminó. */
+export function modoDeLaEntrada(respuesta: { data: unknown; error: unknown } | null): ModoDeLaEntrada {
+  if (!respuesta) return "sin-saber";
+  if (respuesta.error) return FUNCION_AUSENTE.includes((respuesta.error as { code?: unknown }).code) ? "siempre" : "sin-saber";
+  const { data } = respuesta;
+  const fila = (Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data) as Acceso | null | undefined;
+  if (!fila || DATOS_DEL_ACCESO.some((k) => typeof fila[k] !== "boolean")) return "sin-saber";
+  if (fila.para_todos) return fila.puedo ? "rapida" : "cerrada";
+  return fila.puedo ? "ensayo" : "siempre";
 }
 
 /** ¿Está en la pantalla del chat (o en Ajustes, o en la vista de administrador)? Ahí no van la burbuja ni su panel. */
@@ -98,6 +111,9 @@ export function paraElEnsayo<P extends Pick<Persona, "id" | "full_name">>(person
   return personas.filter((p) => !ya.has(p.id) && norm(p.full_name).includes(q))
     .sort((a, b) => norm(a.full_name).localeCompare(norm(b.full_name))).slice(0, cuantas);
 }
+
+/** ¿Se puede tocar el interruptor general? Apagar, siempre; encender, solo si consta que el chat de antes ya queda cerrado en sesiones ajenas. */
+export const puedeCambiarElGeneral = (activo: boolean, listo: boolean | null): boolean => activo || listo === true;
 
 /** Los días que se guardan los borrados: entero de 0 a 3650 (los límites de la base); `null` si no vale. */
 export function diasValidos(texto: string): number | null {

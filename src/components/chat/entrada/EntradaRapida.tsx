@@ -71,3 +71,16 @@ export function ChatCerrado({ onCerrar }: { onCerrar: () => void }) {
     </Panel>
   );
 }
+
+/** No se pudo saber qué chat toca: ni un mensaje, solo la línea y volver a preguntar. */
+export function ChatSinComprobar({ onReintentar, preguntando, onCerrar }: { onReintentar: () => void; preguntando: boolean; onCerrar: () => void }) {
+  const { t } = usePrefs();
+  return (
+    <Panel onCerrar={onCerrar}>
+      <p className="chat-entrada-nota" role="alert">
+        {t("We couldn't check the chat. Try again.", "No se pudo comprobar el chat. Reintenta.")}{" "}
+        <button type="button" className="btn btn-ghost btn-sm" disabled={preguntando} onClick={onReintentar}>{t("Try again", "Reintentar")}</button>
+      </p>
+    </Panel>
+  );
+}

@@ -191,6 +191,35 @@ motivo, esto es lo primero que hay que mirar.
 
 ---
 
+### Orden obligado antes de encender para todos
+
+El interruptor general **no se enciende** hasta que el cierre del chat de siempre (escribir y leer `chat_messages` solo con
+sesión propia) sea una **migración aplicada**. Hoy es solo una propuesta, fuera del repo, y no tiene pruebas. Esa migración
+crea además la función marcadora `public.chat_cierre_del_chat_viejo()`.
+
+- La pantalla de Ajustes pregunta por esa función (`admin.listoParaTodos()`): mientras no conteste `true`, el control de
+  «encender para todos» queda deshabilitado y lo dice. Apagar siempre se puede. La lista del ensayo no depende de esto.
+- Es una barrera de pantalla: `chat_admin_ajustes` de la 441 no lo comprueba. La migración del cierre debe volver a crear
+  esa función (partiendo de la definición viva) para que rechace `activo: true` si las políticas restrictivas no existen.
+- Mientras tanto, con el chat en ensayo, la burbuja de siempre sigue como hoy también dentro de «Cambiar usuario».
+
+### La burbuja falla cerrada
+
+La burbuja decide qué enseñar con `chat_mi_acceso()`. Enseña el chat de siempre solo si la base dice que la función no
+existe (`PGRST202` o `42883`: la 441 no está aplicada) o si una respuesta correcta dice que el chat nuevo no le toca.
+Cualquier otra cosa (sin red, 401, 403, 5xx, respuesta rara) es «no se sabe»: no se lee `chat_messages`, no se abre su
+canal en vivo, el contador queda en 0 y se ofrece reintentar. Ese estado no se guarda.
+Apunte: `42883` también saldría si `chat_mi_acceso` existiera y le faltara una función de las que llama; la autocomprobación
+del final de la 441 no deja que la migración termine en ese estado.
+
+### El aviso al teléfono no enseña el mensaje
+
+`DETALLE_DEL_AVISO = "neutro"` (`src/lib/chat/reglas.ts`): en directos, grupos y canales privados el aviso dice «Mensaje nuevo
+en iFloor Chat», sin autor, sin canal y sin texto; en un canal público, el nombre del canal y nada más. La dirección, la
+etiqueta y los datos del aviso llevan solo ids. En ese modo el servidor ni siquiera lee el autor ni el texto. No se cambia a
+«texto» hasta que el registro de teléfonos Android (`device_tokens`) esté arreglado y el dueño lo pida: hoy un teléfono que
+cambió de manos puede seguir a nombre de la persona anterior.
+
 ## 5. Qué pasa si se aplica, y si no
 
 - **Sin aplicar:** la pantalla pregunta por `chat_mi_acceso()`, no existe, y no enseña nada nuevo.

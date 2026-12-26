@@ -131,15 +131,16 @@ export function MensajeNuevo() {
   const { chat, ve, abre } = useEntorno();
   const { ocupado, error, corre } = useCorre();
   const [personas, setPersonas] = useState<Persona[]>([]);
+  const abreLaConversacion = () => void corre(async () => { const c = await chat.hace.abrirDirecto(personas.map((p) => p.id)); abre(null); ve(c); });
   return (
     <Dialogo titulo={t("New message", "Mensaje nuevo")} onCerrar={() => abre(null)}>
       <p className="chat-nota">{t(`Choose one person, or up to ${MAXIMO_EN_UN_GRUPO - 1} for a group.`, `Elige a una persona, o hasta ${MAXIMO_EN_UN_GRUPO - 1} para un grupo.`)}</p>
-      <SelectorDePersonas elegidas={personas} onCambia={setPersonas} tope={MAXIMO_EN_UN_GRUPO - 1} etiqueta={t("People", "Personas")} enfoca />
+      <SelectorDePersonas elegidas={personas} onCambia={setPersonas} tope={MAXIMO_EN_UN_GRUPO - 1} etiqueta={t("People", "Personas")} enfoca
+        onListo={() => { if (!ocupado) abreLaConversacion(); }} />
       <Fallo texto={error} />
       <div className="chat-dialogo-pie">
         <button type="button" className="btn btn-ghost" onClick={() => abre(null)}>{t("Cancel", "Cancelar")}</button>
-        <button type="button" className="btn btn-primary" disabled={!personas.length || ocupado}
-          onClick={() => void corre(async () => { const c = await chat.hace.abrirDirecto(personas.map((p) => p.id)); abre(null); ve(c); })}>{t("Open conversation", "Abrir conversación")}</button>
+        <button type="button" className="btn btn-primary" disabled={!personas.length || ocupado} onClick={abreLaConversacion}>{t("Open conversation", "Abrir conversación")}</button>
       </div>
     </Dialogo>
   );
@@ -196,6 +197,7 @@ export function Detalles({ c }: { c: string }) {
   const ficha = estado.fichas.get(c) ?? null;
   const cual = fila ?? ficha;
   if (!cual) return null;
+  const agrega = () => void corre(async () => { if (!agregar?.length) return; await hace.cambiarMiembros(c, agregar.map((p) => p.id), []); setAgregar(null); });
   const canal = cual.tipo === "canal";
   const nombre = nombreDeFila(fila ?? { tipo: cual.tipo, nombre: cual.nombre, miembros: null });
   const ids = [...(fila?.miembros ?? estado.miembros.get(c) ?? [])].sort((a, b) => nombreDe(a).localeCompare(nombreDe(b)));
@@ -242,11 +244,10 @@ export function Detalles({ c }: { c: string }) {
       </div>
       {gobierno && agregar && (
         <div className="chat-agregar">
-          <SelectorDePersonas elegidas={agregar} onCambia={setAgregar} sin={ids} etiqueta={t("Add people", "Agregar personas")} />
+          <SelectorDePersonas elegidas={agregar} onCambia={setAgregar} sin={ids} etiqueta={t("Add people", "Agregar personas")} enfoca onListo={() => { if (!ocupado) agrega(); }} />
           <div className="chat-dialogo-pie">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAgregar(null)}>{t("Cancel", "Cancelar")}</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!agregar.length || ocupado}
-              onClick={() => void corre(async () => { await hace.cambiarMiembros(c, agregar.map((p) => p.id), []); setAgregar(null); })}>{t("Add", "Agregar")}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!agregar.length || ocupado} onClick={agrega}>{t("Add", "Agregar")}</button>
           </div>
         </div>
       )}

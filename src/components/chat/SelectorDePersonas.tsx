@@ -6,9 +6,12 @@ import { detalleDePersona, filtraPersonas } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Foto, Icono, useEntorno } from "./Comunes";
 
-/** Buscar personas y elegir varias. Flechas y Enter para elegir; Retroceso con el campo vacío quita la última. */
-export function SelectorDePersonas({ elegidas, onCambia, tope, sin = [], etiqueta, enfoca = false }: {
-  elegidas: Persona[]; onCambia: (p: Persona[]) => void; tope?: number; sin?: readonly string[]; etiqueta: string; enfoca?: boolean;
+/**
+ * Buscar personas y elegir varias. Flechas y Enter para elegir; Retroceso con el campo vacío quita la última. Con alguien
+ * ya elegido y el campo vacío, Enter termina (`onListo`): escribir un nombre, Enter, Enter, sin tocar el ratón.
+ */
+export function SelectorDePersonas({ elegidas, onCambia, tope, sin = [], etiqueta, enfoca = false, onListo }: {
+  elegidas: Persona[]; onCambia: (p: Persona[]) => void; tope?: number; sin?: readonly string[]; etiqueta: string; enfoca?: boolean; onListo?: () => void;
 }) {
   const { t } = usePrefs();
   const { yo, chat } = useEntorno();
@@ -21,7 +24,11 @@ export function SelectorDePersonas({ elegidas, onCambia, tope, sin = [], etiquet
   const elige = (p: Persona) => { onCambia([...elegidas, p]); setConsulta(""); setI(0); };
   const tecla = (e: React.KeyboardEvent) => {
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && gente.length) { e.preventDefault(); setI((cual + (e.key === "ArrowDown" ? 1 : -1) + gente.length) % gente.length); }
-    else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (gente[cual]) elige(gente[cual]); }
+    else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (!consulta.trim() && elegidas.length && onListo) onListo();
+      else if (gente[cual]) elige(gente[cual]);
+    }
     else if (e.key === "Backspace" && !consulta && elegidas.length) onCambia(elegidas.slice(0, -1));
   };
   return (
@@ -35,7 +42,7 @@ export function SelectorDePersonas({ elegidas, onCambia, tope, sin = [], etiquet
           ))}
         </ul>
       )}
-      <input type="text" data-foco={enfoca ? "" : undefined} value={consulta} disabled={lleno} role="combobox" aria-label={etiqueta} placeholder={t("Search by name…", "Buscar por nombre…")}
+      <input type="text" data-foco={enfoca ? "" : undefined} autoFocus={enfoca} value={consulta} disabled={lleno && !onListo} readOnly={lleno} role="combobox" aria-label={etiqueta} placeholder={t("Search by name…", "Buscar por nombre…")}
         aria-expanded={gente.length > 0} aria-controls={id} aria-autocomplete="list" aria-activedescendant={gente.length ? id + cual : undefined} autoComplete="off"
         onChange={(e) => { setConsulta(e.target.value); setI(0); }} onKeyDown={tecla} />
       {lleno && <p className="chat-nota">{t("That's the maximum for one conversation.", "Ese es el máximo para una conversación.")}</p>}

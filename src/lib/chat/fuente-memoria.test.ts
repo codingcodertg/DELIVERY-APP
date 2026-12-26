@@ -49,6 +49,13 @@ describe("acceso", () => {
     vi.stubGlobal("window", { location: { search: "?como=otro&acceso=x" } });
     expect(await fuenteDeMemoria().acceso()).toMatchObject({ puedo: true });
   });
+  it("listoParaTodos: sí, salvo con ?cierre=falta", async () => {
+    expect(await nueva().admin.listoParaTodos()).toBe(true);
+    for (const [search, esperado] of [["?cierre=falta", false], ["?cierre=x", true], ["", true]] as const) {
+      vi.stubGlobal("window", { location: { search } });
+      expect(await fuenteDeMemoria().admin.listoParaTodos()).toBe(esperado);
+    }
+  });
   it("solo se llega a ella por fuente.ts, con la variable de compilación del demo", () => {
     expect(readFileSync("src/lib/chat/fuente.ts", "utf8")).toMatch(/process\.env\.NEXT_PUBLIC_LOCAL_MODE === "true"[\s\S]*LOCAL_MODE \? fuenteDeMemoria\(\) : fuenteDeSupabase\(\)/);
   });

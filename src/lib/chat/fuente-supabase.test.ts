@@ -194,6 +194,15 @@ describe("la vista de administrador", () => {
     expect(await codigo(fuenteDeSupabase().admin.mensajes(C, { antes: 8 }))).toBe("sin-conexion");
     expect(llamadas()).toEqual(["mensajes", "abrir", "mensajes"]);
   });
+  it.each<[string, () => Promise<Res>, boolean]>([
+    ["true", async () => ({ data: true, error: null }), true], ["false", async () => ({ data: false, error: null }), false],
+    ["la función no existe", async () => ({ data: null, error: { code: "PGRST202" } }), false], ["otra cosa", async () => ({ data: [true], error: null }), false],
+    ["un texto", async () => ({ data: "true", error: null }), false], ["la red falla", async () => { throw new Error("red"); }, false],
+  ])("listoParaTodos: %s", async (_n, contesta, esperado) => {
+    g.rpc.mockImplementation(contesta);
+    expect(await fuenteDeSupabase().admin.listoParaTodos()).toBe(esperado);
+    expect(g.rpc.mock.calls).toEqual([["chat_cierre_del_chat_viejo"]]);
+  });
   it("si no puede dejar el rastro, no lee", async () => {
     base(0, { data: null, error: { code: "42501" } });
     expect(await codigo(fuenteDeSupabase().admin.mensajes(C))).toBe("sin-permiso");

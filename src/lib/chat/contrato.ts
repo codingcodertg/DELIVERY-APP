@@ -255,6 +255,8 @@ export interface FuenteDelChat {
   admin: {
     ajustes(): Promise<Ajustes | null>;
     cambiarAjustes(cambios: CambioDeAjustes): Promise<void>;
+    /** ¿Está aplicada la migración que cierra el chat de siempre en sesiones ajenas? Sin ella no se enciende para todos. */
+    listoParaTodos(): Promise<boolean>;
     conversaciones(): Promise<ConversacionParaAdmin[]>;
     mensajes(conversacionId: string, opciones?: { antes?: number; limite?: number }): Promise<MensajeParaAdmin[]>;
   };
