@@ -1,0 +1,71 @@
+-- El Supabase de mentira para probar los permisos del chat en memoria (PGlite). NO es una migración: nunca se aplica.
+-- Lleva solo lo que la 441 da por hecho, con los mismos permisos por defecto que Supabase, que son los que muerden:
+-- allí todo lo nuevo de «public» nace con permiso para anon y authenticated.
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+
+create schema auth;
+create schema realtime;
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
+grant usage on schema auth, public, realtime to anon, authenticated, service_role;
+grant execute on all functions in schema auth to anon, authenticated, service_role;
+
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+
+-- Perfiles: lo que usa el chat. left_at es una FECHA (migración 205). Lectura amplia, como en la 099.
+create table public.profiles (
+  id        uuid primary key,
+  full_name text,
+  role      text not null default 'sales',
+  left_at   date
+);
+alter table public.profiles enable row level security;
+revoke all on public.profiles from anon;
+create policy "profiles select" on public.profiles for select to authenticated using (true);
+
+-- Como en supabase/roles.sql y la 099.
+create function public.current_user_role() returns text language sql stable security definer set search_path = public as $$
+  select role from public.profiles where id = auth.uid() $$;
+create function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.current_user_role() = 'admin', false) $$;
+
+-- El chat de hoy, como lo dejan la 184 y la 318.
+create publication supabase_realtime;
+create table public.chat_messages (
+  id          uuid primary key default gen_random_uuid(),
+  from_user   uuid not null references public.profiles(id) on delete cascade,
+  to_user     uuid not null references public.profiles(id) on delete cascade,
+  body        text not null,
+  created_at  timestamptz not null default now(),
+  read_at     timestamptz,
+  constraint chat_messages_body_len check (char_length(btrim(body)) between 1 and 2000),
+  constraint chat_messages_not_self check (from_user <> to_user)
+);
+alter table public.chat_messages enable row level security;
+revoke all on public.chat_messages from public, anon, authenticated;
+grant select, insert on public.chat_messages to authenticated;
+grant update (read_at) on public.chat_messages to authenticated;
+create policy "chat select own" on public.chat_messages for select to authenticated
+  using (from_user = (select auth.uid()) or to_user = (select auth.uid()));
+create policy "chat insert as self" on public.chat_messages for insert to authenticated
+  with check (from_user = (select auth.uid()));
+create policy "chat mark read" on public.chat_messages for update to authenticated
+  using (to_user = (select auth.uid())) with check (to_user = (select auth.uid()));
+alter publication supabase_realtime add table public.chat_messages;
+
+-- Tiempo real: la tabla cuya política decide quién abre un tema privado, y el tema que se está pidiendo.
+create table realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb);
+alter table realtime.messages enable row level security;
+grant select, insert on realtime.messages to authenticated;
+grant usage on all sequences in schema realtime to authenticated;
+create function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '') $$;
+
+-- El registro de migraciones del repo (102).
+create table public.schema_migrations (name text primary key, checksum text, applied_at timestamptz default now());
+revoke all on public.schema_migrations from anon, authenticated;

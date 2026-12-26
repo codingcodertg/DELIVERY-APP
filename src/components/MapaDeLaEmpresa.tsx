@@ -15,7 +15,7 @@ import { veComprasDe } from "@/lib/mapa-de-apps";
  * y esta página enseña el mapa con las MISMAS dos listas que usa el inicio (`available` y `tools`): no abre nada nuevo.
  * Los mensajes de ayuda sin leer siguen contándose en el inicio (D-311); aquí la casilla no lleva número.
  */
-export function MapaDeLaEmpresa({ me, suplantando }: { me: Profile; suplantando: boolean }) {
+export function MapaDeLaEmpresa({ me, suplantando }: { me: Profile & { chat?: boolean }; suplantando: boolean }) {
   const { t, lang } = usePrefs();
   const available = accessibleModules(me.module_access);
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));

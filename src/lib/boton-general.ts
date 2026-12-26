@@ -1,6 +1,7 @@
 import { appForPath } from "@/lib/app-for-path";
 import { MODULES } from "@/lib/constants";
 import type { Idioma } from "@/lib/idioma";
+import { enElChat } from "@/lib/chat/entrada";
 import { cookieDeEnsenanza, ensenanzaDeLasCookies } from "@/lib/ensenanza-general";
 import { cookieDeCapacitacion } from "@/lib/timetracker/capacitacion";
 import { olvidaPractica } from "@/lib/practica/fetch-de-practica";
@@ -64,6 +65,14 @@ export function destinoDeLaApp(pathname: string | null | undefined): string {
   // El fichaje vive dentro de Time Tracker (D-111): no tiene tarjeta propia, y su portada es la de Time Tracker.
   const clave = app === "clockin" ? "timetracker" : app;
   return MODULES.find((m) => m.key === clave)?.href ?? "/";
+}
+
+/**
+ * ¿Se quita el botón en esta pantalla? En iFloor Chat sí: abajo va el cuadro de escribir, y la Ayuda se abre desde su barra
+ * (`EVENTO_ABRIR_AYUDA`; `HelpButton` sigue montado). Dentro de otra persona sale en TODAS (D-243): lleva la vuelta.
+ */
+export function sinBotonGeneral(pathname: string | null, suplantando: boolean): boolean {
+  return !suplantando && enElChat(pathname);
 }
 
 /** La pantalla de Tutoriales, a donde lleva la opción del menú (D-913). */

@@ -1,0 +1,23 @@
+/* iFloor Chat · la burbuja: el panel de la entrada rápida (en el sitio del panel de siempre) y la fila para probarlo. */
+.chat-entrada-panel {
+  position: fixed; right: 20px; bottom: 72px; z-index: 1001; width: 340px; max-height: min(520px, calc(100dvh - 100px));
+  display: flex; flex-direction: column; background: var(--card); color: var(--text); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 12px 32px rgba(10,20,40,.28); overflow: hidden;
+}
+.chat-entrada-cabeza { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.chat-entrada-cabeza .chat-entrada-cerrar { margin: 0 -6px 0 auto; color: var(--ink-soft); }
+.chat-entrada-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+.chat-entrada-fila { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.chat-entrada-fila:hover { background: var(--accent-soft); }
+.chat-entrada-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-entrada-fila.con-nuevo .chat-entrada-nombre { font-weight: 700; }
+.chat-entrada-hora { color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
+.chat-entrada-fila .chat-badge-fila { margin-left: 0; }
+.chat-entrada-nota { padding: 12px; color: var(--ink-soft); line-height: 1.45; }
+.chat-entrada-pie { padding: 8px; border-top: 1px solid var(--line); }
+.chat-entrada-pie .btn { width: 100%; justify-content: center; text-decoration: none; }
+.chat-entrada-ensayo { display: block; margin-bottom: 6px; padding: 10px; border-radius: 8px; background: var(--accent-soft); color: var(--text); font-weight: 700; text-decoration: none; }
+@media (max-width: 640px) {
+  .chat-entrada-panel { right: 8px; left: 8px; width: auto; bottom: 66px; }
+  .chat-entrada-fila { min-height: 44px; }
+}

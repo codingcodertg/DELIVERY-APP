@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
-  COOKIE_ENSENANZA, RPC_QUE_ESCRIBEN, RPC_QUE_SOLO_LEEN, avisoGeneralEnLaRuta, cookieDeEnsenanza, ensenanzaDeLasCookies,
+  COOKIE_ENSENANZA, RPC_QUE_ESCRIBEN, RPC_QUE_SIGUEN, RPC_QUE_SOLO_LEEN, avisoGeneralEnLaRuta, cookieDeEnsenanza, ensenanzaDeLasCookies,
   escrituraBloqueadaEnEnsenanza, fetchDeEnsenanza,
 } from "./ensenanza-general";
 import { escribeEnsenanza, igualaCookieDeEnsenanza } from "./boton-general";
@@ -58,6 +58,14 @@ describe("qué se corta en enseñanza", () => {
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/tutorials?x=1`)).toBe(false);
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/adjust_inventory`)).toBe(true);
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/una_nueva`)).toBe(true);
+  });
+
+  it("iFloor Chat: conversar sigue; cambiar sus ajustes, no", () => {
+    for (const f of ["chat_mi_acceso", "chat_resumen", "chat_admin_conversaciones", "chat_admin_mensajes", "chat_a_quien_avisar", "chat_cierre_del_chat_viejo", ...RPC_QUE_SIGUEN]) {
+      expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/${f}`), f).toBe(false);
+    }
+    expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/chat_admin_ajustes`)).toBe(true);
+    expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/chat_mensajes`)).toBe(true);
   });
 
   it("el chat, la ayuda, la campana, el teléfono y el registro de seguridad siguen; sus adjuntos también", () => {
@@ -175,7 +183,7 @@ describe("un solo interruptor", () => {
 });
 
 describe("puertas", () => {
-  it("cada .rpc(\"…\") de src/ está clasificada en una sola de las dos listas", () => {
+  it("cada .rpc(\"…\") de src/ está clasificada en una sola de las tres listas", () => {
     const archivos: string[] = [];
     const anda = (d: string) => {
       for (const f of readdirSync(d)) {
@@ -190,8 +198,10 @@ describe("puertas", () => {
     expect(llamadas.size).toBeGreaterThan(50);
     const lee = new Set<string>(RPC_QUE_SOLO_LEEN);
     const escribe = new Set<string>(RPC_QUE_ESCRIBEN);
-    for (const n of lee) expect(escribe.has(n), n).toBe(false);
-    for (const n of llamadas) expect(lee.has(n) || escribe.has(n), `${n} sin clasificar`).toBe(true);
+    const sigue = new Set<string>(RPC_QUE_SIGUEN);
+    for (const n of lee) expect(escribe.has(n) || sigue.has(n), n).toBe(false);
+    for (const n of sigue) expect(escribe.has(n), n).toBe(false);
+    for (const n of llamadas) expect(lee.has(n) || escribe.has(n) || sigue.has(n), `${n} sin clasificar`).toBe(true);
   });
 
   it("los clientes de Supabase llevan el corte: navegador, sesión del servidor y servicio", () => {

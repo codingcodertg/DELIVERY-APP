@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { soloActivos } from "@/lib/baja";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { usePrefs } from "@/lib/prefs";
 import { createClient } from "@/lib/supabase/client";
 import { EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER } from "@/lib/boton-general";
@@ -10,12 +11,21 @@ import {
   CLAVE_DE_ESTADO, type Contacto, type EstadoDeLaBurbuja, type Hilo, type Mensaje,
   chatEnLaRuta, conMensaje, cuerpoValido, esDeMiTienda, estadoInicial, hilos, hilosRecientes, listaVisible, noLeidosTotal,
 } from "@/lib/chat/chat";
+import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT } from "@/lib/chat/contrato";
+import { enElChat } from "@/lib/chat/entrada";
+import { ChatCerrado, ChatSinComprobar, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
+import { useEntradaDelChat } from "@/components/chat/entrada/useEntradaDelChat";
 
 /**
  * «💬 Chat» (D-609, 2026-10-20): la burbuja arriba a la derecha, en todas las apps (está en el layout raíz, como la de
  * Ayuda). Se oculta (queda una pestañita en el borde para volver a sacarla) y se abre en un panel: contactos —los de mi
  * tienda primero, búsqueda por nombre— y el hilo con cada uno. Los mensajes llegan por tiempo real; mandar pasa por
  * `/api/chat/send` (mensaje + aviso en la campana + push si quien escribe es admin). Sin sesión no se monta.
+ *
+ * iFloor Chat (2026-12-26): qué se enseña lo decide `modoDeLaEntrada` con lo que contesta la base. Mientras el chat nuevo no
+ * esté encendido para todos, este sigue siendo el de aquí abajo; a quien está en el ensayo le sale una fila para probar el
+ * nuevo. Encendido para todos, el panel son las conversaciones del nuevo (`EntradaRapida`) y lo de abajo ni se pide.
+ * Mientras se pregunta, o si no se pudo saber, tampoco: ni mensajes, ni canal en vivo, ni número.
  */
 type Yo = { id: string; full_name: string; store: string | null; role: string | null };
 
@@ -35,6 +45,11 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
   const [error, setError] = useState<string | null>(null);
   const fin = useRef<HTMLDivElement | null>(null);
   const sale = chatEnLaRuta(pathname);
+  const dentro = enElChat(pathname);
+  const nuevo = useEntradaDelChat(sale, dentro, estado === "abierta");
+  const deSiempre = nuevo.modo === "siempre" || nuevo.modo === "ensayo";
+  // Al entrar o salir de la pantalla del chat, el panel queda cerrado.
+  useEffect(() => { setEstado((e) => (e === "abierta" ? "burbuja" : e)); }, [dentro]);
   useEffect(() => {
     const abre = () => cambiaEstado("abierta");
     window.addEventListener(EVENTO_ABRIR_CHAT, abre);
@@ -51,7 +66,7 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
 
   // Sesión, perfil, contactos y mensajes; luego la suscripción. Todo con la sesión del navegador (la RLS filtra).
   useEffect(() => {
-    if (!sale) return;
+    if (!sale || !deSiempre) return;
     let vivo = true;
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -68,10 +83,12 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
       setMensajes((ms ?? []) as Mensaje[]);
     })();
     return () => { vivo = false; };
-  }, [sale, supabase]);
+  }, [sale, deSiempre, supabase]);
+  // Si deja de tocar el de siempre, lo que ya se había cargado se suelta (y con «yo», su canal en vivo).
+  useEffect(() => { if (!deSiempre) { setYo(null); setMensajes([]); setCon(null); } }, [deSiempre]);
 
   useEffect(() => {
-    if (!yo) return;
+    if (!yo || !deSiempre) return;
     const ch = supabase.channel(`chat-${yo.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `to_user=eq.${yo.id}` },
         (p) => setMensajes((l) => conMensaje(l, p.new as Mensaje)))
@@ -79,11 +96,11 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
         (p) => setMensajes((l) => conMensaje(l, p.new as Mensaje)))
       .subscribe();
     return () => { void supabase.removeChannel(ch); };
-  }, [yo, supabase]);
+  }, [yo, deSiempre, supabase]);
 
   const porId = useMemo(() => new Map(contactos.map((c) => [c.id, c])), [contactos]);
   const h = useMemo(() => (yo ? hilos(mensajes, yo.id) : new Map<string, Hilo>()), [mensajes, yo]);
-  const sinLeer = noLeidosTotal(h);
+  const sinLeer = nuevo.modo === "rapida" ? nuevo.sinLeer : deSiempre ? noLeidosTotal(h) : 0;
   // La burbuja general enseña el contador (D-623): se le manda cada vez que cambia.
   useEffect(() => { window.dispatchEvent(new CustomEvent(EVENTO_CHAT_SIN_LEER, { detail: sinLeer })); }, [sinLeer]);
   const hilo = con ? h.get(con) : undefined;
@@ -115,7 +132,12 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
     } finally { setEnviando(false); }
   };
 
-  if (!sale || !yo) return null;
+  if (sale && !dentro && estado === "abierta" && nuevo.modo === "rapida") return <EntradaRapida entrada={nuevo} onCerrar={() => cambiaEstado("burbuja")} />;
+  if (sale && !dentro && estado === "abierta" && nuevo.modo === "cerrada") return <ChatCerrado onCerrar={() => cambiaEstado("burbuja")} />;
+  if (sale && !dentro && estado === "abierta" && nuevo.modo === "sin-saber") {
+    return <ChatSinComprobar onReintentar={nuevo.comprueba} preguntando={nuevo.preguntando} onCerrar={() => cambiaEstado("burbuja")} />;
+  }
+  if (!sale || !yo || !deSiempre || dentro) return null;
   if (sinBurbuja && estado !== "abierta") return null;
 
   const hora = (iso: string) => new Date(iso).toLocaleTimeString(lang === "es" ? "es-MX" : "en-US", { hour: "numeric", minute: "2-digit" });
@@ -153,6 +175,11 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
 
       {!con ? (
         <div className="chat-body">
+          {nuevo.modo === "ensayo" && (
+            <Link href={RUTA_DEL_CHAT} className="chat-entrada-ensayo" data-probar-chat>
+              {t(`Try ${NOMBRE_DEL_CHAT}`, `Probar ${NOMBRE_DEL_CHAT}`)} →
+            </Link>
+          )}
           <input className="chat-buscar" placeholder={t("Search anyone by name…", "Buscar a cualquiera por nombre…")} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} autoFocus />
           {!busqueda && recientes.length > 0 && (
             <>

@@ -9,6 +9,7 @@ import { CAP_TODAS_LAS_TIENDAS, seOfreceTodasLasTiendas } from "./todas-las-tien
 import { CAP_APRUEBA_SUS_ORDENES } from "./auto-aprueban-las-mias";
 import { PERMISO_GERENTE as PERMISO_GERENTE_ALMACEN, PERMISO_SUPERVISOR as PERMISO_SUPERVISOR_ALMACEN } from "./almacen-ops/visibilidad";
 import { INFO_DE_NIVEL, NIVELES, esNivel, nivelPorDefecto } from "./almacen-ops/nivel";
+import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT } from "./chat/contrato";
 
 // App version moved to src/lib/app-versions.ts (D-087) — one number per app
 // (deliveries/recruiting/timetracker) instead of a single global constant.
@@ -654,8 +655,9 @@ export interface HubTool {
    * el lobby de la cookie de retorno, en el servidor y una sola vez; `role` solo no basta, porque
    * dentro de una impersonación la sesión ES la del suplantado y su rol es el que se lee. Las
    * herramientas que no lo miran no cambian: es opcional a propósito.
+   * `chat`: si la persona tiene iFloor Chat (`chat_mi_acceso` en la base). Sin el dato, no lo tiene.
    */
-  visible: (me: { role: UserRole; suplantando?: boolean }) => boolean;
+  visible: (me: { role: UserRole; suplantando?: boolean; chat?: boolean }) => boolean;
 }
 
 /** Lo que solo hace el admin de verdad: rol admin en la sesión, y no dentro de otra identidad. */
@@ -663,6 +665,17 @@ export const soloAdminReal = (me: { role: UserRole; suplantando?: boolean }): bo
   me.role === "admin" && me.suplantando !== true;
 
 export const HUB_TOOLS: HubTool[] = [
+  {
+    // iFloor Chat: solo a quien ya lo tiene encendido (la lista del ensayo, o todos), nunca por el rol. Lo decide la base.
+    key: "chat",
+    href: RUTA_DEL_CHAT,
+    emoji: "🗨️",
+    label_en: NOMBRE_DEL_CHAT,
+    label_es: NOMBRE_DEL_CHAT,
+    desc_en: "Channels and direct messages with the team",
+    desc_es: "Canales y mensajes directos con el equipo",
+    visible: (me) => me.chat === true && me.suplantando !== true,
+  },
   {
     // Security (D-811): dispositivos registrados, quién entra desde dónde, y el interruptor de la regla. Solo el admin,
     // como «Usuarios · permisos»; la base dice lo mismo (229: solo `security_is_admin()` lee y edita).

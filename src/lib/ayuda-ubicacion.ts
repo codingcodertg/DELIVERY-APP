@@ -86,6 +86,9 @@ export const APPS_DEL_MAPA: AppDelMapa[] = [
       personalizar: b("Customize home", "Personalizar el inicio"),
       profile: b("My profile", "Mi perfil"),
       users: b("Users", "Usuarios"),
+      "chat/ajustes": b("iFloor Chat · Settings", "iFloor Chat · Ajustes"),
+      "chat/administrador": b("iFloor Chat · Administrator view", "iFloor Chat · Vista de administrador"),
+      "chat/piezas": b("iFloor Chat · Pieces (demo)", "iFloor Chat · Piezas (demo)"),
     },
   },
   {

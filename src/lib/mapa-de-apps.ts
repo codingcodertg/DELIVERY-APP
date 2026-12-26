@@ -271,7 +271,7 @@ export function veComprasDe(me: { erp_role?: string | null }): boolean {
   return canSeeCost(erpTier(me));
 }
 
-export function alcanceDe(me: { role: UserRole; module_access?: string[] | null; suplantando?: boolean; erp_role?: string | null }): Alcance {
+export function alcanceDe(me: { role: UserRole; module_access?: string[] | null; suplantando?: boolean; erp_role?: string | null; chat?: boolean }): Alcance {
   return {
     role: me.role,
     modulos: accessibleModules(me.module_access),

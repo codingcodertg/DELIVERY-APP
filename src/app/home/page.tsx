@@ -6,6 +6,7 @@ import { accessibleModules, canReachHub, HUB_TOOLS, landingRoute } from "@/lib/c
 import { HomeSelector } from "@/components/HomeSelector";
 import { CUENTA_DEMO, PERFIL_DEMO } from "@/lib/home/demo-data";
 import type { Profile } from "@/lib/types";
+import { tieneElChat } from "@/lib/chat/entrada";
 import { ProfileReadError } from "@/components/ProfileReadError";
 import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
 import { identidadVisible } from "@/lib/profile-identity";
@@ -78,7 +79,7 @@ export default async function HomePage({
   // (app)/layout.tsx. Fabricating role:"sales" here used to route people
   // into the wrong module picker for their real role.
   if (!profile) redirect("/login");
-  const me: Profile = profile;
+  const me: Profile & { chat?: boolean } = profile;
 
   // La regla vive en canReachHub() con el candado del chofer (D-173): D-056 la escribió
   // aquí en línea y sin él, y `ModuleSwitcher` tenía la suya. Una sola, con prueba.
@@ -97,10 +98,12 @@ export default async function HomePage({
   // puerta que mira él; si no se puede leer, sin límite (la dirección segura).
   const h = await headers();
   const dispositivo = dispositivoDeLaPeticion({ cabecera: h.get(CABECERA_DISPOSITIVO), cookie: h.get("cookie") })?.id ?? "";
-  const [{ data: puerta }, modoDelTema] = await Promise.all([
+  const [{ data: puerta }, modoDelTema, conChat] = await Promise.all([
     supabase.rpc("security_gate", { p_device: dispositivo }).single<PuertaDeDispositivo>(),
     leeModoDelTema(),
+    tieneElChat(supabase),
   ]);
+  if (conChat) me.chat = true; // sin el chat nuevo, `me` queda como estaba
   const soloApps = appsEnElTelefono(puerta ?? null, h.get("user-agent"));
   return <HomeSelector me={me} suplantando={suplantando} cuenta={cuenta} soloApps={soloApps} {...temaDelHub(modoDelTema)} />;
 }
