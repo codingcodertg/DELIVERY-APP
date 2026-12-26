@@ -4,7 +4,7 @@ import { numeroDeLaOrden } from "@/lib/numero-de-la-orden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
-import { esDevolucion } from "@/lib/devolucion-etiqueta";
+import { esDevolucion, facturaDeLaDevolucion } from "@/lib/devolucion-etiqueta";
 import { createPortal } from "react-dom";
 import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
@@ -257,7 +257,8 @@ const ID_COLUMN: OrderColumn = {
     // Falling back to the order code keeps the row from ever going blank.
     const invoice = (d.invoice_num || "").trim();
     // D-NEXT: sin factura, el PO («PO 17263»): la jerarquía factura → PO → ID (`numeroDeLaOrden`).
-    const poSinFactura = invoice ? null : (numeroDeLaOrden(d).tipo === "po" ? numeroDeLaOrden(d).texto : null);
+    // 440: y la devolución de una orden con factura, su nombre («DE-170059»).
+    const poSinFactura = invoice ? null : (numeroDeLaOrden(d).tipo === "po" || facturaDeLaDevolucion(d) ? numeroDeLaOrden(d).texto : null);
     // An order can carry several invoices ("178137, 178138, 178139"). Showing
     // them all is right on a phone card, where the driver matches paperwork
     // against every one of them and there is a line to spare — but on the
@@ -297,7 +298,7 @@ const ID_COLUMN: OrderColumn = {
                     {invRest > 0 && <span className="inv-more">+{invRest}</span>}
                   </span>
                 </>
-              ) : poSinFactura ? <span className="inv-all" data-po-de-la-orden>{poSinFactura}</span> : null}
+              ) : poSinFactura ? <span className={facturaDeLaDevolucion(d) ? undefined : "inv-all"} data-po-de-la-orden>{poSinFactura}</span> : null}
               {accionEnLinea}
               {/* El documento que el tipo exige y falta (D-310): pastilla, y para quien puede, el
                   número escrito aquí mismo. Ocupa el sitio del «—»: la fila no crece. Va aparte de la

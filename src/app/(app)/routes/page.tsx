@@ -2777,6 +2777,7 @@ export default function RoutesPage() {
     return (
       <span className="factura-e-id">
         <span {...gesto} data-abre-la-orden data-factura={n.esFactura ? "" : undefined} style={n.esFactura ? { ...gesto.style, fontWeight: 700 } : { ...gesto.style, color: "var(--gray)" }}>{n.principal}</span>
+        <PastillaDeDevolucion d={d} lang={lang} compacta style={{ flex: "none" }} />
         {n.id && <span data-id-de-la-orden title={n.id}>{n.id}</span>}
       </span>
     );
@@ -2797,6 +2798,7 @@ export default function RoutesPage() {
       <span className="factura-e-id">
         <span {...gesto} data-abre-la-orden data-factura={n.esFactura ? "" : undefined} style={n.esFactura ? { ...gesto.style, fontWeight: 700 } : { ...gesto.style, color: "var(--gray)" }}
           title={n.esFactura && (!po || n.tipo === "po") ? [gesto.title, titulo].filter(Boolean).join(" · ") : gesto.title}>{n.principal}</span>
+        <PastillaDeDevolucion d={d} lang={lang} compacta style={{ flex: "none" }} />
         {po && <span data-po-de-la-orden title={titulo}>{po}</span>}
       </span>
     );
@@ -2813,8 +2815,8 @@ export default function RoutesPage() {
   // activa. Un paso de relevo no es «carga 1 de 2» (`cargaDe` da `null`), así que nunca salen las dos cosas.
   const etiquetaDeLaCarga = (d: Delivery) => {
     const c = cargasDe(d).carga;
-    // 440: la pastilla «↩ Devolución» de una DE-…, y en una fila entregada el «↩» que la inicia.
-    const dev = <><PastillaDeDevolucion d={d} lang={lang} style={{ marginLeft: 4 }} /><BotonDeDevolucion pedido={d} soloLectura={soloLectura} /></>;
+    // 440: en una fila entregada, el «↩» que inicia su devolución. (La pastilla de una DE-… va pegada a su número.)
+    const dev = <BotonDeDevolucion pedido={d} soloLectura={soloLectura} />;
     // 366: el ✎ junto a «carga 1 de 2» abre «Editar cargas» (el dueño lo pidió desde esa etiqueta).
     if (c) return <>{dev}<span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
     // Cualquier tipo de orden: el componente decide si el relevo aplica (un paso ya relevo, o una orden de quien planifica).
@@ -5313,7 +5315,7 @@ export default function RoutesPage() {
               <td style={{ borderLeft: `4px solid ${colorFor(u.driver)}`, fontWeight: 700, whiteSpace: "nowrap" }}>
                 <span className="numero-de-parada sigue" style={{ color: colorFor(u.driver) }} />{etiquetaD ? etiquetaDelRegreso(etiquetaD) : "R"}
               </td>
-              <td className="ordno">{facturaDeLaParada(d)}<PastillaDeDevolucion d={d} lang={lang} style={{ marginLeft: 4 }} /></td>
+              <td className="ordno">{facturaDeLaParada(d)}</td>
               <td data-cuenta style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 12 }}>
                 {cu ? textoDeLaCuenta(cu) : `−${numeroDePallets(n)}`}
                 {cu && cu.exceso > 0 && <div data-exceso style={{ color: "var(--red)", fontWeight: 700 }}>{textoDelExceso(cu, capacity, lang === "es")}</div>}

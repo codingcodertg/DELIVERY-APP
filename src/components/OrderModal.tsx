@@ -2397,7 +2397,7 @@ export function OrderModal({
         {!editing && existing && (
           <>
             {/* 367: cambio con regreso a tienda (el interruptor; el chofer lo ve en Mi ruta como parada R). */}
-            {me.role !== "driver" && <CambioConRegreso pedido={existing} />}
+            {me.role !== "driver" && !esDevolucion(existing) && <CambioConRegreso pedido={existing} />}
             {me.role === "driver" ? (
               <>
                 {/* D-NEXT (380): el chofer corrige los pallets de SU orden lista, con el mismo diálogo que almacén. */}
@@ -2548,7 +2548,7 @@ export function OrderModal({
               esDevolucion(existing) ? null : <ShareTracking order={existing} enabled={!!settings.rc_auto_sms_enabled} notify={notify} t={t} />
             )}
             {me.role !== "accounting" && (
-            <div style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 10 }} hidden={esDevolucion(existing)}>
               <button className="btn btn-ghost btn-sm" onClick={() => {
                 const url = `${location.origin}/track/${existing.id}`;
                 navigator.clipboard?.writeText(url).then(

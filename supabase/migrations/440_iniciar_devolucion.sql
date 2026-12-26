@@ -65,6 +65,13 @@ create index if not exists deliveries_devolucion_de_idx on public.deliveries (de
 create or replace function public.guard_devolucion()
   returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- «DE-…» está RESERVADO para las devoluciones: sin la marca, nadie estrena ese código. Solo al crear o al cambiar el
+  -- código: una fila de antes que ya lo tuviera se sigue guardando. (Producción, 2026-12-26: ninguna de 2068.)
+  if NEW.order_code ~* '^\s*DE-' and NEW.devolucion_num is null then
+    if TG_OP = 'INSERT' or (OLD.devolucion_num is null and NEW.order_code is distinct from OLD.order_code) then
+      raise exception 'DEVOLUCION_CODIGO: order codes starting with DE- are reserved for returns';
+    end if;
+  end if;
   if TG_OP = 'INSERT' then
     if NEW.devolucion_num is null and NEW.devolucion_de is null and NEW.devolucion_factura is null
        and NEW.devolucion_motivo is null and NEW.devolucion_nota is null then
@@ -76,25 +83,30 @@ begin
         -- Una carga de una devolución que se parte en dos: misma orden, y copia la marca tal cual.
         select 1 from public.deliveries o
          where o.order_no = NEW.order_no and o.id <> NEW.id and o.is_training is not distinct from NEW.is_training
+           and o.order_type = NEW.order_type and o.order_code is not distinct from NEW.order_code
            and o.devolucion_num = NEW.devolucion_num
            and o.devolucion_de is not distinct from NEW.devolucion_de
            and o.devolucion_factura is not distinct from NEW.devolucion_factura
            and o.devolucion_motivo is not distinct from NEW.devolucion_motivo
            and o.devolucion_nota is not distinct from NEW.devolucion_nota)) then
-      -- Cualquier otro alta con la marca (una copia, un cliente que la inventa) nace sin ella.
-      NEW.devolucion_de := null; NEW.devolucion_num := null; NEW.devolucion_factura := null;
-      NEW.devolucion_motivo := null; NEW.devolucion_nota := null;
+      -- Cualquier otra alta con la marca se rechaza: solo iniciar_devolucion() crea devoluciones.
+      raise exception 'DEVOLUCION_MARCA: only "Start return" can create a return' using errcode = '42501';
     end if;
   elsif auth.uid() is not null then
-    -- La marca es historia: no se pone ni se quita editando. La excepción es la llave foránea (se borró la original).
-    if not (NEW.devolucion_de is null and OLD.devolucion_de is not null
-            and not exists (select 1 from public.deliveries o where o.id = OLD.devolucion_de)) then
-      NEW.devolucion_de := OLD.devolucion_de;
+    -- La marca es historia: no se pone, no se cambia y no se quita editando. Dos salvedades con el enlace: la llave foránea
+    -- lo vacía cuando se borra la original, y una ficha abierta desde antes de ese borrado manda todavía el id que ya no existe.
+    if OLD.devolucion_num is not null and OLD.devolucion_de is null and NEW.devolucion_de is not null
+       and not exists (select 1 from public.deliveries o where o.id = NEW.devolucion_de) then
+      NEW.devolucion_de := null;
     end if;
-    NEW.devolucion_num := OLD.devolucion_num;
-    NEW.devolucion_factura := OLD.devolucion_factura;
-    NEW.devolucion_motivo := OLD.devolucion_motivo;
-    NEW.devolucion_nota := OLD.devolucion_nota;
+    if NEW.devolucion_num is distinct from OLD.devolucion_num
+       or NEW.devolucion_factura is distinct from OLD.devolucion_factura
+       or NEW.devolucion_motivo is distinct from OLD.devolucion_motivo
+       or NEW.devolucion_nota is distinct from OLD.devolucion_nota
+       or (NEW.devolucion_de is distinct from OLD.devolucion_de
+           and not (NEW.devolucion_de is null and not exists (select 1 from public.deliveries o where o.id = OLD.devolucion_de))) then
+      raise exception 'DEVOLUCION_MARCA: the return data of an order cannot be edited' using errcode = '42501';
+    end if;
     if OLD.devolucion_num is not null and NEW.order_type is distinct from OLD.order_type then
       raise exception 'DEVOLUCION_TIPO: a return keeps its order type';
     end if;
@@ -305,4 +317,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('440_iniciar_devolucion.sql', '5c5cde0247d09c1b3d91f71ed7ba4b64dd37f42689fc7cc79635257963fe64ac') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('440_iniciar_devolucion.sql', '84f452f644f31a8a8dbc1771d5cd3de89dd7f86d33f8c2440fe34765adec277f') on conflict (name) do nothing;

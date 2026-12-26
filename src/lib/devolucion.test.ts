@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { mkDelivery } from "./__fixtures";
@@ -12,18 +13,19 @@ import {
   palletsPorDevolver, porQueNoSeDevuelve, problemaDeLaDevolucion, puedeIniciarDevolucion, recogidaDeLaDevolucion, tiendaPropuesta, tiendasParaDevolver,
   type DatosDeDevolucion,
 } from "./devolucion";
-import { esDevolucion } from "./devolucion-etiqueta";
+import { esDevolucion, numeroConFormaDeDevolucion } from "./devolucion-etiqueta";
 import { etiquetaDeOrden } from "./etiqueta-de-parada";
 import { numeroDeLaOrden } from "./numero-de-la-orden";
 import { codeLabel } from "./order-code";
 import { origenEsDestino } from "./order-endpoints";
 import { filasSinAsignar } from "./ordenes-del-dia";
+import { COLUMNAS_OPCIONALES_DE_LA_LISTA } from "./columnas-de-la-lista";
 import { coincideConLaBusqueda } from "./ordenes-visibles";
 import { recogidaParaElChofer } from "./recogida-y-ruta-del-dia";
 import { porQueNoSeActiva } from "./relevo";
 import { mensajeDelRelevo } from "./relevo-etiqueta";
 import { missingFields, submitBlockers, type OrderTypeRules } from "./required";
-import { entradaDelDia, puntoDeRecogida, puntoDeTienda, type DatosDelDia } from "./route-plan/entrada";
+import { COLUMNAS_OPCIONALES_DE_ORDEN, entradaDelDia, puntoDeRecogida, puntoDeTienda, type DatosDelDia } from "./route-plan/entrada";
 import { facturaYId } from "./route-plan/etiqueta";
 import { conTiendaDeLaRecogida } from "./transferencia-sin-venta";
 import type { Delivery, NamedLocation, Profile, UserRole } from "./types";
@@ -73,10 +75,11 @@ describe("el nombre: DE- y el número de la original", () => {
     expect(nombreDeLaOrden({ ...nace(cliente), order_suffix: "b" })).toBe("DE-170059-b");
     expect(orderLabel(nace({ ...inter, order_suffix: "b", relay_step: 2 }))).toBe("DE-FZ487");
   });
-  it("sin la marca en la fila (consultas que solo piden el código) se reconoce por el código; un código normal, nunca", () => {
-    expect(esDevolucion({ order_code: "DE-FZ487" })).toBe(true);
-    expect([esDevolucion({ order_code: "DE487" }), esDevolucion({ order_code: "DE-SUR" })]).toEqual([false, false]);
-    expect(esDevolucion({ order_code: "FZ487", devolucion_num: null })).toBe(false);
+  it("lo que hace devolución a una orden es SOLO su marca; el código, aunque diga DE-123, no", () => {
+    expect([esDevolucion({ devolucion_num: 1 }), esDevolucion({ devolucion_num: null }), esDevolucion({}), esDevolucion(null)]).toEqual([true, false, false, false]);
+    expect(esDevolucion(mkDelivery({ order_code: "DE-123" }))).toBe(false);
+    // La forma del texto solo decide dónde va el guion de la letra.
+    expect([numeroConFormaDeDevolucion("DE-FZ487"), numeroConFormaDeDevolucion("DE487"), numeroConFormaDeDevolucion("DE-SUR"), numeroConFormaDeDevolucion(null)]).toEqual([true, false, false, false]);
   });
   it("lo demás se nombra igual que antes: Tr-, cargas, facturas, PO y el cambio con regreso", () => {
     const n = (d: Partial<Delivery>) => numeroDeLaOrden({ po2: null, order_code: "FA100", ...d }).texto;
@@ -218,6 +221,32 @@ describe("la orden que nace", () => {
     for (const tipo of ["night_before", "on_the_way"] as const) expect(decidirAviso(d as never, tipo as never, REGLAS, new Set())).toMatchObject({ ok: false, motivo: "sin_cliente" });
     expect(driverKpis([d], () => 12, undefined, REGLAS)[0]).toMatchObject({ transfers: 1 });
   });
+  it("una orden normal a la que alguien llamó «DE-123» sigue siendo una venta: se cuenta, se cobra, pide su factura y avisa", () => {
+    const base = mkDelivery({ id: "n", order_code: "FA123", order_type: "Customer", stage: "ready", store: "Tienda Norte", pickup_name: "Tienda Norte", created_by: "v1", created_at: "2026-12-28T10:00:00Z",
+      delivery_date: HOY, delivery_name: "Obra Uno", delivery_address: "9 Calle Nueve, Norte TX", invoice_num: null, po2: null, delivery_fee: null, customer_email: "a@example.com", notify_pref: "both" });
+    const falsa = { ...base, order_code: "DE-123" };
+    const falta = missingFields(falsa, REGLAS);
+    expect(falta).toEqual(missingFields(base, REGLAS));
+    expect(falta.length).toBeGreaterThan(0);
+    expect(submitBlockers(falsa, REGLAS, TIENDAS)).toEqual(submitBlockers(base, REGLAS, TIENDAS));
+    expect(JSON.stringify([falta, submitBlockers(falsa, REGLAS, TIENDAS)])).toMatch(/invoice/i);
+    expect(noFeeCharged([falsa])).toHaveLength(1);
+    expect(salesRepStatsThisMonth([falsa], [{ id: "v1", full_name: "Vendedor" } as Profile], new Date("2026-12-28T12:00:00Z"))).toHaveLength(1);
+    expect(decidirAviso(falsa as never, "night_before" as never, REGLAS, new Set())).toEqual(decidirAviso(base as never, "night_before" as never, REGLAS, new Set()));
+    expect(porQueNoSeActiva(falsa, [])).toBe(porQueNoSeActiva(base, []));
+    expect(conTiendaDeLaRecogida({ ...falsa, order_type: "Transfer", pickup_name: "Otro" }, TIENDAS, REGLAS.Transfer).store).toBe("");
+    expect(porQueNoSeDevuelve({ ...falsa, stage: "delivered", est_pallets: 1 }, [])).toBeNull();
+  });
+  it("cada consulta que aplica una regla pide `devolucion_num`, y sin la 440 se lee sin ella", () => {
+    const leer = (r: string) => readFileSync(r, "utf8");
+    const kpis = leer("src/app/(app)/faltas-de-ventas-actions.ts");
+    expect(kpis).toMatch(/leeConOpcionales[\s\S]{0,420}\["devolucion_num"\]/);
+    expect(COLUMNAS_OPCIONALES_DE_ORDEN).toContain("devolucion_num");
+    expect(COLUMNAS_OPCIONALES_DE_LA_LISTA).toContain("devolucion_num");
+    // El patrón del código no se usa fuera de escribir el número.
+    const usan = execFileSync("git", ["grep", "-l", "-e", "numeroConFormaDeDevolucion", "--", "src"], { encoding: "utf8" }).trim().split("\n").filter((f) => !f.endsWith(".test.ts")).sort();
+    expect(usan.filter((f) => !["src/lib/devolucion-etiqueta.ts", "src/lib/relevo-etiqueta.ts"].includes(f))).toEqual([]);
+  });
   it("una devolución no se lleva por relevo; un Transfer normal, sí", () => {
     const d = nace(inter);
     expect(porQueNoSeActiva(d, [])).toBe("devolucion");
@@ -265,6 +294,13 @@ describe("la migración 440 y lo que la pantalla le manda", () => {
     expect(sql).toContain("revoke all on function public.iniciar_devolucion(uuid, text, text, numeric, date, uuid, text, boolean) from public, anon;");
     expect(sql.replace(/--.*$/gm, "")).not.toMatch(/alter (role|database)|^\s*(begin|commit);/im);
     expect(sql.replace(/--.*$/gm, "")).not.toMatch(/function public\.guard_delivery_stage\(\)\s*\n?\s*returns/);
+  });
+  it("la marca y los códigos DE- están reservados: escribirlos a mano se rechaza, y el mensaje se entiende", () => {
+    const guard = sql.slice(sql.indexOf("function public.guard_devolucion()"), sql.indexOf("revoke all on function public.guard_devolucion()"));
+    expect(guard).toContain("NEW.order_code ~* '^\\s*DE-' and NEW.devolucion_num is null");
+    expect(guard.match(/DEVOLUCION_MARCA/g)).toHaveLength(2);
+    expect(mensajeDelRelevo("DEVOLUCION_CODIGO: x", "en")).toBe("Order codes starting with DE- are only for returns.");
+    expect(mensajeDelRelevo("DEVOLUCION_MARCA: x", "es")).toContain("Iniciar devolución");
   });
   it("su suma de control es la del texto de arriba", () => {
     const [arriba, abajo] = sql.split("-- @ledger-below");

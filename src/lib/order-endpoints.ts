@@ -60,7 +60,7 @@ function direccionDeTienda(nombre: string | null | undefined, tiendas: NamedLoca
  * este caso especial desaparece. La regla ya no hace falta para saberlo.
  */
 export function origenDeLaOrden(
-  d: Pick<Partial<Delivery>, "store"> & Partial<Pick<Delivery, "pickup_name" | "pickup_address" | "order_code" | "devolucion_num">>,
+  d: Pick<Partial<Delivery>, "store"> & Partial<Pick<Delivery, "pickup_name" | "pickup_address" | "devolucion_num">>,
   tiendas: NamedLocation[],
 ): { nombre: string; direccion: string } {
   // 440: una devolución recogida en casa del cliente lleva en `store` la tienda a la que vuelve; sale de donde se recoge.

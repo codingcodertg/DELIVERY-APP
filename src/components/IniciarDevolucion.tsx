@@ -10,7 +10,7 @@ import { useConfirm } from "@/lib/confirm";
 import { useData } from "@/lib/data-provider";
 import {
   devolucionAbierta, faltaDelMotivo, hayDevoluciones, MAX_NOTA_DE_DEVOLUCION, MOTIVOS_DE_DEVOLUCION, palletsEntregados,
-  palletsPorDevolver, porQueNoSeDevuelve, puedeIniciarDevolucion, recogidaDeLaDevolucion, TEXTO_NO_SE_DEVUELVE, tiendaPropuesta,
+  palletsPorDevolver, porQueNoSeDevuelve, proximoNombre, puedeIniciarDevolucion, recogidaDeLaDevolucion, TEXTO_NO_SE_DEVUELVE, tiendaPropuesta,
   tiendasParaDevolver, type MotivoDeDevolucion,
 } from "@/lib/devolucion";
 import { maxFechaDeEntrega, problemaAlAgendar, saltaDomingo, textoDelProblema } from "@/lib/dia-de-entrega";
@@ -18,7 +18,7 @@ import { FAULT_TYPES, MAX_NOTA, puedeReportarFalta, responsableDeLaOrden, type T
 import { usePrefs } from "@/lib/prefs";
 import { pideConfirmarMismoDia, preguntaMismoDia } from "@/lib/same-day";
 import type { Delivery } from "@/lib/types";
-import { nombreDeLaOrden, orderLabel, todayISO } from "@/lib/utils";
+import { nombreDeLaOrden, todayISO } from "@/lib/utils";
 
 /**
  * «↩ Iniciar devolución» de una orden ya entregada (440; la regla, en `lib/devolucion`). Una tarjeta encima de la pantalla,
@@ -40,6 +40,8 @@ export function IniciarDevolucion({ pedido, onClose }: { pedido: Delivery; onClo
   const quedan = palletsPorDevolver(pedido, deliveries);
   const entregados = palletsEntregados(pedido) ?? 0;
   const abierta = devolucionAbierta(pedido.id, deliveries);
+  // Fijo al abrir: al crearla, la lista ya la trae y el nombre pasaría al de la siguiente.
+  const [nombre] = useState(() => nombreDeLaOrden({ ...pedido, invoice_num: null, invoices_extra: null, po2: null, order_suffix: null, relay_step: null, ...proximoNombre(pedido, deliveries) }));
 
   const [tienda, setTienda] = useState(() => tiendaPropuesta(pedido, deliveries, posibles));
   const [pallets, setPallets] = useState(() => String(quedan));
@@ -110,9 +112,9 @@ export function IniciarDevolucion({ pedido, onClose }: { pedido: Delivery; onClo
     <div className="overlay" style={{ zIndex: 70 }} data-iniciar-devolucion onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget && !creada) cerrar(); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="devolucion-titulo" style={{ maxWidth: 560 }}>
         <h3 id="devolucion-titulo" style={{ margin: "0 0 2px" }}>↩ {t("Start return", "Iniciar devolución")} · {nombreDeLaOrden(pedido)}</h3>
-        <p className="hint" style={{ marginTop: 0 }}>
-          {t("Creates a new pickup trip named DE-. The original order stays delivered. The customer is not notified and nothing is charged.",
-            "Crea un viaje nuevo con el nombre DE-. La orden original sigue entregada. No se avisa al cliente ni se cobra nada.")}
+        <p className="hint" style={{ margin: "0 0 12px" }}>
+          {t(`Creates the pickup trip ${nombre}. The original order stays delivered. The customer is not notified and nothing is charged.`,
+            `Crea el viaje ${nombre}. La orden original sigue entregada. No se avisa al cliente ni se cobra nada.`)}
         </p>
 
         <fieldset disabled={creada || ocupado} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -135,8 +137,8 @@ export function IniciarDevolucion({ pedido, onClose }: { pedido: Delivery; onClo
             <div>
               <label style={campo} htmlFor="dev-pallets">{t("Pallets", "Pallets")} <span className="req-star">*</span></label>
               <input id="dev-pallets" data-pallets-devueltos type="number" inputMode="decimal" min={0.1} max={quedan} step={0.1} value={pallets} onChange={(e) => setPallets(e.target.value)} style={{ width: "100%" }} />
-              <div className="hint" style={{ margin: "2px 0 0", color: palletsMal ? "var(--red)" : undefined }}>
-                {quedan < entregados ? t(`${quedan} of ${entregados} left to return`, `Quedan ${quedan} de ${entregados} por devolver`) : t(`${entregados} delivered`, `${entregados} entregados`)}
+              <div className="hint" style={{ margin: "2px 0 0", color: palletsMal && !creada ? "var(--red)" : undefined }}>
+                {quedan < entregados && !creada ? t(`${quedan} of ${entregados} left to return`, `Quedan ${quedan} de ${entregados} por devolver`) : t(`${entregados} delivered`, `${entregados} entregados`)}
               </div>
             </div>
           </div>
@@ -170,7 +172,7 @@ export function IniciarDevolucion({ pedido, onClose }: { pedido: Delivery; onClo
 
           {hayAbierta && !creada && (
             <div data-devolucion-abierta style={{ marginTop: 12, padding: "10px 12px", borderRadius: 8, background: "var(--amber-soft)", border: "1px solid var(--amber)" }}>
-              <b>⚠ {abierta ? t(`This order already has an open return: ${orderLabel(abierta)}.`, `Esta orden ya tiene una devolución abierta: ${orderLabel(abierta)}.`) : t("This order already has an open return.", "Esta orden ya tiene una devolución abierta.")}</b>
+              <b>⚠ {abierta ? t(`This order already has an open return: ${nombreDeLaOrden(abierta)}.`, `Esta orden ya tiene una devolución abierta: ${nombreDeLaOrden(abierta)}.`) : t("This order already has an open return.", "Esta orden ya tiene una devolución abierta.")}</b>
               <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0 0", textTransform: "none", letterSpacing: 0 }}>
                 <input type="checkbox" data-otra-devolucion checked={otra} onChange={(e) => setOtra(e.target.checked)} style={{ width: "auto", margin: 0 }} />
                 {t("Start another one anyway", "Iniciar otra de todos modos")}

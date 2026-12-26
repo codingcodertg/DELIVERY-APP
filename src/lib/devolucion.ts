@@ -194,24 +194,30 @@ export function problemaDeLaDevolucion(d: Delivery, todas: readonly Delivery[], 
 
 const TEXTO_EN: Record<MotivoDeDevolucion, string> = { wrong_product: "wrong product", damaged: "damaged", customer_returned: "returned by the customer", wrong_quantity: "wrong quantity", other: "other" };
 
+/** Cómo se va a llamar la próxima devolución de esa orden: lo mismo que calcula `iniciar_devolucion`. */
+export function proximoNombre(d: Delivery, todas: readonly Delivery[]): Pick<Delivery, "order_code" | "devolucion_num" | "devolucion_factura"> {
+  const letra = d.relay_step == null ? d.order_suffix ?? "" : "";
+  const visible = `${d.order_code || d.order_no}${letra}`;
+  const laFactura = [d.invoice_num, d.invoices_extra?.[0]].map((x) => (x ?? "").trim()).find(Boolean);
+  let n = Math.max(0, ...devolucionesDe(d.id, todas).map((x) => x.devolucion_num ?? 0)) + 1;
+  const codigoDe = (k: number) => `DE-${visible}${k > 1 ? `-${k}` : ""}`;
+  while (todas.some((x) => x.order_code === codigoDe(n))) n++;
+  return { order_code: codigoDe(n), devolucion_num: n, devolucion_factura: laFactura ? laFactura + letra : null };
+}
+
 /** La fila que nace, igual que en `iniciar_devolucion` (el demo). Solo los campos que lleva; el resto, en blanco. */
 export function filaDeLaDevolucion(d: Delivery, todas: readonly Delivery[], a: DatosDeDevolucion, chofer: string | null, tiendas: readonly NamedLocation[], reglas: OrderTypeRules | undefined): Partial<Delivery> {
   const destino = tiendas.find((s) => normalizaLugar(s.name) === normalizaLugar(a.tienda)) as NamedLocation;
   const r = recogidaDeLaDevolucion(d, tiendas, reglas);
-  const letra = d.relay_step == null ? d.order_suffix ?? "" : "";
-  const visible = `${d.order_code || d.order_no}${letra}`;
-  const laFactura = [d.invoice_num, d.invoices_extra?.[0]].map((x) => (x ?? "").trim()).find(Boolean);
-  const factura = laFactura ? laFactura + letra : null;
-  let n = Math.max(0, ...devolucionesDe(d.id, todas).map((x) => x.devolucion_num ?? 0)) + 1;
-  const codigoDe = (k: number) => `DE-${visible}${k > 1 ? `-${k}` : ""}`;
-  while (todas.some((x) => x.order_code === codigoDe(n))) n++;
+  const nombre = proximoNombre(d, todas), factura = nombre.devolucion_factura;
+  const visible = `${d.order_code || d.order_no}${d.relay_step == null ? d.order_suffix ?? "" : ""}`;
   const nota = a.nota.trim();
   const quien = r.tienda ? "" : [r.contacto, r.telefono].filter(Boolean).join(", ");
   const conPunto = destino.lat != null && destino.lng != null;
   return {
     order_type: "Transfer", stage: r.tienda ? "approved" : "ready",
-    devolucion_de: d.id, devolucion_num: n, devolucion_factura: factura, devolucion_motivo: a.motivo, devolucion_nota: nota || null,
-    order_code: codigoDe(n), estimate_num: `Return of ${factura ? `INV ${factura}` : `#${visible}`}`,
+    ...nombre, devolucion_de: d.id, devolucion_motivo: a.motivo, devolucion_nota: nota || null,
+    estimate_num: `Return of ${factura ? `INV ${factura}` : `#${visible}`}`,
     store: r.tienda ? r.tienda.name : destino.name, account: destino.name,
     contact: r.contacto, delivery_phone: r.telefono || null, customer_lang: r.tienda ? null : d.customer_lang ?? null,
     pickup_name: r.nombre, pickup_address: r.direccion, pickup_point_lat: r.punto?.lat ?? null, pickup_point_lng: r.punto?.lng ?? null,

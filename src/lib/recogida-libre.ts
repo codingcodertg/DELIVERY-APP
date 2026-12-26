@@ -28,7 +28,7 @@ type ReglaDeRecogida = Pick<OrderTypeRule, "anyOrigin" | "hasCustomer" | "storeT
 type OrdenConRecogida = {
   order_type?: string | null; store?: string | null; pickup_name?: string | null; pickup_address?: string | null;
   pickup_point_lat?: number | null; pickup_point_lng?: number | null;
-  order_code?: string | null; devolucion_num?: number | null;
+  devolucion_num?: number | null;
 };
 
 /** ¿Puede una orden de este tipo llevar una recogida tecleada, con su punto (223)? Otro, Proveedor, y la Intertienda con la casilla. */

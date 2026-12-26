@@ -12,11 +12,14 @@ export const PREFIJO_DE_DEVOLUCION = "DE";
 export type ConDevolucion = { order_code?: string | null; devolucion_num?: number | null; devolucion_factura?: string | null };
 
 /**
- * ¿Es una devolución? Por su marca; y por su código cuando la fila no trae la marca (consultas que solo piden el código).
- * Un código normal son dos letras y tres cifras, sin guion: nunca es «DE-» y un número.
+ * ¿Es una devolución? SOLO por su marca, `devolucion_num`, que solo escribe `iniciar_devolucion` (440). Es la que usa toda
+ * regla: ventas, KPIs, tarifas, factura/PO, duplicadas, avisos y permisos. El código no vale para eso: lo puede escribir el
+ * cliente, y una orden llamada «DE-123» saldría de las cuentas. Sin la columna (la 440 sin aplicar), nada es devolución.
  */
-export const esDevolucion = (d: Pick<ConDevolucion, "order_code" | "devolucion_num"> | null | undefined): boolean =>
-  !!d && ((d.devolucion_num ?? 0) > 0 || /^DE-[^ ]*\d/.test(d.order_code ?? ""));
+export const esDevolucion = (d: Pick<ConDevolucion, "devolucion_num"> | null | undefined): boolean => (d?.devolucion_num ?? 0) > 0;
+
+/** ¿El TEXTO de un número se lee como el de una devolución? Solo para escribirlo (dónde va el guion de la letra). NUNCA en una regla. */
+export const numeroConFormaDeDevolucion = (numero: string | number | null | undefined): boolean => /^DE-[^ ]*\d/.test(String(numero ?? ""));
 
 /** «DE-170059», y desde la segunda «DE-170059-2». `null` si la original no tenía factura: entonces la nombra su código. */
 export function facturaDeLaDevolucion(d: ConDevolucion): string | null {

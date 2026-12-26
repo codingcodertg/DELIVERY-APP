@@ -26,7 +26,7 @@ export function tiendaDeLaRecogida(pickupName: string | null | undefined, tienda
 }
 
 /** En una transferencia, `store` sigue a la recogida; en los demás tipos no se toca. */
-export function conTiendaDeLaRecogida<T extends { pickup_name?: string | null; store?: string | null; order_code?: string | null; devolucion_num?: number | null }>(p: T, tiendas: readonly NamedLocation[], regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">): T {
+export function conTiendaDeLaRecogida<T extends { pickup_name?: string | null; store?: string | null; devolucion_num?: number | null }>(p: T, tiendas: readonly NamedLocation[], regla: Pick<OrderTypeRule, "storeToStore" | "homeIsDestination">): T {
   if (!esTransferenciaSinVenta(regla)) return p;
   const tienda = tiendaDeLaRecogida(p.pickup_name, tiendas);
   // 440: la devolución que se recoge en casa del cliente conserva su tienda (a la que vuelve); sin ella nadie la vería como suya.

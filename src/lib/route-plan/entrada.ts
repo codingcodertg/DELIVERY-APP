@@ -58,6 +58,8 @@ type OrdenDeLaBase = Pick<Delivery,
   requirements?: Delivery["requirements"];
   /** D-898 (256). Puede no venir: una base sin la 256 no tiene la columna. Marca el tramo a de un relevo (`esTramoEntreTiendas`). */
   relay_step?: number | null;
+  /** 440. Puede no venir. La marca de una devolución: su recogida puede ser la casa del cliente (`recogidaLibreDeLaOrden`). */
+  devolucion_num?: number | null;
   /** El número de la orden: lo comparten los pasos de un relevo. Opcional para quien construye la fila a mano. */
   order_no?: number | null };
 
@@ -94,7 +96,7 @@ export const COLUMNAS_DE_ORDEN =
   "id, stage, order_code, order_type, store, pickup_name, pickup_address, delivery_name, delivery_address, delivery_lat, delivery_lng, delivery_windows, est_pallets, actual_pallets, pickup_duration, delivery_duration, assigned_driver, input_date, input_time, account, customer_type, order_no, is_training, updated_at, invoice_num";
 
 /** Las que se piden si la base las tiene, en este orden. */
-export const COLUMNAS_OPCIONALES_DE_ORDEN = ["priority", "requirements", "plan_rank", "pickup_point_lat", "pickup_point_lng", "relay_step"] as const;
+export const COLUMNAS_OPCIONALES_DE_ORDEN = ["priority", "requirements", "plan_rank", "pickup_point_lat", "pickup_point_lng", "relay_step", "devolucion_num"] as const;
 
 type Lectura = LecturaConError<unknown[] | null>;
 export { leeConOpcionales };
