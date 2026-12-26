@@ -235,6 +235,8 @@ export const RUTAS_CON_EFECTO_QUE_SIGUEN: Record<string, string> = {
 export function apiQueNoSePractica(metodo: string | null | undefined, ruta: string): boolean {
   const m = (metodo || "GET").toUpperCase();
   if (m === "GET" || m === "HEAD" || m === "OPTIONS") return false;
+  // Solo esto: quitar los avisos de ESTE navegador al salir. Quien sale en plena práctica sale de verdad.
+  if (m === "DELETE" && ruta === "/api/push/web") return false;
   return RUTAS_QUE_NO_SE_PRACTICAN.some((r) => ruta === r || ruta.startsWith(r + "/"));
 }
 

@@ -53,7 +53,7 @@ describe("a qué aparatos: a todos, y a cada uno una vez", () => {
   const listo = { fcmListo: true, webListo: true };
   const iphone = { endpoint: "https://web.push.apple.com/a" };
   const pc = { endpoint: "https://fcm.googleapis.com/fcm/send/pc" };
-  const chromeAndroid = { endpoint: "https://fcm.googleapis.com/fcm/send/tel" + MARCA_ANDROID };
+  const chromeAndroid = { endpoint: "https://fcm.googleapis.com/fcm/send/tel" + MARCA_ANDROID + ".abcd-1234" };
   it("solo la app de Android: igual que antes", () => {
     expect(destinosDelPush({ tokens: ["t"], subs: [], ...listo })).toEqual({ tokens: ["t"], subs: [], reserva: [] });
   });

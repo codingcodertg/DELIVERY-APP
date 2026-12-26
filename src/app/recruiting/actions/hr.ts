@@ -3,6 +3,7 @@
 import { type AccionDisciplinaria, esAccionDisciplinaria, motivoDeAmonestacionValido } from "@/lib/recruiting/historial";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { borraSuscripciones } from "@/lib/avisos-web/servidor";
 import { hoyEnBrownsville } from "@/lib/recruiting/hora-de-brownsville";
 import { isSyntheticEmail } from "@/lib/username";
 import { aliasDeBaja, credencialesAGuardar, hayQueLiberar, notaConCredenciales, type CredencialesLiberadas } from "@/lib/credenciales-liberadas";
@@ -499,6 +500,8 @@ async function ponAcceso(profileId: string, encendida: boolean): Promise<{ ok: b
   // D-828: apagar la cuenta también cierra lo que tuviera abierto. El ban ya impide renovar la sesión, pero sin esto
   // quedaban sesiones «vivas» en Auth (Melissa Garza: 23). Si la RPC falta (236 sin aplicar) la baja no se detiene.
   if (!encendida) await admin.rpc("security_sign_out_user", { p_user: profileId });
+  // Y deja de recibir avisos en sus navegadores. Si esto falla, el envío tampoco le manda nada (`cuentaApagada`).
+  if (!encendida) await borraSuscripciones(profileId);
   return { ok: true };
 }
 

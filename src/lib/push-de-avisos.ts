@@ -72,7 +72,7 @@ export function textoDelPush(n: { message: string; message_es?: string | null },
 }
 
 /**
- * Las suscripciones hechas desde el navegador de un teléfono Android llevan esta marca al final del endpoint. Es un
+ * Las suscripciones hechas desde el navegador de un teléfono Android llevan esta marca en el endpoint (`endpointParaGuardar`). Es un
  * fragmento de URL: no viaja al servicio de push, y dice de qué aparato es sin una columna nueva.
  */
 export const MARCA_ANDROID = "#android";
@@ -88,7 +88,7 @@ export const MARCA_ANDROID = "#android";
 export function destinosDelPush<S extends { endpoint: string }>(hay: { tokens: string[]; subs: S[]; fcmListo: boolean; webListo: boolean }): { tokens: string[]; subs: S[]; reserva: S[] } {
   const tokens = hay.fcmListo ? hay.tokens : [];
   const subs = hay.webListo ? hay.subs : [];
-  const enAndroid = (s: S) => s.endpoint.endsWith(MARCA_ANDROID);
+  const enAndroid = (s: S) => (`#${s.endpoint.split("#")[1] ?? ""}`).split(".")[0] === MARCA_ANDROID;
   return tokens.length
     ? { tokens, subs: subs.filter((s) => !enAndroid(s)), reserva: subs.filter(enAndroid) }
     : { tokens, subs, reserva: [] };

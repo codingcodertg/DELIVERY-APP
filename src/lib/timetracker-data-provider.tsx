@@ -16,7 +16,7 @@ import { isDesktop } from "@/lib/timetracker/desktop";
 import { dateISO, APP_SETTINGS, type AppSettings, syncAppSettings } from "@/lib/timetracker/helpers";
 import { initOfflineQueue } from "@/lib/timetracker/offlineQueue";
 import { olvidarExencion } from "@/lib/use-cutoff-exempt";
-import { olvidaEnElServidor } from "@/lib/avisos-web/dispositivo";
+import { olvidaTodosMisNavegadores } from "@/lib/avisos-web/acciones";
 import { CUBO_DE_HANDOFFS, faltaElHandoff, seVeEnLaTarjeta } from "@/lib/timetracker/handoff";
 import type { AuditEntry, Assignment, Employee, Handoff, LecturaDeHandoffs, Payroll, Project, RequestType, Screenshot, Session, TimeRequest } from "@/lib/timetracker/types";
 import type { TiendaElegible } from "@/lib/timetracker/multitienda";
@@ -1059,8 +1059,10 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   }, [supabase, me.id]);
 
   const signOutEverywhere = useCallback<DataState["signOutEverywhere"]>(async () => {
-    // Los avisos de todos sus navegadores, antes de quedarse sin sesión con la que borrarlos.
-    await olvidaEnElServidor("todos");
+    // Los avisos de todos sus navegadores, antes de quedarse sin sesión con la que borrarlos. Si no se puede (dos
+    // intentos), se dice que falló y no se da por hecho: un teléfono perdido seguiría enseñando avisos.
+    const olvida = () => olvidaTodosMisNavegadores().catch(() => false);
+    if (!(await olvida()) && !(await olvida())) throw new Error("");
     const { error } = await supabase.auth.signOut({ scope: "global" });
     if (error) throw error;
     // Igual que en el otro cierre: la exención del corte de las 20:00 es de la persona, y esto

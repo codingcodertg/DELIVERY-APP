@@ -12,6 +12,7 @@ import { CLAVE_MARCA, SW_DE_AVISOS, apaga, avisosWebEncendidos, enciende, estaSu
 import { endpointParaGuardar, suscripcionValida } from "@/lib/avisos-web/servidor";
 import { VistaDeAvisos } from "@/components/avisos-web/AvisosEnEsteDispositivo";
 import { VistaDeLaTarjeta } from "@/components/avisos-web/TarjetaDeAvisosWeb";
+import { skipsSession } from "@/lib/route-guard";
 import type { AvisosWeb } from "@/components/avisos-web/useAvisosWeb";
 
 const UA = {
@@ -142,7 +143,7 @@ describe("el ciclo de la suscripción", () => {
     const x = navegador();
     await enciende(x.n, "u1");
     await apaga(x.n);
-    expect(x.pedidos.at(-1)).toEqual({ method: "DELETE", body: { endpoint: "https://web.push.apple.com/1" } });
+    expect(x.pedidos.at(-1)).toEqual({ method: "DELETE", body: {} });
     expect(x.orden.at(-1)).toBe("unsubscribe");
     await ponAlDia(x.n, "u1", si);
     expect(x.pedidos).toHaveLength(2);
@@ -164,10 +165,20 @@ describe("el ciclo de la suscripción", () => {
     const x = navegador();
     await enciende(x.n, "u1");
     await ponAlDia(x.n, null, si);
-    expect(x.pedidos).toHaveLength(1);
+    await ponAlDia(x.n, null, si);
+    expect(x.pedidos.map((p) => p.method)).toEqual(["POST", "DELETE"]); // en /login, una vez
     expect(avisosWebEncendidos(x.n.almacen)).toBe(false);
     await ponAlDia(x.n, "u1", si);
-    expect(x.pedidos).toHaveLength(2);
+    expect(x.pedidos.map((p) => p.method)).toEqual(["POST", "DELETE", "POST"]);
+  });
+  it("si el servidor no pudo olvidarlo, se reintenta y se quita la suscripción del navegador", async () => {
+    let falla = false;
+    const x = navegador({ guarda: () => ({ status: falla ? 503 : 200 }) });
+    await enciende(x.n, "u1");
+    falla = true;
+    await ponAlDia(x.n, null, si);
+    expect(x.pedidos.map((p) => p.method)).toEqual(["POST", "DELETE", "DELETE"]);
+    expect(x.orden.at(-1)).toBe("unsubscribe");
   });
   it("dentro de «Cambiar usuario» o en enseñanza no se guarda ni se toca nada", async () => {
     const x = navegador({ viejo: true });
@@ -231,7 +242,8 @@ describe("lo que acepta el servidor", () => {
   });
   it("marca el navegador de un Android", () => {
     expect(endpointParaGuardar("https://x/1", UA.android)).toBe("https://x/1#android");
-    expect(endpointParaGuardar("https://x/1", UA.safari26)).toBe("https://x/1");
+    expect(endpointParaGuardar("https://x/1", UA.safari26, "abcd-1234")).toBe("https://x/1#web.abcd-1234");
+    expect(endpointParaGuardar("https://x/1", UA.android, "no vale")).toBe("https://x/1#android");
   });
 });
 
@@ -287,6 +299,9 @@ describe("el service worker", () => {
     const toca = async (url: unknown) => { await corre("notificationclick", { notification: { close() {}, data: { url } } }); return hecho; };
     return { oye, push, toca };
   }
+  it("el worker y el manifiesto se sirven sin sesión y sin ninguna puerta de dispositivo", () => {
+    for (const r of [SW_DE_AVISOS, "/manifest.webmanifest"]) expect(skipsSession(r)).toBe(true);
+  });
   it("solo push y clic: ni fetch ni caché", () => {
     expect(Object.keys(arranca().oye).sort()).toEqual(["activate", "install", "notificationclick", "push"]);
     expect(src).not.toMatch(/caches\./);

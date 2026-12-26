@@ -10,8 +10,8 @@ import { clavePublica } from "@/lib/avisos-web/estado";
 export const SW_DE_AVISOS = "/avisos-sw.js";
 export const RUTA_DE_AVISOS_WEB = "/api/push/web";
 export const CLAVE_MARCA = "rtg_avisos_web";
-/** Con el permiso dado, se vuelve a guardar una vez al día: si el servidor la borró por caducada, vuelve sola. */
-export const CADA_CUANTO_SE_GUARDA_MS = 24 * 3600_000;
+/** Con el permiso dado, se vuelve a guardar cada hora: si el servidor la borró y la sesión sigue, vuelve sola. */
+export const CADA_CUANTO_SE_GUARDA_MS = 3600_000;
 
 export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number }
 type Almacen = Pick<Storage, "getItem" | "setItem">;
@@ -112,6 +112,16 @@ async function pide(n: Navegador, method: "POST" | "DELETE", body: unknown): Pro
   }
 }
 
+/**
+ * Que el servidor olvide este navegador (la fila de su cookie). Se reintenta una vez; si tampoco, se quita la suscripción
+ * del navegador: sin ella nada suena aquí, y el servidor borra la fila en el siguiente envío.
+ */
+async function olvida(n: Navegador): Promise<boolean> {
+  const ok = (await pide(n, "DELETE", {})).ok || (await pide(n, "DELETE", {})).ok;
+  if (!ok) await (await registroActual(n))?.pushManager.getSubscription().then((s) => s?.unsubscribe());
+  return ok;
+}
+
 async function guarda(n: Navegador, sub: PushSubscription, userId: string): Promise<boolean> {
   const { ok } = await pide(n, "POST", cuerpo(sub));
   // Si no se pudo, queda «la quiere, pero sin dueño»: el control sale apagado y se reintenta en la próxima carga.
@@ -133,13 +143,12 @@ export async function enciende(n: Navegador, userId: string): Promise<Resultado>
   }
 }
 
-/** «Apagar»: aunque el servidor no conteste, sin suscripción el navegador ya no recibe nada y el servidor la borra al primer envío. */
+/** «Apagar»: aunque el servidor no conteste, sin suscripción este navegador ya no recibe nada. */
 export async function apaga(n: Navegador): Promise<void> {
   const sub = await (await registroActual(n))?.pushManager.getSubscription();
   escribeMarca(n.almacen, { quiere: false, de: null, endpoint: null, guardado: 0 });
-  if (!sub) return;
-  await pide(n, "DELETE", { endpoint: sub.endpoint });
-  await sub.unsubscribe().catch(() => false);
+  await olvida(n).catch(() => false);
+  await sub?.unsubscribe().catch(() => false);
 }
 
 /** «Mándame una prueba»: la guarda otra vez y la manda solo a este dispositivo. Si estaba caducada, la renueva. */
@@ -174,24 +183,25 @@ export async function estaSuscrito(n: Navegador): Promise<boolean> {
   }
 }
 
-/** Antes de una salida que no pasa por `/auth/signout`: borra en el servidor este dispositivo, o todos los de la persona. */
-export async function olvidaEnElServidor(cual: "este" | "todos"): Promise<void> {
-  await fetch(RUTA_DE_AVISOS_WEB, {
-    method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(cual === "todos" ? { todos: true } : { salir: true }),
-  }).catch(() => undefined);
+/** Antes de una salida que no pasa por `/auth/signout`. Nunca lanza. */
+export async function olvidaEsteNavegadorAlSalir(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  await olvida({ sw: navigator.serviceWorker, fetch: window.fetch.bind(window) } as Navegador).catch(() => false);
 }
 
 /**
  * Al arrancar, sin preguntar nada a nadie: si aquí se encendieron los avisos y el permiso sigue dado, la suscripción se
- * renueva si caducó o cambió la clave, y pasa a nombre de quien entró. Sin sesión solo se olvida el dueño (cerrar sesión
- * ya borró la fila en el servidor), para que quien entre después la guarde a su nombre.
+ * renueva si caducó o cambió la clave, y pasa a nombre de quien entró. Sin sesión (se cerró aquí, la
+ * cerró un admin, caducó) el servidor olvida este navegador, por si no lo hizo ya, y quien entre la guarda a su nombre.
  *
  * `puede` se pregunta solo cuando hay algo que guardar: dentro de «Cambiar usuario» o en modo enseñanza dice que no.
  */
 export async function ponAlDia(n: Navegador, userId: string | null, puede: () => Promise<boolean>): Promise<void> {
   const marca = leeMarca(n.almacen);
   if (!userId) {
-    if (marca?.de) escribeMarca(n.almacen, { ...marca, de: null, guardado: 0 });
+    if (!marca?.de) return;
+    escribeMarca(n.almacen, { ...marca, de: null, guardado: 0 });
+    await olvida(n).catch(() => false);
     return;
   }
   const clave = clavePublica(n.clave);

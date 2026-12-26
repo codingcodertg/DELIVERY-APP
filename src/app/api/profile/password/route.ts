@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/api-auth";
 import { limita, respuesta429 } from "@/lib/rate-limit";
+import { COOKIE_DEL_DISPOSITIVO } from "@/lib/avisos-web/olvida";
+import { borraSuscripciones } from "@/lib/avisos-web/servidor";
 import { validaCambioDeContrasena, codigoDeFalloAlGuardar, type CodigoContrasena } from "@/lib/profile-password";
 
 /**
@@ -70,5 +73,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, codigo: fallo.codigo, ...(fallo.motivos ? { motivos: fallo.motivos } : {}) }, { status: 400 });
   }
 
+  // Los demás navegadores dejan de recibir avisos; uno que siga dentro se vuelve a apuntar solo en menos de una hora.
+  await borraSuscripciones(user.id, (await cookies()).get(COOKIE_DEL_DISPOSITIVO)?.value);
   return NextResponse.json({ ok: true });
 }

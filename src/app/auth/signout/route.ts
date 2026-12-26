@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { COOKIE_RETORNO } from "@/lib/impersonation-cookie";
 import { COOKIE_CAPACITACION, RUTA_DE_LA_COOKIE } from "@/lib/timetracker/capacitacion";
 import { COOKIE_ENSENANZA } from "@/lib/ensenanza-general";
-import { COOKIE_DEL_DISPOSITIVO, olvidaEsteDispositivo } from "@/lib/avisos-web/servidor";
+import { olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -27,7 +27,6 @@ export async function POST(request: Request) {
   // y «cerrar sesión y volver a entrar» no lo sacaba. La bandera de localStorage la apaga la pantalla de login.
   (await cookies()).delete({ name: COOKIE_ENSENANZA, path: "/" });
   // Los avisos de este navegador (2026-12-26): sin nadie dentro, este equipo deja de recibir los de quien salió.
-  await olvidaEsteDispositivo((await cookies()).get(COOKIE_DEL_DISPOSITIVO)?.value);
-  (await cookies()).delete(COOKIE_DEL_DISPOSITIVO);
+  await olvidaEsteNavegador(await cookies(), await cookies());
   return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logSecurity } from "@/lib/security-log-server";
+import { borraSuscripciones } from "@/lib/avisos-web/servidor";
 import { PONER_MARCA } from "@/lib/cambio-obligatorio";
 import { limita, respuesta429 } from "@/lib/rate-limit";
 import { errorAlCliente } from "@/lib/api-error";
@@ -77,6 +78,10 @@ export async function POST(req: Request) {
     return errorAlCliente("reset-password", { code: e.code, status: e.status }, 500, "Could not reset the password.");
   }
   if (error) return errorAlCliente("reset-password", error, 500, "Could not reset the password.");
+
+  // Web notifications stop on every browser of theirs; one that stays signed in re-registers itself within the hour.
+  // The Android app (device_tokens) is left alone, for the same reason the sessions below are.
+  await borraSuscripciones(id);
 
   // The record is that a reset HAPPENED, never what it produced.
   const { data: prof } = await admin.from("profiles").select("full_name").eq("id", id).maybeSingle();

@@ -1,5 +1,5 @@
 import webpush from "web-push";
-import { esEndpointDePush } from "@/lib/clockin/endpoint-push";
+import { endpointDePush } from "@/lib/clockin/endpoint-push";
 
 /**
  * El envío de UN aviso Web Push a UNA suscripción (iPhone con el icono en la pantalla de inicio, Chrome, Edge, Firefox,
@@ -47,13 +47,15 @@ export async function sendToSub(sub: Sub, payload: { title: string; body: string
   // cron el trabajo entero pasaba de dos segundos a no terminar nunca.
   if (!webListo()) return { ok: false, gone: false };
   // Auditoría 2026-12-14: nunca un POST a un endpoint que no sea de un servicio de push (se borra como muerta).
-  if (!esEndpointDePush(sub.endpoint)) return { ok: false, gone: true };
+  // Se manda a la dirección normalizada y sin su marca (`#android…`), no a lo que haya en la base: hay filas de antes.
+  const endpoint = endpointDePush(sub.endpoint)?.split("#")[0];
+  if (!endpoint) return { ok: false, gone: true };
   let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
     // Y aun con claves, un endpoint muerto no puede parar el reloj de los demás.
     await Promise.race([
       webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        { endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         JSON.stringify(payload),
         { TTL: VIDA_DEL_AVISO_SEG, urgency: "high", timeout: PUSH_TIMEOUT_MS },
       ),

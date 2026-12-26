@@ -5,6 +5,7 @@ import { apuntarImpersonacion } from "@/lib/impersonation-log";
 import { EVENTO_VOLVER } from "@/lib/impersonation";
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { revocarSesionImpersonada } from "@/lib/impersonation-revoke";
+import { olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 
 /**
  * Volver a mi cuenta (D-243).
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
     // `local`: la sesión que hay en esta cookie puede ser la del VENDEDOR impersonado. Un
     // `signOut()` sin alcance es global en auth-js y lo sacaría también de su teléfono y su PC.
     await ssr.auth.signOut({ scope: "local" }).catch(() => {});
+    await olvidaEsteNavegador(galletas, galletas);
     return NextResponse.json({ ok: false, salida: "login" });
   }
 
@@ -66,6 +68,7 @@ export async function POST(request: Request) {
     // El refresh token del admin ya no vale (caducó, o cerró sesión en otro sitio). Misma
     // salida: fuera, y a poner la contraseña.
     await ssr.auth.signOut({ scope: "local" }).catch(() => {});
+    await olvidaEsteNavegador(galletas, galletas);
     return NextResponse.json({ ok: false, salida: "login" });
   }
 

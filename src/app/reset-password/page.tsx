@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { usePrefs } from "@/lib/prefs";
+import { olvidaMisOtrosNavegadores } from "@/lib/avisos-web/acciones";
 import { PasswordInput } from "@/components/PasswordInput";
 import { leeFragmentoRecuperacion } from "@/lib/password-recovery";
 import { falloDeRegla, mensajeDeRegla, reglaTexto } from "@/lib/contrasena-regla";
@@ -78,6 +79,8 @@ export default function ResetPasswordPage() {
       setOk(false);
       return;
     }
+    // Los demás navegadores dejan de recibir avisos. La contraseña ya cambió: si esto falla no se dice que no.
+    await olvidaMisOtrosNavegadores().catch(() => false);
     setMsg(t("Password updated. Redirecting…", "Contraseña cambiada. Redirigiendo…"));
     setOk(true);
     setTimeout(() => router.push("/"), 1200);

@@ -8,6 +8,7 @@ import { apuntarImpersonacion } from "@/lib/impersonation-log";
 import { AJUSTES_COOKIE, COOKIE_RETORNO, desempaquetar, empaquetar } from "@/lib/impersonation-cookie";
 import { impersonacionActiva } from "@/lib/impersonation-flag";
 import { revocarSesionImpersonada } from "@/lib/impersonation-revoke";
+import { olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 
 /**
  * Saltar de un usuario a otro sin volver antes a la propia cuenta (D-307).
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
   const sesionAdmin = restaurada?.session;
   if (errRefresh || !sesionAdmin?.user?.id || !sesionAdmin.refresh_token) {
     await ssr.auth.signOut({ scope: "local" }).catch(() => {});
+    await olvidaEsteNavegador(galletas, galletas);
     return NextResponse.json({ ok: false, salida: "login" }, { status: 401 });
   }
 

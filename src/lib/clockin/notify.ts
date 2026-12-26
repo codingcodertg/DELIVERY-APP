@@ -3,6 +3,7 @@
 import { clockinRestHeaders } from "./rest";
 import { fcmConfigured } from "@/lib/fcm";
 import { repartePush } from "@/lib/reparte-push";
+import { cuentaApagada } from "@/lib/avisos-web/olvida";
 import type { Sub } from "@/lib/web-push-envio";
 
 export type { Sub } from "@/lib/web-push-envio";
@@ -105,6 +106,8 @@ export async function empujaASusAparatos(userId: string, subs: Sub[], payload: {
     }).catch(() => null);
     tokens = r?.ok ? ((await r.json()) as { token: string }[]).map((x) => x.token) : [];
   }
+  if (!tokens.length && !subs.length) return;
+  if (await cuentaApagada(userId)) return;
   await repartePush({ tokens, subs, msg: { ...payload, data: { kind: payload.tag ?? "timetracker" } }, borraSub: deleteSub });
 }
 

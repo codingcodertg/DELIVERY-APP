@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { borraDelDispositivo, borraSuscripciones } from "@/lib/avisos-web/servidor";
 import type { EstadoDeDispositivo, TipoDeDispositivo } from "@/lib/security/reglas";
 
 /**
@@ -23,6 +24,9 @@ async function admin() {
 
 type R = { ok: true } | { ok: false; message: string };
 
+/** El cambio sí se hizo; lo que falló es quitar los avisos web (2026-12-26). Repetir la acción lo reintenta. */
+const AVISOS_SIN_BORRAR = "Done, but its web notifications could not be removed. Try again. · Hecho, pero no se quitaron sus notificaciones web. Inténtalo otra vez.";
+
 /** Aprobar (con nombre), revocar o volver a pendiente. Siempre queda quién y cuándo. */
 export async function cambiaEstadoDeDispositivo(id: string, estado: Exclude<EstadoDeDispositivo, "none">, label?: string): Promise<R> {
   const a = await admin();
@@ -36,6 +40,7 @@ export async function cambiaEstadoDeDispositivo(id: string, estado: Exclude<Esta
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "The database refused the change." };
   revalidatePath("/security");
+  if (estado === "revoked" && !(await borraDelDispositivo(id))) return { ok: false, message: AVISOS_SIN_BORRAR };
   return { ok: true };
 }
 
@@ -73,9 +78,10 @@ export async function renombraDispositivo(id: string, label: string, kind: TipoD
 export async function borraDispositivo(id: string): Promise<R> {
   const a = await admin();
   if (!a.ok) return a;
-  const { error } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved");
+  const { error, data } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved").select("id");
   if (error) return { ok: false, message: error.message };
   revalidatePath("/security");
+  if (data?.length && !(await borraDelDispositivo(id))) return { ok: false, message: AVISOS_SIN_BORRAR };
   return { ok: true };
 }
 
@@ -90,6 +96,7 @@ export async function cierraSesionesDe(userId: string): Promise<{ ok: true; cerr
   const { data, error } = await a.supabase.rpc("security_sign_out_user", { p_user: userId });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/security");
+  if (!(await borraSuscripciones(userId))) return { ok: false, message: AVISOS_SIN_BORRAR };
   return { ok: true, cerradas: Number(data ?? 0) };
 }
 

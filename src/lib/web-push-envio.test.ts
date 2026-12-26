@@ -57,8 +57,12 @@ describe("sendToSub", () => {
     envia.mockRejectedValueOnce(new Error("ECONNRESET"));
     expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: false });
   });
-  it("la marca de Android no viaja al servicio de push", () => {
-    const d = webpush.generateRequestDetails({ endpoint: "https://fcm.googleapis.com/fcm/send/x#android", keys: {} as never });
-    expect(new URL(d.endpoint).pathname).toBe("/fcm/send/x");
+  it("la marca no viaja al servicio de push, y una fila vieja con un host raro no se llama", async () => {
+    envia.mockResolvedValue({ statusCode: 201, body: "", headers: {} });
+    expect((await sendToSub({ ...SUB, endpoint: "https://fcm.googleapis.com/fcm/send/x#android.abcd-1234" }, { title: "t", body: "b" })).ok).toBe(true);
+    expect(envia.mock.calls[0][0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/x");
+    envia.mockClear();
+    expect(await sendToSub({ ...SUB, endpoint: "https://169.254.169.254;.push.apple.com/x" }, { title: "t", body: "b" })).toEqual({ ok: false, gone: true });
+    expect(envia).not.toHaveBeenCalled();
   });
 });
