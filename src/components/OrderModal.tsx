@@ -96,7 +96,7 @@ import { tiendasParaElMapa } from "@/lib/store-pins";
 import { useStoreMarkers } from "@/lib/useStoreMarkers";
 import { suggestDriver, windowConflicts } from "@/lib/dispatch";
 import { checkSchedule } from "@/lib/scheduling";
-import { faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
+import { faltaTiendaORecogida, faltaTiendaQueVende, isStoreToStore, orderTypeRule, missingFields, missingKeys, sinElPODeOficina, submitBlockers, textoDeBloqueo, type MissingField } from "@/lib/required";
 import { AVISO_CUENTA_OBLIGATORIA, faltaLaCuenta } from "@/lib/cuenta-obligatoria";
 import { eligeDestino, eligeOrigen, mismaDireccion, opcionesDeDestino, opcionesDeOrigen, origenEsDestino, tiendaDestinoMostrada, eligeRecogida, opcionesDeRecogida } from "@/lib/order-endpoints";
 import { conTiendaDeLaRecogida, esTransferenciaSinVenta } from "@/lib/transferencia-sin-venta";
@@ -768,8 +768,12 @@ export function OrderModal({
       campo?.focus();
       return true;
     }
+    // Una orden VIEJA ya viva a la que le falta la tienda o la recogida no se para si aquí no se puede poner: almacén edita los
+    // bultos con esos campos bloqueados, y «desbloquear» no pasa por el formulario. A quien sí puede ponerla se le pide.
+    const deAntes = existing && !salesFields && !esEnvioDeBorrador(existing.stage, "pending")
+      ? new Set<string>(faltaTiendaORecogida(existing, settings.order_type_rules).map((m) => m.key)) : new Set<string>();
     const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role);
-    if (!blockers.length) return false;
+    if (blockers.every((m) => !m.conflict && deAntes.has(m.key))) return false;
     // What is MISSING and what CONTRADICTS itself read differently (D-267): «still missing: the
     // origin and destination are the same» would make no sense. The wording lives in `textoDeBloqueo`
     // (D-399), shared with the invoice guard of the data providers.
@@ -1277,10 +1281,7 @@ export function OrderModal({
     // dónde SALE la orden y no por a dónde va: si no, enviar un borrador de una tienda que aprueba
     // sola se saltaría entera la puerta de D-049. `to === "pending"` se queda porque el
     // «desbloquear» del gerente —de `approved` a `pending`— también pasaba por aquí.
-    // Una orden VIEJA ya viva a la que solo le falta la tienda o la recogida sí se puede devolver a pendiente: no sale de borrador.
-    const frenos = esEnvioDeBorrador(existing.stage, to) ? [] : submitBlockers(existing, settings.order_type_rules, settings.stores, me.role);
-    const viejaSinTienda = frenos.length > 0 && frenos.every((m) => !m.conflict && (m.key === "store" || m.key === "pickup_name"));
-    if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && !viejaSinTienda && blockSubmit(existing)) return;
+    if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && blockSubmit(existing)) return;
     // Un borrador guardado ANTES de D-589 puede llevar la dirección a medias: no sale del borrador así.
     if (esEnvioDeBorrador(existing.stage, to) && !direccionesCompletasDe(existing)) return;
     // Enviar un borrador o reenviar una rechazada (`esEnvioDeBorrador` cubre las dos) AGENDA aunque no se toque la fecha:

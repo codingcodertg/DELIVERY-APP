@@ -2030,7 +2030,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const sinFacturaAlMover = escrituraSinFactura(current, { stage, ...extra }, settings.order_type_rules);
       if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
       // Ni sale del borrador sin tienda o sin sitio de recogida, desde ningún botón. Entre etapas vivas no se para (`escrituraSinTienda`).
-      const sinTiendaAlMover = escrituraSinTienda(current, { stage, ...extra }, settings.order_type_rules);
+      // Una orden que esta pantalla no tiene cargada no se puede juzgar: pasa, como con las otras guardas.
+      const sinTiendaAlMover = current ? escrituraSinTienda(current, { stage, ...extra }, settings.order_type_rules) : [];
       if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, lang)); return false; }
       // SOP 2026-12-10: la SO (Intertienda de una Customer Sales Order) no se aprueba sin PO y fecha de llegada; los pone la oficina.
       const soSinPO = faltaParaAprobarLaSO(current, stage, extra);

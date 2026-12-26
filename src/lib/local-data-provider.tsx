@@ -495,7 +495,7 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
     const sinFacturaAlMover = escrituraSinFactura(cur, { stage, ...extra }, s.settings.order_type_rules);
     if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
-    const sinTiendaAlMover = escrituraSinTienda(cur, { stage, ...extra }, s.settings.order_type_rules);
+    const sinTiendaAlMover = cur ? escrituraSinTienda(cur, { stage, ...extra }, s.settings.order_type_rules) : [];
     if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, "en")); return false; }
     const soSinPO = faltaParaAprobarLaSO(cur, stage, extra);
     if (soSinPO) { notify(soSinPO.en); return false; }

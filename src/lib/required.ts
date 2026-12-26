@@ -208,7 +208,7 @@ export function faltaTiendaQueVende(d: Partial<Delivery>, rules?: OrderTypeRules
 }
 
 /** Lo que impide que una orden viva: la tienda que vende (si su tipo vende) y un sitio donde recoger. */
-function faltaTiendaORecogida(d: Partial<Delivery>, rules: OrderTypeRules): MissingField[] {
+export function faltaTiendaORecogida(d: Partial<Delivery>, rules: OrderTypeRules): MissingField[] {
   return [
     ...missingFields(d, rules).filter((m) => m.key === "store"),
     ...faltaDondeRecoger(d, rules),

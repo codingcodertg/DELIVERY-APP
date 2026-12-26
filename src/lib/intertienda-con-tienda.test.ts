@@ -6,7 +6,7 @@ import { origenesPermitidos } from "./origen-libre";
 import { escrituraSinTienda, faltaTiendaQueVende, origenDeLaCopia, submitBlockers, textoDeBloqueo } from "./required";
 import type { Delivery, OrderTypeRule } from "./types";
 
-// Las reglas tal como están en producción (leídas el 2026-12-26): Intertienda lleva marcada «Origen libre».
+// La de Intertienda es la de producción (2026-12-26), con «Origen libre» marcado. Las demás son las formas conocidas de cada tipo.
 const REGLAS: Record<string, OrderTypeRule> = {
   Customer: { docRef: "invoice", storeToStore: false },
   Intertienda: { docRef: "po", anyOrigin: true, storeToStore: true, homeIsDestination: true },
@@ -103,6 +103,14 @@ describe("Las órdenes viejas sin tienda siguen su camino", () => {
   });
 });
 
+describe("La ficha con una orden vieja", () => {
+  it("no para a quien no puede poner la tienda (almacén, «desbloquear»), y a los demás se la pide", () => {
+    const src = readFileSync(new URL("../components/OrderModal.tsx", import.meta.url), "utf8");
+    expect(src).toContain('const deAntes = existing && !salesFields && !esEnvioDeBorrador(existing.stage, "pending")');
+    expect(src).toContain("if (blockers.every((m) => !m.conflict && deAntes.has(m.key))) return false;");
+  });
+});
+
 describe("Acciones en bloque", () => {
   it("el resumen nombra las que se quedaron por la tienda, y solo esas", () => {
     const b = orden({ id: "b", order_no: 8, order_type: "Intertienda", stage: "draft", store: "" });
@@ -122,6 +130,8 @@ describe("La guarda está en cada escritura de los dos proveedores", () => {
       const src = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
       const tramo = (n: string) => { const i = src.indexOf(`const ${n} = useCallback`); return src.slice(i, src.indexOf("\n  const ", i + 10)); };
       for (const n of ["addDelivery", "updateDelivery", "setStage"]) expect(tramo(n), n).toContain("escrituraSinTienda(");
+      // Una orden que no está cargada no se para: sin sus datos parecería que le falta la tienda.
+      expect(tramo("setStage")).toMatch(/const sinTiendaAlMover = cur(rent)? \? escrituraSinTienda\(.*\) : \[\];/);
     });
   }
 });
