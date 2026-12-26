@@ -1096,6 +1096,9 @@ table.orders th.th-cae-detras { box-shadow: inset -3px 0 0 var(--accent); backgr
 /* Transferencia por relevo: el paso b dice si el paso a ya llegó a la tienda de relevo (verde) o todavía no (ámbar). */
 .sema.sema-relevo-entregado { background: var(--green); color: #fff; }
 .sema.sema-relevo-pendiente { background: var(--amber); color: #fff; }
+/* Devolución (440): la pastilla «↩ Devolución» de una orden DE-…; vino oscuro, que no es ni el morado del relevo ni el rojo de un error. */
+.sema.pastilla-devolucion { background: #9f1239; color: #fff; white-space: nowrap; }
+.sema.sema-etapa { color: #fff; }
 
 .user-row { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; background: var(--card); flex-wrap: wrap; }
 .toggle-group { display: inline-flex; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }

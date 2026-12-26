@@ -3,6 +3,7 @@ import { filtroActivos } from "@/lib/baja";
 import { BUSINESS_TZ } from "@/lib/utils";
 import { alcanceDelPanel, ordenesDelPanel, type AlcanceDelPanel } from "@/lib/panel-por-tienda";
 import { todasLasFilas } from "@/lib/puntualidad";
+import { leeConOpcionales } from "@/lib/columnas-opcionales";
 import type { OrderTypeRules } from "@/lib/required";
 import type { NamedLocation, Profile } from "@/lib/types";
 import { configDeTracksolid } from "@/lib/tracksolid/api";
@@ -133,9 +134,11 @@ export async function cargaDias(p: PeticionDeDias): Promise<DiasCargados | Error
 
   // Las órdenes del rango (por fecha de entrega), acotadas a las tiendas de quien pide.
   const leidas = await todasLasFilas<FilaDeEntrega & { is_training: boolean | null }>((a, b) => {
-    let c = supabase.from("deliveries").select(COLUMNAS_DE_ENTREGAS).gte("delivery_date", desde).lte("delivery_date", hasta).not("assigned_driver", "is", null).neq("stage", "canceled");
-    if (elChofer) c = c.eq("assigned_driver", elChofer.full_name);
-    return c.order("id").range(a, b);
+    return leeConOpcionales<(FilaDeEntrega & { is_training: boolean | null })[] | null>((columnas) => {
+      let c = supabase.from("deliveries").select(columnas).gte("delivery_date", desde).lte("delivery_date", hasta).not("assigned_driver", "is", null).neq("stage", "canceled");
+      if (elChofer) c = c.eq("assigned_driver", elChofer.full_name);
+      return c.order("id").range(a, b) as never;
+    }, COLUMNAS_DE_ENTREGAS, ["devolucion_num"]); // 440, si la base ya la tiene
   }, 20_000);
   if (leidas.error) return { error: "Could not read the deliveries.", detail: leidas.error, status: 500 };
   const alcance: AlcanceDelPanel = p.todasLasTiendas ? { tipo: "todas" } : alcanceDelPanel(p.yo, (ajustes.data?.stores ?? []) as NamedLocation[]);

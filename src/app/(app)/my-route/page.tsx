@@ -4,6 +4,7 @@ import { Fragment, useCallback, useMemo, useState } from "react";
 import { palletsDelRegreso, patchRegresoDejado, regresoPendiente, textoDeLaParadaR, tiendaDelRegreso } from "@/lib/cambio-con-regreso";
 import { hayTiendaRealDelRegreso } from "@/components/CambioConRegreso";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
+import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { canDeliver } from "@/lib/constants";
@@ -204,7 +205,8 @@ export default function MyRoutePage() {
   // del relevo (si el paso anterior ya llegó a la tienda de relevo, quién lo llevó y cuándo).
   const etiquetaDeLaCarga = (d: Delivery) => {
     if (esPasoDeRelevo(d)) return <RelevoDeLaOrden pedido={d} compacto soloLectura />;
-    const c = cargaDe(d, hermanasDe(deliveries, d)); return c ? <span className="hint" data-carga> · {etiquetaDeCarga(c, lang === "es")}</span> : null;
+    const c = cargaDe(d, hermanasDe(deliveries, d));
+    return <><PastillaDeDevolucion d={d} lang={lang} style={{ marginLeft: 6 }} />{c && <span className="hint" data-carga> · {etiquetaDeCarga(c, lang === "es")}</span>}</>;
   };
   /** Lo que nombra la orden en «Mi ruta»: sus facturas, o su código; un paso de relevo, «Tr-<factura>-b». */
   const nombreEnMiRuta = (d: Delivery) => numeroDeLaOrden(d, { todasLasFacturas: true }).texto; // D-NEXT: factura(s) → PO → código
@@ -411,6 +413,7 @@ export default function MyRoutePage() {
                   <button type="button" data-abre-la-orden={id} className="hint" disabled={!d} onClick={() => d && abrirOrden(d)}
                     style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>
                     {d && (d.stage === "picked_up" || d.stage === "delivered") ? "✓ " : ""}{nombraLaOrden(deliveries, id, lang === "es")}
+                    {d && <PastillaDeDevolucion d={d} lang={lang} style={{ marginLeft: 6 }} />}
                     {d && pastillaDe(d)}
                   </button>
                   {d && accionesDe(d, "P", llegadaSiEsDe(llegada, id), llevaBotonDeLlegada(llegada, id))}

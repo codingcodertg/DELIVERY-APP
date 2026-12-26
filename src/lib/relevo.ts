@@ -2,6 +2,7 @@ import { COLUMNAS_PROPIAS_DE_LA_CARGA, etapaDeLaFamilia, hermanasDe } from "./ca
 import { problemaDeFecha } from "./dia-de-entrega";
 import { normalizaLugar } from "./order-endpoints";
 import { esPasoDeRelevo, etiquetaDeRelevo, letraDelPaso } from "./relevo-etiqueta";
+import { esDevolucion } from "./devolucion-etiqueta";
 import type { Delivery, NamedLocation } from "./types";
 
 export { esPasoDeRelevo, etiquetaDeRelevo, letraDelPaso, numeroConLetra, PASTILLA_DE_RELEVO, PREFIJO_DE_RELEVO, mensajeDelRelevo, textoDeRelevoParaBuscar } from "./relevo-etiqueta";
@@ -101,7 +102,7 @@ export const entraEnElCamion = (antes: string | null | undefined, despues: strin
 
 // ---- Activar ---------------------------------------------------------------------------------------------------------
 
-export type PorQueNoSeActiva = "ya_es_relevo" | "partida" | "etapa";
+export type PorQueNoSeActiva = "devolucion" | "ya_es_relevo" | "partida" | "etapa";
 
 /**
  * ¿Se puede activar un relevo en esta orden? `null` = sí. Vale para CUALQUIER tipo de orden (tienda a tienda, de cliente,
@@ -110,6 +111,7 @@ export type PorQueNoSeActiva = "ya_es_relevo" | "partida" | "etapa";
  * valida en `activar_relevo`.
  */
 export function porQueNoSeActiva(d: Delivery, hermanas: readonly Minima[]): PorQueNoSeActiva | null {
+  if (esDevolucion(d)) return "devolucion";
   if (esPasoDeRelevo(d)) return "ya_es_relevo";
   if (d.order_suffix || hermanas.some((h) => h.id !== d.id)) return "partida";
   if (!ETAPAS_PARA_ACTIVAR_RELEVO.includes(d.stage)) return "etapa";
@@ -117,6 +119,7 @@ export function porQueNoSeActiva(d: Delivery, hermanas: readonly Minima[]): PorQ
 }
 
 export const TEXTO_NO_SE_ACTIVA: Record<PorQueNoSeActiva, Bilingue> = {
+  devolucion: { en: "A return can't be a relay transfer: its name and its link belong to one single trip. It can still be split into loads.", es: "Una devolución no se puede llevar por relevo: su nombre y su enlace son de un solo viaje. Sí se puede partir en cargas." },
   ya_es_relevo: { en: "This order already is a relay transfer.", es: "Esta orden ya es una transferencia por relevo." },
   partida: { en: "This order is split into loads: join them before setting up a relay.", es: "Esta orden está partida en cargas: júntalas antes de activar un relevo." },
   etapa: { en: "A relay is set up on an approved order that has not been delivered yet.", es: "El relevo se activa en una orden aprobada que todavía no se ha entregado." },

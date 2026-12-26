@@ -54756,3 +54756,16 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Interruptor:** «Siempre encendido» era siempre Navidad; ahora enseña el tema de la fecha o, si no hay, el próximo que empieza. El texto del admin dice cuál toca hoy.
 **En el teléfono** la tarjeta tapa casi todo el fondo: ahí no se calculan los fuegos del fondo y salen dos dibujados junto a los enlaces. Descartado: pasarlos por encima de la tarjeta, porque estorban al leer.
 **Uno más:** ventana en `lib/temas-del-hub.ts` y piezas en `components/hub/AdornosDelTema.tsx`.
+
+## D-NEXT · Iniciar devolución: lo ya entregado se recoge otra vez, con su orden «DE-…» (2026-12-26, migración 440)
+
+**Pidió:** el dueño: «hasta para intertiendas créame la opción de iniciar devolución: hoy se entregó un producto equivocado a Pharr y se ocupa ir a recogerlo y devolverlo a McAllen… que sea DE-1234, así como Transfer, y dame para reportar error de vendedor».
+**Cambio:** «↩ Iniciar devolución» en una orden ENTREGADA de cualquier tipo (entera, una carga partida o el último paso de un relevo), en Acciones y en las filas entregadas de Routes Manager. Crea una orden nueva que recoge donde se entregó y la deja en una tienda de Ajustes. La original no cambia y las dos fichas se enlazan.
+**Nombre:** «DE-» y el número de la original (DE-FZ487, DE-170059); la segunda, «-2». Va escrito en la orden: el chofer puede no ver la original. Si se parte en cargas, DE-FZ487-a y -b. No se lleva por relevo ni cambia de tipo.
+**No es una venta:** Transfer, sin factura, tarifa ni vendedor; fuera de ventas, tasa de faltas, resumen del vendedor y cuentas. Sí cuenta como trabajo del chofer, como un Transfer. Al cliente no se le avisa nada. **Excepción a D-148:** una devolución no lleva la 🚩 SIN TARIFA; es el único tipo de orden sin ella.
+**Qué la hace devolución:** solo la columna `devolucion_num`, que solo escribe `iniciar_devolucion`. El código no vale: lo puede escribir el cliente, y una orden llamada «DE-123» saldría de las cuentas. La base rechaza la marca escrita a mano y reserva los códigos «DE-».
+**Quién:** admin, logística, gerente, office y quien tenga `route_plan`, en órdenes que ya puede ver. Un chofer nunca, ni con ese permiso.
+**Reporte del vendedor:** en la misma tarjeta, apagado, con la acción y los permisos de siempre, sobre la original. Si falla, la devolución ya existe y solo se reintenta el reporte.
+**La puerta de la 371:** la función entra por la que `guard_delivery_stage` ya tenía para el Transfer de regreso, y un trigger nuevo vacía `return_of`. Así no se recrea el guard. Alternativa: darle puerta propia, partiendo de su definición viva.
+**No es** «Regresar a tienda» (311) ni el cambio con regreso (367/371): los dos siguen igual.
+**Sin la 440** la opción no sale. **No cubierto:** Routes Manager no calcula la llegada de una recogida que no es en una tienda (ya pasaba con Proveedor y Otro), aunque el planificador sí usa su punto.

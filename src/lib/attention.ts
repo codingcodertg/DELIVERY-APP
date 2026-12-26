@@ -1,4 +1,5 @@
 import type { Delivery } from "@/lib/types";
+import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { todayISO } from "@/lib/utils";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
 
@@ -119,7 +120,8 @@ const BILLABLE: Delivery["stage"][] = ["pending", "approved", "fulfilling", "rea
  */
 export function noFeeCharged(deliveries: Delivery[]): Delivery[] {
   return deliveries.filter((d) =>
-    BILLABLE.includes(d.stage) &&
+    // Una devolución (440) no es una venta y nunca lleva tarifa: la única excepción a D-148.
+    BILLABLE.includes(d.stage) && !esDevolucion(d) &&
     (d.delivery_fee == null || Number(d.delivery_fee) === 0));
 }
 

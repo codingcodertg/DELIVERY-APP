@@ -60,7 +60,7 @@ export function zonaDeLaOrden(d: Pick<Partial<Delivery>, "delivery_address"> | n
  * ya te dije que ahi esta maximo» — recoger en la tienda de la zona de otro chofer también es entrar en su zona.
  */
 export function zonaDeLaRecogida(
-  d: Pick<Partial<Delivery>, "pickup_name" | "store" | "order_type" | "pickup_address" | "pickup_point_lat" | "pickup_point_lng"> | null | undefined,
+  d: Pick<Partial<Delivery>, "pickup_name" | "store" | "order_type" | "pickup_address" | "pickup_point_lat" | "pickup_point_lng" | "devolucion_num"> | null | undefined,
   tiendas: readonly Pick<NamedLocation, "name" | "address" | "lat" | "lng">[],
   conocidas: Iterable<string> = [],
   /** D-782 (223): con las reglas, una recogida LIBRE toma la ciudad de su dirección tecleada, no la de una tienda. */

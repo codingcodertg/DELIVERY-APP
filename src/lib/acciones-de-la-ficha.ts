@@ -38,6 +38,8 @@ export type IdDeAccion =
   | "entregar_ya" | "entregar_sin_recoger" | "deshacer" | "deshacer_recogida" | "reentrega" | "imprimir" | "politica" | "duplicar"
   // Faltas de ventas (rama kpi-ventas): «⚠ Reportar» una falta del vendedor. Solo si la ficha pasa `reportaFalta`.
   | "reportar_falta"
+  // 440: «↩ Iniciar devolución» de una entregada. Solo si la ficha pasa `devolucion`.
+  | "iniciar_devolucion"
   // Las destructivas: al final, en rojo.
   | "rechazar" | "anular" | "eliminar";
 
@@ -92,6 +94,10 @@ export interface EntradaDeAcciones {
   /** «⚠ Reportar» una falta del vendedor (kpi-ventas): admin y gerente (`puedeReportarFalta`). Lo calcula la
    *  ficha; sin él (u omitido) la acción no sale y el menú es el de siempre. */
   reportaFalta?: boolean;
+  /** «↩ Iniciar devolución» (440): lo calcula la ficha (`ofertaDeDevolucion`). `null` u omitido, no sale; con `bloqueo`, apagada. */
+  devolucion?: { bloqueo: Texto | null } | null;
+  /** Esta orden ES una devolución (DE-…): no se reentrega ni se duplica. */
+  esDevolucion?: boolean;
   /** Se está guardando algo: todos los botones que antes llevaban `disabled={busy}`, apagados. */
   ocupado: boolean;
   /** `departed_at` del chofer, si ya salió a recoger. */
@@ -162,7 +168,7 @@ export const ORDEN_DE_PRINCIPAL: readonly IdDeAccion[] = [
 export const ORDEN_DEL_MENU: readonly IdDeAccion[] = [
   ...ORDEN_DE_PRINCIPAL,
   "editar", "agregar_material", "iniciar_viaje", "llegue", "dejar_en_tienda",
-  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "reentrega", "imprimir", "politica", "duplicar", "reportar_falta",
+  "desbloquear", "entregar_ya", "entregar_sin_recoger", "deshacer", "deshacer_recogida", "iniciar_devolucion", "reentrega", "imprimir", "politica", "duplicar", "reportar_falta",
   "rechazar", "anular", "eliminar",
 ];
 
@@ -334,14 +340,18 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
   }
 
   // La reentrega, en una entregada, para los roles que deja el guard. Su botón nunca se apagaba: sigue igual.
-  if (stage === "delivered" && registraReentrega(yo.role) && !abierto.reentrega) {
+  if (e.devolucion && stage === "delivered") {
+    hay.push({ id: "iniciar_devolucion", texto: { en: "↩ Start return", es: "↩ Iniciar devolución" }, estilo: "btn-ghost", bloqueo: e.devolucion.bloqueo,
+      titulo: { en: "Pick this material up again and take it back to a store, as a new linked order (DE-…)", es: "Volver a recoger este material y llevarlo a una tienda, como una orden nueva vinculada (DE-…)" } });
+  }
+  if (stage === "delivered" && registraReentrega(yo.role) && !abierto.reentrega && !e.esDevolucion) {
     hay.push({ id: "reentrega", texto: { en: "🔁 Record re-delivery", es: "🔁 Registrar reentrega" }, estilo: "btn-amber", siempreActiva: true,
       titulo: { en: "Log a repeat of this delivery (warehouse error, damage…) as a new linked order.",
         es: "Registra una repetición de esta entrega (error de almacén, daño…) como una nueva orden vinculada." } });
   }
 
   // Duplicar y borrar: estaban a la izquierda del pie.
-  if (canCreate(yo)) {
+  if (canCreate(yo) && !e.esDevolucion) {
     hay.push({ id: "duplicar", texto: { en: "⧉ Duplicate", es: "⧉ Duplicar" }, estilo: "btn-ghost",
       titulo: { en: "Create a new draft order from this one", es: "Crear una nueva orden borrador a partir de esta" } });
   }

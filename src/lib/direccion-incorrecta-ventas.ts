@@ -12,6 +12,7 @@
  * Puro: sin base, sin React.
  */
 import { KIND_DIRECCION_MALA } from "./acciones-parada";
+import { esDevolucion } from "./devolucion-etiqueta";
 import { idDelChofer, type EventoDeMarca, type PersonaDeMarca } from "./marcado-por";
 import { diaDe, enRango, responsableDeLaOrden } from "./faltas-de-ventas";
 
@@ -32,6 +33,7 @@ export interface OrdenParaDireccion {
   delivery_date?: string | null;
   account?: string | null;
   delivery_name?: string | null;
+  devolucion_num?: number | null;
 }
 
 /** Una orden con «Dirección incorrecta» válida, cargada a un vendedor. */
@@ -64,7 +66,8 @@ export function direccionesIncorrectas(args: {
   for (const e of evs) {
     if (vistas.has(e.delivery_id)) continue;
     const o = porOrden.get(e.delivery_id);
-    if (!o || o.is_training) continue;
+    // 440: la dirección de una devolución sale de la original o de una tienda; quien la inició no es su vendedor.
+    if (!o || o.is_training || esDevolucion(o)) continue;
     if (!esDireccionMalaValida(e, idDelChofer(o.assigned_driver, args.personas))) continue;
     vistas.add(o.id);
     if (!enRango(diaDe(e.created_at), rango)) continue;

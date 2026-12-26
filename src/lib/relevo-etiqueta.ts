@@ -9,6 +9,7 @@
  * Un paso de relevo es una carga hermana (misma `order_no`, letra en `order_suffix`) que además lleva `relay_step`
  * (1 = a, 2 = b…). Sin `relay_step` es una carga partida de las de siempre y se sigue nombrando «1111a».
  */
+import { numeroConFormaDeDevolucion } from "./devolucion-etiqueta";
 
 export const PREFIJO_DE_RELEVO = "Tr";
 
@@ -37,7 +38,9 @@ export const etiquetaDeRelevo = (numero: string | number, letra: string): string
  */
 export function numeroConLetra(numero: string | number, d: ConRelevo): string {
   const letra = d.order_suffix ?? (esPasoDeRelevo(d) ? letraDelPaso(d.relay_step as number) : "");
-  return esPasoDeRelevo(d) && letra ? etiquetaDeRelevo(numero, letra) : `${numero}${letra}`;
+  if (esPasoDeRelevo(d) && letra) return etiquetaDeRelevo(numero, letra);
+  // 440: la carga a de una devolución es «DE-FZ487-a»; pegada, «DE-FZ487a» es la devolución de la carga a de FZ487.
+  return letra && numeroConFormaDeDevolucion(numero) ? `${numero}-${letra}` : `${numero}${letra}`;
 }
 
 /** Lo que dice la pastilla. */
@@ -54,6 +57,11 @@ export function textoDeRelevoParaBuscar(d: { order_code?: string | null; order_n
 export function mensajeDelRelevo(mensaje: string | null | undefined, lang: "en" | "es"): string | null {
   const m = mensaje ?? "";
   const es = lang === "es";
+  // 440: lo que el guard de la devolución no deja hacer al editarla.
+  if (/DEVOLUCION_MARCA/.test(m)) return es ? "Los datos de una devolución no se escriben a mano: use «Iniciar devolución» en la orden entregada." : "Return data can't be written by hand: use “Start return” on the delivered order.";
+  if (/DEVOLUCION_CODIGO/.test(m)) return es ? "Los códigos que empiezan con DE- son solo para devoluciones." : "Order codes starting with DE- are only for returns.";
+  if (/DEVOLUCION_TIPO/.test(m)) return es ? "Es una devolución: no se le cambia el tipo de orden." : "This is a return: its order type can't be changed.";
+  if (/DEVOLUCION_RELEVO/.test(m)) return es ? "Una devolución no se puede llevar por relevo." : "A return can't be a relay transfer.";
   if (/RELEVO_ORDEN_DESHACER/.test(m)) return es ? "No se puede deshacer esta entrega: el siguiente paso de la transferencia ya se recogió." : "This delivery can't be undone: the next transfer step was already picked up.";
   if (/RELEVO_ORDEN/.test(m)) return es ? "Todavía no: el paso anterior de la transferencia no se ha entregado en la tienda de relevo. Este paso solo se puede recoger después." : "Not yet: the previous transfer step has not been delivered at the relay store. This step can only be picked up after that.";
   if (/RELEVO_FORBIDDEN/.test(m)) return es ? "Solo quien planifica rutas (o un admin) puede activar o deshacer un relevo." : "Only route planners (or an admin) can set up or undo a relay transfer.";

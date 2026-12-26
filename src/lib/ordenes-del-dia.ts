@@ -1,6 +1,7 @@
 import type { Delivery } from "@/lib/types";
 import { isOverdue } from "@/lib/utils";
 import { textoDeRelevoParaBuscar } from "@/lib/relevo-etiqueta";
+import { textoDeDevolucionParaBuscar } from "@/lib/devolucion-etiqueta";
 
 /**
  * Qué órdenes ve el Gestor de Rutas: **cada día es aparte** (D-331).
@@ -65,7 +66,7 @@ export const CHIPS_SIN_ASIGNAR = ["dia", "todas", "overdue", "windowed", "noloc"
 export type ChipSinAsignar = typeof CHIPS_SIN_ASIGNAR[number];
 
 /** Lo que una fila de «Sin asignar» —y, desde D-462, de «Todas» (`todas-del-gestor.ts`)— necesita de la orden. */
-export type OrdenDelPool = Orden & Pick<Delivery, "assigned_driver" | "order_no" | "delivery_windows" | "delivery_lat" | "account" | "delivery_address" | "delivery_phone" | "contact" | "store">;
+export type OrdenDelPool = Orden & Pick<Delivery, "assigned_driver" | "order_no" | "delivery_windows" | "delivery_lat" | "account" | "delivery_address" | "delivery_phone" | "contact" | "store"> & Partial<Pick<Delivery, "order_code" | "devolucion_num" | "devolucion_factura">>;
 
 /** La búsqueda de «Sin asignar»: número, cuenta, dirección, teléfono, contacto o tienda. Vacía, deja pasar todo. */
 export function coincideConLaBusqueda(d: OrdenDelPool, busqueda: string): boolean {
@@ -73,7 +74,7 @@ export function coincideConLaBusqueda(d: OrdenDelPool, busqueda: string): boolea
   if (!q) return true;
   // D-898 (256): y un paso de relevo, por su etiqueta («tr-1111-a»; `textoDeRelevoParaBuscar`). Buscar «1111» ya
   // encuentra los dos pasos: comparten número y factura.
-  return String(d.order_no).includes(q) || [d.account, d.delivery_address, d.delivery_phone, d.contact, d.store, textoDeRelevoParaBuscar(d)].some((v) => (v || "").toLowerCase().includes(q));
+  return String(d.order_no).includes(q) || [d.account, d.delivery_address, d.delivery_phone, d.contact, d.store, textoDeRelevoParaBuscar(d), textoDeDevolucionParaBuscar(d)].some((v) => (v || "").toLowerCase().includes(q));
 }
 
 /** Las filas que enseña un chip de «Sin asignar», antes de los filtros por columna (que dicen lo suyo en su barra, D-360). */

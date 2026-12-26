@@ -191,6 +191,8 @@ import {
   textoDeLaCuenta, textoDelExceso, tiendaDeRecogida, tienePosicionDeRecogida, type FilaDeCuenta, type ParadaDeLaLista,
 } from "@/lib/lista-unica";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
+import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
+import { BotonDeDevolucion } from "@/components/IniciarDevolucion";
 import { claveDelRegreso, cuentaConRegresos, devueltoTrasCadaFila, etiquetaDelRegreso, excesosConRegresos, palletsDelRegreso, regresoPendiente, textoDeLaParadaR, tiendaDelRegreso } from "@/lib/cambio-con-regreso";
 import { flechaDelBloque, mueveBloque, ordenesDelBloque, type OpcionesDelBloque } from "@/lib/arrastre-multiple";
 import { gruposParaMarcar, mueveAParada, rangosDeParada, traeLaEntrega, velocidadDeAutoScroll } from "@/lib/mover-a-parada";
@@ -2775,6 +2777,7 @@ export default function RoutesPage() {
     return (
       <span className="factura-e-id">
         <span {...gesto} data-abre-la-orden data-factura={n.esFactura ? "" : undefined} style={n.esFactura ? { ...gesto.style, fontWeight: 700 } : { ...gesto.style, color: "var(--gray)" }}>{n.principal}</span>
+        <PastillaDeDevolucion d={d} lang={lang} compacta style={{ flex: "none" }} />
         {n.id && <span data-id-de-la-orden title={n.id}>{n.id}</span>}
       </span>
     );
@@ -2795,6 +2798,7 @@ export default function RoutesPage() {
       <span className="factura-e-id">
         <span {...gesto} data-abre-la-orden data-factura={n.esFactura ? "" : undefined} style={n.esFactura ? { ...gesto.style, fontWeight: 700 } : { ...gesto.style, color: "var(--gray)" }}
           title={n.esFactura && (!po || n.tipo === "po") ? [gesto.title, titulo].filter(Boolean).join(" · ") : gesto.title}>{n.principal}</span>
+        <PastillaDeDevolucion d={d} lang={lang} compacta style={{ flex: "none" }} />
         {po && <span data-po-de-la-orden title={titulo}>{po}</span>}
       </span>
     );
@@ -2811,11 +2815,13 @@ export default function RoutesPage() {
   // activa. Un paso de relevo no es «carga 1 de 2» (`cargaDe` da `null`), así que nunca salen las dos cosas.
   const etiquetaDeLaCarga = (d: Delivery) => {
     const c = cargasDe(d).carga;
+    // 440: en una fila entregada, el «↩» que inicia su devolución. (La pastilla de una DE-… va pegada a su número.)
+    const dev = <BotonDeDevolucion pedido={d} soloLectura={soloLectura} />;
     // 366: el ✎ junto a «carga 1 de 2» abre «Editar cargas» (el dueño lo pidió desde esa etiqueta).
-    if (c) return <><span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
+    if (c) return <>{dev}<span className="hint" data-carga style={{ margin: 0 }}> · {etiquetaDeCarga(c, lang === "es")}</span><EditarCargas pedido={d} compacto soloLectura={soloLectura} /></>;
     // Cualquier tipo de orden: el componente decide si el relevo aplica (un paso ya relevo, o una orden de quien planifica).
     // Una orden entera: el ✎ para partirla a mano (solo admin y logística; el componente decide, 370).
-    return <><EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto enElGestor soloLectura={soloLectura} /></>;
+    return <>{dev}<EditarCargas pedido={d} compacto soloLectura={soloLectura} /><RelevoDeLaOrden pedido={d} compacto enElGestor soloLectura={soloLectura} /></>;
   };
   const parteLaOrden = async (d: Delivery, capacidad: number) => {
     const total = palletsDeLaOrden(d);

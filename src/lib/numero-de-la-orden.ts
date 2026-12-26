@@ -21,6 +21,7 @@
 // ============================================================
 
 import { esPasoDeRelevo, numeroConLetra } from "./relevo-etiqueta";
+import { facturaDeLaDevolucion } from "./devolucion-etiqueta";
 
 export interface OrdenConNumero {
   invoice_num?: string | null;
@@ -31,6 +32,9 @@ export interface OrdenConNumero {
   order_no?: number | null;
   order_suffix?: string | null;
   relay_step?: number | null;
+  /** 440: una devolución se nombra «DE-<factura de la original>», guardada en ella. */
+  devolucion_num?: number | null;
+  devolucion_factura?: string | null;
 }
 
 export type TipoDeNumero = "factura" | "po" | "id";
@@ -77,6 +81,11 @@ export function numeroDeLaOrden(d: OrdenConNumero, opciones: { todasLasFacturas?
   const codigo = base ? numeroConLetra(base, d) : "";
   const facturas = facturasDe(d);
   const po = poLimpio(d.po2);
+  const devuelta = facturaDeLaDevolucion(d);
+  if (devuelta) {
+    const texto = numeroConLetra(devuelta, d);
+    return { tipo: "factura", texto, facturas: [texto], po, codigo };
+  }
   if (facturas.length) {
     const principal = limpia(d.invoice_num) || facturas[0];
     const texto = esPasoDeRelevo(d) ? numeroConLetra(facturas[0], d) : opciones.todasLasFacturas ? facturas.join(", ") : principal;

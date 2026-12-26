@@ -22,11 +22,13 @@
 import type { NamedLocation, OrderTypeRule } from "./types";
 import { orderTypeRule, type OrderTypeRules } from "./required";
 import { tiendaConPuntoDeAjustes } from "./tienda-de-ajustes";
+import { esDevolucion } from "./devolucion-etiqueta";
 
 type ReglaDeRecogida = Pick<OrderTypeRule, "anyOrigin" | "hasCustomer" | "storeToStore">;
 type OrdenConRecogida = {
   order_type?: string | null; store?: string | null; pickup_name?: string | null; pickup_address?: string | null;
   pickup_point_lat?: number | null; pickup_point_lng?: number | null;
+  devolucion_num?: number | null;
 };
 
 /** ¿Puede una orden de este tipo llevar una recogida tecleada, con su punto (223)? Otro, Proveedor, y la Intertienda con la casilla. */
@@ -52,9 +54,12 @@ function esTiendaNuestra(d: OrdenConRecogida, tiendas: readonly { name: string; 
  * - Otro y Proveedor: siempre (D-782).
  * - Tienda a tienda con «Origen libre»: solo si alguien tecleó un sitio, o sea, si trae punto y su dirección no es la de la
  *   tienda del nombre. El punto de una tienda nuestra lo buscó el guardado de la ficha, no una persona: es la tienda.
+ * - Una devolución (440) que se recoge en casa del cliente: siempre, tenga punto o no. Sin punto es «sin ubicar», nunca la
+ *   tienda de `store`, que es a la que vuelve.
  * - Los demás: nunca.
  */
 export function recogidaLibreDeLaOrden(d: OrdenConRecogida, reglas: OrderTypeRules | undefined, tiendas: readonly { name: string; address?: string | null }[]): boolean {
+  if (esDevolucion(d)) return !esTiendaNuestra(d, tiendas) && (!!puntoDeRecogidaLibre(d) || !tiendas.some((s) => norm(s.name) === norm(d.pickup_name)));
   const regla = orderTypeRule(d.order_type, reglas);
   if (!admiteRecogidaTecleada(regla)) return false;
   if (recogidaLibre(regla)) return true;
