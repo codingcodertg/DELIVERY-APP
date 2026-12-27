@@ -54899,3 +54899,26 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** sin sesión no hay avisos, tampoco después del cierre de las 20:00 hasta volver a entrar.
 **Límites:** cerrada con la X no avisa, y lo que llegue sin conexión no se repite. La bandeja y el arranque con Windows piden una versión nueva de la app. El instalador propio (no la tienda) puede que no enseñe los avisos: no declara a Windows su identidad.
 **No comprobado:** el aviso real de Windows, su sonido y su toque, ni la entrega por Supabase. Se probó en Electron 33.4.11 con la ventana oculta, un servidor de Realtime simulado y el aviso interceptado.
+
+---
+
+## D-NEXT · Chat: cada quien elige sus avisos, en general y canal por canal (2026-12-27)
+**Fecha:** 2026-12-27 · **Pedido por:** el dueño · Migración 450 (escrita; se aplica aparte) · Hecho por un agente en `feat/chat-avisos-por-canal`.
+
+**Cambio:** en cada canal o grupo se elige Todos los mensajes, Solo menciones o Nada; aparte, las respuestas de los hilos que se siguen, y Silenciar.
+Se llega por la campana de la conversación, por el menú de su fila (clic derecho, tres puntos o mantener pulsada) y por los detalles. «Mis
+notificaciones» guarda el valor general para todos los canales y enseña las conversaciones que avisan distinto. Un directo de dos solo se silencia.
+
+**Razón:** pidió elegir las notificaciones por canal (menciones, hilos, todos los mensajes o ninguna), como lo tiene Slack. La opción por canal ya
+existía, escondida en los detalles, y no había valor general ni control de los hilos.
+
+**Reglas:** manda lo elegido en la conversación; si no hay, el valor general; de fábrica, menciones e hilos en los canales y todo en los directos.
+Elegir lo mismo que el general no deja un valor propio. Los avisos no cambian lo que falta por leer: con Nada la conversación sigue en negrita;
+solo Silenciar la atenúa. Quién suena lo decide la base, una vez por persona, para todos los aparatos.
+
+**Cambia al aplicar la 450, aunque nadie elija nada:** una respuesta de hilo enviada «también al canal» avisa a quien recibe todos los mensajes de esa
+conversación, aunque no siga el hilo. Antes salía en la conversación y no avisaba.
+
+**Sin la 450:** se elige el nivel de cada canal y se silencia; no se ofrecen el valor general ni la casilla de los hilos.
+
+**Se deja propuesto, sin hacer:** pausar, horario, silenciar un rato, palabras clave y un ajuste distinto en el teléfono.

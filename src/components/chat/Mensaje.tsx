@@ -163,11 +163,16 @@ export function PieDelHilo({ h }: { h: ResumenDeHilo }) {
   );
 }
 
-/** Se abrió algo con el dedo aún puesto: el clic de soltarlo caería en el botón que quedó debajo. Se traga ese, no el de otro toque. */
+/**
+ * Se abrió algo con el dedo aún puesto: al soltarlo llegan un «mousedown» y un clic a lo que quedó debajo, un botón o el velo
+ * que cierra lo recién abierto. Se tragan esos, no los de otro toque.
+ */
 export function tragaElClic(w: Pick<Window, "addEventListener" | "removeEventListener"> = window) {
   const captura = { capture: true };
-  const quita = () => { w.removeEventListener("click", traga, captura); w.removeEventListener("pointerdown", quita, captura); };
-  const traga = (e: Event) => { e.preventDefault(); e.stopPropagation(); quita(); };
+  const quita = () => { w.removeEventListener("mousedown", para, captura); w.removeEventListener("click", traga, captura); w.removeEventListener("pointerdown", quita, captura); };
+  const para = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  const traga = (e: Event) => { para(e); quita(); };
+  w.addEventListener("mousedown", para, captura);
   w.addEventListener("click", traga, captura);
   w.addEventListener("pointerdown", quita, captura);
 }

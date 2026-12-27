@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FilaDeResumen, NivelDeAvisos } from "@/lib/chat/contrato";
 import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel, type ComoAvisa } from "@/lib/chat/niveles";
 import { tieneNuevo } from "@/lib/chat/vista";
@@ -84,7 +85,8 @@ export interface Punto { x: number; y: number }
 /** Junto a donde se pulsó, sin salirse de la ventana; en el teléfono, una hoja desde abajo. */
 function Flotante({ en, titulo, onCerrar, children }: { en: Punto; titulo: string; onCerrar: () => void; children: React.ReactNode }) {
   const { telefono } = useEntorno();
-  if (telefono) return <Dialogo titulo={titulo} onCerrar={onCerrar} clase="hoja">{children}</Dialogo>;
+  // La campana del teléfono vive en la barra de arriba: la hoja se dibuja fuera, para no heredar sus colores.
+  if (telefono) return createPortal(<Dialogo titulo={titulo} onCerrar={onCerrar} clase="hoja">{children}</Dialogo>, document.querySelector(".chat-marco") ?? document.body);
   return <Tarjeta en={en} titulo={titulo} onCerrar={onCerrar}>{children}</Tarjeta>;
 }
 
@@ -93,12 +95,12 @@ function Tarjeta({ en, titulo, onCerrar, children }: { en: Punto; titulo: string
   const cierra = useRef(onCerrar);
   useEffect(() => { cierra.current = onCerrar; });
   const [sitio, setSitio] = useState<Punto>(en);
+  const [antes] = useState(() => document.activeElement as HTMLElement | null);
   useLayoutEffect(() => {
     const r = caja.current!.getBoundingClientRect();
     setSitio({ x: Math.max(MARGEN, Math.min(en.x, window.innerWidth - r.width - MARGEN)), y: Math.max(MARGEN, Math.min(en.y, window.innerHeight - r.height - MARGEN)) });
   }, [en.x, en.y]);
   useEffect(() => {
-    const antes = document.activeElement as HTMLElement | null;
     const el = caja.current;
     el?.focus();
     const fuera = (e: PointerEvent) => { if (!el?.contains(e.target as Node)) cierra.current(); };
@@ -111,7 +113,7 @@ function Tarjeta({ en, titulo, onCerrar, children }: { en: Punto; titulo: string
       // Si se cerró tocando otra cosa, el foco ya está allí.
       if (antes?.isConnected && (!document.activeElement || document.activeElement === document.body)) antes.focus();
     };
-  }, []);
+  }, [antes]);
   return (
     <div ref={caja} className="chat-flotante" role="dialog" aria-label={titulo} tabIndex={-1} style={{ left: sitio.x, top: sitio.y }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCerrar(); } }}
@@ -137,11 +139,11 @@ export function BotonDeAvisos({ fila }: { fila: FilaDeResumen }) {
   const abre = () => { const r = boton.current!.getBoundingClientRect(); setEn({ x: r.right - 340, y: r.bottom + 6 }); };
   return (
     <>
-      <button ref={boton} type="button" className={telefono ? "chat-barra-boton" : "chat-conv-miembros chat-campana"} aria-haspopup="dialog" aria-expanded={!!en} aria-label={dice} title={dice}
+      <button ref={boton} type="button" className={telefono ? "chat-barra-boton chat-barra-campana" : "chat-conv-miembros chat-campana"} aria-haspopup="dialog" aria-expanded={!!en} aria-label={dice} title={dice}
         // Con la tarjeta abierta, tocar fuera la cierra: que este mismo toque no la vuelva a abrir.
         onPointerDown={(e) => { if (en) e.currentTarget.dataset.cierra = "1"; }}
         onClick={(e) => { const era = e.currentTarget.dataset.cierra; delete e.currentTarget.dataset.cierra; if (!era) abre(); }}>
-        <Icono de={ICONO[como]} tam={telefono ? 20 : 18} />{!telefono && <> {nombreCorto(como, t)}</>}
+        <Icono de={como === "menciones" ? "timbre" : ICONO[como]} tam={telefono ? 20 : 18} />{!telefono && <> {nombreCorto(como, t)}</>}
       </button>
       {en && <Flotante en={en} titulo={t(`Notifications · ${titulo}`, `Notificaciones · ${titulo}`)} onCerrar={() => setEn(null)}><OpcionesDeAvisos fila={fila} /></Flotante>}
     </>
@@ -162,10 +164,12 @@ export function SenalDeAvisos({ fila }: { fila: FilaDeResumen }) {
 const MANTENER_PULSADA_MS = 450;
 /** Clic derecho en la fila o, con el dedo, mantenerla pulsada; moverlo (rodar) lo cancela. Va en el enlace de la fila. */
 export function alPedirMenu(d: Dedo, abre: (p: Punto) => void) {
-  const suelta = () => clearTimeout(d.reloj);
+  const suelta = () => { clearTimeout(d.reloj); d.reloj = undefined; };
   return {
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
+      // En Android, mantener pulsada manda además su propio «contextmenu»: si ya se abrió, no se abre otra vez.
+      if ((e.nativeEvent as PointerEvent).pointerType === "touch" && !d.reloj) return;
       suelta();
       const r = e.currentTarget.getBoundingClientRect();
       abre(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 24, y: r.bottom });   // con el teclado no hay sitio
@@ -174,7 +178,7 @@ export function alPedirMenu(d: Dedo, abre: (p: Punto) => void) {
       if (e.pointerType !== "touch") return;
       d.x = e.clientX; d.y = e.clientY;
       suelta();
-      d.reloj = setTimeout(() => { tragaElClic(); abre({ x: d.x, y: d.y }); }, MANTENER_PULSADA_MS);
+      d.reloj = setTimeout(() => { d.reloj = undefined; tragaElClic(); abre({ x: d.x, y: d.y }); }, MANTENER_PULSADA_MS);
     },
     onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) suelta(); },
     onPointerUp: suelta, onPointerCancel: suelta, onPointerLeave: suelta,
