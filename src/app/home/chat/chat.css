@@ -72,7 +72,7 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-lado { flex: none; width: 272px; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--line); }
 .chat-lado-cabeza { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 8px 8px 8px 16px; }
 .chat-lado-cabeza h2 { font-size: 17px; font-weight: 700; }
-.chat-lado-rollo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
+.chat-lado-rollo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px calc(12px + env(safe-area-inset-bottom, 0px)); }
 .chat-lado-rollo > .chat-nota, .chat-seccion > .chat-nota { padding: 4px 8px; }
 .chat-seccion { margin-bottom: 12px; }
 .chat-seccion-cabeza { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding-left: 8px; }
@@ -86,7 +86,6 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-fila-hilos { margin-bottom: 12px; }
 .chat-fila[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 .chat-fila time { flex: none; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
-.chat-lado-pie { flex: none; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 11.5px; line-height: 1.45; }
 
 /* ---- La conversación ---- */
 .chat-conv { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }

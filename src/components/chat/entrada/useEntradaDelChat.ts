@@ -32,7 +32,7 @@ type LoQueSabe = { yo: string | null; modo: ModoDeLaEntrada };
  * Pregunta a la base qué chat toca. No usa `acceso()` de la fuente: ese contesta «cerrado» ante cualquier fallo, y aquí hay
  * que distinguir «no te toca» de «no se sabe». `null`: no hay sesión.
  */
-async function pregunta(): Promise<LoQueSabe | null> {
+export async function queChatToca(): Promise<LoQueSabe | null> {
   let yo: string | null = null;
   try {
     if (LOCAL_MODE) {
@@ -72,7 +72,7 @@ export function useEntradaDelChat(sale: boolean, dentro: boolean, abierta: boole
     const mia = ++vuelta.current;
     enCurso.current = true;
     setPreguntando(true);
-    const r = await pregunta();
+    const r = await queChatToca();
     if (mia !== vuelta.current) return;
     enCurso.current = false;
     setPreguntando(false);

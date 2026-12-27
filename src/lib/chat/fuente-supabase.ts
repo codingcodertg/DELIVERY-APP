@@ -247,7 +247,6 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
   return {
     acceso,
-    async aceptarAviso() { await listo(cliente().rpc("chat_aceptar_aviso")); guardado = null; },
 
     async resumen() {
       const filas = await listo<FilaDeResumen[] | null>(cliente().rpc("chat_resumen"));

@@ -122,7 +122,7 @@ export function CrearCanal() {
     <Dialogo titulo={t("Create a channel", "Crear un canal")} onCerrar={() => abre(null)}>
       <form onSubmit={(e) => { e.preventDefault(); if (!fallo && !ocupado) crea(); }}>
         <CampoDeNombre valor={nombre} onCambia={setNombre} fallo={fallo} enfoca />
-        <Casilla marcada={privado} onCambia={setPrivado}>{t("Private: only the people added can find it and read it", "Privado: solo lo encuentran y lo leen las personas agregadas")}</Casilla>
+        <Casilla marcada={privado} onCambia={setPrivado}>{t("Private: people join by invitation only", "Privado: solo se entra por invitación")}</Casilla>
         <CampoDeTexto rotulo={t("Description (optional)", "Descripción (opcional)")} valor={descripcion} onCambia={setDescripcion} />
         <p className="chat-rotulo">{t("People (optional)", "Personas (opcional)")}</p>
         <SelectorDePersonas elegidas={personas} onCambia={setPersonas} etiqueta={t("Add people", "Agregar personas")} />
@@ -237,7 +237,7 @@ export function Detalles({ c }: { c: string }) {
         <dl className="chat-datos">
           <dt>{t("Topic", "Tema")}</dt><dd>{ficha?.tema ?? t("No topic", "Sin tema")}</dd>
           <dt>{t("Description", "Descripción")}</dt><dd>{ficha?.descripcion ?? t("No description", "Sin descripción")}</dd>
-          <dt>{t("Who can see it", "Quién lo ve")}</dt><dd>{cual.privado ? t("Private: only its members", "Privado: solo sus miembros") : t("Public: everyone in the chat", "Público: todos los del chat")}{ficha?.solo_admin_publica && <> · {t("only administrators write", "solo escriben los administradores")}</>}{archivado && <> · {t("archived", "archivado")}</>}</dd>
+          <dt>{t("Access", "Acceso")}</dt><dd>{cual.privado ? t("Private: by invitation only", "Privado: solo por invitación") : t("Public: everyone in the chat", "Público: todos los del chat")}{ficha?.solo_admin_publica && <> · {t("only administrators write", "solo escriben los administradores")}</>}{archivado && <> · {t("archived", "archivado")}</>}</dd>
         </dl>
       )}
       <Fallo texto={error} />
@@ -335,7 +335,7 @@ function EditarCanal({ ficha, onCerrar }: { ficha: Conversacion; onCerrar: () =>
         <CampoDeNombre valor={nombre} onCambia={setNombre} fallo={fallo} enfoca />
         <CampoDeTexto rotulo={t("Topic", "Tema")} valor={tema} onCambia={setTema} />
         <CampoDeTexto rotulo={t("Description", "Descripción")} valor={descripcion} onCambia={setDescripcion} />
-        {!ficha.es_general && <Casilla marcada={privado} onCambia={setPrivado}>{t("Private: only its members can find it and read it", "Privado: solo lo encuentran y lo leen sus miembros")}</Casilla>}
+        {!ficha.es_general && <Casilla marcada={privado} onCambia={setPrivado}>{t("Private: people join by invitation only", "Privado: solo se entra por invitación")}</Casilla>}
         {ficha.privado && !privado && <p className="chat-fallo" role="alert">{t("When it becomes public, everyone will be able to read everything already written in it.", "Al hacerlo público, todos podrán leer todo lo que ya está escrito en él.")}</p>}
         <Casilla marcada={anuncios} onCambia={setAnuncios}>{t("Announcements: only administrators write", "Anuncios: solo escriben los administradores")}</Casilla>
         <Fallo texto={error} />

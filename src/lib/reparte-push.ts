@@ -9,10 +9,26 @@ export interface Mensaje { title: string; body: string; data?: Record<string, st
 const LARGO_EN_LA_WEB = 180;
 const recorta = (s: string) => (s.length > LARGO_EN_LA_WEB ? s.slice(0, LARGO_EN_LA_WEB - 1).trimEnd() + "…" : s);
 
+/** Desde aquí, lo que falló en la app de Android pudo ser un tiempo agotado (los mismos 5 s que la web). */
+const FCM_LENTO_MS = 5000;
+/** Como `FALLO_RAPIDO_MS` de la web: un fallo de la app solo se reintenta si llegó así de pronto. */
+const FCM_RAPIDO_MS = 1000;
+
 /**
  * Reparte UN aviso entre los aparatos de UNA persona, con lo que ya se leyó de la base: la app de Android (FCM) y los
  * navegadores (Web Push), sin dos en el mismo aparato (`destinosDelPush`). Devuelve a cuántos llegó y borra los muertos
  * con las funciones que le pasan.
+ *
+ * `temporales`: en cuántos aparatos falló rápido por algo que pasa y vale la pena reintentar. En la web lo dice `sendToSub`
+ * (ni lo lento ni un tiempo agotado cuentan). De la app de Android, `sendPush` solo dice cuántos llegaron y cuáles
+ * están muertos: el resto son respuestas de error de Firebase (5xx, pero también un 429 o un 4xx que no es de token muerto),
+ * la credencial que no se pudo canjear, y los cortes de red; no se distinguen desde aquí. Solo cuentan si la llamada tardó
+ * menos de `FCM_RAPIDO_MS`, como en la web. Si tardó `FCM_LENTO_MS` o más, pudo ser un tiempo agotado y van a `dudosos`.
+ *
+ * `dudosos`: envíos que pudieron llegar sin que se confirmara. Con uno solo, quien llama NO reintenta aunque haya
+ * `temporales`: se reintenta a la persona entera, y ese aparato podría sonar dos veces (la app ni siquiera lleva `tag` que
+ * lo tape). No lanza: un fallo a medias no puede
+ * parecer que no llegó a nadie, porque se mandaría dos veces a quien sí le llegó.
  */
 export async function repartePush(a: {
   tokens: string[];
@@ -20,24 +36,36 @@ export async function repartePush(a: {
   msg: Mensaje;
   borraTokens?: (tokens: string[]) => PromiseLike<unknown>;
   borraSub?: (id: string) => PromiseLike<unknown>;
-}): Promise<{ canal: "fcm" | "web" | "fcm+web" | null; enviados: number }> {
+}): Promise<{ canal: "fcm" | "web" | "fcm+web" | null; enviados: number; temporales?: number; dudosos?: number }> {
   const { msg } = a;
   const d = destinosDelPush({ tokens: a.tokens, subs: a.subs, fcmListo: fcmConfigured(), webListo: webListo() });
+  let temporales = 0, dudosos = 0;
+  const borra = async (f: () => PromiseLike<unknown> | undefined) => { try { await f(); } catch { console.error("[push] no se pudo borrar un registro muerto"); } };
   const porWeb = async (subs: Sub[]) => {
     const r = await Promise.all(subs.map(async (s) => {
       const uno = await sendToSub(s, { title: msg.title, body: recorta(msg.body), url: msg.url, tag: msg.tag });
-      if (uno.gone && s.id) await a.borraSub?.(s.id);
+      if (uno.temporal) temporales++;
+      if (uno.dudoso) dudosos++;
+      const id = s.id;
+      if (uno.gone && id) await borra(() => a.borraSub?.(id));
       return uno.ok;
     }));
     return r.filter(Boolean).length;
   };
-  const [fcm, web] = await Promise.all([
-    d.tokens.length ? sendPush(d.tokens, { title: msg.title, body: msg.body, data: msg.data }) : { sent: 0, dead: [] as string[] },
-    porWeb(d.subs),
-  ]);
-  if (fcm.dead.length) await a.borraTokens?.(fcm.dead);
+  const porLaApp = async (tokens: string[]) => {
+    const empezo = Date.now();
+    const r = await sendPush(tokens, { title: msg.title, body: msg.body, data: msg.data }).catch(() => ({ sent: 0, dead: [] as string[] }));
+    const sinConfirmar = Math.max(0, tokens.length - r.sent - r.dead.length);
+    const tardo = Date.now() - empezo;
+    // Igual que en la web: solo lo que falló rápido se reintenta. Entre medias no se repite (atascaría el barrido) ni es dudoso.
+    if (tardo < FCM_RAPIDO_MS) temporales += sinConfirmar;
+    else if (tardo >= FCM_LENTO_MS) dudosos += sinConfirmar;
+    return r;
+  };
+  const [fcm, web] = await Promise.all([d.tokens.length ? porLaApp(d.tokens) : { sent: 0, dead: [] as string[] }, porWeb(d.subs)]);
+  if (fcm.dead.length) await borra(() => a.borraTokens?.(fcm.dead));
   // La app de Android ya no estaba (desinstalada): el navegador de ese teléfono, que se había callado por ella, sí avisa.
   const enviadosWeb = web + (d.reserva.length && !fcm.sent ? await porWeb(d.reserva) : 0);
   const canal = d.tokens.length && (fcm.sent || !enviadosWeb) ? (enviadosWeb ? "fcm+web" : "fcm") : d.subs.length || enviadosWeb ? "web" : null;
-  return { canal, enviados: fcm.sent + enviadosWeb };
+  return { canal, enviados: fcm.sent + enviadosWeb, ...(temporales ? { temporales } : {}), ...(dudosos ? { dudosos } : {}) };
 }

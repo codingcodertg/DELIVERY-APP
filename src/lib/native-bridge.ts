@@ -103,6 +103,7 @@ interface PushPlugin {
   register(): Promise<void>;
   addListener(event: "registration", cb: (t: { value: string }) => void): Promise<{ remove: () => void }> | { remove: () => void };
   addListener(event: "registrationError", cb: (e: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
+  addListener(event: "pushNotificationActionPerformed", cb: (accion: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
 }
 
 /** APK 18 (PlayUpdatePlugin.java): lo que ofrece Google Play y su pantalla de actualización. */
@@ -370,6 +371,22 @@ export async function registerForPush(onToken: (token: string) => void, pidePerm
   } catch {
     // Que el próximo intento no escuche dos veces.
     for (const o of oidos) try { await o?.remove(); } catch { /* ya no estaba */ }
+    return false;
+  }
+}
+
+/**
+ * Escucha los toques en los avisos del teléfono, mientras viva la página: no se quita, así que se llama una vez. Android
+ * guarda el toque que abrió la app y se lo da al primero que escucha. False sin plugin (un navegador) o si falló. Nunca lanza.
+ */
+export async function escuchaToquesDeAvisos(cb: (accion: unknown) => void): Promise<boolean> {
+  try {
+    const p = capacitor()?.Plugins?.PushNotifications;
+    if (!p) return false;
+    // `{ remove }` directo o en promesa (ver `alVolverAlFrente`): solo `await`, nunca `.then`.
+    await p.addListener("pushNotificationActionPerformed", cb);
+    return true;
+  } catch {
     return false;
   }
 }

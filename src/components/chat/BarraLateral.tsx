@@ -6,7 +6,6 @@ import { hilosConNuevas } from "@/lib/chat/hilos";
 import { conAlgoNuevo, cuandoCorto, numeroDe, ordenaBarra, textoDelNumero, tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
-import { AvisoDeLaEmpresa } from "./Aviso";
 import { Icono, Menu, Signo, useCapacidades, useEntorno } from "./Comunes";
 
 /** Un clic normal cambia de conversación aquí; con Ctrl, rueda, etc., el navegador abre la dirección como siempre. */
@@ -59,7 +58,6 @@ export function BarraLateral({ abierta, enHilos = false }: { abierta: string | n
           </>
         )}
       </div>
-      <p className="chat-lado-pie"><AvisoDeLaEmpresa /></p>
     </nav>
   );
 }

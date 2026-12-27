@@ -54844,3 +54844,36 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Cómo:** la cáscara pregunta a la página (`src/lib/atras-android`) y esta pulsa el botón de cerrar de la propia ventana, en vez de tocar más de cien ventanas una por una. Con una web anterior o colgada, solo vuelve en el historial. En un navegador o en una APK anterior no cambia nada.
 **No cubierto:** los paneles que se despliegan dentro de una página («Armar rutas»), las listas de sugerencias y los resultados del buscador general no cuentan como ventana.
 **No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Tocar un aviso del chat en Android abre esa conversación (2026-12-27, sin migración ni APK nueva)
+
+**Qué pasaba:** en la web el toque ya abría la conversación; en la app de Android nadie escuchaba el toque y solo se abría donde estaba.
+**Cambio:** la app escucha el toque, también el que la abre estando cerrada, y va a la misma dirección que la web. El aviso ya llevaba los ids de la conversación y del mensaje, así que el servidor no cambia y el texto sigue neutro. Una respuesta abre su hilo.
+**Seguridad:** del aviso solo se leen ids, y la dirección se arma en la página. Descartado: mandar la ruta en el aviso y validarla, porque sería confiar en algo que no hace falta. La conversación se abre con los permisos de quien la lee.
+**No hace nada, como hasta ahora:** sin sesión, sin el chat nuevo, dentro de «Cambiar usuario», y con los avisos de otras cosas.
+**Lo escrito:** si la pantalla tiene algo a medias, pregunta antes con la misma ventana de «Atrás», también en las APK anteriores a la 20. El borrador del chat se conserva y no pregunta.
+**Una sola vez:** Android repite el toque si recrea la app; los ids de los avisos ya abiertos se guardan en el teléfono y no se repiten.
+**No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Chat: fuera el aviso de la empresa; nadie tiene que aceptar nada para escribir (2026-12-27, migración 448 antes de publicar)
+
+**Pidió:** el dueño, al preguntarle si apagaba la vista de administrador: «no y de hecho quita ese aviso no es necesario».
+**Cambio:** se quitan la pantalla de entrada con «Entendido», el texto al pie de la lista y la frase de Ajustes que lo mencionaba. La vista de administrador se queda como estaba: encendida, con sus puertas y su rastro.
+**Base (448):** `chat_exige_aviso` ya no exige nada y `chat_mi_acceso` contesta que sí en esa columna a toda sesión propia. Las demás puertas no cambian: de baja, en «Cambiar usuario», sin acceso o sin ser miembro, se sigue sin poder escribir. La tabla de quienes aceptaron se conserva tal cual.
+**Descartado:** aceptar el aviso en nombre de la gente. Dejaría constancia de algo que nadie leyó.
+**Canal general:** aceptar el aviso era también lo que metía en «general» a quien entró a la empresa después de la 441. Ahora se une al abrir el chat, por la función de unirse de siempre.
+**Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
+**Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.
+
+## D-NEXT · Notificaciones en la web: que no se callen solas (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «con las notificaciones usando google chrome o safari el hub que siemepre mantenga abierto y deje notificaciones por parte del app y de del chat igual».
+**Qué pasaba:** un segundo mensaje de la misma conversación sustituía al primero sin sonar; tocar un aviso podía mover una pestaña con algo a medias; si el servidor perdía la fila de un navegador con la sesión viva, pasaba hasta una hora sin avisos con el control en «Encendidas»; «orden aprobada» sonaba como «Tienes un aviso nuevo»; los avisos que no son de una orden abrían «/»; y un fallo de un momento del servicio de push perdía el aviso sin dejar rastro.
+**Service worker:** `renotify` cuando hay `tag`. Al tocar ya no navega él: pregunta a las pestañas abiertas y solo se mueve la que ya está en esa pantalla o en el menú y no tiene nada a medias; si ninguna puede, ventana aparte. Atiende `pushsubscriptionchange`.
+**La suscripción al día:** cada 10 minutos (era una hora), al volver a la pestaña y con un reloj; al instante si el navegador cambió la dirección. Un fallo de red no la da por apagada, y «Apagar» gana a un guardado en vuelo.
+**Envío:** el push lleva al mismo sitio que la campana (`destinoDelAviso`). Si no llegó a ningún aparato por un fallo rápido (un corte de red o un 5xx en menos de 1 s) o por la base, se suelta `pushed_at` y lo reintenta el barrido mientras el aviso tenga menos de 5 minutos. Un fallo lento, un tiempo agotado o un 429 no se reintentan, ni tampoco cuando algún aparato pudo recibirlo sin confirmarse: sonaría dos veces, e insistir atasca el barrido, que además deja de tomar avisos a los 45 s. Cada fallo deja una línea con el servicio y el código, nada de la persona. El chat reintenta una vez.
+**Rutas de un aviso:** una sola regla en el servidor, la página y el worker: de este origen y sin ningún segmento `api` o `auth`.
+**Tarjeta:** sale también dentro del chat y cuando el permiso está bloqueado, con los pasos para desbloquear (Safari de Mac incluido). La ✕ sigue en 30 días.
+**No cambia:** qué avisos suenan, el texto neutro del chat, el cierre de las 20:00 (ese navegador deja de recibir hasta volver a entrar, y al entrar vuelve solo) ni la app de escritorio, que sigue sin avisos de la campana ni del chat.
+**Límite del navegador:** con Chrome cerrado del todo no llega nada hasta abrirlo; Safari en Mac y el iPhone con el icono sí reciben cerrados.
+**No comprobado:** un toque real, el sonido, iPhone, Safari y Firefox de verdad, ni la entrega por Google o Apple. El recorrido se hizo en Chromium sin pantalla, con el push entregado por CDP y el envío contra un servicio de push simulado.

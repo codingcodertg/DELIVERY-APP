@@ -13,6 +13,7 @@ import { PushRegistrar } from "@/components/PushRegistrar";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
 import { AvisoDeEscritorio } from "@/components/AvisoDeEscritorio";
 import { ActualizacionDePlay } from "@/components/ActualizacionDePlay";
+import { AbreDesdeAviso } from "@/components/AbreDesdeAviso";
 import { AtrasDeAndroid } from "@/components/AtrasDeAndroid";
 import { DetectorDeFallas } from "@/components/DetectorDeFallas";
 import { PruebaDeFallas } from "@/components/PruebaDeFallas";
@@ -92,6 +93,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ActualizacionDePlay />
           {/* El botón «Atrás» de Android (APK 20): cierra lo de arriba o deja que la app retroceda. Fuera de ella no hace nada. */}
           <AtrasDeAndroid />
+          {/* Tocar un aviso del chat en la app de Android abre su conversación. Fuera de ella no hace nada. */}
+          <AbreDesdeAviso />
           </div></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}

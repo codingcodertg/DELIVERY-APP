@@ -7,7 +7,6 @@ import { fuenteDelChat } from "@/lib/chat/fuente";
 import { archivosDeMuestra, escribeOtraPersona, provocaEnLaParte2 } from "@/lib/chat/fuente-memoria";
 import { nombreDeConversacion, nombreDePersona } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
-import { PantallaDelAviso } from "./Aviso";
 import { BarraLateral } from "./BarraLateral";
 import { ProveedorDelEntorno, useTelefono, type Entorno } from "./Comunes";
 import { Conversacion } from "./Conversacion";
@@ -152,7 +151,6 @@ export function Piezas() {
       <Caja titulo={t("Files to send: ready, uploading and failed", "Archivos por enviar: listo, subiendo y sin subir")} estado={con([...base, TODO, ...abierta(MENSAJES.slice(0, 2))])} borrador={POR_ENVIAR} />
       <Caja titulo={t("Search: with results", "Búsqueda: con resultados")} estado={con([...base, TODO])}><Busqueda fuente={CON_RESULTADOS} consulta="lista" /></Caja>
       <Caja titulo={t("Search: no results", "Búsqueda: sin resultados")} estado={con([...base, TODO])}><Busqueda fuente={SIN_RESULTADOS} consulta="nada de esto" /></Caja>
-      <section className="chat-pieza"><h3>{t("Company notice", "Aviso de la empresa")}</h3><div className="chat-pieza-caja"><PantallaDelAviso alAceptar={() => {}} /></div></section>
     </div>
   );
 }
