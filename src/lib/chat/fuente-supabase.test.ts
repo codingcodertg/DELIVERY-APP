@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
   };
 } }));
 
-import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
+import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
 import { fuenteDeSupabase, leeSenal } from "./fuente-supabase";
 
 const id = (n: number) => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
@@ -225,6 +225,15 @@ describe("escribir por las rutas", () => {
     const envio = { conversacion_id: C, id: M, cuerpo: "Hola" };
     expect(await fuenteDeSupabase().enviar(envio)).toEqual({ id: M, seq: 7, creado_en: "x" });
     expect([f.mock.calls[0][0], JSON.parse(String(f.mock.calls[0][1].body))]).toEqual(["/api/chat/enviar", envio]);
+  });
+  it("los mensajes se piden con «meta»: de ahí salen las fichas de órdenes y rutas", () => {
+    expect(COLUMNAS_DE_MENSAJE.split(", ")).toContain("meta");
+  });
+  it("enviar con una orden y una ruta: los registros viajan tal cual a la ruta del servidor", async () => {
+    const f = contesta(200, JSON.stringify({ id: M, seq: "8", creado_en: "x" }));
+    const envio = { conversacion_id: C, id: M, cuerpo: "Compartió registros del hub", registros: [{ t: "orden" as const, id: M }, { t: "ruta" as const, chofer: A, dia: "2026-12-27" }] };
+    await fuenteDeSupabase().enviar(envio);
+    expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual(envio);
   });
   it("abrirDirecto devuelve el id", async () => { contesta(200, JSON.stringify({ id: C })); expect(await fuenteDeSupabase().abrirDirecto([A])).toBe(C); });
   it.each([

@@ -8,7 +8,7 @@ import type { ChoferBreve, FuenteDeRegistros, OrdenBreve, OrdenVista, ResumenDeR
 import {
   COLUMNAS_DE_LA_LINEA, COLUMNAS_DE_LA_ORDEN, COLUMNAS_PRIVADAS_DE_LA_LINEA, COLUMNAS_QUE_DECIDEN, COLUMNAS_QUE_DECIDEN_LA_RUTA,
   OPCIONALES_DE_LA_LINEA, OPCIONALES_DE_LA_ORDEN, OPCIONALES_PRIVADAS_DE_LA_LINEA,
-  cuantasParadas, decideLaRuta, filtroDeLasQueAbro, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer,
+  cuantasParadas, decideLaRuta, esEntreTiendas, filtroDeLasQueAbro, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer,
   type AjustesDeEntregas, type LineaDeRuta, type OrdenDeRutaQueDecide, type OrdenQueDecide, type OrdenQueSeVe, type Yo,
 } from "./registros-reglas";
 
@@ -130,14 +130,23 @@ export function registrosDeSupabase(): FuenteDeRegistros {
     const gente = new Map((await Promise.all(enTandas(ids).map((tanda) => filas<{ id: string; full_name: string | null }>(cliente().from("perfiles_publicos").select("id, full_name").in("id", tanda)))))
       .flatMap((f) => f ?? []).flatMap((p): [string, ChoferBreve][] => (p.full_name ? [[p.id, { id: p.id, nombre: p.full_name }]] : [])));
     if (!gente.size) return null;
-    const columnas = COLUMNAS_QUE_DECIDEN_LA_RUTA + ([...gente.values()].every((c) => veoAlChofer(yo, a, c)) ? "" : ", delivery_name");
     const nombres = [...new Set([...gente.values()].map((c) => c.nombre))], dias = [...new Set(refs.map((r) => r.dia))];
     const leidas: OrdenDeRutaQueDecide[] = [];
     for (let desde = 0; ; desde += FILAS_POR_PAGINA) {
-      const f = await filas<OrdenDeRutaQueDecide>(deliveries(columnas).in("assigned_driver", nombres).in("delivery_date", dias).order("id").range(desde, desde + FILAS_POR_PAGINA - 1));
+      const f = await filas<OrdenDeRutaQueDecide>(deliveries(COLUMNAS_QUE_DECIDEN_LA_RUTA).in("assigned_driver", nombres).in("delivery_date", dias).order("id").range(desde, desde + FILAS_POR_PAGINA - 1));
       if (!f) return null;
       leidas.push(...f);
       if (f.length < FILAS_POR_PAGINA) break;
+    }
+    // A qué tienda llega cada Intertienda de un chofer que no veo entero: es lo único que puede dejarme ver parte de su ruta. De las
+    // demás órdenes no se pide, porque ahí ese campo nombra al cliente.
+    const aMedias = new Set([...gente.values()].filter((c) => !veoAlChofer(yo, a, c)).map((c) => c.nombre));
+    const entreTiendas = leidas.filter((d) => d.assigned_driver != null && aMedias.has(d.assigned_driver) && esEntreTiendas(d, a));
+    for (const tanda of enTandas(entreTiendas.map((d) => d.id))) {
+      const f = await filas<{ id: string; delivery_name: string | null }>(deliveries("id, delivery_name").in("id", tanda));
+      if (!f) return null;
+      const destino = new Map(f.map((x) => [x.id, x.delivery_name]));
+      for (const d of entreTiendas) if (destino.has(d.id)) d.delivery_name = destino.get(d.id);
     }
     return { yo, a, una: (chofer: string, dia: string) => { const c = gente.get(chofer.toLowerCase()); return c ? { c, d: decideLaRuta(yo, a, c, dia, leidas) } : null; } };
   }

@@ -31,9 +31,14 @@ export type AjustesDeEntregas = Pick<Settings, "stores" | "driver_capacity" | "d
 /** Paso 1 de una orden: lo que decide, y nada más. */
 export type OrdenQueDecide = Pick<Delivery, "id" | "stage" | "created_by" | "assigned_sales_rep">;
 export const COLUMNAS_QUE_DECIDEN = "id, stage, created_by, assigned_sales_rep";
-/** Paso 1 de una ruta. `delivery_name` (la tienda que recibe) solo se pide si hace falta la excepción de la Intertienda. */
+/**
+ * Paso 1 de una ruta. `delivery_name` NO va aquí: en una orden a cliente es el nombre del sitio de entrega. Solo se pide después, y
+ * solo de las órdenes entre tiendas de un chofer que no veo entero (ahí es la tienda que recibe), para la excepción de la Intertienda.
+ */
 export type OrdenDeRutaQueDecide = OrdenQueDecide & Pick<Delivery, "assigned_driver" | "delivery_date" | "order_type"> & { delivery_name?: string | null };
 export const COLUMNAS_QUE_DECIDEN_LA_RUTA = COLUMNAS_QUE_DECIDEN + ", assigned_driver, delivery_date, order_type";
+/** ¿Es de una tienda a otra? Solo de estas se puede pedir a qué tienda llegan sin traer el nombre de un cliente. */
+export const esEntreTiendas = (d: Pick<Delivery, "order_type">, a: AjustesDeEntregas): boolean => isStoreToStore(d.order_type, a.order_type_rules);
 
 type Opcionales<K extends keyof Delivery> = Partial<Pick<Delivery, K>>;
 /** Paso 2 de una orden. Las opcionales pueden faltar en la base (leeConOpcionales). */

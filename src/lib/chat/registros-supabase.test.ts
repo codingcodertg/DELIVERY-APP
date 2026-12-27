@@ -148,13 +148,28 @@ describe("rutas", () => {
     g.tablas.deliveries = g.tablas.deliveries.filter((d) => d.id !== ORDEN.intertienda);
     expect(await registrosDeSupabase().ruta(P(9), HOY)).toEqual({ ve: false });
     expect(de("deliveries")).toHaveLength(1);
-    expect(de("deliveries")[0].columnas).toContain("delivery_name");
+    expect(de("deliveries")[0].columnas).not.toContain("delivery_name");
   });
-  it("varias: una sola tanda, sin segundo paso", async () => {
+  it("de un chofer que no veo: a qué tienda llega se pide solo de sus órdenes entre tiendas, nunca de las de cliente", async () => {
+    const r = await registrosDeSupabase().ruta(P(9), HOY);
+    expect(r).toMatchObject({ ve: true });
+    if (r.ve) expect(r.paradas.map((p) => p.orden_id)).toEqual([ORDEN.intertienda, ORDEN.intertienda]);
+    const [decide, destino] = de("deliveries");
+    expect(decide.columnas).toEqual(["id", "stage", "created_by", "assigned_sales_rep", "assigned_driver", "delivery_date", "order_type"]);
+    expect(destino.columnas).toEqual(["id", "delivery_name"]);
+    expect(ids(destino)).toEqual([ORDEN.intertienda]);
+    // Ninguna consulta pide el sitio de entrega (ni nada privado) de la orden a cliente de ese chofer.
+    for (const c of de("deliveries").slice(1)) if (c.columnas.some((k) => PRIVADO.includes(k))) expect(ids(c)).not.toContain(ORDEN.deHugo);
+    nuncaDeMas();
+  });
+  it("varias: una sola tanda, sin leer lo que se enseña", async () => {
     const refs = [{ chofer: P(3), dia: HOY }, { chofer: P(3), dia: "2026-12-28" }, { chofer: P(9), dia: HOY }, { chofer: P(9), dia: "2026-12-28" }, { chofer: P(70), dia: HOY }];
     const r = await registrosDeSupabase().rutas(refs);
     expect(refs.map((x) => { const v = r.get(claveDeRuta(x.chofer, x.dia))!; return v.ve ? v.resumen.paradas : null; })).toEqual([6, 2, 2, null, null]);
-    expect([de("deliveries").length, de("perfiles_publicos").length, de("settings").length]).toEqual([1, 1, 1]);
+    // Dos de órdenes: lo que decide, y a qué tienda llega la Intertienda del chofer que no veo entero.
+    expect([de("deliveries").length, de("perfiles_publicos").length, de("settings").length]).toEqual([2, 1, 1]);
+    expect(de("deliveries")[1].columnas).toEqual(["id", "delivery_name"]);
+    expect(ids(de("deliveries")[1])).toEqual([ORDEN.intertienda]);
   });
   it("si la base corta la respuesta, se pide el resto", async () => {
     const base = g.tablas.deliveries[0];

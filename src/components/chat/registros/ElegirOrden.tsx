@@ -84,7 +84,7 @@ export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonl
                     <strong>{o.numero}{o.codigo && <small> {o.codigo}</small>}</strong>
                     <small>{[o.cliente, o.dia && diaEnPalabras(o.dia, hoy, t, lang), puesta && t("already added", "ya añadida")].filter(Boolean).join(" · ")}</small>
                   </span>
-                  <span className="sema" style={{ background: stageInfo(o.etapa).color, color: "#fff" }}>{stageLabel(o.etapa, lang)}</span>
+                  <span className="sema sema-etapa" style={{ background: stageInfo(o.etapa).color }}>{stageLabel(o.etapa, lang)}</span>
                 </li>
               );
             })}
