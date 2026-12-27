@@ -66,7 +66,7 @@ button.chat-foto-hueco { cursor: zoom-in; }
 .chat-visor .chat-icono[aria-disabled="true"] { opacity: .4; cursor: default; }
 .overlay.chat-visor { outline: 0; }
 .overlay.chat-visor button:focus-visible { outline: 2px solid white; outline-offset: -2px; }
-.chat-visor-barra { flex: none; display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px 16px; }
+.chat-visor-barra { flex: none; display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px 16px; background: black; }
 .chat-visor-barra p { flex: 1; min-width: 0; }
 .chat-visor-barra strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .chat-visor-barra small { font-size: 12.5px; opacity: .8; }
