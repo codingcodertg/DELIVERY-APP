@@ -2313,7 +2313,7 @@ export function OrderModal({
     {/* Viewing an existing order: clicking the backdrop closes it. While EDITING
         (or creating), a backdrop click does nothing — the only way out is the ✕
         or a button, so a stray click can't discard in-progress edits. */}
-    <div className="overlay"
+    <div className="overlay" data-atras-guarda={dirty ? "propia" : "fotos"}
       onMouseDown={(e) => { overlayDownRef.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && overlayDownRef.current && !isNew && !editing) requestClose(); }}>
       <div className="modal" ref={fichaRef}>

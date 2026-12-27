@@ -13,6 +13,7 @@ import { PushRegistrar } from "@/components/PushRegistrar";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
 import { AvisoDeEscritorio } from "@/components/AvisoDeEscritorio";
 import { ActualizacionDePlay } from "@/components/ActualizacionDePlay";
+import { AtrasDeAndroid } from "@/components/AtrasDeAndroid";
 import { DetectorDeFallas } from "@/components/DetectorDeFallas";
 import { PruebaDeFallas } from "@/components/PruebaDeFallas";
 import { GUION_DE_TEMA } from "@/lib/tema";
@@ -89,6 +90,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AvisoDeEscritorio />
           {/* La actualización obligatoria de la app Android de Google Play: tapa la pantalla, o franja si hay ruta en curso. */}
           <ActualizacionDePlay />
+          {/* El botón «Atrás» de Android (APK 20): cierra lo de arriba o deja que la app retroceda. Fuera de ella no hace nada. */}
+          <AtrasDeAndroid />
           </div></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}

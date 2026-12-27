@@ -54826,3 +54826,14 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Clientes (sin migración):** guardar, archivar, desarchivar y separar llevan el `updated_at` de la ficha abierta (`candado.ts`). Si otra persona cambió el cliente, no se escribe nada, se dice qué cambió y lo escrito se queda; «Guardar» otra vez va encima, «Cancelar» deja lo suyo. Si solo se movió la fecha y los datos son los mismos, se guarda sin preguntar.
 **No cubierto:** los cambios a varios clientes a la vez y aprobar una solicitud de edición siguen sin mirar la versión.
 **Orden:** el código funciona antes y después de la 446.
+
+## D-NEXT · «Atrás» en Android vuelve dentro de la app en vez de sacar de ella (2026-12-26, sin migración, APK 20)
+
+**Pidió:** el dueño: «si le doy el botón de back en android me saca, me refiero volver, no que me saque».
+**Qué pasaba:** ni Capacitor ni la app atendían ese botón, y Android cerraba la pantalla.
+**Cambio:** cada pulsación da un solo paso. Primero cierra lo que esté encima (ventana, menú, foto, ayuda, chat); si no hay nada, vuelve a la página anterior, saltándose las de entrar y las repetidas; en la primera pantalla avisa «Pulsa Atrás otra vez para salir» y a la segunda la app pasa al fondo.
+**Al fondo, no cerrada:** es lo mismo que el botón de inicio. Cerrar la app podría cortar el GPS del turno de un chofer.
+**Lo escrito:** la ventana que ya preguntaba «¿descartar?» sigue preguntando ella; en las demás, y al salir de una página con texto a medias, pregunta la app. El borrador del chat se conserva y no pregunta. La actualización obligatoria no se cierra.
+**Cómo:** la cáscara pregunta a la página (`src/lib/atras-android`) y esta pulsa el botón de cerrar de la propia ventana, en vez de tocar más de cien ventanas una por una. Con una web anterior o colgada, solo vuelve en el historial. En un navegador o en una APK anterior no cambia nada.
+**No cubierto:** los paneles que se despliegan dentro de una página («Armar rutas»), las listas de sugerencias y los resultados del buscador general no cuentan como ventana.
+**No comprobado:** en un teléfono de verdad.

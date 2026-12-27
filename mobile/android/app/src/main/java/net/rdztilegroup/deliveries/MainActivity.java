@@ -27,6 +27,9 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setWebChromeClient(new CamaraDelFormulario(getBridge()));
         bordeABorde();
         marcaSiVieneDePlay();
+        // APK 20: «Atrás» vuelve dentro de la app. Por el despachador de AndroidX, que sirve igual en un Android 10 que en un 16
+        // (ahí, con targetSdk 36, ya no se llama a onBackPressed). El manifiesto no necesita enableOnBackInvokedCallback.
+        getOnBackPressedDispatcher().addCallback(this, new BotonAtras(this, getBridge()));
     }
 
     /**
