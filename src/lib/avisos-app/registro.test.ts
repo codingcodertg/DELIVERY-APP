@@ -111,7 +111,7 @@ describe("la pregunta de Android solo sale donde salía", () => {
     const con = (s: string) => (readdirSync("src", { recursive: true }) as string[]).map((f) => "src/" + f.replaceAll("\\", "/")).filter((f) => f.endsWith(".tsx") && readFileSync(f, "utf8").includes(s));
     expect(con("<PidePermisoDeAvisos")).toEqual(["src/app/(app)/layout.tsx"]);
     expect(con("<PushRegistrar")).toEqual(["src/app/layout.tsx"]);
-  });
+  }, 60_000);
 });
 
 describe("salir", () => {

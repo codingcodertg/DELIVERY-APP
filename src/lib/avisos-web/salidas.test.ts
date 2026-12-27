@@ -115,7 +115,7 @@ describe("cada salida quita los avisos de este navegador", () => {
   });
   it("una cookie que no es un token no llega a la base", async () => {
     f.galletas.delete(COOKIE_DEL_DISPOSITIVO);
-    f.galletas.set(COOKIE_DE_LA_APP, "x&user_id=neq.0" + "a".repeat(40));
+    f.galletas.set(COOKIE_DE_LA_APP, "con espacio " + "a".repeat(40));
     await salir(pide("/auth/signout"));
     expect(pedidos).toEqual(["signOut"]);
   });
@@ -124,13 +124,15 @@ describe("cada salida quita los avisos de este navegador", () => {
     const req = new NextRequest(new URL("https://hub.test/home"));
     req.cookies.set("sb-access-token", "x");
     req.cookies.set(COOKIE_DEL_DISPOSITIVO, FILA);
+    req.cookies.set(COOKIE_DE_LA_APP, TOKEN);
     const r = await updateSession(req, {
       getUser: async () => true, ahora: new Date("2026-09-11T14:00:00Z"),
       gate: async () => ({ session_created_at: "2026-09-10T15:00:00Z", deliveries_role: "sales", clockin_role: null }),
     });
     expect(r.headers.get("location")).toContain("/login");
-    expect(pedidos).toEqual([BORRA]);
+    expect(pedidos).toEqual([BORRA, BORRA_APP]);
     expect(r.cookies.get(COOKIE_DEL_DISPOSITIVO)?.value).toBe("");
+    expect(r.cookies.get(COOKIE_DE_LA_APP)?.value).toBe("");
   });
 
   it("cerrar sesión en todos los dispositivos: las suyas, su app de Android y la de aquí", async () => {

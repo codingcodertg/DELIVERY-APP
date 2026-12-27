@@ -17,8 +17,9 @@ export const AJUSTES_DE_LA_COOKIE = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOKEN_DE_APP = /^[A-Za-z0-9_:.-]{32,1024}$/;
-/** Un token de Firebase con forma de token, o null. */
+/** Firebase no promete qué letras usa: basta con que sea de una pieza. En el filtro va siempre codificado. */
+const TOKEN_DE_APP = /^[\x21-\x7e]{32,1024}$/;
+/** Lo que puede ser un token de Firebase, o null. */
 export const tokenDeApp = (t: unknown): string | null => (typeof t === "string" && TOKEN_DE_APP.test(t) ? t : null);
 /** Lo que se espera a la base: la salida no se queda colgada por esto. */
 const LIMITE_MS = 1500;

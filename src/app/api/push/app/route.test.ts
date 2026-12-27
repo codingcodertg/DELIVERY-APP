@@ -51,7 +51,7 @@ const NEGADAS: [string, () => void, number][] = [
   ["en modo enseñanza", () => g.cookies.set(COOKIE_ENSENANZA, "1"), 403],
   ["pasado el tope", () => { g.tope = true; }, 429],
 ];
-const MALOS = [undefined, null, 7, "", "corto", "x&user_id=neq.0" + "a".repeat(40), "a".repeat(2000)];
+const MALOS = [undefined, null, 7, "", "corto", "con espacio " + "a".repeat(40), "a".repeat(2000)];
 
 describe("POST /api/push/app", () => {
   it("el teléfono que era de otra persona pasa a quien tiene la sesión, diga lo que diga el cuerpo", async () => {
@@ -96,6 +96,10 @@ describe("DELETE /api/push/app: solo el token que se presenta", () => {
     prepara();
     expect((await borra()).status).toBe(status);
     expect(g.borradas).toEqual([]);
+  });
+  it("lo que se presenta va codificado: no se cuela otro filtro", async () => {
+    await borra({ token: "x&user_id=neq.0" + "a".repeat(40) });
+    expect([...new URL(g.borradas[0].slice("DELETE ".length)).searchParams.keys()]).toEqual(["token"]);
   });
   it("si la base falla: 503, y la cookie se queda para la salida", async () => {
     g.base = 500;
