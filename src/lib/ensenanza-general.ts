@@ -240,6 +240,7 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
 export const RUTAS_CON_EFECTO_QUE_SIGUEN: Record<string, string> = {
   "/api/chat/send": "hablar con la gente no es practicar con los datos",
   "/api/chat/enviar": "lo mismo, en iFloor Chat",
+  "/api/chat/probar-aviso": "un administrador se manda un aviso a sí mismo; no cambia ningún dato",
   "/api/chat/mensaje": "editar o borrar un mensaje propio",
   "/api/chat/archivo": "subir y ver los archivos de una conversación",
   "/api/chat/conversacion": "abrir un directo, y los canales y sus miembros",

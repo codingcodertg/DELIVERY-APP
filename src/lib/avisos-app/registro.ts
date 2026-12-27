@@ -11,12 +11,17 @@ const RUTA_DEL_OLVIDO = "/api/push/web";
 /** «Aquí hay un teléfono registrado»: sin sesión, el servidor lo olvida una vez y no en cada carga del login. */
 const MARCA = "rtg_avisos_app";
 const LIMITE_MS = 15_000, LIMITE_AL_SALIR_MS = 4000;
+/** La prueba sale unos segundos después: da tiempo a salir de la app y verla como cualquier otro aviso. */
+const LIMITE_DE_LA_PRUEBA_MS = 30_000;
+export type ResultadoDePrueba = "enviada" | "sin-registro" | "fallo";
 
 export interface Entorno {
   /** `registerForPush`: false si no hay plugin, no hay permiso o falló. */
   registra: (alLlegar: (token: string) => void, pidePermiso: boolean) => Promise<boolean>;
   /** `null`: no hay nadie dentro. `undefined`: no se pudo saber, y entonces no se toca nada. */
   quien: () => Promise<string | null | undefined>;
+  /** Solo la usa la prueba, para esperar al token. */
+  pausa?: (ms: number) => Promise<unknown>;
   /** Falso dentro de «Cambiar usuario» y en modo enseñanza. */
   puede: () => Promise<boolean>;
   fetch: typeof fetch;
@@ -77,6 +82,13 @@ export function creaRegistro(e: Entorno) {
     /** Entró en Entregas: ahí, y solo ahí, Android puede preguntar por las notificaciones. Una vez por entrada. */
     entraDondeSePide(): Promise<void> { tocaPedir = true; return ponAlDia(); },
     saleDeDondeSePide(): void { tocaPedir = false; },
+    /** «Mándame una prueba»: solo a este teléfono. */
+    async prueba(): Promise<ResultadoDePrueba> {
+      await ponAlDia();
+      for (let i = 0; i < 10 && !(token && de); i++) { await (e.pausa ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(500); await ponAlDia(); }
+      if (!token || !de) return "sin-registro";
+      return (await pide(RUTA_DE_AVISOS_APP, "POST", { token, prueba: true }, LIMITE_DE_LA_PRUEBA_MS)) ? "enviada" : "fallo";
+    },
     /** Antes de una salida que no pasa por `/auth/signout`. No espera más que su límite y nunca lanza. */
     async olvidaAlSalir(): Promise<void> {
       if (!token) return;

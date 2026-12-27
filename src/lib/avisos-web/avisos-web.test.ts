@@ -595,7 +595,7 @@ describe("el service worker", () => {
     return { oye, push: llega, toca, corre, pedidos };
   }
   it("el worker y el manifiesto se sirven sin sesión y sin ninguna puerta de dispositivo", () => {
-    for (const r of [SW_DE_AVISOS, "/manifest.webmanifest"]) expect(skipsSession(r)).toBe(true);
+    for (const r of [SW_DE_AVISOS, "/manifest.webmanifest", "/insignia-96.png"]) expect(skipsSession(r)).toBe(true);
   });
   it("solo push, clic y el cambio de suscripción: ni fetch ni caché, y nunca mueve una pestaña a ciegas", () => {
     expect(Object.keys(arranca().oye).sort()).toEqual(["activate", "install", "notificationclick", "push", "pushsubscriptionchange"]);

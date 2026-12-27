@@ -48,6 +48,10 @@ export function PidePermisoDeAvisos() {
   return null;
 }
 
+/** Personalizar: ask (if Android still lets us) and send a test to this phone only. */
+export const pideYRegistra = async (): Promise<void> => { await registro.entraDondeSePide(); registro.saleDeDondeSePide(); };
+export const pruebaEnEsteTelefono = () => registro.prueba();
+
 /** For the sign-out that does not go through `/auth/signout`. Never throws and never waits for long. */
 export async function olvidaEsteTelefonoAlSalir(): Promise<void> {
   if (aqui()) await registro.olvidaAlSalir();

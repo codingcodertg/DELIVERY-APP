@@ -211,7 +211,7 @@ describe("a una cuenta apagada no se le manda nada, aunque quede una fila", () =
   it("nadie manda un push sin pasar por ahí", () => {
     const archivos = (readdirSync("src", { recursive: true }) as string[]).map((r) => "src/" + r.replaceAll("\\", "/")).filter((r) => /\.tsx?$/.test(r) && !r.includes(".test."));
     const con = (re: RegExp) => archivos.filter((r) => re.test(readFileSync(r, "utf8"))).sort();
-    expect(con(/import \{[^}]*\bsendPush\b[^}]*\} from "@\/lib\/fcm"/)).toEqual(["src/lib/reparte-push.ts"]);
+    expect(con(/import \{[^}]*\bsendPush\b[^}]*\} from "@\/lib\/fcm"/)).toEqual(["src/app/api/push/app/route.ts", "src/lib/reparte-push.ts"]);
     // «Mándame una prueba» va solo al propio navegador, con la sesión viva.
     expect(con(/import \{[^}]*\bsendToSub\b[^}]*\} from "@\/lib\/web-push-envio"/)).toEqual(["src/app/api/push/web/route.ts", "src/lib/reparte-push.ts"]);
     expect(con(/\brepartePush\(/)).toEqual(["src/lib/clockin/notify.ts", "src/lib/push-de-avisos-servidor.ts", "src/lib/reparte-push.ts"]);
