@@ -14,10 +14,11 @@ const hrefs = (xs: { href: string }[]) => xs.map((x) => x.href);
 // Lo que cada rol veía como ENTRADAS antes de D-586 (la lista de D-553). Agrupar no puede cambiarlo:
 // la unión de lo que un rol ve en la barra y en las pestañas tiene que ser exactamente esto.
 const ANTES: Record<"staff" | "manager" | "admin", string[]> = {
-  staff: ["/erp/catalog", "/erp/dashboard"],
+  // + /erp/items: Item Creation List (Robert, Notion), pestaña nueva de Catálogo abierta a todo el que ve el catálogo.
+  staff: ["/erp/catalog", "/erp/items", "/erp/dashboard"],
   manager: [
     "/erp/catalog", "/erp/purchasing", "/erp/purchasing/orders", "/erp/purchasing/receiving",
-    "/erp/inventory", "/erp/review", "/erp/requests", "/erp/master",
+    "/erp/inventory", "/erp/review", "/erp/requests", "/erp/items", "/erp/master",
     "/erp/dashboard", "/erp/analytics/stores", "/erp/analytics/vendors", "/erp/analytics/categories", "/erp/analytics/salespeople",
   ],
   admin: [],
@@ -69,14 +70,14 @@ describe("erpNav · la barra (D-586)", () => {
 });
 
 describe("pestanasDe · cada rol ve como pestañas exactamente lo que veía como entradas", () => {
-  it("staff en Catálogo: solo Catalog (Inventory, Review y Approvals eran manager+)", () => {
-    expect(hrefs(pestanasDe("catalog", "staff", en))).toEqual(["/erp/catalog"]);
+  it("staff en Catálogo: Catalog e Item Creation List (Inventory, Review y Approvals eran manager+)", () => {
+    expect(hrefs(pestanasDe("catalog", "staff", en))).toEqual(["/erp/catalog", "/erp/items"]);
   });
   it("manager y admin en Catálogo: Catalog · Inventory · Review · Approvals, en ese orden", () => {
     for (const role of ["manager", "admin"] as AppRole[]) {
       const tabs = pestanasDe("catalog", role, en);
-      expect(hrefs(tabs), role).toEqual(["/erp/catalog", "/erp/inventory", "/erp/review", "/erp/requests"]);
-      expect(tabs.map((x) => x.label), role).toEqual(["Catalog", "Inventory", "Review", "Approvals"]);
+      expect(hrefs(tabs), role).toEqual(["/erp/catalog", "/erp/inventory", "/erp/review", "/erp/requests", "/erp/items"]);
+      expect(tabs.map((x) => x.label), role).toEqual(["Catalog", "Inventory", "Review", "Approvals", "Item Creation List"]);
     }
   });
   it("staff en Compras: ninguna (Compras entera era manager+)", () => {
@@ -157,7 +158,7 @@ describe("pestanaActiva / grupoDe / entradaActiva · qué se enciende", () => {
 describe("las etiquetas van en los dos idiomas", () => {
   it("grupos, pestañas y Analítica", () => {
     expect(navItems(es).map((i) => i.label)).toEqual(["Catálogo", "Compras", "Ida y vuelta Excel", "Analítica"]);
-    expect(pestanasDe("catalog", "admin", es).map((i) => i.label)).toEqual(["Catálogo", "Inventario", "Revisión", "Aprobaciones"]);
+    expect(pestanasDe("catalog", "admin", es).map((i) => i.label)).toEqual(["Catálogo", "Inventario", "Revisión", "Aprobaciones", "Lista de artículos"]);
     expect(pestanasDe("purchasing", "admin", es).map((i) => i.label)).toEqual(["Compras", "OC ↔ Proforma", "Recepción"]);
     expect(analyticsItems(es)[0].label).toBe("Analítica de productos");
   });
@@ -188,6 +189,7 @@ describe("las rutas siguen existiendo", () => {
     const esperado: Record<string, string> = {
       "src/app/erp/catalog/page.tsx": "catalog", "src/app/erp/inventory/page.tsx": "catalog",
       "src/app/erp/review/page.tsx": "catalog", "src/app/erp/requests/page.tsx": "catalog",
+      "src/app/erp/items/page.tsx": "catalog",
       "src/app/erp/purchasing/page.tsx": "purchasing", "src/app/erp/purchasing/orders/page.tsx": "purchasing",
       "src/app/erp/purchasing/receiving/page.tsx": "purchasing",
       "src/app/erp/dashboard/page.tsx": "analytics", "src/app/erp/analytics/stores/page.tsx": "analytics",
