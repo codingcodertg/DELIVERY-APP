@@ -8,12 +8,12 @@ import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, urlDeConversacion } from "@/lib/chat/co
 import { contadorDeFila, nombreDeConversacion, recientesDelChat } from "@/lib/chat/entrada";
 import type { Entrada } from "./useEntradaDelChat";
 
-function Panel({ onCerrar, children }: { onCerrar: () => void; children: React.ReactNode }) {
+function Panel({ titulo = NOMBRE_DEL_CHAT, onCerrar, children }: { titulo?: string; onCerrar: () => void; children: React.ReactNode }) {
   const { t } = usePrefs();
   return (
-    <div className="chat-entrada-panel no-print" role="dialog" aria-label={NOMBRE_DEL_CHAT} data-chat="abierta">
+    <div className="chat-entrada-panel no-print" role="dialog" aria-label={titulo} data-chat="abierta">
       <div className="chat-entrada-cabeza">
-        <strong>{NOMBRE_DEL_CHAT}</strong>
+        <strong>{titulo}</strong>
         <button type="button" className="btn-cerrar-panel chat-entrada-cerrar" aria-label={t("Close", "Cerrar")} title={t("Close", "Cerrar")} onClick={onCerrar}>✕</button>
       </div>
       {children}
@@ -60,13 +60,18 @@ export function EntradaRapida({ entrada, onCerrar }: { entrada: Entrada; onCerra
   );
 }
 
-/** El chat cerrado en esta sesión (dentro de «Cambiar usuario»): una línea, en vez de un botón que no hace nada. */
-export function ChatCerrado({ onCerrar }: { onCerrar: () => void }) {
+/**
+ * El chat cerrado en esta sesión: una línea, en vez de un botón que no hace nada. `dentroDeOtra`: consta que es por «Cambiar
+ * usuario», y se dice así; sin nombrar el chat nuevo, que puede no estar encendido.
+ */
+export function ChatCerrado({ onCerrar, dentroDeOtra = false }: { onCerrar: () => void; dentroDeOtra?: boolean }) {
   const { t } = usePrefs();
   return (
-    <Panel onCerrar={onCerrar}>
+    <Panel titulo={dentroDeOtra ? t("Chat", "Chat") : undefined} onCerrar={onCerrar}>
       <p className="chat-entrada-nota">
-        {t(`${NOMBRE_DEL_CHAT} is not available in this session`, `${NOMBRE_DEL_CHAT} no está disponible en esta sesión`)}
+        {dentroDeOtra
+          ? t("Chat is closed while you're inside another person's account.", "El chat está cerrado mientras estás dentro de la cuenta de otra persona.")
+          : t(`${NOMBRE_DEL_CHAT} is not available in this session`, `${NOMBRE_DEL_CHAT} no está disponible en esta sesión`)}
       </p>
     </Panel>
   );

@@ -8,6 +8,8 @@ import { join } from "node:path";
 export const NOMBRE_441 = "441_chat_canales.sql";
 export const RUTA_441 = join(process.cwd(), "supabase", "migrations", NOMBRE_441);
 export const lee441 = () => readFileSync(RUTA_441, "utf8").replace(/\r\n/g, "\n");
+export const NOMBRE_442 = "442_chat_cierre_del_chat_de_siempre.sql";
+export const lee442 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_442), "utf8").replace(/\r\n/g, "\n");
 export const NOMBRE_443 = "443_chat_parte_2.sql";
 export const lee443 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_443), "utf8").replace(/\r\n/g, "\n");
 const STUB = join(process.cwd(), "src", "lib", "chat", "pruebas", "stub-supabase.sql");
@@ -99,10 +101,26 @@ export async function baseCon441(): Promise<BaseDePrueba> {
   return b;
 }
 
-/** Con la 441 y la 443 recién aplicadas: los interruptores, como nacen. */
+/** Con la 441 y la 442 (el cierre del chat de siempre), también con los interruptores como nacen. */
+export async function baseCon442(): Promise<BaseDePrueba> {
+  const b = await baseCon441();
+  await b.db.exec(lee442());
+  await b.fija();
+  return b;
+}
+
+/** Con la 441 y la 443 recién aplicadas (sin la 442: así la matriz de la 441 se compara con lo mismo): los interruptores, como nacen. */
 export async function baseCon443(): Promise<BaseDePrueba> {
   const b = await baseDeHoy();
   await b.db.exec(lee441());
+  await b.db.exec(lee443());
+  await b.fija();
+  return b;
+}
+
+/** Como quedará la base real: 441, 442 y 443, en ese orden. */
+export async function baseCon442y443(): Promise<BaseDePrueba> {
+  const b = await baseCon442();
   await b.db.exec(lee443());
   await b.fija();
   return b;
