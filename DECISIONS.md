@@ -54844,3 +54844,13 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Cómo:** la cáscara pregunta a la página (`src/lib/atras-android`) y esta pulsa el botón de cerrar de la propia ventana, en vez de tocar más de cien ventanas una por una. Con una web anterior o colgada, solo vuelve en el historial. En un navegador o en una APK anterior no cambia nada.
 **No cubierto:** los paneles que se despliegan dentro de una página («Armar rutas»), las listas de sugerencias y los resultados del buscador general no cuentan como ventana.
 **No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Chat: fuera el aviso de la empresa; nadie tiene que aceptar nada para escribir (2026-12-27, migración 448 antes de publicar)
+
+**Pidió:** el dueño, al preguntarle si apagaba la vista de administrador: «no y de hecho quita ese aviso no es necesario».
+**Cambio:** se quitan la pantalla de entrada con «Entendido», el texto al pie de la lista y la frase de Ajustes que lo mencionaba. La vista de administrador se queda como estaba: encendida, con sus puertas y su rastro.
+**Base (448):** `chat_exige_aviso` ya no exige nada y `chat_mi_acceso` contesta que sí en esa columna a toda sesión propia. Las demás puertas no cambian: de baja, en «Cambiar usuario», sin acceso o sin ser miembro, se sigue sin poder escribir. La tabla de quienes aceptaron se conserva tal cual.
+**Descartado:** aceptar el aviso en nombre de la gente. Dejaría constancia de algo que nadie leyó.
+**Canal general:** aceptar el aviso era también lo que metía en «general» a quien entró a la empresa después de la 441. Ahora se une al abrir el chat, por la función de unirse de siempre.
+**Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Tres textos de canales privados (`Dialogos.tsx`) siguen diciendo que solo los leen sus miembros, y con la vista encendida no es exacto: queda pendiente que el dueño decida cómo dejarlos.
+**Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.

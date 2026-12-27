@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensaya } from "../../../scripts/chat/ensayo-441.mjs";
-import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseDeHoy, lee441, lista } from "./pruebas/base-de-prueba";
+import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseDeHoy, lee441, lee448, lista } from "./pruebas/base-de-prueba";
 
 // La matriz de permisos de iFloor Chat (migración 441), corrida contra un Postgres de verdad en memoria.
 // El ensayo con personas será con dos admins: lo que le pasa a quien NO es admin se demuestra aquí.
@@ -48,6 +48,9 @@ const VISTA = "select * from public.chat_admin_mensajes($1)";
 const ACCESO = "select * from public.chat_mi_acceso()";
 const DEL_184 = "insert into public.chat_messages (from_user, to_user, body) values ($1, $2, $3)";
 
+/** La 441 con la 448 encima, que es como queda la base: nadie tiene que aceptar nada para escribir. */
+const baseSinAviso = async (): Promise<BaseDePrueba> => { const b = await baseCon441(); await b.db.exec(lee448()); await b.fija(); return b; };
+
 const cuenta = async (b: BaseDePrueba, desde: string, p: unknown[] = []) => (await b.uno("select count(*)::int n from " + desde, p)).n as number;
 const claveDe = (...ids: string[]) => [...ids].sort().join(":");
 const convDe = async (b: BaseDePrueba, ...ids: string[]) => (await b.uno("select id from public.chat_conversaciones where clave = $1", [claveDe(...ids)]))?.id as string;
@@ -84,7 +87,7 @@ describe("lo de hoy no cambia al aplicar la 441", () => {
 // =====================================================================================================================
 describe("recién aplicada, con los interruptores como nacen", () => {
   let b: BaseDePrueba;
-  beforeAll(async () => { b = await baseCon441(); }, TIEMPO);
+  beforeAll(async () => { b = await baseSinAviso(); }, TIEMPO);
   afterEach(() => b.deshaz());
   afterAll(() => b.cierra());
 
@@ -105,11 +108,11 @@ describe("recién aplicada, con los interruptores como nacen", () => {
     niega(await b.pide(uid, DIRECTO, [lista(uid === P.ana ? P.beto : P.ana)]), /no disponible para esta cuenta/);
   });
 
-  it("chat_mi_acceso dice que no a todos; al admin solo le dice que es admin", async () => {
-    const no = { puedo: false, aviso_aceptado: false, para_todos: false, soy_admin: false, vista_admin: false };
+  it("chat_mi_acceso dice que nadie puede; al admin solo le dice que es admin; y dentro de «Cambiar usuario», que no a todo", async () => {
+    const no = { puedo: false, aviso_aceptado: true, para_todos: false, soy_admin: false, vista_admin: false };
     for (const uid of [P.ventas, P.chofer, P.bodega, P.gerente, P.oficina, P.baja]) expect(pasa(await b.pide(uid, ACCESO)).filas).toEqual([no]);
     expect(pasa(await b.pide(P.admin, ACCESO)).filas).toEqual([{ ...no, soy_admin: true }]);
-    expect(pasa(await b.pide(P.admin, ACCESO, [], ENLACE)).filas).toEqual([no]);
+    expect(pasa(await b.pide(P.admin, ACCESO, [], ENLACE)).filas).toEqual([{ ...no, aviso_aceptado: false }]);
   });
 
   it("la vista de administrador está cerrada para el admin, también si enciende su interruptor sin estar en el ensayo", async () => {
@@ -196,14 +199,12 @@ describe("recién aplicada, con los interruptores como nacen", () => {
     });
     it("no se abre un directo con alguien de fuera; entre los de la lista sí", async () => {
       await ensayo(P.admin, P.admin2);
-      pasa(await b.pide(P.admin, "select public.chat_aceptar_aviso()"));
       noValido(await b.pide(P.admin, DIRECTO, [lista(P.ventas)]), /todavia no usa el chat/);
       pasa(await b.pide(P.admin, DIRECTO, [lista(P.admin2)]));
     });
     it("quien entra en la lista ve el general y sus directos copiados; quien sale deja de leer y de escribir en el acto", async () => {
       await ensayo(P.admin, P.ana, P.beto);
       expect(pasa(await b.pide(P.ana, "select tipo from public.chat_conversaciones order by tipo")).filas.map((f) => f.tipo)).toEqual(["canal", "directo", "directo"]);
-      pasa(await b.pide(P.ana, "select public.chat_aceptar_aviso()"));
       await ensayo(P.admin, P.beto);
       expect(pasa(await b.pide(P.ana, "select * from public.chat_mensajes")).filas).toEqual([]);
       expect(pasa(await b.pide(P.ana, "select * from public.chat_resumen()")).filas).toEqual([]);
@@ -211,14 +212,12 @@ describe("recién aplicada, con los interruptores como nacen", () => {
     });
     it("la señal de un envío al general va solo a la gente del ensayo", async () => {
       await ensayo(P.admin, P.admin2);
-      pasa(await b.pide(P.admin, "select public.chat_aceptar_aviso()"));
       const r = await b.pide(P.admin, ENVIAR_CON_MENCIONES, [await generalDe(b), "hola", lista(P.ventas, P.admin2)]);
       expect(senalados(r).sort()).toEqual([P.admin, P.admin2]);
       expect(await avisados(b, r)).toEqual([P.admin2]);
     });
     it("no se envía a un directo copiado cuya otra persona está de baja", async () => {
       await ensayo(P.ana, P.baja);
-      pasa(await b.pide(P.ana, "select public.chat_aceptar_aviso()"));
       noValido(await b.pide(P.ana, ENVIAR, [await convDe(b, P.ana, P.baja), "hola?"]), /ya no esta/);
     });
     it("una lista con huecos no abre el chat a nadie", async () => {
@@ -238,10 +237,11 @@ describe("encendido para todos", () => {
   const TODOS = Object.entries(P).filter(([k]) => k !== "baja").map(([, v]) => v);
 
   beforeAll(async () => {
-    b = await baseCon441();
+    b = await baseSinAviso();
     const id = async (uid: string, sql: string, p: unknown[]) => pasa(await b.pide(uid, sql, p)).filas[0];
     pasa(await b.pide(P.admin, AJUSTAR, ['{"activo":true}']));
-    for (const uid of TODOS) pasa(await b.pide(uid, "select public.chat_aceptar_aviso()"));
+    // Solo caro aceptó en su día: los demás escriben sin fila, y hay una fila ajena que intentar leer.
+    pasa(await b.pide(P.caro, "select public.chat_aceptar_aviso()"));
     general = await generalDe(b);
     privado = (await id(P.admin, CREAR, ["gerencia", true, lista(P.admin2, P.ana)])).id;
     publico = (await id(P.admin, CREAR, ["bodega", false, "{}"])).id;
@@ -301,6 +301,8 @@ describe("encendido para todos", () => {
     });
     it("de las tablas internas no lee nada, y de los avisos aceptados solo el suyo", async () => {
       for (const t of TABLAS.filter((x) => !LEGIBLES[x])) niega(await b.pide(yo, "select * from public." + t), /permission denied/);
+      expect(pasa(await b.pide(yo, "select user_id from public.chat_aviso_aceptado")).filas).toEqual([]);
+      pasa(await b.pide(yo, "select public.chat_aceptar_aviso()"));
       expect(pasa(await b.pide(yo, "select user_id from public.chat_aviso_aceptado")).filas).toEqual([{ user_id: yo }]);
     });
     it("no edita ni borra mensajes de otro, sea o no miembro", async () => {
@@ -323,14 +325,12 @@ describe("encendido para todos", () => {
       pasa(await b.pide(yo, "select public.chat_unirse($1)", [publico]));
       pasa(await b.pide(yo, ENVIAR, [publico, "hola"]));
     });
-    it("sin aceptar el aviso no publica nada: ni envía, ni edita, ni abre directos, ni entra en canales", async () => {
+    it("sin haber aceptado ningún aviso publica: envía, edita, abre directos y entra en canales, y no queda como si lo hubiera aceptado", async () => {
       const mio = pasa(await b.pide(yo, ENVIAR, [general, "antes"])).filas[0].mensaje_id;
-      await b.dueno("delete from public.chat_aviso_aceptado where user_id = $1", [yo]);
-      const pideAviso = /falta aceptar el aviso/;
-      niega(await b.pide(yo, ENVIAR, [general, "hola"]), pideAviso);
-      niega(await b.pide(yo, "select public.chat_editar($1, 'texto nuevo')", [mio]), pideAviso);
-      niega(await b.pide(yo, DIRECTO, [lista(P.beto)]), pideAviso);
-      niega(await b.pide(yo, "select public.chat_unirse($1)", [publico]), pideAviso);
+      pasa(await b.pide(yo, "select public.chat_editar($1, 'texto nuevo')", [mio]));
+      pasa(await b.pide(yo, DIRECTO, [lista(P.beto)]));
+      pasa(await b.pide(yo, "select public.chat_unirse($1)", [publico]));
+      expect(await cuenta(b, "public.chat_aviso_aceptado where user_id = $1", [yo])).toBe(0);
     });
     it("no avisa a todo el canal general", async () => {
       niega(await b.pide(yo, "select * from public.chat_enviar($1, 'todos', null, null, false, '{}', 'canal')", [general]), yo === P.gerente ? /solo el admin avisa/ : /no puedes avisar/);
@@ -396,10 +396,10 @@ describe("encendido para todos", () => {
       niega(await b.pide(P.admin2, "select * from public.chat_admin_conversaciones()"), /solo el admin/);
       niega(await b.pide(P.admin2, AJUSTAR, ['{"activo":false}']), /solo el admin/);
     });
-    it("persona nueva en la empresa: acepta el aviso, entra sola en el general y escribe", async () => {
+    it("persona nueva en la empresa: se une al general (lo hace la pantalla al abrir el chat) y escribe, sin aceptar nada", async () => {
       await b.dueno("insert into public.profiles (id, full_name, role) values ($1, 'Persona Nueva', 'warehouse')", [NADIE]);
-      niega(await b.pide(NADIE, ENVIAR, [general, "hola"]), /falta aceptar el aviso/);
-      pasa(await b.pide(NADIE, "select public.chat_aceptar_aviso()"));
+      niega(await b.pide(NADIE, ENVIAR, [general, "hola"]), /no eres miembro/);
+      pasa(await b.pide(NADIE, "select public.chat_unirse($1)", [general]));
       pasa(await b.pide(NADIE, ENVIAR, [general, "hola"]));
     });
   });
@@ -885,7 +885,6 @@ describe("encendido para todos", () => {
 
       if (i === 1) await b.dueno("update public.profiles set left_at = current_date where id = $1", [quien]);
       if (i === 2) await b.dueno("update public.chat_ajustes set activo = false, piloto = $1::uuid[]", [lista(P.caro)]);
-      if (i === 3) await b.dueno("delete from public.chat_aviso_aceptado where user_id = $1", [quien]);
       if (i === 4) await sacala();
       if (i === 5) await b.dueno("update public.chat_conversaciones set archivado_en = now()");
       if (i === 6) await b.dueno("update public.chat_conversaciones set solo_admin_publica = true");

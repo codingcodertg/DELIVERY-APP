@@ -106,6 +106,7 @@ export interface FilaDeResumen {
 export interface Acceso {
   /** Puedo usar el chat nuevo: encendido para todos, o estoy en la lista del ensayo; cuenta activa; sesión propia. */
   puedo: boolean;
+  /** Desde la 448 no hace falta aceptar nada: la base contesta que sí a toda sesión propia y ninguna pantalla lo mira. */
   aviso_aceptado: boolean;
   /** Encendido para todos. Mientras sea false, la burbuja sigue con el chat de siempre. */
   para_todos: boolean;
@@ -322,7 +323,7 @@ export interface AdminDeLaParte2 {
 // ---------------------------------------------------------------------------------------------------------------------
 export type CodigoDeError =
   | "sin-permiso"      // la base dijo que no (42501): no eres miembro, no eres admin, canal de anuncios…
-  | "falta-aviso"      // hay que aceptar el aviso de la empresa antes de escribir
+  | "falta-aviso"      // solo una base sin la 448: todavía pide el aviso que ya no existe. Se puede reintentar
   | "no-disponible"    // el chat no está encendido para esta cuenta, o la 441 no está
   | "no-valido"        // texto vacío o demasiado largo, nombre de canal no válido, grupo de más de nueve…
   | "ya-existe"        // un canal con ese nombre
@@ -345,7 +346,6 @@ export class ErrorDeChat extends Error {
 export interface FuenteDelChat extends FuenteDeLaParte2 {
   /** Quién soy para el chat. Nunca lanza: ante cualquier fallo, ACCESO_CERRADO. Se llama UNA vez por carga. */
   acceso(): Promise<Acceso & { yo: string | null }>;
-  aceptarAviso(): Promise<void>;
 
   /** Mis conversaciones con mis contadores. Se pide al entrar, al reconectar y al volver a la ventana; no en bucle. */
   resumen(): Promise<FilaDeResumen[]>;

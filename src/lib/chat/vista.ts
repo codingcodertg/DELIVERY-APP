@@ -460,7 +460,7 @@ export function explicaElNivel(n: AvisosDeConversacion, tipo: FilaDeResumen["tip
 export function textoDeError(codigo: CodigoDeError, t: Traduce): string {
   switch (codigo) {
     case "sin-permiso": return t("You don't have permission to do that.", "No tienes permiso para hacer eso.");
-    case "falta-aviso": return t("Accept the company notice before writing.", "Acepta el aviso de la empresa antes de escribir.");
+    case "falta-aviso": return t("The chat is being updated. Try again in a few minutes.", "El chat se está actualizando. Inténtalo otra vez en unos minutos.");
     case "no-disponible": return t(`${NOMBRE_DEL_CHAT} is not available right now.`, `${NOMBRE_DEL_CHAT} no está disponible ahora.`);
     case "no-valido": return t("That can't be saved as it is. Check it and try again.", "Así no se puede guardar. Revísalo e inténtalo otra vez.");
     case "ya-existe": return t("There is already a channel with that name.", "Ya hay un canal con ese nombre.");
