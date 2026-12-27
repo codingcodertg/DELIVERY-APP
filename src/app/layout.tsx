@@ -8,6 +8,7 @@ import { ChatFlotante } from "@/components/ChatFlotante";
 import { BotonGeneral } from "@/components/BotonGeneral";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
+import { AvisosDeEscritorio } from "@/components/avisos-escritorio/AvisosDeEscritorio";
 import { AvisosWebAlArrancar } from "@/components/avisos-web/AvisosWebAlArrancar";
 import { PushRegistrar } from "@/components/PushRegistrar";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
@@ -85,6 +86,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <IdentidadDelDispositivo />
           {/* Los avisos en este navegador (2026-12-26): renueva la suscripción y la pasa a quien entró. No pinta ni pregunta nada. */}
           <AvisosWebAlArrancar />
+          {/* Y en la app de Windows, que no tiene Web Push: escucha mientras está abierta o minimizada. Fuera de ella no hace nada. */}
+          <AvisosDeEscritorio />
           {/* Lo mismo para la app de Android: a nombre de quién está este teléfono. Tampoco pinta ni pregunta nada. */}
           <PushRegistrar />
           {/* «Tu app de escritorio tiene versión nueva» (D-813): solo lo ve la app vieja (la 1.1.1 no se actualiza sola). */}

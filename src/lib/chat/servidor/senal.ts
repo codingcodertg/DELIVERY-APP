@@ -9,12 +9,17 @@ import { EVENTO_DE_SENAL, temaDe, type Senal } from "../contrato";
 const LIMITE_MS = 4000;
 
 export async function emiteSenal(para: readonly string[], senal: Senal | ((uid: string) => Senal)): Promise<boolean> {
+  return emiteATemas(para, EVENTO_DE_SENAL, (uid) => (typeof senal === "function" ? senal(uid) : senal));
+}
+
+/** Lo mismo con cualquier evento: también lo usa el aviso de la app de escritorio (`lib/avisos-escritorio/servidor.ts`). */
+export async function emiteATemas(para: readonly string[], evento: string, carga: (uid: string) => unknown): Promise<boolean> {
   const quienes = [...new Set(para)];
   if (!quienes.length) return true;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !llave) return false;
   const messages = quienes.map((uid) => ({
-    topic: temaDe(uid), event: EVENTO_DE_SENAL, payload: typeof senal === "function" ? senal(uid) : senal, private: true,
+    topic: temaDe(uid), event: evento, payload: carga(uid), private: true,
   }));
   try {
     const r = await fetch(url + "/realtime/v1/api/broadcast", {
