@@ -3,6 +3,7 @@ import type {
 } from "@/lib/chat/contrato";
 import { conHiloLeido, enLineaPrincipal, esRespuestaSoloDeHilo, hiloNuevo, miHiloTrasRespuesta, ordenaHilos, resumeHilo, trasRespuesta } from "@/lib/chat/hilos";
 import { alternaReaccion } from "@/lib/chat/reacciones";
+import { metaDeRegistros, type Registro } from "@/lib/chat/registros";
 import { contadoresConPuntero, contadoresTrasSenal } from "@/lib/chat/vista";
 
 /**
@@ -17,6 +18,8 @@ export interface Pendiente {
   /** Respuesta en hilo: sale en el panel de ese hilo, no en la línea principal. */
   hilo_de?: string | null; tambien_al_canal?: boolean;
   adjuntos?: AdjuntoPorEnviar[];
+  /** Órdenes y rutas que lleva. */
+  registros?: Registro[];
 }
 
 export interface Hilera {
@@ -300,7 +303,7 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
       if (!p) return s;   // ya llegó por la señal
       const m: Mensaje = {
         id: a.id, seq: a.seq, conversacion_id: a.c, autor_id: s.yo, autor_nombre: a.autor_nombre, cuerpo: p.cuerpo.trim(), hilo_de: p.hilo_de ?? null, tambien_al_canal: !!p.tambien_al_canal,
-        menciones: p.menciones, mencion_masiva: null, tipo: "normal", meta: {}, creado_en: a.creado_en, editado_en: null, borrado_en: null,
+        menciones: p.menciones, mencion_masiva: null, tipo: "normal", meta: metaDeRegistros(p.registros ?? []), creado_en: a.creado_en, editado_en: null, borrado_en: null,
       };
       if (p.hilo_de) {
         const raiz = p.hilo_de;

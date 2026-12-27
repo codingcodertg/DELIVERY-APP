@@ -171,6 +171,14 @@ describe("enviar", () => {
     expect(g.rpc[0].args).toEqual({ p_conv: C, p_cuerpo: "", p_id: M, p_menciones: [], p_adjuntos: [a] });
     expect(JSON.stringify([red.mock.calls, await r.json()])).not.toContain("reservado");
   });
+  it("órdenes y rutas compartidas: van en p_meta con tipo e ids; ni la señal, ni el registro de errores, ni la respuesta dicen nada", async () => {
+    const orden = { t: "orden", id: RAIZ }, r = await enviar(pide({ ...ENVIO, registros: [{ ...orden, factura: "reservada" }] }));
+    expect(g.rpc[0].args).toEqual({ p_conv: C, p_cuerpo: TEXTO, p_id: M, p_menciones: [ANA], p_meta: { registros: [orden] } });
+    expect(JSON.stringify([red.mock.calls, errores.mock.calls, await r.json()])).not.toContain(RAIZ);
+    g.rpc = [];
+    expect((await enviar(pide({ ...ENVIO, registros: [orden, { t: "orden", id: "x" }] }))).status).toBe(400);
+    expect(g.rpc).toEqual([]);
+  });
   it("un archivo de otra conversación no llega a la base", async () => {
     const r = await enviar(pide({ ...ENVIO, adjuntos: [{ ruta: `${RAIZ}/${M}.pdf`, nombre: "a", tipo: "application/pdf", tamano: 1 }] }));
     expect([r.status, g.rpc.length]).toEqual([400, 0]);

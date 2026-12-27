@@ -1,3 +1,5 @@
+import type { Registro } from "./registros";
+
 /**
  * iFloor Chat · EL CONTRATO (partes 1 y 2). Tipos, nombres y rutas que comparten la base (migración 441), el servidor y las
  * pantallas. Quien necesite cambiar algo de aquí lo dice antes: este fichero tiene un solo dueño.
@@ -61,6 +63,7 @@ export interface Mensaje {
   menciones: string[];
   mencion_masiva: "canal" | "aqui" | "todos" | null;
   tipo: "normal" | "sistema" | "bot";
+  /** Datos sueltos. De órdenes y rutas compartidas lleva solo el tipo y los ids (registros.ts), nunca sus datos. */
   meta: Record<string, unknown>;
   creado_en: string;
   editado_en: string | null;
@@ -174,6 +177,8 @@ export interface Envio {
   tambien_al_canal?: boolean;
   /** Parte 2. Archivos YA subidos por mí a la carpeta de esta conversación. Con archivos, el texto puede ir vacío. */
   adjuntos?: AdjuntoPorEnviar[];
+  /** Órdenes y rutas compartidas. Si no hay texto, el navegador pone en «cuerpo» la frase de `fraseDe` (registros.ts). */
+  registros?: Registro[];
 }
 export interface Enviado { id: string; seq: number; creado_en: string }
 export type AccionDeMensaje =

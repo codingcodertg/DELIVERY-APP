@@ -6,7 +6,9 @@ import {
   type MiHilo, type Miembro, type Persona, type Reaccion, type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
+import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, P, hoyDe, uuid } from "./muestra-de-registros";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
+import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
 /**
  * La fuente de MEMORIA: el demo del hub (NEXT_PUBLIC_LOCAL_MODE) y las pruebas. Sin base, sin red y sin sesión: personas
@@ -14,23 +16,23 @@ import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
  * encuentre aquí los mismos «no» que en la de verdad. Al recargar, todo vuelve a la siembra.
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
- * Los parámetros de dirección ?como=admin|ventas|chofer ?acceso=cerrado ?cierre=falta y ?parte2=falta (como si la 443
+ * Los parámetros de dirección ?como=admin|ventas|chofer|almacen|contabilidad ?acceso=cerrado ?cierre=falta y ?parte2=falta (como si la 443
  * no estuviera aplicada) se leen aquí y en ningún otro sitio.
  */
-export type Papel = "admin" | "ventas" | "chofer";
+export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad";
 export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string };
 type FilaDeMensaje = Mensaje & { versiones: number };
 type FilaDeConversacion = Conversacion & { clave: string | null; miembros: Map<string, FilaDeMiembro> };
 
-const uuid = (grupo: number, n: number) => `00000000-0000-4000-8${String(grupo).padStart(3, "0")}-${String(n).padStart(12, "0")}`;
-const P = (n: number) => uuid(1, n);
-const QUIEN: Record<Papel, string> = { admin: P(1), ventas: P(2), chofer: P(3) };
+const QUIEN: Record<Papel, string> = { admin: P(1), ventas: P(2), chofer: P(3), almacen: P(7), contabilidad: P(6) };
+/** Quién soy en el demo: el papel que se pida o, si no, el de la dirección. Para que la fuente de registros mire como la misma persona. */
+export const quienMiraElDemo = (como: Papel | undefined = opcionesDeLaDireccion().como): string => QUIEN[como ?? "admin"];
 
 const persona = (n: number, full_name: string, store: string | null, role: string, title: string | null, left_at: string | null = null): Persona =>
   ({ id: P(n), full_name, store, role, title, avatar_url: null, left_at });
-const PERSONAS: readonly Persona[] = [
+export const PERSONAS: readonly Persona[] = [
   persona(1, "Alma Demo", "Oficina", "admin", "Administración"),
   persona(2, "Ana Prueba", "Tienda Norte", "sales", "Ventas"),
   persona(3, "Bruno Ejemplo", "Almacén", "driver", "Chofer"),
@@ -99,7 +101,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
   const como = q.get("como");
   const acceso = q.get("acceso");
   return {
-    como: como === "ventas" || como === "chofer" ? como : "admin",
+    como: como && Object.hasOwn(QUIEN, como) ? (como as Papel) : "admin",
     acceso: acceso === "cerrado" ? acceso : undefined,
     cierre: q.get("cierre") === "falta" ? "falta" : undefined,
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
@@ -193,7 +195,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     void Promise.resolve().then(() => { for (const f of [...oyentes]) f(s); });
   };
 
-  const copiaDeMensaje = ({ versiones: _v, ...m }: FilaDeMensaje): Mensaje => ({ ...m, menciones: [...m.menciones], meta: { ...m.meta } });
+  const copiaDeMensaje = ({ versiones: _v, ...m }: FilaDeMensaje): Mensaje => ({ ...m, menciones: [...m.menciones], meta: JSON.parse(JSON.stringify(m.meta)) });
   const copiaDeConversacion = ({ clave: _c, miembros: _m, ...c }: FilaDeConversacion): Conversacion => ({ ...c });
 
   function crea(c: Partial<Conversacion> & Pick<Conversacion, "tipo">, ids: readonly string[], clave: string | null = null): FilaDeConversacion {
@@ -205,11 +207,11 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     for (const x of ids) f.miembros.set(x, nuevoMiembro());
     return f;
   }
-  function guarda(c: FilaDeConversacion, autor: string, cuerpo: string, a: { id?: string; cuando?: number; menciones?: readonly string[]; hilo_de?: string | null; tambien?: boolean } = {}): FilaDeMensaje {
+  function guarda(c: FilaDeConversacion, autor: string, cuerpo: string, a: { id?: string; cuando?: number; menciones?: readonly string[]; hilo_de?: string | null; tambien?: boolean; meta?: Record<string, unknown> } = {}): FilaDeMensaje {
     const m: FilaDeMensaje = {
       id: a.id ?? uuid(3, seq + 1), seq: ++seq, conversacion_id: c.id, autor_id: autor, autor_nombre: gente.get(autor)?.full_name ?? "?", cuerpo,
       hilo_de: a.hilo_de ?? null, tambien_al_canal: !!a.hilo_de && !!a.tambien, menciones: [...new Set(a.menciones ?? [])].filter((x) => x !== autor && c.miembros.has(x)), mencion_masiva: null,
-      tipo: "normal", meta: {}, creado_en: iso(a.cuando), editado_en: null, borrado_en: null, versiones: 0,
+      tipo: "normal", meta: a.meta ?? {}, creado_en: iso(a.cuando), editado_en: null, borrado_en: null, versiones: 0,
     };
     mensajes.push(m);
     if (m.hilo_de) alResponder(m);
@@ -246,7 +248,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     const min = (n: number) => inicio - n * 60000;
     const general = crea({ tipo: "canal", nombre: "general", es_general: true, tema: "Avisos y dudas de toda la empresa" }, activas);
     const ventas = crea({ tipo: "canal", nombre: "ventas", tema: "Cotizaciones, clientes y dudas del mostrador", descripcion: "Para el equipo de ventas de todas las tiendas." }, activas);
-    const entregas = crea({ tipo: "canal", nombre: "entregas-hoy", tema: "Lo que sale y lo que se atora" }, [P(1), P(2), P(3), P(4), P(7), P(9)]);
+    const entregas = crea({ tipo: "canal", nombre: "entregas-hoy", tema: "Lo que sale y lo que se atora" }, [...new Set([P(1), P(2), P(3), P(4), P(7), P(9), yo])]);
     const gerencia = crea({ tipo: "canal", nombre: "gerencia", privado: true, tema: "Solo gerentes" }, [P(1), P(2), P(4), P(8)]);
     const anuncios = crea({ tipo: "canal", nombre: "anuncios", solo_admin_publica: true, tema: "Solo escriben los administradores" }, activas);
     crea({ tipo: "canal", nombre: "ideas", tema: "Ideas para mejorar", descripcion: "Todavía sin mensajes: escribe la primera." }, [P(4), P(5)]);
@@ -274,7 +276,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       enHilo(P(8), "Ojo: la lista vieja deja de valer hoy.", 190, true);
       sigueElHilo(lista.id, yo, { leido_hasta: seq });
       adjunta(editado, [guardaEnElAlmacen(ventas.id, P(4), pdfDeMentira(), { nombre: "Lista de enero.pdf", tipo: "application/pdf" })]);
-      reacciona(lista, "👍", P(5), P(8), P(6)); reacciona(lista, "✅", yo, P(7)); reacciona(editado, "👀", P(6));
+      reacciona(lista, "👍", P(5), P(8), P(6)); reacciona(lista, "✅", ...new Set([yo, P(7)])); reacciona(editado, "👀", P(6));
     }
     for (const f of ventas.miembros.values()) f.leido_hasta = seq;
     const muestra = guarda(ventas, P(5), "¿Quién tiene la muestra del porcelanato claro?", { cuando: min(40) });
@@ -299,7 +301,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     const otro = P(4);
     const viejo = directo(yo, P(13));   // ya no está en la empresa: se lee, no se le escribe
     guarda(viejo, P(13), "Gracias por todo.", { cuando: min(400000) });
-    const grupo = directo(yo, P(5), P(6), P(7));
+    const grupo = directo(...new Set([yo, P(5), P(6), P(7)]));
     guarda(grupo, P(6), "¿Quién lleva la caja de recibos?", { cuando: min(900) });
     guarda(grupo, P(7), "Yo la llevo mañana.", { cuando: min(890) });
     const largo = directo(yo, P(11));
@@ -308,6 +310,14 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     guarda(uno, otro, "Hola, ¿me ayudas con una cotización?", { cuando: min(130) });
     const claro = guarda(uno, yo, "Claro, mándame las medidas.", { cuando: min(128) });
     if (hayParte2) reacciona(claro, "🙏", otro);
+    // Órdenes y rutas compartidas (muestra-de-registros.ts), ya leídas.
+    const comparte = (id: string, autor: string, hace: number, registros: Registro[], cuerpo = fraseDe(registros, "es")) =>
+      guarda(entregas, autor, cuerpo, { id, cuando: min(hace), meta: metaDeRegistros(registros) });
+    comparte(MENSAJE_CON.orden, P(4), 180, [{ t: "orden", id: ORDEN.entregada }], "¿Ya quedó esta?");
+    comparte(MENSAJE_CON.ruta, P(7), 170, [{ t: "ruta", chofer: CHOFER_CON_RUTA, dia: hoyDe(inicio) }]);
+    comparte(MENSAJE_CON.dos, P(4), 160, [{ t: "orden", id: ORDEN.pendiente }, { t: "orden", id: ORDEN.ajena }], "Estas dos van en el mismo camión.");
+    comparte(MENSAJE_CON.anulada, P(4), 150, [{ t: "orden", id: ORDEN.anulada }], "Esta ya no sale.");
+    comparte(MENSAJE_CON.inexistente, P(9), 140, [{ t: "orden", id: ORDEN.inexistente }], "¿Alguien sabe algo de esta?");
     for (const c of conversaciones.values()) if (c !== ventas) for (const f of c.miembros.values()) f.leido_hasta = seq;
 
     guarda(entregas, P(9), "Salió la ruta dos.", { cuando: min(95) });
@@ -392,6 +402,10 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       const cuerpo = cuerpoLimpio(e.cuerpo);
       const archivos = e.adjuntos ?? [];
       if ((!cuerpo && !archivos.length) || cuerpo.length > LARGO_MAXIMO_DE_MENSAJE) no("no-valido");
+      // La ruta del servidor mira la forma; la base, que quepa. La clave «origen», que la base quita, aquí no puede llegar.
+      const registros = validaRegistros(e.registros);
+      const meta = registros ? metaDeRegistros(registros) : no("no-valido");
+      if (new TextEncoder().encode(JSON.stringify(meta)).length > 2000) no("no-valido");
       if (mensajes.filter((m) => m.autor_id === yo && Date.parse(m.creado_en) > ahora() - 60000).length >= 60) no("muy-seguido");
       const ya = mensajes.find((m) => m.id === e.id);
       if (ya && ya.autor_id !== yo) no("no-valido", "id repetido");
@@ -399,7 +413,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       // Un solo nivel: el hilo cuelga de un mensaje de la línea principal de esta conversación (aunque ya esté borrado).
       if (e.hilo_de && !mensajes.some((x) => x.id === e.hilo_de && x.conversacion_id === c.id && !x.hilo_de)) no("no-valido", "el hilo no es de esta conversación");
       if (archivos.length && (!hayParte2 || !sePuedenAdjuntar(c.id, yo, archivos))) no("no-valido");
-      const m = guarda(c, yo, cuerpo, { id: e.id, menciones: e.menciones, hilo_de: e.hilo_de, tambien: e.tambien_al_canal });
+      const m = guarda(c, yo, cuerpo, { id: e.id, menciones: e.menciones, hilo_de: e.hilo_de, tambien: e.tambien_al_canal, meta });
       adjunta(m, archivos);
       senala({ t: "mensaje", c: c.id, m: m.id, s: m.seq, a: yo, ...deHilo(m) });
       return { id: m.id, seq: m.seq, creado_en: m.creado_en };

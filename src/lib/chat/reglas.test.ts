@@ -122,6 +122,16 @@ describe("la entrada", () => {
     ] as [string, object][]).map(([n, mal]): [string, unknown] => [n, [{ ...archivo, ...mal }]]),
   ])("rechaza una lista de archivos %s", (_n, adjuntos) => expect(leeEnvio({ ...envio, adjuntos })).toBeNull());
 
+  it("órdenes y rutas compartidas: solo tipo e ids; el texto sigue haciendo falta; una mal formada tira el envío entero", () => {
+    const registros = [{ t: "orden", id: id(60) }, { t: "ruta", chofer: id(61), dia: "2026-12-27" }];
+    expect(leeEnvio({ ...envio, registros: registros.map((r) => ({ ...r, cliente: "x" })) })).toEqual({ ...envio, registros });
+    expect(Object.keys(leeEnvio({ ...envio, registros: [] }) ?? {})).toEqual(["conversacion_id", "id", "cuerpo"]);
+    expect(leeEnvio({ ...envio, cuerpo: " ", registros })).toBeNull();
+    for (const mal of [null, "x", [{ t: "orden", id: "x" }], [...registros, registros[0]], [registros[0], { t: "ruta", chofer: id(61), dia: "2026-02-30" }]]) {
+      expect(leeEnvio({ ...envio, registros: mal }), JSON.stringify(mal)).toBeNull();
+    }
+  });
+
   it("reaccionar: un emoji, también compuesto; todo lo que ofrece el selector pasa", () => {
     const del = GRUPOS_DE_EMOJI.flatMap((g) => g.emoji.map(([e]) => e));
     for (const emoji of [...REACCIONES_RAPIDAS, ...del, "👍🏽", "👩🏽‍💻", "👨‍👩‍👧‍👦", "❤️‍🔥", "🏳️‍🌈", "🇲🇽", "1️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "❤"]) {

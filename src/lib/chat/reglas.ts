@@ -4,6 +4,7 @@ import {
   type AccionDeConversacion, type AccionDeMensaje, type AdjuntoPorEnviar, type CambiosDeCanal, type Envio, type TipoDeConversacion,
 } from "./contrato";
 import { LARGO_DEL_NOMBRE_DE_ARCHIVO } from "./archivos";
+import { validaRegistros } from "./registros";
 
 /**
  * iFloor Chat · las reglas puras del servidor: qué entrada se acepta y qué dice el aviso del teléfono. Sin red ni base.
@@ -81,12 +82,14 @@ export function leeEnvio(x: unknown): Envio | null {
   const { hilo_de = null, tambien_al_canal = false } = x;
   if ((hilo_de !== null && !esId(hilo_de)) || typeof tambien_al_canal !== "boolean" || (tambien_al_canal && !hilo_de)) return null;
   const adjuntos = leeAdjuntos(x.adjuntos, x.conversacion_id);
-  if (!adjuntos) return null;
+  const registros = validaRegistros(x.registros);
+  if (!adjuntos || !registros) return null;
   const cuerpo = leeCuerpo(x.cuerpo, adjuntos.length > 0);
   // Lo de la parte 2 solo aparece si viene: un envío de la parte 1 sale de aquí exactamente como antes.
   return cuerpo === null ? null : {
     conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}),
     ...(hilo_de ? { hilo_de } : {}), ...(tambien_al_canal ? { tambien_al_canal } : {}), ...(adjuntos.length ? { adjuntos } : {}),
+    ...(registros.length ? { registros } : {}),
   };
 }
 

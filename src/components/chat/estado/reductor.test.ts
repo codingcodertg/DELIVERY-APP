@@ -105,6 +105,16 @@ describe("enviar", () => {
     expect(tras(s, { t: "enviar", pendiente: p }).hileras.get("a")!.pendientes.map((x) => x.id + ":" + x.estado)).toEqual(["x:enviando", "y:enviando"]);
     expect(tras(s, { t: "descartar", c: "a", id: "x" }).hileras.get("a")!.pendientes.map((x) => x.id)).toEqual(["y"]);
   });
+  it("lo que comparte: se conserva al fallar y reintentar, y queda en el mensaje confirmado; también en un hilo", () => {
+    const registros = [{ t: "orden" as const, id: "00000000-0000-4000-8000-000000000001" }, { t: "ruta" as const, chofer: "00000000-0000-4000-8000-000000000002", dia: "2026-12-27" }];
+    const fallo = tras(BASE, { t: "enviar", pendiente: { ...p, registros } }, { t: "fallido", c: "a", id: "x", codigo: "sin-conexion" });
+    expect(fallo.hileras.get("a")!.pendientes[0].registros).toEqual(registros);
+    const s = tras(fallo, { t: "enviar", pendiente: fallo.hileras.get("a")!.pendientes[0] }, confirmado);
+    expect(s.hileras.get("a")!.mensajes.at(-1)!.meta).toEqual({ registros });
+    expect(tras(BASE, { t: "enviar", pendiente: p }, confirmado).hileras.get("a")!.mensajes.at(-1)!.meta).toEqual({});
+    const h = tras(BASE, { t: "hilo-abrir", c: "a", raiz: "m2" }, { t: "enviar", pendiente: { ...p, hilo_de: "m2", registros } }, confirmado);
+    expect(h.abiertos.get("m2")!.respuestas.at(-1)).toMatchObject({ id: "x", meta: { registros } });
+  });
   it("si la señal lo trae antes que la confirmación, no sale dos veces", () => {
     const s = tras(BASE, { t: "enviar", pendiente: p }, { t: "mensajes", c: "a", parte: "nuevos", mensajes: [msj(12, { id: "x", autor_id: "yo" })] }, confirmado);
     expect(ids(s).filter((i) => i === "x")).toHaveLength(1);
