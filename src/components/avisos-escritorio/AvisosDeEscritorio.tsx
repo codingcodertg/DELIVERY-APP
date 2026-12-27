@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient as clienteDeSupabase, type SupabaseClient } from "@supabase/supabase-js";
 import { estaSuplantando } from "@/components/SuplantacionEnBurbuja";
 import { safeToReload } from "@/lib/app-update";
-import { CANAL, CANDADO, EVENTO_DE_AVISO, creaRepetidos, esIFloorDeEscritorio, leeAviso, quienAbre, sePuedeEnsenar, type Aviso, type Respuesta } from "@/lib/avisos-escritorio/oyente";
+import { CANAL, CANDADO, EVENTO_DE_AVISO, creaRepetidos, esIFloorDeEscritorio, leeAviso, puedePreguntarExencion, quienAbre, sePuedeEnsenar, type Aviso, type Respuesta } from "@/lib/avisos-escritorio/oyente";
 import { quienDice, unaALaVez } from "@/lib/avisos-web/dispositivo";
 import { dejaPaso, pantallaLibre, queHaceEstaPestana } from "@/lib/avisos-web/estado";
 import { temaDe } from "@/lib/chat/contrato";
@@ -64,11 +64,12 @@ async function sesion(): Promise<{ id: string; token: string } | null | undefine
 let actual: { yo: string; cierra: () => void } | null = null;
 let mandaAqui = false; // esta página tiene el candado
 const repetido = creaRepetidos();
+let exento: { de: string; si: boolean } | null = null; // si a esta persona no le toca el cierre de las 20:00
 
 async function llega(yo: string, carga: unknown) {
   const a = leeAviso(carga, window.location.origin);
   if (!a || actual?.yo !== yo || isPublicPath(window.location.pathname)) return;
-  if (!(await sePuedeEnsenar({ yo, sesion, exento: consultarExencion }))) return;
+  if (!(await sePuedeEnsenar({ yo, sesion, exento: () => (exento?.de === yo ? exento.si : null) }))) return;
   if (actual?.yo !== yo || repetido(a)) return;
   pintaAviso(a);
 }
@@ -107,6 +108,10 @@ function abre(yo: string): () => void {
 const revisa = unaALaVez(async () => {
   const s = !mandaAqui || isPublicPath(window.location.pathname) ? null : await sesion();
   if (s === undefined) return; // sin red no se sabe: se queda como está, y nada se enseña sin comprobarlo
+  if (s && exento?.de !== s.id && puedePreguntarExencion({ token: s.token, cargadaEn: performance.timeOrigin })) {
+    const si = await consultarExencion();
+    if (si !== null) exento = { de: s.id, si };
+  }
   if (s?.id === actual?.yo) return;
   actual?.cierra();
   actual = null;
