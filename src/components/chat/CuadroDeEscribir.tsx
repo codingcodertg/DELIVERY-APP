@@ -3,12 +3,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type AdjuntoPorEnviar, type Persona } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
-import { detalleDePersona, filtraPersonas, mencionEnCurso, mencionesDelTexto, ponMencion } from "@/lib/chat/vista";
+import { detalleDePersona, mencionesDelTexto } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Foto, Icono, useCapacidades, useEntorno, useTextoDeError } from "./Comunes";
+import { alElegir, alEscribir, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo } from "./estado/campo";
 import { HUECOS, type ArchivoPorEnviar, type CambiaArchivos } from "./HuecosDeLaParte2";
 
-export type Elegida = { id: string; nombre: string };
+export type { Elegida };
 export interface Borrador { texto: string; elegidas: Elegida[]; archivos?: readonly ArchivoPorEnviar[] }
 
 /** Los caracteres que cuenta la base: sin blancos alrededor, y un emoji es uno. */
@@ -18,68 +19,72 @@ export const largoDe = (s: string): number => (s.length > LARGO_MAXIMO_DE_MENSAJ
  * El campo de texto con @: lo usan el cuadro de escribir y la edición de un mensaje. La lista de personas se maneja sin
  * soltar el campo (flechas, Enter o Tab eligen, Esc la cierra).
  */
-export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onEsc, etiqueta, enfoca = false }: {
+export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onEsc, onEditarUltimo, etiqueta, enfoca = false }: {
   borrador: Borrador; onCambia: (b: Borrador) => void; candidatos: readonly Persona[];
-  onIntro: () => void; onEsc?: () => void; etiqueta: string; enfoca?: boolean;
+  onIntro: () => void; onEsc?: () => void; etiqueta: string;
+  /** Flecha arriba con el campo vacío. Sin él, la flecha no hace nada especial. */
+  onEditarUltimo?: () => void;
+  /** Toma el foco al montarse y, si pasa a true después, cuando el foco se quedó en el aire. */
+  enfoca?: boolean;
 }) {
   const { t } = usePrefs();
   const { yo, telefono } = useEntorno();
   const campo = useRef<HTMLTextAreaElement>(null);
-  const [cursor, setCursor] = useState(borrador.texto.length);
-  const [i, setI] = useState(0);
-  const [cerrada, setCerrada] = useState<number | null>(null);
+  const [suyo, setSuyo] = useState<Pick<EstadoDeCampo, "cursor" | "i" | "cerrada">>({ cursor: borrador.texto.length, i: 0, cerrada: null });
   const ponCursor = useRef<number | null>(null);
+  const montado = useRef(false);
   const id = useId();
 
-  const curso = mencionEnCurso(borrador.texto, cursor);
-  const gente = curso && curso.desde !== cerrada ? filtraPersonas(curso.consulta, candidatos, { yo, tope: 6 }) : [];
-  const abierta = gente.length > 0;
-  const cual = Math.min(i, gente.length - 1);
+  // Todo lo que decide el campo está en estado/campo.ts: aquí se le pasa cada evento y se pinta lo que devuelve.
+  const estado: EstadoDeCampo = { ...suyo, texto: borrador.texto, elegidas: borrador.elegidas };
+  const ctx: Contexto = { candidatos, yo, telefono, sale: !!onEsc, editaUltimo: !!onEditarUltimo, conArchivos: !!borrador.archivos?.length };
+  const { abierta, gente, cual } = listaDe(estado, ctx);
 
   useEffect(() => {
-    const el = campo.current;
+    const el = campo.current, primera = !montado.current;
+    montado.current = true;
     if (!enfoca || !el) return;
+    // Al cerrarse una edición: si la persona ya está en otro sitio (el hilo, un diálogo), no se le quita el foco.
+    if (!primera && document.activeElement && document.activeElement !== document.body) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [enfoca]);
-  // Crece con el texto (hasta el tope de la hoja de estilos) y deja el cursor detrás de la mención recién puesta.
+  // Crece con el texto (hasta el tope de la hoja de estilos).
   useLayoutEffect(() => {
     const el = campo.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = el.scrollHeight + "px";
-    if (ponCursor.current !== null) { el.setSelectionRange(ponCursor.current, ponCursor.current); ponCursor.current = null; }
   }, [borrador.texto]);
+  // Sin dependencias: elegir puede mover el cursor y dejar el mismo texto.
+  useLayoutEffect(() => {
+    if (ponCursor.current === null) return;
+    campo.current?.setSelectionRange(ponCursor.current, ponCursor.current);
+    ponCursor.current = null;
+  });
 
-  const elige = (p: Persona) => {
-    if (!curso) return;
-    const r = ponMencion(borrador.texto, curso.desde, cursor, p.full_name);
-    ponCursor.current = r.cursor;
-    setCursor(r.cursor); setI(0);
-    onCambia({ texto: r.texto, elegidas: [...borrador.elegidas, { id: p.id, nombre: p.full_name }] });
-    campo.current?.focus();
+  const pon = (e: EstadoDeCampo) => {
+    const el = campo.current;
+    // Si el texto o el cursor no son los que ya tiene el campo, el cursor se pone después de pintar.
+    if (el && (el.value !== e.texto || el.selectionStart !== e.cursor)) ponCursor.current = e.cursor;
+    setSuyo({ cursor: e.cursor, i: e.i, cerrada: e.cerrada });
+    if (e.texto !== borrador.texto || e.elegidas !== borrador.elegidas) onCambia({ ...borrador, texto: e.texto, elegidas: e.elegidas });
   };
   const tecla = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;   // escribiendo un acento o con teclado de otro alfabeto
-    if (abierta && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      e.preventDefault();
-      setI((cual + (e.key === "ArrowDown" ? 1 : -1) + gente.length) % gente.length);
-    } else if (abierta && (e.key === "Enter" || e.key === "Tab")) {
-      e.preventDefault(); elige(gente[cual]);
-    } else if (abierta && e.key === "Escape") {
-      e.preventDefault(); e.stopPropagation(); setCerrada(curso!.desde);
-    } else if (e.key === "Escape" && onEsc) {
-      e.preventDefault(); e.stopPropagation(); onEsc();
-    } else if (e.key === "Enter" && !e.shiftKey && !telefono) {   // en el teléfono, Enter es un renglón nuevo y se envía con el botón
-      e.preventDefault(); onIntro();
-    }
+    const r = alTeclear(estado, { key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, componiendo: e.nativeEvent.isComposing }, ctx);
+    if (r.previene) e.preventDefault();
+    if (r.frena) e.stopPropagation();
+    if (r.estado !== estado) pon(r.estado);
+    if (r.hace === "enviar") onIntro();
+    if (r.hace === "salir") onEsc?.();
+    if (r.hace === "editar-ultimo") onEditarUltimo?.();
   };
   return (
     <div className="chat-campo">
       {abierta && (
         <ul className="chat-campo-lista" id={id} role="listbox" aria-label={t("People to mention", "Personas para mencionar")}>
           {gente.map((p, n) => (
-            <li key={p.id} id={id + n} role="option" aria-selected={n === cual} onMouseDown={(e) => e.preventDefault()} onClick={() => elige(p)}>
+            <li key={p.id} id={id + n} role="option" aria-selected={n === cual} onMouseDown={(e) => e.preventDefault()} onClick={() => { pon(alElegir(estado, p)); campo.current?.focus(); }}>
               <Foto nombre={p.full_name} url={p.avatar_url} clase="chica" /><span className="chat-campo-nombre">{p.full_name}</span><small>{detalleDePersona(p)}</small>
             </li>
           ))}
@@ -88,8 +93,9 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
       <textarea ref={campo} rows={1} value={borrador.texto} aria-label={etiqueta} placeholder={etiqueta} role="combobox" aria-autocomplete="list"
         aria-expanded={abierta} aria-controls={abierta ? id : undefined} aria-activedescendant={abierta ? id + cual : undefined}
         enterKeyHint={telefono ? "enter" : "send"}
-        onChange={(e) => { setCursor(e.target.selectionStart); setI(0); setCerrada(null); onCambia({ ...borrador, texto: e.target.value }); }}
-        onSelect={(e) => setCursor(e.currentTarget.selectionStart)} onKeyDown={tecla} />
+        onChange={(e) => pon(alEscribir(estado, e.target.value, e.target.selectionStart, { ...ctx, componiendo: (e.nativeEvent as InputEvent).isComposing }))}
+        onCompositionEnd={(e) => pon(alTerminarDeComponer(estado, e.currentTarget.value, e.currentTarget.selectionStart, ctx))}
+        onSelect={(e) => { const n = alMoverCursor(estado, e.currentTarget.selectionStart); if (n !== estado) pon(n); }} onKeyDown={tecla} />
     </div>
   );
 }
@@ -98,10 +104,13 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
 export interface Escrito { texto: string; menciones: string[]; adjuntos: AdjuntoPorEnviar[]; tambien: boolean }
 
 /** El cuadro de escribir de una conversación o de un hilo. Lo que se queda a medias lo guarda quien lo monta (`onCambia`). */
-export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, casilla, onEnviar }: {
+export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, casilla, editando = false, onEditarUltimo, onEnviar }: {
   c: string; inicial: Borrador; onCambia: (b: Borrador) => void; candidatos: readonly Persona[]; etiqueta: string;
   /** El texto de una casilla bajo el campo (en un hilo, «Enviar también al canal»). Sin él, no hay casilla. */
   casilla?: string;
+  /** Se está editando un mensaje de la lista: al terminar, el foco vuelve a este cuadro. */
+  editando?: boolean;
+  onEditarUltimo?: () => void;
   onEnviar: (e: Escrito) => void;
 }) {
   const { t } = usePrefs();
@@ -132,7 +141,7 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
       <div className="chat-cuadro-caja">
         {hay.archivos && archivos.length > 0 && <div className="chat-cuadro-tira"><TiraDeArchivos hay={hay.archivos} archivos={archivos} onCambia={cambiaArchivos} /></div>}
         {hay.archivos && <BotonDeAdjuntar hay={hay.archivos} conversacionId={c} archivos={archivos} onCambia={cambiaArchivos} fuente={fuenteDelChat()} />}
-        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...b, archivos: ultimo.current.archivos })} candidatos={candidatos} onIntro={envia} enfoca={!telefono} etiqueta={etiqueta} />
+        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...b, archivos: ultimo.current.archivos })} candidatos={candidatos} onIntro={envia} onEditarUltimo={onEditarUltimo} enfoca={!telefono && !editando} etiqueta={etiqueta} />
         <button type="submit" className="chat-enviar" disabled={!puede} aria-label={t("Send", "Enviar")} title={t("Send", "Enviar")}
           onMouseDown={(e) => e.preventDefault() /* el campo no pierde el foco: en el teléfono no se cierra el teclado */}><Icono de="enviar" /></button>
       </div>

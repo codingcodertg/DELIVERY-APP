@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
@@ -23,6 +23,12 @@ export interface Permisos {
   /** Responder en un hilo: también en un canal de anuncios. */
   puedoResponder: boolean;
 }
+
+/** ¿Puedo editarlo? Lo miran el botón «Editar» y la flecha arriba. */
+export const puedoEditar = (m: Mensaje, yo: string, p: Permisos): boolean =>
+  m.autor_id === yo && m.tipo === "normal" && p.soyMiembro && !p.archivada && (p.puedoPublicar || !enLineaPrincipal(m));
+/** El último que puedo editar de estos, que van del más viejo al más nuevo. */
+export const ultimoEditable = (de: readonly Mensaje[], yo: string, p: Permisos): Mensaje | undefined => de.filter((m) => puedoEditar(m, yo, p)).at(-1);
 
 /** Las acciones de un mensaje, con sus ventanas (la hoja, el selector de emoji y la pregunta de borrar). */
 export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
@@ -47,12 +53,11 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   };
   const acciones = (m: Mensaje) => {
     const conHilo = !enHilo && hay.hilos && (p.puedoResponder || chat.estado.hilos.has(raizDe(m)));
-    const editar = m.autor_id === yo && m.tipo === "normal" && p.soyMiembro && !p.archivada && (p.puedoPublicar || !enLineaPrincipal(m));
     return [
       ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
       ...(m.cuerpo ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
       ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
-      ...(editar ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
+      ...(puedoEditar(m, yo, p) ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
       ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
     ];
   };
@@ -75,7 +80,14 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
       )}
     </>
   );
-  return { acciones, reacciono, reacciona, ventanas, editando, dejaDeEditar: () => setEditando(null), abreHoja: setHoja, abreSelector: setEligiendo };
+  /** La flecha arriba del cuadro. Con otra edición ya abierta a la vista no se toca: se perdería lo escrito en ella. */
+  const editaUltimo = (de: readonly Mensaje[]) => {
+    if (de.some((m) => m.id === editando)) return;
+    const m = ultimoEditable(de, yo, p);
+    if (m) setEditando(m.id);
+  };
+  const dejaDeEditar = useCallback(() => setEditando(null), []);
+  return { acciones, reacciono, reacciona, ventanas, editando, editaUltimo, dejaDeEditar, abreHoja: setHoja, abreSelector: setEligiendo };
 }
 export type Acciones = ReturnType<typeof useAcciones>;
 
@@ -146,6 +158,15 @@ export function PieDelHilo({ h }: { h: ResumenDeHilo }) {
   );
 }
 
+/** Se abrió algo con el dedo aún puesto: el clic de soltarlo caería en el botón que quedó debajo. Se traga ese, no el de otro toque. */
+export function tragaElClic(w: Pick<Window, "addEventListener" | "removeEventListener"> = window) {
+  const captura = { capture: true };
+  const quita = () => { w.removeEventListener("click", traga, captura); w.removeEventListener("pointerdown", quita, captura); };
+  const traga = (e: Event) => { e.preventDefault(); e.stopPropagation(); quita(); };
+  w.addEventListener("click", traga, captura);
+  w.addEventListener("pointerdown", quita, captura);
+}
+
 /** Mantener pulsado con el dedo abre las acciones; moverlo (rodar) lo cancela. Con ratón no hace nada. */
 export interface Dedo { reloj?: ReturnType<typeof setTimeout>; x: number; y: number }
 export function alMantener(d: Dedo, abre: () => void) {
@@ -155,7 +176,7 @@ export function alMantener(d: Dedo, abre: () => void) {
       if (e.pointerType !== "touch" || (e.target as HTMLElement).closest("a, button")) return;
       d.x = e.clientX; d.y = e.clientY;
       suelta();
-      d.reloj = setTimeout(abre, MANTENER_PULSADO_MS);
+      d.reloj = setTimeout(() => { tragaElClic(); abre(); }, MANTENER_PULSADO_MS);
     },
     onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) suelta(); },
     onPointerUp: suelta, onPointerCancel: suelta, onPointerLeave: suelta,

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Persona } from "@/lib/chat/contrato";
+import { enLineaPrincipal } from "@/lib/chat/hilos";
 import { motivoSinEscribir, textoDeError, type MotivoSinEscribir } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Esqueleto } from "./BarraLateral";
@@ -10,6 +11,7 @@ import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir
 import { ListaDeMensajes } from "./ListaDeMensajes";
 import type { Hilera } from "./estado/reductor";
 import { EnLaBarra } from "./MarcoDelChat";
+import { useAcciones } from "./Mensaje";
 import { PanelDelHilo } from "./PanelDelHilo";
 
 const TRAMO: Omit<Hilera, "mensajes"> = { pendientes: [], carga: "lista", codigo: null, hayMas: false, antiguos: "quieto", raya: null, alDia: 0 };
@@ -70,6 +72,8 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
     archivada: motivo === "archivado", puedoPublicar: soyAdmin || !ficha?.solo_admin_publica, soyMiembro: !!fila,
     puedoResponder: !!cual && !noExiste && (motivo === null || motivo === "anuncios"),
   };
+  const a = useAcciones(c, permisos, false);
+  const aLaVista = (hileraDelTramo ?? hilera)?.mensajes ?? [];
   const enPanel = hay.hilos && !noExiste && cual ? hilo : null;
   const tapada = telefono && !!enPanel;
 
@@ -113,13 +117,14 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
       ) : !lista || !hilera ? <Esqueleto renglones={7} alto /> : (
         <>
           {hileraDelTramo
-            ? <ListaDeMensajes key="tramo" tramo c={c} hilera={hileraDelTramo} candidatos={candidatos} resalta={resalta} permisos={permisos} />
-            : <ListaDeMensajes key="todo" c={c} hilera={hilera} candidatos={candidatos} resalta={resalta} permisos={permisos} />}
+            ? <ListaDeMensajes key="tramo" tramo c={c} hilera={hileraDelTramo} candidatos={candidatos} resalta={resalta} a={a} />
+            : <ListaDeMensajes key="todo" c={c} hilera={hilera} candidatos={candidatos} resalta={resalta} a={a} />}
           {tramo && <button type="button" className="chat-hay-nuevos" onClick={() => hace.dejaElTramo(c)}><Icono de="abajo" tam={16} /> {t("You're looking at earlier messages. Go to the latest", "Estás viendo mensajes de antes. Ir a los últimos")}</button>}
           {reciente?.c === c && !reciente.hilo && motivo !== "archivado" && aviso}
           {cual && (motivo
             ? <SinCuadro c={c} motivo={motivo} />
             : <CuadroDeEscribir key={vuelta} c={c} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} etiqueta={t(`Message to ${conSigno}`, `Mensaje para ${conSigno}`)}
+                editando={aLaVista.some((m) => m.id === a.editando)} onEditarUltimo={() => a.editaUltimo(aLaVista.filter(enLineaPrincipal))}
                 onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, e.adjuntos.length ? { adjuntos: e.adjuntos } : {})} />)}
         </>
       )}

@@ -122,7 +122,14 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
     return () => { window.removeEventListener("keydown", tecla); ponSaltar(null); };
   }, [ponSaltar]);
   const titulo = tituloDeLaPestana(estado.filas);
-  useEffect(() => { document.title = titulo; }, [titulo]);
+  // La página vuelve a pintar su <title> cuando quiere (al cargar, sin ir más lejos) y se llevaba la cuenta: se repone.
+  useEffect(() => {
+    const pon = () => { if (document.title !== titulo) document.title = titulo; };
+    pon();
+    const o = new MutationObserver(pon);
+    o.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => o.disconnect();
+  }, [titulo]);
   useEffect(() => {
     if (!dicho) return;
     const id = setTimeout(() => setDicho(null), 4000);
