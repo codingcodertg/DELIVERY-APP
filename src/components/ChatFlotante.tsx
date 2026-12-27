@@ -12,9 +12,10 @@ import {
   chatEnLaRuta, conMensaje, cuerpoValido, esDeMiTienda, estadoInicial, hilos, hilosRecientes, listaVisible, noLeidosTotal,
 } from "@/lib/chat/chat";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT } from "@/lib/chat/contrato";
-import { enElChat } from "@/lib/chat/entrada";
+import { enElChat, modoEnEstaSesion } from "@/lib/chat/entrada";
 import { ChatCerrado, ChatSinComprobar, EntradaRapida } from "@/components/chat/entrada/EntradaRapida";
 import { useEntradaDelChat } from "@/components/chat/entrada/useEntradaDelChat";
+import { estaSuplantando } from "@/components/SuplantacionEnBurbuja";
 
 /**
  * «💬 Chat» (D-609, 2026-10-20): la burbuja arriba a la derecha, en todas las apps (está en el layout raíz, como la de
@@ -26,6 +27,9 @@ import { useEntradaDelChat } from "@/components/chat/entrada/useEntradaDelChat";
  * esté encendido para todos, este sigue siendo el de aquí abajo; a quien está en el ensayo le sale una fila para probar el
  * nuevo. Encendido para todos, el panel son las conversaciones del nuevo (`EntradaRapida`) y lo de abajo ni se pide.
  * Mientras se pregunta, o si no se pudo saber, tampoco: ni mensajes, ni canal en vivo, ni número.
+ *
+ * Dentro de «Cambiar usuario» el chat está cerrado del todo, también este (el dueño, 2026-12-26; la base lo cierra en la 442):
+ * en cuanto se sabe, ni mensajes, ni canal, número 0, y el panel lo dice. El menú de la burbuja general sigue ofreciendo «Chat» ahí dentro.
  */
 type Yo = { id: string; full_name: string; store: string | null; role: string | null };
 
@@ -46,7 +50,16 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
   const fin = useRef<HTMLDivElement | null>(null);
   const sale = chatEnLaRuta(pathname);
   const dentro = enElChat(pathname);
-  const nuevo = useEntradaDelChat(sale, dentro, estado === "abierta");
+  // El mismo pedido del estado que ya hacen la burbuja general y la barra: no cuesta otro. No es `useSuplantacion`, que
+  // además lleva el reloj de la vuelta y tiene que estar una sola vez. Sin respuesta, `false`: como siempre.
+  const [dentroDeOtra, setDentroDeOtra] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    void estaSuplantando().then((si) => { if (vivo) setDentroDeOtra(si); });
+    return () => { vivo = false; };
+  }, []);
+  const entrada = useEntradaDelChat(sale, dentro, estado === "abierta");
+  const nuevo = { ...entrada, modo: modoEnEstaSesion(entrada.modo, dentroDeOtra) };
   const deSiempre = nuevo.modo === "siempre" || nuevo.modo === "ensayo";
   // Al entrar o salir de la pantalla del chat, el panel queda cerrado.
   useEffect(() => { setEstado((e) => (e === "abierta" ? "burbuja" : e)); }, [dentro]);
@@ -126,6 +139,7 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
     try {
       const r = await fetch("/api/chat/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: con, body: cuerpo }) });
       const j = await r.json().catch(() => ({}));
+      if (r.status === 403) { setError(t("Chat is closed in this session.", "El chat está cerrado en esta sesión.")); return; }
       if (!r.ok) { setError(j?.error ?? t("Could not send", "No se pudo mandar")); return; }
       setMensajes((l) => conMensaje(l, { id: j.id, from_user: yo.id, to_user: con, body: cuerpo, created_at: j.created_at ?? new Date().toISOString(), read_at: null }));
       setTexto("");
@@ -133,7 +147,7 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
   };
 
   if (sale && !dentro && estado === "abierta" && nuevo.modo === "rapida") return <EntradaRapida entrada={nuevo} onCerrar={() => cambiaEstado("burbuja")} />;
-  if (sale && !dentro && estado === "abierta" && nuevo.modo === "cerrada") return <ChatCerrado onCerrar={() => cambiaEstado("burbuja")} />;
+  if (sale && !dentro && estado === "abierta" && nuevo.modo === "cerrada") return <ChatCerrado dentroDeOtra={dentroDeOtra} onCerrar={() => cambiaEstado("burbuja")} />;
   if (sale && !dentro && estado === "abierta" && nuevo.modo === "sin-saber") {
     return <ChatSinComprobar onReintentar={nuevo.comprueba} preguntando={nuevo.preguntando} onCerrar={() => cambiaEstado("burbuja")} />;
   }

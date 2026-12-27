@@ -1,6 +1,7 @@
-# Plan — iFloor Chat · permisos en la base (migración 441)
+# Plan — iFloor Chat · permisos en la base (migraciones 441 y 442)
 
-**Estado:** ESCRITA, SIN APLICAR. Demostrada en un Postgres en memoria; falta el ensayo contra la base real.
+**Estado:** la 441 está APLICADA desde el 2026-12-26, con todo apagado. El ensayo contra la base real dio 27 comprobaciones bien y
+0 mal. La 442 (el cierre del chat de siempre) está escrita y sin aplicar: ver §8.
 **Fecha:** 2026-12-26 · **SQL:** `supabase/migrations/441_chat_canales.sql`
 **Pruebas:** `src/lib/chat/rls.test.ts` (permisos) y `src/lib/chat/migracion-441.test.ts` (el SQL como texto, y correrla otra vez)
 **Ensayo:** `scripts/chat/ensayo-441.mjs`, dentro de una transacción que siempre termina en ROLLBACK
@@ -167,41 +168,39 @@ conserva su prueba en `rls.test.ts` («ataques»).
 Además, un token que no dice cómo se abrió la sesión (sin `amr`, vacío, que no es una lista, o con una entrada que no dice su método) contaba como sesión propia.
 Ahora cuenta como ajena: ante la duda, cerrado.
 
-### Lo que esta migración deja como está, a propósito
+### Lo que la 441 deja como está, a propósito
 
 - **El chat de siempre no cambia.** Dentro de «Cambiar usuario» se siguen pudiendo leer y escribir los directos de la 184,
-  como hoy, hasta que se encienda el chat para todos (ver la decisión de abajo).
+  como hoy, hasta que se aplique la 442 (§8).
 
 ### Decidido: dentro de «Cambiar usuario» el chat queda cerrado del todo, también para leer
 
 Lo decidió el dueño, y vale también para los directos del chat de siempre:
 
-- **Hasta encender el chat para todos,** el chat de hoy sigue como hoy, también en esas sesiones.
-- **Al encenderlo para todos,** la pantalla cierra la burbuja en esas sesiones. Eso solo no basta: la tabla vieja se seguiría
-  pudiendo leer sin pasar por la pantalla.
-- **La base lo cierra con políticas restrictivas sobre `chat_messages`,** que van junto con el interruptor general y no en la
-  441: escribir (paso 2), leer y marcar leído (paso 2b) de `replica/propuesta-cerrar-la-184.sql`, en la carpeta de la misión.
-  Está escrito como propuesta: todavía no es una migración ni está probado.
+- **La pantalla** cierra la burbuja en esas sesiones, esté o no encendido el chat nuevo. Eso solo no basta: la tabla vieja se
+  seguiría pudiendo leer sin pasar por la pantalla.
+- **La base lo cierra con políticas restrictivas sobre `chat_messages`,** que no van en la 441 sino en la 442 (§8), y tienen que
+  estar puestas antes de encender el chat para todos.
 
 ### Apunte: los tokens sin la marca `amr`
 
 La base los trata como sesión ajena; el middleware del hub los trata como propia. No se cambia en esta parte, porque es el
 comportamiento de hoy del hub. Supabase la pone siempre, así que no debería notarse; si alguien quedara fuera del chat sin
-motivo, esto es lo primero que hay que mirar.
+motivo, esto es lo primero que hay que mirar. Con la 442 vale también para el chat de siempre.
 
 ---
 
 ### Orden obligado antes de encender para todos
 
 El interruptor general **no se enciende** hasta que el cierre del chat de siempre (escribir y leer `chat_messages` solo con
-sesión propia) sea una **migración aplicada**. Hoy es solo una propuesta, fuera del repo, y no tiene pruebas. Esa migración
-crea además la función marcadora `public.chat_cierre_del_chat_viejo()`.
+sesión propia) sea una **migración aplicada**. Es la 442 (§8): escrita y probada en memoria, sin aplicar. Crea además la función
+marcadora `public.chat_cierre_del_chat_viejo()`.
 
 - La pantalla de Ajustes pregunta por esa función (`admin.listoParaTodos()`): mientras no conteste `true`, el control de
   «encender para todos» queda deshabilitado y lo dice. Apagar siempre se puede. La lista del ensayo no depende de esto.
-- Es una barrera de pantalla: `chat_admin_ajustes` de la 441 no lo comprueba. La migración del cierre debe volver a crear
-  esa función (partiendo de la definición viva) para que rechace `activo: true` si las políticas restrictivas no existen.
-- Mientras tanto, con el chat en ensayo, la burbuja de siempre sigue como hoy también dentro de «Cambiar usuario».
+- Con solo la 441 es una barrera de pantalla: su `chat_admin_ajustes` no lo comprueba. La 442 vuelve a crear esa función para
+  que la base rechace `activo: true` si el cierre no está puesto.
+- Dentro de «Cambiar usuario» la burbuja ya no enseña el chat de siempre, tampoco durante el ensayo.
 
 ### La burbuja falla cerrada
 
@@ -220,14 +219,14 @@ etiqueta y los datos del aviso llevan solo ids. En ese modo el servidor ni siqui
 «texto» hasta que el registro de teléfonos Android (`device_tokens`) esté arreglado y el dueño lo pida: hoy un teléfono que
 cambió de manos puede seguir a nombre de la persona anterior.
 
-## 5. Qué pasa si se aplica, y si no
+## 5. Qué hace la 441 aplicada, y qué pasaba sin ella
 
-- **Sin aplicar:** la pantalla pregunta por `chat_mi_acceso()`, no existe, y no enseña nada nuevo.
+- **Sin aplicar (hasta el 2026-12-26, o en una base sin ella):** la pantalla pregunta por `chat_mi_acceso()`, no existe, y no enseña nada nuevo.
 - **Aplicada, con los interruptores como nacen:** nadie ve ni escribe nada nuevo, ni un admin. El chat de hoy sigue igual; lo
   único que recibe es un disparador que copia cada mensaje nuevo y que nunca impide guardar. Una prueba compara políticas,
   permisos, funciones, tablas y publicación de antes y de después: de lo existente solo se añaden ese disparador y la
   política del tema privado.
-- **Al aplicar:** toma candados breves sobre `profiles` y `chat_messages`. Conviene un rato tranquilo.
+- **Al aplicarla** tomó candados breves sobre `profiles` y `chat_messages`.
 - **Volver a correrla:** no falla, no duplica y no cambia los ajustes.
 
 ## 6. Cómo se deshace
@@ -241,9 +240,145 @@ la 184 no: esa tabla no se toca.
 ## 7. Qué queda sin demostrar
 
 - **El tema privado con una sesión real.** El servidor de tiempo real no ve una política creada en una transacción que se
-  deshace: solo se puede probar después de aplicar, con todo apagado y antes de encender el ensayo.
+  deshace: se prueba con la 441 ya aplicada, antes de encender el ensayo.
 - **Dos cosas a la vez.** La base en memoria tiene una sola conexión: que dos envíos salgan en orden, o que unirse espere a
   quien está haciendo privado el canal, se ha leído en el SQL pero no se ha probado.
 - **Que `amr` llega y se conserva al refrescar el token.** Se mira en una sesión de verdad.
-- **La base real.** Las pruebas usan un Supabase de mentira (`src/lib/chat/pruebas/stub-supabase.sql`). El ensayo es lo que lo
-  confirma contra las tablas, políticas y disparadores de verdad.
+- **La base real, para la 442.** Las pruebas usan un Supabase de mentira (`src/lib/chat/pruebas/stub-supabase.sql`). La 441 se
+  confirmó con el ensayo contra las tablas, políticas y disparadores de verdad (27 bien, 0 mal); la 442, todavía no.
+
+---
+
+## 8. Migración 442: el cierre del chat de siempre
+
+**Estado:** ESCRITA, SIN APLICAR. Demostrada en un Postgres en memoria (`src/lib/chat/migracion-442.test.ts`).
+**SQL:** `supabase/migrations/442_chat_cierre_del_chat_de_siempre.sql`
+
+### Qué cambia y para quién
+
+- **Quien entró con su contraseña: nada.** Lee, escribe y marca leído lo mismo que antes.
+- **Dentro de «Cambiar usuario»:** el chat de siempre queda cerrado, leer y escribir. La burbuja dice que está cerrado.
+- **Una cuenta de baja con una sesión viva:** ya no escribe. La regla es la del hub (D-707): cuenta como baja quien tiene
+  `left_at` de hoy o anterior, en hora de la tienda; una fecha **futura** sigue siendo una cuenta activa hasta ese día y
+  escribe como hoy. (El chat nuevo, en la 441, es más estricto: ahí cualquier `left_at` puesto ya cierra. Queda apuntado
+  para corregirlo en una migración posterior, antes de encender el chat para todos.)
+- **Nadie elige** ya el id, la hora ni lo leído de un mensaje al escribirlo.
+- **Encender el chat para todos** exige que este cierre esté puesto. Lo comprueba la base (`chat_admin_ajustes`) mirando las
+  políticas y los permisos de verdad (`chat_cierre_del_chat_viejo()`), además de la pantalla. Apagar, la lista del ensayo y la
+  vista de administrador no dependen de esto. El rechazo es `0A000`, que la pantalla enseña como «ese valor no es válido».
+
+### Quién puede qué en `chat_messages`, antes y después
+
+| Quién | Antes (184) | Después (442) |
+|---|---|---|
+| Sesión con contraseña: leer lo suyo | sí | sí, las mismas filas |
+| Sesión con contraseña: escribir como ella misma | sí | sí |
+| Sesión con contraseña: marcar leído lo que recibió | sí | sí |
+| Cualquier sesión: escribir eligiendo id, hora o leído | sí | no (42501, permiso) |
+| Cualquier sesión: escribir como otra persona | no (42501) | no (42501) |
+| «Cambiar usuario», o un token que no dice cómo entró: leer | sí | 0 filas, sin error |
+| «Cambiar usuario», o un token que no dice cómo entró: marcar leído | sí | 0 filas, sin error |
+| «Cambiar usuario», o un token que no dice cómo entró: escribir | sí | no (42501, política) |
+| Cuenta de baja con sesión viva: leer lo suyo | sí | sí |
+| Cuenta de baja con sesión viva: escribir | sí | no (42501, política) |
+| Anónimo | nada | nada |
+| El servidor (`service_role`) | todo | todo |
+
+### Por qué la web va primero
+
+La web de este cambio funciona con y sin la 442: en cuanto sabe que está dentro de otra persona no pide mensajes ni abre canal en
+vivo, suelta lo que ya hubiera cargado, manda 0 al contador y dice que está cerrado. Hasta que llega esa respuesta (o si no llega)
+se comporta como siempre, para no retrasar a nadie en su propia cuenta: sin la 442, en ese rato se pueden llegar a cargar los
+directos de esa persona. Quien lo cierra de verdad es la base. La web anterior no sabe nada de esto: con la 442 puesta enseñaría ahí dentro un chat vacío y, al
+enviar, «Message not saved». Una pestaña que siga con la web vieja verá eso hasta que recargue.
+
+El panel **se alcanza** ahí dentro: el menú de la burbuja general ofrece «Chat» también dentro de otra persona.
+
+### Antes de aplicarla, comprobar en la base real
+
+1. **Cuántas sesiones vivas no nacieron de contraseña.** Solo lectura, y solo cuentas (consulta sin correr todavía: los nombres de
+   las tablas de `auth` hay que confirmarlos en la base):
+
+   ```sql
+   select coalesce(a.authentication_method, '(sin método)') metodo, count(distinct s.id) sesiones, max(s.updated_at) ultima
+     from auth.sessions s left join auth.mfa_amr_claims a on a.session_id = s.id
+    where s.not_after is null or s.not_after > now()
+    group by 1 order by 2 desc;
+   ```
+
+   `magiclink` y `otp` se quedan sin chat de siempre; `password` y `recovery`, no. Lo que pasa con quien usa «olvidé mi
+   contraseña», leído en el código:
+   - `/api/auth/forgot` pide el correo en flujo implícito. El enlace vuelve directo a `/reset-password` con la sesión en la
+     dirección; `/auth/callback` no interviene.
+   - Esa pantalla abre la sesión del enlace y cambia la contraseña **sobre esa misma sesión**: no pide entrar otra vez con la
+     clave nueva. Al terminar lleva a la portada.
+   - **Si el servicio marca esa sesión como `otp` o `magiclink`,** el middleware la toma por una suplantación sin su cookie: en
+     la primera página fuera de `/reset-password` la cierra y manda al login. La persona entra con su clave nueva y ya tiene
+     una sesión de contraseña. O sea que no se queda dentro sin chat: hoy ya se la saca, con o sin la 442.
+   - **Si la marca como `recovery`,** sigue dentro y cuenta como sesión propia: el chat le funciona.
+   - Cuál de las dos pone el servicio **no está comprobado**. La 441 da por hecho `recovery`; las pruebas lo usan escrito a
+     mano. Se ve en la consulta de arriba, o cambiando la contraseña de una cuenta de prueba.
+2. **Que el tiempo real sigue entregando.** Dos sesiones normales con el chat de siempre abierto: lo que escribe una le aparece a
+   la otra sin recargar, y el ✓✓ vuelve. El servicio de tiempo real evalúa la política de lectura por su cuenta, y no está
+   demostrado que vea la marca `amr` del token. Si no la viera, los mensajes se guardarían y se leerían al recargar, pero no
+   llegarían en vivo. Solo se puede ver con la 442 puesta: es lo primero que se mira, con el SQL de deshacer a mano.
+3. **Un mensaje real por `/api/chat/send`, después de aplicar.** El permiso de escribir pasa a ser por columnas, y ese camino
+   (la API que escribe y pide de vuelta `id` y `created_at`) solo está probado como SQL, no a través de la API.
+
+Y tres más, que salieron al escribirla:
+
+- **Que la marca `amr` sigue en el token después de renovarse** (§7). Con la 442, si se perdiera, esa persona vería el chat de
+  siempre vacío. `chat_sesion_propia()` ya existe en la base: llamada desde una sesión normal abierta hace más de una hora tiene
+  que contestar `true`. Vale también para la sesión de «olvidé mi contraseña».
+- **Cuántas cuentas tienen una fecha de baja futura:** `select count(*) from public.profiles where left_at > current_date;`. Con
+  la 442 siguen escribiendo en el chat de siempre hasta ese día; lo que NO tienen es el chat nuevo (regla más estricta de la 441).
+- **Que la definición viva de `chat_admin_ajustes` sigue siendo la de la 441,** porque la 442 la recrea desde ese fichero. Y al
+  revés: volver a correr la 441 después de la 442 quitaría la guarda.
+
+### Cómo se deshace la 442
+
+```sql
+-- Primero, en Ajustes o por SQL: apagar «encendido para todos» si estuviera encendido. Después, en UNA transacción:
+-- 1) chat_admin_ajustes, como la dejó la 441 (sin la guarda). Va antes de quitar la marca, porque la guarda la llama.
+create or replace function public.chat_admin_ajustes(p_cambios jsonb)
+  returns void language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := public.chat_exige_admin_real(); v_antes public.chat_ajustes%rowtype; v_despues public.chat_ajustes%rowtype;
+begin
+  select * into v_antes from public.chat_ajustes a where a.id = 1 for update;
+  update public.chat_ajustes a set
+    activo      = case when p_cambios ? 'activo' then (p_cambios ->> 'activo')::boolean else a.activo end,
+    mencion_masiva_roles = case when p_cambios ? 'mencion_masiva_roles'
+      then (select coalesce(array_agg(x), '{}') from jsonb_array_elements_text(p_cambios -> 'mencion_masiva_roles') x) else a.mencion_masiva_roles end,
+    borrados_dias = case when p_cambios ? 'borrados_dias' then (p_cambios ->> 'borrados_dias')::int else a.borrados_dias end,
+    vista_admin = case when p_cambios ? 'vista_admin' then (p_cambios ->> 'vista_admin')::boolean else a.vista_admin end,
+    piloto = case when p_cambios ? 'piloto'
+      then (select coalesce(array_agg(x::uuid), '{}') from jsonb_array_elements_text(p_cambios -> 'piloto') x) else a.piloto end,
+    actualizado_en = now(), actualizado_por = v_uid
+  where a.id = 1
+  returning * into v_despues;
+  -- Cada cambio de los ajustes queda en el registro, con lo que había y lo que hay: quién metió a quién en el ensayo,
+  -- quién encendió o apagó la vista de administrador y cuándo.
+  perform public.chat_apunta(v_uid, null, 'ajustes', jsonb_build_object(
+    'antes', jsonb_build_object('activo', v_antes.activo, 'vista_admin', v_antes.vista_admin, 'piloto', to_jsonb(v_antes.piloto),
+                                'mencion_masiva_roles', to_jsonb(v_antes.mencion_masiva_roles), 'borrados_dias', v_antes.borrados_dias),
+    'despues', jsonb_build_object('activo', v_despues.activo, 'vista_admin', v_despues.vista_admin, 'piloto', to_jsonb(v_despues.piloto),
+                                'mencion_masiva_roles', to_jsonb(v_despues.mencion_masiva_roles), 'borrados_dias', v_despues.borrados_dias)));
+  -- Al encenderlo para todos: se repasa la copia de la 184 y lo que cada quien ya había leído allí.
+  if p_cambios ? 'activo' and (p_cambios ->> 'activo')::boolean then perform public.chat_copiar_del_184(); end if;
+end $$;
+-- 2) el chat de siempre, como lo dejó la 184
+drop policy if exists "chat 442: escribe solo sesion propia" on public.chat_messages;
+drop policy if exists "chat 442: lee solo sesion propia" on public.chat_messages;
+drop policy if exists "chat 442: marca leido solo sesion propia" on public.chat_messages;
+revoke insert on public.chat_messages from authenticated;
+grant insert on public.chat_messages to authenticated;
+-- 3) la marca y el registro
+drop function if exists public.chat_cierre_del_chat_viejo();
+delete from public.schema_migrations where name = '442_chat_cierre_del_chat_de_siempre.sql';
+notify pgrst, 'reload schema';
+```
+
+### Pendiente, sin construir
+
+- **Los avisos de la campana del chat de siempre** (`notifications`, kind `chat`: quién escribe y un recorte del texto) se siguen
+  leyendo dentro de «Cambiar usuario». La 442 cierra la tabla de mensajes, no la campana.
