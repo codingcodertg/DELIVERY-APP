@@ -61,7 +61,7 @@ function estadoDelFallo(e: unknown): NonNullable<ResultadoDelEnvio["estado"]> {
 }
 
 /** Manda a una suscripción. Nunca lanza. Cada fallo deja UNA línea en el registro, sin nada de la persona ni del aviso. */
-export async function sendToSub(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string }): Promise<ResultadoDelEnvio> {
+export async function sendToSub(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string; /** Para quién es: el respaldo del toque solo vale en su sesión. */ para?: string }): Promise<ResultadoDelEnvio> {
   // Sin claves VAPID no se intenta siquiera: web-push sin firmar sale a la red igual y se queda esperando, y dentro del
   // cron el trabajo entero pasaba de dos segundos a no terminar nunca.
   if (!webListo()) return { ok: false, gone: false };

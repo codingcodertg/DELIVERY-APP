@@ -234,13 +234,13 @@ describe("un aviso de la campana y uno del chat, enteros", () => {
     const aviso = { id, user_id: "u1", message: "Your order #12 was canceled", message_es: null, kind: "canceled", delivery_id: orden, created_at: new Date().toISOString(), created_by: null, link: null };
     expect(await empujaAviso(base(n.sub, aviso), id, Date.now(), null)).toEqual({ canal: "web", enviados: 1 });
     salida.campana = n.lee(recibido[0]);
-    expect(salida.campana).toEqual({ title: "RTG Hub · Aviso", body: "Tu orden #12 fue anulada", url: "/?order=" + orden, tag: "aviso-" + id });
+    expect(salida.campana).toEqual({ title: "RTG Hub · Aviso", body: "Tu orden #12 fue anulada", url: "/?order=" + orden, tag: "aviso-" + id, para: "u1" });
   });
   it("chat", async () => {
     const n = navegador(), c = "00000000-0000-0000-0000-0000000000c1", m = "00000000-0000-0000-0000-0000000000e1";
     const r = await enviaAPersona(base(n.sub), "u1", textoDelAviso({ conversacion_id: c, mensaje_id: m, tipo: "canal", nombre: "ventas", privado: false, es: true }));
     expect(r).toEqual({ canal: "web", enviados: 1 });
     salida.chat = n.lee(recibido[0]);
-    expect(salida.chat).toEqual({ title: "#ventas", body: "Mensaje nuevo", url: `/home/chat?c=${c}&m=${m}`, tag: "chat:" + c });
+    expect(salida.chat).toEqual({ title: "#ventas", body: "Mensaje nuevo", url: `/home/chat?c=${c}&m=${m}`, tag: "chat:" + c, para: "u1" });
   });
 });

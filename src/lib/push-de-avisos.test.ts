@@ -64,6 +64,9 @@ describe("a qué aparatos: a todos, y a cada uno una vez", () => {
   it("la app y el navegador del mismo Android: suena la app y el navegador queda de reserva", () => {
     expect(destinosDelPush({ tokens: ["t"], subs: [chromeAndroid, iphone], ...listo })).toEqual({ tokens: ["t"], subs: [iphone], reserva: [chromeAndroid] });
   });
+  it("quien prueba el chat: suenan la app y el navegador del mismo Android", () => {
+    expect(destinosDelPush({ tokens: ["t"], subs: [chromeAndroid, iphone], ...listo, enTodos: true })).toEqual({ tokens: ["t"], subs: [chromeAndroid, iphone], reserva: [] });
+  });
   it("Android sin la app: suena su navegador", () => {
     expect(destinosDelPush({ tokens: [], subs: [chromeAndroid], ...listo }).subs).toEqual([chromeAndroid]);
   });

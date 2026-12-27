@@ -4,6 +4,8 @@ import { clockinRestHeaders } from "./rest";
 import { fcmConfigured } from "@/lib/fcm";
 import { repartePush } from "@/lib/reparte-push";
 import { avisaAlEscritorio } from "@/lib/avisos-escritorio/servidor";
+import { pantallaDeTt } from "@/lib/avisos-app/pantallas";
+import { suenaEnTodos } from "@/lib/avisos-web/en-todos";
 import { cuentaApagada } from "@/lib/avisos-web/olvida";
 import type { Sub } from "@/lib/web-push-envio";
 
@@ -110,7 +112,9 @@ export async function empujaASusAparatos(userId: string, subs: Sub[], payload: {
   if (await cuentaApagada(userId)) return;
   // La app de Windows no está en ninguna lista: se le emite siempre, y suena si está abierta con su sesión.
   await Promise.all([
-    tokens.length || subs.length ? repartePush({ tokens, subs, msg: { ...payload, data: { kind: payload.tag ?? "timetracker" } }, borraSub: deleteSub }) : null,
+    tokens.length || subs.length
+      ? repartePush({ tokens, subs, para: userId, enTodos: await suenaEnTodos(userId, tokens, subs), msg: { ...payload, data: { kind: payload.tag ?? "timetracker", pantalla: pantallaDeTt(payload.url) } }, borraSub: deleteSub })
+      : null,
     avisaAlEscritorio(userId, payload),
   ]);
 }
