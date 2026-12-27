@@ -262,6 +262,9 @@ la 184 no: esa tabla no se toca.
   `left_at` de hoy o anterior, en hora de la tienda; una fecha **futura** sigue siendo una cuenta activa hasta ese día y
   escribe como hoy. (El chat nuevo, en la 441, es más estricto: ahí cualquier `left_at` puesto ya cierra. Queda apuntado
   para corregirlo en una migración posterior, antes de encender el chat para todos.)
+- **La campana dentro de «Cambiar usuario»:** los avisos que deja el chat de siempre (`notifications`, kind `chat`: quién
+  escribe y un recorte del texto) dejan de leerse y de marcarse ahí dentro. Los demás avisos de esa persona se ven igual.
+  No se borra ni se cambia ninguna fila.
 - **Nadie elige** ya el id, la hora ni lo leído de un mensaje al escribirlo.
 - **Encender el chat para todos** exige que este cierre esté puesto. Lo comprueba la base (`chat_admin_ajustes`) mirando las
   políticas y los permisos de verdad (`chat_cierre_del_chat_viejo()`), además de la pantalla. Apagar, la lista del ensayo y la
@@ -281,6 +284,9 @@ la 184 no: esa tabla no se toca.
 | «Cambiar usuario», o un token que no dice cómo entró: escribir | sí | no (42501, política) |
 | Cuenta de baja con sesión viva: leer lo suyo | sí | sí |
 | Cuenta de baja con sesión viva: escribir | sí | no (42501, política) |
+| «Cambiar usuario»: leer en la campana los avisos del chat (kind `chat`) | sí, con el recorte del texto | 0 filas, sin error |
+| «Cambiar usuario»: leer y marcar los demás avisos de esa persona | sí | sí, los mismos |
+| Sesión con contraseña: la campana entera | sí | sí, las mismas filas |
 | Anónimo | nada | nada |
 | El servidor (`service_role`) | todo | todo |
 
@@ -370,6 +376,8 @@ end $$;
 drop policy if exists "chat 442: escribe solo sesion propia" on public.chat_messages;
 drop policy if exists "chat 442: lee solo sesion propia" on public.chat_messages;
 drop policy if exists "chat 442: marca leido solo sesion propia" on public.chat_messages;
+drop policy if exists "chat 442: avisos del chat solo sesion propia" on public.notifications;
+drop policy if exists "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications;
 revoke insert on public.chat_messages from authenticated;
 grant insert on public.chat_messages to authenticated;
 -- 3) la marca y el registro
@@ -380,5 +388,25 @@ notify pgrst, 'reload schema';
 
 ### Pendiente, sin construir
 
-- **Los avisos de la campana del chat de siempre** (`notifications`, kind `chat`: quién escribe y un recorte del texto) se siguen
-  leyendo dentro de «Cambiar usuario». La 442 cierra la tabla de mensajes, no la campana.
+- **Borrar los avisos del chat que ya existen** en la campana (`notifications`, kind `chat`). La 442 no borra ni cambia
+  ninguno: dentro de «Cambiar usuario» dejan de verse y nada más. Si el dueño quiere además quitarlos de la base, es una
+  limpieza aparte (`delete from public.notifications where kind = 'chat'`, por tandas), no parte de este cierre.
+- **El aviso al teléfono del chat de siempre lleva el texto** (quién escribe y un recorte). Va al aparato de quien lo recibe,
+  no depende de la sesión del navegador, y la 442 no lo cambia.
+
+### Dónde se puede leer el texto del chat, y cómo queda cada sitio con la 442
+
+| Dónde | Qué lleva | Dentro de «Cambiar usuario», con la 442 |
+|---|---|---|
+| `chat_messages` (lista, API, tiempo real) | el mensaje entero del chat de siempre | cerrado: 0 filas (política de select) |
+| `notifications` kind `chat` (campana, API, tiempo real); la escribe `/api/chat/send` con la llave del servidor | «quién: recorte de 140 caracteres» | cerrado: 0 filas; los demás avisos, igual |
+| Aviso al teléfono del chat de siempre (solo si escribe un admin) y el empuje de la campana | el mismo recorte | no aplica: va al aparato del destinatario, no a la sesión |
+| `chat_mensajes`, `chat_conversaciones`, `chat_miembros` (chat nuevo) | todo el chat nuevo | ya cerrado por la 441 (`chat_legibles()` exige sesión propia) |
+| `chat_mensajes_versiones`, `chat_registro`, `chat_puente_omitidos`, `chat_lecturas_admin` | versiones viejas, registro (sin texto), ids | sin lectura de cliente en ninguna sesión |
+| Funciones de la vista de administrador | cualquier conversación | exigen admin real en sesión propia (441) |
+| Aviso al teléfono del chat nuevo | texto neutro, sin autor ni mensaje | no lleva texto |
+| Señal en vivo del chat nuevo (`chat:u:<id>`) | solo ids | cerrada en sesiones ajenas (441) |
+| Vistas, exportaciones, copias | no hay ninguna vista ni exportación sobre estas tablas; la copia de avisos al borrar una orden (142) solo guarda los avisos con `delivery_id`, y los del chat no lo llevan | no aplica |
+
+Sin demostrar con la base real: que el servicio de tiempo real aplique la política nueva de `notifications` igual que una
+consulta normal (ve el claim `amr`). Está en «Antes de aplicarla».

@@ -9,6 +9,9 @@
 --     vacías, sin error), no marca leído (cero filas, sin error) y no escribe (42501).
 --   · Una cuenta de baja con una sesión todavía viva: ya no escribe. Leer lo suyo, como antes. Quien tiene una fecha de
 --     baja FUTURA sigue activo hasta ese día (la regla del hub, D-707) y escribe como hoy.
+--   · Los avisos de la campana que deja el chat de siempre (public.notifications, kind «chat»: quién escribe y un recorte
+--     del texto) tampoco se leen ni se marcan dentro de «Cambiar usuario». Los demás avisos de esa persona, como siempre.
+--     No se borra ni se cambia ninguna fila: solo deja de verse en sesiones ajenas.
 --   · Nadie elige ya id, created_at ni read_at al escribir: el navegador solo manda from_user, to_user y body.
 --   · Un admin no puede encender el chat nuevo para todos si este cierre no está puesto. Lo exige la base, no la pantalla.
 --   · El servidor (service_role) y las funciones de la 441 (el puente, la copia): nada.
@@ -44,6 +47,23 @@ drop policy if exists "chat 442: marca leido solo sesion propia" on public.chat_
 create policy "chat 442: marca leido solo sesion propia" on public.chat_messages as restrictive for update to authenticated
   using ((select public.chat_sesion_propia())) with check ((select public.chat_sesion_propia()));
 
+-- 2c · La campana: los avisos del chat de siempre llevan el texto ----------------------------------------------------
+-- /api/chat/send deja en public.notifications una fila kind «chat» con «💬 quien: recorte del mensaje». Sin esto, dentro de
+-- «Cambiar usuario» el texto que ya no se lee en chat_messages se leería en la campana (lista, API y tiempo real, que pasan
+-- todos por la política de select). RESTRICTIVE y solo para kind «chat»: a los demás avisos no les cambia nada, tampoco
+-- en sesiones ajenas. «is distinct from» por si algún día kind admitiera nulos (hoy es not null).
+-- Coste: notifications es una tabla con mucho movimiento. La sesión se mira con «(select …)», que Postgres calcula UNA vez
+-- por consulta (initplan), no una vez por fila; por fila solo queda comparar «kind» con un texto.
+drop policy if exists "chat 442: avisos del chat solo sesion propia" on public.notifications;
+create policy "chat 442: avisos del chat solo sesion propia" on public.notifications as restrictive for select to authenticated
+  using (kind is distinct from 'chat' or (select public.chat_sesion_propia()));
+drop policy if exists "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications;
+create policy "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications as restrictive for update to authenticated
+  using (kind is distinct from 'chat' or (select public.chat_sesion_propia()))
+  with check (kind is distinct from 'chat' or (select public.chat_sesion_propia()));
+-- Borrar: notifications no tiene política de borrado para el navegador (nadie borra avisos desde una sesión), así que no
+-- hay nada que cerrar. Las comprobaciones del final fallan si apareciera una.
+
 -- 3 · La marca: ¿está puesto el cierre? -------------------------------------------------------------------------------
 -- No es un «sí» fijo: mira el catálogo cada vez. La preguntan la pantalla de Ajustes y la guarda de abajo. SECURITY DEFINER
 -- para que conteste lo mismo la llame quien la llame; solo dice sí o no.
@@ -58,6 +78,13 @@ create or replace function public.chat_cierre_del_chat_viejo()
                                           ('chat 442: lee solo sesion propia', 'SELECT'),
                                           ('chat 442: marca leido solo sesion propia', 'UPDATE'))
             and coalesce(p.qual, p.with_check) like '%chat_sesion_propia()%') = 3
+    -- … y la campana: las dos políticas de los avisos kind «chat».
+    and (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = 'public.notifications'::regclass)
+    and (select count(*) from pg_catalog.pg_policies p
+          where p.schemaname = 'public' and p.tablename = 'notifications' and p.permissive = 'RESTRICTIVE'
+            and 'authenticated' = any (p.roles)
+            and (p.policyname, p.cmd) in (('chat 442: avisos del chat solo sesion propia', 'SELECT'), ('chat 442: avisos del chat se marcan solo en sesion propia', 'UPDATE'))
+            and p.qual like '%chat_sesion_propia()%' and p.qual like '%''chat''%') = 2
     and not has_table_privilege('authenticated', 'public.chat_messages', 'INSERT')
     and not has_column_privilege('authenticated', 'public.chat_messages', 'id', 'INSERT')
     and not has_column_privilege('authenticated', 'public.chat_messages', 'created_at', 'INSERT')
@@ -123,6 +150,15 @@ begin
      or has_any_column_privilege('anon', 'public.chat_messages', 'SELECT, INSERT, UPDATE') then
     raise exception '442: permisos de mas sobre chat_messages';
   end if;
+  -- La campana: las restrictivas solo quitan. Tiene que seguir habiendo una política que deje leer y otra que deje marcar,
+  -- y ninguna que deje borrar desde el navegador (si apareciera, habría que cerrarla también para kind «chat»).
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and permissive = 'PERMISSIVE' and cmd in ('SELECT', 'ALL'))
+     or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and permissive = 'PERMISSIVE' and cmd in ('UPDATE', 'ALL')) then
+    raise exception '442: la campana se quedaria sin politica de lectura o de marcado';
+  end if;
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and permissive = 'PERMISSIVE' and cmd in ('DELETE', 'ALL')) then
+    raise exception '442: hay una politica de borrado en notifications que este cierre no cubre';
+  end if;
   if has_function_privilege('anon', 'public.chat_cierre_del_chat_viejo()', 'execute') or has_function_privilege('anon', 'public.chat_admin_ajustes(jsonb)', 'execute')
      or not has_function_privilege('authenticated', 'public.chat_cierre_del_chat_viejo()', 'execute')
      or not has_function_privilege('authenticated', 'public.chat_admin_ajustes(jsonb)', 'execute') then
@@ -132,4 +168,4 @@ end $$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('442_chat_cierre_del_chat_de_siempre.sql', 'aad68cb68a4c87f1978467736e801cbfebd7acd7f5fc6945951a7706d56472e7') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('442_chat_cierre_del_chat_de_siempre.sql', '3547b6d649231b2349b814610909fbf0b4b08d3c2855c47bbd5710c03e67e1fd') on conflict (name) do nothing;

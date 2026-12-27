@@ -58,6 +58,28 @@ create policy "chat mark read" on public.chat_messages for update to authenticat
   using (to_user = (select auth.uid())) with check (to_user = (select auth.uid()));
 alter publication supabase_realtime add table public.chat_messages;
 
+-- La campana, como la dejan la 001, la 080 y la 318 (lo que importa aquí: cada quien lee y marca lo suyo; sin política de
+-- borrado). El chat de siempre deja en ella una fila kind «chat» con quién escribe y un recorte del texto.
+create table public.notifications (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  delivery_id uuid,
+  order_no    bigint,
+  kind        text not null,
+  message     text not null,
+  read        boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+alter table public.notifications enable row level security;
+grant select, insert, update, delete on public.notifications to authenticated;
+grant all on public.notifications to service_role;
+create policy "notif read own" on public.notifications for select to authenticated using ((user_id = (select auth.uid())));
+create policy "notif update own" on public.notifications for update to authenticated
+  using ((user_id = (select auth.uid()))) with check ((user_id = (select auth.uid())));
+create policy "notif insert (propia o de quien avisa)" on public.notifications for insert to authenticated
+  with check (user_id = (select auth.uid()) or (select public.is_admin()));
+alter publication supabase_realtime add table public.notifications;
+
 -- Tiempo real: la tabla cuya política decide quién abre un tema privado, y el tema que se está pidiendo.
 create table realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb);
 alter table realtime.messages enable row level security;

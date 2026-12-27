@@ -175,6 +175,11 @@ describe("442 · la marca y la guarda", () => {
     ["con el insert de tabla devuelto a todos", "grant insert on public.chat_messages to public"],
     ["con el insert de created_at devuelto", "grant insert (created_at) on public.chat_messages to authenticated"],
     ["con la RLS apagada", "alter table public.chat_messages disable row level security"],
+    ["sin la política de lectura de los avisos del chat", 'drop policy "chat 442: avisos del chat solo sesion propia" on public.notifications'],
+    ["sin la política de marcado de los avisos del chat", 'drop policy "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications'],
+    ["con la política de los avisos del chat dejando pasar", 'alter policy "chat 442: avisos del chat solo sesion propia" on public.notifications using (true)'],
+    ["con la política de los avisos del chat sin mirar la sesión", "alter policy \"chat 442: avisos del chat solo sesion propia\" on public.notifications using (kind is distinct from 'chat')"],
+    ["con la RLS de la campana apagada", "alter table public.notifications disable row level security"],
     ["con una política del mismo nombre que deja pasar", 'alter policy "' + POLITICAS[1] + '" on public.chat_messages using (true)'],
     ["con una política del mismo nombre que no es restrictiva", 'drop policy "' + POLITICAS[1] + '" on public.chat_messages; create policy "' + POLITICAS[1] + '" on public.chat_messages for select to authenticated using (public.chat_sesion_propia())'],
   ];
@@ -230,6 +235,82 @@ describe("442 · la marca y la guarda", () => {
 });
 
 // =====================================================================================================================
+describe("442 · la campana: los avisos del chat de siempre llevan el texto", () => {
+  // Lo que deja /api/chat/send (kind «chat»: quién escribe y un recorte) y dos avisos de otras cosas, para ana y para beto.
+  const SIEMBRA = `insert into public.notifications (user_id, kind, message) values
+    ('${P.ana}', 'chat', '💬 Beto Prueba: nos vemos a las cinco'), ('${P.ana}', 'chat', '💬 Caro Prueba: ya llegó'),
+    ('${P.ana}', 'route_published', 'Tu ruta de mañana está publicada'), ('${P.ana}', 'ayuda_respuesta', 'Respondieron tu solicitud'),
+    ('${P.beto}', 'chat', '💬 Ana Prueba: gracias'), ('${P.beto}', 'route_published', 'Tu ruta de mañana está publicada')`;
+  const LEE_AVISOS = "select kind, message, read from public.notifications order by kind, message";
+  const MARCA_AVISOS = "update public.notifications set read = true where user_id = $1 and read = false returning kind";
+  let con441: BaseDePrueba, con442: BaseDePrueba;
+  beforeAll(async () => {
+    con441 = await baseCon441(); con442 = await baseCon442();
+    for (const b of [con441, con442]) { await b.db.exec(SIEMBRA); await b.fija(); }
+  }, TIEMPO);
+  afterEach(async () => { await con441.deshaz(); await con442.deshaz(); });
+  afterAll(async () => { await con441.cierra(); await con442.cierra(); });
+  const todas = (b: BaseDePrueba) => b.dueno("select user_id, kind, message, read from public.notifications order by user_id, kind, message");
+
+  it.each([...PROPIAS])("sesión propia (%s): la campana entera, igual que con la 441 sola, y la marca entera", async (_n, amr) => {
+    for (const uid of [P.ana, P.beto, P.caro]) {
+      const antes = pasa(await con441.pide(uid, LEE_AVISOS, [], amr)).filas, ahora = pasa(await con442.pide(uid, LEE_AVISOS, [], amr)).filas;
+      expect(ahora).toEqual(antes);
+    }
+    expect(pasa(await con442.pide(P.ana, LEE_AVISOS, [], amr)).filas.map((f) => f.kind)).toEqual(["ayuda_respuesta", "chat", "chat", "route_published"]);
+    expect(pasa(await con442.pide(P.ana, MARCA_AVISOS, [P.ana], amr)).filas).toHaveLength(4);
+    expect((await todas(con442)).filter((f) => f.user_id === P.ana && !f.read)).toHaveLength(0);
+  });
+  it.each(AJENAS)("sesión ajena (%s): ve y marca sus otros avisos, ninguno del chat, y sin error", async (_n, amr) => {
+    // Con la 441 sola, ahí dentro se leía el recorte del mensaje: es lo que se cierra.
+    expect(pasa(await con441.pide(P.ana, LEE_AVISOS, [], amr)).filas.filter((f) => f.kind === "chat")).toHaveLength(2);
+    const ve = pasa(await con442.pide(P.ana, LEE_AVISOS, [], amr)).filas;
+    expect(ve.map((f) => f.kind)).toEqual(["ayuda_respuesta", "route_published"]);
+    expect(JSON.stringify(ve)).not.toMatch(/💬|cinco|llegó/);
+    // ni contando, ni filtrando por el texto
+    expect(pasa(await con442.pide(P.ana, "select count(*)::int n from public.notifications where kind = 'chat'", [], amr)).filas[0].n).toBe(0);
+    expect(pasa(await con442.pide(P.ana, "select count(*)::int n from public.notifications where message like '%cinco%'", [], amr)).filas[0].n).toBe(0);
+    // «marcar todo leído» toca solo los otros; los del chat se quedan como estaban
+    expect(pasa(await con442.pide(P.ana, MARCA_AVISOS, [P.ana], amr)).filas.map((f) => f.kind).sort()).toEqual(["ayuda_respuesta", "route_published"]);
+    expect(pasa(await con442.pide(P.ana, "update public.notifications set read = true where kind = 'chat' returning id", [], amr)).filas).toHaveLength(0);
+    expect(pasa(await con442.pide(P.ana, "update public.notifications set read = true", [], amr)).filas).toHaveLength(0);
+    expect((await todas(con442)).filter((f) => f.kind === "chat" && f.read)).toHaveLength(0);
+    // y no puede disfrazar otro aviso de aviso del chat
+    const r = await con442.pide(P.ana, "update public.notifications set kind = 'chat' where kind = 'route_published'", [], amr);
+    expect(r.codigo).toBe("42501");
+  });
+  it("nadie lee la campana de otra persona, antes ni después", async () => {
+    for (const b of [con441, con442]) expect(pasa(await b.pide(P.caro, LEE_AVISOS)).filas).toHaveLength(0);
+    expect(pasa(await con442.pide(P.beto, LEE_AVISOS)).filas.map((f) => f.kind)).toEqual(["chat", "route_published"]);
+  });
+  it("el servidor sigue leyendo y escribiendo todo, y borrar desde el navegador sigue sin poderse", async () => {
+    expect(pasa(await con442.pide(null, "select count(*)::int n from public.notifications", [], undefined, "service_role")).filas[0].n).toBe(6);
+    pasa(await con442.pide(null, "insert into public.notifications (user_id, kind, message) values ($1, 'chat', '💬 x: y')", [P.caro], undefined, "service_role"));
+    for (const b of [con441, con442]) expect(pasa(await b.pide(P.ana, "delete from public.notifications returning id")).filas).toHaveLength(0);
+  });
+  it("aplicarla no borra ni cambia ningún aviso", async () => {
+    const antes = await todas(con441);
+    await con441.db.exec(SQL);
+    expect(await todas(con441)).toEqual(antes);
+    expect(antes).toHaveLength(6);
+  });
+  it("la política mira la sesión una vez por consulta, no por fila (forma «(select …)»)", () => {
+    const politicas = LIMPIO.split(/create policy/).slice(1).map((x) => x.slice(0, x.indexOf(";"))).filter((x) => x.includes("on public.notifications"));
+    expect(politicas).toHaveLength(2);
+    for (const p of politicas) {
+      expect(p).toMatch(/as restrictive/);
+      expect(p.replace(/\(select public\.chat_sesion_propia\(\)\)/g, "")).not.toMatch(/chat_sesion_propia/);
+      expect(p).toMatch(/kind is distinct from 'chat' or \(select public\.chat_sesion_propia\(\)\)/);
+    }
+  });
+  it("si la campana tuviera una política de borrado, la 442 no se deja aplicar", async () => {
+    const b = await baseCon441();
+    await b.db.exec('create policy "borra lo suyo" on public.notifications for delete to authenticated using (user_id = (select auth.uid()))');
+    await expect(b.db.exec(SQL)).rejects.toThrow(/politica de borrado en notifications/);
+    await b.cierra();
+  }, TIEMPO);
+});
+
 describe("442 · correrla otra vez, y deshacerla", () => {
   it("dos veces más, con el chat en uso: deja lo mismo y no toca ajustes, mensajes ni registro", async () => {
     const b = await baseCon442();
