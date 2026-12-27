@@ -8,7 +8,7 @@ import { ARCHIVOS_POR_MENSAJE, FOTOS_QUE_SE_CONVIERTEN, TAMANO_MAXIMO_DE_ARCHIVO
 import type { Traduce } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Icono, Menu, useEntorno } from "../Comunes";
-import type { PropsDeBotonDeAdjuntar } from "../HuecosDeLaParte2";
+import type { DeDonde, PropsDeBotonDeAdjuntar } from "../HuecosDeLaParte2";
 import { traeArchivos } from "./soltar";
 import { useArchivosPorEnviar } from "./useArchivosPorEnviar";
 
@@ -27,10 +27,11 @@ function porQue(r: Rechazado, t: Traduce): string {
 }
 
 /**
- * Adjuntar: el botón y, con él, pegar una imagen en el cuadro y soltar archivos sobre la conversación. En el teléfono pregunta
- * de dónde (cámara, fotos o archivos). Lo que no se admite se dice aquí mismo, archivo por archivo, y no llega a la lista.
+ * El «+» del cuadro y, con él, pegar una imagen y soltar archivos sobre la conversación. Las entradas de su menú las pone quien
+ * lo monta (registros/MasDelCuadro.tsx). Lo que no se admite se dice aquí mismo, archivo por archivo, y no llega a la lista.
+ * Sin la capacidad de archivos queda solo el menú: ni se pega ni se suelta.
  */
-export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, hay = true }: PropsDeBotonDeAdjuntar & { hay?: boolean }) {
+export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, entradas, hay = true }: PropsDeBotonDeAdjuntar & { hay?: boolean }) {
   const { t } = usePrefs();
   const { telefono } = useEntorno();
   const caja = useRef<HTMLSpanElement>(null);
@@ -40,7 +41,7 @@ export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, ha
 
   useEffect(() => {
     const cuadro = caja.current?.closest("form");
-    if (!cuadro) return;
+    if (!hay || !cuadro) return;
     const pega = (e: ClipboardEvent) => {
       const d = e.clipboardData;
       // Una hoja de cálculo copia el texto Y una foto de las celdas: si hay texto, lo que se quería era el texto.
@@ -54,7 +55,7 @@ export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, ha
 
   useEffect(() => {
     const zona = caja.current?.closest<HTMLElement>(ZONA);
-    if (!zona) return;
+    if (!hay || !zona) return;
     const quita = () => { delete zona.dataset.soltando; };
     const encima = (e: DragEvent) => { if (!traeArchivos(e)) return; e.preventDefault(); e.dataTransfer!.dropEffect = "copy"; zona.dataset.soltando = suelta; };
     const sale = (e: DragEvent) => { if (!zona.contains(e.relatedTarget as Node | null)) quita(); };
@@ -66,30 +67,28 @@ export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, ha
     };
   }, [agrega, suelta, hay]);
 
-  if (!hay) return null;
   const elige = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = [...(e.target.files ?? [])];
     e.target.value = "";   // para poder elegir otra vez el mismo
     if (f.length) agrega(f);
-    if (!telefono) caja.current?.closest("form")?.querySelector("textarea")?.focus();
+    if (!telefono) alCampo();
   };
-  const rotulo = t("Attach files", "Adjuntar archivos");
+  const alCampo = () => caja.current?.closest("form")?.querySelector("textarea")?.focus();
+  const abre = (de: DeDonde) => {
+    // El menú ya se cerró: en la computadora el foco espera en el campo, también si no se elige nada.
+    if (!telefono) alCampo();
+    (de === "camara" ? deCamara : de === "fotos" ? deFotos : deTodo).current?.click();
+  };
   return (
     <span ref={caja} className="chat-adjuntar">
-      {telefono ? (
-        <Menu etiqueta={rotulo} icono="mas">
-          {(cierra) => (
-            <>
-              <button type="button" role="menuitem" onClick={() => { cierra(); deCamara.current?.click(); }}>{t("Take a photo", "Tomar una foto")}</button>
-              <button type="button" role="menuitem" onClick={() => { cierra(); deFotos.current?.click(); }}>{t("Photos and videos", "Fotos y videos")}</button>
-              <button type="button" role="menuitem" onClick={() => { cierra(); deTodo.current?.click(); }}>{t("Files", "Archivos")}</button>
-            </>
-          )}
-        </Menu>
-      ) : <button type="button" className="chat-icono" aria-label={rotulo} title={rotulo} onClick={() => deTodo.current?.click()}><Icono de="mas" /></button>}
-      <input ref={deTodo} type="file" multiple hidden accept={TODO} onChange={elige} />
-      <input ref={deFotos} type="file" multiple hidden accept="image/*,video/*" onChange={elige} />
-      <input ref={deCamara} type="file" hidden accept="image/*" capture="environment" onChange={elige} />
+      <Menu etiqueta={t("Add to the message", "Añadir al mensaje")} icono="mas">{(cierra) => entradas(cierra, abre)}</Menu>
+      {hay && (
+        <>
+          <input ref={deTodo} type="file" multiple hidden accept={TODO} onChange={elige} />
+          <input ref={deFotos} type="file" multiple hidden accept="image/*,video/*" onChange={elige} />
+          <input ref={deCamara} type="file" hidden accept="image/*" capture="environment" onChange={elige} />
+        </>
+      )}
       {rechazados.length > 0 && (
         <span className="chat-rechazados" role="alert">
           <strong>{rechazados.length === 1 ? t("1 file wasn't attached", "1 archivo no se adjuntó") : t(`${rechazados.length} files weren't attached`, `${rechazados.length} archivos no se adjuntaron`)}</strong>

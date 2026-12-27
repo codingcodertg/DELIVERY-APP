@@ -1,0 +1,56 @@
+/* iFloor Chat · órdenes y rutas en un mensaje. Los colores son los de globals.css y los --chat-* del marco (chat.css). */
+
+/* ---- Las fichas: ancho y alto fijos, no dependen de lo que llegue ---- */
+.chat-fichas { display: flex; flex-wrap: wrap; gap: 6px; max-width: 860px; margin: 4px 0; }
+.chat-ficha { display: flex; align-items: center; gap: 10px; flex: 0 1 340px; min-width: 0; height: 58px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 14px; line-height: 20px; text-align: left; overflow: hidden; }
+button.chat-ficha { cursor: pointer; }
+button.chat-ficha:hover { border-color: var(--chat-campo); }
+.chat-ficha-icono { flex: none; color: var(--accent); }
+.chat-ficha-datos { flex: 1; min-width: 0; }
+.chat-ficha-titulo { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.chat-ficha-titulo strong, .chat-ficha-detalle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-ficha-titulo small { flex: none; color: var(--ink-soft); font-size: 12px; }
+.chat-ficha-detalle { display: block; color: var(--ink-soft); font-size: 13px; }
+.chat-ficha-etapa { flex: none; white-space: nowrap; }
+.chat-ficha[data-estado="no-disponible"], .chat-ficha[data-estado="cargando"] { background: var(--paper); color: var(--ink-soft); }
+.chat-ficha[data-estado="no-disponible"] .chat-ficha-icono, .chat-ficha[data-estado="cargando"] .chat-ficha-icono, .chat-ficha[data-estado="fallo"] .chat-ficha-icono { color: var(--gray); }
+.chat-ficha[data-estado="no-disponible"] strong, .chat-ficha[data-estado="cargando"] strong { font-weight: 400; }
+/* La frase entera, en dos renglones si hace falta: en el hilo no cabe en uno. */
+.chat-ficha[data-estado="no-disponible"] strong { white-space: normal; }
+.chat-ficha[data-estado="fallo"] .chat-ficha-detalle { color: var(--blue); font-weight: 600; text-decoration: underline; }
+
+/* ---- La tarjeta de la ruta: la cabecera se queda y las paradas se desplazan por dentro ---- */
+.chat-orden-encima { outline: 0; }
+.chat-marco .modal.chat-dialogo.chat-ruta { display: flex; flex-direction: column; max-width: 720px; max-height: calc(100dvh - 48px); }
+.chat-ruta .chat-dialogo-cabeza { flex: none; }
+.chat-ruta-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; line-height: 1.45; }
+.chat-ruta-nota { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chat-ruta-nota .btn { flex: none; }
+.chat-ruta-nota .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+.chat-ruta-hora { white-space: nowrap; font-weight: 600; }
+.chat-ruta-paradas { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.chat-parada { border-bottom: 1px solid var(--row-line); }
+.chat-parada > * { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 10px 8px; color: var(--text); font-size: 14px; line-height: 1.4; text-align: left; }
+.chat-parada > button { cursor: pointer; }
+.chat-parada > button:hover { background: var(--card-hover); }
+.chat-parada-n { flex: none; display: grid; place-items: center; min-width: 26px; height: 26px; border: 1px solid var(--chat-campo); border-radius: 999px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chat-parada.hecha .chat-parada-n { border-color: var(--green); background: color-mix(in srgb, var(--green) 18%, var(--card)); }
+.chat-parada-datos { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.chat-parada-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.chat-parada-cabeza strong { overflow-wrap: anywhere; }
+.chat-parada-cabeza small { color: var(--ink-soft); font-size: 12px; }
+.chat-parada-cabeza .chat-ficha-etapa { margin-left: auto; }
+.chat-parada-clase { padding: 1px 7px; border-radius: 6px; background: var(--line); font-size: 12px; font-weight: 600; }
+.chat-parada-clase.entrega { background: var(--accent-soft); }
+.chat-parada-quien { overflow-wrap: anywhere; }
+.chat-parada-horas { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--ink-soft); font-size: 13px; }
+.chat-parada-horas [data-hora="hecha"] { color: var(--text); font-weight: 600; }
+.chat-parada-cerrada { color: var(--ink-soft); font-size: 13px; font-style: italic; }
+
+@media (max-width: 899px) {
+  .chat-ficha { flex: 1 1 100%; max-width: 100%; }
+  .chat-velo:has(.chat-ruta) { padding: 0; align-items: stretch; }
+  .chat-marco .modal.chat-dialogo.chat-ruta { max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; padding: calc(14px + env(safe-area-inset-top, 0px)) 12px env(safe-area-inset-bottom, 0px); }
+  /* La última parada puede subir por encima de la burbuja de ayuda. */
+  .chat-ruta-paradas { padding-bottom: 56px; }
+}

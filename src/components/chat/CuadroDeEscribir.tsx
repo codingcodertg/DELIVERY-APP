@@ -2,15 +2,21 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type AdjuntoPorEnviar, type Persona } from "@/lib/chat/contrato";
-import { fuenteDelChat } from "@/lib/chat/fuente";
+import { claveDeRegistro, type Registro } from "@/lib/chat/registros";
 import { detalleDePersona, mencionesDelTexto } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { todayISO } from "@/lib/utils";
 import { Foto, Icono, useCapacidades, useEntorno, useTextoDeError } from "./Comunes";
 import { alElegir, alEscribir, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo } from "./estado/campo";
 import { HUECOS, type ArchivoPorEnviar, type CambiaArchivos } from "./HuecosDeLaParte2";
+import { agrega, cuerpoQueSale, etiquetaGenerica, loQueVuelve, quita, type RegistroElegido } from "./registros/elegidos";
+import { ElegirOrden } from "./registros/ElegirOrden";
+import { ElegirRuta } from "./registros/ElegirRuta";
+import { MasDelCuadro } from "./registros/MasDelCuadro";
+import { TiraDeRegistros } from "./registros/TiraDeRegistros";
 
 export type { Elegida };
-export interface Borrador { texto: string; elegidas: Elegida[]; archivos?: readonly ArchivoPorEnviar[] }
+export interface Borrador { texto: string; elegidas: Elegida[]; archivos?: readonly ArchivoPorEnviar[]; registros?: readonly RegistroElegido[] }
 
 /** Los caracteres que cuenta la base: sin blancos alrededor, y un emoji es uno. */
 export const largoDe = (s: string): number => (s.length > LARGO_MAXIMO_DE_MENSAJE ? [...s.trim()].length : s.trim().length);
@@ -37,7 +43,7 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
 
   // Todo lo que decide el campo está en estado/campo.ts: aquí se le pasa cada evento y se pinta lo que devuelve.
   const estado: EstadoDeCampo = { ...suyo, texto: borrador.texto, elegidas: borrador.elegidas };
-  const ctx: Contexto = { candidatos, yo, telefono, sale: !!onEsc, editaUltimo: !!onEditarUltimo, conArchivos: !!borrador.archivos?.length };
+  const ctx: Contexto = { candidatos, yo, telefono, sale: !!onEsc, editaUltimo: !!onEditarUltimo, conArchivos: !!borrador.archivos?.length, conRegistros: !!borrador.registros?.length };
   const { abierta, gente, cual } = listaDe(estado, ctx);
 
   useEffect(() => {
@@ -100,8 +106,11 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
   );
 }
 
-/** Lo que sale del cuadro al enviar. */
-export interface Escrito { texto: string; menciones: string[]; adjuntos: AdjuntoPorEnviar[]; tambien: boolean }
+/** Lo que sale del cuadro al enviar. Si solo lleva órdenes o rutas, «texto» ya es su frase. */
+export interface Escrito { texto: string; menciones: string[]; adjuntos: AdjuntoPorEnviar[]; registros: Registro[]; tambien: boolean }
+
+/** Con qué nombre se eligió lo que se envió, para «Deshacer»: con el mensaje solo viajan los ids. */
+const etiquetas = new Map<string, string>();
 
 /** El cuadro de escribir de una conversación o de un hilo. Lo que se queda a medias lo guarda quien lo monta (`onCambia`). */
 export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, casilla, editando = false, onEditarUltimo, onEnviar }: {
@@ -113,9 +122,11 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   onEditarUltimo?: () => void;
   onEnviar: (e: Escrito) => void;
 }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const { telefono } = useEntorno();
   const hay = useCapacidades();
+  const form = useRef<HTMLFormElement>(null);
+  const [eligiendo, setEligiendo] = useState<"orden" | "ruta" | null>(null);
   // El borrador guarda también lo que subía o falló al irse a otra conversación: al volver, el botón de adjuntar sigue subiendo.
   const [borrador, setBorrador] = useState<Borrador>(inicial);
   const [tambien, setTambien] = useState(false);
@@ -123,40 +134,58 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   const cambia = (b: Borrador) => { ultimo.current = b; setBorrador(b); onCambia(b); };
   const cambiaArchivos: CambiaArchivos = (f) => cambia({ ...ultimo.current, archivos: f(ultimo.current.archivos ?? []) });
   const archivos = borrador.archivos ?? [];
+  const elegidos = borrador.registros ?? [];
+  const alCampo = () => form.current?.querySelector("textarea")?.focus();
+  const anade = (nuevos: RegistroElegido[]) => { cambia({ ...ultimo.current, registros: agrega(ultimo.current.registros ?? [], nuevos) }); setEligiendo(null); };
+  // Al cerrarse un selector, el foco vuelve al campo (la entrada del menú que lo abrió ya no existe); el cursor sigue donde estaba.
+  const elegia = useRef(false);
+  useEffect(() => {
+    if (!eligiendo && elegia.current) form.current?.querySelector("textarea")?.focus();
+    elegia.current = !!eligiendo;
+  }, [eligiendo]);
   const largo = largoDe(borrador.texto);
   const sobra = largo - LARGO_MAXIMO_DE_MENSAJE;
-  const puede = (largo > 0 || archivos.length > 0) && sobra <= 0 && archivos.every((x) => x.estado === "listo");
+  const hayAlgo = largo > 0 || archivos.length > 0 || elegidos.length > 0;
+  const puede = hayAlgo && sobra <= 0 && archivos.every((x) => x.estado === "listo");
   const envia = () => {
     if (!puede) return;
+    const registros = elegidos.map((x) => x.registro);
+    for (const x of elegidos) etiquetas.set(claveDeRegistro(x.registro), x.etiqueta);
     onEnviar({
-      texto: borrador.texto.trim(), menciones: mencionesDelTexto(borrador.texto, borrador.elegidas),
+      texto: cuerpoQueSale(borrador.texto, registros, lang), registros, menciones: mencionesDelTexto(borrador.texto, borrador.elegidas),
       adjuntos: archivos.flatMap((x) => x.subido ?? []), tambien: !!casilla && tambien,
     });
     cambia({ texto: "", elegidas: [] });
     setTambien(false);
   };
-  const { BotonDeAdjuntar, TiraDeArchivos } = HUECOS;
+  const { TiraDeArchivos } = HUECOS;
   return (
-    <form className="chat-cuadro" data-unsaved={largo > 0 || archivos.length > 0 ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
+    <>
+    <form ref={form} className="chat-cuadro" data-unsaved={hayAlgo ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
       <div className="chat-cuadro-caja">
         {hay.archivos && archivos.length > 0 && <div className="chat-cuadro-tira"><TiraDeArchivos hay={hay.archivos} archivos={archivos} onCambia={cambiaArchivos} /></div>}
-        {hay.archivos && <BotonDeAdjuntar hay={hay.archivos} conversacionId={c} archivos={archivos} onCambia={cambiaArchivos} fuente={fuenteDelChat()} />}
-        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...b, archivos: ultimo.current.archivos })} candidatos={candidatos} onIntro={envia} onEditarUltimo={onEditarUltimo} enfoca={!telefono && !editando} etiqueta={etiqueta} />
+        {elegidos.length > 0 && <div className="chat-cuadro-tira"><TiraDeRegistros elegidos={elegidos} onQuita={(clave) => { cambia({ ...ultimo.current, registros: quita(ultimo.current.registros ?? [], clave) }); if (!telefono) alCampo(); }} /></div>}
+        <MasDelCuadro c={c} archivos={archivos} onArchivos={cambiaArchivos} elegidos={elegidos} onElegir={setEligiendo} />
+        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...ultimo.current, texto: b.texto, elegidas: b.elegidas })} candidatos={candidatos} onIntro={envia} onEditarUltimo={onEditarUltimo} enfoca={!telefono && !editando} etiqueta={etiqueta} />
         <button type="submit" className="chat-enviar" disabled={!puede} aria-label={t("Send", "Enviar")} title={t("Send", "Enviar")}
           onMouseDown={(e) => e.preventDefault() /* el campo no pierde el foco: en el teléfono no se cierra el teclado */}><Icono de="enviar" /></button>
       </div>
       {casilla && <label className="chat-casilla chat-cuadro-casilla"><input type="checkbox" checked={tambien} onChange={(e) => setTambien(e.target.checked)} /><span>{casilla}</span></label>}
       {sobra > 0 && <p className="chat-fallo" role="alert">{t(`Too long: remove ${sobra} characters.`, `Demasiado largo: quita ${sobra} caracteres.`)}</p>}
     </form>
+    {/* Fuera del formulario: Intro en el buscador lo enviaría. */}
+    {eligiendo === "orden" && <ElegirOrden elegidos={elegidos} onAnade={anade} onCerrar={() => setEligiendo(null)} />}
+    {eligiendo === "ruta" && <ElegirRuta elegidos={elegidos} onAnade={anade} onCerrar={() => setEligiendo(null)} />}
+    </>
   );
 }
 
 /**
- * «Mensaje enviado · Deshacer»: borra lo último que se envió y, si el cuadro está vacío, le devuelve el texto. `vuelta` es
- * la llave del cuadro: al devolverle el texto se monta otra vez con él.
+ * «Mensaje enviado · Deshacer»: borra lo último que se envió y, si el cuadro no tiene texto, le devuelve el suyo (nunca la
+ * frase) y sus órdenes y rutas. `vuelta` es la llave del cuadro: al devolvérselo se monta otra vez con él.
  */
 export function useDeshacer(borrador: () => Borrador, onBorrador: (b: Borrador) => void) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const { chat, nombreDe, avisa } = useEntorno();
   const { textoDe } = useTextoDeError();
   const [vuelta, setVuelta] = useState(0);
@@ -166,7 +195,11 @@ export function useDeshacer(borrador: () => Borrador, onBorrador: (b: Borrador) 
     hace.olvidaReciente();
     try {
       await hace.borrar(reciente.c, reciente.id);
-      if (!borrador().texto) { onBorrador({ ...borrador(), texto: reciente.cuerpo, elegidas: reciente.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }); setVuelta((n) => n + 1); }
+      const b = borrador();
+      if (b.texto) return;
+      onBorrador({ ...b, ...loQueVuelve(reciente, b.registros ?? [], (r) => etiquetas.get(claveDeRegistro(r)) ?? etiquetaGenerica(r, todayISO(), t, lang)),
+        elegidas: reciente.menciones.map((id) => ({ id, nombre: nombreDe(id) })) });
+      setVuelta((n) => n + 1);
     } catch (e) { avisa(textoDe(e)); }
   };
   const aviso = <p className="chat-reciente" role="status">{t("Message sent", "Mensaje enviado")} · <button type="button" className="chat-enlace" onClick={() => void deshace()}>{t("Undo", "Deshacer")}</button></p>;

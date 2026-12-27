@@ -207,21 +207,21 @@ describe("pintado", () => {
     expect(uno("video/mp4")).toContain("pueden incluir dónde se grabaron");
     expect(uno("image/png")).not.toContain("se grabaron");
   });
-  it("el botón: en la computadora abre los archivos; en el teléfono pregunta de dónde. Ni HTML ni SVG en lo que se ofrece", () => {
-    const b = (telefono: boolean) => pinta(createElement(BotonDeAdjuntar, { conversacionId: "c", archivos: [], onCambia: () => {}, fuente: F }), "es", telefono);
-    expect(b(false)).toContain('aria-label="Adjuntar archivos"');
-    expect(b(false)).not.toContain("aria-haspopup");
-    expect(b(true)).toContain('aria-haspopup="menu"');
-    expect(b(true)).toContain('capture="environment"');
+  it("el «+»: un menú, con sus tres maneras de elegir archivos. Ni HTML ni SVG en lo que se ofrece", () => {
+    const b = (telefono: boolean) => pinta(createElement(BotonDeAdjuntar, { conversacionId: "c", archivos: [], onCambia: () => {}, fuente: F, entradas: () => null }), "es", telefono);
+    for (const x of ['aria-haspopup="menu"', 'aria-label="Añadir al mensaje"', 'capture="environment"']) { expect(b(false)).toContain(x); expect(b(true)).toContain(x); }
     expect(b(false)).not.toMatch(/svg\+xml|text\/html/);
   });
   it("sin la capacidad no se pinta nada", () => {
     for (const x of [
       createElement(AdjuntosDelMensaje, { hay: false, mensajeId: "m", fuente: F, adjuntos: [adj("1", "a.png", "image/png")] }),
-      createElement(BotonDeAdjuntar, { hay: false, conversacionId: "c", archivos: [], onCambia: () => {}, fuente: F }),
       createElement(TiraDeArchivosPorEnviar, { hay: false, archivos: [porSubir("a", "image/png", new Blob(["x"]), "a")], onCambia: () => {} }),
       createElement(AdjuntosParaAdmin, { hay: false, conversacionId: "c", fuente: F }), createElement(AdjuntosParaAdmin, { conversacionId: "c", fuente: F }),
     ]) expect(pinta(x)).toBe("");
+    // El «+» se queda, para órdenes y rutas, pero sin nada con que elegir archivos.
+    const mas = pinta(createElement(BotonDeAdjuntar, { hay: false, conversacionId: "c", archivos: [], onCambia: () => {}, fuente: F, entradas: () => null }));
+    expect(mas).toContain('aria-haspopup="menu"');
+    expect(mas).not.toContain("type=\"file\"");
   });
   it("al administrador no se le pide nada hasta que abre la lista", () => {
     expect(pinta(createElement(AdjuntosParaAdmin, { hay: true, conversacionId: "c", fuente: F }))).toContain('aria-expanded="false"');
