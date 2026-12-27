@@ -764,7 +764,7 @@ function Ficha({
        arriba no se veía pasar nada. Parecía que el botón no hacía nada.
        Es además como abre todo lo demás en este módulo (ModalHost). */
     <div className="overlay" onClick={pideCerrar}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }} data-dialogo="ficha">
+      <div className="modal" data-atras-guarda={sucio ? "propia" : undefined} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }} data-dialogo="ficha">
         {/* La cabecera fija (D-720): nombre y estado, Permisos, Dar de baja / Reactivar, Editar, Guardar, cerrar. */}
         <div className="ficha-cabecera" data-cabecera="ficha">
           <h3>

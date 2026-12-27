@@ -1110,6 +1110,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
     <div
       className="overlay"
       data-ficha-de-cliente
+      data-atras-guarda={cambiadoRef.current ? "propia" : undefined}
       onMouseDown={(e) => { fueraRef.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (cierraLaFicha({ clicEnElFondo: e.target === e.currentTarget, empezoEnElFondo: fueraRef.current })) pedirCierre(); }}
     >

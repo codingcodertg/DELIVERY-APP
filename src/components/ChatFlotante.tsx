@@ -173,16 +173,16 @@ export function ChatFlotante({ sinBurbuja = false }: { sinBurbuja?: boolean } = 
     );
   }
   return (
-    <div className="chat-panel no-print" data-chat="abierta" role="dialog" aria-label={t("Internal chat", "Chat interno")}>
+    <div className="chat-panel no-print" data-chat="abierta" data-atras-conserva role="dialog" aria-label={t("Internal chat", "Chat interno")}>
       <div className="chat-head">
         {con ? (
-          <button className="btn btn-ghost btn-sm" onClick={() => setCon(null)}>← {t("Contacts", "Contactos")}</button>
+          <button className="btn btn-ghost btn-sm" data-atras-cierra onClick={() => setCon(null)}>← {t("Contacts", "Contactos")}</button>
         ) : (
           <strong>💬 {t("Chat", "Chat")}</strong>
         )}
         {con && <strong style={{ flex: 1, textAlign: "center" }}>{nombreDe(con)}</strong>}
         <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
-          <button className="btn btn-ghost btn-sm" title={t("Minimize", "Minimizar")} onClick={() => cambiaEstado("burbuja")}>—</button>
+          <button className="btn btn-ghost btn-sm" title={t("Minimize", "Minimizar")} data-atras-cierra={con ? undefined : ""} onClick={() => cambiaEstado("burbuja")}>—</button>
           <button className="btn btn-ghost btn-sm" title={t("Hide chat", "Ocultar chat")} onClick={() => cambiaEstado("oculta")}>✕</button>
         </span>
       </div>
