@@ -233,8 +233,10 @@ export const COLUMNAS_DE_REACCION = "mensaje_id, conversacion_id, user_id, emoji
 export interface Adjunto {
   id: string; mensaje_id: string; conversacion_id: string; subido_por: string | null;
   ruta: string; nombre: string; tipo: string; tamano: number; ancho: number | null; alto: number | null; creado_en: string;
+  /** Su sitio dentro del mensaje (0, 1, 2…): el orden en que se eligieron. */
+  orden: number;
 }
-export const COLUMNAS_DE_ADJUNTO = "id, mensaje_id, conversacion_id, subido_por, ruta, nombre, tipo, tamano, ancho, alto, creado_en";
+export const COLUMNAS_DE_ADJUNTO = "id, mensaje_id, conversacion_id, subido_por, ruta, nombre, tipo, tamano, ancho, alto, creado_en, orden";
 /** Lo que el navegador dice de un archivo que acaba de subir. El tipo y el tamaño de verdad los lee la base del almacén. */
 export interface AdjuntoPorEnviar { ruta: string; nombre: string; tipo: string; tamano: number; ancho?: number | null; alto?: number | null }
 export interface AdjuntoParaAdmin extends Adjunto { borrado_en: string | null }

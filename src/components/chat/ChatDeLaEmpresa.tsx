@@ -14,6 +14,7 @@ import { Conversacion } from "./Conversacion";
 import type { Borrador } from "./CuadroDeEscribir";
 import { CrearCanal, Detalles, ExplorarCanales, MensajeNuevo, SaltarA } from "./Dialogos";
 import { useMarco } from "./MarcoDelChat";
+import { VistaDeHilos } from "./VistaDeHilos";
 import { useChat } from "./estado/useChat";
 
 /** La puerta: pregunta UNA vez si puedo usar el chat. Mientras no, no se monta nada más ni se pide nada. */
@@ -43,41 +44,67 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   const q = useSearchParams();
   const abierta = q.get("c");
   const mensaje = q.get("m");
+  const hiloPedido = abierta ? q.get("h") : null;
   const telefono = useTelefono();
-  const chat = useChat(yo, abierta);
+  const chat = useChat(yo, abierta, hiloPedido, telefono && !!hiloPedido);
   const { estado } = chat;
+  // Sin hilos en la base, la dirección de uno abre su conversación y nada más.
+  const hilo = estado.capacidades?.hilos ? hiloPedido : null;
+  const enHilos = !abierta && !!estado.capacidades?.hilos && q.get("v") === "hilos";
   const [ventana, setVentana] = useState<Ventana | null>(null);
   const [dicho, setDicho] = useState<{ texto: string } | null>(null);
   const borradores = useRef(new Map<string, Borrador>());
   const { ponSaltar } = useMarco();
 
-  // ---- La dirección manda: ?c= la conversación y ?m= un mensaje. Cambia sin recargar y conserva lo demás. ----
-  const pone = useCallback((c: string | null, empuja: boolean) => {
+  // ---- La dirección manda: ?c= la conversación, ?m= un mensaje, ?h= el hilo abierto, ?v=hilos la vista «Hilos». Cambia sin
+  // recargar y conserva lo demás. ----
+  const pone = useCallback((d: { c?: string | null; m?: string; h?: string | null; v?: "hilos" }, empuja: boolean) => {
     const p = new URLSearchParams(window.location.search);
-    if (c) p.set("c", c); else p.delete("c");
-    p.delete("m");
+    for (const k of ["c", "m", "h", "v"] as const) { const x = d[k]; if (x) p.set(k, x); else p.delete(k); }
     const url = RUTA_DEL_CHAT + (p.toString() ? "?" + p.toString() : "");
     if (empuja) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
   }, []);
   // En el teléfono, abrir desde la lista deja un paso atrás: el «atrás» del teléfono y el de la barra vuelven a la lista.
   const desdeLaLista = useRef(false);
   useEffect(() => { if (!abierta) desdeLaLista.current = false; }, [abierta]);
-  const ve = useCallback((c: string | null) => {
-    if (c) {
-      const empuja = telefono && !new URLSearchParams(window.location.search).get("c");
-      if (empuja) desdeLaLista.current = true;
-      pone(c, empuja);
-    } else if (telefono && desdeLaLista.current) window.history.back();
-    else pone(null, false);
+  const abre = useCallback((c: string, mas: { m?: string; h?: string } = {}) => {
+    const empuja = telefono && !new URLSearchParams(window.location.search).get("c");
+    if (empuja) desdeLaLista.current = true;
+    pone({ c, ...mas }, empuja);
   }, [pone, telefono]);
-  const alLlegarAlMensaje = useCallback(() => pone(abierta, false), [pone, abierta]);
+  const ve = useCallback((c: string | null) => {
+    if (c) abre(c);
+    else if (telefono && desdeLaLista.current) window.history.back();
+    else pone({}, false);
+  }, [abre, pone, telefono]);
+  const veMensaje = useCallback((c: string, m: string) => abre(c, { m }), [abre]);
+  const alLlegarAlMensaje = useCallback((h: string | null) => pone({ c: abierta, h: h ?? hiloPedido }, false), [pone, abierta, hiloPedido]);
+  // El hilo y la vista «Hilos», igual: en el teléfono dejan su propio paso atrás.
+  const hiloConPaso = useRef(false);
+  useEffect(() => { if (!hiloPedido) hiloConPaso.current = false; }, [hiloPedido]);
+  const abreHilo = useCallback((h: string, c: string | null = abierta) => {
+    if (!c) return;
+    if (c !== abierta) { abre(c, { h }); return; }
+    const empuja = telefono && !hiloPedido;
+    if (empuja) hiloConPaso.current = true;
+    pone({ c, h }, empuja);
+  }, [abierta, hiloPedido, abre, pone, telefono]);
+  const cierraHilo = useCallback(() => { if (telefono && hiloConPaso.current) window.history.back(); else pone({ c: abierta }, false); }, [abierta, pone, telefono]);
+  const vistaConPaso = useRef(false);
+  useEffect(() => { if (!abierta && !enHilos) vistaConPaso.current = false; }, [abierta, enHilos]);
+  const veHilos = useCallback((si: boolean) => {
+    if (si) { if (telefono) vistaConPaso.current = true; pone({ v: "hilos" }, telefono); }
+    else if (telefono && vistaConPaso.current) window.history.back();
+    else pone({}, false);
+  }, [pone, telefono]);
 
   // ---- Los nombres ----
   const guardados = useMemo(() => {
     const m = new Map<string, string>();
     for (const h of estado.hileras.values()) for (const x of h.mensajes) if (x.autor_id) m.set(x.autor_id, x.autor_nombre);
+    for (const h of estado.abiertos.values()) for (const x of h.respuestas) if (x.autor_id) m.set(x.autor_id, x.autor_nombre);
     return m;
-  }, [estado.hileras]);
+  }, [estado.hileras, estado.abiertos]);
   const nombreDe = useCallback((id: string | null) => nombreDePersona(id, estado.personas, guardados, t), [estado.personas, guardados, t]);
   const nombreDeFila = useCallback((f: Pick<FilaDeResumen, "tipo" | "nombre" | "miembros">) => nombreDeConversacion(f, yo, estado.personas, guardados, t), [yo, estado.personas, guardados, t]);
 
@@ -103,18 +130,22 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   }, [dicho]);
   const avisa = useCallback((texto: string) => setDicho({ texto }), []);
 
-  const entorno: Entorno = { chat, yo, soyAdmin: acceso.soy_admin, vistaAdmin: acceso.vista_admin, telefono, nombreDe, nombreDeFila, ve, abre: setVentana, avisa };
+  const entorno: Entorno = { chat, yo, soyAdmin: acceso.soy_admin, vistaAdmin: acceso.vista_admin, telefono, nombreDe, nombreDeFila, ve, veMensaje, abreHilo, cierraHilo, veHilos, abre: setVentana, avisa };
+  const lee = (k: string) => () => borradores.current.get(k) ?? VACIO;
+  const guarda = (k: string) => (b: Borrador) => { borradores.current.set(k, b); };
   return (
     <ProveedorDelEntorno value={entorno}>
       {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos saldrán cuando vuelva.")}</p>}
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
       <div className="chat-dos">
-        {(!telefono || !abierta) && <BarraLateral abierta={abierta} />}
+        {(!telefono || (!abierta && !enHilos)) && <BarraLateral abierta={abierta} enHilos={enHilos} />}
         {abierta
-          ? <Conversacion key={abierta} c={abierta} borrador={() => borradores.current.get(abierta) ?? VACIO} onBorrador={(b) => { borradores.current.set(abierta, b); }} mensaje={mensaje} alLlegarAlMensaje={alLlegarAlMensaje} />
+          ? <Conversacion key={abierta} c={abierta} hilo={hilo} borrador={lee(abierta)} onBorrador={guarda(abierta)} borradorDelHilo={lee("h:" + hilo)} onBorradorDelHilo={guarda("h:" + hilo)}
+              mensaje={mensaje} alLlegarAlMensaje={alLlegarAlMensaje} />
+          : enHilos ? <VistaDeHilos />
           : !telefono && <main className="chat-centro"><p>{t("Choose a conversation from the list.", "Elige una conversación de la lista.")}</p><p className="chat-nota">{t("Or press Ctrl+K to go to a channel or person.", "O pulsa Ctrl+K para ir a un canal o persona.")}</p></main>}
       </div>
-      {ventana === "saltar" && <SaltarA />}
+      {ventana === "saltar" && <SaltarA abierta={abierta} />}
       {ventana === "crear" && acceso.soy_admin && <CrearCanal />}
       {ventana === "mensaje" && <MensajeNuevo />}
       {ventana === "explorar" && <ExplorarCanales />}

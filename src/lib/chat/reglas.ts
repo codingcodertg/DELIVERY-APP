@@ -1,7 +1,9 @@
 import {
-  LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, NOMBRE_DEL_CHAT, urlDeConversacion,
-  type AccionDeConversacion, type AccionDeMensaje, type CambiosDeCanal, type Envio, type TipoDeConversacion,
+  ARCHIVOS_POR_MENSAJE, LARGO_MAXIMO_DE_MENSAJE, LARGO_MAXIMO_DE_REACCION, MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, NOMBRE_DEL_CHAT,
+  TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, urlDeConversacion,
+  type AccionDeConversacion, type AccionDeMensaje, type AdjuntoPorEnviar, type CambiosDeCanal, type Envio, type TipoDeConversacion,
 } from "./contrato";
+import { LARGO_DEL_NOMBRE_DE_ARCHIVO } from "./archivos";
 
 /**
  * iFloor Chat · las reglas puras del servidor: qué entrada se acepta y qué dice el aviso del teléfono. Sin red ni base.
@@ -28,27 +30,70 @@ const esListaOpcional = (x: unknown): x is string[] | undefined => x === undefin
 const esTextoCorto = (x: unknown): x is string | null => x === null || (typeof x === "string" && [...x].length <= LARGO_DE_TEXTO_CORTO && !x.includes(NULO));
 
 /** El texto como lo cuenta la base: saltos de línea normales, sin blancos alrededor, y por caracteres (un emoji es uno). */
-function leeCuerpo(x: unknown): string | null {
+function leeCuerpo(x: unknown, puedeIrVacio = false): string | null {
   if (typeof x !== "string" || x.length > LARGO_MAXIMO_DE_MENSAJE * 4) return null;
   const s = x.replace(/\r\n/g, "\n").trim();
-  return s && [...s].length <= LARGO_MAXIMO_DE_MENSAJE && !s.includes(NULO) ? s : null;
+  return (s || puedeIrVacio) && [...s].length <= LARGO_MAXIMO_DE_MENSAJE && !s.includes(NULO) ? s : null;
 }
 function leeNombreDeCanal(x: unknown): string | null {
   const s = typeof x === "string" ? x.trim().toLowerCase() : "";
   return NOMBRE_DE_CANAL.test(s) ? s : null;
 }
 
+const DIBUJO = "\\p{Extended_Pictographic}\\u{FE0F}?\\p{Emoji_Modifier}?[\\u{E0020}-\\u{E007F}]*";
+/** UN emoji: un dibujo (o varios unidos), una bandera, o una tecla. Una letra o una cifra sola no lo es. */
+const EMOJI = new RegExp(`^(?:${DIBUJO}(?:\\u{200D}${DIBUJO})*|\\p{Regional_Indicator}{2}|[0-9#*]\\u{FE0F}?\\u{20E3})$`, "u");
+const esEmoji = (x: unknown): x is string =>
+  typeof x === "string" && x.length <= LARGO_MAXIMO_DE_REACCION * 2 && [...x].length <= LARGO_MAXIMO_DE_REACCION && EMOJI.test(x);
+
+const NOMBRE_EN_EL_ALMACEN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/; // la misma forma que exige la 443
+const LADO_MAXIMO_POSIBLE = 99_999;
+const esMedida = (x: unknown): x is number | null | undefined =>
+  x === undefined || x === null || (Number.isSafeInteger(x) && (x as number) >= 1 && (x as number) <= LADO_MAXIMO_POSIBLE);
+
+/** Un archivo ya subido, y a la carpeta de ESTA conversación: <conversacion_id>/<uuid>.<ext>. */
+function leeAdjunto(x: unknown, conversacionId: string): AdjuntoPorEnviar | null {
+  if (!esObjeto(x)) return null;
+  const { ruta, nombre, tipo, tamano, ancho, alto } = x, carpeta = conversacionId + "/";
+  if (!esMedida(ancho) || !esMedida(alto)) return null;
+  if (typeof ruta !== "string" || !ruta.startsWith(carpeta) || !NOMBRE_EN_EL_ALMACEN.test(ruta.slice(carpeta.length))) return null;
+  if (typeof nombre !== "string" || !nombre.trim() || [...nombre].length > LARGO_DEL_NOMBRE_DE_ARCHIVO || nombre.includes(NULO)) return null;
+  if (typeof tipo !== "string" || !TIPOS_DE_ARCHIVO.includes(tipo)) return null;
+  if (typeof tamano !== "number" || !Number.isSafeInteger(tamano) || tamano < 1 || tamano > TAMANO_MAXIMO_DE_ARCHIVO) return null;
+  return { ruta, nombre, tipo, tamano, ...(ancho ? { ancho } : {}), ...(alto ? { alto } : {}) };
+}
+function leeAdjuntos(x: unknown, conversacionId: string): AdjuntoPorEnviar[] | null {
+  if (x === undefined) return [];
+  if (!Array.isArray(x) || x.length > ARCHIVOS_POR_MENSAJE) return null;
+  const lista: AdjuntoPorEnviar[] = [];
+  for (const y of x) {
+    const a = leeAdjunto(y, conversacionId);
+    if (!a || lista.some((b) => b.ruta === a.ruta)) return null; // el mismo archivo dos veces tampoco
+    lista.push(a);
+  }
+  return lista;
+}
+
 // Cada validador recibe lo que llegó y devuelve el valor armado solo con las claves que se conocen, o null.
 
 export function leeEnvio(x: unknown): Envio | null {
   if (!esObjeto(x) || !esId(x.conversacion_id) || !esId(x.id) || !esListaOpcional(x.menciones)) return null;
-  const cuerpo = leeCuerpo(x.cuerpo);
-  return cuerpo === null ? null : { conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };
+  const { hilo_de = null, tambien_al_canal = false } = x;
+  if ((hilo_de !== null && !esId(hilo_de)) || typeof tambien_al_canal !== "boolean" || (tambien_al_canal && !hilo_de)) return null;
+  const adjuntos = leeAdjuntos(x.adjuntos, x.conversacion_id);
+  if (!adjuntos) return null;
+  const cuerpo = leeCuerpo(x.cuerpo, adjuntos.length > 0);
+  // Lo de la parte 2 solo aparece si viene: un envío de la parte 1 sale de aquí exactamente como antes.
+  return cuerpo === null ? null : {
+    conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}),
+    ...(hilo_de ? { hilo_de } : {}), ...(tambien_al_canal ? { tambien_al_canal } : {}), ...(adjuntos.length ? { adjuntos } : {}),
+  };
 }
 
 export function leeAccionDeMensaje(x: unknown): AccionDeMensaje | null {
   if (!esObjeto(x) || !esId(x.id)) return null;
   if (x.accion === "borrar") return { accion: "borrar", id: x.id };
+  if (x.accion === "reaccionar") return esEmoji(x.emoji) ? { accion: "reaccionar", id: x.id, emoji: x.emoji } : null;
   if (x.accion !== "editar" || !esListaOpcional(x.menciones)) return null;
   const cuerpo = leeCuerpo(x.cuerpo);
   return cuerpo === null ? null : { accion: "editar", id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };

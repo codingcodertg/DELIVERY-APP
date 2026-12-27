@@ -1,4 +1,8 @@
-import type { CodigoDeError, Conversacion, FilaDeResumen, Mensaje, Persona, Senal } from "@/lib/chat/contrato";
+import type {
+  Adjunto, AdjuntoPorEnviar, Capacidades, CodigoDeError, Conversacion, FilaDeResumen, Mensaje, MiHilo, Persona, Reaccion, ResumenDeHilo, Senal,
+} from "@/lib/chat/contrato";
+import { conHiloLeido, enLineaPrincipal, esRespuestaSoloDeHilo, hiloNuevo, miHiloTrasRespuesta, ordenaHilos, resumeHilo, trasRespuesta } from "@/lib/chat/hilos";
+import { alternaReaccion } from "@/lib/chat/reacciones";
 import { contadoresConPuntero, contadoresTrasSenal } from "@/lib/chat/vista";
 
 /**
@@ -10,6 +14,9 @@ import { contadoresConPuntero, contadoresTrasSenal } from "@/lib/chat/vista";
 export interface Pendiente {
   id: string; conversacion_id: string; cuerpo: string; menciones: string[]; creado_en: string;
   estado: "enviando" | "fallo"; codigo: CodigoDeError | null;
+  /** Respuesta en hilo: sale en el panel de ese hilo, no en la línea principal. */
+  hilo_de?: string | null; tambien_al_canal?: boolean;
+  adjuntos?: AdjuntoPorEnviar[];
 }
 
 export interface Hilera {
@@ -27,6 +34,18 @@ export interface Hilera {
   alDia: number;
 }
 
+/** Un hilo que se abrió en el panel. */
+export interface HiloAbierto {
+  raiz_id: string; c: string;
+  /** null: se borró (o aún no llega: lo dice «carga»). */
+  raiz: Mensaje | null;
+  respuestas: Mensaje[];
+  pendientes: Pendiente[];
+  carga: "cargando" | "lista" | "error";
+  codigo: CodigoDeError | null;
+  raya: number | null;
+}
+
 export interface EstadoDelChat {
   yo: string;
   filas: FilaDeResumen[];
@@ -40,6 +59,24 @@ export interface EstadoDelChat {
   /** Mensajes que la base ya no devuelve (borrados): una página vieja que llegue tarde no los trae de vuelta. */
   quitados: ReadonlySet<string>;
   enVivo: "esperando" | "conectado" | "sin-conexion";
+
+  // ---- Parte 2 ----
+  /** null: todavía no se sabe. Hasta que conste, no se enseña nada de la parte 2. */
+  capacidades: Capacidades | null;
+  /** El pie de cada hilo, por el id del mensaje que lo abre. Solo los que tienen respuestas. */
+  hilos: ReadonlyMap<string, ResumenDeHilo>;
+  /** Los que sigo, ya en orden. null: no han llegado. */
+  misHilos: MiHilo[] | null;
+  misHilosFallo: boolean;
+  abiertos: ReadonlyMap<string, HiloAbierto>;
+  /** El mensaje que abre cada hilo de la vista «Hilos» (null: se borró). */
+  raices: ReadonlyMap<string, Mensaje | null>;
+  reacciones: ReadonlyMap<string, readonly Reaccion[]>;
+  adjuntos: ReadonlyMap<string, readonly Adjunto[]>;
+  /** Mensajes de antes a los que se saltó, lejos de lo cargado: se enseñan aparte hasta volver a lo último. */
+  tramos: ReadonlyMap<string, readonly Mensaje[]>;
+  /** Hasta qué respuesta se contaron menciones hechas dentro de un hilo: una señal repetida no suma dos veces. */
+  mencionadoHasta: number;
 }
 
 export type Accion =
@@ -55,7 +92,7 @@ export type Accion =
   | { t: "cargando"; c: string; parte: "primera" | "antiguos" }
   | { t: "mensajes"; c: string; parte: "primera" | "antiguos" | "nuevos" | "repaso"; mensajes: readonly Mensaje[]; hayMas?: boolean }
   | { t: "carga-error"; c: string; parte: "primera" | "antiguos"; codigo: CodigoDeError }
-  | { t: "senal"; senal: Extract<Senal, { t: "mensaje" }>; abierta: boolean; mirando: boolean; ahora: string }
+  | { t: "senal"; senal: Extract<Senal, { t: "mensaje" }>; abierta: boolean; mirando: boolean; mirandoHilo?: boolean; ahora: string }
   | { t: "mensaje"; mensaje: Mensaje }
   | { t: "quitar"; c: string; id: string }
   | { t: "enviar"; pendiente: Omit<Pendiente, "estado" | "codigo"> }
@@ -63,11 +100,30 @@ export type Accion =
   | { t: "fallido"; c: string; id: string; codigo: CodigoDeError }
   | { t: "descartar"; c: string; id: string }
   | { t: "leido"; c: string; hasta: number }
-  | { t: "no-leido"; c: string; desde: number };
+  | { t: "no-leido"; c: string; desde: number }
+  | { t: "preferencias"; c: string; cambios: Partial<Pick<FilaDeResumen, "avisos" | "silenciado">> }
+  // Parte 2
+  | { t: "capacidades"; hay: Capacidades }
+  | { t: "hilos"; c: string; desde: number; hasta: number; hilos: readonly ResumenDeHilo[] }
+  | { t: "mis-hilos"; hilos: readonly MiHilo[]; adelantado?: ReadonlyMap<string, number> }
+  | { t: "mis-hilos-error" }
+  | { t: "raices"; raices: ReadonlyMap<string, Mensaje | null> }
+  | { t: "hilo-abrir"; c: string; raiz: string }
+  | { t: "hilo-cerrar"; raiz: string }
+  | { t: "hilo"; raiz_id: string; raiz: Mensaje | null; respuestas: readonly Mensaje[] }
+  | { t: "hilo-error"; raiz: string; codigo: CodigoDeError }
+  | { t: "hilo-leido"; raiz: string; hasta: number }
+  | { t: "hilo-sigo"; raiz: string; sigo: boolean }
+  | { t: "reacciones"; ids: readonly string[]; reacciones: readonly Reaccion[] }
+  | { t: "reaccion"; reaccion: Reaccion }
+  | { t: "adjuntos"; ids: readonly string[]; adjuntos: readonly Adjunto[] }
+  | { t: "tramo"; c: string; mensajes: readonly Mensaje[] | null };
 
 export const estadoInicial = (yo: string): EstadoDelChat => ({
   yo, filas: [], resumen: "cargando", personas: new Map(), fichas: new Map(), miembros: new Map(), publicos: null, hileras: new Map(),
   quitados: new Set(), enVivo: "esperando",
+  capacidades: null, hilos: new Map(), misHilos: null, misHilosFallo: false, abiertos: new Map(), raices: new Map(), reacciones: new Map(), adjuntos: new Map(),
+  tramos: new Map(), mencionadoHasta: 0,
 });
 const HILERA: Hilera = { mensajes: [], pendientes: [], carga: "cargando", codigo: null, hayMas: false, antiguos: "quieto", raya: null, alDia: 0 };
 
@@ -88,6 +144,55 @@ export function junta(tengo: readonly Mensaje[], llegan: readonly Mensaje[], qui
 }
 const sinLosQueLlegaron = (p: readonly Pendiente[], ms: readonly Mensaje[]) => { const ids = new Set(ms.map((m) => m.id)); return p.filter((x) => !ids.has(x.id)); };
 
+// ---- Hilos ----
+const enHiloAbierto = (s: EstadoDelChat, raiz: string, f: (h: HiloAbierto) => HiloAbierto): EstadoDelChat => {
+  const h = s.abiertos.get(raiz);
+  return h ? { ...s, abiertos: con(s.abiertos, raiz, f(h)) } : s;
+};
+const enMiHilo = (s: EstadoDelChat, raiz: string, f: (h: MiHilo) => MiHilo): EstadoDelChat => {
+  const antes = s.misHilos?.find((h) => h.raiz_id === raiz);
+  const tras = antes && f(antes);
+  return !tras || tras === antes ? s : { ...s, misHilos: ordenaHilos(s.misHilos!.map((h) => (h === antes ? tras : h))) };
+};
+/** Un mensaje que tengo a mano, esté donde esté. */
+export const mensajeAMano = (s: EstadoDelChat, c: string, id: string): Mensaje | undefined =>
+  s.hileras.get(c)?.mensajes.find((m) => m.id === id) ?? s.abiertos.get(id)?.raiz ?? s.raices.get(id) ?? s.tramos.get(c)?.find((m) => m.id === id)
+  ?? [...s.abiertos.values()].flatMap((h) => (h.c === c ? h.respuestas : [])).find((m) => m.id === id);
+/** Una respuesta más en un hilo: su pie y, si lo sigo, lo nuevo para mí. */
+function conRespuesta(s: EstadoDelChat, r: { c: string; h: string; s: number; a: string | null }, a: { cuando: string; mirando: boolean }): EstadoDelChat {
+  const raiz = mensajeAMano(s, r.c, r.h);
+  const pie = s.hilos.get(r.h) ?? (raiz && hiloNuevo(raiz));
+  const x = pie && trasRespuesta(pie, r, a.cuando);
+  const s2 = x && x !== s.hilos.get(r.h) ? { ...s, hilos: con(s.hilos, r.h, x) } : s;
+  return enMiHilo(s2, r.h, (h) => miHiloTrasRespuesta(h, r, { yo: s.yo, mirando: a.mirando, cuando: a.cuando }));
+}
+/** El pie, contado sobre las respuestas que hay en el panel (que las tiene todas). Sin ninguna, el hilo deja de existir. */
+function pieDesdeElPanel(s: EstadoDelChat, raizId: string): EstadoDelChat {
+  const h = s.abiertos.get(raizId);
+  const datos = s.hilos.get(raizId) ?? s.misHilos?.find((x) => x.raiz_id === raizId) ?? (h?.raiz && hiloNuevo(h.raiz));
+  if (!h || h.carga !== "lista" || !datos) return s;
+  const pie = resumeHilo({ ...datos, raiz_borrada: !h.raiz }, h.respuestas);
+  const hilos = new Map(s.hilos);
+  if (pie) hilos.set(raizId, pie); else hilos.delete(raizId);
+  return enMiHilo({ ...s, hilos }, raizId, (m) => ({
+    ...m, ...(pie ?? { respuestas: 0, ultimo_seq: null, ultima_en: null, autores: [] }), nuevas: h.respuestas.filter((x) => x.seq > m.leido_hasta && x.autor_id !== s.yo).length,
+  }));
+}
+/** Los pendientes de un envío viven donde se escribió: en la conversación o en el panel de su hilo. */
+const enPendientes = (s: EstadoDelChat, c: string, id: string, f: (p: Pendiente) => Pendiente | null): EstadoDelChat => {
+  const cambia = (ps: Pendiente[]) => ps.flatMap((p) => (p.id === id ? f(p) ?? [] : p));
+  const hilo = [...s.abiertos.values()].find((h) => h.pendientes.some((p) => p.id === id));
+  return hilo ? enHiloAbierto(s, hilo.raiz_id, (h) => ({ ...h, pendientes: cambia(h.pendientes) })) : enHilera(s, c, (h) => ({ ...h, pendientes: cambia(h.pendientes) }));
+};
+/** Reparte por mensaje lo que llegó de «ids»: el que no trae nada se queda sin nada. */
+function porMensaje<T extends { mensaje_id: string }>(tengo: ReadonlyMap<string, readonly T[]>, ids: readonly string[], llegan: readonly T[]): ReadonlyMap<string, readonly T[]> {
+  const m = new Map(tengo);
+  for (const id of ids) m.delete(id);
+  for (const x of llegan) if (ids.includes(x.mensaje_id)) m.set(x.mensaje_id, [...(m.get(x.mensaje_id) ?? []), x]);
+  return m;
+}
+const sinLasDe = <V>(m: ReadonlyMap<string, V>, sobra: (v: V, k: string) => boolean): ReadonlyMap<string, V> => new Map([...m].filter(([k, v]) => !sobra(v, k)));
+
 export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
   switch (a.t) {
     case "resumen-cargando": return s.resumen === "error" ? { ...s, resumen: "cargando" } : s;
@@ -105,7 +210,13 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
       if (!fuera.length) return { ...s, filas, resumen: "listo" };
       const hileras = new Map(s.hileras); const fichas = new Map(s.fichas); const miembros = new Map(s.miembros);
       for (const c of fuera) { hileras.delete(c); fichas.delete(c); miembros.delete(c); }
-      return { ...s, filas, resumen: "listo", hileras, fichas, miembros };
+      const ida = new Set(fuera);
+      return {
+        ...s, filas, resumen: "listo", hileras, fichas, miembros,
+        hilos: sinLasDe(s.hilos, (h) => ida.has(h.conversacion_id)), misHilos: s.misHilos?.filter((h) => !ida.has(h.conversacion_id)) ?? null,
+        abiertos: sinLasDe(s.abiertos, (h) => ida.has(h.c)), raices: sinLasDe(s.raices, (m) => !!m && ida.has(m.conversacion_id)), tramos: sinLasDe(s.tramos, (_, c) => ida.has(c)),
+        reacciones: sinLasDe(s.reacciones, (l) => !!l[0] && ida.has(l[0].conversacion_id)), adjuntos: sinLasDe(s.adjuntos, (l) => !!l[0] && ida.has(l[0].conversacion_id)),
+      };
     }
     case "personas": return { ...s, personas: new Map(a.personas.map((p) => [p.id, p])) };
     case "ficha": return { ...s, fichas: con(s.fichas, a.c, a.ficha) };
@@ -132,42 +243,76 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
 
     case "senal": {
       const f = s.filas.find((x) => x.conversacion_id === a.senal.c);
-      if (!f) return s;
-      const tras = enFila(s, a.senal.c, (x) => contadoresTrasSenal(x, a.senal, { yo: s.yo, mirando: a.mirando, ahora: a.ahora }));
+      const { h, s: seq } = a.senal;
+      const conHilo = h ? conRespuesta(s, { ...a.senal, h }, { cuando: a.ahora, mirando: !!a.mirandoHilo }) : s;
+      if (!f) return conHilo;
+      if (esRespuestaSoloDeHilo(a.senal)) {
+        if (!a.senal.x || seq <= s.mencionadoHasta) return conHilo;
+        return { ...enFila(conHilo, a.senal.c, (x) => contadoresTrasSenal(x, a.senal, { yo: s.yo, mirando: a.mirando, ahora: a.ahora })), mencionadoHasta: seq };
+      }
+      const tras = enFila(conHilo, a.senal.c, (x) => contadoresTrasSenal(x, a.senal, { yo: s.yo, mirando: a.mirando, ahora: a.ahora }));
       // Llega estando abierta pero sin mirarla (otra ventana, o leyendo arriba): la raya se pone aquí si no había otra.
       const pone = a.abierta && !a.mirando && a.senal.a !== s.yo && a.senal.s > (f.ultimo_seq ?? 0);
       return pone ? enHilera(tras, a.senal.c, (h) => (h.raya === null ? { ...h, raya: f.ultimo_seq ?? 0 } : h)) : tras;
     }
-    case "mensaje": return s.hileras.has(a.mensaje.conversacion_id)
-      ? enHilera(s, a.mensaje.conversacion_id, (h) => ({ ...h, mensajes: junta(h.mensajes, [a.mensaje], s.quitados) })) : s;
+    case "mensaje": {
+      const m = a.mensaje, c = m.conversacion_id, tramo = s.tramos.get(c);
+      let x = s;
+      if (enLineaPrincipal(m) && s.hileras.has(c)) x = enHilera(x, c, (h) => ({ ...h, mensajes: junta(h.mensajes, [m], s.quitados) }));
+      if (tramo?.some((y) => y.id === m.id)) x = { ...x, tramos: con(x.tramos, c, junta(tramo, [m], s.quitados)) };
+      if (s.raices.has(m.id)) x = { ...x, raices: con(x.raices, m.id, m) };
+      if (!m.hilo_de) return enHiloAbierto(x, m.id, (h) => ({ ...h, raiz: m }));
+      return pieDesdeElPanel(enHiloAbierto(x, m.hilo_de, (h) => { const respuestas = junta(h.respuestas, [m], s.quitados); return { ...h, respuestas, pendientes: sinLosQueLlegaron(h.pendientes, respuestas) }; }), m.hilo_de);
+    }
     case "quitar": {
       const m = s.hileras.get(a.c)?.mensajes.find((x) => x.id === a.id);
       const quitados = new Set(s.quitados).add(a.id);
-      if (!m) return { ...s, quitados };
-      const sin = enHilera({ ...s, quitados }, a.c, (h) => ({ ...h, mensajes: h.mensajes.filter((x) => x.id !== a.id) }));
+      const fuera = (ms: readonly Mensaje[]) => ms.filter((x) => x.id !== a.id);
+      let base: EstadoDelChat = { ...s, quitados, reacciones: sinLasDe(s.reacciones, (_, k) => k === a.id), adjuntos: sinLasDe(s.adjuntos, (_, k) => k === a.id) };
+      const tramo = s.tramos.get(a.c);
+      if (tramo) base = { ...base, tramos: con(base.tramos, a.c, fuera(tramo)) };
+      // Si abría un hilo, su sitio queda como «mensaje borrado» y las respuestas siguen.
+      const pie = s.hilos.get(a.id);
+      if (pie) base = { ...base, hilos: con(base.hilos, a.id, { ...pie, raiz_borrada: true }) };
+      if (s.raices.has(a.id)) base = { ...base, raices: con(base.raices, a.id, null) };
+      base = enMiHilo(enHiloAbierto(base, a.id, (h) => ({ ...h, raiz: null })), a.id, (h) => ({ ...h, raiz_borrada: true }));
+      // Si era una respuesta de un hilo que tengo entero, el pie se cuenta otra vez.
+      const suyo = [...s.abiertos.values()].find((h) => h.respuestas.some((x) => x.id === a.id));
+      if (suyo) base = pieDesdeElPanel(enHiloAbierto(base, suyo.raiz_id, (h) => ({ ...h, respuestas: fuera(h.respuestas) })), suyo.raiz_id);
+      if (!m) return base;
+      const sin = enHilera(base, a.c, (h) => ({ ...h, mensajes: h.mensajes.filter((x) => x.id !== a.id) }));
       return enFila(sin, a.c, (f) => (m.autor_id !== s.yo && m.seq > f.leido_hasta
         ? { ...f, sin_leer: Math.max(0, f.sin_leer - 1), menciones: Math.max(0, f.menciones - (m.menciones.includes(s.yo) || m.mencion_masiva ? 1 : 0)) } : f));
     }
 
-    case "enviar": return enHilera(s, a.pendiente.conversacion_id, (h) => ({
-      ...h, raya: null,   // si contesto, ya lo vi todo
+    case "enviar": {
       // Reintentar usa el MISMO id: el que falló vuelve a gris en su sitio, no sale otro.
-      pendientes: h.pendientes.some((p) => p.id === a.pendiente.id)
-        ? h.pendientes.map((p) => (p.id === a.pendiente.id ? { ...p, estado: "enviando" as const, codigo: null } : p))
-        : [...h.pendientes, { ...a.pendiente, estado: "enviando" as const, codigo: null }],
-    }));
+      const pon = (ps: Pendiente[]): Pendiente[] => (ps.some((p) => p.id === a.pendiente.id)
+        ? ps.map((p) => (p.id === a.pendiente.id ? { ...p, estado: "enviando" as const, codigo: null } : p))
+        : [...ps, { ...a.pendiente, estado: "enviando" as const, codigo: null }]);
+      const raiz = a.pendiente.hilo_de;
+      if (raiz && s.abiertos.has(raiz)) return enHiloAbierto(s, raiz, (h) => ({ ...h, raya: null, pendientes: pon(h.pendientes) }));
+      return enHilera(s, a.pendiente.conversacion_id, (h) => ({ ...h, raya: null /* si contesto, ya lo vi todo */, pendientes: pon(h.pendientes) }));
+    }
     case "confirmado": {
-      const p = s.hileras.get(a.c)?.pendientes.find((x) => x.id === a.id);
+      const enHilo = [...s.abiertos.values()].find((h) => h.pendientes.some((x) => x.id === a.id));
+      const p = (enHilo ?? s.hileras.get(a.c))?.pendientes.find((x) => x.id === a.id);
       if (!p) return s;   // ya llegó por la señal
       const m: Mensaje = {
-        id: a.id, seq: a.seq, conversacion_id: a.c, autor_id: s.yo, autor_nombre: a.autor_nombre, cuerpo: p.cuerpo.trim(), hilo_de: null, tambien_al_canal: false,
+        id: a.id, seq: a.seq, conversacion_id: a.c, autor_id: s.yo, autor_nombre: a.autor_nombre, cuerpo: p.cuerpo.trim(), hilo_de: p.hilo_de ?? null, tambien_al_canal: !!p.tambien_al_canal,
         menciones: p.menciones, mencion_masiva: null, tipo: "normal", meta: {}, creado_en: a.creado_en, editado_en: null, borrado_en: null,
       };
+      if (p.hilo_de) {
+        const raiz = p.hilo_de;
+        s = enHiloAbierto(s, raiz, (h) => ({ ...h, pendientes: h.pendientes.filter((x) => x.id !== a.id), respuestas: junta(h.respuestas, [m], s.quitados) }));
+        s = conRespuesta(s, { c: a.c, h: raiz, s: a.seq, a: s.yo }, { cuando: a.creado_en, mirando: true });
+        if (!p.tambien_al_canal) return s;
+      }
       const dentro = enHilera(s, a.c, (h) => ({ ...h, pendientes: h.pendientes.filter((x) => x.id !== a.id), mensajes: junta(h.mensajes, [m], s.quitados) }));
       return enFila(dentro, a.c, (f) => (a.seq > (f.ultimo_seq ?? 0) ? { ...f, ultimo_seq: a.seq, ultimo_en: a.creado_en, oculto: false } : f));
     }
-    case "fallido": return enHilera(s, a.c, (h) => ({ ...h, pendientes: h.pendientes.map((p) => (p.id === a.id ? { ...p, estado: "fallo" as const, codigo: a.codigo } : p)) }));
-    case "descartar": return enHilera(s, a.c, (h) => ({ ...h, pendientes: h.pendientes.filter((p) => p.id !== a.id) }));
+    case "fallido": return enPendientes(s, a.c, a.id, (p) => ({ ...p, estado: "fallo", codigo: a.codigo }));
+    case "descartar": return enPendientes(s, a.c, a.id, () => null);
 
     case "leido": return enFila(s, a.c, (f) => (a.hasta >= (f.ultimo_seq ?? 0)
       ? { ...f, leido_hasta: Math.max(f.leido_hasta, a.hasta), sin_leer: 0, menciones: 0 }
@@ -177,5 +322,48 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
       const s2 = enFila(s, a.c, (f) => contadoresConPuntero(f, hasta, s.hileras.get(a.c)?.mensajes ?? [], s.yo));
       return enHilera(s2, a.c, (h) => ({ ...h, raya: hasta }));
     }
+    case "preferencias": return enFila(s, a.c, (f) => ({ ...f, ...a.cambios }));
+
+    // ---- Parte 2 ----
+    case "capacidades": return { ...s, capacidades: a.hay };
+    case "hilos": {
+      // La base manda sobre su tramo: el que ya no trae se quedó sin respuestas.
+      const hilos = new Map([...s.hilos].filter(([, h]) => h.conversacion_id !== a.c || h.raiz_seq < a.desde || h.raiz_seq > a.hasta));
+      for (const h of a.hilos) hilos.set(h.raiz_id, h);
+      return { ...s, hilos };
+    }
+    // Lo que ya leí aquí y la base todavía no sabe no vuelve a salir como nuevo.
+    case "mis-hilos": return {
+      ...s, misHilosFallo: false,
+      misHilos: ordenaHilos(a.hilos.map((h) => conHiloLeido(h, a.adelantado?.get(h.raiz_id) ?? 0, s.yo, s.abiertos.get(h.raiz_id)?.respuestas))),
+    };
+    case "mis-hilos-error": return { ...s, misHilosFallo: true };
+    case "raices": return { ...s, raices: new Map([...s.raices, ...a.raices]) };
+    case "hilo-abrir": {
+      const mio = s.misHilos?.find((h) => h.raiz_id === a.raiz);
+      const raya = mio && mio.nuevas > 0 ? mio.leido_hasta : null;
+      const ya = s.abiertos.get(a.raiz);
+      return { ...s, abiertos: con(s.abiertos, a.raiz, ya ? { ...ya, raya, carga: ya.carga === "error" ? "cargando" : ya.carga }
+        : { raiz_id: a.raiz, c: a.c, raiz: mensajeAMano(s, a.c, a.raiz) ?? null, respuestas: [], pendientes: [], carga: "cargando", codigo: null, raya }) };
+    }
+    // Al cerrar no se guarda la copia (al volver se pide otra vez), salvo lo que esté saliendo o no salió.
+    case "hilo-cerrar": return s.abiertos.get(a.raiz)?.pendientes.length
+      ? enHiloAbierto(s, a.raiz, (h) => ({ ...h, respuestas: [], carga: "cargando", codigo: null })) : { ...s, abiertos: sinLasDe(s.abiertos, (_, k) => k === a.raiz) };
+    case "hilo": {
+      const hasta = a.respuestas.at(-1)?.seq ?? 0;
+      return pieDesdeElPanel(enHiloAbierto(s, a.raiz_id, (h) => {
+        // Lo que llegó por la señal mientras venía esta respuesta se queda; lo demás es lo que diga la base.
+        const respuestas = junta(h.carga === "lista" ? h.respuestas.filter((m) => m.seq > hasta) : [], a.respuestas, s.quitados);
+        return { ...h, raiz: a.raiz && !s.quitados.has(a.raiz.id) ? a.raiz : null, respuestas, pendientes: sinLosQueLlegaron(h.pendientes, respuestas), carga: "lista", codigo: null };
+      }), a.raiz_id);
+    }
+    case "hilo-error": return enHiloAbierto(s, a.raiz, (h) => (h.carga === "lista" ? h : { ...h, carga: "error", codigo: a.codigo }));
+    case "hilo-leido": return enMiHilo(s, a.raiz, (h) => conHiloLeido(h, a.hasta, s.yo, s.abiertos.get(a.raiz)?.respuestas));
+    // Al empezar a seguirlo hay que preguntar (el hook pide «mis hilos»); al dejarlo, sale ya.
+    case "hilo-sigo": return enMiHilo(s, a.raiz, (h) => ({ ...h, sigo: a.sigo }));
+    case "reacciones": return { ...s, reacciones: porMensaje(s.reacciones, a.ids, a.reacciones) };
+    case "reaccion": return { ...s, reacciones: con(s.reacciones, a.reaccion.mensaje_id, alternaReaccion(s.reacciones.get(a.reaccion.mensaje_id) ?? [], a.reaccion)) };
+    case "adjuntos": return { ...s, adjuntos: porMensaje(s.adjuntos, a.ids, [...a.adjuntos].sort((x, y) => x.orden - y.orden)) };
+    case "tramo": return { ...s, tramos: a.mensajes ? con(s.tramos, a.c, a.mensajes) : sinLasDe(s.tramos, (_, c) => c === a.c) };
   }
 }

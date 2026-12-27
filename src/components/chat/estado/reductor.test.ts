@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FilaDeResumen, Mensaje, Senal } from "@/lib/chat/contrato";
+import type { Adjunto, FilaDeResumen, Mensaje, MiHilo, Reaccion, ResumenDeHilo, Senal } from "@/lib/chat/contrato";
 import { estadoInicial, reductor, type Accion, type EstadoDelChat } from "./reductor";
 
 const fila = (id: string, mas: Partial<FilaDeResumen> = {}): FilaDeResumen => ({
@@ -130,5 +130,104 @@ describe("cambios y borrados", () => {
   });
   it("un cambio en una conversación sin cargar no crea nada", () => {
     expect(tras(BASE, { t: "mensaje", mensaje: msj(1, { conversacion_id: "b" }) })).toBe(BASE);
+  });
+});
+
+describe("parte 2: hilos", () => {
+  const resp = (seq: number, mas: Partial<Mensaje> = {}) => msj(seq, { hilo_de: "m2", ...mas });
+  const llega = (s: number, mas: object = {}, mirandoHilo = false) => ({ t: "senal", senal: senal(s, { h: "m2", ...mas }), abierta: true, mirando: false, mirandoHilo, ahora }) as const;
+  const mio = (mas: Partial<MiHilo> = {}): MiHilo => ({
+    raiz_id: "m2", conversacion_id: "a", raiz_seq: 2, raiz_creado_en: ahora, raiz_borrada: false, respuestas: 1, ultimo_seq: 5, ultima_en: ahora, autores: ["ana"], sigo: true, leido_hasta: 5, nuevas: 0, ...mas,
+  });
+  const pie = (id: string, raiz_seq: number): ResumenDeHilo => ({ raiz_id: id, conversacion_id: "a", raiz_seq, raiz_creado_en: ahora, raiz_borrada: false, respuestas: 1, ultimo_seq: 50, ultima_en: ahora, autores: ["ana"] });
+  const ABIERTO = tras(BASE, { t: "hilo-abrir", c: "a", raiz: "m2" }, { t: "hilo", raiz_id: "m2", raiz: msj(2), respuestas: [resp(5)] });
+
+  it("mientras no se sabe qué hay, no hay nada; después, lo que diga la base", () => {
+    expect(BASE.capacidades).toBeNull();
+    const hay = { hilos: true, reacciones: false, archivos: false, buscar: true };
+    expect(tras(BASE, { t: "capacidades", hay }).capacidades).toEqual(hay);
+  });
+  it("una respuesta sube el pie y no cuenta en el canal ni pone raya; con k, sí cuenta", () => {
+    const s = tras(BASE, llega(7), llega(7));
+    expect(s.hilos.get("m2")).toMatchObject({ respuestas: 1, ultimo_seq: 7, autores: ["ana"] });
+    expect(f(s)).toMatchObject({ sin_leer: 2, menciones: 1, ultimo_seq: 4 });
+    expect(f(tras(BASE, llega(7, { k: 1 })))).toMatchObject({ sin_leer: 3, ultimo_seq: 7 });
+  });
+  it("una mención dentro de un hilo sube las menciones una sola vez", () => {
+    expect(f(tras(BASE, llega(7, { x: 1 }), llega(7, { x: 1 })))).toMatchObject({ sin_leer: 2, menciones: 2 });
+  });
+  it("en los que sigo: lo de otros es nuevo, lo mío y lo que estoy mirando no", () => {
+    const s = tras(BASE, { t: "mis-hilos", hilos: [mio()] });
+    expect(tras(s, llega(7)).misHilos![0]).toMatchObject({ nuevas: 1, respuestas: 2 });
+    expect(tras(s, llega(7, { a: "yo" })).misHilos![0].nuevas).toBe(0);
+    expect(tras(s, llega(7, {}, true)).misHilos![0].nuevas).toBe(0);
+    expect(tras(s, llega(7), { t: "hilo-leido", raiz: "m2", hasta: 7 }).misHilos![0]).toMatchObject({ nuevas: 0, leido_hasta: 7 });
+    expect(tras(s, { t: "hilo-sigo", raiz: "m2", sigo: false }).misHilos).toEqual([]);
+  });
+  it("«mis hilos» atrasados no devuelven como nuevo lo que ya leí aquí", () => {
+    const viejo = mio({ ultimo_seq: 7, nuevas: 1 });
+    expect(tras(BASE, { t: "mis-hilos", hilos: [viejo], adelantado: new Map([["m2", 7]]) }).misHilos![0].nuevas).toBe(0);
+    expect(tras(BASE, { t: "mis-hilos", hilos: [viejo] }, { t: "mis-hilos-error" })).toMatchObject({ misHilosFallo: true, misHilos: [{ nuevas: 1 }] });
+  });
+  it("los pies de un tramo mandan sobre ese tramo y no tocan los demás", () => {
+    const s = tras(BASE, { t: "hilos", c: "a", desde: 0, hasta: 99, hilos: [pie("m1", 1), pie("m4", 4)] }, { t: "hilos", c: "a", desde: 3, hasta: 9, hilos: [] });
+    expect([...s.hilos.keys()]).toEqual(["m1"]);
+  });
+  it("una respuesta entra en el panel y no en la línea principal; con «también al canal», en las dos", () => {
+    const s = tras(ABIERTO, { t: "mensaje", mensaje: resp(6) }, { t: "mensaje", mensaje: resp(7, { tambien_al_canal: true }) });
+    expect(s.abiertos.get("m2")!.respuestas.map((m) => m.seq)).toEqual([5, 6, 7]);
+    expect(ids(s)).toEqual(["m1", "m2", "m3", "m4", "m7"]);
+    expect(s.hilos.get("m2")!.respuestas).toBe(3);
+  });
+  it("mi respuesta sale en gris en el panel, no en el canal, y al confirmarse cuenta una vez aunque llegue también la señal", () => {
+    const p = { id: "x", conversacion_id: "a", cuerpo: "va", menciones: [], creado_en: ahora, hilo_de: "m2" };
+    const s1 = tras(ABIERTO, { t: "enviar", pendiente: p });
+    expect(s1.abiertos.get("m2")!.pendientes).toMatchObject([{ id: "x", estado: "enviando" }]);
+    expect(s1.hileras.get("a")!.pendientes).toEqual([]);
+    expect(tras(s1, { t: "fallido", c: "a", id: "x", codigo: "sin-conexion" }).abiertos.get("m2")!.pendientes[0].estado).toBe("fallo");
+    const s = tras(s1, { t: "confirmado", c: "a", id: "x", seq: 8, creado_en: ahora, autor_nombre: "Yo Mismo" }, llega(8, { a: "yo", m: "x" }));
+    expect(s.abiertos.get("m2")).toMatchObject({ pendientes: [], respuestas: [{ id: "m5" }, { id: "x", hilo_de: "m2" }] });
+    expect(s.hilos.get("m2")!.respuestas).toBe(2);
+    expect(ids(s)).not.toContain("x");
+  });
+  it("al borrar el que lo abre, el hilo se queda; al borrar la última respuesta, deja de haber hilo", () => {
+    const s = tras(ABIERTO, { t: "quitar", c: "a", id: "m2" });
+    expect(s.hilos.get("m2")).toMatchObject({ raiz_borrada: true, respuestas: 1 });
+    expect(s.abiertos.get("m2")).toMatchObject({ raiz: null, respuestas: [{ id: "m5" }] });
+    expect(tras(ABIERTO, { t: "quitar", c: "a", id: "m5" }).hilos.has("m2")).toBe(false);
+  });
+  it("al dejar de ser mía la conversación, no queda nada suyo: ni hilos, ni reacciones, ni tramos", () => {
+    const s = tras(ABIERTO, { t: "mis-hilos", hilos: [mio()] }, { t: "raices", raices: new Map([["m2", msj(2)]]) }, { t: "tramo", c: "a", mensajes: [msj(-9)] },
+      { t: "reaccion", reaccion: { mensaje_id: "m1", conversacion_id: "a", user_id: "ana", emoji: "👍", creado_en: ahora } }, { t: "resumen", filas: [fila("b")] });
+    for (const m of [s.hilos, s.abiertos, s.raices, s.tramos, s.reacciones]) expect(m.size).toBe(0);
+    expect(s.misHilos).toEqual([]);
+  });
+});
+
+describe("parte 2: reacciones, preferencias y tramos", () => {
+  const r = (user_id: string, emoji = "👍", mensaje_id = "m1"): Reaccion => ({ mensaje_id, conversacion_id: "a", user_id, emoji, creado_en: ahora });
+  it("poner y quitar la mía al instante; lo que diga la base manda, y solo en los mensajes pedidos", () => {
+    const s = tras(BASE, { t: "reacciones", ids: ["m1", "m3"], reacciones: [r("ana"), r("ana", "🎉", "m3")] }, { t: "reaccion", reaccion: r("yo") });
+    expect(s.reacciones.get("m1")!.map((x) => x.user_id)).toEqual(["ana", "yo"]);
+    expect(tras(s, { t: "reaccion", reaccion: r("yo") }).reacciones.get("m1")!.map((x) => x.user_id)).toEqual(["ana"]);
+    const releido = tras(s, { t: "reacciones", ids: ["m1"], reacciones: [] });
+    expect(releido.reacciones.get("m1") ?? []).toEqual([]);
+    expect(releido.reacciones.get("m3")).toHaveLength(1);
+    expect(tras(s, { t: "quitar", c: "a", id: "m1" }).reacciones.has("m1")).toBe(false);
+  });
+  it("los archivos de un mensaje, por el orden en que se eligieron", () => {
+    const a = (id: string, orden: number): Adjunto => ({ id, mensaje_id: "m1", conversacion_id: "a", subido_por: "ana", ruta: "a/" + id, orden, nombre: id, tipo: "image/png", tamano: 1, ancho: null, alto: null, creado_en: ahora });
+    expect(tras(BASE, { t: "adjuntos", ids: ["m1"], adjuntos: [a("z", 1), a("y", 0)] }).adjuntos.get("m1")!.map((x) => x.id)).toEqual(["y", "z"]);
+  });
+  it("silenciar cambia solo esa conversación", () => {
+    const s = tras(BASE, { t: "preferencias", c: "a", cambios: { silenciado: true } });
+    expect([f(s).silenciado, f(s, "b").silenciado, f(s).avisos]).toEqual([true, false, "predeterminado"]);
+  });
+  it("un tramo de antes va aparte: ni se mezcla con lo cargado ni mueve lo leído", () => {
+    const s = tras(BASE, { t: "tramo", c: "a", mensajes: [msj(-50), msj(-49)] });
+    expect(ids(s)).toEqual(["m1", "m2", "m3", "m4"]);
+    expect(f(s)).toEqual(f(BASE));
+    expect(tras(s, { t: "quitar", c: "a", id: "m-50" }).tramos.get("a")!.map((m) => m.id)).toEqual(["m-49"]);
+    expect(tras(s, { t: "tramo", c: "a", mensajes: null }).tramos.has("a")).toBe(false);
   });
 });

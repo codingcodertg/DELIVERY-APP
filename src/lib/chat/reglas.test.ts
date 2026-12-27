@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LARGO_MAXIMO_DE_MENSAJE } from "./contrato";
+import { ARCHIVOS_POR_MENSAJE, LARGO_MAXIMO_DE_MENSAJE, REACCIONES_RAPIDAS, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO } from "./contrato";
+import { GRUPOS_DE_EMOJI } from "./reacciones";
 import { DETALLE_DEL_AVISO, LARGO_DEL_AVISO, MAXIMO_EN_UNA_LISTA, leeAccionDeConversacion, leeAccionDeMensaje, leeEnvio, textoDelAviso } from "./reglas";
 
 const id = (n: number) => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
@@ -70,13 +71,66 @@ describe("la entrada", () => {
   it.each([[null], [undefined], ["x"], [7], [[]], [{}]])("los tres rechazan %o", (x) => {
     expect([leeEnvio(x), leeAccionDeMensaje(x), leeAccionDeConversacion(x)]).toEqual([null, null, null]);
   });
-  it("mensajes: solo editar y borrar", () => {
+  it("mensajes: editar y borrar; otra acción, no", () => {
     expect(leeAccionDeMensaje({ accion: "borrar", id: M, cuerpo: "x" })).toEqual({ accion: "borrar", id: M });
     expect(leeAccionDeMensaje({ accion: "editar", id: M, cuerpo: " a ", menciones: [C] })).toEqual({ accion: "editar", id: M, cuerpo: "a", menciones: [C] });
     for (const mal of [{ accion: "editar", id: M, cuerpo: "" }, { accion: "editar", id: M, cuerpo: "a", menciones: ["x"] }, { accion: "restaurar", id: M }, { accion: "borrar", id: "x" }]) {
       expect(leeAccionDeMensaje(mal)).toBeNull();
     }
   });
+  it("un envío de la parte 1 sale con las mismas claves de siempre, aunque lo nuevo venga vacío", () => {
+    for (const nada of [{}, { hilo_de: null }, { tambien_al_canal: false }, { adjuntos: [] }, { hilo_de: null, tambien_al_canal: false, adjuntos: [] }]) {
+      expect(Object.keys(leeEnvio({ ...envio, ...nada }) ?? {})).toEqual(["conversacion_id", "id", "cuerpo"]);
+    }
+  });
+  it("una respuesta de hilo; «también al canal» solo con hilo", () => {
+    expect(leeEnvio({ ...envio, hilo_de: id(9) })).toEqual({ ...envio, hilo_de: id(9) });
+    expect(leeEnvio({ ...envio, hilo_de: id(9), tambien_al_canal: true })).toEqual({ ...envio, hilo_de: id(9), tambien_al_canal: true });
+    for (const mal of [{ hilo_de: "x" }, { hilo_de: 7 }, { hilo_de: "" }, { tambien_al_canal: true }, { hilo_de: null, tambien_al_canal: true }, { hilo_de: id(9), tambien_al_canal: 1 }, { hilo_de: id(9), tambien_al_canal: null }]) {
+      expect(leeEnvio({ ...envio, ...mal }), JSON.stringify(mal)).toBeNull();
+    }
+  });
+  const archivo = { ruta: `${C}/${id(50)}.pdf`, nombre: "plano.pdf", tipo: "application/pdf", tamano: 10 };
+  it("con archivos el texto puede ir vacío; sin ellos, no", () => {
+    expect(leeEnvio({ ...envio, cuerpo: " ", adjuntos: [{ ...archivo, subido_por: M }] })).toEqual({ ...envio, cuerpo: "", adjuntos: [archivo] });
+    expect(leeEnvio({ ...envio, cuerpo: "", adjuntos: [] })).toBeNull();
+    expect(leeEnvio({ ...envio, cuerpo: undefined, adjuntos: [archivo] })).toBeNull();
+    expect(leeEnvio({ ...envio, cuerpo: "a".repeat(LARGO_MAXIMO_DE_MENSAJE + 1), adjuntos: [archivo] })).toBeNull();
+  });
+  it("las medidas de una imagen pasan si sirven, y si no hay no aparecen", () => {
+    const de = (mas: object) => leeEnvio({ ...envio, adjuntos: [{ ...archivo, ...mas }] })?.adjuntos?.[0];
+    expect(de({ ancho: 800, alto: 600 })).toEqual({ ...archivo, ancho: 800, alto: 600 });
+    expect(de({ ancho: null, alto: undefined })).toEqual(archivo);
+    for (const ancho of [0, -1, 1.5, "800", 100_000]) expect(de({ ancho }), String(ancho)).toBeUndefined();
+  });
+  it("de 1 a 10 archivos, todos distintos y de cualquier tipo admitido", () => {
+    const n = (k: number) => Array.from({ length: k }, (_, i) => ({ ...archivo, ruta: `${C}/${id(100 + i)}.pdf` }));
+    expect(leeEnvio({ ...envio, adjuntos: n(ARCHIVOS_POR_MENSAJE) })?.adjuntos).toHaveLength(ARCHIVOS_POR_MENSAJE);
+    expect(leeEnvio({ ...envio, adjuntos: n(ARCHIVOS_POR_MENSAJE + 1) })).toBeNull();
+    expect(leeEnvio({ ...envio, adjuntos: [archivo, archivo] })).toBeNull();
+    for (const tipo of TIPOS_DE_ARCHIVO) expect(leeEnvio({ ...envio, adjuntos: [{ ...archivo, tipo, tamano: TAMANO_MAXIMO_DE_ARCHIVO }] }), tipo).not.toBeNull();
+  });
+  it.each<[string, unknown]>([
+    ["que no es lista", { 0: archivo }], ["nula", null], ["con algo que no es un archivo", ["x"]],
+    ...([
+      ["de otra conversación", { ruta: `${M}/${id(50)}.pdf` }], ["con ..", { ruta: `${C}/../${M}/${id(50)}.pdf` }], ["sin carpeta", { ruta: id(50) + ".pdf" }],
+      ["con otra carpeta dentro", { ruta: `${C}/x/${id(50)}.pdf` }], ["sin extensión", { ruta: `${C}/${id(50)}` }], ["con un nombre que no es un id", { ruta: C + "/plano.pdf" }],
+      ["con una dirección", { ruta: "https://x.test/a.pdf" }], ["con ruta que no es texto", { ruta: 7 }],
+      ["sin nombre", { nombre: " " }], ["con nombre de 201", { nombre: "a".repeat(201) }], ["con un nulo en el nombre", { nombre: "a" + String.fromCharCode(0) }],
+      ["html", { tipo: "text/html" }], ["svg", { tipo: "image/svg+xml" }], ["sin tipo", { tipo: undefined }],
+      ["vacío", { tamano: 0 }], ["demasiado grande", { tamano: TAMANO_MAXIMO_DE_ARCHIVO + 1 }], ["con tamaño de texto", { tamano: "10" }], ["con medio byte", { tamano: 1.5 }],
+    ] as [string, object][]).map(([n, mal]): [string, unknown] => [n, [{ ...archivo, ...mal }]]),
+  ])("rechaza una lista de archivos %s", (_n, adjuntos) => expect(leeEnvio({ ...envio, adjuntos })).toBeNull());
+
+  it("reaccionar: un emoji, también compuesto; todo lo que ofrece el selector pasa", () => {
+    const del = GRUPOS_DE_EMOJI.flatMap((g) => g.emoji.map(([e]) => e));
+    for (const emoji of [...REACCIONES_RAPIDAS, ...del, "👍🏽", "👩🏽‍💻", "👨‍👩‍👧‍👦", "❤️‍🔥", "🏳️‍🌈", "🇲🇽", "1️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "❤"]) {
+      expect(leeAccionDeMensaje({ accion: "reaccionar", id: M, emoji, cuerpo: "x" }), emoji).toEqual({ accion: "reaccionar", id: M, emoji });
+    }
+  });
+  it.each(["", " ", "a", "7", "#", "ok", "👍 ", " 👍", "👍a", "👍👎", "<b>", "🇲", "👩‍", "😀".repeat(33), "👨" + "‍👨".repeat(20), null, undefined, 7, ["👍"]])(
+    "reaccionar rechaza %j", (emoji) => expect(leeAccionDeMensaje({ accion: "reaccionar", id: M, emoji })).toBeNull());
+  it("reaccionar pide un mensaje", () => expect(leeAccionDeMensaje({ accion: "reaccionar", id: "x", emoji: "👍" })).toBeNull());
   it("abrir un directo: de 1 a 8 personas más", () => {
     const abre = (n: number) => leeAccionDeConversacion({ accion: "abrir_directo", otros: Array.from({ length: n }, (_, i) => id(i)) }) !== null;
     expect([abre(0), abre(1), abre(8), abre(9)]).toEqual([false, true, true, false]);

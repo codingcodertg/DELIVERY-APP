@@ -1,6 +1,7 @@
 import type { Idioma } from "@/lib/idioma";
 import { appForPath } from "@/lib/app-for-path";
 import { CUBO_DE_ADJUNTOS } from "@/lib/help-attachments";
+import { ALMACEN_DEL_CHAT } from "@/lib/chat/contrato";
 import { esEscrituraBloqueada, fetchConCorte, valorDeCapacitacion } from "@/lib/timetracker/capacitacion";
 import { mensajeDeLoQueNoSePractica } from "@/lib/practica/mensajes";
 
@@ -59,6 +60,7 @@ export { valorDeCapacitacion as valorDeEnsenanza };
 export const RPC_QUE_SOLO_LEEN = [
   "chat_mi_acceso", "chat_resumen", "chat_es_miembro", "chat_admin_conversaciones", "chat_admin_mensajes", // 441: iFloor Chat; solo leen.
   "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
+  "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
@@ -164,9 +166,11 @@ export const TABLAS_QUE_SIGUEN = [
 export const RPC_QUE_SIGUEN = [
   "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
   "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias",
-  "chat_admin_abrir", // la vista de administrador deja su rastro, que no se puede perder.
+  "chat_marcar_hilo_leido", "chat_seguir_hilo", "chat_reaccionar", // 443: lo mismo, en los hilos y las reacciones.
+  "chat_admin_abrir", "chat_admin_abrir_archivo", // la vista de administrador deja su rastro, que no se puede perder.
 ] as const;
-export const CUBOS_QUE_SIGUEN = [CUBO_DE_ADJUNTOS] as const;
+// El chat sigue en enseñanza (sus mensajes se envían de verdad): sus archivos también, o el texto llegaría sin ellos.
+export const CUBOS_QUE_SIGUEN = [CUBO_DE_ADJUNTOS, ALMACEN_DEL_CHAT] as const;
 
 /** ¿Esta petición se corta en enseñanza? Lo que corta Time Tracker, menos lo que lee y lo que sigue. */
 export function escrituraBloqueadaEnEnsenanza(metodo: string | null | undefined, url: string): boolean {

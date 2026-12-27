@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { Conversacion, FilaDeResumen } from "@/lib/chat/contrato";
+import { SIN_PARTE_2, type Capacidades, type Conversacion, type FilaDeResumen } from "@/lib/chat/contrato";
 import { usePrefs } from "@/lib/prefs";
 import { avatarColor, initials } from "@/lib/utils";
 import { textoDeError } from "@/lib/chat/vista";
@@ -22,6 +22,13 @@ export interface Entorno {
   nombreDeFila: (f: Pick<FilaDeResumen, "tipo" | "nombre" | "miembros">) => string;
   /** Ir a una conversación (null: a la lista). */
   ve: (c: string | null) => void;
+  /** Ir a un mensaje de una conversación (si es una respuesta, se abre su hilo). */
+  veMensaje: (c: string, mensaje: string) => void;
+  /** Abrir un hilo en el panel; sin «c», de la conversación abierta. */
+  abreHilo: (raiz: string, c?: string) => void;
+  cierraHilo: () => void;
+  /** La vista «Hilos» (false: cerrarla). */
+  veHilos: (si: boolean) => void;
   abre: (v: Ventana | null) => void;
   avisa: (texto: string) => void;
 }
@@ -32,6 +39,9 @@ export function useEntorno(): Entorno {
   if (!e) throw new Error("useEntorno se usa dentro del chat");
   return e;
 }
+
+/** Qué hay de la parte 2. Mientras no se sepa, nada: la pantalla es la de la parte 1. */
+export const useCapacidades = (): Capacidades => useEntorno().chat.estado.capacidades ?? SIN_PARTE_2;
 
 /** Por debajo de 900 px: o la lista o la conversación, a pantalla completa. */
 const CORTE = "(max-width: 899px)";
@@ -54,6 +64,9 @@ const TRAZOS = {
   enviar: "M4 12l16-7-6 15-3-6z",
   cerrar: "M6 6l12 12M18 6 6 18",
   abajo: "M12 5v14M6 13l6 6 6-6",
+  hilo: "M5 5h14v10h-8l-4 4v-4H5zM9 9h6M9 12h4",
+  carita: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9 10h.01M15 10h.01M8.5 14c1 1.300 2.200 2 3.500 2s2.500-.7 3.500-2",
+  callada: "M9.500 5.500A4.500 4.500 0 0 1 16.500 9c0 2.500.6 4.200 1.500 5.500M7.500 9c0 4-1.500 5.500-2 7h11M10.500 19h3M4 4l16 16",
 } as const;
 export function Icono({ de, tam = 18 }: { de: keyof typeof TRAZOS; tam?: number }) {
   return (

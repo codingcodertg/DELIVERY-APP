@@ -61,7 +61,8 @@ describe("qué se corta en enseñanza", () => {
   });
 
   it("iFloor Chat: conversar sigue; cambiar sus ajustes, no", () => {
-    for (const f of ["chat_mi_acceso", "chat_resumen", "chat_admin_conversaciones", "chat_admin_mensajes", "chat_a_quien_avisar", "chat_cierre_del_chat_viejo", ...RPC_QUE_SIGUEN]) {
+    for (const f of ["chat_mi_acceso", "chat_resumen", "chat_admin_conversaciones", "chat_admin_mensajes", "chat_a_quien_avisar", "chat_cierre_del_chat_viejo",
+      "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", ...RPC_QUE_SIGUEN]) {
       expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/${f}`), f).toBe(false);
     }
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/chat_admin_ajustes`)).toBe(true);

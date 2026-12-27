@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { RUTA_DE_ADMINISTRADOR, RUTA_DE_AJUSTES, urlDeConversacion, type FilaDeResumen } from "@/lib/chat/contrato";
+import { RUTA_DE_ADMINISTRADOR, RUTA_DE_AJUSTES, RUTA_DEL_CHAT, urlDeConversacion, type FilaDeResumen } from "@/lib/chat/contrato";
+import { hilosConNuevas } from "@/lib/chat/hilos";
 import { conAlgoNuevo, cuandoCorto, numeroDe, ordenaBarra, textoDelNumero, tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { AvisoDeLaEmpresa } from "./Aviso";
-import { Icono, Menu, Signo, useEntorno } from "./Comunes";
+import { Icono, Menu, Signo, useCapacidades, useEntorno } from "./Comunes";
 
 /** Un clic normal cambia de conversación aquí; con Ctrl, rueda, etc., el navegador abre la dirección como siempre. */
 export const clicNormal = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** La lista: canales y directos, con lo nuevo en negrita y el número de lo que me toca a mí. */
-export function BarraLateral({ abierta }: { abierta: string | null }) {
+export function BarraLateral({ abierta, enHilos = false }: { abierta: string | null; enHilos?: boolean }) {
   const { t } = usePrefs();
   const { chat, soyAdmin, vistaAdmin, telefono, nombreDeFila, abre } = useEntorno();
+  const hay = useCapacidades();
   const { filas, resumen } = chat.estado;
   const { sinLeer, canales, directos } = ordenaBarra(filas, { nombre: nombreDeFila, abierta, noLeidosArriba: telefono });
   const fila = (f: FilaDeResumen) => <Fila key={f.conversacion_id} f={f} abierta={f.conversacion_id === abierta} />;
@@ -44,6 +46,7 @@ export function BarraLateral({ abierta }: { abierta: string | null }) {
         )}
         {resumen === "listo" && (
           <>
+            {hay.hilos && <FilaDeHilos aqui={enHilos} />}
             {sinLeer.length > 0 && <Seccion titulo={t("Unread", "Sin leer")}><ul>{sinLeer.map(fila)}</ul></Seccion>}
             <Seccion titulo={t("Channels", "Canales")} mas={soyAdmin ? { etiqueta: t("Create a channel", "Crear un canal"), hace: () => abre("crear") } : undefined}>
               <ul>{canales.map(fila)}</ul>
@@ -73,6 +76,21 @@ function Seccion({ titulo, mas, children }: { titulo: string; mas?: { etiqueta: 
   );
 }
 
+/** La vista «Hilos», con cuántos de los que sigo tienen respuestas nuevas. */
+function FilaDeHilos({ aqui }: { aqui: boolean }) {
+  const { t } = usePrefs();
+  const { chat, veHilos } = useEntorno();
+  const n = hilosConNuevas(chat.estado.misHilos ?? []);
+  return (
+    <a href={RUTA_DEL_CHAT + "?v=hilos"} className={"chat-fila chat-fila-hilos" + (n > 0 ? " nueva" : "")} aria-current={aqui ? "page" : undefined}
+      onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); veHilos(true); } }}>
+      <span className="chat-signo"><Icono de="hilo" tam={16} /></span>
+      <span className="chat-fila-nombre">{t("Threads", "Hilos")}</span>
+      {n > 0 && <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} with new replies`, `${n} con respuestas nuevas`)}</span></span>}
+    </a>
+  );
+}
+
 function Fila({ f, abierta }: { f: FilaDeResumen; abierta: boolean }) {
   const { t, lang } = usePrefs();
   const { nombreDeFila, ve, telefono } = useEntorno();
@@ -85,6 +103,7 @@ function Fila({ f, abierta }: { f: FilaDeResumen; abierta: boolean }) {
         title={nombre} onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); ve(f.conversacion_id); } }}>
         <Signo de={f} />
         <span className="chat-fila-nombre">{nombre}</span>
+        {f.silenciado && <span className="chat-fila-callada" title={t("Muted", "Silenciada")}><Icono de="callada" tam={14} /><span className="chat-oculto">{t("muted", "silenciada")}</span></span>}
         {telefono && f.ultimo_en && <time dateTime={f.ultimo_en}>{cuandoCorto(f.ultimo_en, isoInTZ(new Date()), lang)}</time>}
         {n > 0
           ? <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} unread`, `${n} sin leer`)}</span></span>
