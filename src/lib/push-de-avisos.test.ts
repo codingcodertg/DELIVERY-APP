@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { kindsQuePuedenSonar, MATRIZ_DE_LA_JUNTA, SEMILLA_DE_AVISOS } from "@/lib/avisos-config";
 import { creadorPuedeAvisar, destinosDelPush, KINDS_CON_PUSH, MARCA_ANDROID, suenaEnElTelefono, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 
@@ -21,8 +21,10 @@ describe("qué suena en el teléfono", () => {
       expect(suenaEnElTelefono(k as string), String(k)).toBe(false);
     }
   });
-  it("la lista del trigger (hoy, migración 386) es la misma que la de TypeScript", () => {
-    const sql = readFileSync("supabase/migrations/386_matriz_de_avisos.sql", "utf8");
+  it("la lista fija del trigger es la misma que la de TypeScript, en la última migración que lo define", () => {
+    const ultima = readdirSync("supabase/migrations").filter((f) => /^\d+_.*\.sql$/.test(f)).sort()
+      .filter((f) => /create or replace function public\.avisa_al_telefono\(\)/.test(readFileSync("supabase/migrations/" + f, "utf8"))).at(-1)!;
+    const sql = readFileSync("supabase/migrations/" + ultima, "utf8");
     const m = sql.match(/kind = any \(array\[([^\]]*)\]\)/);
     expect(m).not.toBeNull();
     const enSql = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort();

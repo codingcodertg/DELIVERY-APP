@@ -28,7 +28,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(typeof d.title === "string" && d.title ? d.title : "iFloor", {
     body: typeof d.body === "string" ? d.body : "",
     icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    badge: "/insignia-96.png", // Android la pinta de un color: con un icono opaco sale un cuadro liso
     ...(tag ? { tag, renotify: true } : {}),
     silent: false, // en un Mac no suena si no se pide (Apple, WWDC23 10120)
     data: { url: rutaSegura(d.url), para: typeof d.para === "string" ? d.para : "" },

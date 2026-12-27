@@ -101,6 +101,9 @@ interface PushPlugin {
   checkPermissions?(): Promise<{ receive: string }>;
   requestPermissions(): Promise<{ receive: string }>;
   register(): Promise<void>;
+  createChannel?(c: { id: string; name: string; description?: string; importance?: number; visibility?: number; vibration?: boolean }): Promise<void>;
+  listChannels?(): Promise<{ channels: { id: string; importance?: number }[] }>;
+  addListener(event: "pushNotificationReceived", cb: (n: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
   addListener(event: "registration", cb: (t: { value: string }) => void): Promise<{ remove: () => void }> | { remove: () => void };
   addListener(event: "registrationError", cb: (e: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
   addListener(event: "pushNotificationActionPerformed", cb: (accion: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
@@ -363,6 +366,7 @@ export async function registerForPush(onToken: (token: string) => void, pidePerm
   try {
     const perm = pidePermiso ? await p.requestPermissions() : await p.checkPermissions?.();
     if (perm?.receive !== "granted") return false;
+    await creaElCanal(p);
     // El puente devuelve `{ remove }` sin promesa (ver `alVolverAlFrente`): solo `await`, nunca `.then`.
     oidos.push(await p.addListener("registration", (t) => { if (t?.value) onToken(t.value); }));
     oidos.push(await p.addListener("registrationError", () => { /* nothing to do; bell still works */ }));
@@ -385,6 +389,47 @@ export async function escuchaToquesDeAvisos(cb: (accion: unknown) => void): Prom
     if (!p) return false;
     // `{ remove }` directo o en promesa (ver `alVolverAlFrente`): solo `await`, nunca `.then`.
     await p.addListener("pushNotificationActionPerformed", cb);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** El canal que nombra `src/lib/fcm.ts`. Ninguna APK lo crea: sin él, Android usa uno genérico que no asoma arriba. */
+export const CANAL_DE_AVISOS = "assignments";
+/** Importancia alta (4): suena y asoma. Si ya existe, manda lo que la persona eligió en los ajustes del teléfono. */
+async function creaElCanal(p: PushPlugin): Promise<void> {
+  try {
+    // visibility -1000: en la pantalla bloqueada, lo que tenga puesto el teléfono.
+    await p.createChannel?.({ id: CANAL_DE_AVISOS, name: "Avisos / Notices", importance: 4, visibility: -1000, vibration: true });
+  } catch { /* Android 7 no tiene canales */ }
+}
+
+export interface PermisoDeAvisos {
+  permiso: "si" | "no" | "sin-pedir";
+  /** La importancia del canal en el teléfono: 0 apagado, 1-2 sin sonido, 3 suena, 4 además asoma. `null`: no se sabe. */
+  canal: number | null;
+}
+/** Qué deja hacer Android con los avisos de esta app. `null`: esta APK no tiene avisos. Por debajo de Android 13 el permiso sale siempre «sí». */
+export async function permisoDeAvisos(): Promise<PermisoDeAvisos | null> {
+  try {
+    const p = capacitor()?.Plugins?.PushNotifications;
+    if (!p?.checkPermissions) return null;
+    const r = (await p.checkPermissions()).receive;
+    const canales = await (async () => (await p.listChannels?.())?.channels)().catch(() => undefined);
+    const canal = canales?.find((c) => c.id === CANAL_DE_AVISOS)?.importance;
+    return { permiso: r === "granted" ? "si" : r === "denied" ? "no" : "sin-pedir", canal: typeof canal === "number" ? canal : null };
+  } catch {
+    return null;
+  }
+}
+
+/** Con la app delante, Android no enseña el aviso: se lo da a la página. Nunca lanza. */
+export async function escuchaAvisosConLaAppDelante(cb: (aviso: unknown) => void): Promise<boolean> {
+  try {
+    const p = capacitor()?.Plugins?.PushNotifications;
+    if (!p) return false;
+    await p.addListener("pushNotificationReceived", cb);
     return true;
   } catch {
     return false;

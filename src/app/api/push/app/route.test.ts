@@ -9,7 +9,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({
   get: (k: string) => (g.cookies.has(k) ? { value: g.cookies.get(k) } : undefined),
   set: (k: string, v: string) => void g.cookies.set(k, v), delete: (k: string) => void g.cookies.delete(k) }) }));
 vi.mock("@/lib/api-auth", () => ({ requireUser: async () => g.sesion
-  ? { ok: true, user: { id: "u1" }, supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) } } }
+  ? { ok: true, user: { id: "u1" }, supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { language: "es" } }) }) }) }), auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) } } }
   : { ok: false, response: new Response(null, { status: 401 }) } }));
 vi.mock("@/lib/impersonation", () => ({ sesionDeEntrarComo: () => g.comoOtra }));
 vi.mock("@/lib/rate-limit", () => ({ limita: async () => ({ ok: !g.tope, reset: 1 }), respuesta429: () => new Response(null, { status: 429 }) }));
@@ -23,6 +23,9 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => {
       return { error: g.error };
     } }) };
 } }));
+
+const fcm = vi.hoisted(() => ({ sendPush: vi.fn(async (t: string[], _m: { body: string; data?: Record<string, string> }) => ({ sent: t.length, dead: [] as string[] })) }));
+vi.mock("@/lib/fcm", () => fcm);
 
 import { DELETE, POST } from "@/app/api/push/app/route";
 import { COOKIE_DE_LA_APP } from "@/lib/avisos-web/olvida";
@@ -52,6 +55,27 @@ const NEGADAS: [string, () => void, number][] = [
   ["pasado el tope", () => { g.tope = true; }, 429],
 ];
 const MALOS = [undefined, null, 7, "", "corto", "con espacio " + "a".repeat(40), "a".repeat(2000)];
+
+describe("la prueba", () => {
+  const prueba = async () => { vi.useFakeTimers(); try { const r = post({ token: TOKEN, prueba: true }); await vi.advanceTimersByTimeAsync(5000); return await r; } finally { vi.useRealTimers(); } };
+  beforeEach(() => { fcm.sendPush.mockClear(); });
+  it("solo a ese teléfono, en su idioma y sin nada de nadie", async () => {
+    expect((await prueba()).status).toBe(200);
+    expect(fcm.sendPush.mock.calls).toEqual([[[TOKEN], { title: "iFloor", body: "Listo: las notificaciones funcionan en este teléfono.", data: { kind: "prueba", pantalla: "ajustes" } }]]);
+  });
+  it("si el token está muerto se borra y se dice", async () => {
+    fcm.sendPush.mockResolvedValueOnce({ sent: 0, dead: [TOKEN] });
+    const r = await prueba();
+    expect([r.status, await r.json()]).toEqual([502, { error: "no-enviada", caducada: true }]);
+    expect(g.borradas).toEqual([FILA(TOKEN)]);
+  });
+  it("sin pedirla no se manda nada, y las puertas son las mismas", async () => {
+    await post();
+    g.comoOtra = true;
+    expect((await prueba()).status).toBe(409);
+    expect(fcm.sendPush).not.toHaveBeenCalled();
+  });
+});
 
 describe("POST /api/push/app", () => {
   it("el teléfono que era de otra persona pasa a quien tiene la sesión, diga lo que diga el cuerpo", async () => {
