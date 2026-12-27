@@ -9,6 +9,7 @@ import { BotonGeneral } from "@/components/BotonGeneral";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
 import { AvisosWebAlArrancar } from "@/components/avisos-web/AvisosWebAlArrancar";
+import { PushRegistrar } from "@/components/PushRegistrar";
 import { IdentidadDelDispositivo } from "@/components/IdentidadDelDispositivo";
 import { AvisoDeEscritorio } from "@/components/AvisoDeEscritorio";
 import { ActualizacionDePlay } from "@/components/ActualizacionDePlay";
@@ -82,6 +83,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <IdentidadDelDispositivo />
           {/* Los avisos en este navegador (2026-12-26): renueva la suscripción y la pasa a quien entró. No pinta ni pregunta nada. */}
           <AvisosWebAlArrancar />
+          {/* Lo mismo para la app de Android: a nombre de quién está este teléfono. Tampoco pinta ni pregunta nada. */}
+          <PushRegistrar />
           {/* «Tu app de escritorio tiene versión nueva» (D-813): solo lo ve la app vieja (la 1.1.1 no se actualiza sola). */}
           <AvisoDeEscritorio />
           {/* La actualización obligatoria de la app Android de Google Play: tapa la pantalla, o franja si hay ruta en curso. */}

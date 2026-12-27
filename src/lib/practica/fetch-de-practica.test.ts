@@ -210,7 +210,7 @@ describe("puertas", () => {
     expect(apiQueNoSePractica("POST", "/api/notifyx")).toBe(false);
     // Lo único de `/api/push` que sigue: quitar los avisos de este navegador al salir.
     expect(apiQueNoSePractica("DELETE", "/api/push/web")).toBe(false);
-    for (const [m, r] of [["POST", "/api/push/web"], ["PUT", "/api/push/web"], ["DELETE", "/api/push"], ["DELETE", "/api/push/web/x"]]) {
+    for (const [m, r] of [["POST", "/api/push/web"], ["PUT", "/api/push/web"], ["DELETE", "/api/push"], ["DELETE", "/api/push/web/x"], ["POST", "/api/push/app"], ["DELETE", "/api/push/app"]]) {
       expect(apiQueNoSePractica(m, r), m + r).toBe(true);
     }
     const mw = leer("src/middleware.ts");

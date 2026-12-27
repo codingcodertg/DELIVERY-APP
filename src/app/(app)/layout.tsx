@@ -10,7 +10,7 @@ import { AplicaTextoGrande } from "@/components/TextoGrande";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DriverGate } from "@/components/DriverGate";
 import { AssignmentPing } from "@/components/AssignmentPing";
-import { PushRegistrar } from "@/components/PushRegistrar";
+import { PidePermisoDeAvisos } from "@/components/PushRegistrar";
 import { LocationTracker } from "@/components/LocationTracker";
 import type { Profile } from "@/lib/types";
 import { ProfileReadError } from "@/components/ProfileReadError";
@@ -77,8 +77,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AplicaTextoGrande />
         {/* Buzzes the phone when a driver is handed a stop. Renders nothing. */}
         <AssignmentPing role={me.role} />
-        {/* Records which phone to push to. Inert outside the APK. */}
-        <PushRegistrar me={me} />
+        {/* Asks for the notification permission in the APK. Which phone to push to is recorded from the root layout. */}
+        <PidePermisoDeAvisos />
         {/* Position sharing for the whole shift. Must be mounted ABOVE the
             pages: on a single screen it stopped on every navigation. */}
         {me.role === "driver" && <LocationTracker me={me} />}
