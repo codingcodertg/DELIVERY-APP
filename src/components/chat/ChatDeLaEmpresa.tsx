@@ -8,6 +8,7 @@ import { nombreDeConversacion, nombreDePersona, tituloDeLaPestana } from "@/lib/
 import { usePrefs } from "@/lib/prefs";
 import { TarjetaDeAvisosWeb } from "@/components/avisos-web/TarjetaDeAvisosWeb";
 import { useAcceso } from "./admin/useAcceso";
+import { MisNotificaciones } from "./AvisosPorCanal";
 import { BarraLateral, Esqueleto } from "./BarraLateral";
 import { ProveedorDelEntorno, useTelefono, type Entorno, type Ventana } from "./Comunes";
 import { Conversacion } from "./Conversacion";
@@ -158,6 +159,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
       {ventana === "mensaje" && <MensajeNuevo />}
       {ventana === "explorar" && <ExplorarCanales />}
       {ventana === "detalles" && abierta && <Detalles c={abierta} />}
+      {ventana === "avisos" && <MisNotificaciones />}
     </ProveedorDeRegistros>
     </ProveedorDelEntorno>
   );

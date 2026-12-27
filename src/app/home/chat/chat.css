@@ -84,6 +84,13 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-fila.callada { color: var(--gray); }
 .chat-fila-callada { flex: none; display: inline-grid; place-items: center; }
 .chat-fila-hilos { margin-bottom: 12px; }
+.chat-fila-caja { position: relative; }
+/* Los tres puntos salen al pasar por encima o al llegar con el teclado; el número se corre para no quedar debajo. */
+.chat-fila-mas { position: absolute; top: 3px; right: 4px; width: 28px; height: 28px; opacity: 0; }
+.chat-fila-mas:focus-visible { opacity: 1; }
+@media (hover: hover) { .chat-fila-caja:hover .chat-fila-mas { opacity: 1; } .chat-fila-caja:hover .chat-fila:not(:only-child) { background: var(--line); padding-right: 36px; } }
+@media (hover: none) { .chat-fila-mas { display: none; } }
+@media (pointer: coarse) { .chat-fila { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
 .chat-fila[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 .chat-fila time { flex: none; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
 
@@ -94,6 +101,7 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-conv-cabeza h2 > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-conv-tema { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); color: var(--ink-soft); }
 .chat-conv-miembros { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-soft); font-weight: 600; }
+.chat-conv-miembros.chat-campana { margin-left: 0; }
 .chat-conv-miembros:hover { background: var(--card-hover); color: var(--text); }
 /* Sin anclaje del navegador: la lista ya deja la vista en su sitio al cargar mensajes anteriores. */
 .chat-rollo { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 12px 0; position: relative; }
@@ -217,8 +225,17 @@ button.chat-de-hilo:hover { color: var(--text); text-decoration: underline; }
 .chat-casilla { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 6px 0; color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .chat-casilla input { flex: none; width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
 .chat-casilla small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12.5px; }
-.chat-avisos { margin-bottom: 12px; padding: 8px 0 2px; border-block: 1px solid var(--line); }
-.chat-avisos .chat-nota { margin-top: 6px; }
+.chat-avisos fieldset { min-width: 0; margin: 0 0 6px; padding: 0 0 6px; border: 0; border-bottom: 1px solid var(--line); }
+.chat-avisos .chat-casilla { margin: 0; }
+.chat-casilla.apagada { color: var(--gray); cursor: not-allowed; }
+.chat-avisos-pie { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
+.chat-flotante { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: var(--chat-sombra); outline: 0; }
+.chat-flotante > h3 { margin-bottom: 10px; font-size: 15px; overflow-wrap: anywhere; }
+.chat-distintas-titulo { margin-top: 16px; }
+.chat-distintas li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--row-line); }
+.chat-distintas li > span:not(.chat-foto, .chat-signo) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chat-distintas small { display: block; color: var(--ink-soft); font-size: 12.5px; }
+.chat-distintas select { flex: none; width: auto; max-width: 46%; }
 .chat-opciones { max-height: min(320px, 40vh); overflow-y: auto; margin-top: 8px; }
 .chat-elegidas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .chat-elegidas li { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; }

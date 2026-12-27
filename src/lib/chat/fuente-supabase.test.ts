@@ -49,6 +49,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+describe("misAvisos()", () => {
+  it("lo que contesta la base; null si la función no existe (sin la 450); y si falla la red, falla, para no perder lo que hubiera", async () => {
+    g.rpc.mockResolvedValue({ data: [{ canales: "nada", hilos: false, hilos_en: { a: true } }], error: null });
+    expect(await fuenteDeSupabase().misAvisos()).toEqual({ canales: "nada", hilos: false, hilos_en: { a: true } });
+    g.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "x" } });
+    expect(await fuenteDeSupabase().misAvisos()).toBeNull();
+    g.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "x" } });
+    await expect(fuenteDeSupabase().misAvisos()).rejects.toMatchObject({ codigo: "sin-conexion" });
+  });
+});
+
 describe("acceso()", () => {
   it.each([
     ["la función no existe", () => g.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "x" } })],

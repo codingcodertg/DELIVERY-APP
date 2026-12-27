@@ -233,6 +233,15 @@ describe("parte 2: reacciones, preferencias y tramos", () => {
     const s = tras(BASE, { t: "preferencias", c: "a", cambios: { silenciado: true } });
     expect([f(s).silenciado, f(s, "b").silenciado, f(s).avisos]).toEqual([true, false, "predeterminado"]);
   });
+  it("los hilos de una conversación se guardan aparte de su fila; null los quita; sin la 450 no hay dónde", () => {
+    const con = tras(BASE, { t: "mis-avisos", avisos: { canales: "todo", hilos: true, hilos_en: { b: false } } });
+    const s = tras(con, { t: "preferencias", c: "a", cambios: { avisos: "nada", avisos_hilos: false } });
+    expect(s.misAvisos).toEqual({ canales: "todo", hilos: true, hilos_en: { a: false, b: false } });
+    expect(f(s).avisos).toBe("nada");
+    expect("avisos_hilos" in f(s)).toBe(false);
+    expect(tras(s, { t: "preferencias", c: "a", cambios: { avisos_hilos: null } }).misAvisos!.hilos_en).toEqual({ b: false });
+    expect(tras(BASE, { t: "preferencias", c: "a", cambios: { avisos_hilos: false } }).misAvisos).toBeNull();
+  });
   it("un tramo de antes va aparte: ni se mezcla con lo cargado ni mueve lo leído", () => {
     const s = tras(BASE, { t: "tramo", c: "a", mensajes: [msj(-50), msj(-49)] });
     expect(ids(s)).toEqual(["m1", "m2", "m3", "m4"]);

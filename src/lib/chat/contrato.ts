@@ -28,7 +28,13 @@ export function urlDeConversacion(conversacionId: string, mensajeId?: string | n
 // Lo que hay en la base (441). Los nombres de campo son los de las columnas.
 // ---------------------------------------------------------------------------------------------------------------------
 export type TipoDeConversacion = "canal" | "directo" | "grupo";
-export type AvisosDeConversacion = "predeterminado" | "todo" | "menciones" | "nada";
+export type NivelDeAvisos = "todo" | "menciones" | "nada";
+/** «predeterminado»: lo que diga mi valor general (MisAvisos). */
+export type AvisosDeConversacion = "predeterminado" | NivelDeAvisos;
+/** chat_mis_avisos() (450): mi valor general para los canales y para los hilos, y las conversaciones con su propio valor de hilos. */
+export interface MisAvisos { canales: NivelDeAvisos; hilos: boolean; hilos_en: Readonly<Record<string, boolean>> }
+/** Lo que cambio de una conversación mía. «avisos_hilos» (450): null vuelve al valor general. */
+export type MisPreferencias = Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "oculto">> & { avisos_hilos?: boolean | null };
 
 export interface Conversacion {
   id: string;
@@ -375,7 +381,10 @@ export interface FuenteDelChat extends FuenteDeLaParte2 {
   marcarLeido(conversacionId: string, hastaSeq: number): Promise<void>;
   /** «Marcar como no leído desde aquí». */
   marcarNoLeido(conversacionId: string, desdeSeq: number): Promise<void>;
-  preferencias(conversacionId: string, cambios: Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "oculto">>): Promise<void>;
+  preferencias(conversacionId: string, cambios: MisPreferencias): Promise<void>;
+  /** Mis valores generales de avisos. null: la base aún no los tiene (sin la 450). Se pide al entrar y al reconectar. */
+  misAvisos(): Promise<MisAvisos | null>;
+  cambiarMisAvisos(cambios: Partial<Pick<MisAvisos, "canales" | "hilos">>): Promise<void>;
 
   /** Devuelve el id de la conversación (la que ya existía, si existía). */
   abrirDirecto(otros: string[]): Promise<string>;

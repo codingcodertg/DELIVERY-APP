@@ -1,5 +1,5 @@
 import type {
-  Adjunto, AdjuntoPorEnviar, Capacidades, CodigoDeError, Conversacion, FilaDeResumen, Mensaje, MiHilo, Persona, Reaccion, ResumenDeHilo, Senal,
+  Adjunto, AdjuntoPorEnviar, Capacidades, CodigoDeError, Conversacion, FilaDeResumen, Mensaje, MiHilo, MisAvisos, MisPreferencias, Persona, Reaccion, ResumenDeHilo, Senal,
 } from "@/lib/chat/contrato";
 import { conHiloLeido, enLineaPrincipal, esRespuestaSoloDeHilo, hiloNuevo, miHiloTrasRespuesta, ordenaHilos, resumeHilo, trasRespuesta } from "@/lib/chat/hilos";
 import { alternaReaccion } from "@/lib/chat/reacciones";
@@ -63,6 +63,9 @@ export interface EstadoDelChat {
   quitados: ReadonlySet<string>;
   enVivo: "esperando" | "conectado" | "sin-conexion";
 
+  /** Mis valores generales de avisos. null: aún no llegan, o la base no los tiene. */
+  misAvisos: MisAvisos | null;
+
   // ---- Parte 2 ----
   /** null: todavía no se sabe. Hasta que conste, no se enseña nada de la parte 2. */
   capacidades: Capacidades | null;
@@ -104,7 +107,8 @@ export type Accion =
   | { t: "descartar"; c: string; id: string }
   | { t: "leido"; c: string; hasta: number }
   | { t: "no-leido"; c: string; desde: number }
-  | { t: "preferencias"; c: string; cambios: Partial<Pick<FilaDeResumen, "avisos" | "silenciado">> }
+  | { t: "preferencias"; c: string; cambios: MisPreferencias }
+  | { t: "mis-avisos"; avisos: MisAvisos | null }
   // Parte 2
   | { t: "capacidades"; hay: Capacidades }
   | { t: "hilos"; c: string; desde: number; hasta: number; hilos: readonly ResumenDeHilo[] }
@@ -124,7 +128,7 @@ export type Accion =
 
 export const estadoInicial = (yo: string): EstadoDelChat => ({
   yo, filas: [], resumen: "cargando", personas: new Map(), fichas: new Map(), miembros: new Map(), publicos: null, hileras: new Map(),
-  quitados: new Set(), enVivo: "esperando",
+  quitados: new Set(), enVivo: "esperando", misAvisos: null,
   capacidades: null, hilos: new Map(), misHilos: null, misHilosFallo: false, abiertos: new Map(), raices: new Map(), reacciones: new Map(), adjuntos: new Map(),
   tramos: new Map(), mencionadoHasta: 0,
 });
@@ -325,7 +329,14 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
       const s2 = enFila(s, a.c, (f) => contadoresConPuntero(f, hasta, s.hileras.get(a.c)?.mensajes ?? [], s.yo));
       return enHilera(s2, a.c, (h) => ({ ...h, raya: hasta }));
     }
-    case "preferencias": return enFila(s, a.c, (f) => ({ ...f, ...a.cambios }));
+    case "preferencias": {
+      const { avisos_hilos, ...cambios } = a.cambios;
+      const tras = enFila(s, a.c, (f) => ({ ...f, ...cambios }));
+      if (avisos_hilos === undefined || !s.misAvisos) return tras;
+      const { [a.c]: _antes, ...resto } = s.misAvisos.hilos_en;
+      return { ...tras, misAvisos: { ...s.misAvisos, hilos_en: avisos_hilos === null ? resto : { ...resto, [a.c]: avisos_hilos } } };
+    }
+    case "mis-avisos": return { ...s, misAvisos: a.avisos };
 
     // ---- Parte 2 ----
     case "capacidades": return { ...s, capacidades: a.hay };

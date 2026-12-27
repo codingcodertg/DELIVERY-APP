@@ -62,6 +62,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
   "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
   "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
+  "chat_mis_avisos", // 450: mis propios avisos del chat; solo lee.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
@@ -167,7 +168,7 @@ export const TABLAS_QUE_SIGUEN = [
 /** Las funciones que escriben y SÍ siguen, por lo mismo: el chat (441) escribe solo por funciones. */
 export const RPC_QUE_SIGUEN = [
   "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
-  "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias",
+  "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias", "chat_poner_mis_avisos",
   "chat_marcar_hilo_leido", "chat_seguir_hilo", "chat_reaccionar", // 443: lo mismo, en los hilos y las reacciones.
   "chat_archivo_nuevo", "chat_archivo_revisado", // 443: subir un archivo a una conversación, y su revisión en el servidor.
   "chat_admin_abrir", "chat_admin_abrir_archivo", // la vista de administrador deja su rastro, que no se puede perder.

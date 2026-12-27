@@ -1,12 +1,15 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { RUTA_DE_ADMINISTRADOR, RUTA_DE_AJUSTES, RUTA_DEL_CHAT, urlDeConversacion, type FilaDeResumen } from "@/lib/chat/contrato";
 import { hilosConNuevas } from "@/lib/chat/hilos";
 import { conAlgoNuevo, cuandoCorto, numeroDe, ordenaBarra, textoDelNumero, tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
+import { MenuDeFila, SenalDeAvisos, alPedirMenu, type Punto } from "./AvisosPorCanal";
 import { Icono, Menu, Signo, useCapacidades, useEntorno } from "./Comunes";
+import type { Dedo } from "./Mensaje";
 
 /** Un clic normal cambia de conversación aquí; con Ctrl, rueda, etc., el navegador abre la dirección como siempre. */
 export const clicNormal = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
@@ -18,7 +21,8 @@ export function BarraLateral({ abierta, enHilos = false }: { abierta: string | n
   const hay = useCapacidades();
   const { filas, resumen } = chat.estado;
   const { sinLeer, canales, directos } = ordenaBarra(filas, { nombre: nombreDeFila, abierta, noLeidosArriba: telefono });
-  const fila = (f: FilaDeResumen) => <Fila key={f.conversacion_id} f={f} abierta={f.conversacion_id === abierta} />;
+  const [menu, setMenu] = useState<{ c: string; en: Punto } | null>(null);
+  const fila = (f: FilaDeResumen) => <Fila key={f.conversacion_id} f={f} abierta={f.conversacion_id === abierta} alMenu={(en) => setMenu({ c: f.conversacion_id, en })} />;
 
   return (
     <nav className="chat-lado" aria-label={t("Conversations", "Conversaciones")}>
@@ -28,6 +32,7 @@ export function BarraLateral({ abierta, enHilos = false }: { abierta: string | n
           {(cierra) => (
             <>
               <button type="button" role="menuitem" disabled={conAlgoNuevo(filas) === 0} onClick={() => { chat.hace.todoLeido(); cierra(); }}>{t("Mark everything as read", "Marcar todo como leído")}</button>
+              <button type="button" role="menuitem" onClick={() => { cierra(); abre("avisos"); }}>{t("My notifications", "Mis notificaciones")}</button>
               {soyAdmin && <Link role="menuitem" href={RUTA_DE_AJUSTES}>{t("Chat settings", "Ajustes del chat")}</Link>}
               {vistaAdmin && <Link role="menuitem" href={RUTA_DE_ADMINISTRADOR}>{t("Administrator view", "Vista de administrador")}</Link>}
             </>
@@ -58,6 +63,7 @@ export function BarraLateral({ abierta, enHilos = false }: { abierta: string | n
           </>
         )}
       </div>
+      {menu && <MenuDeFila key={menu.c + menu.en.x + "," + menu.en.y} c={menu.c} en={menu.en} onCerrar={() => setMenu(null)} />}
     </nav>
   );
 }
@@ -89,24 +95,30 @@ function FilaDeHilos({ aqui }: { aqui: boolean }) {
   );
 }
 
-function Fila({ f, abierta }: { f: FilaDeResumen; abierta: boolean }) {
+function Fila({ f, abierta, alMenu }: { f: FilaDeResumen; abierta: boolean; alMenu: (en: Punto) => void }) {
   const { t, lang } = usePrefs();
   const { nombreDeFila, ve, telefono } = useEntorno();
   const n = numeroDe(f);
   const nuevo = tieneNuevo(f);
   const nombre = nombreDeFila(f);
+  const dedo = useRef<Dedo>({ x: 0, y: 0 });
+  const opciones = t(`Options for ${nombre}`, `Opciones de ${nombre}`);
   return (
-    <li>
+    <li className="chat-fila-caja">
       <a href={urlDeConversacion(f.conversacion_id)} className={"chat-fila" + (nuevo ? " nueva" : "") + (f.silenciado && !nuevo ? " callada" : "")} aria-current={abierta ? "page" : undefined}
-        title={nombre} onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); ve(f.conversacion_id); } }}>
+        title={nombre} draggable={!telefono} {...alPedirMenu(dedo.current, alMenu)} onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); ve(f.conversacion_id); } }}>
         <Signo de={f} />
         <span className="chat-fila-nombre">{nombre}</span>
-        {f.silenciado && <span className="chat-fila-callada" title={t("Muted", "Silenciada")}><Icono de="callada" tam={14} /><span className="chat-oculto">{t("muted", "silenciada")}</span></span>}
+        <SenalDeAvisos fila={f} />
         {telefono && f.ultimo_en && <time dateTime={f.ultimo_en}>{cuandoCorto(f.ultimo_en, isoInTZ(new Date()), lang)}</time>}
         {n > 0
           ? <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} unread`, `${n} sin leer`)}</span></span>
           : nuevo && <span className="chat-oculto">{t("new messages", "mensajes nuevos")}</span>}
       </a>
+      {!telefono && (
+        <button type="button" className="chat-icono chat-fila-mas" aria-haspopup="dialog" aria-label={opciones} title={opciones}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); alMenu({ x: r.left, y: r.bottom + 4 }); }}><Icono de="puntos" tam={16} /></button>
+      )}
     </li>
   );
 }
