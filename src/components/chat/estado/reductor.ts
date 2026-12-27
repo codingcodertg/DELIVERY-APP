@@ -63,8 +63,8 @@ export interface EstadoDelChat {
   quitados: ReadonlySet<string>;
   enVivo: "esperando" | "conectado" | "sin-conexion";
 
-  /** Mis valores generales de avisos. null: aún no llegan, o la base no los tiene. */
-  misAvisos: MisAvisos | null;
+  /** Mis valores generales de avisos. undefined: no se saben (aún no llegan, o fallaron); null: la base no los tiene (sin la 450). */
+  misAvisos: MisAvisos | null | undefined;
 
   // ---- Parte 2 ----
   /** null: todavía no se sabe. Hasta que conste, no se enseña nada de la parte 2. */
@@ -128,7 +128,7 @@ export type Accion =
 
 export const estadoInicial = (yo: string): EstadoDelChat => ({
   yo, filas: [], resumen: "cargando", personas: new Map(), fichas: new Map(), miembros: new Map(), publicos: null, hileras: new Map(),
-  quitados: new Set(), enVivo: "esperando", misAvisos: null,
+  quitados: new Set(), enVivo: "esperando", misAvisos: undefined,
   capacidades: null, hilos: new Map(), misHilos: null, misHilosFallo: false, abiertos: new Map(), raices: new Map(), reacciones: new Map(), adjuntos: new Map(),
   tramos: new Map(), mencionadoHasta: 0,
 });

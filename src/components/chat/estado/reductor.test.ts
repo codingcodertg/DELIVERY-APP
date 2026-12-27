@@ -240,7 +240,8 @@ describe("parte 2: reacciones, preferencias y tramos", () => {
     expect(f(s).avisos).toBe("nada");
     expect("avisos_hilos" in f(s)).toBe(false);
     expect(tras(s, { t: "preferencias", c: "a", cambios: { avisos_hilos: null } }).misAvisos!.hilos_en).toEqual({ b: false });
-    expect(tras(BASE, { t: "preferencias", c: "a", cambios: { avisos_hilos: false } }).misAvisos).toBeNull();
+    expect(tras(BASE, { t: "preferencias", c: "a", cambios: { avisos_hilos: false } }).misAvisos).toBeUndefined();
+    expect(tras(BASE, { t: "mis-avisos", avisos: null }, { t: "preferencias", c: "a", cambios: { avisos_hilos: false } }).misAvisos).toBeNull();
   });
   it("un tramo de antes va aparte: ni se mezcla con lo cargado ni mueve lo leído", () => {
     const s = tras(BASE, { t: "tramo", c: "a", mensajes: [msj(-50), msj(-49)] });

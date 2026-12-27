@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FilaDeResumen, MisAvisos } from "./contrato";
-import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, generalDe, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel } from "./niveles";
+import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, generalDe, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel, seSabe } from "./niveles";
 
 // Que esto y la base dicen lo mismo se prueba en migracion-450.test.ts.
 const fila = (mas: Partial<FilaDeResumen> = {}): FilaDeResumen => ({
@@ -23,6 +23,11 @@ describe("qué vale en cada conversación", () => {
     expect(NIVELES.map((n) => nivelParaGuardar(fila(), n, mios({ canales: "todo" })))).toEqual(["predeterminado", "menciones", "nada"]);
     expect(nivelParaGuardar(fila({ tipo: "grupo" }), "todo", mios({ canales: "nada" }))).toBe("predeterminado");
     expect([hilosParaGuardar(true, mios()), hilosParaGuardar(false, mios())]).toEqual([null, false]);
+  });
+  it("sin saber el valor general, solo se afirma lo que no depende de él; sin la 450 (null) sí se sabe", () => {
+    expect(seSabe(fila(), undefined)).toBe(false);
+    for (const f of [fila({ avisos: "nada" }), fila({ silenciado: true }), fila({ tipo: "directo" })]) expect(seSabe(f, undefined)).toBe(true);
+    expect([seSabe(fila(), null), seSabe(fila(), mios())]).toEqual([true, true]);
   });
   it("en la lista de ajustes propios sale lo que avisa distinto, y nada archivado", () => {
     expect(esDistinta(fila(), mios({ canales: "nada" }))).toBe(false);

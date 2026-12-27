@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FilaDeResumen, NivelDeAvisos } from "@/lib/chat/contrato";
-import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel, type ComoAvisa } from "@/lib/chat/niveles";
+import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel, seSabe, type ComoAvisa } from "@/lib/chat/niveles";
 import { tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Dialogo, Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
@@ -20,7 +20,7 @@ const ICONO = { todo: "campana", menciones: "arroba", nada: "callada", silenciad
 function useMisAvisos() {
   const { chat } = useEntorno();
   const { misAvisos } = chat.estado;
-  return { mios: misAvisos ?? AVISOS_DE_FABRICA, sePuede: !!misAvisos };
+  return { mios: misAvisos ?? AVISOS_DE_FABRICA, sePuede: !!misAvisos, crudo: misAvisos };
 }
 
 function Opcion({ tipo, nombre, marcada, apagada = false, onCambia, children, explica }: {
@@ -39,9 +39,10 @@ export function OpcionesDeAvisos({ fila }: { fila: FilaDeResumen }) {
   const { t } = usePrefs();
   const { chat, abre } = useEntorno();
   const hay = useCapacidades();
-  const { mios, sePuede } = useMisAvisos();
+  const { mios, sePuede, crudo } = useMisAvisos();
   const { error, corre } = useCorre();
   const id = useId();
+  const sabe = seSabe(fila, crudo);
   const c = fila.conversacion_id;
   const nivel = nivelDe(fila, mios);
   const niveles = nivelesPara(fila, mios);
@@ -52,7 +53,7 @@ export function OpcionesDeAvisos({ fila }: { fila: FilaDeResumen }) {
         <fieldset>
           <legend className="chat-rotulo">{t("Notify me about", "Avisarme de")}</legend>
           {niveles.map((n) => (
-            <Opcion key={n} tipo="radio" nombre={id} marcada={nivel === n} apagada={fila.silenciado} onCambia={() => cambia({ avisos: nivelParaGuardar(fila, n, mios) })} explica={nivel === n ? explicaElNivel(n, t) : undefined}>
+            <Opcion key={n} tipo="radio" nombre={id} marcada={sabe && nivel === n} apagada={fila.silenciado} onCambia={() => cambia({ avisos: crudo === undefined ? n : nivelParaGuardar(fila, n, mios) })} explica={sabe && nivel === n ? explicaElNivel(n, t) : undefined}>
               {nombreDelNivel(n, t)}
             </Opcion>
           ))}
@@ -130,12 +131,13 @@ const useTitulo = (fila: FilaDeResumen) => { const { nombreDeFila } = useEntorno
 export function BotonDeAvisos({ fila }: { fila: FilaDeResumen }) {
   const { t } = usePrefs();
   const { telefono } = useEntorno();
-  const { mios } = useMisAvisos();
+  const { mios, crudo } = useMisAvisos();
   const titulo = useTitulo(fila);
+  const sabe = seSabe(fila, crudo);
   const [en, setEn] = useState<Punto | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const como = comoAvisa(fila, mios);
-  const dice = t("Notifications", "Notificaciones") + ": " + nombreDelNivel(como, t);
+  const dice = t("Notifications", "Notificaciones") + (sabe ? ": " + nombreDelNivel(como, t) : "");
   const abre = () => { const r = boton.current!.getBoundingClientRect(); setEn({ x: r.right - 340, y: r.bottom + 6 }); };
   return (
     <>
@@ -143,7 +145,7 @@ export function BotonDeAvisos({ fila }: { fila: FilaDeResumen }) {
         // Con la tarjeta abierta, tocar fuera la cierra: que este mismo toque no la vuelva a abrir.
         onPointerDown={(e) => { if (en) e.currentTarget.dataset.cierra = "1"; }}
         onClick={(e) => { const era = e.currentTarget.dataset.cierra; delete e.currentTarget.dataset.cierra; if (!era) abre(); }}>
-        <Icono de={como === "menciones" ? "timbre" : ICONO[como]} tam={telefono ? 20 : 18} />{!telefono && <> {nombreCorto(como, t)}</>}
+        <Icono de={como === "menciones" ? "timbre" : ICONO[como]} tam={telefono ? 20 : 18} />{!telefono && <> {sabe ? nombreCorto(como, t) : t("Notifications", "Notificaciones")}</>}
       </button>
       {en && <Flotante en={en} titulo={t(`Notifications · ${titulo}`, `Notificaciones · ${titulo}`)} onCerrar={() => setEn(null)}><OpcionesDeAvisos fila={fila} /></Flotante>}
     </>
@@ -209,17 +211,19 @@ export function MisNotificaciones() {
   const { t } = usePrefs();
   const { chat, abre, nombreDeFila } = useEntorno();
   const hay = useCapacidades();
-  const { mios, sePuede } = useMisAvisos();
+  const { mios, sePuede, crudo } = useMisAvisos();
   const { error, corre } = useCorre();
   const id = useId();
   const { hace } = chat;
+  const faltan = crudo === undefined;
+  useEffect(() => { if (faltan) void hace.misAvisos(); }, [faltan, hace]);
   const suyas = distintas(chat.estado.filas, mios).sort((a, b) => Number(b.tipo === "canal") - Number(a.tipo === "canal") || nombreDeFila(a).localeCompare(nombreDeFila(b)));
   const general: Record<NivelDeAvisos, string> = {
     todo: t("You get a notification for each message in your channels.", "Te avisa con cada mensaje de tus canales."),
     menciones: t("In your channels, you get a notification only when someone mentions you.", "En tus canales, te avisa solo cuando te mencionan."),
     nada: t("Your channels never notify you, not even when someone mentions you.", "Tus canales no te avisan nunca, tampoco si te mencionan."),
   };
-  const pon = (f: FilaDeResumen, x: ComoAvisa) => corre(() => hace.preferencias(f.conversacion_id, x === "silenciada" ? { silenciado: true } : { silenciado: false, avisos: nivelParaGuardar(f, x, mios) }));
+  const pon = (f: FilaDeResumen, x: ComoAvisa) => corre(() => hace.preferencias(f.conversacion_id, x === "silenciada" ? { silenciado: true } : { silenciado: false, avisos: faltan ? x : nivelParaGuardar(f, x, mios) }));
   return (
     <Dialogo titulo={t("My notifications", "Mis notificaciones")} onCerrar={() => abre(null)}>
       {sePuede ? (
@@ -236,7 +240,8 @@ export function MisNotificaciones() {
           )}
           <p className="chat-nota">{t("Direct messages always notify you, unless you mute one.", "Los mensajes directos te avisan siempre, salvo que silencies alguno.")}</p>
         </div>
-      ) : <p className="chat-nota">{t("Channels notify you when someone mentions you, and direct messages always. You can change each one from its bell.", "Los canales te avisan cuando te mencionan, y los mensajes directos siempre. Cada uno se cambia en su campana.")}</p>}
+      ) : faltan ? <p className="chat-nota">{t("Your general setting hasn't loaded. Check your connection and open this again.", "Tu valor general no ha cargado. Revisa tu conexión y vuelve a abrir esto.")}</p>
+        : <p className="chat-nota">{t("Channels notify you when someone mentions you, and direct messages always. You can change each one from its bell.", "Los canales te avisan cuando te mencionan, y los mensajes directos siempre. Cada uno se cambia en su campana.")}</p>}
       <Fallo texto={error} />
       <h3 className="chat-rotulo chat-distintas-titulo">{t("With their own setting", "Con un ajuste propio")}</h3>
       {suyas.length === 0 ? <p className="chat-nota">{t("None. To change one, use the bell at the top of the conversation.", "Ninguna. Para cambiar una, usa la campana de arriba en la conversación.")}</p> : (

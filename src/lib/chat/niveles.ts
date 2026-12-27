@@ -21,6 +21,8 @@ export const comoAvisa = (f: Fila, mios: MisAvisos): ComoAvisa => (f.silenciado 
 
 /** Elegir lo mismo que el valor general es no tener uno propio: si el general cambia después, esta lo sigue. */
 export const nivelParaGuardar = (f: Fila, n: NivelDeAvisos, mios: MisAvisos): AvisosDeConversacion => (n === generalDe(f, mios) ? "predeterminado" : n);
+/** ¿Se sabe cómo avisa? No, si depende de un valor general que no ha llegado: entonces ni se dice uno ni se guarda «predeterminado». */
+export const seSabe = (f: Fila, mios: MisAvisos | null | undefined): boolean => mios !== undefined || f.silenciado || f.tipo !== "canal" || f.avisos !== "predeterminado";
 export const hilosParaGuardar = (si: boolean, mios: MisAvisos): boolean | null => (si === mios.hilos ? null : si);
 
 /** ¿Avisa distinto del valor general? Son las que salen en «Mis notificaciones». */
