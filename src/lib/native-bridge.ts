@@ -97,10 +97,12 @@ interface BatteryGuardPlugin {
 
 /** @capacitor/push-notifications, present only in an APK built with Firebase. */
 interface PushPlugin {
+  /** No enseña nada: solo dice cómo está el permiso. */
+  checkPermissions?(): Promise<{ receive: string }>;
   requestPermissions(): Promise<{ receive: string }>;
   register(): Promise<void>;
-  addListener(event: "registration", cb: (t: { value: string }) => void): Promise<{ remove: () => void }>;
-  addListener(event: "registrationError", cb: (e: unknown) => void): Promise<{ remove: () => void }>;
+  addListener(event: "registration", cb: (t: { value: string }) => void): Promise<{ remove: () => void }> | { remove: () => void };
+  addListener(event: "registrationError", cb: (e: unknown) => void): Promise<{ remove: () => void }> | { remove: () => void };
 }
 
 /** APK 18 (PlayUpdatePlugin.java): lo que ofrece Google Play y su pantalla de actualización. */
@@ -341,23 +343,33 @@ export async function openOemBatterySettings(): Promise<void> {
 // ---- Push registration ------------------------------------------------------
 
 /**
- * Ask Firebase for this phone's token and hand it back once.
+ * Ask Firebase for this phone's token and hand it to `onToken`, now and every
+ * time Firebase changes it.
  *
- * Returns null everywhere push isn't available — a browser, or an APK built
- * before Firebase was wired in. Callers treat null as "no push on this
- * device", never as an error: the in-app bell is the record either way.
+ * `pidePermiso` decides whether Android may show its permission dialog. With
+ * false it only registers a phone that already said yes, and nobody sees
+ * anything: that is what every screen outside Deliveries uses.
+ *
+ * Returns false everywhere push isn't available — a browser, no permission, or
+ * an APK built before Firebase was wired in. Never throws: the in-app bell is
+ * the record either way. Listens on every call that returns true, so call it
+ * until it does and not again.
  */
-export async function registerForPush(onToken: (token: string) => void): Promise<boolean> {
+export async function registerForPush(onToken: (token: string) => void, pidePermiso: boolean): Promise<boolean> {
   const p = capacitor()?.Plugins?.PushNotifications;
   if (!p) return false;
+  const oidos: { remove: () => unknown }[] = [];
   try {
-    const perm = await p.requestPermissions();
-    if (perm.receive !== "granted") return false;
-    await p.addListener("registration", (t) => { if (t?.value) onToken(t.value); });
-    await p.addListener("registrationError", () => { /* nothing to do; bell still works */ });
+    const perm = pidePermiso ? await p.requestPermissions() : await p.checkPermissions?.();
+    if (perm?.receive !== "granted") return false;
+    // El puente devuelve `{ remove }` sin promesa (ver `alVolverAlFrente`): solo `await`, nunca `.then`.
+    oidos.push(await p.addListener("registration", (t) => { if (t?.value) onToken(t.value); }));
+    oidos.push(await p.addListener("registrationError", () => { /* nothing to do; bell still works */ }));
     await p.register();
     return true;
   } catch {
+    // Que el próximo intento no escuche dos veces.
+    for (const o of oidos) try { await o?.remove(); } catch { /* ya no estaba */ }
     return false;
   }
 }

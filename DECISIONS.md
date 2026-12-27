@@ -54806,3 +54806,14 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Para mandar desde otra función:** `enviaAPersona(admin, userId, { title, body, url, tag, data })` en `push-de-avisos-servidor.ts`. No mira el Notification Center: quien llama decide si toca. El chat interno nuevo debe entrar por ahí.
 **Al publicar:** primero `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` en Vercel, y después el despliegue: la pública se mete en el código al compilar.
 **No comprobado:** en un iPhone de verdad.
+
+## D-NEXT · El teléfono Android pasa a quien entra en él, y deja de sonar al salir (2026-12-26, migración 445 después de publicar)
+
+**Qué pasaba:** un teléfono que cambia de manos seguía recibiendo los avisos de la persona anterior. La app escribía `device_tokens` desde el navegador, y la política no deja a nadie tocar la fila de otro: el cambio de dueño se rechazaba en silencio. Reproducido en un Postgres en memoria (42501). Además, cerrar sesión no borraba el teléfono.
+**Cambio:** `/api/push/app`, con la llave de servicio y el dueño sacado de la sesión, como `/api/push/web` (misma puerta: `puertaDeAvisos`). Se niega dentro de «Cambiar usuario» y en modo enseñanza. El DELETE solo borra el token que se le presenta.
+**En todo el hub:** el registro se monta en el layout raíz, no solo en Entregas. La pregunta de Android por las notificaciones sigue saliendo solo en Entregas; en las demás apps se registra a quien ya dijo que sí. Quien nunca abre Entregas en un Android 13 o más sigue sin avisos hasta que los permita. Descartado: preguntar en todo el hub sin que el dueño lo pida.
+**Al salir:** el registro deja el token en una cookie httpOnly y `olvidaEsteNavegador` lo borra en cada salida del servidor: cerrar sesión, el cierre de las 20:00 y las vueltas fallidas de «Cambiar usuario». Espera como mucho 1,5 s y nunca impide salir. Lo que no se pudo borrar se reintenta en `/login`. Descartado: que la página frene el formulario de salida para avisar antes, porque un fallo ahí dejaría a alguien dentro.
+**Consecuencia:** con la sesión cerrada, ese teléfono no recibe nada hasta volver a entrar.
+**Migración 445:** quita INSERT y UPDATE a las sesiones del navegador. Va DESPUÉS de publicar la web; la web funciona igual antes y después.
+**No se borra nada:** los teléfonos mal asignados hoy se corrigen cuando alguien abre la app en ellos. Vaciar la tabla una vez es opcional y lo decide el dueño: nadie recibiría avisos en Android hasta volver a abrir la app.
+**No comprobado:** en un teléfono de verdad.

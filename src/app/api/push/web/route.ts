@@ -1,21 +1,19 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/api-auth";
-import { COOKIE_ENSENANZA, valorDeEnsenanza } from "@/lib/ensenanza-general";
-import { sesionDeEntrarComo } from "@/lib/impersonation";
-import { COOKIE_RETORNO } from "@/lib/impersonation-cookie";
 import { mismoOrigen, respuestaCsrf } from "@/lib/csrf";
 import { limita, respuesta429 } from "@/lib/rate-limit";
 import { dispositivoDeLaPeticion } from "@/lib/security/reglas";
 import { sendToSub, webListo } from "@/lib/web-push-envio";
 import { AJUSTES_DE_LA_COOKIE, COOKIE_DEL_DISPOSITIVO, olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
+import { puertaDeAvisos } from "@/lib/avisos-web/puerta";
 import { borraPorId, dispositivoRevocado, guardaSuscripcion, suscripcionValida } from "@/lib/avisos-web/servidor";
 
 // ============================================================
 // Los avisos en ESTE navegador (iPhone con el icono en la pantalla de inicio, computadora, Android sin la app).
 //   POST   { endpoint, p256dh, auth, prueba? }  guarda la suscripción a nombre de quien tiene la sesión; con `prueba`,
 //          además manda un aviso de prueba SOLO a ella.
-//   DELETE borra la fila que nombra la cookie httpOnly de este navegador, y nada más. No mira el cuerpo.
+//   DELETE borra lo que nombran las cookies httpOnly de este navegador (su suscripción y, en la app de Android, su token), y
+//          nada más. No mira el cuerpo.
 //
 // Dentro de «Cambiar usuario» la sesión es la de la OTRA persona: guardar aquí pondría el dispositivo del admin a su
 // nombre. Se niega en el servidor (409), por la cookie de retorno y por el propio token; la pantalla no es la barrera.
@@ -26,21 +24,8 @@ import { borraPorId, dispositivoRevocado, guardaSuscripcion, suscripcionValida }
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function puerta(req: Request) {
-  const auth = await requireUser();
-  if (!auth.ok) return { ok: false as const, response: auth.response };
-  const galletas = await cookies();
-  const no = (error: string, status: number) => ({ ok: false as const, response: NextResponse.json({ error }, { status }) });
-  const { data: { session } } = await auth.supabase.auth.getSession();
-  if (galletas.get(COOKIE_RETORNO)?.value || sesionDeEntrarComo(session?.access_token)) return no("suplantando", 409);
-  if (valorDeEnsenanza(galletas.get(COOKIE_ENSENANZA)?.value)) return no("ensenanza", 403);
-  const lim = await limita(req, { clave: "push-web", max: 20, ventanaSeg: 60, usuario: auth.user.id });
-  if (!lim.ok) return { ok: false as const, response: respuesta429(lim.reset) };
-  return { ok: true as const, user: auth.user, supabase: auth.supabase, galletas };
-}
-
 export async function POST(req: Request) {
-  const p = await puerta(req);
+  const p = await puertaDeAvisos(req, "push-web");
   if (!p.ok) return p.response;
   if (!webListo()) return NextResponse.json({ error: "no-disponible" }, { status: 503 });
   const cuerpo = (await req.json().catch(() => null)) as { prueba?: unknown } | null;

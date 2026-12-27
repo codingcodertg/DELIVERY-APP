@@ -154,8 +154,9 @@ export const RPC_QUE_ESCRIBEN = [
 
 /**
  * Lo que SÍ se guarda en enseñanza: hablar con la gente no es practicar con los datos. El chat (y la campana que avisa
- * al otro de un mensaje), pedir ayuda (y sus adjuntos), registrar el teléfono para los avisos y el registro de
- * seguridad (`security_events`, que no se puede perder) siguen funcionando.
+ * al otro de un mensaje), pedir ayuda (y sus adjuntos) y el registro de seguridad (`security_events`, que no se puede
+ * perder) siguen funcionando. `device_tokens` también, para quitar los teléfonos que ya no existen al mandar un aviso;
+ * poner uno a nombre de alguien, no: `/api/push/app` se niega en práctica.
  */
 export const TABLAS_QUE_SIGUEN = [
   "chat_messages", "help_messages", "help_reads", "help_requests", "device_tokens", "notifications", "security_events",
