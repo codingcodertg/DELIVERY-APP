@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Adjunto, FilaDeResumen, Mensaje, MiHilo, Reaccion, ResumenDeHilo, Senal } from "@/lib/chat/contrato";
-import { estadoInicial, reductor, type Accion, type EstadoDelChat } from "./reductor";
+import { estadoInicial, pendientesDe, reductor, type Accion, type EstadoDelChat } from "./reductor";
 
 const fila = (id: string, mas: Partial<FilaDeResumen> = {}): FilaDeResumen => ({
   conversacion_id: id, tipo: "canal", privado: false, nombre: id, tema: null, es_general: false, archivado: false, miembros: null,
@@ -249,5 +249,51 @@ describe("parte 2: reacciones, preferencias y tramos", () => {
     expect(f(s)).toEqual(f(BASE));
     expect(tras(s, { t: "quitar", c: "a", id: "m-50" }).tramos.get("a")!.map((m) => m.id)).toEqual(["m-49"]);
     expect(tras(s, { t: "tramo", c: "a", mensajes: null }).tramos.has("a")).toBe(false);
+  });
+});
+
+describe("restaurar lo que no salió", () => {
+  const p = { id: "x", conversacion_id: "a", cuerpo: "hola", menciones: [], creado_en: ahora, codigo: null };
+  const enHilo = { ...p, id: "r", hilo_de: "m2" };
+  const primera = { t: "mensajes", c: "a", parte: "primera", mensajes: [msj(1), msj(2)], hayMas: true } as const;
+  const alEntrar = (...fallidos: (typeof p)[]) => tras(estadoInicial("yo"), { t: "restaurar", fallidos }, { t: "resumen", filas: [fila("a", { ultimo_seq: 2, leido_hasta: 2 })] }, { t: "abrir", c: "a" }, { t: "cargando", c: "a", parte: "primera" });
+
+  it("de la línea principal: sale como «no se envió»; al reintentar y confirmarse queda uno solo, con el mismo id", () => {
+    const s = tras(alEntrar(p), primera);
+    expect(s.hileras.get("a")).toMatchObject({ carga: "lista", pendientes: [{ id: "x", estado: "fallo" }] });
+    const otra = tras(s, { t: "enviar", pendiente: s.hileras.get("a")!.pendientes[0] });
+    expect(otra.hileras.get("a")!.pendientes).toMatchObject([{ id: "x", estado: "enviando" }]);
+    const fin = tras(otra, { t: "confirmado", c: "a", id: "x", seq: 12, creado_en: ahora, autor_nombre: "Yo Mismo" }, { t: "mensajes", c: "a", parte: "nuevos", mensajes: [msj(12, { id: "x", autor_id: "yo" })] });
+    expect(ids(fin)).toEqual(["m1", "m2", "x"]);
+    expect(pendientesDe(fin)).toEqual([]);
+  });
+  it("de un hilo cerrado: no sale en la línea principal; al abrir el hilo sale en su panel, y ahí se reintenta", () => {
+    const s = tras(alEntrar(enHilo), primera);
+    expect(s.hileras.get("a")!.pendientes).toEqual([]);
+    expect(pendientesDe(s).map((x) => x.id)).toEqual(["r"]);   // sigue guardado mientras espera
+    const abierto = tras(s, { t: "hilo-abrir", c: "a", raiz: "m2" });
+    expect(abierto.abiertos.get("m2")).toMatchObject({ carga: "cargando", pendientes: [{ id: "r", estado: "fallo" }] });
+    const cargado = tras(abierto, { t: "hilo", raiz_id: "m2", raiz: msj(2), respuestas: [msj(5, { hilo_de: "m2" })] });
+    expect(cargado.abiertos.get("m2")).toMatchObject({ carga: "lista", raiz: { id: "m2" }, pendientes: [{ id: "r" }] });
+    // Cerrarlo y volver a abrirlo no lo pierde.
+    expect(tras(cargado, { t: "hilo-cerrar", raiz: "m2" }, { t: "hilo-abrir", c: "a", raiz: "m2" }).abiertos.get("m2")!.pendientes).toMatchObject([{ id: "r", estado: "fallo" }]);
+    const fin = tras(cargado, { t: "enviar", pendiente: cargado.abiertos.get("m2")!.pendientes[0] }, { t: "confirmado", c: "a", id: "r", seq: 9, creado_en: ahora, autor_nombre: "Yo Mismo" });
+    expect(fin.abiertos.get("m2")).toMatchObject({ pendientes: [], respuestas: [{ id: "m5" }, { id: "r" }] });
+    expect([ids(fin), pendientesDe(fin)]).toEqual([["m1", "m2"], []]);
+  });
+  it("si ya había llegado, desaparece al cargar la conversación o el hilo", () => {
+    const s = tras(alEntrar(p, enHilo), { ...primera, mensajes: [msj(1), msj(2, { id: "x", autor_id: "yo" })] });
+    expect([ids(s), pendientesDe(s).map((x) => x.id)]).toEqual([["m1", "x"], ["r"]]);
+    expect(pendientesDe(tras(s, { t: "hilo-abrir", c: "a", raiz: "m2" }, { t: "hilo", raiz_id: "m2", raiz: msj(2), respuestas: [msj(5, { id: "r", hilo_de: "m2" })] }))).toEqual([]);
+  });
+  it("dos veces es lo mismo que una, y lo que ya está a la vista no se repite", () => {
+    const uno = alEntrar(p, enHilo);
+    expect(tras(uno, { t: "restaurar", fallidos: [p, enHilo] })).toBe(uno);
+    expect(tras(BASE, { t: "restaurar", fallidos: [{ ...p, id: "m3" }] })).toBe(BASE);
+  });
+  it("si al reintentar resulta que llegó hace mucho, no se pone delante de lo cargado: saldrá con su página", () => {
+    const s = tras(alEntrar(p), { ...primera, mensajes: [msj(100), msj(101)] }, { t: "enviar", pendiente: p }, { t: "confirmado", c: "a", id: "x", seq: 12, creado_en: ahora, autor_nombre: "Yo Mismo" });
+    expect([ids(s), pendientesDe(s)]).toEqual([["m100", "m101"], []]);
+    expect(ids(tras(s, { t: "mensajes", c: "a", parte: "antiguos", mensajes: [msj(12, { id: "x" }), msj(50)] }))).toEqual(["x", "m50", "m100", "m101"]);
   });
 });

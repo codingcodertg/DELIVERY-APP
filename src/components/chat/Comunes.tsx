@@ -3,9 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SIN_PARTE_2, type Capacidades, type Conversacion, type FilaDeResumen } from "@/lib/chat/contrato";
 import { usePrefs } from "@/lib/prefs";
-import { avatarColor, initials } from "@/lib/utils";
+import { initials } from "@/lib/utils";
 import { textoDeError } from "@/lib/chat/vista";
 import { codigoDe, type Chat } from "./estado/useChat";
+import { tonoDe } from "./tono";
 
 /** Lo pequeño que comparten todas las piezas del chat: el entorno, los iconos, la foto, el diálogo y el menú. */
 
@@ -78,11 +79,11 @@ export function Icono({ de, tam = 18 }: { de: keyof typeof TRAZOS; tam?: number 
   );
 }
 
-/** La foto de una persona, o sus iniciales sobre su color de siempre. Decorativa: el nombre va escrito al lado. */
+/** La foto de una persona, o sus iniciales sobre su color de siempre (el tono lo pinta chat.css). Decorativa: el nombre va escrito al lado. */
 export function Foto({ nombre, url, clase = "" }: { nombre: string; url?: string | null; clase?: string }) {
   const foto = url && /^https?:\/\//.test(url) ? url : null;
   return (
-    <span aria-hidden className={"chat-foto " + clase} style={foto ? { backgroundImage: `url(${JSON.stringify(foto)})` } : { background: avatarColor(nombre) }}>
+    <span aria-hidden className={"chat-foto " + clase} style={foto ? { backgroundImage: `url(${JSON.stringify(foto)})` } : undefined} data-tono={foto ? undefined : tonoDe(nombre)}>
       {foto ? null : initials(nombre)}
     </span>
   );
