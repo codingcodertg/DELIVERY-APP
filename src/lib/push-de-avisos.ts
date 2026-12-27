@@ -102,6 +102,7 @@ export function destinosDelPush<S extends { endpoint: string }>(hay: { tokens: s
 export function textoDeServidor(kind: string, etiqueta: string | null, language: string | null | undefined): { title: string; body: string } {
   const es = idiomaDe(language) === "es";
   const x = etiqueta ? ` ${etiqueta}` : "";
+  const dos = etiqueta ? `: ${etiqueta}` : "";
   const t: Record<string, [string, string]> = {
     canceled: [`Order${x} was canceled`, `La orden${x} fue anulada`],
     rejected: [`Order${x} was rejected`, `La orden${x} fue rechazada`],
@@ -121,6 +122,26 @@ export function textoDeServidor(kind: string, etiqueta: string | null, language:
     fee_below_discount: [`Order${x}: the delivery fee is below the discount price — check it`, `Orden${x}: el envío está por debajo del precio con descuento — revísalo`],
     delivery_scheduled: [`New delivery scheduled: order${x}`, `Nueva entrega programada: orden${x}`],
     picked_up_not_ready_sup: [`Order${x} was picked up before it was marked ready`, `La orden${x} se recogió antes de marcarla lista`],
+    // 2026-12-27: faltaban, y salían como «Tienes un aviso nuevo». Como todos los de esta tabla, solo se usan si el aviso lo
+    // insertó un navegador (`created_by`): hoy, `approved` y `picked_up_not_ready`. Los demás los insertan funciones SECURITY
+    // DEFINER (386: `created_by` nulo) o el servidor, y esos van por `textoDelPush`; están por si alguno llega de un navegador.
+    // «Está aprobada» y no «fue aprobada»: `approved` también avisa de una orden restaurada (`restaurar-orden.ts`).
+    approved: [`Order${x} is approved — ready to prepare`, `La orden${x} está aprobada — lista para preparar`],
+    picked_up_not_ready: [`Order${x} was picked up before it was marked ready`, `La orden${x} se recogió antes de marcarla lista`],
+    tomada_por_chofer: [`A driver took order${x}`, `Un chofer tomó la orden${x}`],
+    assign_request: [`New assign request${dos}`, `Nueva solicitud de asignación${dos}`],
+    assign_request_approved: [`Your assign request was approved${dos}`, `Tu solicitud de asignación fue aprobada${dos}`],
+    assign_request_rejected: [`Your assign request was rejected${dos}`, `Tu solicitud de asignación fue rechazada${dos}`],
+    solicitud_respondida_gerente: [`A request from your store was updated${dos}`, `Se actualizó una solicitud de tu tienda${dos}`],
+    no_delivery_date_7d: [`Order${x} still has no delivery date a week after it was created`, `La orden${x} sigue sin fecha de entrega a una semana de crearse`],
+    scrap_adjusted: ["Scrap was adjusted", "Se ajustó una merma"],
+    scrap_approved: ["Scrap was approved", "Se aprobó una merma"],
+    scrap_daily_summary: ["Today's scrap summary is ready", "Ya está el resumen de merma de hoy"],
+    lead_appointment: ["A lead reached Appointment or a later stage", "Un lead llegó a Cita o a una etapa posterior"],
+    quote_created: ["A quote was made", "Se hizo una cotización"],
+    inventory_request_new: ["New inventory request", "Nueva solicitud de inventario"],
+    inventory_request_updated: ["An inventory request was updated", "Se actualizó una solicitud de inventario"],
+    employee_added: ["A new employee was added", "Se agregó un empleado nuevo"],
   };
   const par = t[kind] ?? (kind.startsWith("cliente_") ? ["New notice in Customers", "Nuevo aviso en Clientes"] : ["You have a new notice", "Tienes un aviso nuevo"]);
   return { title: es ? "RTG Hub · Aviso" : "RTG Hub · Notice", body: es ? par[1] : par[0] };

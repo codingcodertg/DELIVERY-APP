@@ -53,7 +53,7 @@ vi.mock("@/lib/push-de-avisos-servidor", () => push);
 import { POST as conversacion } from "@/app/api/chat/conversacion/route";
 import { POST as enviar } from "@/app/api/chat/enviar/route";
 import { POST as mensaje } from "@/app/api/chat/mensaje/route";
-import { ESPERA_ANTES_DE_AVISAR_MS, avisaSiNoLoVio } from "./avisos";
+import { ESPERA_ANTES_DE_AVISAR_MS, ESPERA_ANTES_DE_REINTENTAR_MS, avisaSiNoLoVio } from "./avisos";
 
 const YO = "00000000-0000-0000-0000-0000000000a0", ANA = "00000000-0000-0000-0000-0000000000a1", LUIS = "00000000-0000-0000-0000-0000000000a2";
 const C = "00000000-0000-0000-0000-0000000000c1", M = "00000000-0000-0000-0000-0000000000d1";
@@ -269,6 +269,30 @@ describe("el aviso al teléfono", () => {
   it("fuera de un hilo no se pregunta por los hilos", async () => { await corre(); expect(g.consultas.some((c) => c.tabla === "chat_hilos_seguidos")).toBe(false); });
   it("si no se puede comprobar, no suena", async () => { g.falla.chat_miembros = true; expect(await corre()).toEqual([]); });
   it("que falle uno no calla a los demás ni lanza", async () => { push.enviaAPersona.mockRejectedValueOnce(new Error("x")); expect(await corre()).toEqual([ANA, LUIS]); });
+  describe("si no llegó por un hipo, un segundo intento y ninguno más", () => {
+    const sale = (r: object) => push.enviaAPersona.mockResolvedValueOnce({ canal: "web", enviados: 0, ...r } as never);
+    const avisa = async () => {
+      vi.useFakeTimers();
+      const p = avisaSiNoLoVio({ conversacion_id: C, mensaje_id: M, seq: 7 });
+      await vi.advanceTimersByTimeAsync(ESPERA_ANTES_DE_AVISAR_MS + ESPERA_ANTES_DE_REINTENTAR_MS - 1);
+      const antes = push.enviaAPersona.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await p;
+      return { antes, a: push.enviaAPersona.mock.calls.map((c) => c[1]) };
+    };
+    it("solo a quien no le llegó, con el mismo aviso", async () => {
+      sale({ temporales: 1 }); sale({ enviados: 1 }); sale({ temporales: 1 });
+      expect(await avisa()).toEqual({ antes: 2, a: [ANA, LUIS, ANA] });
+      expect(push.enviaAPersona.mock.calls[2][2]).toEqual(push.enviaAPersona.mock.calls[0][2]);
+    });
+    it("no se repite si llegó a algún aparato, si el fallo no es de los que pasan o si la base falló", async () => {
+      sale({ enviados: 1, temporales: 1 }); sale({});
+      expect((await avisa()).a).toEqual([ANA, LUIS]);
+      push.enviaAPersona.mockClear();
+      push.enviaAPersona.mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x"));
+      expect((await avisa()).a).toEqual([ANA, LUIS]);
+    });
+  });
 });
 
 describe("mensaje", () => {

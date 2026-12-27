@@ -41,8 +41,24 @@ export function suscripcionMuerta(status: number | undefined, cuerpo: unknown): 
   return /VapidPkHashMismatch|do not correspond to the credentials used to create the subscription/i.test(String(cuerpo ?? ""));
 }
 
-/** Manda a una suscripción. `gone`: está muerta, bórrala. Nunca lanza. */
-export async function sendToSub(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string }): Promise<{ ok: boolean; gone: boolean }> {
+/**
+ * Cómo salió un envío. `gone`: la suscripción está muerta, bórrala. `temporal`: falló rápido por algo que pasa (un corte de
+ * red sin respuesta, o un 5xx), y vale la pena otro intento. Un tiempo agotado NO es temporal: el aviso puede haber llegado,
+ * y repetir esperas de 5 s atasca el barrido de todos. Un 429 tampoco: a quien pide calma no se le insiste. `estado`: el código del servicio de push, o por qué no hubo código
+ * («invalida»: ni siquiera salió, porque la suscripción guardada no sirve para cifrar).
+ */
+export interface ResultadoDelEnvio { ok: boolean; gone: boolean; temporal?: boolean; estado?: number | "timeout" | "red" | "invalida" }
+
+/** De un fallo de `web-push`, qué pasó. Sin código de respuesta, solo es de red lo que trae un `code` de Node que no sea del cifrado. */
+function estadoDelFallo(e: unknown): NonNullable<ResultadoDelEnvio["estado"]> {
+  const x = e as { statusCode?: number; code?: unknown; message?: string } | null;
+  if (typeof x?.statusCode === "number") return x.statusCode;
+  if (x?.code === "ETIMEDOUT" || /^(push|socket) timeout$/i.test(x?.message ?? "")) return "timeout";
+  return typeof x?.code === "string" && !/^ERR_(CRYPTO|INVALID|OUT_OF_RANGE)/.test(x.code) ? "red" : "invalida";
+}
+
+/** Manda a una suscripción. Nunca lanza. Cada fallo deja UNA línea en el registro, sin nada de la persona ni del aviso. */
+export async function sendToSub(sub: Sub, payload: { title: string; body: string; url?: string; tag?: string }): Promise<ResultadoDelEnvio> {
   // Sin claves VAPID no se intenta siquiera: web-push sin firmar sale a la red igual y se queda esperando, y dentro del
   // cron el trabajo entero pasaba de dos segundos a no terminar nunca.
   if (!webListo()) return { ok: false, gone: false };
@@ -63,9 +79,12 @@ export async function sendToSub(sub: Sub, payload: { title: string; body: string
     ]);
     return { ok: true, gone: false };
   } catch (e) {
-    // Un tiempo agotado NO es una suscripción muerta: perder la de alguien por un hipo de red es peor que reintentar.
-    const x = e as { statusCode?: number; body?: unknown };
-    return { ok: false, gone: suscripcionMuerta(x?.statusCode, x?.body) };
+    // Un tiempo agotado NO es una suscripción muerta: perder la de alguien por un hipo de red es peor que dejarla.
+    const estado = estadoDelFallo(e);
+    const gone = typeof estado === "number" && suscripcionMuerta(estado, (e as { body?: unknown }).body);
+    // Solo el servicio, nunca la ruta: la dirección completa es la llave para mandarle avisos a ese aparato.
+    console.error(`[web-push] ${new URL(endpoint).host} ${estado}${gone ? " (muerta: se borra)" : ""}`);
+    return { ok: false, gone, temporal: estado === "red" || (typeof estado === "number" && estado >= 500), estado };
   } finally {
     clearTimeout(reloj);
   }

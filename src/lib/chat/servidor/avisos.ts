@@ -12,6 +12,8 @@ import { DETALLE_DEL_AVISO, textoDelAviso, type DetalleDelAviso } from "../regla
  * en la campana. Con el detalle «neutro» ni siquiera se leen el autor y el texto: lo que no se lee no se puede filtrar.
  */
 export const ESPERA_ANTES_DE_AVISAR_MS = 8000;
+/** El chat no tiene barrido que lo recoja después: si no llegó a ningún aparato por un fallo rápido (red o 5xx), se intenta otra vez, una sola. */
+export const ESPERA_ANTES_DE_REINTENTAR_MS = 1500;
 
 export interface AvisoPendiente {
   conversacion_id: string; mensaje_id: string; seq: number;
@@ -55,10 +57,16 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
     // El idioma de cada quien. Si no se puede leer, inglés.
     const { data: idiomas } = await admin.from("profiles").select("id, language").in("id", faltan);
     const enEspanol = new Set(((idiomas ?? []) as { id: string; language: string | null }[]).filter((x) => x.language === "es").map((x) => x.id));
-    const r = await Promise.allSettled(faltan.map((uid) => enviaAPersona(admin, uid, textoDelAviso({
-      conversacion_id: p.conversacion_id, mensaje_id: p.mensaje_id, autor: msg.autor_nombre, cuerpo: msg.cuerpo,
-      tipo: conv.tipo, nombre: conv.nombre, privado: conv.privado, es: enEspanol.has(uid),
-    }, detalle))));
+    const r = await Promise.allSettled(faltan.map(async (uid) => {
+      const aviso = textoDelAviso({
+        conversacion_id: p.conversacion_id, mensaje_id: p.mensaje_id, autor: msg.autor_nombre, cuerpo: msg.cuerpo,
+        tipo: conv.tipo, nombre: conv.nombre, privado: conv.privado, es: enEspanol.has(uid),
+      }, detalle);
+      const uno = await enviaAPersona(admin, uid, aviso);
+      if (uno.enviados || !uno.temporales) return;
+      await new Promise((ok) => setTimeout(ok, ESPERA_ANTES_DE_REINTENTAR_MS));
+      await enviaAPersona(admin, uid, aviso);
+    }));
     const fallos = r.filter((x) => x.status === "rejected").length;
     if (fallos) console.error("[chat/aviso] sin enviar:", fallos);
   } catch (e) {
