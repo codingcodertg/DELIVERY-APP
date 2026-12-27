@@ -91,14 +91,17 @@ function Parada({ p, n, onAbrir }: { p: ParadaBreve; n: number; onAbrir: (p: Par
       <span className="chat-parada-datos">
         <span className="chat-parada-cabeza">
           <span className={"chat-parada-clase " + p.clase}>{p.clase === "entrega" ? t("Delivery", "Entrega") : t("Pickup", "Recogida")}</span>
-          <strong>{p.numero}</strong>{p.codigo && <small>{p.codigo}</small>}
+          {p.puedo_abrir && <><strong>{p.numero}</strong>{p.codigo && <small>{p.codigo}</small>}</>}
           <Etapa de={p.etapa} />
         </span>
-        {(p.cliente || p.lugar) && <span className="chat-parada-quien">{[p.cliente, p.lugar].filter(Boolean).join(" · ")}</span>}
-        <span className="chat-parada-horas">
-          {horasDeParada(p, t).map((h) => <span key={h.que} data-hora={h.que}>{h.que === "hecha" && <span aria-hidden>✓ </span>}{h.texto}</span>)}
-          <span data-pallets>{palletsDeParada(p, t)}</span>
-        </span>
+        {p.puedo_abrir && (p.cliente || p.lugar) && <span className="chat-parada-quien">{[p.cliente, p.lugar].filter(Boolean).join(" · ")}</span>}
+        {/* De la que no puedo abrir: qué es y su etapa. Ni horas ni pallets. */}
+        {p.puedo_abrir && (
+          <span className="chat-parada-horas">
+            {horasDeParada(p, t).map((h) => <span key={h.que} data-hora={h.que}>{h.que === "hecha" && <span aria-hidden>✓ </span>}{h.texto}</span>)}
+            <span data-pallets>{palletsDeParada(p, t)}</span>
+          </span>
+        )}
         {!p.puedo_abrir && <span className="chat-parada-cerrada">{t("Order not available to you", "Orden no disponible para ti")}</span>}
       </span>
     </>

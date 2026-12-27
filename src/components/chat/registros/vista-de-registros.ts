@@ -112,9 +112,10 @@ export function horasDeParada(p: Pick<ParadaBreve, "clase" | "ventana" | "llego_
   ];
 }
 
+/** "" si de esa parada no se saben los pallets (una orden que no puedo abrir). */
 export const palletsDeParada = (p: Pick<ParadaBreve, "pallets" | "a_bordo_despues">, t: Traduce): string =>
-  numeroDePallets(p.pallets) + (p.pallets === 1 ? " pallet" : " pallets")
-  + (p.a_bordo_despues === null ? "" : " · " + t("on board after: ", "a bordo después: ") + numeroDePallets(p.a_bordo_despues));
+  (p.pallets === null ? "" : numeroDePallets(p.pallets) + (p.pallets === 1 ? " pallet" : " pallets")
+  + (p.a_bordo_despues === null ? "" : " · " + t("on board after: ", "a bordo después: ") + numeroDePallets(p.a_bordo_despues)));
 
 export const cuantasParadasDice = (n: number, t: Traduce): string => (n === 1 ? t("1 stop", "1 parada") : t(`${n} stops`, `${n} paradas`));
 

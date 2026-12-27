@@ -61,18 +61,35 @@ describe("rutas", () => {
     expect(l[2]).toMatchObject({ lugar: "Pueblo Centro", ventana: "08:00-10:00", llego_en: d.arrived_at, hecha_en: d.pod_delivered_at, cliente: "Cliente Inventado Uno" });
     expect(new Set(l.map((p) => p.clave)).size).toBe(l.length);
   });
-  it("de la que no puedo abrir, su línea sin factura, cliente ni ciudad, aunque la fila los trajera", () => {
-    const ajenas = lineas(yo("sales"))!.filter((p) => p.orden_id === ORDEN.ajena);
-    expect(ajenas).toHaveLength(2);
-    for (const p of ajenas) expect(p).toMatchObject({ puedo_abrir: false, numero: "#DM102", codigo: null, cliente: null });
-    expect(ajenas[1].lugar).toBeNull();
-    expect(JSON.stringify(ajenas)).not.toMatch(/DEMO-1002|Inventado|Pueblo/);
+  it("de la que no puedo abrir: qué es, si está hecha y su etapa; ni código, ni tienda, ni ventana, ni pallets, aunque la fila los trajera", () => {
+    const todas = lineas(yo("sales"))!, ajenas = todas.filter((p) => p.orden_id === ORDEN.ajena);
+    expect(ajenas.map((p) => p.clase)).toEqual(["recogida", "entrega"]);
+    for (const p of ajenas) {
+      expect(p).toEqual({ clave: (p.clase === "entrega" ? "D|" : "P|") + ORDEN.ajena, clase: p.clase, orden_id: ORDEN.ajena, hecha: p.hecha, etapa: "picked_up",
+        numero: "", codigo: null, cliente: null, lugar: null, ventana: null, llego_en: null, hecha_en: null, pallets: null, a_bordo_despues: null, puedo_abrir: false });
+    }
+    expect(JSON.stringify(ajenas)).not.toMatch(/DM102|DEMO-1002|Inventado|Pueblo|Tienda|10:00|\b4\b/);
   });
-  it("dónde recoge: el nombre del sitio si puedo abrirla; si no, solo su tienda", () => {
+  it("con una parada cerrada, lo que queda a bordo no se da en ninguna línea: restando saldrían sus pallets", () => {
+    const todas = lineas(yo("sales"))!;
+    expect(todas.map((p) => p.a_bordo_despues)).toEqual([null, null, null, null, null, null]);
+    // Las que sí abro siguen con lo suyo.
+    expect(todas.filter((p) => p.puedo_abrir).map((p) => [p.numero, p.pallets])).toEqual([["DEMO-1001", 3], ["DEMO-1001", 3], ["DEMO-1003", 1.5], ["DEMO-1003", 1.5]]);
+    // Y quien las abre todas conserva la cuenta.
+    expect(lineas(yo("admin"))!.every((p) => p.a_bordo_despues !== null)).toBe(true);
+  });
+  it("si de una orden que abro no llegó su código, se trata como cerrada: no se inventa un nombre", () => {
+    const d = decideLaRuta(yo("admin"), A, BRUNO, HOY, TODAS);
+    const sin = d.ve ? d.ordenes.map((o) => (o.id === ORDEN.pendiente ? { ...o, order_no: undefined, order_code: undefined } : o)) : [];
+    const l = paradasDeLaRuta(yo("admin"), A, BRUNO, sin as never, true);
+    expect(l.filter((p) => p.orden_id === ORDEN.pendiente).map((p) => [p.puedo_abrir, p.numero, p.pallets])).toEqual([[false, "", null], [false, "", null]]);
+    expect(l.every((p) => p.a_bordo_despues === null)).toBe(true);
+  });
+  it("dónde recoge: el nombre del sitio si puedo abrirla; si no, nada", () => {
     const con = TODAS.map((d) => ({ ...d, pickup_name: "Proveedor Inventado" }));
     const d = decideLaRuta(yo("sales"), A, BRUNO, HOY, con);
     const l = d.ve ? paradasDeLaRuta(yo("sales"), A, BRUNO, d.ordenes, d.entera).filter((p) => p.clase === "recogida") : [];
-    expect(l.map((p) => [p.orden_id, p.lugar])).toEqual([[ORDEN.entregada, "Proveedor Inventado"], [ORDEN.ajena, "Tienda Norte"], [ORDEN.pendiente, "Proveedor Inventado"]]);
+    expect(l.map((p) => [p.orden_id, p.lugar])).toEqual([[ORDEN.entregada, "Proveedor Inventado"], [ORDEN.ajena, null], [ORDEN.pendiente, "Proveedor Inventado"]]);
   });
   it("de un chofer que no veo, solo la Intertienda que viene a mi tienda, sin la cuenta; si no hay, no está disponible", () => {
     const l = lineas(yo("sales"), HUGO)!;

@@ -33,7 +33,7 @@ import { claveDeRuta } from "./registros";
 import { olvidaQuienMira, registrosDeSupabase } from "./registros-supabase";
 
 const AHORA = Date.parse("2026-12-27T18:00:00Z"), HOY = hoyDe(AHORA);
-const PRIVADO = ["invoice_num", "invoices_extra", "po2", "account", "pickup_name", "delivery_address", "delivery_name", "devolucion_factura"];
+const PRIVADO = ["order_no", "order_code", "order_suffix", "invoice_num", "invoices_extra", "po2", "account", "pickup_name", "delivery_address", "delivery_name", "devolucion_factura"];
 const de = (tabla: string) => g.consultas.filter((c) => c.tabla === tabla);
 const ids = (c: Consulta) => c.filtros.find((f) => f[0] === "in")?.[2];
 const VENTAS = P(2), ADMIN = P(1);
@@ -133,10 +133,17 @@ describe("para elegir", () => {
 });
 
 describe("rutas", () => {
-  it("la entera: factura, cliente y dirección se piden solo de las que puedo abrir", async () => {
+  it("la entera: código, factura, cliente y dirección se piden solo de las que puedo abrir; de la otra no sale ni el código", async () => {
     const r = await registrosDeSupabase().ruta(P(3), HOY);
     expect(r).toMatchObject({ ve: true, chofer: { nombre: "Bruno Ejemplo" }, dia: HOY });
-    if (r.ve) expect(r.paradas.map((p) => p.orden_id)).toHaveLength(6);
+    if (r.ve) {
+      expect(r.paradas.map((p) => p.orden_id)).toHaveLength(6);
+      const ajenas = r.paradas.filter((p) => p.orden_id === ORDEN.ajena);
+      expect(ajenas.map((p) => [p.puedo_abrir, p.numero, p.codigo, p.lugar, p.ventana, p.pallets])).toEqual([[false, "", null, null, null, null], [false, "", null, null, null, null]]);
+      expect(JSON.stringify(ajenas)).not.toMatch(/DM102|DEMO-1002|Inventado|Tienda/);
+      expect(r.paradas.every((p) => p.a_bordo_despues === null)).toBe(true);
+      expect(r.paradas.filter((p) => p.puedo_abrir).map((p) => p.numero)).toEqual(["DEMO-1001", "DEMO-1001", "DEMO-1003", "DEMO-1003"]);
+    }
     const [decide, ...resto] = de("deliveries");
     expect(decide.columnas).toEqual(["id", "stage", "created_by", "assigned_sales_rep", "assigned_driver", "delivery_date", "order_type"]);
     expect(resto).toHaveLength(2);

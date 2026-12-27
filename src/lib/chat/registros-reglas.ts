@@ -46,14 +46,14 @@ export type OrdenQueSeVe = Pick<Delivery, "id" | "stage" | "delivery_date" | "or
 export const COLUMNAS_DE_LA_ORDEN = "id, stage, delivery_date, order_no, order_code, order_suffix, invoice_num, invoices_extra, po2, account";
 export const OPCIONALES_DE_LA_ORDEN = ["relay_step", "devolucion_num", "devolucion_factura"];
 
-/** Paso 2 de una ruta, de todas sus órdenes: con esto se ordena y se cuenta. Ni cliente, ni factura, ni dirección. */
-export type LineaDeRuta = OrdenDeRutaQueDecide & Pick<Delivery, "order_no" | "order_code" | "order_suffix" | "store" | "delivery_windows" | "est_pallets" | "actual_pallets"
+/** Paso 2 de una ruta, de todas sus órdenes: solo lo que hace falta para ponerlas en orden. Ni código, ni cliente, ni factura, ni dirección. */
+export type LineaDeRuta = OrdenDeRutaQueDecide & Pick<Delivery, "store" | "delivery_windows" | "est_pallets" | "actual_pallets"
   | "route_seq" | "load_no" | "pickup_seq" | "morning_priority" | "route_miles" | "pickup_gps_at" | "arrived_at" | "pod_delivered_at"> & Opcionales<"relay_step" | "done_sort_at"> & Partial<PrivadoDeLaLinea>;
-export const COLUMNAS_DE_LA_LINEA = "id, order_no, order_code, order_suffix, store, delivery_windows, est_pallets, actual_pallets, route_seq, load_no, pickup_seq, morning_priority, route_miles, pickup_gps_at, arrived_at, pod_delivered_at";
+export const COLUMNAS_DE_LA_LINEA = "id, store, delivery_windows, est_pallets, actual_pallets, route_seq, load_no, pickup_seq, morning_priority, route_miles, pickup_gps_at, arrived_at, pod_delivered_at";
 export const OPCIONALES_DE_LA_LINEA = ["relay_step", "done_sort_at"];
 /** Y lo que solo se pide de las que puedo abrir. */
-export type PrivadoDeLaLinea = Pick<Delivery, "invoice_num" | "invoices_extra" | "po2" | "account" | "pickup_name" | "delivery_address" | "delivery_name"> & Opcionales<"devolucion_num" | "devolucion_factura">;
-export const COLUMNAS_PRIVADAS_DE_LA_LINEA = "id, invoice_num, invoices_extra, po2, account, pickup_name, delivery_address, delivery_name";
+export type PrivadoDeLaLinea = Pick<Delivery, "order_no" | "order_code" | "order_suffix" | "invoice_num" | "invoices_extra" | "po2" | "account" | "pickup_name" | "delivery_address" | "delivery_name"> & Opcionales<"devolucion_num" | "devolucion_factura">;
+export const COLUMNAS_PRIVADAS_DE_LA_LINEA = "id, order_no, order_code, order_suffix, invoice_num, invoices_extra, po2, account, pickup_name, delivery_address, delivery_name";
 export const OPCIONALES_PRIVADAS_DE_LA_LINEA = ["devolucion_num", "devolucion_factura"];
 
 const limpio = (s: string | null | undefined): string | null => (s ?? "").trim() || null;
@@ -114,23 +114,29 @@ export function paradasDeLaRuta(yo: Yo, a: AjustesDeEntregas, c: ChoferBreve, li
   // La cuenta va sobre el orden que se enseña, para que cada línea siga a la de arriba.
   const cuenta = cuentaDePallets(enOrden.map((f) => f.cambio), capacidad).paradas;
   const ciudades = ciudadesConocidas((a.stores ?? []).map((s) => s.address));
+  /** La abro, y llegó lo suyo: sin su código no hay con qué nombrarla. */
+  const laAbro = (d: LineaDeRuta): d is LineaDeRuta & Pick<PrivadoDeLaLinea, "order_no" | "order_code" | "order_suffix"> => puedoAbrir(yo, d) && d.order_no !== undefined;
+  // Con una sola parada cerrada, lo que queda a bordo dejaría sacar sus pallets restando: no se da en toda la ruta.
+  const conCuenta = entera && ordenes.every(laAbro);
   return enOrden.flatMap((f, i): ParadaBreve[] => {
     const d = porId.get(f.tipo === "P" ? f.ordenes[0] : f.orden);
     if (!d) return [];
-    const entrega = f.tipo === "D", hecha = filaHecha(f, etapaDe), abro = puedoAbrir(yo, d);
-    // Lo privado se mira solo si puedo abrirla, aunque la fila lo trajera.
-    const p: Partial<PrivadoDeLaLinea> = abro ? d : {};
+    const entrega = f.tipo === "D", hecha = filaHecha(f, etapaDe);
+    const comun = { clave: f.tipo + "|" + d.id, clase: entrega ? "entrega" as const : "recogida" as const, orden_id: d.id, hecha, etapa: d.stage };
+    // De la que no puedo abrir: que está, qué es y en qué etapa va. Nada más, aunque la fila lo trajera.
+    if (!laAbro(d)) return [{ ...comun, numero: "", codigo: null, cliente: null, lugar: null, ventana: null, llego_en: null, hecha_en: null, pallets: null, a_bordo_despues: null, puedo_abrir: false }];
+    const p: Partial<PrivadoDeLaLinea> = d;
     const destino = isStoreToStore(d.order_type, a.order_type_rules) ? limpio(p.delivery_name) : ciudadDeEntrega(p.delivery_address, ciudades) || null;
     return [{
-      clave: f.tipo + "|" + d.id, clase: entrega ? "entrega" : "recogida", orden_id: d.id,
+      ...comun,
       ...nombraLaOrden({
         order_no: d.order_no, order_code: d.order_code, order_suffix: d.order_suffix, relay_step: d.relay_step,
         invoice_num: p.invoice_num ?? null, invoices_extra: p.invoices_extra ?? undefined, po2: p.po2 ?? null, devolucion_num: p.devolucion_num, devolucion_factura: p.devolucion_factura,
       }),
       cliente: limpio(p.account), lugar: entrega ? destino : tiendaDeRecogida({ store: d.store, pickup_name: p.pickup_name }),
       ventana: entrega && limpio(d.delivery_windows) ? fmtWindows(d.delivery_windows) : null,
-      llego_en: entrega ? d.arrived_at ?? null : null, hecha_en: hecha ? (entrega ? d.pod_delivered_at : d.pickup_gps_at) ?? null : null, hecha,
-      pallets: palletsDeLaOrden(d), a_bordo_despues: entera ? cuenta[i].despues : null, etapa: d.stage, puedo_abrir: abro,
+      llego_en: entrega ? d.arrived_at ?? null : null, hecha_en: hecha ? (entrega ? d.pod_delivered_at : d.pickup_gps_at) ?? null : null,
+      pallets: palletsDeLaOrden(d), a_bordo_despues: conCuenta ? cuenta[i].despues : null, puedo_abrir: true,
     }];
   });
 }

@@ -33,18 +33,21 @@ export interface ChoferBreve { id: string; nombre: string }
 export interface ResumenDeRuta { chofer: ChoferBreve; dia: string; paradas: number }
 export type ResumenDeRutaVista = { ve: true; resumen: ResumenDeRuta } | { ve: false };
 
-/** Una línea de la ruta: la recogida o la entrega de UNA orden. */
+/**
+ * Una línea de la ruta: la recogida o la entrega de UNA orden. Si no puedo abrir esa orden (`puedo_abrir: false`), de ella solo
+ * viaja qué es, si está hecha y en qué etapa va: ni código, ni cliente, ni lugar, ni horas, ni pallets.
+ */
 export interface ParadaBreve {
   /** Única en la ruta, para la lista. */
   clave: string;
   clase: "recogida" | "entrega";
   orden_id: string;
-  /** Si no puedo abrir la orden, solo su código. */
+  /** "" si no puedo abrir la orden. */
   numero: string;
   codigo: string | null;
   /** null también si no puedo abrir la orden. */
   cliente: string | null;
-  /** Dónde recoge; en una entrega, la ciudad (o la tienda que recibe). Nunca la dirección. Si no puedo abrir la orden: su tienda, y null en la entrega. */
+  /** Dónde recoge; en una entrega, la ciudad (o la tienda que recibe). Nunca la dirección. null si no puedo abrir la orden. */
   lugar: string | null;
   /** Solo en las entregas: la prometida al cliente, ya escrita «09:00-11:00». */
   ventana: string | null;
@@ -53,8 +56,9 @@ export interface ParadaBreve {
   /** Instante ISO real de la recogida o de la entrega. Puede faltar aunque esté hecha: para saber si lo está, «hecha». */
   hecha_en: string | null;
   hecha: boolean;
-  pallets: number;
-  /** Lo que lleva el camión después. null si solo veo parte de la ruta: la cuenta saldría mal. */
+  /** null si no puedo abrir la orden. */
+  pallets: number | null;
+  /** Lo que lleva el camión después. null si solo veo parte de la ruta, o si alguna de sus órdenes no puedo abrirla: restando saldrían sus pallets. */
   a_bordo_despues: number | null;
   etapa: string;
   puedo_abrir: boolean;
