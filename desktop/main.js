@@ -346,13 +346,23 @@ function crearVentana({ oculta = false } = {}) {
   const hubs = () => (conPestanas ? [...vistas.values()].map((v) => v.webContents) : [win.webContents]).filter((w) => !w.isDestroyed());
   // ---- La bandeja (1.7.7, bandeja.js) ----
   const textos = bandeja.textos(app.getLocale());
-  cuandoSeVea = (f) => { if (win.isDestroyed()) return; if (win.isVisible()) f(); else win.once("show", () => f()); };
+  // No sirve `isVisible()`: en Electron 33 también es false con la ventana solo minimizada.
+  let escondida = oculta;
+  win.on("show", () => { escondida = false; });
+  cuandoSeVea = (f) => { if (win.isDestroyed()) return; if (!escondida) f(); else win.once("show", () => f()); };
   muestraVentana = (id = null) => {
     if (win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-    if (conPestanas && id != null && estado && estado.activa !== id) accion({ tipo: "activar", id });
+    // Al mostrar una ventana escondida, Electron 33 le quita la protección de capturas (electron#45844, medido en la 33.4.11).
+    // Se muestra transparente, se vuelve a proteger y entonces se ve.
+    const tapada = escondida;
+    if (tapada) win.setOpacity(0);
+    try {
+      win.show();
+      win.focus();
+      if (conPestanas && id != null && estado && estado.activa !== id) accion({ tipo: "activar", id });
+      aplicaTodas();
+    } finally { if (tapada) win.setOpacity(1); }
   };
   /** ¿Está abierto Time Tracker en alguna página? Una que no contesta en 1 s no frena el cierre. */
   const hayCronometro = () => Promise.all(hubs().map((w) => Promise.race([
@@ -360,7 +370,7 @@ function crearVentana({ oculta = false } = {}) {
     new Promise((ok) => setTimeout(() => ok(false), 1000)),
   ]))).then((r) => r.includes(true));
   let alEsconder = () => {};   // la actualización pendiente del instalador propio, más abajo
-  const esconde = () => { guardaEstado(win); win.hide(); alEsconder(); };
+  const esconde = () => { guardaEstado(win); escondida = true; win.hide(); alEsconder(); };
   let cerrando = false;
   const cierraOEsconde = async () => {
     if (cerrando) return;
@@ -392,7 +402,7 @@ function crearVentana({ oculta = false } = {}) {
     if (icono) icono.setToolTip(fuera ? textos.pistaSinSesion : textos.pista);
     if (recordado) return;
     recordado = true;
-    if (!fuera || win.isVisible() || !Notification.isSupported()) return;
+    if (!fuera || !escondida || !Notification.isSupported()) return;
     recordatorio = new Notification({ ...textos.sinSesion, icon: path.join(__dirname, "build", "icon.ico") });
     recordatorio.on("click", () => muestraVentana());
     recordatorio.show();
@@ -448,6 +458,10 @@ function crearVentana({ oculta = false } = {}) {
     aplica(win, urlVisible());
     for (const h of hijas) aplica(h, h.isDestroyed() ? "" : h.webContents.getURL());
   };
+  // 1.7.7: cada vez que una ventana se muestra o cambia de estado se protege otra vez (ver muestraVentana). Electron no
+  // guarda el valor anterior: ponerle el mismo sirve.
+  const reprotege = (w, url) => { for (const ev of ["show", "restore", "maximize", "unmaximize"]) w.on(ev, () => aplica(w, url())); };
+  reprotege(win, urlVisible);
   // Olvida la respuesta, protege TODAS las ventanas (principal e hijas) y vuelve a preguntar.
   const reevalua = () => {
     esAdmin = false;
@@ -506,6 +520,7 @@ function crearVentana({ oculta = false } = {}) {
         hija.on("moved", guardaHija);
         hija.on("close", guardaHija);
         const protegeHija = (url) => aplica(hija, url);
+        reprotege(hija, () => hija.webContents.getURL());
         protegeHija(hija.webContents.getURL());
         hija.webContents.on("did-navigate", () => reevalua());
         hija.webContents.on("did-navigate-in-page", (_e, url) => protegeHija(url));
@@ -577,7 +592,7 @@ function crearVentana({ oculta = false } = {}) {
     wc.on("did-fail-load", (_e, code, desc, url, esMarcoPrincipal) => {
       if (!esMarcoPrincipal || code === -3) return;   // -3 = navegación cancelada, no es un fallo
       // Escondida no se pregunta: se reintenta sola (al prender la PC la red suele tardar).
-      if (!win.isVisible()) {
+      if (escondida) {
         setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(esPrincipal ? INICIO : (url || INICIO), { userAgent: ua }); }, 15_000);
         return;
       }
@@ -951,7 +966,7 @@ function crearVentana({ oculta = false } = {}) {
   const instalaEscondida = async () => {
     const version = bajada;
     if (!version || instalando || enPausa(version) || hijas.size || (await hayCronometro())) return false;
-    if (win.isDestroyed() || win.isVisible()) return false;
+    if (win.isDestroyed() || !escondida) return false;
     escribeJson(BANDEJA(), { ...(leeJson(BANDEJA()) || {}), cuando: Date.now() });
     instalaYa(version, true);
     return true;
@@ -1007,7 +1022,7 @@ function crearVentana({ oculta = false } = {}) {
       defaultId: 0,
       cancelId: 1,
     }).then(({ response }) => { if (response === 0) instalaYa(info.version); else anota(`luego ${info.version}`); }); };
-    if (win.isVisible()) pregunta();
+    if (!escondida) pregunta();
     else instalaEscondida().then((ya) => { if (!ya) cuandoSeVea(pregunta); }).catch(() => undefined);
   });
   const buscaActualizacion = () => autoUpdater.checkForUpdates().catch(() => undefined);

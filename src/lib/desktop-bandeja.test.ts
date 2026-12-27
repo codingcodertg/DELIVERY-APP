@@ -68,6 +68,24 @@ describe("sacar la ventana al frente al tocar un aviso", () => {
   });
 });
 
+describe("la protección de capturas al volver a mostrar la ventana (electron#45844)", () => {
+  it("se muestra transparente, se protege otra vez y entonces se ve", () => {
+    const f = main.slice(main.indexOf("muestraVentana = (id = null)"), main.indexOf("const hayCronometro"));
+    const pasos = ["win.setOpacity(0)", "win.show()", "aplicaTodas()", "win.setOpacity(1)"].map((x) => f.indexOf(x));
+    expect(pasos.every((p) => p > 0)).toBe(true);
+    expect([...pasos].sort((a, b) => a - b)).toEqual(pasos);
+  });
+  it("nadie más muestra la ventana, y la principal y las hijas se protegen al mostrarse, restaurarse o maximizarse", () => {
+    expect(main.match(/\bwin\.show\(\)/g)).toHaveLength(1);
+    expect(main).toContain('for (const ev of ["show", "restore", "maximize", "unmaximize"]) w.on(ev, () => aplica(w, url()));');
+    expect(main).toContain("reprotege(win, urlVisible);");
+    expect(main).toContain("reprotege(hija, () => hija.webContents.getURL());");
+  });
+  it("«escondida» no se confunde con minimizada, que en Electron 33 tampoco es visible", () => {
+    expect(main).not.toMatch(/win\.isVisible\(\)/);
+  });
+});
+
 describe("el instalador propio", () => {
   it("dice a Windows quién es con el mismo id del instalador; la de la Store no lo toca", () => {
     const appId = JSON.parse(readFileSync("desktop/package.json", "utf8")).build.appId;
