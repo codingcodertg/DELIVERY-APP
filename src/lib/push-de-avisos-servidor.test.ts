@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const fcm = vi.hoisted(() => ({ sendPush: vi.fn(async (t: string[], _m?: { title: string; body: string }) => ({ sent: t.length, dead: [] as string[] })), fcmConfigured: vi.fn(() => true) }));
 vi.mock("@/lib/fcm", () => fcm);
-const web = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }, _p: { body: string; url?: string }): Promise<{ ok: boolean; gone: boolean; temporal?: boolean }> => ({ ok: true, gone: false })), webListo: vi.fn(() => true) }));
+const web = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }, _p: { body: string; url?: string }): Promise<{ ok: boolean; gone: boolean; temporal?: boolean; dudoso?: boolean }> => ({ ok: true, gone: false })), webListo: vi.fn(() => true) }));
 vi.mock("@/lib/web-push-envio", () => web);
 
 import { barreAvisos, empujaAviso, enviaAPersona, rutaDelAviso } from "@/lib/push-de-avisos-servidor";
@@ -91,10 +91,10 @@ describe("repartePush: a cada aparato una vez", () => {
     fcm.sendPush.mockResolvedValueOnce({ sent: 1, dead: ["b"] });
     expect(await repartePush({ tokens: ["a", "b", "c"], subs: [], msg })).toEqual({ canal: "fcm", enviados: 1, temporales: 1 });
   });
-  it("si la app de Android tardó 5 s o más, pudo ser un tiempo agotado: no cuenta", async () => {
+  it("la app de Android: un fallo rápido se reintenta, uno lento no, y con 5 s o más pudo ser un tiempo agotado y es dudoso", async () => {
     vi.useFakeTimers();
     try {
-      for (const [ms, sale] of [[4999, { temporales: 1 }], [5000, {}]] as const) {
+      for (const [ms, sale] of [[999, { temporales: 1 }], [1000, {}], [4999, {}], [5000, { dudosos: 1 }]] as const) {
         fcm.sendPush.mockImplementationOnce(async () => { await new Promise((ok) => setTimeout(ok, ms)); return { sent: 0, dead: [] }; });
         const p = repartePush({ tokens: ["a"], subs: [], msg });
         await vi.advanceTimersByTimeAsync(ms);
@@ -173,6 +173,38 @@ describe("un fallo que pasa no pierde el aviso", () => {
     expect(sueltas).toEqual([]);
     expect((await empujaAviso(b, "n1")).enviados).toBe(0);
     expect(web.sendToSub).toHaveBeenCalledTimes(2);
+  });
+  const DUDOSO = { ok: false, gone: false, temporal: false, dudoso: true };
+  it("un aparato agotó el tiempo (pudo llegar) y otro falló rápido: NO se suelta, un solo intento a cada uno", async () => {
+    const sueltas: string[] = [], b = base({ subs: 2, sueltas });
+    web.sendToSub.mockResolvedValueOnce(DUDOSO).mockResolvedValueOnce(PASA);
+    expect((await empujaAviso(b, "n1")).enviados).toBe(0);
+    expect(await barreAvisos(b)).toEqual({ revisados: 0, enviados: 0, quedan: 0 });
+    expect(sueltas).toEqual([]);
+    expect(web.sendToSub).toHaveBeenCalledTimes(2);
+  });
+  it("la app de Android tardó 5 s y el navegador falló rápido: igual", async () => {
+    vi.useFakeTimers();
+    try {
+      const sueltas: string[] = [], b = base({ tokens: ["t1"], subs: 1, sueltas });
+      fcm.sendPush.mockImplementationOnce(async () => { await new Promise((ok) => setTimeout(ok, 5000)); return { sent: 0, dead: [] }; });
+      web.sendToSub.mockResolvedValueOnce(PASA);
+      const p = empujaAviso(b, "n1");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await p).enviados).toBe(0);
+      expect((await barreAvisos(b)).revisados).toBe(0);
+      expect(sueltas).toEqual([]);
+      expect([fcm.sendPush.mock.calls.length, web.sendToSub.mock.calls.length]).toEqual([1, 1]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("no se pudo leer una lista y en la otra hubo un dudoso: no lanza ni se suelta, y queda escrito", async () => {
+    const sueltas: string[] = [], b = base({ subs: 1, falla: { device_tokens: true }, sueltas });
+    web.sendToSub.mockResolvedValueOnce(DUDOSO);
+    expect(await enviaAPersona(b, "u1", { title: "t", body: "b" })).toEqual({ canal: "web", enviados: 0, dudosos: 1 });
+    expect(errores.mock.calls).toEqual([["[push] no se pudieron leer los teléfonos: XX000"]]);
+    web.sendToSub.mockResolvedValueOnce(DUDOSO);
+    await empujaAviso(b, "n1");
+    expect(sueltas).toEqual([]);
   });
   it("un fallo que no se arregla solo, sin aparatos, o callado por una regla: no se suelta", async () => {
     const sueltas: string[] = [];

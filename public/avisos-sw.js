@@ -11,6 +11,7 @@ function rutaSegura(url) {
   try {
     const u = new URL(String(url || "/"), self.location.origin);
     if (u.origin !== self.location.origin || decodeURIComponent(u.pathname).toLowerCase().split("/").some((s) => s === "api" || s === "auth")) return "/";
+    if (u.pathname.startsWith("//")) return "/"; // «/.//otro.com» queda en «//otro.com», que ya es otro sitio
     return u.pathname + u.search + u.hash;
   } catch (e) {
     return "/";

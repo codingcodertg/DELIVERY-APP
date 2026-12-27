@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import webpush from "web-push";
-import { sendToSub, suscripcionMuerta, webListo } from "@/lib/web-push-envio";
+import { FALLO_RAPIDO_MS, sendToSub, suscripcionMuerta, webListo } from "@/lib/web-push-envio";
 
 const SUB = { id: "1", endpoint: "https://web.push.apple.com/abc", p256dh: "p", auth: "a" };
 let envia = vi.spyOn(webpush, "sendNotification");
@@ -63,10 +63,21 @@ describe("sendToSub", () => {
     envia.mockRejectedValueOnce({ statusCode, body: "" });
     expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: false, temporal, estado: statusCode });
   });
+  it.each<[number, boolean]>([[0, true], [FALLO_RAPIDO_MS - 1, true], [FALLO_RAPIDO_MS, false], [3000, false]])("un 503 o un corte de red a los %i ms: ¿se reintenta? %s", async (ms, temporal) => {
+    vi.useFakeTimers();
+    try {
+      for (const e of [{ statusCode: 503, body: "" }, Object.assign(new Error("read"), { code: "ECONNRESET" })]) {
+        envia.mockImplementationOnce(() => new Promise((_, no) => { setTimeout(() => no(e), ms); }));
+        const p = sendToSub(SUB, { title: "t", body: "b" });
+        await vi.advanceTimersByTimeAsync(ms);
+        expect((await p).temporal).toBe(temporal);
+      }
+    } finally { vi.useRealTimers(); }
+  });
   it("ni un tiempo agotado (pudo llegar) ni una suscripción que no sirve para cifrar se reintentan", async () => {
     for (const e of [new Error("Socket timeout"), Object.assign(new Error("connect"), { code: "ETIMEDOUT" })]) {
       envia.mockRejectedValueOnce(e);
-      expect(await sendToSub(SUB, { title: "t", body: "b" })).toMatchObject({ temporal: false, estado: "timeout" });
+      expect(await sendToSub(SUB, { title: "t", body: "b" })).toEqual({ ok: false, gone: false, temporal: false, dudoso: true, estado: "timeout" });
     }
     // Con la de mentira, web-push de verdad ni sale a la red: falla al cifrar.
     envia.mockRestore();

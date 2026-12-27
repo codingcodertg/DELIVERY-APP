@@ -68,6 +68,7 @@ export function rutaDelAviso(url: unknown, origen: string): string {
   try {
     const u = new URL(String(url || "/"), origen);
     if (u.origin !== origen || decodeURIComponent(u.pathname).toLowerCase().split("/").some((s) => s === "api" || s === "auth")) return "/";
+    if (u.pathname.startsWith("//")) return "/"; // «/.//otro.com» queda en «//otro.com», que ya es otro sitio
     return u.pathname + u.search + u.hash;
   } catch {
     return "/";

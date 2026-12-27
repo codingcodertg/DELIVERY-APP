@@ -289,6 +289,9 @@ describe("el aviso al teléfono", () => {
       sale({ enviados: 1, temporales: 1 }); sale({});
       expect((await avisa()).a).toEqual([ANA, LUIS]);
       push.enviaAPersona.mockClear();
+      sale({ temporales: 1, dudosos: 1 }); sale({ dudosos: 1 }); // pudo llegar a uno: repetirlo sería doble
+      expect((await avisa()).a).toEqual([ANA, LUIS]);
+      push.enviaAPersona.mockClear();
       push.enviaAPersona.mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x"));
       expect((await avisa()).a).toEqual([ANA, LUIS]);
     });

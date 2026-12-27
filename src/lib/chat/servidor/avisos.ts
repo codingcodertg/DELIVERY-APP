@@ -12,7 +12,7 @@ import { DETALLE_DEL_AVISO, textoDelAviso, type DetalleDelAviso } from "../regla
  * en la campana. Con el detalle «neutro» ni siquiera se leen el autor y el texto: lo que no se lee no se puede filtrar.
  */
 export const ESPERA_ANTES_DE_AVISAR_MS = 8000;
-/** El chat no tiene barrido que lo recoja después: si no llegó a ningún aparato por un fallo rápido (red o 5xx), se intenta otra vez, una sola. */
+/** El chat no tiene barrido que lo recoja después: si no llegó a ningún aparato por un fallo rápido (red o 5xx) y ninguno pudo recibirlo, se intenta otra vez, una sola. */
 export const ESPERA_ANTES_DE_REINTENTAR_MS = 1500;
 
 export interface AvisoPendiente {
@@ -63,7 +63,7 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
         tipo: conv.tipo, nombre: conv.nombre, privado: conv.privado, es: enEspanol.has(uid),
       }, detalle);
       const uno = await enviaAPersona(admin, uid, aviso);
-      if (uno.enviados || !uno.temporales) return;
+      if (uno.enviados || uno.dudosos || !uno.temporales) return;
       await new Promise((ok) => setTimeout(ok, ESPERA_ANTES_DE_REINTENTAR_MS));
       await enviaAPersona(admin, uid, aviso);
     }));

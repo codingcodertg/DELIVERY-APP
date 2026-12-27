@@ -37,8 +37,8 @@ export function faltaEnLaBase(e: { code?: string; message?: string } | null | un
  * Center (para un aviso de la campana se usa `empujaAviso`, que sí). `url` es una ruta del hub («/home/…»); el mismo
  * `tag` reemplaza el aviso anterior en vez de apilarlo (uno por conversación, por ejemplo); `data` solo la lee la app de
  * Android. El texto se ve con el teléfono bloqueado: lo mínimo. Si la base no deja leer
- * una de las dos listas de aparatos, manda a la otra; lanza solo si por eso no llegó a ninguno (no saber qué aparatos tiene
- * no es lo mismo que no tener ninguno).
+ * una de las dos listas de aparatos, manda a la otra; lanza solo si no llegó a ninguno, ni pudo llegar (no saber qué
+ * aparatos tiene no es lo mismo que no tener ninguno).
  */
 export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje): ReturnType<typeof repartePush> {
   const [{ data: tokens, error: sinTokens }, { data: subs, error: sinSubs }] = await Promise.all([
@@ -56,7 +56,7 @@ export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje):
   const error = sinTokens ?? sinSubs;
   if (!error) return r;
   const codigo = error.code || "sin código";
-  if (!r.enviados) throw Object.assign(new Error(`no se pudieron leer los aparatos (${codigo})`), { code: codigo });
+  if (!r.enviados && !r.dudosos) throw Object.assign(new Error(`no se pudieron leer los aparatos (${codigo})`), { code: codigo });
   console.error(`[push] no se pudieron leer los ${sinTokens ? "teléfonos" : "navegadores"}: ${codigo}`);
   return r;
 }
@@ -106,9 +106,9 @@ export async function leeConfigDeAvisos(admin: Admin): Promise<RenglonDeAviso[] 
  *
  * Si no llegó a NINGÚN aparato por un fallo rápido que pasa (red, 5xx, base), se suelta el reclamo y lo vuelve a tomar CADA
  * barrido mientras el aviso tenga menos de `EDAD_MAXIMA_DEL_PUSH_MS`: el de pg_cron (cada 2 min) y el que lanza cada inserción
- * de un aviso que suena. No hay contador: el tope es la edad. Un tiempo agotado no se suelta (`sendToSub`): puede haber
- * llegado, y volver a esperar 5 s por él en cada barrido dejaría sin salir a los que van detrás. Si llegó a alguno no se suelta: ese lo recibiría otra vez. Y lo que se calló por
- * una regla (Notification Center, quien lo creó no puede avisar, no hay aparatos) se queda reclamado.
+ * de un aviso que suena. No hay contador: el tope es la edad. Lo que falla despacio no se suelta
+ * (`sendToSub`): repetir la espera en cada barrido dejaría sin salir a los que van detrás. Si llegó a alguno, o pudo llegar
+ * (`dudosos`), tampoco: ese aparato lo recibiría otra vez. Y lo que se calló por una regla (Notification Center, quien lo creó no puede avisar, no hay aparatos) se queda reclamado.
  */
 export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), configDada?: RenglonDeAviso[] | null): Promise<{ enviados: number; canal?: string | null; omitido?: string }> {
   // Notification Center (387): lo que el admin apagó no suena; lo que encendió con push, sí.
@@ -187,7 +187,7 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), 
     await suelta("base " + ((e as { code?: string }).code ?? "sin código"));
     return { enviados: 0, omitido: "error" };
   }
-  if (!r.enviados && r.temporales) await suelta(`${r.temporales} fallos que pasan`);
+  if (!r.enviados && !r.dudosos && r.temporales) await suelta(`${r.temporales} fallos que pasan`);
   return { enviados: r.enviados, canal: r.canal };
 }
 

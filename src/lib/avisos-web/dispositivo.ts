@@ -19,7 +19,7 @@ export const CADA_CUANTO_SE_GUARDA_MS = 10 * 60_000;
 /** Lo mínimo entre dos intentos que fallan: ni volver a la pestaña ni el reloj insisten antes. El botón «Encender», sí. */
 export const ESPERA_TRAS_FALLO_MS = 60_000;
 
-export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number; /** Cuándo falló el último intento; 0 si salió bien. */ fallo?: number }
+export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number; /** Cuándo falló el último intento; 0 si salió bien. */ fallo?: number; /** A nombre de quién era ese intento. */ falloDe?: string | null }
 type Almacen = Pick<Storage, "getItem" | "setItem">;
 
 export interface Navegador {
@@ -40,7 +40,7 @@ export function leeMarca(a: Almacen): Marca | null {
   try {
     const m = JSON.parse(a.getItem(CLAVE_MARCA) ?? "null") as Partial<Marca> | null;
     if (!m || typeof m.quiere !== "boolean") return null;
-    return { quiere: m.quiere, de: typeof m.de === "string" ? m.de : null, endpoint: typeof m.endpoint === "string" ? m.endpoint : null, guardado: Number(m.guardado) || 0, fallo: Number(m.fallo) || 0 };
+    return { quiere: m.quiere, de: typeof m.de === "string" ? m.de : null, endpoint: typeof m.endpoint === "string" ? m.endpoint : null, guardado: Number(m.guardado) || 0, fallo: Number(m.fallo) || 0, falloDe: typeof m.falloDe === "string" ? m.falloDe : null };
   } catch {
     return null;
   }
@@ -132,6 +132,7 @@ async function olvida(n: Navegador): Promise<boolean> {
 const RECHAZOS = [401, 403, 409];
 
 async function guarda(n: Navegador, sub: PushSubscription, userId: string): Promise<boolean> {
+  const antes = leeMarca(n.almacen);
   const { ok, estado } = await pide(n, "POST", cuerpo(sub));
   const ahora = (n.ahora ?? Date.now)();
   // Se lee otra vez: mientras el POST iba y venía pudieron tocar «Apagar», y eso manda.
@@ -141,11 +142,17 @@ async function guarda(n: Navegador, sub: PushSubscription, userId: string): Prom
     await sub.unsubscribe().catch(() => false);
     return false;
   }
+  // Apagaron y encendieron otra vez en ese rato: la marca ya es de otra suscripción (o la está esperando) y esta es vieja.
+  // Solo se pide guardar la nueva pronto: la cookie de este navegador puede haberse quedado con la fila vieja.
+  if (marca && marca.endpoint !== sub.endpoint && marca.endpoint !== (antes?.endpoint ?? null)) {
+    if (ok && marca.de) escribeMarca(n.almacen, { ...marca, guardado: 0 });
+    return ok;
+  }
   if (ok) escribeMarca(n.almacen, { quiere: true, de: userId, endpoint: sub.endpoint, guardado: ahora });
   // Ya estaba guardada así y falló un momento: sigue encendida, y se reintenta en la siguiente vuelta.
-  else if (marca?.de === userId && marca.endpoint === sub.endpoint && !RECHAZOS.includes(estado)) escribeMarca(n.almacen, { ...marca, fallo: ahora });
+  else if (marca?.de === userId && marca.endpoint === sub.endpoint && !RECHAZOS.includes(estado)) escribeMarca(n.almacen, { ...marca, fallo: ahora, falloDe: userId });
   // Un alta que no llegó, o un rechazo: «la quiere, pero sin dueño». El control sale apagado y se reintenta.
-  else escribeMarca(n.almacen, { quiere: true, de: null, endpoint: sub.endpoint, guardado: 0, fallo: ahora });
+  else escribeMarca(n.almacen, { quiere: true, de: null, endpoint: sub.endpoint, guardado: 0, fallo: ahora, falloDe: userId });
   return ok;
 }
 
@@ -258,7 +265,8 @@ export async function ponAlDia(n: Navegador, userId: string | null | undefined, 
     if (!marca && !registros.length) return;
     const ahora = (n.ahora ?? Date.now)();
     const desdeElFallo = ahora - (marca?.fallo || -Infinity);
-    if (desdeElFallo >= 0 && desdeElFallo < ESPERA_TRAS_FALLO_MS) return;
+    // La espera es de quien falló: si entró otra persona, la suya se guarda ya.
+    if (marca?.falloDe === userId && desdeElFallo >= 0 && desdeElFallo < ESPERA_TRAS_FALLO_MS) return;
     const reciente = marca?.de === userId && ahora - marca.guardado < CADA_CUANTO_SE_GUARDA_MS;
     // Con otra dirección que la guardada (el navegador la cambió solo), se guarda ya: a la vieja no llega nada.
     if (reciente && (await laViva(n))?.endpoint === marca.endpoint) return;
@@ -270,8 +278,13 @@ export async function ponAlDia(n: Navegador, userId: string | null | undefined, 
   } catch { /* se reintenta en la próxima carga */ }
 }
 
-/** Cuánto falta para volver a guardar. Sin nada guardado, o si tocaba y no se pudo, otra vuelta entera. */
+/**
+ * Cuánto falta para volver a guardar. Si estaba guardada y falló un momento, lo que quede de la espera corta. Sin dueño (un
+ * alta que no llegó, un rechazo), otra vuelta entera: un navegador rechazado no pregunta cada minuto.
+ */
 export function esperaDelReloj(marca: Marca | null, ahora: number): number {
+  const trasElFallo = marca?.de && marca.fallo ? marca.fallo + ESPERA_TRAS_FALLO_MS - ahora : 0;
+  if (trasElFallo > 0 && trasElFallo <= ESPERA_TRAS_FALLO_MS) return trasElFallo + 1000;
   const falta = marca?.de ? marca.guardado + CADA_CUANTO_SE_GUARDA_MS - ahora : 0;
   return falta > 0 && falta <= CADA_CUANTO_SE_GUARDA_MS ? falta + 1000 : CADA_CUANTO_SE_GUARDA_MS;
 }

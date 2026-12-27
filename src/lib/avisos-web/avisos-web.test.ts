@@ -254,6 +254,52 @@ describe("el ciclo de la suscripción", () => {
       expect(await estaSuscrito(x.n)).toBe(true);
     }
   });
+  it("falla una persona y entra otra a los 10 segundos: la segunda se guarda ya, la espera no es suya", async () => {
+    let estado = 200;
+    const x = navegador({ guarda: () => ({ status: estado }) });
+    await enciende(x.n, "u1");
+    x.pasan(11);
+    estado = 503;
+    await ponAlDia(x.n, "u1", si);
+    estado = 200;
+    x.pasan(10 / 60);
+    await ponAlDia(x.n, "u1", si);
+    expect(x.pedidos).toHaveLength(2);
+    await ponAlDia(x.n, "u2", si);
+    expect(x.pedidos).toHaveLength(3);
+    expect(x.marca()?.de).toBe("u2");
+  });
+  it("el reloj tras un fallo: un minuto si estaba guardada, la vuelta entera si la rechazaron", async () => {
+    for (const [no, espera] of [[503, 51_000], [403, CADA_CUANTO_SE_GUARDA_MS]] as const) {
+      let estado: number = 200;
+      const x = navegador({ guarda: () => ({ status: estado }) });
+      await enciende(x.n, "u1");
+      x.pasan(11);
+      estado = no;
+      await ponAlDia(x.n, "u1", si);
+      expect(esperaDelReloj(x.marca(), x.ahora() + 10_000)).toBe(espera);
+    }
+  });
+  it("apagar y encender con un guardado viejo en camino: manda la suscripción nueva, y se vuelve a guardar pronto", async () => {
+    const x = navegador();
+    await enciende(x.n, "u1");
+    x.pasan(11);
+    let soltar = () => {}, salio = () => {};
+    const freno = new Promise<void>((r) => { soltar = r; }), enCamino = new Promise<void>((r) => { salio = r; });
+    const lento = { ...x.n, fetch: (async (u: string, i: RequestInit) => { const r = await x.n.fetch(u, i); salio(); await freno; return r; }) as unknown as typeof fetch };
+    const vuelta = ponAlDia(lento, "u1", si);
+    await enCamino;
+    await apaga(x.n);
+    expect(await enciende(x.n, "u1")).toEqual({ ok: true });
+    const nueva = x.marca()!.endpoint;
+    soltar();
+    await vuelta;
+    expect(nueva).toBe("https://web.push.apple.com/2");
+    expect(x.marca()).toMatchObject({ quiere: true, de: "u1", endpoint: nueva });
+    await ponAlDia(x.n, "u1", si);
+    expect(x.pedidos.at(-1)?.body.endpoint).toBe(nueva);
+    expect(x.marca()?.guardado).toBe(x.ahora());
+  });
   it("el reloj despierta justo después de que toque guardar, y no se acelera si no se pudo", async () => {
     const x = navegador();
     expect(esperaDelReloj(null, x.ahora())).toBe(CADA_CUANTO_SE_GUARDA_MS);
@@ -486,7 +532,7 @@ describe("tocar un aviso: qué contesta cada pestaña", () => {
   });
   it("la página vuelve a mirar la ruta: nunca sale del sitio ni va a /api o /auth", () => {
     for (const mala of ["https://evil.com/x", "//evil.com", "javascript:alert(1)", "/api/push/web", "/auth/signout", "", null, undefined]) expect(rutaDelAviso(mala, "https://ifloor.work")).toBe("/");
-    for (const mala of ["/timetracker/api/x", "/timetracker/clock-in/api/cron", "/x/AUTH/y", "/%61pi/x", "/x%2Fapi", "/%zz"]) expect(rutaDelAviso(mala, "https://ifloor.work")).toBe("/");
+    for (const mala of ["/timetracker/api/x", "/timetracker/clock-in/api/cron", "/x/AUTH/y", "/%61pi/x", "/x%2Fapi", "/%zz", "/.//evil.com", "/x/..//evil.com"]) expect(rutaDelAviso(mala, "https://ifloor.work")).toBe("/");
     for (const buena of ["/authx", "/apiary", "/home/chat?c=1&m=2"]) expect(rutaDelAviso(buena, "https://ifloor.work")).toBe(buena);
   });
   it("no está libre con un campo a medias, aunque la ventana no tenga el foco; el chat, solo si edita o tiene un diálogo", () => {
@@ -572,7 +618,7 @@ describe("el service worker", () => {
     for (const malo of ["https://evil.com/x", "//evil.com", "javascript:alert(1)", "/api/push/web", "/auth/signout", "", null]) {
       expect(await arranca().toca(malo)).toEqual(["open /"]);
     }
-    for (const mala of ["/timetracker/api/x", "/timetracker/clock-in/api/cron", "/x/AUTH/y", "/%61pi/x", "/x%2Fapi", "/%zz"]) expect(await arranca().toca(mala)).toEqual(["open /"]);
+    for (const mala of ["/timetracker/api/x", "/timetracker/clock-in/api/cron", "/x/AUTH/y", "/%61pi/x", "/x%2Fapi", "/%zz", "/.//evil.com", "/x/..//evil.com"]) expect(await arranca().toca(mala)).toEqual(["open /"]);
     for (const buena of ["/authx", "/apiary", "/home/chat?c=1&m=2"]) expect(await arranca().toca(buena)).toEqual(["open " + buena]);
     expect(await arranca().toca("/home/personalizar")).toEqual(["open /home/personalizar"]);
   });

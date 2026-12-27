@@ -23,7 +23,7 @@ const req = createRequire(import.meta.url);
 const ece = createRequire(req.resolve("web-push"))("http_ece") as { decrypt: (b: Buffer, p: { version: "aes128gcm"; privateKey: ReturnType<typeof createECDH>; authSecret: Buffer }) => Buffer };
 
 interface Peticion { host: string; path: string; method: string; headers: Record<string, string | number>; cuerpo: Buffer }
-type Contestacion = { estado: number; cuerpo?: string } | { error: string } | "calla";
+type Contestacion = { estado: number; cuerpo?: string; tarda?: number } | { error: string } | "calla";
 const recibido: Peticion[] = [];
 let contesta: Contestacion = { estado: 201 };
 /** Lo que contesta a UN aparato, si no es lo mismo que a los demás. */
@@ -38,7 +38,8 @@ const espia = vi.spyOn(https, "request").mockImplementation(((o: { hostname: str
       recibido.push({ host: o.hostname, path: o.path, method: o.method, headers: o.headers, cuerpo: Buffer.concat(trozos) });
       const c = porRuta[o.path] ?? contesta;
       if (c === "calla") return;
-      queueMicrotask(() => {
+      const luego = "tarda" in c && c.tarda ? (f: () => void) => { setTimeout(f, c.tarda); } : queueMicrotask;
+      luego(() => {
         if ("error" in c) { p.emit("error", Object.assign(new Error("red"), { code: c.error })); return; }
         const r = Object.assign(new EventEmitter(), { statusCode: c.estado, headers: {} });
         cb(r);
@@ -134,7 +135,7 @@ describe("lo que contesta el servicio de push", () => {
     expect(await repartePush({ tokens: [], subs: [navegador().sub], msg: { title: "T", body: "B" } })).toEqual({ canal: "web", enviados: 0 });
     expect(errores.mock.calls).toEqual([["[web-push] fcm.googleapis.com 429"]]);
   });
-  it("no contesta: se deja a los 5 s, y no se cuenta para reintentar (pudo llegar)", async () => {
+  it("no contesta: se deja a los 5 s, y es dudoso: pudo llegar, no se reintenta", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     contesta = "calla";
     let listo = false;
@@ -142,7 +143,7 @@ describe("lo que contesta el servicio de push", () => {
     await vi.advanceTimersByTimeAsync(4999);
     expect([recibido.length, listo]).toEqual([1, false]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(await p).toEqual({ canal: "web", enviados: 0 });
+    expect(await p).toEqual({ canal: "web", enviados: 0, dudosos: 1 });
     expect(errores.mock.calls).toEqual([["[web-push] fcm.googleapis.com timeout"]]);
   });
 });
@@ -179,25 +180,36 @@ describe("el barrido con un servicio de push que falla delante", () => {
   const sanos = Array.from({ length: 10 }, (_, i) => "/a" + (20 + i));
   afterEach(() => { for (const k of Object.keys(porRuta)) delete porRuta[k]; });
 
+  /** Un barrido con reloj falso; devuelve lo que contestó y cuánto tardó. */
+  const barre = async (b: never) => {
+    const empezo = Date.now();
+    let tardo = -1;
+    const p = barreAvisos(b).finally(() => { tardo = Date.now() - empezo; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    return { ...(await p), tardo };
+  };
+
   it("20 que agotan el tiempo no dejan sin salir a los 10 sanos de detrás, y ninguno se intenta dos veces", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     for (let i = 0; i < 20; i++) porRuta["/a" + i] = "calla";
     const { b, filas } = cola(30);
-    /** Un barrido con su reloj; devuelve lo que contestó y cuánto tardó. */
-    const barre = async () => {
-      const empezo = Date.now();
-      let tardo = -1;
-      const p = barreAvisos(b).finally(() => { tardo = Date.now() - empezo; });
-      await vi.advanceTimersByTimeAsync(60_000);
-      return { ...(await p), tardo };
-    };
     // A los 45 s no se toma otro: nueve de 5 s, y el resto sigue sin reclamar.
-    expect(await barre()).toEqual({ revisados: 9, enviados: 0, quedan: 21, tardo: TOPE_DEL_BARRIDO_MS });
+    expect(await barre(b)).toEqual({ revisados: 9, enviados: 0, quedan: 21, tardo: TOPE_DEL_BARRIDO_MS });
     expect(filas.filter((f) => !f.pushed_at)).toHaveLength(21);
-    expect(await barre()).toMatchObject({ revisados: 9, enviados: 0, quedan: 12 });
-    expect(await barre()).toMatchObject({ revisados: 12, enviados: 10, quedan: 0 });
+    expect(await barre(b)).toMatchObject({ revisados: 9, enviados: 0, quedan: 12 });
+    expect(await barre(b)).toMatchObject({ revisados: 12, enviados: 10, quedan: 0 });
     expect(rutas().slice(-10)).toEqual(sanos);
     expect(new Set(rutas()).size).toBe(30);
+    expect(recibido).toHaveLength(30);
+  });
+  it("20 que dan 503 a los 3 s no se sueltan, y los 10 sanos de detrás salen", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    for (let i = 0; i < 20; i++) porRuta["/a" + i] = { estado: 503, tarda: 3000 };
+    const { b, filas } = cola(30);
+    expect(await barre(b)).toMatchObject({ revisados: 15, enviados: 0, quedan: 15 });
+    expect(await barre(b)).toMatchObject({ revisados: 15, enviados: 10, quedan: 0 });
+    expect(filas.filter((f) => !f.pushed_at)).toEqual([]);
+    expect(rutas().slice(-10)).toEqual(sanos);
     expect(recibido).toHaveLength(30);
   });
   it("20 que fallan rápido (503) se sueltan, y los sanos salen en ese mismo barrido y una sola vez", async () => {
