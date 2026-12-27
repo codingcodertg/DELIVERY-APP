@@ -10,7 +10,7 @@ import { EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, sinBotonGeneral } from "@/lib/
 import { ayudaEnLaRuta } from "@/lib/ayuda-flotante";
 import { ACCESO_CERRADO, ErrorDeChat, RUTA_DEL_CHAT, type Acceso, type ConversacionParaAdmin, type FilaDeResumen, type MensajeParaAdmin } from "./contrato";
 import {
-  conPersona, contadorDeFila, diasValidos, enElChat, errorEnPalabras, filtraConversaciones, juntaMensajes, mismaLista, modoDeLaEntrada,
+  conPersona, contadorDeFila, diasValidos, enElChat, errorEnPalabras, filtraConversaciones, juntaMensajes, mismaLista, modoDeLaEntrada, modoEnEstaSesion,
   nombreDeConversacion, paraElEnsayo, puedeCambiarElGeneral, recientesDelChat, sinLeerDelChat, sinPersona, tieneElChat, trozosDeTexto,
 } from "./entrada";
 
@@ -98,6 +98,15 @@ describe("qué enseña la burbuja", () => {
   });
 });
 
+describe("dentro de otra persona", () => {
+  it("cerrada, conteste la base lo que conteste y aunque no haya contestado; fuera, o sin saberlo, el modo tal cual", () => {
+    for (const modo of ["siempre", "ensayo", "rapida", "cerrada", "sin-saber", null] as const) {
+      expect(modoEnEstaSesion(modo, true)).toBe("cerrada");
+      expect(modoEnEstaSesion(modo, false)).toBe(modo);
+    }
+  });
+});
+
 describe("el panel de la burbuja", () => {
   const leer = (r: string) => readFileSync(r, "utf8").replace(/\r\n/g, "\n");
   const pinta = (x: React.ReactElement, lang: "en" | "es" = "es") => renderToStaticMarkup(createElement(PrefsConIdioma, { lang } as React.ComponentProps<typeof PrefsConIdioma>, x));
@@ -120,6 +129,13 @@ describe("el panel de la burbuja", () => {
   it("dentro de otra persona se dice que está cerrado, en los dos idiomas", () => {
     expect(pinta(createElement(ChatCerrado, { onCerrar: () => {} }))).toContain("iFloor Chat no está disponible en esta sesión");
     expect(pinta(createElement(ChatCerrado, { onCerrar: () => {} }), "en")).toContain("iFloor Chat is not available in this session");
+  });
+
+  it("si consta que es por «Cambiar usuario» se dice así, sin cuadro de escribir ni el nombre del chat nuevo", () => {
+    const x = createElement(ChatCerrado, { onCerrar: () => {}, dentroDeOtra: true });
+    expect(pinta(x)).toContain("El chat está cerrado mientras estás dentro de la cuenta de otra persona.");
+    expect(pinta(x, "en")).toContain("Chat is closed while you&#x27;re inside another person&#x27;s account.");
+    expect(pinta(x)).not.toMatch(/iFloor Chat|<textarea|<input/);
   });
 
   it("si no se pudo saber, una línea y «Reintentar», en los dos idiomas", () => {
@@ -159,7 +175,8 @@ describe("ChatFlotante, de la respuesta de la base a lo que pide y enseña", () 
   const SIMULADOS = ["react", "next/navigation", "@/lib/prefs", "@/lib/supabase/client"];
   afterEach(() => { for (const m of SIMULADOS) vi.doUnmock(m); vi.unstubAllGlobals(); vi.resetModules(); });
 
-  async function monta(contesta: () => Res | Promise<Res>) {
+  /** `estado`: lo que contesta /api/impersonate/state («¿estoy dentro de otra persona?»). Por defecto, no. */
+  async function monta(contesta: () => Res | Promise<Res>, estado: () => Promise<unknown> = async () => ({})) {
     vi.resetModules();
     const base: string[] = [], cuentas: number[] = [];
     const mundo = { yo: "yo" as string | null, ruta: "/home", contesta };
@@ -190,6 +207,8 @@ describe("ChatFlotante, de la respuesta de la base a lo que pide y enseña", () 
     };
     vi.stubGlobal("window", { ...oye, dispatchEvent: (e: CustomEvent<number>) => { if (e.type === EVENTO_CHAT_SIN_LEER) cuentas.push(e.detail); oyentes.get(e.type)?.forEach((f) => f(e)); } });
     vi.stubGlobal("document", { hidden: false, ...oye });
+    const pedidos: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => { pedidos.push(u); const d = await estado(); return { json: async () => d }; });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
     vi.doMock("next/navigation", () => ({ usePathname: () => mundo.ruta }));
     vi.doMock("@/lib/prefs", () => ({ usePrefs: () => ({ t: es, lang: "es" }) }));
@@ -226,7 +245,8 @@ describe("ChatFlotante, de la respuesta de la base a lo que pide y enseña", () 
     const pasa = async (f: () => void) => { f(); sucio = true; await asienta(); };
     await asienta();
     return {
-      base, cuentas, mundo, pasa,
+      base, cuentas, mundo, pasa, pedidos, asienta,
+      props: () => vista?.props ?? null,
       abre: () => pasa(() => { window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_CHAT)); }),
       cierra: () => pasa(() => (vista!.props.onCerrar as () => void)()),
       reintenta: () => pasa(() => (vista!.props.onReintentar as () => void)()),
@@ -235,6 +255,37 @@ describe("ChatFlotante, de la respuesta de la base a lo que pide y enseña", () 
       delViejo: () => base.filter((x) => DEL_VIEJO.includes(x)),
     };
   }
+
+  const DENTRO = { como: "Persona Dos", inicio: 1 };
+  it.each<[string, unknown]>([["dentro de otra persona", DENTRO], ["una sesión de «Entrar como» que perdió su marca", { marcaPerdida: true }]])(
+    "%s: ni canal ni contador, y el panel dice que está cerrado", async (_n, d) => {
+      const c = await monta(() => new Promise<Res>((r) => setTimeout(() => r(SI({})), 5)), async () => d); // el estado llega antes que la base
+      await c.pasa(() => {}); await new Promise((r) => setTimeout(r, 20)); await c.asienta();
+      expect(c.preguntas()).toBe(1);
+      await c.abre();
+      expect([c.panel(), c.props()?.dentroDeOtra]).toEqual(["ChatCerrado", true]);
+      expect([c.delViejo(), new Set(c.cuentas)]).toEqual([[], new Set([0])]);
+      expect(c.pedidos).toEqual(["/api/impersonate/state"]);
+    }, 30_000);
+
+  it("mientras no se sabe, como hoy; al saberse, se suelta lo cargado y su canal, y el número vuelve a 0", async () => {
+    let llega: (d: unknown) => void = () => {};
+    const c = await monta(() => SI({}), () => new Promise((r) => { llega = r; }));
+    expect([c.delViejo(), c.cuentas.at(-1)]).toEqual([DEL_VIEJO, 1]);
+    await c.abre();
+    expect(c.panel()).toBe("ChatDeSiempre");
+    await c.pasa(() => llega(DENTRO));
+    expect([c.panel(), c.cuentas.at(-1), c.delViejo()]).toEqual(["ChatCerrado", 0, DEL_VIEJO]); // nada nuevo pedido
+    expect(c.base).toContain("suelta chat-yo");
+  }, 30_000);
+
+  it("fuera de otra persona, o si el estado falla: el de siempre, sin esperar", async () => {
+    for (const estado of [async () => ({}), async () => { throw new Error("red"); }]) {
+      const c = await monta(() => SI({}), estado);
+      await c.abre();
+      expect([c.panel(), c.delViejo(), c.cuentas.at(-1)]).toEqual(["ChatDeSiempre", DEL_VIEJO, 1]);
+    }
+  }, 30_000);
 
   it("función ausente: el chat de siempre, como hoy, y con una sola pregunta por carga", async () => {
     const c = await monta(() => AUSENTE);

@@ -39,6 +39,8 @@ export async function POST(req: Request) {
 
   const { data: msg, error } = await auth.supabase.from("chat_messages")
     .insert({ from_user: auth.user.id, to_user: to, body }).select("id, created_at").single();
+  // 42501: la base no deja escribir en esta sesión (442: dentro de «Cambiar usuario», o una cuenta de baja). Ni aviso ni push.
+  if (error?.code === "42501") return errorAlCliente("chat/send", error, 403, "Chat is closed in this session.");
   if (error || !msg) return errorAlCliente("chat/send", error ?? "Not saved", 400, "Message not saved.");
 
   const admin = createAdminClient();

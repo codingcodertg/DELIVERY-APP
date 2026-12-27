@@ -8,6 +8,8 @@ import { join } from "node:path";
 export const NOMBRE_441 = "441_chat_canales.sql";
 export const RUTA_441 = join(process.cwd(), "supabase", "migrations", NOMBRE_441);
 export const lee441 = () => readFileSync(RUTA_441, "utf8").replace(/\r\n/g, "\n");
+export const NOMBRE_442 = "442_chat_cierre_del_chat_de_siempre.sql";
+export const lee442 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_442), "utf8").replace(/\r\n/g, "\n");
 const STUB = join(process.cwd(), "src", "lib", "chat", "pruebas", "stub-supabase.sql");
 
 const id = (fin: string) => "00000000-0000-4000-8000-" + fin.padStart(12, "0");
@@ -93,6 +95,14 @@ export async function baseDeHoy(): Promise<BaseDePrueba> {
 export async function baseCon441(): Promise<BaseDePrueba> {
   const b = await baseDeHoy();
   await b.db.exec(lee441());
+  await b.fija();
+  return b;
+}
+
+/** Con la 441 y la 442 (el cierre del chat de siempre), también con los interruptores como nacen. */
+export async function baseCon442(): Promise<BaseDePrueba> {
+  const b = await baseCon441();
+  await b.db.exec(lee442());
   await b.fija();
   return b;
 }
