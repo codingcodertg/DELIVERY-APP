@@ -61,6 +61,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_mi_acceso", "chat_resumen", "chat_es_miembro", "chat_admin_conversaciones", "chat_admin_mensajes", // 441: iFloor Chat; solo leen.
   "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
   "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
+  "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
@@ -167,6 +168,7 @@ export const RPC_QUE_SIGUEN = [
   "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
   "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias",
   "chat_marcar_hilo_leido", "chat_seguir_hilo", "chat_reaccionar", // 443: lo mismo, en los hilos y las reacciones.
+  "chat_archivo_nuevo", "chat_archivo_revisado", // 443: subir un archivo a una conversación, y su revisión en el servidor.
   "chat_admin_abrir", "chat_admin_abrir_archivo", // la vista de administrador deja su rastro, que no se puede perder.
 ] as const;
 // El chat sigue en enseñanza (sus mensajes se envían de verdad): sus archivos también, o el texto llegaría sin ellos.
@@ -186,7 +188,8 @@ export function escrituraBloqueadaEnEnsenanza(metodo: string | null | undefined,
     if (rest.startsWith("rpc/")) return !([...RPC_QUE_SOLO_LEEN, ...RPC_QUE_SIGUEN] as readonly string[]).includes(rest.slice(4).split("/")[0]);
     return !(TABLAS_QUE_SIGUEN as readonly string[]).includes(rest.split("/")[0]);
   }
-  const cubo = ruta.split("/storage/v1/object/")[1]?.split("/")[0];
+  // «upload/sign/<cubo>/…»: pedir un pase de subida, y subir con él.
+  const cubo = ruta.split("/storage/v1/object/")[1]?.replace(/^upload\/sign\//, "").split("/")[0];
   return !(cubo && (CUBOS_QUE_SIGUEN as readonly string[]).includes(cubo));
 }
 
@@ -237,6 +240,7 @@ export const RUTAS_CON_EFECTO_QUE_SIGUEN: Record<string, string> = {
   "/api/chat/send": "hablar con la gente no es practicar con los datos",
   "/api/chat/enviar": "lo mismo, en iFloor Chat",
   "/api/chat/mensaje": "editar o borrar un mensaje propio",
+  "/api/chat/archivo": "subir y ver los archivos de una conversación",
   "/api/chat/conversacion": "abrir un directo, y los canales y sus miembros",
   "/api/help": "pedir ayuda tampoco",
   "/api/impersonate": "entrar como otro y volver: es cómo se enseña",

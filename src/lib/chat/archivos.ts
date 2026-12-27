@@ -1,4 +1,4 @@
-import { TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, TIPOS_QUE_SE_VEN } from "./contrato";
+import { FOTOS_QUE_SE_CONVIERTEN, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, TIPOS_QUE_SE_VEN } from "./contrato";
 
 /**
  * Los archivos del chat: las reglas puras. Sin red, sin almacén y sin tocar la página. Deciden antes de subir, para no
@@ -22,11 +22,25 @@ export const tipoBase = (tipo: string): string => tipo.split(";")[0].trim().toLo
 export const extensionDe = (tipo: string): string | null => EXTENSION.get(tipoBase(tipo)) ?? null;
 
 export type MotivoDeRechazo = "tipo" | "tamano" | "vacio";
+/** Por qué la revisión del servidor no dejó pasar unos bytes: no son lo que dicen, llevan metadatos, no llegaron o cambiaron. */
+export type MotivoDeRevision = "tipo" | "metadatos" | "tamano" | "no-esta" | "cambio";
+
+export const API_ARCHIVO = "/api/chat/archivo";
+export const API_REVISAR_ARCHIVO = "/api/chat/archivo/revisar";
+
 /** null: se puede subir. Si no, por qué no, para que la pantalla lo diga. */
 export function porQueNoSeSube(a: { tipo: string; tamano: number }): MotivoDeRechazo | null {
   if (!TIPOS_DE_ARCHIVO.includes(tipoBase(a.tipo)) || !extensionDe(a.tipo)) return "tipo";
   if (!(a.tamano >= 1)) return "vacio";
   return a.tamano <= TAMANO_MAXIMO_DE_ARCHIVO ? null : "tamano";
+}
+
+/** Al ELEGIR un archivo: lo que se guarda, más las fotos que el navegador convierte antes de subir (HEIC). */
+export function porQueNoSeElige(a: { tipo: string; tamano: number }, tope = TAMANO_MAXIMO_DE_ARCHIVO): MotivoDeRechazo | null {
+  const tipo = tipoBase(a.tipo);
+  if (!FOTOS_QUE_SE_CONVIERTEN.includes(tipo) && (!TIPOS_DE_ARCHIVO.includes(tipo) || !extensionDe(tipo))) return "tipo";
+  if (!(a.tamano >= 1)) return "vacio";
+  return a.tamano <= tope ? null : "tamano";
 }
 
 /** ¿Se pinta dentro del mensaje? El resto se descarga. */

@@ -9,10 +9,10 @@
 -- Si no se aplica: chat_parte_2() no existe, la web no enseña nada de eso, y la parte 1 funciona como hoy.
 --
 -- Qué añade (todo ADITIVO; no quita ni reescribe nada):
---   · Tablas chat_reacciones, chat_adjuntos y chat_hilos_seguidos. El navegador solo LEE las dos primeras, con RLS; la
---     tercera, ni eso. Toda escritura es por función, con las mismas puertas de la 441.
---   · El cubo privado «chat-files» y dos políticas sobre storage.objects, SOLO para ese cubo: subir y leer. Sin cambiar ni
---     borrar desde el navegador: lo que se comprueba al enviar es lo que queda.
+--   · Tablas chat_reacciones, chat_adjuntos, chat_hilos_seguidos y chat_archivos_subidos. El navegador solo LEE las dos
+--     primeras, con RLS; las otras, ni eso. Toda escritura es por función, con las mismas puertas de la 441.
+--   · El cubo privado «chat-files», SIN ninguna política: el navegador no lee, no sube y no firma nada en el almacén. Solo el
+--     servidor lo toca, con su llave, y siempre después de preguntar aquí con la sesión de la persona.
 --   · Un índice de EXPRESIÓN para buscar. chat_mensajes no gana columnas ni se reescribe.
 --   · Tres disparadores sobre chat_mensajes: uno al borrar o restaurar, dos solo para respuestas de hilo. Un mensaje de la
 --     línea principal no paga nada.
@@ -22,7 +22,7 @@
 -- OJO: después de esta, NO volver a correr la 441: devolvería esas dos funciones a su versión anterior.
 --
 -- No toca roles de conexión ni ajustes de la base; sin begin/commit propios; se puede correr otra vez. Nada entra en la
--- publicación de tiempo real. Toma candados breves sobre chat_mensajes y storage.objects: conviene un rato tranquilo.
+-- publicación de tiempo real. Toma candados breves sobre chat_mensajes; ninguno que pare el almacén.
 -- Para deshacer: al final del fichero.
 -- =====================================================================================================================
 
@@ -63,7 +63,7 @@ create table if not exists public.chat_adjuntos (
   subido_por      uuid references public.profiles(id) on delete set null,
   ruta            text not null unique,                                     -- <conversacion_id>/<uuid>.<ext> en «chat-files»
   nombre          text not null check (char_length(nombre) between 1 and 200),
-  tipo            text not null,                                            -- los del almacén, no los que diga el navegador
+  tipo            text not null,                                            -- los que comprobó el servidor, no los que diga el navegador
   tamano          bigint not null check (tamano between 1 and 26214400),
   ancho           integer,
   alto            integer,
@@ -86,14 +86,36 @@ create table if not exists public.chat_hilos_seguidos (
 ) with (fillfactor = 80);
 create index if not exists chat_hilos_seguidos_por_persona on public.chat_hilos_seguidos (user_id) where sigue;
 
+-- Cada sitio que se pidió para subir un archivo, y cómo acabó: pendiente → revisado (el servidor miró los bytes) o rechazado.
+-- Nunca hacia atrás. Mientras está pendiente, tipo y tamano son los declarados; revisado, los de verdad, y huella dice QUÉ
+-- objeto se revisó: si en esa ruta hay otro, lo revisado ya no vale.
+create table if not exists public.chat_archivos_subidos (
+  ruta            text primary key,
+  conversacion_id uuid not null references public.chat_conversaciones(id) on delete cascade,
+  subido_por      uuid not null references public.profiles(id) on delete cascade,
+  tipo            text not null,
+  tamano          bigint,
+  estado          text not null default 'pendiente' check (estado in ('pendiente', 'revisado', 'rechazado')),
+  motivo          text,
+  huella          text check (estado <> 'revisado' or huella is not null),
+  creado_en       timestamptz not null default now(),
+  revisado_en     timestamptz
+);
+create index if not exists chat_archivos_subidos_por_persona on public.chat_archivos_subidos (subido_por, creado_en);
+
 alter table public.chat_reacciones     enable row level security;
 alter table public.chat_adjuntos       enable row level security;
 alter table public.chat_hilos_seguidos enable row level security;
+alter table public.chat_archivos_subidos enable row level security;
 revoke all on public.chat_reacciones, public.chat_adjuntos, public.chat_hilos_seguidos from public, anon, authenticated;
+revoke all on public.chat_archivos_subidos from public, anon, authenticated, service_role;
 grant select on public.chat_reacciones, public.chat_adjuntos to authenticated;
 -- chat_hilos_seguidos: el navegador, ni SELECT ni políticas (diría quién sigue qué y hasta dónde leyó). Lo propio, por
 -- chat_mis_hilos(). El servidor sí la lee: antes de avisar al teléfono mira si esa persona ya leyó la respuesta en su hilo.
 grant select on public.chat_hilos_seguidos to service_role;
+-- chat_archivos_subidos: el navegador, nada. El servidor la lee (de quién es y qué se declaró) y no la escribe a mano: cambia de
+-- estado solo por chat_archivo_revisado().
+grant select on public.chat_archivos_subidos to service_role;
 
 -- Las reacciones de un mensaje borrado se borran con él, así que aquí no hay que mirar el mensaje.
 drop policy if exists chat_reacciones_lee on public.chat_reacciones;
@@ -169,17 +191,30 @@ grant execute on function public.chat_reaccionar(uuid, text) to authenticated;
 
 -- 4 · Archivos ---------------------------------------------------------------------------------------------------------
 
--- La lista de tipos, una sola vez: la usan el cubo y chat_adjuntar_interno. Ni HTML ni SVG. Es la misma que
+-- La lista de tipos, una sola vez: la usan el cubo y las funciones de abajo. Ni HTML ni SVG, ni HEIC (se convierte antes). Es la de
 -- TIPOS_DE_ARCHIVO en src/lib/chat/contrato.ts (lo comprueba migracion-443.test.ts).
 create or replace function public.chat_tipos_de_archivo()
   returns text[] language sql immutable set search_path = '' as $$
   select array[
-    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif',
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'application/pdf', 'text/plain', 'text/csv',
     'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'video/mp4', 'video/quicktime'];
+$$;
+
+-- La extensión sale del tipo, nunca del nombre del archivo. La misma tabla que extensionDe() en src/lib/chat/archivos.ts (la
+-- prueba las compara). Null: un tipo que no se admite.
+create or replace function public.chat_extension_de(p_tipo text)
+  returns text language sql immutable set search_path = '' as $$
+  select case p_tipo
+    when 'image/jpeg' then 'jpg' when 'image/png' then 'png' when 'image/webp' then 'webp' when 'image/gif' then 'gif'
+    when 'application/pdf' then 'pdf' when 'text/plain' then 'txt' when 'text/csv' then 'csv'
+    when 'application/msword' then 'doc' when 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' then 'docx'
+    when 'application/vnd.ms-excel' then 'xls' when 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' then 'xlsx'
+    when 'application/vnd.ms-powerpoint' then 'ppt' when 'application/vnd.openxmlformats-officedocument.presentationml.presentation' then 'pptx'
+    when 'video/mp4' then 'mp4' when 'video/quicktime' then 'mov' end;
 $$;
 
 -- La conversación de una ruta «<uuid>/<uuid>.<ext>», o null si no tiene esa forma exacta (así no hay «..» que valga).
@@ -188,50 +223,113 @@ create or replace function public.chat_conv_de_ruta(p_ruta text)
   select case when p_ruta ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]{1,8}$'
               then left(p_ruta, 36)::uuid end;
 $$;
-revoke all on function public.chat_tipos_de_archivo(), public.chat_conv_de_ruta(text) from public, anon, authenticated;
+revoke all on function public.chat_tipos_de_archivo(), public.chat_extension_de(text), public.chat_conv_de_ruta(text) from public, anon, authenticated;
 
--- ¿Quien llama puede subir un archivo con esta ruta? Las puertas de escribir. (En un canal de anuncios sí: quien no es admin
--- responde en hilo, y una respuesta lleva archivos; dónde puede ponerlo lo decide chat_enviar.) La usa la política del
--- almacén. Contesta sí o no, solo sobre quien llama; nunca falla.
-create or replace function public.chat_puede_subir(p_ruta text)
-  returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(public.chat_sesion_propia() and public.chat_puede_usar((select auth.uid()))
-    and exists (select 1 from public.chat_aviso_aceptado x where x.user_id = (select auth.uid()))
-    and exists (select 1 from public.chat_miembros m join public.chat_conversaciones c on c.id = m.conversacion_id
-                 where m.conversacion_id = public.chat_conv_de_ruta(p_ruta) and m.user_id = (select auth.uid()) and c.archivado_en is null), false);
+-- 1) Pedir sitio para un archivo. Las puertas de escribir: sesión propia, cuenta activa, aviso, miembro y sin archivar. (En un
+-- canal de anuncios sí: quien no es admin responde en hilo, y una respuesta lleva archivos; dónde puede ponerlo lo decide
+-- chat_enviar.) Apunta la fila pendiente y devuelve la ruta; con ella el servidor da un pase para subir a ESA ruta y nada más.
+create or replace function public.chat_archivo_nuevo(p_conv uuid, p_tipo text, p_tamano bigint)
+  returns text language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := public.chat_exige_escritor(); v_tipo text := lower(btrim(split_part(coalesce(p_tipo, ''), ';', 1))); v_ruta text;
+begin
+  perform public.chat_exige_aviso(v_uid);
+  if p_conv is null or not public.chat_es_miembro(p_conv) then raise exception 'chat: no eres miembro' using errcode = '42501'; end if;
+  if exists (select 1 from public.chat_conversaciones c where c.id = p_conv and c.archivado_en is not null) then
+    raise exception 'chat: conversacion archivada' using errcode = '22023';
+  end if;
+  if v_tipo <> all (public.chat_tipos_de_archivo()) then
+    raise exception 'chat: ese tipo de archivo no se admite' using errcode = '22023';
+  end if;
+  if p_tamano is null or p_tamano not between 1 and 26214400 then
+    raise exception 'chat: el archivo esta vacio o pasa de 25 MB' using errcode = '22023';
+  end if;
+  -- El tope, de uno en uno por persona: si no, muchas peticiones a la vez contarían todas lo mismo y pasarían juntas.
+  perform pg_advisory_xact_lock(hashtextextended('chat_archivo_nuevo:' || v_uid::text, 0));
+  if (select count(*) from public.chat_archivos_subidos s where s.subido_por = v_uid and s.creado_en > now() - interval '10 minutes') >= 40 then
+    raise exception 'chat: demasiados archivos seguidos' using errcode = '54000';
+  end if;
+  v_ruta := p_conv::text || '/' || gen_random_uuid()::text || '.' || public.chat_extension_de(v_tipo);
+  insert into public.chat_archivos_subidos (ruta, conversacion_id, subido_por, tipo, tamano) values (v_ruta, p_conv, v_uid, v_tipo, p_tamano);
+  return v_ruta;
+end $$;
+revoke all on function public.chat_archivo_nuevo(uuid, text, bigint) from public, anon;
+grant execute on function public.chat_archivo_nuevo(uuid, text, bigint) to authenticated;
+
+-- 2) Qué objeto hay AHORA en una ruta: su id, su versión, su eTag y su tamaño. Si alguien lo cambia por otro, cambia. Null si no hay
+-- ninguno. Se lee con to_jsonb: si una versión del almacén no tuviera una de esas columnas, ese dato sale nulo en vez de fallar.
+-- Sin fechas: no se sabe si alguna cambia solo por leerlo. Solo el servidor y las funciones de aquí.
+create or replace function public.chat_huella_de_objeto(p_ruta text)
+  returns text language sql stable security definer set search_path = '' as $$
+  select jsonb_build_array(x.f ->> 'id', x.f ->> 'version', x.f -> 'metadata' ->> 'eTag', x.f -> 'metadata' ->> 'size')::text
+    from (select to_jsonb(o) as f from storage.objects o where o.bucket_id = 'chat-files' and o.name = p_ruta limit 1) x;
 $$;
+revoke all on function public.chat_huella_de_objeto(text) from public, anon, authenticated;
+grant execute on function public.chat_huella_de_objeto(text) to service_role;
 
--- ¿Quien llama puede leer AHORA el archivo de esta ruta? Se mira en cada lectura. Una de tres:
+-- 3) Lo que dijo la revisión de los bytes. SOLO el servidor. p_huella es la que leyó ANTES de bajarlos: si el objeto ya no es ese (lo
+-- cambiaron o desapareció mientras se miraba), o no pesa lo que se dice, queda rechazado.
+-- Devuelve true si quedó revisado, y false si quedó rechazado. Es un «false» y no un error a propósito: un error desharía
+-- también el apunte, y el archivo seguiría pendiente.
+-- Una sola vez: lo que ya no está pendiente no cambia más. Un rechazado no vuelve, aunque suban otra cosa a la misma ruta.
+create or replace function public.chat_archivo_revisado(p_ruta text, p_bien boolean, p_tipo text, p_tamano bigint, p_motivo text, p_huella text)
+  returns boolean language plpgsql security definer set search_path = '' as $$
+declare v_huella text; v_motivo text := left(btrim(coalesce(p_motivo, '')), 200); v_bien boolean := p_bien;
+begin
+  if p_bien is null then raise exception 'chat: falta decir si el archivo paso la revision' using errcode = '22023'; end if;
+  perform 1 from public.chat_archivos_subidos s where s.ruta = p_ruta and s.estado = 'pendiente' for update;
+  if not found then raise exception 'chat: ese archivo no esta pendiente de revision' using errcode = '55000'; end if;
+  if p_bien then
+    if p_tipo is null or p_tipo <> all (public.chat_tipos_de_archivo()) then
+      raise exception 'chat: ese tipo de archivo no se admite' using errcode = '22023';
+    end if;
+    if p_tamano is null or p_tamano not between 1 and 26214400 then
+      raise exception 'chat: el archivo esta vacio o pasa de 25 MB' using errcode = '22023';
+    end if;
+    v_huella := public.chat_huella_de_objeto(p_ruta);
+    if v_huella is null or v_huella is distinct from p_huella or coalesce(v_huella::jsonb ->> 3, p_tamano::text) <> p_tamano::text then
+      v_bien := false; v_motivo := 'el objeto cambio durante la revision';
+    end if;
+  end if;
+  if v_bien then
+    update public.chat_archivos_subidos s set estado = 'revisado', tipo = p_tipo, tamano = p_tamano, huella = v_huella, revisado_en = now() where s.ruta = p_ruta;
+  else
+    update public.chat_archivos_subidos s set estado = 'rechazado', motivo = coalesce(nullif(v_motivo, ''), 'sin motivo'), revisado_en = now() where s.ruta = p_ruta;
+  end if;
+  return v_bien;
+end $$;
+revoke all on function public.chat_archivo_revisado(text, boolean, text, bigint, text, text) from public, anon, authenticated;
+grant execute on function public.chat_archivo_revisado(text, boolean, text, bigint, text, text) to service_role;
+
+-- 4) ¿Quien llama puede leer AHORA el archivo de esta ruta? La pregunta el servidor, con la sesión de la persona, en cada lectura
+-- y antes de tocar el almacén. Contesta sí o no, solo sobre quien llama; nunca falla. Una de tres:
 --   a) va en un mensaje sin borrar de una conversación que puede leer;
---   b) lo subió, todavía no va en ningún mensaje (ni en uno borrado), y sigue pudiendo leer esa conversación;
+--   b) lo subió, está revisado, no va en ningún mensaje (ni en uno borrado), y sigue pudiendo leer esa conversación;
 --   c) es un admin con la vista de administrador, y dejó rastro de ESE archivo hace menos de 5 minutos.
--- Y nunca para fabricar un enlace firmado: valdría después de perder el acceso. El almacén dice qué operación hace en el ajuste
--- de sesión «storage.operation». Se lee como ajuste que puede faltar, sin llamar a ninguna función del almacén: si no
--- estuviera, ni la migración ni la política fallan, y todo lo demás sigue igual; solo que un enlace firmado no quedaría
--- cerrado. scripts/chat/ensayo-443.mjs mira si la base real lo tiene.
-create or replace function public.chat_puede_leer_archivo(p_ruta text, p_dueno text)
+create or replace function public.chat_puede_leer_archivo(p_ruta text)
   returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(coalesce(current_setting('storage.operation', true), '') not ilike '%sign%' and (
-    (y.conv in (select public.chat_legibles()) and (
-        exists (select 1 from public.chat_adjuntos a where a.ruta = p_ruta and a.conversacion_id = y.conv and a.borrado_en is null)
-        or (p_dueno = y.uid::text and not exists (select 1 from public.chat_adjuntos a where a.ruta = p_ruta))))
-    or (public.chat_admin_real() and public.chat_puede_usar(y.uid)
+  select coalesce(
+    exists (select 1 from public.chat_adjuntos a
+             where a.ruta = p_ruta and a.borrado_en is null and a.conversacion_id in (select public.chat_legibles()))
+    or exists (select 1 from public.chat_archivos_subidos s
+                where s.ruta = p_ruta and s.subido_por = (select auth.uid()) and s.estado = 'revisado'
+                  and s.conversacion_id in (select public.chat_legibles())
+                  and not exists (select 1 from public.chat_adjuntos a where a.ruta = p_ruta))
+    or (public.chat_admin_real() and public.chat_puede_usar((select auth.uid()))
         and coalesce((select j.vista_admin from public.chat_ajustes j where j.id = 1), false)
         and exists (select 1 from public.chat_registro r
-                     where r.conversacion_id = y.conv and r.actor_id = y.uid and r.accion = 'abrir_archivo'
-                       and r.detalle ->> 'ruta' = p_ruta and r.cuando > now() - interval '5 minutes'))), false)
-    from (select (select auth.uid()) as uid, public.chat_conv_de_ruta(p_ruta) as conv) y;
+                     where r.conversacion_id = public.chat_conv_de_ruta(p_ruta) and r.actor_id = (select auth.uid()) and r.accion = 'abrir_archivo'
+                       and r.detalle ->> 'ruta' = p_ruta and r.cuando > now() - interval '5 minutes')), false);
 $$;
-revoke all on function public.chat_puede_subir(text), public.chat_puede_leer_archivo(text, text) from public, anon;
-grant execute on function public.chat_puede_subir(text), public.chat_puede_leer_archivo(text, text) to authenticated;
+revoke all on function public.chat_puede_leer_archivo(text) from public, anon;
+grant execute on function public.chat_puede_leer_archivo(text) to authenticated;
 
 -- Los archivos de un mensaje: la MISMA firma de la 441, que los rechazaba; ahora los guarda. La llama chat_enviar después de
 -- insertar el mensaje, en la misma transacción: si algo de aquí falla, el mensaje no queda.
--- De lo que dice el navegador solo se cree el nombre (limpio) y las medidas (para pintar): el tipo y el tamaño salen del
--- almacén. Como nadie puede cambiar ni borrar un objeto, lo comprobado aquí sigue siendo verdad después.
+-- De lo que dice el navegador solo se cree el nombre (limpio) y las medidas (para pintar): el tipo y el tamaño son los que comprobó
+-- el servidor. Nada entra en un mensaje sin esa revisión, y solo si en la ruta sigue estando el MISMO objeto que se revisó.
 create or replace function public.chat_adjuntar_interno(p_mensaje uuid, p_conv uuid, p_uid uuid, p_adjuntos jsonb)
   returns void language plpgsql security definer set search_path = '' as $$
-declare a jsonb; v_orden bigint; v_lista jsonb := coalesce(p_adjuntos, '[]'::jsonb); v_ruta text; v_tipo text; v_tamano text; v_ancho text; v_alto text;
+declare a jsonb; v_orden bigint; v_lista jsonb := coalesce(p_adjuntos, '[]'::jsonb); v_ruta text; v_tipo text; v_tamano bigint; v_huella text; v_ancho text; v_alto text;
 begin
   if jsonb_typeof(v_lista) <> 'array' or jsonb_array_length(v_lista) > 10 then
     raise exception 'chat: maximo 10 archivos por mensaje' using errcode = '22023';
@@ -241,25 +339,23 @@ begin
     if public.chat_conv_de_ruta(v_ruta) is distinct from p_conv then
       raise exception 'chat: el archivo no es de esta conversacion' using errcode = '42501';
     end if;
-    -- De otra persona o inexistente: la misma respuesta.
-    select lower(btrim(split_part(o.metadata ->> 'mimetype', ';', 1))), o.metadata ->> 'size' into v_tipo, v_tamano
-      from storage.objects o where o.bucket_id = 'chat-files' and o.name = v_ruta and o.owner_id = p_uid::text;
-    if not found then raise exception 'chat: el archivo no esta subido por ti' using errcode = '42501'; end if;
+    -- De otra persona, inexistente, rechazado, sin revisar o cambiado después: la misma respuesta. La fila, tomada: dos envíos a la
+    -- vez con el mismo archivo van uno detrás de otro, y el segundo ya lo ve puesto.
+    select s.tipo, s.tamano, s.huella into v_tipo, v_tamano, v_huella from public.chat_archivos_subidos s
+     where s.ruta = v_ruta and s.conversacion_id = p_conv and s.subido_por = p_uid and s.estado = 'revisado' for update;
+    if not found or public.chat_huella_de_objeto(v_ruta) is distinct from v_huella
+       or coalesce(v_huella::jsonb ->> 3, v_tamano::text) <> v_tamano::text then
+      raise exception 'chat: el archivo no esta subido por ti' using errcode = '42501';
+    end if;
     if exists (select 1 from public.chat_adjuntos x where x.ruta = v_ruta) then
       raise exception 'chat: ese archivo ya va en un mensaje' using errcode = '22023';
-    end if;
-    if v_tipo is null or v_tipo <> all (public.chat_tipos_de_archivo()) then
-      raise exception 'chat: ese tipo de archivo no se admite' using errcode = '22023';
-    end if;
-    if v_tamano is null or v_tamano !~ '^[0-9]{1,9}$' or v_tamano::bigint not between 1 and 26214400 then
-      raise exception 'chat: el archivo esta vacio o pasa de 25 MB' using errcode = '22023';
     end if;
     v_ancho := a ->> 'ancho'; v_alto := a ->> 'alto';
     insert into public.chat_adjuntos (mensaje_id, conversacion_id, subido_por, ruta, nombre, tipo, tamano, ancho, alto, orden)
       values (p_mensaje, p_conv, p_uid, v_ruta,
               -- Sin barras, sin caracteres de control ni marcas que dan la vuelta al texto (las que hacen que «exe.pdf» parezca otra cosa).
               coalesce(nullif(left(btrim(regexp_replace(coalesce(a ->> 'nombre', ''), '[\x01-\x1f\x7f/\\\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', 'g')), 200), ''), 'archivo'),
-              v_tipo, v_tamano::bigint,
+              v_tipo, v_tamano,
               case when v_ancho ~ '^[1-9][0-9]{0,4}$' then v_ancho::integer end,
               case when v_alto ~ '^[1-9][0-9]{0,4}$' then v_alto::integer end, v_orden);
   end loop;
@@ -489,7 +585,7 @@ begin
       from public.chat_adjuntos a where a.conversacion_id = p_conv order by a.creado_en desc, a.mensaje_id, a.orden limit 1000;
 end $$;
 
--- Abrir UN archivo ajeno: apunta quién, cuál y cuándo, y devuelve su ruta. La política del almacén no suelta un byte sin ese
+-- Abrir UN archivo ajeno: apunta quién, cuál y cuándo, y devuelve su ruta. chat_puede_leer_archivo no dice que sí sin ese
 -- renglón ya guardado: si esta llamada falla a propósito, el renglón se deshace y el archivo sigue cerrado.
 create or replace function public.chat_admin_abrir_archivo(p_adjunto uuid)
   returns text language plpgsql security definer set search_path = '' as $$
@@ -507,33 +603,28 @@ end $$;
 revoke all on function public.chat_admin_adjuntos(uuid), public.chat_admin_abrir_archivo(uuid) from public, anon;
 grant execute on function public.chat_admin_adjuntos(uuid), public.chat_admin_abrir_archivo(uuid) to authenticated;
 
--- 8 · El almacén (al final: es lo que toma candado sobre storage.objects, que usan todas las aplicaciones) ----------------
+-- 8 · El almacén ---------------------------------------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
   values ('chat-files', 'chat-files', false, 26214400, public.chat_tipos_de_archivo())
   on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
-drop policy if exists "chat files: subir a mi conversacion" on storage.objects;
-create policy "chat files: subir a mi conversacion" on storage.objects for insert to authenticated
-  with check (bucket_id = 'chat-files' and public.chat_puede_subir(name));
-
-drop policy if exists "chat files: leer lo que puedo leer ahora" on storage.objects;
-create policy "chat files: leer lo que puedo leer ahora" on storage.objects for select to authenticated
-  using (bucket_id = 'chat-files' and public.chat_puede_leer_archivo(name, owner_id));
--- Sin políticas de UPDATE ni DELETE, a propósito: un archivo comprobado no se cambia por otro.
+-- NINGUNA política para este cubo, a propósito: con la RLS encendida y sin política, el navegador no puede leer, subir, cambiar,
+-- borrar ni firmar nada en él. La migración no toca storage.objects (ni crea ni quita políticas): no le toma ningún candado.
+-- Si alguna política nombrara el cubo, las comprobaciones de abajo se paran y dicen cuál.
 
 -- 9 · Comprobaciones: la migración falla si algo no quedó como dice arriba ---------------------------------------------
 do $$
 declare n int; v_malas text;
 begin
   select count(*) into n from pg_class c join pg_namespace s on s.oid = c.relnamespace
-   where s.nspname = 'public' and c.relname in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos') and c.relrowsecurity;
-  if n <> 3 then raise exception '443: RLS apagada en alguna tabla'; end if;
+   where s.nspname = 'public' and c.relname in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_archivos_subidos') and c.relrowsecurity;
+  if n <> 4 then raise exception '443: RLS apagada en alguna tabla'; end if;
   select count(*) into n from information_schema.role_table_grants
-   where grantee in ('authenticated', 'anon') and table_schema = 'public' and table_name in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos')
-     and (grantee = 'anon' or privilege_type <> 'SELECT' or table_name = 'chat_hilos_seguidos');
+   where grantee in ('authenticated', 'anon') and table_schema = 'public' and table_name in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_archivos_subidos')
+     and (grantee = 'anon' or privilege_type <> 'SELECT' or table_name in ('chat_hilos_seguidos', 'chat_archivos_subidos'));
   if n <> 0 then raise exception '443: % permisos de tabla de mas', n; end if;
-  select count(*) into n from pg_policies where schemaname = 'public' and tablename in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos');
+  select count(*) into n from pg_policies where schemaname = 'public' and tablename in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_archivos_subidos');
   if n <> 2 then raise exception '443: las politicas de las tablas no son dos'; end if;
   -- Funciones: nada para anónimo, las internas tampoco para el navegador, y toda DEFINER con search_path vacío.
   select string_agg(p.proname, ', ') into v_malas from pg_proc p join pg_namespace s on s.oid = p.pronamespace
@@ -542,7 +633,7 @@ begin
           or (p.prosecdef and not coalesce(p.proconfig, '{}') @> array['search_path=""'])
           or (has_function_privilege('authenticated', p.oid, 'execute')
               and p.proname in ('chat_adjuntar_interno', 'chat_a_quien_avisar', 'chat_datos_de_hilo', 'chat_al_borrar_mensaje', 'chat_hilo_se_sigue_solo',
-                                'chat_tipos_de_archivo', 'chat_conv_de_ruta', 'chat_un_emoji')));
+                                'chat_tipos_de_archivo', 'chat_extension_de', 'chat_conv_de_ruta', 'chat_huella_de_objeto', 'chat_archivo_revisado', 'chat_un_emoji')));
   if v_malas is not null then raise exception '443: funciones con permisos de mas: %', v_malas; end if;
   if (select p.prosecdef from pg_proc p where p.oid = 'public.chat_buscar(text,uuid,bigint,integer)'::regprocedure) then
     raise exception '443: chat_buscar no puede ser SECURITY DEFINER: se saltaria la politica de chat_mensajes';
@@ -553,17 +644,26 @@ begin
   if not has_table_privilege('service_role', 'public.chat_hilos_seguidos', 'select') then
     raise exception '443: el servidor (service_role) no puede leer chat_hilos_seguidos: no sabria si ya se leyo la respuesta antes de avisar';
   end if;
+  if not has_table_privilege('service_role', 'public.chat_archivos_subidos', 'select')
+     or not has_function_privilege('service_role', 'public.chat_huella_de_objeto(text)', 'execute')
+     or not has_function_privilege('service_role', 'public.chat_archivo_revisado(text,boolean,text,bigint,text,text)', 'execute') then
+    raise exception '443: el servidor (service_role) no puede leer chat_archivos_subidos o apuntar la revision: ningun archivo pasaria';
+  end if;
+  if exists (select 1 from unnest(public.chat_tipos_de_archivo()) t where public.chat_extension_de(t) is null) then
+    raise exception '443: hay un tipo de archivo sin extension';
+  end if;
   select count(*) into n from pg_publication_tables
-   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos');
+   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_archivos_subidos');
   if n <> 0 then raise exception '443: una tabla nueva esta en supabase_realtime'; end if;
-  -- El cubo: privado, con su tope y su lista; y storage.objects con RLS y solo dos políticas suyas (subir y leer).
+  -- El cubo: privado, con su tope y su lista; y storage.objects con RLS y sin ninguna política que lo nombre.
   if not exists (select 1 from storage.buckets b where b.id = 'chat-files' and not b.public and b.file_size_limit = 26214400
                     and b.allowed_mime_types = public.chat_tipos_de_archivo() and not (b.allowed_mime_types && array['text/html', 'image/svg+xml'])) then
     raise exception '443: el cubo no quedo privado y con limites';
   end if;
   if not (select c.relrowsecurity from pg_class c where c.oid = 'storage.objects'::regclass) then raise exception '443: storage.objects sin RLS'; end if;
-  select count(*) into n from pg_policies where schemaname = 'storage' and tablename = 'objects' and (coalesce(qual, '') || coalesce(with_check, '')) like '%chat-files%';
-  if n <> 2 then raise exception '443: las politicas del cubo no son dos'; end if;
+  select string_agg(policyname, ', ') into v_malas from pg_policies
+   where schemaname = 'storage' and tablename = 'objects' and (coalesce(qual, '') || coalesce(with_check, '')) like '%chat-files%';
+  if v_malas is not null then raise exception '443: el navegador no toca el cubo chat-files, y hay politicas que lo nombran: %', v_malas; end if;
   -- Las políticas se suman con «o»: una de otra aplicación que no diga de qué cubo habla abriría también este.
   select string_agg(policyname, ', ') into v_malas from pg_policies
    where schemaname = 'storage' and tablename = 'objects' and permissive = 'PERMISSIVE' and roles && array['public', 'anon', 'authenticated']::name[]
@@ -573,8 +673,6 @@ end $$;
 
 -- Para deshacer (en este orden; se pierden las reacciones, los archivos y quién sigue qué; los mensajes y sus hilos se quedan):
 --   vaciar antes el cubo «chat-files» desde la pantalla del almacén;
---   drop policy if exists "chat files: subir a mi conversacion" on storage.objects;
---   drop policy if exists "chat files: leer lo que puedo leer ahora" on storage.objects;
 --   delete from storage.buckets where id = 'chat-files';
 --   drop trigger if exists chat_al_borrar_mensaje on public.chat_mensajes;
 --   drop trigger if exists chat_hilo_se_sigue_solo on public.chat_mensajes;
@@ -584,11 +682,12 @@ end $$;
 --   drop function if exists public.chat_parte_2(), public.chat_buscar(text, uuid, bigint, integer), public.chat_candidatos(text, uuid, bigint, integer),
 --     public.chat_consulta(text), public.chat_para_buscar(text), public.chat_reaccionar(uuid, text), public.chat_hilos_de(uuid, bigint, bigint), public.chat_mis_hilos(), public.chat_marcar_hilo_leido(uuid, bigint),
 --     public.chat_seguir_hilo(uuid, boolean), public.chat_datos_de_hilo(uuid), public.chat_hilo_se_sigue_solo(), public.chat_al_borrar_mensaje(),
---     public.chat_admin_adjuntos(uuid), public.chat_admin_abrir_archivo(uuid), public.chat_puede_subir(text), public.chat_puede_leer_archivo(text, text),
+--     public.chat_admin_adjuntos(uuid), public.chat_admin_abrir_archivo(uuid), public.chat_archivo_nuevo(uuid, text, bigint),
+--     public.chat_archivo_revisado(text, boolean, text, bigint, text, text), public.chat_huella_de_objeto(text), public.chat_puede_leer_archivo(text), public.chat_extension_de(text),
 --     public.chat_conv_de_ruta(text), public.chat_tipos_de_archivo(), public.chat_un_emoji(text);
---   drop table if exists public.chat_reacciones, public.chat_adjuntos, public.chat_hilos_seguidos;
+--   drop table if exists public.chat_reacciones, public.chat_adjuntos, public.chat_hilos_seguidos, public.chat_archivos_subidos;
 --   delete from public.schema_migrations where name = '443_chat_parte_2.sql';
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('443_chat_parte_2.sql', '48b47a7571438d5da78580964d10af2e80b1a43351cc135520ee64068f03a777') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('443_chat_parte_2.sql', 'c6d381c4457fc1199e3f3fae07c5bb939f2f089d1834eb623ac6eeea744f48de') on conflict (name) do nothing;

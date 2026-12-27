@@ -2,10 +2,8 @@
 
 import "./archivos.css";
 import { useEffect, useState } from "react";
-import { seVeEnElMensaje, tamanoEnPalabras } from "@/lib/chat/archivos";
-import { cola, haySubidas, noCupo, sePuedeReintentar, type AccionDeCola, type ArchivoEnCola } from "@/lib/chat/adjuntos-de-pantalla";
-import { TAMANO_MAXIMO_DE_ARCHIVO } from "@/lib/chat/contrato";
-import { textoDeError } from "@/lib/chat/vista";
+import { seVeEnElMensaje } from "@/lib/chat/archivos";
+import { cola, haySubidas, sePuedeReintentar, textoDelFallo, type AccionDeCola, type ArchivoEnCola } from "@/lib/chat/adjuntos-de-pantalla";
 import { usePrefs } from "@/lib/prefs";
 import { Icono } from "../Comunes";
 import type { PropsDeTiraDeArchivos } from "../HuecosDeLaParte2";
@@ -27,10 +25,11 @@ export function TiraDeArchivosPorEnviar({ archivos, onCambia, hay = true }: Prop
             <NombreDeArchivo nombre={x.nombre} tamano={x.tamano}>
               {x.estado === "subiendo" && <> · {x.enEspera ? t("Waiting", "En espera") : t("Uploading…", "Subiendo…")}</>}
               {x.estado === "fallo" && (
-                <span className="chat-tira-fallo"> · {noCupo(x) ? t(`It's over ${tamanoEnPalabras(TAMANO_MAXIMO_DE_ARCHIVO)}`, `Pasa de ${tamanoEnPalabras(TAMANO_MAXIMO_DE_ARCHIVO)}`) : x.codigo && x.codigo !== "sin-conexion" ? textoDeError(x.codigo, t) : t("It didn't upload", "No se subió")}
+                <span className="chat-tira-fallo"> · {textoDelFallo(x, t)}
                   {sePuedeReintentar(x) && <> · <button type="button" className="chat-enlace" aria-label={t(`Try again with ${x.nombre}`, `Reintentar con ${x.nombre}`)} onClick={() => manda({ t: "reintenta", clave: x.clave })}>{t("Try again", "Reintentar")}</button></>}
                 </span>
               )}
+              {x.tipo.startsWith("video/") && x.estado !== "fallo" && <span className="chat-tira-nota">{t("Videos are sent as they are; they can include where they were recorded.", "Los videos se envían tal cual; pueden incluir dónde se grabaron.")}</span>}
             </NombreDeArchivo>
             <button type="button" className="chat-icono" aria-label={t(`Remove ${x.nombre}`, `Quitar ${x.nombre}`)} title={t("Remove", "Quitar")} onClick={() => manda({ t: "quita", clave: x.clave })}><Icono de="cerrar" tam={16} /></button>
           </li>

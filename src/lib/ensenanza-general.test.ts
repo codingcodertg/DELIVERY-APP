@@ -62,7 +62,8 @@ describe("qué se corta en enseñanza", () => {
 
   it("iFloor Chat: conversar sigue; cambiar sus ajustes, no", () => {
     for (const f of ["chat_mi_acceso", "chat_resumen", "chat_admin_conversaciones", "chat_admin_mensajes", "chat_a_quien_avisar", "chat_cierre_del_chat_viejo",
-      "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", ...RPC_QUE_SIGUEN]) {
+      "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos",
+      "chat_puede_leer_archivo", "chat_huella_de_objeto", ...RPC_QUE_SIGUEN]) {
       expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/${f}`), f).toBe(false);
     }
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/rpc/chat_admin_ajustes`)).toBe(true);
@@ -74,6 +75,8 @@ describe("qué se corta en enseñanza", () => {
       expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/rest/v1/${t}`), t).toBe(false);
     }
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/storage/v1/object/help-files/u/1.png`)).toBe(false);
+    for (const [m, r] of [["POST", "upload/sign/chat-files/c/1.png"], ["PUT", "upload/sign/chat-files/c/1.png"], ["DELETE", "chat-files"]]) expect(escrituraBloqueadaEnEnsenanza(m, `${SB}/storage/v1/object/${r}`), m + r).toBe(false);
+    expect(escrituraBloqueadaEnEnsenanza("PUT", `${SB}/storage/v1/object/upload/sign/resumes/chat-files`)).toBe(true);
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/storage/v1/object/resumes/cv.pdf`)).toBe(true);
     expect(escrituraBloqueadaEnEnsenanza("DELETE", `${SB}/storage/v1/object/po-docs/a.pdf`)).toBe(true);
     expect(escrituraBloqueadaEnEnsenanza("POST", `${SB}/storage/v1/object/sign/resumes/cv.pdf`)).toBe(false);

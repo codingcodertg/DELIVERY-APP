@@ -2,14 +2,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MIG_DIR, checksum, cuerpoYRegistro, problemasParaAplicar, shaDeclarado } from "../../../scripts/db/ledger.mjs";
 import { ALMACEN_DEL_CHAT, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO } from "./contrato";
-import { type BaseDePrueba, type Fila, NOMBRE_443, P, baseCon441, baseCon443, baseDeHoy, lee441, lee443 } from "./pruebas/base-de-prueba";
+import { type BaseDePrueba, type Fila, NOMBRE_443, P, baseCon441, baseCon442, baseCon442y443, baseCon443, baseDeHoy, lee441, lee443 } from "./pruebas/base-de-prueba";
 
 // La 443 leída como texto, corrida dos veces, y comparada con lo que había: qué cambia de la 441 y qué no.
 const SQL = lee443();
 const limpia = (sql: string) => String(cuerpoYRegistro(sql).cuerpo).replace(/--[^\n]*/g, "");
 const LIMPIO = limpia(SQL);
 const SENTENCIAS = LIMPIO.replace(/\$\$[\s\S]*?\$\$/g, "$$$$").split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
-const NUEVAS = ["chat_reacciones", "chat_adjuntos", "chat_hilos_seguidos"];
+const NUEVAS = ["chat_reacciones", "chat_adjuntos", "chat_hilos_seguidos", "chat_archivos_subidos"];
 const funcionesDe = (limpio: string) => [...limpio.matchAll(/create or replace function public\.(\w+)\s*\([\s\S]*?as \$\$[\s\S]*?\$\$;/g)].map((m) => ({ nombre: m[1], texto: m[0], cabecera: m[0].split("as $$")[0] }));
 const FUNCIONES = funcionesDe(LIMPIO);
 const DE_LA_441 = funcionesDe(limpia(lee441()));
@@ -46,6 +46,58 @@ describe("443 · se puede aplicar", () => {
   }, TIEMPO);
 });
 
+describe("443 · el navegador no toca el almacén", () => {
+  const POLITICAS = "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1";
+  it("no crea ni quita ninguna política de storage.objects: las de los demás siguen como estaban", async () => {
+    const b = await baseCon441();
+    const antes = await b.dueno(POLITICAS);
+    await b.db.exec(SQL);
+    expect(await b.dueno(POLITICAS)).toEqual(antes);
+    expect(antes).toEqual([{ policyname: "otro cubo: cada quien lo suyo" }]);
+    expect(SQL.replace(/--[^\n]*/g, "")).not.toMatch(/(create|drop|alter)\s+policy[^;]*storage\.objects|alter\s+table\s+storage\./i);
+    await b.cierra();
+  }, TIEMPO);
+  it("si existieran las dos políticas de una versión anterior, se para y las nombra (se quitan a mano)", async () => {
+    const b = await baseCon441();
+    await b.db.exec(`create policy "chat files: leer lo que puedo leer ahora" on storage.objects for select to authenticated using (bucket_id = 'chat-files')`);
+    await expect(b.db.exec(SQL)).rejects.toThrow(/politicas que lo nombran: chat files: leer/);
+    await b.cierra();
+  }, TIEMPO);
+  it("si queda alguna que nombre el cubo, no se aplica", async () => {
+    const b = await baseCon441();
+    await b.db.exec("create policy colada on storage.objects for select to authenticated using (bucket_id in ('otro-cubo', 'chat-files'))");
+    await expect(b.db.exec(SQL)).rejects.toThrow(/politicas que lo nombran: colada/);
+    await b.cierra();
+  }, TIEMPO);
+  it("no toma sobre storage.objects ningún candado que pare lecturas ni escrituras", async () => {
+    const b = await baseCon441();
+    await b.db.exec(SQL); // la transacción sigue abierta: sus candados están puestos
+    const modos = async (t: string) => (await b.dueno("select distinct mode from pg_locks where relation = $1::regclass", [t])).map((f) => f.mode);
+    expect(await modos("public.chat_mensajes")).toContain("ShareRowExclusiveLock");
+    expect((await modos("storage.objects")).filter((m) => m !== "AccessShareLock")).toEqual([]);
+    await b.cierra();
+  }, TIEMPO);
+});
+
+describe("443 · encima de la 442, como quedará la base real", () => {
+  const MARCA = "select public.chat_cierre_del_chat_viejo() m";
+  const AJUSTES = "select pg_get_functiondef('public.chat_admin_ajustes(jsonb)'::regprocedure) d";
+  const enciende = (b: BaseDePrueba) => b.pide(P.admin, "select public.chat_admin_ajustes('{\"activo\":true}')");
+  it("el cierre del chat de siempre sigue puesto, y encender para todos sigue exigiéndolo", async () => {
+    const antes = await baseCon442(), b = await baseCon442y443();
+    expect((await b.uno(MARCA)).m).toBe(true);
+    expect(await b.uno(AJUSTES)).toEqual(await antes.uno(AJUSTES));
+    await antes.cierra();
+    expect((await enciende(b)).codigo).toBeNull();
+    await b.deshaz();
+    await b.db.exec('drop policy "chat 442: lee solo sesion propia" on public.chat_messages');
+    expect((await b.uno(MARCA)).m).toBe(false);
+    expect(await enciende(b)).toMatchObject({ codigo: "0A000", mensaje: expect.stringContaining("442") });
+    expect((await b.uno("select activo from public.chat_ajustes")).activo).toBe(false);
+    await b.cierra();
+  }, TIEMPO);
+});
+
 describe("443 · lo escrito", () => {
   it("solo crea funciones chat_*; de las que ya existían, exactamente dos", () => {
     expect(FUNCIONES.length).toBe([...LIMPIO.matchAll(/create\s+(or\s+replace\s+)?function/gi)].length);
@@ -69,20 +121,19 @@ describe("443 · lo escrito", () => {
     const revocadas = new Set(SENTENCIAS.filter((s) => /^revoke all on function .* from public, anon(, authenticated)?$/i.test(s)).flatMap((s) => [...s.matchAll(/public\.(chat_\w+)\(/g)].map((m) => m[1])));
     expect(FUNCIONES.map((f) => f.nombre).filter((n) => !revocadas.has(n))).toEqual([]);
   });
-  it("concede SELECT en dos tablas y ejecutar a authenticated; al servidor, a quién avisar y quién leyó cada hilo; a anónimo, nada", () => {
+  it("concede SELECT en dos tablas y ejecutar a authenticated; al servidor, lo suyo y nada más; a anónimo, nada", () => {
     const g = SENTENCIAS.filter((s) => /^grant/i.test(s));
-    expect(g.filter((s) => !/on function/i.test(s))).toEqual(["grant select on public.chat_reacciones, public.chat_adjuntos to authenticated", "grant select on public.chat_hilos_seguidos to service_role"]);
-    expect(g.filter((s) => /on function/i.test(s) && !/ to authenticated$/i.test(s))).toEqual(["grant execute on function public.chat_a_quien_avisar(uuid) to service_role"]);
+    expect(g.filter((s) => !/on function/i.test(s))).toEqual(["grant select on public.chat_reacciones, public.chat_adjuntos to authenticated", "grant select on public.chat_hilos_seguidos to service_role", "grant select on public.chat_archivos_subidos to service_role"]);
+    expect(g.filter((s) => /on function/i.test(s) && !/ to authenticated$/i.test(s))).toEqual(["grant execute on function public.chat_huella_de_objeto(text) to service_role", "grant execute on function public.chat_archivo_revisado(text, boolean, text, bigint, text, text) to service_role", "grant execute on function public.chat_a_quien_avisar(uuid) to service_role"]);
     expect(LIMPIO).not.toMatch(/with grant option|to anon\b/i);
   });
   it("no borra ni reescribe nada: ni columnas nuevas en chat_mensajes, ni DROP de tablas o funciones", () => {
     expect(LIMPIO).not.toMatch(/drop\s+(table|function|schema|column|type|index)|truncate|add\s+column/i);
     expect(SENTENCIAS.filter((s) => /^alter/i.test(s)).map((s) => /^alter table public\.(\w+) enable row level security$/.exec(s)?.[1])).toEqual(NUEVAS);
   });
-  it("cuatro políticas: tres de lectura y una de subida, y las del almacén empiezan por su cubo", () => {
+  it("dos políticas, de lectura y en tablas del chat: ninguna sobre el almacén", () => {
     const p = SENTENCIAS.filter((s) => /^create policy/i.test(s));
-    expect(p.map((s) => / on ([\w.]+) for (\w+) to authenticated /.exec(s)!.slice(1).join(" "))).toEqual(["public.chat_reacciones select", "public.chat_adjuntos select", "storage.objects insert", "storage.objects select"]);
-    for (const s of p.slice(2)) expect(s).toMatch(/(using|check) \(bucket_id = 'chat-files' and /);
+    expect(p.map((s) => / on ([\w.]+) for (\w+) to authenticated /.exec(s)!.slice(1).join(" "))).toEqual(["public.chat_reacciones select", "public.chat_adjuntos select"]);
   });
 });
 

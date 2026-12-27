@@ -1,5 +1,6 @@
-import { extensionDe, nombreLimpio, porQueNoSeSube, seVeEnElMensaje, tipoBase, type MotivoDeRechazo } from "./archivos";
-import { ARCHIVOS_POR_MENSAJE, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, type Adjunto, type AdjuntoPorEnviar, type CodigoDeError } from "./contrato";
+import { extensionDe, nombreLimpio, porQueNoSeElige, seVeEnElMensaje, tamanoEnPalabras, tipoBase, type MotivoDeRechazo } from "./archivos";
+import { ARCHIVOS_POR_MENSAJE, FOTOS_QUE_SE_CONVIERTEN, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, type Adjunto, type AdjuntoPorEnviar, type CodigoDeError } from "./contrato";
+import { textoDeError, type Traduce } from "./vista";
 
 /**
  * Los archivos en pantalla, lo puro: qué entra de lo que se elige, la cola de subida y cómo se colocan los de un mensaje.
@@ -8,7 +9,7 @@ import { ARCHIVOS_POR_MENSAJE, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, type 
 
 // ---- Lo que se elige --------------------------------------------------------------------------------------------------
 
-const POR_EXTENSION = new Map<string, string>(TIPOS_DE_ARCHIVO.map((t) => [extensionDe(t)!, t]));
+const POR_EXTENSION = new Map<string, string>([...TIPOS_DE_ARCHIVO, ...FOTOS_QUE_SE_CONVIERTEN].map((t) => [extensionDe(t)!, t]));
 POR_EXTENSION.set("jpeg", "image/jpeg");
 const extensionDelNombre = (nombre: string): string => /\.([A-Za-z0-9]{1,8})$/.exec(nombre)?.[1].toLowerCase() ?? "";
 /** Lo que un sistema dice cuando no sabe qué es; y lo que dice de un CSV una computadora con hoja de cálculo. */
@@ -26,19 +27,34 @@ export function tipoDeLoElegido(a: { name: string; type: string }): string {
 /**
  * ¿Esta foto se vuelve a guardar antes de subir? SIEMPRE que se pueda abrir, aunque ya sea chica: una foto lleva dentro sus
  * metadatos, y entre ellos puede ir el lugar donde se tomó. Al pasar por el lienzo salen solo los puntos de color. Un GIF no
- * (perdería el movimiento), y lo que no es foto tampoco. HEIC sí, donde el navegador sepa abrirlo; donde no, sube como está.
+ * (perdería el movimiento), y lo que no es foto tampoco.
  */
-const FOTOS_QUE_SE_RECODIFICAN: readonly string[] = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+const FOTOS_QUE_SE_RECODIFICAN: readonly string[] = ["image/jpeg", "image/png", "image/webp", ...FOTOS_QUE_SE_CONVIERTEN];
 export const seRecodifica = (tipo: string): boolean => FOTOS_QUE_SE_RECODIFICAN.includes(tipoBase(tipo));
 /** Con qué tipo sale: un PNG que no se reduce sigue siendo PNG (letra nítida y transparencia); todo lo demás, JPEG. */
 export const tipoAlRecodificar = (tipo: string, reduce: boolean): "image/png" | "image/jpeg" => (tipoBase(tipo) === "image/png" && !reduce ? "image/png" : "image/jpeg");
 
+/**
+ * Qué se hace con un archivo antes de subirlo. Ningún camino deja subir una foto como vino sin haberla mirado por dentro:
+ *  lienzo · se pinta y se guarda otra vez (y lo que sale también se revisa).
+ *  limpia · no se vuelve a guardar: se revisan sus bytes y se le quita lo que sobre. Si no se puede, no sube.
+ *  formato-de-iphone · HEIC que este equipo no sabe abrir: no sube.
+ *  tal-cual · no es una foto (un video también va así, y la pantalla lo avisa).
+ * «real»: lo que dicen los bytes; un HEIC al que le cambiaron el nombre a .jpg sigue siendo HEIC.
+ */
+export type Camino = "lienzo" | "limpia" | "formato-de-iphone" | "tal-cual";
+export function caminoDeSubida(a: { tipo: string; real: string | null; se_abre: boolean; lienzo_fallo?: boolean }): Camino {
+  const tipo = tipoBase(a.tipo);
+  if (tipo === "image/gif") return "limpia";
+  if (!seRecodifica(tipo)) return "tal-cual";
+  if (a.se_abre && !a.lienzo_fallo) return "lienzo";
+  if (FOTOS_QUE_SE_CONVIERTEN.includes(tipo) || (a.real !== null && FOTOS_QUE_SE_CONVIERTEN.includes(a.real))) return a.se_abre ? "limpia" : "formato-de-iphone";
+  return "limpia";
+}
+
 /** El tope de una foto ANTES de reducirla: solo cordura (abrirla gasta memoria). El de verdad se mira después. */
 export const TOPE_DE_FOTO_SIN_REDUCIR = 60 * 1024 * 1024;
-const motivoAlElegir = (tipo: string, tamano: number): MotivoDeRechazo | null => {
-  const motivo = porQueNoSeSube({ tipo, tamano });
-  return motivo === "tamano" && seRecodifica(tipo) && tamano <= TOPE_DE_FOTO_SIN_REDUCIR ? null : motivo;
-};
+const motivoAlElegir = (tipo: string, tamano: number): MotivoDeRechazo | null => porQueNoSeElige({ tipo, tamano }, seRecodifica(tipo) ? TOPE_DE_FOTO_SIN_REDUCIR : TAMANO_MAXIMO_DE_ARCHIVO);
 /** El rechazo que solo se sabe tras prepararla: ni reducida cabe (o no se pudo abrir para reducirla). */
 export const noCupo = (x: ArchivoEnCola): boolean => x.estado === "fallo" && x.codigo === "no-valido" && x.tamano > TAMANO_MAXIMO_DE_ARCHIVO;
 
@@ -70,6 +86,8 @@ export interface ArchivoEnCola {
   ancho?: number | null; alto?: number | null;
   /** Por qué falló. */
   codigo?: CodigoDeError;
+  /** Lo mismo, con más detalle: lo dice quien prepara la foto o el servidor al revisar los bytes. */
+  motivo?: string;
 }
 export interface Preparado { blob: Blob; nombre: string; tipo: string; ancho: number | null; alto: number | null }
 
@@ -78,7 +96,7 @@ export type AccionDeCola =
   | { t: "empieza"; clave: string }
   | { t: "preparado"; clave: string; con: Preparado }
   | { t: "subido"; clave: string; subido: AdjuntoPorEnviar }
-  | { t: "falla"; clave: string; codigo: CodigoDeError }
+  | { t: "falla"; clave: string; codigo: CodigoDeError; motivo?: string }
   | { t: "reintenta"; clave: string }
   | { t: "quita"; clave: string };
 
@@ -90,9 +108,9 @@ export function cola(lista: readonly ArchivoEnCola[], a: AccionDeCola): readonly
     switch (a.t) {
       case "empieza": return { ...x, enEspera: false };
       case "preparado": return { ...x, ...a.con, tamano: a.con.blob.size, preparado: true };
-      case "subido": return { ...x, estado: "listo", subido: a.subido, enEspera: false, codigo: undefined };
-      case "falla": return { ...x, estado: "fallo", enEspera: false, codigo: a.codigo };
-      case "reintenta": return x.estado === "fallo" ? { ...x, estado: "subiendo", enEspera: true, codigo: undefined } : x;
+      case "subido": return { ...x, estado: "listo", subido: a.subido, enEspera: false, codigo: undefined, motivo: undefined };
+      case "falla": return { ...x, estado: "fallo", enEspera: false, codigo: a.codigo, motivo: a.motivo };
+      case "reintenta": return x.estado === "fallo" ? { ...x, estado: "subiendo", enEspera: true, codigo: undefined, motivo: undefined } : x;
     }
   };
   return lista.map((x) => (x.clave === a.clave ? cambia(x) : x));
@@ -109,6 +127,21 @@ export const haySubidas = (lista: readonly ArchivoEnCola[]): boolean => lista.so
 export const losListos = (lista: readonly ArchivoEnCola[]): AdjuntoPorEnviar[] => lista.flatMap((x) => (x.estado === "listo" && x.subido ? [x.subido] : []));
 /** Reintentar no arregla un archivo que no se admite. */
 export const sePuedeReintentar = (x: ArchivoEnCola): boolean => x.estado === "fallo" && !!x.blob && x.codigo !== "no-valido";
+
+/** No se pudo preparar: no es de la red, y volver a intentarlo da lo mismo. */
+export class FalloAlPreparar extends Error {
+  constructor(readonly motivo: "no-se-puede-limpiar" | "formato-de-iphone") { super(motivo); this.name = "FalloAlPreparar"; }
+}
+/** Por qué no se subió, dicho a la persona. */
+export function textoDelFallo(x: ArchivoEnCola, t: Traduce): string {
+  switch (x.motivo) {
+    case "formato-de-iphone": return t("This photo is in iPhone format (HEIC) and can't be opened on this device. Send it as JPG or PNG.", "Esta foto está en formato de iPhone (HEIC) y este equipo no la puede abrir. Envíala como JPG o PNG.");
+    case "no-se-puede-limpiar": case "metadatos": return t("This photo couldn't be prepared for sending, so it wasn't uploaded.", "No se pudo preparar esta foto para enviarla, así que no se subió.");
+    case "tipo": return t("The file isn't what its name says.", "El archivo no es lo que dice su nombre.");
+  }
+  if (noCupo(x)) return t(`It's over ${tamanoEnPalabras(TAMANO_MAXIMO_DE_ARCHIVO)}`, `Pasa de ${tamanoEnPalabras(TAMANO_MAXIMO_DE_ARCHIVO)}`);
+  return x.codigo && x.codigo !== "sin-conexion" ? textoDeError(x.codigo, t) : t("It didn't upload", "No se subió");
+}
 
 // ---- Los de un mensaje ------------------------------------------------------------------------------------------------
 

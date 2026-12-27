@@ -1,6 +1,6 @@
 import { porQueNoSeSube } from "@/lib/chat/archivos";
-import { ErrorDeChat, type AdjuntoPorEnviar } from "@/lib/chat/contrato";
-import { lesToca, type AccionDeCola, type ArchivoEnCola, type Preparado } from "@/lib/chat/adjuntos-de-pantalla";
+import { ErrorDeChat, type AdjuntoPorEnviar, type CodigoDeError } from "@/lib/chat/contrato";
+import { FalloAlPreparar, lesToca, type AccionDeCola, type ArchivoEnCola, type Preparado } from "@/lib/chat/adjuntos-de-pantalla";
 
 /** Quien sube los archivos de una lista, de dos en dos. La lista es de otro: aquí solo se lee y se le mandan acciones. */
 export interface PiezasDelMotor {
@@ -10,6 +10,13 @@ export interface PiezasDelMotor {
   /** Mide, reduce y quita los metadatos. Si lanza, el archivo no se sube. */
   prepara: (a: Pick<Preparado, "blob" | "nombre" | "tipo">) => Promise<Preparado>;
   sube: (a: Preparado) => Promise<AdjuntoPorEnviar>;
+}
+
+/** El servidor puede decir además por qué («metadatos», «tipo»): va en un campo «motivo» del error, si viene. */
+function comoFalla(e: unknown): { codigo: CodigoDeError; motivo?: string } {
+  if (e instanceof FalloAlPreparar) return { codigo: "no-valido", motivo: e.motivo };
+  const motivo = (e as { motivo?: unknown } | null)?.motivo;
+  return { codigo: e instanceof ErrorDeChat ? e.codigo : "sin-conexion", ...(typeof motivo === "string" ? { motivo } : {}) };
 }
 
 export function creaMotor({ lee, cambia, prepara, sube }: PiezasDelMotor) {
@@ -33,7 +40,7 @@ export function creaMotor({ lee, cambia, prepara, sube }: PiezasDelMotor) {
       const subido = await sube({ blob: x.blob, nombre: x.nombre, tipo: x.tipo, ancho: x.ancho ?? null, alto: x.alto ?? null });
       if (vivo) cambia({ t: "subido", clave, subido });
     } catch (e) {
-      if (vivo) cambia({ t: "falla", clave, codigo: e instanceof ErrorDeChat ? e.codigo : "sin-conexion" });
+      if (vivo) cambia({ t: "falla", clave, ...comoFalla(e) });
     } finally {
       enMarcha.delete(clave);
       empuja();

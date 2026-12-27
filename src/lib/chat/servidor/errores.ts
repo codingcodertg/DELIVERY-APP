@@ -40,12 +40,17 @@ export function traduceError(e: { code?: string | null; message?: string | null 
   return { codigo, estado, error: TEXTO_DEL_ERROR[codigo] };
 }
 
+type ErrorDelAlmacen = { status?: number | null; statusCode?: string | number | null } | null | undefined;
+const estadoDelAlmacen = (e: ErrorDelAlmacen) => Number(e?.statusCode) || e?.status || 0;
+/** El objeto no existe. Con la llave de servicio, que lo ve todo, un 404 no puede ser falta de permiso. */
+export const noEstaEnElAlmacen = (e: ErrorDelAlmacen): boolean => estadoDelAlmacen(e) === 404;
+
 /**
  * Lo mismo, de un error del ALMACÉN, que no trae código de Postgres sino el estado HTTP (a veces un 400 con el de verdad en
  * «statusCode»). Un archivo que no puedo leer y uno que no existe contestan igual: aquí tampoco se distinguen.
  */
-export function codigoDelAlmacen(e: { status?: number | null; statusCode?: string | number | null } | null | undefined): CodigoDeError {
-  const estado = Number(e?.statusCode) || e?.status || 0;
+export function codigoDelAlmacen(e: ErrorDelAlmacen): CodigoDeError {
+  const estado = estadoDelAlmacen(e);
   if (estado === 401 || estado === 403 || estado === 404) return "sin-permiso";
   if (estado === 429) return "muy-seguido";
   return estado === 400 || estado === 413 || estado === 415 || estado === 422 ? "no-valido" : "sin-conexion";

@@ -4,18 +4,18 @@ import "./archivos.css";
 import { useEffect, useRef } from "react";
 import { tamanoEnPalabras } from "@/lib/chat/archivos";
 import type { Rechazado } from "@/lib/chat/adjuntos-de-pantalla";
-import { ARCHIVOS_POR_MENSAJE, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO } from "@/lib/chat/contrato";
+import { ARCHIVOS_POR_MENSAJE, FOTOS_QUE_SE_CONVIERTEN, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO } from "@/lib/chat/contrato";
 import type { Traduce } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Icono, Menu, useEntorno } from "../Comunes";
 import type { PropsDeBotonDeAdjuntar } from "../HuecosDeLaParte2";
+import { traeArchivos } from "./soltar";
 import { useArchivosPorEnviar } from "./useArchivosPorEnviar";
 
 /** Con las extensiones además de los tipos: hay computadoras que no saben el tipo de un CSV o de un HEIC. */
-const TODO = [...TIPOS_DE_ARCHIVO, ".heic", ".csv", ".docx", ".xlsx", ".pptx"].join(",");
+const TODO = [...TIPOS_DE_ARCHIVO, ...FOTOS_QUE_SE_CONVIERTEN, ".heic", ".heif", ".csv", ".docx", ".xlsx", ".pptx"].join(",");
 /** Dónde se pueden soltar archivos: el hilo o la conversación entera, no solo el cuadro. */
 const ZONA = ".chat-panel-hilo, .chat-conv";
-const traeArchivos = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
 
 function porQue(r: Rechazado, t: Traduce): string {
   switch (r.motivo) {
@@ -59,14 +59,10 @@ export function BotonDeAdjuntar({ conversacionId, archivos, onCambia, fuente, ha
     const encima = (e: DragEvent) => { if (!traeArchivos(e)) return; e.preventDefault(); e.dataTransfer!.dropEffect = "copy"; zona.dataset.soltando = suelta; };
     const sale = (e: DragEvent) => { if (!zona.contains(e.relatedTarget as Node | null)) quita(); };
     const cae = (e: DragEvent) => { if (!traeArchivos(e)) return; e.preventDefault(); quita(); agrega(e.dataTransfer!.files); };
-    // Soltarlo fuera de la zona abriría el archivo en lugar del chat, y se perdería lo escrito.
-    const fuera = (e: DragEvent) => { if (traeArchivos(e) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer!.dropEffect = "none"; } };
     zona.addEventListener("dragover", encima); zona.addEventListener("dragleave", sale); zona.addEventListener("drop", cae);
-    window.addEventListener("dragover", fuera); window.addEventListener("drop", fuera);
     return () => {
       quita();
       zona.removeEventListener("dragover", encima); zona.removeEventListener("dragleave", sale); zona.removeEventListener("drop", cae);
-      window.removeEventListener("dragover", fuera); window.removeEventListener("drop", fuera);
     };
   }, [agrega, suelta, hay]);
 

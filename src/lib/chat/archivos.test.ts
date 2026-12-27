@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  LADO_MAXIMO_DE_FOTO, LARGO_DEL_NOMBRE_DE_ARCHIVO, extensionDe, nombreLimpio, planDeReduccion, porQueNoSeSube, seVeEnElMensaje, tamanoEnPalabras, tipoBase,
+  LADO_MAXIMO_DE_FOTO, LARGO_DEL_NOMBRE_DE_ARCHIVO, extensionDe, nombreLimpio, planDeReduccion, porQueNoSeElige, porQueNoSeSube, seVeEnElMensaje, tamanoEnPalabras, tipoBase,
 } from "./archivos";
-import { TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, TIPOS_QUE_SE_VEN } from "./contrato";
+import { FOTOS_QUE_SE_CONVIERTEN, TAMANO_MAXIMO_DE_ARCHIVO, TIPOS_DE_ARCHIVO, TIPOS_QUE_SE_VEN } from "./contrato";
 
 describe("qué se puede subir", () => {
   it("cada tipo del contrato tiene su extensión, distinta y simple", () => {
@@ -12,6 +12,11 @@ describe("qué se puede subir", () => {
   });
   it.each(["text/html", "image/svg+xml", "application/xhtml+xml", "application/javascript", "application/zip", "", "constructor", "toString"])("«%s» no", (tipo) => {
     expect([extensionDe(tipo), porQueNoSeSube({ tipo, tamano: 5 }), seVeEnElMensaje(tipo)]).toEqual([null, "tipo", false]);
+  });
+  it("una foto HEIC se puede elegir (se convierte antes), pero nunca subir así", () => {
+    for (const tipo of FOTOS_QUE_SE_CONVIERTEN) expect([porQueNoSeElige({ tipo, tamano: 5 }), porQueNoSeSube({ tipo, tamano: 5 })]).toEqual([null, "tipo"]);
+    for (const tipo of TIPOS_DE_ARCHIVO) expect(porQueNoSeElige({ tipo, tamano: 5 })).toBeNull();
+    expect([porQueNoSeElige({ tipo: "text/html", tamano: 5 }), porQueNoSeElige({ tipo: "image/heic", tamano: 0 }), porQueNoSeElige({ tipo: "image/heic", tamano: 11 }, 10)]).toEqual(["tipo", "vacio", "tamano"]);
   });
   it("el tipo se mira sin parámetros ni mayúsculas", () => {
     expect(tipoBase(" Text/Plain; charset=utf-8")).toBe("text/plain");

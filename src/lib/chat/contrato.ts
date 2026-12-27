@@ -246,20 +246,25 @@ export interface ResultadoDeBusqueda {
   cuerpo: string; creado_en: string; hilo_de: string | null;
 }
 
-/** El almacén privado de los archivos del chat. Sin enlaces públicos ni firmados: se descarga con la sesión de la persona. */
+/** El almacén privado de los archivos del chat. El navegador no lo lee: el servidor da un pase de segundos en cada lectura. */
 export const ALMACEN_DEL_CHAT = "chat-files";
 export const ARCHIVOS_POR_MENSAJE = 10;
 /** 25 MB por archivo (la base y el almacén tienen el mismo tope y mandan). */
 export const TAMANO_MAXIMO_DE_ARCHIVO = 25 * 1024 * 1024;
-/** Lo que se puede subir. Nada que el navegador pueda ejecutar: ni HTML ni SVG. La base y el almacén repiten la lista. */
+/** Lo que se GUARDA. Nada que el navegador pueda ejecutar: ni HTML ni SVG. La base y el almacén repiten la lista. */
 export const TIPOS_DE_ARCHIVO: readonly string[] = [
-  "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif",
+  "image/jpeg", "image/png", "image/webp", "image/gif",
   "application/pdf", "text/plain", "text/csv",
   "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "video/mp4", "video/quicktime",
 ];
+/**
+ * Fotos que se pueden ELEGIR pero nunca se guardan así: el navegador las convierte a JPEG antes de subir (y con eso salen
+ * sin metadatos). Si no sabe abrirlas (HEIC en una computadora o en Android), no se suben y la pantalla lo dice.
+ */
+export const FOTOS_QUE_SE_CONVIERTEN: readonly string[] = ["image/heic", "image/heif"];
 /** Los que se pintan dentro del mensaje (desde un blob, nunca desde una dirección). El resto se descarga. */
 export const TIPOS_QUE_SE_VEN: readonly string[] = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 /** Las reacciones de un toque. */
@@ -288,9 +293,17 @@ export interface FuenteDeLaParte2 {
   reaccionar(mensajeId: string, emoji: string): Promise<void>;
 
   adjuntos(mensajeIds: string[]): Promise<Adjunto[]>;
-  /** Sube UN archivo a la carpeta de esa conversación, con mi sesión. Lanza «no-valido» si el tipo o el tamaño no pasan. */
+  /**
+   * Sube UN archivo a esa conversación. El navegador no tiene permisos sobre el almacén: el servidor pide a la base la ruta
+   * (permiso, tipo y tamaño), da un pase de un solo uso para subir ESE objeto, y después REVISA los bytes (que el tipo sea
+   * el que dice y que una foto no lleve metadatos). Solo lo revisado se puede poner en un mensaje. Lanza «no-valido» si el
+   * tipo, el tamaño o la revisión no pasan. Lo que devuelve (tipo y tamaño) es lo que comprobó el servidor.
+   */
   subirArchivo(conversacionId: string, archivo: Blob, datos: { nombre: string; tipo: string; ancho?: number | null; alto?: number | null }): Promise<AdjuntoPorEnviar>;
-  /** Los bytes, pedidos con mi sesión: la base comprueba en cada lectura que puedo leer el mensaje del que cuelga. */
+  /**
+   * Los bytes. En CADA lectura el servidor pregunta a la base, con mi sesión, si puedo leer ahora ese archivo, y solo
+   * entonces da un pase que dura segundos. El navegador no puede leer el almacén ni fabricar pases por su cuenta.
+   */
   descargarArchivo(ruta: string): Promise<Blob>;
 
   /** Texto en los mensajes que puedo leer; del más nuevo al más viejo. «antes»: seq para paginar. */
@@ -317,7 +330,11 @@ export type CodigoDeError =
   | "sin-conexion";    // la red o el servidor no contestaron: se puede reintentar
 export class ErrorDeChat extends Error {
   readonly codigo: CodigoDeError;
-  constructor(codigo: CodigoDeError, mensaje?: string) { super(mensaje ?? codigo); this.name = "ErrorDeChat"; this.codigo = codigo; }
+  /** Al subir un archivo: por qué no pasó (MotivoDeRechazo o MotivoDeRevision, en archivos.ts), si se sabe. */
+  readonly motivo?: string;
+  constructor(codigo: CodigoDeError, mensaje?: string, motivo?: string) {
+    super(mensaje ?? codigo); this.name = "ErrorDeChat"; this.codigo = codigo; this.motivo = motivo;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

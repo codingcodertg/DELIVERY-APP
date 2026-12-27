@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Persona } from "@/lib/chat/contrato";
 import { etiquetaDeDia, renglones } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
@@ -8,8 +8,8 @@ import { isoInTZ } from "@/lib/utils";
 import { Icono, useCapacidades, useEntorno } from "./Comunes";
 import type { Hilera } from "./estado/reductor";
 import { Edicion, MensajeEnLista, PieDelHilo, Saliendo, teclasDeLista, useAcciones, type Permisos } from "./Mensaje";
+import { useAncla } from "./useAncla";
 
-const CERCA_DEL_FINAL = 48;
 const CERCA_DEL_PRINCIPIO = 300;
 
 /** Los mensajes de una conversación, del más viejo al más nuevo. Se monta de nuevo con cada conversación (`key`). */
@@ -25,10 +25,6 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
   const hay = useCapacidades();
   const a = useAcciones(c, permisos, false);
   const { hace } = chat;
-  const caja = useRef<HTMLDivElement>(null);
-  const previo = useRef<{ alto: number; primero: string | undefined; pendientes: number } | null>(null);
-  const pegado = useRef(true);
-  const [abajo, setAbajo] = useState(true);
   const { mensajes, pendientes, raya, hayMas, antiguos } = hilera;
   // Los hilos que se quedaron sin su primer mensaje, en el tramo que está cargado (los de más atrás saldrán con sus páginas).
   const desde = hayMas || tramo ? mensajes[0]?.seq ?? 0 : 0, hasta = tramo ? mensajes.at(-1)?.seq ?? 0 : Infinity;
@@ -36,49 +32,9 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
   const filas = renglones(mensajes, { raya, yo, borrados });
   const hoy = isoInTZ(new Date());
 
-  const mira = useCallback(() => {
-    const el = caja.current;
-    if (!el) return;
-    pegado.current = el.scrollHeight - el.scrollTop - el.clientHeight < CERCA_DEL_FINAL;
-    setAbajo(pegado.current);
-    hace.ponAlFinal(pegado.current);
-  }, [hace]);
-  const alFinal = useCallback(() => { const el = caja.current; if (el) el.scrollTop = el.scrollHeight; mira(); }, [mira]);
-
-  // Dónde queda la vista: al entrar, en la raya «Nuevos» o al final; al llegar algo, al final si ya estaba ahí (o lo
-  // escribí yo); al cargar anteriores, donde estaba.
-  useLayoutEffect(() => {
-    const el = caja.current;
-    if (!el) return;
-    const antes = previo.current;
-    const primero = mensajes[0]?.id;
-    if (!antes) {
-      const marca = el.querySelector<HTMLElement>("[data-nuevos]");
-      el.scrollTop = marca ? marca.offsetTop - el.clientHeight / 4 : el.scrollHeight;
-    } else if (pegado.current || pendientes.length > antes.pendientes) el.scrollTop = el.scrollHeight;
-    else if (antes.primero !== primero) el.scrollTop += el.scrollHeight - antes.alto;
-    previo.current = { alto: el.scrollHeight, primero, pendientes: pendientes.length };
-    mira();
-  }, [mensajes, pendientes, mira]);
-  useEffect(() => () => hace.ponAlFinal(false), [hace]);
-  // Al crecer el cuadro de escribir o salir el teclado, el final sigue a la vista.
-  useEffect(() => {
-    const el = caja.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const o = new ResizeObserver(() => { if (pegado.current) el.scrollTop = el.scrollHeight; });
-    o.observe(el);
-    // También crece por dentro: las reacciones, los pies de hilo y las fotos llegan después del texto.
-    if (el.lastElementChild) o.observe(el.lastElementChild);
-    return () => o.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!resalta) return;
-    caja.current?.querySelector<HTMLElement>(`[data-mensaje="${CSS.escape(resalta)}"]`)?.scrollIntoView({ block: "center" });
-    mira();
-  }, [resalta, mira]);
-
+  const { caja, contenido, abajo, alRodar: rodo, alFinal } = useAncla({ lista: true, mensajes, pendientes, resalta, alMirar: hace.ponAlFinal });
   const alRodar = () => {
-    mira();
+    rodo();
     const el = caja.current;
     if (el && el.scrollTop < CERCA_DEL_PRINCIPIO && hayMas && antiguos === "quieto") void hace.antiguos(c);
   };
@@ -97,6 +53,7 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
   return (
     <>
       <div ref={caja} className="chat-rollo" onScroll={alRodar} onKeyDown={(e) => teclasDeLista(e, caja.current, (id) => mensajes.find((m) => m.id === id), a.abreHoja)}>
+        <div ref={contenido}>
         {hayMas && (
           <button type="button" className="btn btn-ghost btn-sm chat-anteriores" disabled={antiguos === "cargando"} onClick={() => void hace.antiguos(c)}>
             {antiguos === "cargando" ? t("Loading…", "Cargando…") : antiguos === "error" ? t("Couldn't load. Try again", "No se pudo cargar. Reintentar") : t("Earlier messages", "Mensajes anteriores")}
@@ -120,6 +77,7 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
           })}
           {pendientes.map((p) => <Saliendo key={p.id} p={p} />)}
         </ol>
+        </div>
       </div>
       {!abajo && (chat.estado.filas.find((f) => f.conversacion_id === c)?.sin_leer ?? 0) > 0 && (
         <button type="button" className="chat-hay-nuevos" onClick={alFinal}><Icono de="abajo" tam={16} /> {t("Go to the latest messages", "Ir a los últimos mensajes")}</button>

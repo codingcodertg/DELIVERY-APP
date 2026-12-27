@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ensaya } from "../../../scripts/chat/ensayo-443.mjs";
-import { COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_REACCION, REACCIONES_RAPIDAS } from "./contrato";
+import { COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_REACCION, REACCIONES_RAPIDAS, TIPOS_DE_ARCHIVO } from "./contrato";
+import { extensionDe } from "./archivos";
 import { GRUPOS_DE_EMOJI } from "./reacciones";
-import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseCon443, baseDeHoy, lee443, lista } from "./pruebas/base-de-prueba";
+import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseCon442, baseCon443, baseDeHoy, lee443, lista } from "./pruebas/base-de-prueba";
 
 // La matriz de permisos de la parte 2 (migración 443): reacciones, archivos, hilos y búsqueda, en un Postgres de verdad en
-// memoria. Del almacén se prueban las POLÍTICAS como SQL; el servicio no está (docs/PLAN-chat-parte-2-rls.md, §6).
+// memoria. El navegador no toca el almacén: se prueba lo que la base le contesta al servidor, y que por su cuenta no puede nada
+// (docs/PLAN-chat-parte-2-rls.md; lo que no se puede probar aquí, en §6).
 // La matriz de la 441 con la 443 puesta corre en pruebas/matriz-441-con-443.test.ts.
 
 const TIEMPO = 60_000;
@@ -35,12 +37,13 @@ const HILOS_DE = "select * from public.chat_hilos_de($1, 0, 999999)";
 const MIS_HILOS = "select * from public.chat_mis_hilos()";
 const SEGUIR = "select public.chat_seguir_hilo($1, $2)";
 const MARCAR = "select public.chat_marcar_hilo_leido($1, $2)";
-const LEER_OBJETO = "select name from storage.objects where bucket_id = 'chat-files' and name = $1";
-const SUBIR = "insert into storage.objects (bucket_id, name, owner_id, metadata) values ('chat-files', $1, $2, $3::jsonb)";
+/** Una fila si puede, ninguna si no: lo que el servidor pregunta con la sesión de la persona antes de tocar el almacén. */
+const LEER_OBJETO = "select 1 si from (select public.chat_puede_leer_archivo($1) puede) x where puede";
+const PEDIR = "select public.chat_archivo_nuevo($1, $2, $3) ruta";
+const REVISADO = "select public.chat_archivo_revisado($1, $2, $3, $4, $5, $6) bien";
 const ABRIR = "select public.chat_admin_abrir($1)";
 const ABRIR_ARCHIVO = "select public.chat_admin_abrir_archivo($1) ruta";
 const ADMIN_ADJUNTOS = "select * from public.chat_admin_adjuntos($1)";
-const FOTO = { mimetype: "image/jpeg", size: 1000 };
 
 let b: BaseDePrueba;
 interface Lugar { conv: string; raiz: string; raizSeq: number; ultimoSeq: number; ruta: string; adjunto: string }
@@ -50,9 +53,19 @@ const L: Record<"general" | "privado" | "publico" | "anuncios" | "dm" | "archiva
 const ajusta = async (cambios: object) => { pasa(await b.pide(P.admin, "select public.chat_admin_ajustes($1::jsonb)", [JSON.stringify(cambios)])); };
 const cuenta = async (desde: string, p: unknown[] = []) => (await b.uno("select count(*)::int n from " + desde, p)).n as number;
 /** Un objeto en el almacén, puesto por el dueño de la base: como si el servicio lo hubiera guardado. */
-const guarda = async (conv: string, de: string, metadata: object | null = FOTO, ext = "jpg") => {
-  const ruta = conv + "/" + randomUUID() + "." + ext;
-  await b.dueno(SUBIR, [ruta, de, metadata && JSON.stringify(metadata)]);
+const objeto = async (ruta: string, size: unknown = 1000, version = "v1") => {
+  await b.dueno("insert into storage.objects (bucket_id, name, version, metadata) values ('chat-files', $1, $2, $3::jsonb)", [ruta, version, JSON.stringify({ size, eTag: "e-" + version, mimetype: "text/html" })]);
+};
+const servidor = (sql: string, p: unknown[] = []) => b.pide(null, sql, p, undefined, "service_role");
+const huella = async (ruta: string) => pasa(await servidor("select public.chat_huella_de_objeto($1) h", [ruta])).filas[0].h as string | null;
+const estado = async (ruta: string) => (await b.uno("select estado from public.chat_archivos_subidos where ruta = $1", [ruta])).estado as string;
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "text/plain": "txt", "video/mp4": "mp4" };
+/** Un archivo de esa persona, sin pasar por las puertas de pedir sitio (así se prueba cada puerta por separado). Lo revisa el servidor. */
+const guarda = async (conv: string, de: string, { tipo = "image/jpeg", tamano = 1000, hasta = "revisado" }: { tipo?: string; tamano?: number; hasta?: "pendiente" | "revisado" | "rechazado" } = {}) => {
+  const ruta = conv + "/" + randomUUID() + "." + EXT[tipo];
+  await b.dueno("insert into public.chat_archivos_subidos (ruta, conversacion_id, subido_por, tipo, tamano) values ($1, $2, $3, $4, 1)", [ruta, conv, de, tipo]);
+  await objeto(ruta, tamano);
+  if (hasta !== "pendiente") expect(pasa(await servidor(REVISADO, [ruta, hasta === "revisado", tipo, tamano, "prueba", await huella(ruta)])).filas[0].bien).toBe(hasta === "revisado");
   return ruta;
 };
 const adj = (...rutas: string[]) => JSON.stringify(rutas.map((ruta) => ({ ruta, nombre: "foto.jpg", tipo: "image/jpeg", tamano: 1 })));
@@ -111,13 +124,13 @@ const ACCIONES: Record<string, (uid: string | null, l: Lugar, amr: Amr, rol: str
     return (await cuenta("public.chat_hilos_seguidos where raiz_id = $1 and user_id = $2 and leido_hasta > 0", [l.raiz, u])) > 0;
   },
   reaccionar: async (u, l, a, r) => !(await b.pide(u, REACCIONAR, [l.raiz, "🙏"], a, r)).codigo && (await cuenta("public.chat_reacciones where emoji = '🙏'")) === 1,
-  subir: async (u, l, a, r) => !(await b.pide(u, SUBIR, [l.conv + "/" + randomUUID() + ".pdf", u, "{}"], a, r)).codigo,
+  subir: async (u, l, a, r) => !(await b.pide(u, PEDIR, [l.conv, "application/pdf", 5], a, r)).codigo && (await cuenta("public.chat_archivos_subidos where conversacion_id = $1 and subido_por = $2 and estado = 'pendiente'", [l.conv, u])) === 1,
   "responder con archivo": async (u, l, a, r) => {
-    const x = await guarda(l.conv, u ?? NADIE);
+    const x = await guarda(l.conv, u ?? P.ana);
     return !(await b.pide(u, CON_ARCHIVOS, [l.conv, adj(x), l.raiz], a, r)).codigo && (await cuenta("public.chat_adjuntos where ruta = $1", [x])) === 1;
   },
   "enviar con archivo": async (u, l, a, r) => {
-    const x = await guarda(l.conv, u ?? NADIE);
+    const x = await guarda(l.conv, u ?? P.ana);
     return !(await b.pide(u, CON_ARCHIVOS, [l.conv, adj(x), null], a, r)).codigo && (await cuenta("public.chat_adjuntos where ruta = $1", [x])) === 1;
   },
 };
@@ -199,11 +212,11 @@ describe("la tabla de puertas del plan, celda por celda", () => {
   const admin = (corre: (amr: Amr) => Promise<boolean>) => ({ uid: P.admin, corre, vista: true });
   const FILAS: Record<string, { uid: string; corre: (amr: Amr) => Promise<boolean>; vista?: boolean }> = {
     "chat_reaccionar": con("reaccionar"),
-    "chat_puede_subir (subir al cubo)": con("subir"),
+    "chat_archivo_nuevo": con("subir"),
     "chat_adjuntar_interno (enviar con archivos)": con("enviar con archivo"),
     "chat_reacciones (leer)": con("leer reacciones"),
     "chat_adjuntos (leer)": con("leer adjunto"),
-    "chat_puede_leer_archivo (leer del cubo)": con("leer objeto"),
+    "chat_puede_leer_archivo": con("leer objeto"),
     "chat_buscar": con("buscar"),
     "chat_candidatos (los ids, para chat_buscar)": con("candidatos"),
     "chat_hilos_de": con("ver hilos"),
@@ -240,25 +253,30 @@ describe("la tabla de puertas del plan, celda por celda", () => {
 
 // =====================================================================================================================
 describe("lo que cambia de la parte 1, y lo que no se puede tocar a mano", () => {
-  const INTERNAS = ["chat_adjuntar_interno", "chat_a_quien_avisar", "chat_datos_de_hilo", "chat_al_borrar_mensaje", "chat_hilo_se_sigue_solo", "chat_tipos_de_archivo", "chat_conv_de_ruta", "chat_un_emoji"];
+  const INTERNAS = ["chat_adjuntar_interno", "chat_a_quien_avisar", "chat_datos_de_hilo", "chat_al_borrar_mensaje", "chat_hilo_se_sigue_solo", "chat_tipos_de_archivo", "chat_extension_de", "chat_conv_de_ruta", "chat_un_emoji", "chat_huella_de_objeto", "chat_archivo_revisado"];
   it("el navegador puede ejecutar, además de las de la 441, exactamente estas", async () => {
     const lee = (x: BaseDePrueba) => x.dueno("select p.proname n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'chat\\_%' and has_function_privilege('authenticated', p.oid, 'execute') order by 1");
     const vieja = await baseCon441();
     const antes = (await lee(vieja)).map((f) => f.n), ahora = (await lee(b)).map((f) => f.n);
     await vieja.cierra();
     expect(antes.filter((n) => !ahora.includes(n))).toEqual([]);
-    expect(ahora.filter((n) => !antes.includes(n))).toEqual(["chat_admin_abrir_archivo", "chat_admin_adjuntos", "chat_buscar", "chat_candidatos", "chat_consulta", "chat_hilos_de", "chat_marcar_hilo_leido",
-      "chat_mis_hilos", "chat_para_buscar", "chat_parte_2", "chat_puede_leer_archivo", "chat_puede_subir", "chat_reaccionar", "chat_seguir_hilo"]);
+    expect(ahora.filter((n) => !antes.includes(n))).toEqual(["chat_admin_abrir_archivo", "chat_admin_adjuntos", "chat_archivo_nuevo", "chat_buscar", "chat_candidatos", "chat_consulta", "chat_hilos_de", "chat_marcar_hilo_leido",
+      "chat_mis_hilos", "chat_para_buscar", "chat_parte_2", "chat_puede_leer_archivo", "chat_reaccionar", "chat_seguir_hilo"]);
   }, TIEMPO);
   it("anónimo no ejecuta ninguna, y las internas no son del navegador", async () => {
     expect(await b.dueno("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'chat\\_%' and has_function_privilege('anon', p.oid, 'execute')")).toEqual([]);
     expect(await cuenta("pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1::text[]) and not has_function_privilege('authenticated', p.oid, 'execute')", [lista(...INTERNAS)])).toBe(INTERNAS.length);
     rechaza(await b.pide(P.admin, "select public.chat_adjuntar_interno($1, $2, $3, '[]')", [L.dm.raiz, L.dm.conv, P.admin]), "42501", /permission denied/);
   });
-  it.each(["chat_reacciones", "chat_adjuntos", "chat_hilos_seguidos"])("%s: nadie inserta, cambia ni borra directamente, ni un admin", async (t) => {
-    const col = t === "chat_adjuntos" ? "mensaje_id" : "user_id";
+  it.each(["chat_reacciones", "chat_adjuntos", "chat_hilos_seguidos", "chat_archivos_subidos"])("%s: nadie inserta, cambia ni borra directamente, ni un admin", async (t) => {
+    const col = ({ chat_adjuntos: "mensaje_id", chat_archivos_subidos: "subido_por" } as Record<string, string>)[t] ?? "user_id";
     for (const uid of [P.ana, P.admin]) for (const sql of ["insert into public." + t + " default values", "update public." + t + " set " + col + " = " + col, "delete from public." + t, "truncate public." + t])
       rechaza(await b.pide(uid, sql), "42501", /permission denied/);
+  });
+  it("quién subió qué: el navegador no lo ve; el servidor lo lee y no lo escribe a mano", async () => {
+    for (const uid of [P.ana, P.admin]) rechaza(await b.pide(uid, "select * from public.chat_archivos_subidos"), "42501", /permission denied/);
+    expect(pasa(await servidor("select subido_por, conversacion_id, tipo, tamano, estado from public.chat_archivos_subidos where ruta = $1", [L.dm.ruta])).filas).toEqual([{ subido_por: P.caro, conversacion_id: L.dm.conv, tipo: "image/jpeg", tamano: 1000, estado: "revisado" }]);
+    for (const sql of ["update public.chat_archivos_subidos set estado = 'pendiente'", "delete from public.chat_archivos_subidos", "insert into public.chat_archivos_subidos default values"]) rechaza(await servidor(sql), "42501", /permission denied/);
   });
   it("quién sigue un hilo y hasta dónde leyó no se puede ni preguntar", async () => {
     for (const uid of [P.ana, P.admin]) rechaza(await b.pide(uid, "select * from public.chat_hilos_seguidos"), "42501", /permission denied/);
@@ -312,8 +330,8 @@ describe("archivos", () => {
   const manda = (rutas: string, uid = P.ana, c = conv()) => b.pide(uid, CON_ARCHIVOS, [c, rutas, null]);
   const lee = async (uid: string, ruta: string, amr: Amr = CON_CLAVE) => pasa(await b.pide(uid, LEER_OBJETO, [ruta], amr)).filas.length === 1;
 
-  it("el tipo y el tamaño que se guardan son los del almacén, no los que diga el navegador; el nombre se limpia", async () => {
-    const ruta = await guarda(conv(), P.ana, { mimetype: "Text/Plain; charset=UTF-8", size: 2048 }, "txt");
+  it("el tipo y el tamaño que se guardan son los que comprobó el servidor, no los que diga el navegador; el nombre se limpia", async () => {
+    const ruta = await guarda(conv(), P.ana, { tipo: "text/plain", tamano: 2048 });
     const nombre = "../a\\b/fac" + String.fromCodePoint(0x202e) + "tura" + String.fromCodePoint(10) + ".txt";
     const m = pasa(await manda(JSON.stringify([{ ruta, nombre, tipo: "image/png", tamano: 5, ancho: 640, alto: "x; drop" }]))).filas[0].mensaje_id;
     expect(await b.uno("select mensaje_id, subido_por, nombre, tipo, tamano::int, ancho, alto from public.chat_adjuntos where ruta = $1", [ruta]))
@@ -335,18 +353,20 @@ describe("archivos", () => {
 
   describe("lo que no se puede adjuntar, y entonces el mensaje tampoco queda", () => {
     const CASOS: [string, () => Promise<string>, string, RegExp][] = [
-      ["de otra persona", () => guarda(conv(), P.admin), "42501", /no esta subido por ti/],
-      ["que no existe", async () => conv() + "/" + randomUUID() + ".jpg", "42501", /no esta subido por ti/],
+      ["revisado, pero de otra persona", () => guarda(conv(), P.admin), "42501", /no esta subido por ti/],
+      ["sin sitio pedido, aunque el objeto esté", async () => { const r = conv() + "/" + randomUUID() + ".jpg"; await objeto(r); return r; }, "42501", /no esta subido por ti/],
+      ["sin revisar", () => guarda(conv(), P.ana, { hasta: "pendiente" }), "42501", /no esta subido por ti/],
+      ["rechazado", () => guarda(conv(), P.ana, { hasta: "rechazado" }), "42501", /no esta subido por ti/],
+      ...(["pendiente", "rechazado"] as const).map((hasta): [string, () => Promise<string>, string, RegExp] => [hasta + " y sin objeto en el almacén", async () => {
+        const r = await guarda(conv(), P.ana, { hasta }); await b.dueno("delete from storage.objects where name = $1", [r]); return r;
+      }, "42501", /no esta subido por ti/]),
       ["de otra conversación, aunque sea mío y sea miembro", () => guarda(L.general.conv, P.ana), "42501", /no es de esta conversacion/],
       ["con «..» en la ruta", async () => conv() + "/../" + L.dm.ruta, "42501", /no es de esta conversacion/],
-      ["de un tipo que no está en la lista (html)", () => guarda(conv(), P.ana, { mimetype: "text/html", size: 10 }), "22023", /tipo de archivo/],
-      ["svg", () => guarda(conv(), P.ana, { mimetype: "image/svg+xml", size: 10 }), "22023", /tipo de archivo/],
-      ["sin tipo", () => guarda(conv(), P.ana, { size: 10 }), "22023", /tipo de archivo/],
-      ["sin datos del almacén", () => guarda(conv(), P.ana, null), "22023", /tipo de archivo/],
-      ["de más de 25 MB", () => guarda(conv(), P.ana, { mimetype: "video/mp4", size: 26214401 }), "22023", /25 MB/],
-      ["de tamaño absurdo", () => guarda(conv(), P.ana, { mimetype: "video/mp4", size: "9".repeat(30) }), "22023", /25 MB/],
-      ["vacío", () => guarda(conv(), P.ana, { mimetype: "image/png", size: 0 }), "22023", /25 MB/],
-      ["sin tamaño", () => guarda(conv(), P.ana, { mimetype: "image/png" }), "22023", /25 MB/],
+      ["con otra versión del objeto", async () => { const r = await guarda(conv(), P.ana); await b.dueno("update storage.objects set version = 'v2' where name = $1", [r]); return r; }, "42501", /no esta subido por ti/],
+      ["con otro eTag", async () => { const r = await guarda(conv(), P.ana); await b.dueno("update storage.objects set metadata = metadata || '{\"eTag\":\"otro\"}' where name = $1", [r]); return r; }, "42501", /no esta subido por ti/],
+      ["con otro objeto igual en la misma ruta (otro id)", async () => { const r = await guarda(conv(), P.ana); await b.dueno("delete from storage.objects where name = $1", [r]); await objeto(r); return r; }, "42501", /no esta subido por ti/],
+      ["con el objeto ya borrado", async () => { const r = await guarda(conv(), P.ana); await b.dueno("delete from storage.objects where name = $1", [r]); return r; }, "42501", /no esta subido por ti/],
+      ["con un tamaño guardado que no es el del objeto", async () => { const r = await guarda(conv(), P.ana); await b.dueno("update public.chat_archivos_subidos set tamano = 999 where ruta = $1", [r]); return r; }, "42501", /no esta subido por ti/],
     ];
     it.each(CASOS)("%s", async (_n, ruta, codigo, motivo) => {
       const r = await ruta(), antes = await cuenta("public.chat_mensajes");
@@ -355,7 +375,7 @@ describe("archivos", () => {
       rechaza(await manda(adj(bueno, r)), codigo, motivo);
       expect([await cuenta("public.chat_mensajes"), await cuenta("public.chat_adjuntos where ruta = $1", [bueno])]).toEqual([antes, 0]);
     });
-    it("el de 25 MB justos sí", async () => { pasa(await manda(adj(await guarda(conv(), P.ana, { mimetype: "video/mp4", size: 26214400 })))); });
+    it("el de 25 MB justos sí", async () => { pasa(await manda(adj(await guarda(conv(), P.ana, { tipo: "video/mp4", tamano: 26214400 })))); });
     it("ya usado: ni en otro mensaje, ni dos veces en el mismo, ni si aquel mensaje se borró", async () => {
       const ruta = await guarda(conv(), P.ana);
       rechaza(await manda(adj(ruta, ruta)), "22023", /ya va en un mensaje/);
@@ -379,32 +399,124 @@ describe("archivos", () => {
     });
   });
 
-  describe("subir: la política del almacén", () => {
-    it("solo con la forma <conversación>/<uuid>.<ext>, en una carpeta mía", async () => {
-      const u = randomUUID(), sube = (n: string) => b.pide(P.ana, SUBIR, [n, P.ana, "{}"]);
-      for (const n of [u + ".jpg", conv() + "/x.jpg", conv() + "/" + u, conv() + "/" + u + ".JPG", conv() + "/" + u + ".jpg/x", conv() + "/../" + u + ".jpg", "/" + conv() + "/" + u + ".jpg", conv() + "/" + u + ".jpg\n",
-        "x" + conv() + "/" + u + ".jpg", "", "x/" + u + ".jpg", NADIE + "/" + u + ".jpg", L.dm.conv + "/" + u + ".jpg", L.publico.conv + "/" + u + ".jpg"])
-        rechaza(await sube(n), "42501", /row-level security/);
-      pasa(await sube(conv() + "/" + u + ".jpg"));
-      // El servicio puede pedir de vuelta la fila que inserta: entonces cuenta también la política de lectura.
-      const otra = conv() + "/" + randomUUID() + ".jpg";
-      expect(pasa(await b.pide(P.ana, SUBIR + " returning name", [otra, P.ana, "{}"])).filas).toEqual([{ name: otra }]);
+  describe("pedir sitio para subir", () => {
+    const pide = (p: unknown[], uid = P.ana, amr: Amr = CON_CLAVE) => b.pide(uid, PEDIR, p, amr);
+    it("devuelve <conversación>/<uuid>.<ext>, con la extensión que dice src/lib/chat/archivos.ts para cada tipo, y queda pendiente", async () => {
+      for (const tipo of TIPOS_DE_ARCHIVO) {
+        const ruta = pasa(await pide([conv(), tipo, 26214400])).filas[0].ruta as string;
+        expect(ruta).toMatch(new RegExp("^" + conv() + "/[0-9a-f-]{36}\\." + extensionDe(tipo) + "$"));
+        expect(await b.uno("select conversacion_id, subido_por, tipo, tamano, estado, huella from public.chat_archivos_subidos where ruta = $1", [ruta])).toEqual({ conversacion_id: conv(), subido_por: P.ana, tipo, tamano: 26214400, estado: "pendiente", huella: null });
+        expect((await b.uno("select public.chat_conv_de_ruta($1) c", [ruta])).c).toBe(conv());
+      }
+      expect(pasa(await pide([conv(), " Text/Plain; charset=UTF-8", 1])).filas[0].ruta).toMatch(/\.txt$/);
     });
-    it("en otro cubo no abre nada: ni subir, ni leer lo ajeno; y lo de ese cubo se lee como antes", async () => {
-      rechaza(await b.pide(P.ana, "insert into storage.objects (bucket_id, name, owner_id) values ('otro-cubo', $1, $2)", [conv() + "/" + randomUUID() + ".jpg", P.ana]), "42501", /row-level security/);
-      await b.dueno("insert into storage.objects (bucket_id, name, owner_id) values ('otro-cubo', 'a', $1), ('otro-cubo', 'b', $2)", [P.ana, P.beto]);
-      expect(pasa(await b.pide(P.ana, "select name from storage.objects where bucket_id = 'otro-cubo'")).filas).toEqual([{ name: "a" }]);
+    it("ni otro tipo, ni otro tamaño, ni donde no soy miembro; y entonces no queda nada apuntado", async () => {
+      const antes = await cuenta("public.chat_archivos_subidos");
+      for (const tipo of ["image/heic", "image/heif", "image/svg+xml", "text/html", "application/octet-stream", "", null]) rechaza(await pide([conv(), tipo, 10]), "22023", /tipo de archivo/);
+      for (const n of [0, -1, 26214401, null]) rechaza(await pide([conv(), "image/png", n]), "22023", /25 MB/);
+      for (const c of [L.dm.conv, L.publico.conv, NADIE, null]) rechaza(await pide([c, "image/png", 10]), "42501", /no eres miembro/);
+      expect(await cuenta("public.chat_archivos_subidos")).toBe(antes);
     });
-    it("nadie cambia ni borra un archivo, ni quien lo subió ni un admin", async () => {
-      const ruta = await guarda(conv(), P.ana);
-      for (const uid of [P.ana, P.admin]) for (const sql of ["update storage.objects set metadata = '{}' where name = $1 returning 1", "update storage.objects set name = $1 || 'x' where name = $1 returning 1", "delete from storage.objects where name = $1 returning 1"])
-        expect(pasa(await b.pide(uid, sql, [ruta])).filas).toEqual([]);
-      expect((await b.uno("select metadata from storage.objects where name = $1", [ruta])).metadata).toEqual(FOTO);
+    it("40 en diez minutos por persona, cuente como cuente cada uno; el 41 no, y a los diez minutos otra vez", async () => {
+      for (let i = 0; i < 40; i++) pasa(await pide([i % 2 ? conv() : L.general.conv, "image/png", 10]));
+      await b.dueno("update public.chat_archivos_subidos set estado = 'rechazado' where subido_por = $1 and ruta like '%7%.png'", [P.ana]);
+      rechaza(await pide([conv(), "image/png", 10]), "54000", /demasiados archivos seguidos/);
+      pasa(await pide([conv(), "image/png", 10], P.admin));
+      await b.dueno("update public.chat_archivos_subidos set creado_en = now() - interval '10 minutes' where subido_por = $1", [P.ana]);
+      pasa(await pide([conv(), "image/png", 10]));
     });
   });
 
+  describe("la revisión del servidor", () => {
+    const revisa = (ruta: string, h: string | null, { bien = true as boolean | null, tipo = "image/jpeg" as string | null, tamano = 1000 as number | null, motivo = null as string | null } = {}) => servidor(REVISADO, [ruta, bien, tipo, tamano, motivo, h]);
+    const nuevo = () => guarda(conv(), P.ana, { hasta: "pendiente" });
+    it("no es para el navegador, ni la huella tampoco; un admin tampoco", async () => {
+      const ruta = await nuevo(), h = await huella(ruta);
+      for (const u of [P.ana, P.admin]) {
+        rechaza(await b.pide(u, REVISADO, [ruta, true, "image/jpeg", 1000, null, h]), "42501", /permission denied/);
+        rechaza(await b.pide(u, "select public.chat_huella_de_objeto($1)", [ruta]), "42501", /permission denied/);
+      }
+      expect(await estado(ruta)).toBe("pendiente");
+    });
+    it("bien: guarda el tipo y el tamaño de verdad, y qué objeto se miró", async () => {
+      const ruta = await nuevo(), h = await huella(ruta);
+      expect(JSON.parse(h!).slice(1)).toEqual(["v1", "e-v1", "1000"]);
+      expect(pasa(await revisa(ruta, h, { tipo: "image/png" })).filas).toEqual([{ bien: true }]);
+      expect(await b.uno("select tipo, tamano, estado, motivo, huella, revisado_en is not null r from public.chat_archivos_subidos where ruta = $1", [ruta])).toEqual({ tipo: "image/png", tamano: 1000, estado: "revisado", motivo: null, huella: h, r: true });
+    });
+    it("lo que el servidor diga tiene que seguir siendo válido; si no, error y sigue pendiente", async () => {
+      const ruta = await nuevo(), h = await huella(ruta);
+      for (const tipo of ["image/heic", "text/html", null]) rechaza(await revisa(ruta, h, { tipo }), "22023", /tipo de archivo/);
+      for (const tamano of [0, 26214401, null]) rechaza(await revisa(ruta, h, { tamano }), "22023", /25 MB/);
+      rechaza(await revisa(ruta, h, { bien: null }), "22023", /falta decir/);
+      rechaza(await revisa(conv() + "/x.jpg", h), "55000", /no esta pendiente/);
+      expect(await estado(ruta)).toBe("pendiente");
+    });
+    it.each<[string, (ruta: string) => Promise<unknown>]>([
+      ["otra versión", (r) => b.dueno("update storage.objects set version = 'v2' where name = $1", [r])],
+      ["otro objeto en la misma ruta", async (r) => { await b.dueno("delete from storage.objects where name = $1", [r]); await objeto(r); }],
+      ["el objeto desapareció", (r) => b.dueno("delete from storage.objects where name = $1", [r])],
+    ])("si cambia mientras se revisa (%s): contesta que no y queda rechazado", async (_n, cambiaElObjeto) => {
+      const ruta = await nuevo(), h = await huella(ruta);
+      await cambiaElObjeto(ruta);
+      expect(pasa(await revisa(ruta, h)).filas).toEqual([{ bien: false }]);
+      expect(await b.uno("select estado, motivo, huella from public.chat_archivos_subidos where ruta = $1", [ruta])).toEqual({ estado: "rechazado", motivo: "el objeto cambio durante la revision", huella: null });
+    });
+    it("sin huella, sin objeto o con un tamaño que no es el del objeto: tampoco", async () => {
+      const [x, y, z] = [await nuevo(), await nuevo(), await nuevo()];
+      await b.dueno("delete from storage.objects where name = $1", [y]);
+      expect([(await revisa(x, null)).filas, (await revisa(y, null)).filas, (await revisa(z, await huella(z), { tamano: 999 })).filas]).toEqual([[{ bien: false }], [{ bien: false }], [{ bien: false }]]);
+    });
+    it("rechazar no pide huella, guarda el motivo, y es para siempre: ni con otro objeto subido a la misma ruta se revive, se adjunta o se lee", async () => {
+      const ruta = await nuevo();
+      expect(pasa(await revisa(ruta, null, { bien: false, tipo: null, tamano: null, motivo: "no es una foto" })).filas).toEqual([{ bien: false }]);
+      expect((await b.uno("select motivo from public.chat_archivos_subidos where ruta = $1", [ruta])).motivo).toBe("no es una foto");
+      await b.dueno("delete from storage.objects where name = $1", [ruta]);
+      await objeto(ruta, 1000, "v2");
+      for (const bien of [true, false]) rechaza(await revisa(ruta, await huella(ruta), { bien }), "55000", /no esta pendiente/);
+      expect(await estado(ruta)).toBe("rechazado");
+      rechaza(await manda(adj(ruta)), "42501", /no esta subido por ti/);
+      expect(await lee(P.ana, ruta)).toBe(false);
+    });
+    it("lo revisado no se revisa otra vez", async () => {
+      const ruta = await guarda(conv(), P.ana);
+      for (const bien of [true, false]) rechaza(await revisa(ruta, await huella(ruta), { bien }), "55000", /no esta pendiente/);
+      expect(await estado(ruta)).toBe("revisado");
+    });
+    it("si el almacén no tuviera versión, eTag o tamaño, la huella no falla y sigue atada al id", async () => {
+      await b.db.exec("alter table storage.objects drop column version; update storage.objects set metadata = null");
+      const ruta = conv() + "/" + randomUUID() + ".jpg";
+      await b.dueno("insert into public.chat_archivos_subidos (ruta, conversacion_id, subido_por, tipo) values ($1, $2, $3, 'image/jpeg')", [ruta, conv(), P.ana]);
+      await b.dueno("insert into storage.objects (bucket_id, name) values ('chat-files', $1)", [ruta]);
+      const id = (await b.uno("select id from storage.objects where name = $1", [ruta])).id;
+      expect(JSON.parse((await huella(ruta))!)).toEqual([id, null, null, null]);
+      expect(pasa(await revisa(ruta, await huella(ruta))).filas).toEqual([{ bien: true }]);
+      await deprueba(async () => { await b.dueno("update storage.objects set id = gen_random_uuid() where name = $1", [ruta]); rechaza(await manda(adj(ruta)), "42501", /no esta subido por ti/); });
+      pasa(await manda(adj(ruta)));
+    });
+    it("un objeto de otro cubo con el mismo nombre no cuenta", async () => {
+      const ruta = conv() + "/" + randomUUID() + ".jpg";
+      await b.dueno("insert into storage.objects (bucket_id, name) values ('otro-cubo', $1)", [ruta]);
+      expect(await huella(ruta)).toBeNull();
+    });
+  });
+
+  it("el navegador no toca el almacén: ni leer, ni subir, ni cambiar, ni borrar en el cubo del chat; y el otro cubo, como antes", async () => {
+    const suelto = await guarda(conv(), P.ana);
+    for (const uid of [P.ana, P.admin2, P.admin]) {
+      expect(pasa(await b.pide(uid, "select 1 from storage.objects where bucket_id = 'chat-files'")).filas).toEqual([]);
+      for (const n of [suelto + "x", conv() + "/" + randomUUID() + ".jpg", L.general.conv + "/" + randomUUID() + ".jpg"])
+        rechaza(await b.pide(uid, "insert into storage.objects (bucket_id, name, owner_id) values ('chat-files', $1, $2)", [n, uid]), "42501", /row-level security/);
+      for (const sql of ["update storage.objects set version = 'x' where bucket_id = 'chat-files' returning 1", "delete from storage.objects where bucket_id = 'chat-files' returning 1"]) expect(pasa(await b.pide(uid, sql)).filas).toEqual([]);
+    }
+    expect(await cuenta("storage.objects where bucket_id = 'chat-files' and version = 'v1'")).toBe(Object.keys(L).length + 1);
+    await b.dueno("insert into storage.objects (bucket_id, name, owner_id) values ('otro-cubo', 'a', $1), ('otro-cubo', 'b', $2)", [P.ana, P.beto]);
+    expect(pasa(await b.pide(P.ana, "select name from storage.objects")).filas).toEqual([{ name: "a" }]);
+  });
+
   describe("leer: se comprueba en cada lectura", () => {
-    it("recién subido y sin enviar: solo quien lo subió", async () => {
+    it("sin enviar: solo quien lo subió, y solo si está revisado", async () => {
+      for (const hasta of ["pendiente", "rechazado"] as const) expect(await lee(P.ana, await guarda(conv(), P.ana, { hasta }))).toBe(false);
       const ruta = await guarda(conv(), P.ana);
       expect([await lee(P.ana, ruta), await lee(P.admin, ruta), await lee(P.beto, ruta)]).toEqual([true, false, false]);
       pasa(await manda(adj(ruta)));
@@ -424,16 +536,8 @@ describe("archivos", () => {
       pasa(await b.pide(P.admin, "select public.chat_editar_canal($1, '{\"privado\":true}')", [L.publico.conv]));
       expect(await lee(P.ventas, L.publico.ruta)).toBe(false);
     });
-    it("listar el cubo entero solo enseña lo propio y lo legible", async () => {
-      expect(pasa(await b.pide(P.ventas, "select name from storage.objects where bucket_id = 'chat-files'")).filas.map((f) => f.name).sort()).toEqual([L.general.ruta, L.publico.ruta, L.anuncios.ruta, L.archivado.ruta].sort());
-    });
-    it("cuando el almacén dice que está firmando un enlace, no se lee nada; al descargar, sí", async () => {
-      const con = (op: string) => b.como(P.ana, CON_CLAVE, async () => { await b.dueno("select set_config('storage.operation', $1, true)", [op]); return (await b.dueno(LEER_OBJETO, [L.privado.ruta])).length; });
-      expect([await con("storage.object.sign"), await con("storage.object.sign_many"), await con("STORAGE.OBJECT.SIGN"), await con("storage.object.get_authenticated"), await con("")]).toEqual([0, 0, 0, 1, 1]);
-    });
-    it("preguntar a mano por una ruta ajena contesta que no, diga lo que diga del dueño", async () => {
-      for (const r of [L.dm.ruta, L.dm.conv + "/" + randomUUID() + ".jpg", "x", null])
-        expect(pasa(await b.pide(P.ventas, "select public.chat_puede_leer_archivo($1, $2) x, public.chat_puede_subir($1) y", [r, P.ventas])).filas).toEqual([{ x: false, y: false }]);
+    it("preguntar a mano por una ruta ajena, inexistente o rara contesta que no, sin fallar", async () => {
+      for (const r of [L.dm.ruta, L.dm.conv + "/" + randomUUID() + ".jpg", "x", "", null]) expect(pasa(await b.pide(P.ventas, "select public.chat_puede_leer_archivo($1) x", [r])).filas).toEqual([{ x: false }]);
     });
   });
 
@@ -746,17 +850,20 @@ describe("el ensayo contra la base real (scripts/chat/ensayo-443.mjs), corrido a
       (id: string, _texto: string, estado: boolean | null, detalle = "") => { casos.push({ id, estado, detalle }); });
     return casos;
   };
-  it("con la 441 aplicada: todos sus casos salen OK (o son datos) y después del ROLLBACK no queda nada", async () => {
-    const x = await baseCon441();
-    // La base de mentira no trae storage.operation(): así todo lo demás demuestra que la 443 no la necesita. Aquí sí.
-    await x.db.exec("create function storage.operation() returns text language sql stable as $$ select current_setting('storage.operation', true) $$");
-    await x.dueno("insert into storage.objects (bucket_id, name, owner_id, metadata) values ('otro-cubo', 'a', $1, '{\"mimetype\":\"image/png\",\"size\":3}')", [P.ana]);
+  it.each([["la 441", baseCon441], ["la 441 y la 442", baseCon442]] as const)("con %s: todos sus casos salen OK (o son datos) y después del ROLLBACK no queda nada", async (_n, base) => {
+    const x = await base();
     const casos = await corre(x);
     expect(casos.filter((c) => c.estado === false)).toEqual([]);
-    expect(casos.filter((c) => c.estado === true).length).toBeGreaterThan(20);
-    expect(casos.find((c) => c.id === "S1b")).toMatchObject({ estado: true });
+    expect(casos.filter((c) => c.estado === true).length).toBeGreaterThan(25);
     expect(casos.at(-1)).toMatchObject({ id: "Z1", estado: true });
     expect((await x.uno("select to_regclass('public.chat_reacciones') t")).t).toBeNull();
+    await x.cierra();
+  }, TIEMPO);
+  it("si una política dejara al navegador tocar el cubo sin nombrarlo, el ensayo lo dice", async () => {
+    const x = await baseCon441();
+    await x.db.exec("create policy ancha on storage.objects to authenticated using (bucket_id <> 'otro-cubo') with check (bucket_id <> 'otro-cubo')");
+    const mal = (await corre(x)).filter((c) => c.estado === false).map((c) => c.id);
+    expect(mal.slice(0, 3)).toEqual(["S2", "S3", "S5"]);
     await x.cierra();
   }, TIEMPO);
   it("con la 443 ya aplicada, o sin la 441, no corre nada", async () => {

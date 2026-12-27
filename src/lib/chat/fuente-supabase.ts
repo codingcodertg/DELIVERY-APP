@@ -8,7 +8,7 @@ import {
   type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type Persona, type Reaccion, type ResultadoDeBusqueda,
   type ResumenDeHilo, type Senal,
 } from "./contrato";
-import { extensionDe, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
+import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
 import { TEXTO_DEL_ERROR, codigoDelAlmacen, traduceError } from "./servidor/errores";
 
 /**
@@ -20,6 +20,8 @@ const PAGINA_AL_DIA = 500;
 /** Cuántos ids caben en una consulta «in (…)»: viajan en la dirección, que tiene un largo máximo. */
 const IDS_POR_TANDA = 100;
 const LIMITE_MS = 20_000;
+/** La revisión baja el archivo entero en el servidor, que tiene 60 segundos. */
+const LIMITE_DE_LA_REVISION_MS = 65_000;
 const REABRIR_MS = 5000;
 const REABRIR_MAXIMO_MS = 60_000;
 
@@ -53,15 +55,21 @@ function codigoDeLaRespuesta(estado: number, cuerpo: unknown): CodigoDeError {
   return estado === 400 ? "no-valido" : "sin-conexion";
 }
 
-async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion): Promise<T> {
+type PedidoDeArchivo = { conversacion_id: string; tipo: string; tamano: number } | { ruta: string };
+/** `cuerpo` null: solo se lee (GET). */
+async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | null, limite = LIMITE_MS): Promise<T> {
   let r: Response, datos: unknown;
   try {
     r = await fetch(ruta, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout?.(LIMITE_MS),
+      ...(cuerpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) } : { cache: "no-store" as const }),
+      signal: AbortSignal.timeout?.(limite),
     });
     datos = await r.json().catch(() => null);
   } catch { throw new ErrorDeChat("sin-conexion"); }
-  if (!r.ok) throw new ErrorDeChat(codigoDeLaRespuesta(r.status, datos));
+  if (!r.ok) {
+    const motivo = (datos as { motivo?: unknown } | null)?.motivo;
+    throw new ErrorDeChat(codigoDeLaRespuesta(r.status, datos), undefined, typeof motivo === "string" ? motivo : undefined);
+  }
   if (!datos) throw new ErrorDeChat("sin-conexion");
   return datos as T;
 }
@@ -169,8 +177,16 @@ export function fuenteDeSupabase(): FuenteDelChat {
     const a = await dejaRastro(conversacionId);
     return a.error ? a : lee();
   };
-  /** Sin la copia del navegador: cada lectura llega al almacén, que comprueba el permiso de ahora. */
-  const descarga = (ruta: string) => delAlmacen<Blob>(cliente().storage.from(ALMACEN_DEL_CHAT).download(ruta, {}, { cache: "no-store" }));
+  /** En cada lectura el servidor pregunta a la base y da un pase de segundos, que se gasta aquí y no se enseña ni se guarda. */
+  const descarga = async (ruta: string): Promise<Blob> => {
+    const { url } = await pide<{ url?: unknown }>(API_ARCHIVO + "?" + new URLSearchParams({ ruta }).toString(), null);
+    if (typeof url !== "string" || !url) throw new ErrorDeChat("sin-conexion");
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (r.ok) return await r.blob();
+    } catch { /* la red */ }
+    throw new ErrorDeChat("sin-conexion"); // también un pase caducado: se vuelve a pedir
+  };
   const lineaPrincipal = (conversacionId: string) => cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE)
     .eq("conversacion_id", conversacionId).or("hilo_de.is.null,tambien_al_canal.is.true");
   const leeMensaje = async (id: string): Promise<Mensaje | null> => {
@@ -331,16 +347,17 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
     async adjuntos(mensajeIds) {
       return (await deLosMensajes<Adjunto>(mensajeIds, (ids, desde, hasta) => cliente().from("chat_adjuntos").select(COLUMNAS_DE_ADJUNTO)
-        .in("mensaje_id", ids).order("creado_en").order("id").range(desde, hasta))).map(conTamano);
+        .in("mensaje_id", ids).order("creado_en").order("mensaje_id").order("orden").range(desde, hasta))).map(conTamano);
     },
     async subirArchivo(conversacionId, archivo, datos) {
-      const tipo = tipoBase(datos.tipo), ext = extensionDe(tipo);
-      if (!esId(conversacionId) || !ext || porQueNoSeSube({ tipo, tamano: archivo.size })) throw new ErrorDeChat("no-valido");
-      const ruta = `${conversacionId}/${crypto.randomUUID()}.${ext}`;
+      const tipo = tipoBase(datos.tipo), motivo = porQueNoSeSube({ tipo, tamano: archivo.size });
+      if (motivo || !esId(conversacionId)) throw new ErrorDeChat("no-valido", undefined, motivo ?? undefined);
+      const { ruta, token } = await pide<{ ruta: string; token: string }>(API_ARCHIVO, { conversacion_id: conversacionId, tipo, tamano: archivo.size });
       // De un Blob, el almacén guarda el tipo que lleva PUESTO y no mira contentType: se le pone el comprobado.
       const cuerpo = archivo.type === tipo ? archivo : new Blob([archivo], { type: tipo });
-      await delAlmacen(cliente().storage.from(ALMACEN_DEL_CHAT).upload(ruta, cuerpo, { contentType: tipo, upsert: false, cacheControl: "0" }));
-      return { ruta, nombre: nombreLimpio(datos.nombre), tipo, tamano: archivo.size, ancho: medida(datos.ancho), alto: medida(datos.alto) };
+      await delAlmacen(cliente().storage.from(ALMACEN_DEL_CHAT).uploadToSignedUrl(ruta, token, cuerpo, { contentType: tipo, cacheControl: "0" }));
+      const bien = await pide<{ ruta: string; tipo: string; tamano: number }>(API_REVISAR_ARCHIVO, { ruta }, LIMITE_DE_LA_REVISION_MS);
+      return { ruta, nombre: nombreLimpio(datos.nombre), tipo: bien.tipo, tamano: Number(bien.tamano), ancho: medida(datos.ancho), alto: medida(datos.alto) };
     },
     descargarArchivo: descarga,
 

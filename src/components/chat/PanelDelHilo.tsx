@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Persona } from "@/lib/chat/contrato";
 import { cuantasRespuestas } from "@/lib/chat/hilos";
 import { etiquetaDeDia, renglones, textoDeError } from "@/lib/chat/vista";
@@ -10,8 +10,9 @@ import { Esqueleto } from "./BarraLateral";
 import { Icono, Menu, useEntorno, useTextoDeError } from "./Comunes";
 import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir";
 import { Edicion, MensajeEnLista, Saliendo, teclasDeLista, useAcciones, type Permisos } from "./Mensaje";
+import { useAncla } from "./useAncla";
 
-const CERCA_DEL_FINAL = 48;
+const NINGUNO: never[] = [];
 
 /**
  * Un hilo: el mensaje que lo abre, sus respuestas y su propio cuadro de escribir. A la derecha en la computadora (Esc lo
@@ -30,9 +31,6 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
   const a = useAcciones(c, permisos, true);
   const { vuelta, aviso } = useDeshacer(borrador, onBorrador);
   const region = useRef<HTMLElement>(null);
-  const caja = useRef<HTMLDivElement>(null);
-  const pegado = useRef(true);
-  const previo = useRef<number | null>(null);
   const h = estado.abiertos.get(raizId);
   const lista = h?.carga === "lista";
   const raiz = h?.raiz ?? null;
@@ -40,38 +38,7 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
   const sigo = !!estado.misHilos?.some((x) => x.raiz_id === raizId);
   const hoy = isoInTZ(new Date());
 
-  const mira = useCallback(() => {
-    const el = caja.current;
-    if (!el) return;
-    pegado.current = el.scrollHeight - el.scrollTop - el.clientHeight < CERCA_DEL_FINAL;
-    hace.ponHiloAlFinal(pegado.current);
-  }, [hace]);
-  // Al entrar, en la raya «Nuevas» o al final; después, al final si ya se estaba ahí o si lo escribí yo.
-  useLayoutEffect(() => {
-    const el = caja.current;
-    if (!el || !lista) return;
-    const van = pendientes?.length ?? 0;
-    if (previo.current === null) {
-      const marca = el.querySelector<HTMLElement>("[data-nuevos]");
-      el.scrollTop = marca ? marca.offsetTop - el.clientHeight / 4 : el.scrollHeight;
-    } else if (pegado.current || van > previo.current) el.scrollTop = el.scrollHeight;
-    previo.current = van;
-    mira();
-  }, [lista, respuestas, pendientes, mira]);
-  useEffect(() => () => hace.ponHiloAlFinal(false), [hace]);
-  useEffect(() => {
-    const el = caja.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const o = new ResizeObserver(() => { if (pegado.current) el.scrollTop = el.scrollHeight; });
-    o.observe(el);
-    if (el.firstElementChild) o.observe(el.firstElementChild);
-    return () => o.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!resalta || !lista) return;
-    const el = caja.current?.querySelector<HTMLElement>(`[data-mensaje="${CSS.escape(resalta)}"]`);
-    if (el) { el.scrollIntoView({ block: "center" }); mira(); }
-  }, [resalta, lista, mira]);
+  const { caja, contenido, alRodar } = useAncla({ lista, mensajes: respuestas ?? NINGUNO, pendientes: pendientes ?? NINGUNO, resalta, alMirar: hace.ponHiloAlFinal });
 
   // Esc cierra el panel esté donde esté el foco; lo que se abre encima (diálogos, menús, la lista de @) se queda con el suyo.
   const cierra = useRef(cierraHilo);
@@ -118,8 +85,8 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
         {!telefono && <button type="button" className="chat-icono" aria-label={t("Close the thread", "Cerrar el hilo")} title={t("Close the thread", "Cerrar el hilo") + " (Esc)"} onClick={cierraHilo}><Icono de="cerrar" /></button>}
       </header>
 
-      <div ref={caja} className="chat-rollo" onScroll={mira} onKeyDown={(e) => teclasDeLista(e, caja.current, (id) => todos.find((m) => m.id === id), a.abreHoja)}>
-        <div>
+      <div ref={caja} className="chat-rollo" onScroll={alRodar} onKeyDown={(e) => teclasDeLista(e, caja.current, (id) => todos.find((m) => m.id === id), a.abreHoja)}>
+        <div ref={contenido}>
           {nada && <p className="chat-vacio">{t("This thread is no longer here.", "Este hilo ya no está aquí.")}</p>}
           <ol className="chat-lista" aria-label={t("Thread messages", "Mensajes del hilo")}>
             {raiz && (editado?.id === raiz.id ? <Edicion m={raiz} candidatos={candidatos} onCerrar={a.dejaDeEditar} />

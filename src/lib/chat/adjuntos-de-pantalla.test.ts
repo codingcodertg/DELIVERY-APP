@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  agrupaPorMensaje, cola, comoJpg, haySubidas, huecoDeFoto, lesToca, losListos, nombreParaGuardar, porSubir, rejilla, revisaLoElegido, separaFotos, sePuedeReintentar, seRecodifica, tipoAlRecodificar, tipoDeLoElegido, TOPE_DE_FOTO_SIN_REDUCIR, type ArchivoEnCola,
+  agrupaPorMensaje, caminoDeSubida, cola, comoJpg, haySubidas, huecoDeFoto, lesToca, losListos, nombreParaGuardar, porSubir, rejilla, revisaLoElegido, separaFotos, sePuedeReintentar, seRecodifica, textoDelFallo, tipoAlRecodificar, tipoDeLoElegido, TOPE_DE_FOTO_SIN_REDUCIR, type ArchivoEnCola,
 } from "./adjuntos-de-pantalla";
 import { ARCHIVOS_POR_MENSAJE, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
 
@@ -26,6 +26,17 @@ describe("lo que se elige", () => {
   });
   it.each([["image/jpeg", true], ["image/png", true], ["image/webp", true], ["image/heic", true], ["image/heif", true], ["image/gif", false], ["application/pdf", false], ["video/mp4", false]])(
     "¿%s se recodifica, para subir sin metadatos? %s", (tipo, si) => expect(seRecodifica(tipo)).toBe(si));
+  it("un HEIC se puede elegir aunque no se guarde así", () => {
+    expect(revisaLoElegido([f("IMG.HEIC", ""), f("b.heif", "image/heif", TOPE_DE_FOTO_SIN_REDUCIR)], 0).rechazados).toEqual([]);
+  });
+  it.each([
+    ["image/jpeg", "image/jpeg", true, false, "lienzo"], ["image/heic", "image/heic", true, false, "lienzo"],
+    ["image/jpeg", "image/jpeg", false, false, "limpia"], ["image/png", null, false, false, "limpia"], ["image/webp", "image/webp", true, true, "limpia"],
+    ["image/gif", "image/gif", true, false, "limpia"], ["image/gif", "image/gif", false, false, "limpia"],
+    ["image/heic", "image/heic", false, false, "formato-de-iphone"], ["image/heif", null, false, false, "formato-de-iphone"], ["image/jpeg", "image/heic", false, false, "formato-de-iphone"],
+    ["image/heic", "image/heic", true, true, "limpia"],   // se abrió pero no se pudo guardar: «limpia» no sabe con un HEIC, y no sube
+    ["video/mp4", "video/mp4", false, false, "tal-cual"], ["application/pdf", null, false, false, "tal-cual"],
+  ] as const)("%s (por dentro %s), se abre %s, lienzo roto %s: %s", (tipo, real, se_abre, lienzo_fallo, sale) => expect(caminoDeSubida({ tipo, real, se_abre, lienzo_fallo })).toBe(sale));
   it("un PNG que no se reduce sigue siendo PNG; lo demás sale en JPEG", () => {
     expect([tipoAlRecodificar("image/png", false), tipoAlRecodificar("image/png", true), tipoAlRecodificar("image/webp", false), tipoAlRecodificar("image/jpeg", false)]).toEqual(["image/png", "image/jpeg", "image/jpeg", "image/jpeg"]);
   });
@@ -60,6 +71,15 @@ describe("la cola de subida", () => {
     expect(cola(l, { t: "reintenta", clave: "b" })[1]).toMatchObject({ estado: "subiendo", enEspera: true, codigo: undefined });
     expect(sePuedeReintentar(cola(lista, { t: "falla", clave: "b", codigo: "no-valido" })[1])).toBe(false);
     expect(cola(lista, { t: "reintenta", clave: "a" })[0]).toBe(lista[0]);
+  });
+  it("el motivo manda sobre el código al decirlo, y se olvida al reintentar", () => {
+    const es = (_: string, s: string) => s, falla = (motivo?: string, tamano = 3) => ({ ...cola(lista, { t: "falla", clave: "a", codigo: "no-valido", motivo })[0], tamano });
+    expect(textoDelFallo(falla("formato-de-iphone", TAMANO_MAXIMO_DE_ARCHIVO + 1), es)).toMatch(/formato de iPhone \(HEIC\)/);
+    expect([textoDelFallo(falla("metadatos"), es), textoDelFallo(falla("no-se-puede-limpiar"), es)]).toEqual(Array(2).fill("No se pudo preparar esta foto para enviarla, así que no se subió."));
+    expect(textoDelFallo(falla("tipo"), es)).toBe("El archivo no es lo que dice su nombre.");
+    expect(textoDelFallo(falla(undefined, TAMANO_MAXIMO_DE_ARCHIVO + 1), es)).toBe("Pasa de 25 MB");
+    expect(textoDelFallo(falla("algo-nuevo"), es)).toMatch(/^Así no se puede guardar/);
+    expect(cola([falla("tipo")], { t: "reintenta", clave: "a" })[0].motivo).toBeUndefined();
   });
   it("lo que llega de uno que ya se quitó no hace nada", () => {
     const l = cola(lista, { t: "quita", clave: "a" });

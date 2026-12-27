@@ -9,15 +9,15 @@
 // Necesita la 441 YA aplicada. Aplica la 443 dentro de la transaccion, elige perfiles por ROL (nunca por nombre) y se pone
 // en la piel de cada uno, como el ensayo de la 441. Imprime OK, MAL o DATO; nunca nombres de persona, ids, rutas ni textos.
 //
-// EL ALMACEN. Tres dudas, y hasta donde llega un ensayo:
-//   1. owner_id: ¿lo rellena el servicio con el id de la persona?     -> S1 lo mira en los objetos que YA hay (solo cuenta).
-//   2. metadata.size y metadata.mimetype: ¿estan?                      -> S1, igual.
-//   3. download() con sesion: ¿pasa por la politica de lectura?        -> S2 a S5 prueban la politica sobre la tabla de
-//      verdad, con el rol y los claims de una sesion. El SERVICIO usa otra conexion y no ve una politica sin confirmar: eso
-//      se comprueba despues de aplicar (docs/PLAN-chat-parte-2-rls.md, seccion 6).
+// EL ALMACEN. El navegador no lo toca: solo el servidor, con su llave, despues de preguntar a la base. Aqui se comprueba:
+//   · que ninguna sesion puede leer, subir, cambiar ni borrar en el cubo del chat (S2, S3, S5), haya las politicas que haya;
+//   · que storage.objects tiene lo que ata una revision a SU objeto: id (sin el, MAL), version, eTag y tamano (S1, S1b);
+//   · que lo sin revisar, lo ajeno y lo cambiado despues de revisar no entra en un mensaje (A1 a A5).
+// Los pases de subida y de lectura los da el SERVICIO, que usa otra conexion y no ve nada sin confirmar: eso se comprueba
+// despues de aplicar (docs/PLAN-chat-parte-2-rls.md, seccion 6).
 //
-// OJO: mientras dura tiene candados sobre chat_mensajes y storage.objects, y NADIE en el hub puede abrir ni subir un archivo
-// hasta que termina (unos segundos). Conviene un rato tranquilo. Si no consigue los candados en unos segundos, se rinde sola.
+// OJO: mientras dura tiene candados sobre chat_mensajes: nadie puede enviar en el chat nuevo hasta que termina (unos segundos). Los
+// archivos del resto del hub siguen funcionando. Si no consigue los candados en unos segundos, se rinde sola.
 //
 // Sale con codigo 0 solo si no hay ningun MAL y el rollback dejo la base como estaba.
 // "ensaya" se exporta para que src/lib/chat/rls-443.test.ts corra estos mismos casos contra una base en memoria.
@@ -70,19 +70,12 @@ export async function ensaya(db, texto, dice) {
     "(select count(*)::int from storage.buckets) cubos, (select md5(a::text) from public.chat_ajustes a) ajustes";
   const antes = await uno(huella);
 
-  // Lo que ya hay en el almacen: solo se cuenta. Lo sube el servicio, asi que ensena como rellena las columnas.
-  const o = await uno("select count(*)::int todos, count(*) filter (where o.owner_id ~ '^[0-9a-f-]{36}$')::int con_dueno, count(*) filter (where exists (select 1 from public.profiles p where p.id::text = o.owner_id))::int dueno_es_persona, " +
-    "count(*) filter (where o.metadata ->> 'size' ~ '^[0-9]+$')::int con_tamano, count(*) filter (where o.metadata ->> 'mimetype' like '%/%')::int con_tipo, count(*) filter (where o.metadata ->> 'mimetype' like '%;%')::int tipo_con_extras " +
-    "from (select owner_id, metadata from storage.objects order by created_at desc nulls last limit 500) o");
-  dice("S1", "almacen: los objetos recientes traen size y mimetype, y en alguno owner_id es la persona que lo subio",
-    o.todos === 0 ? null : o.con_tamano === o.todos && o.con_tipo === o.todos && o.dueno_es_persona > 0, JSON.stringify(o));
-  // La politica lee el AJUSTE «storage.operation» (y si falta, no falla). Esta funcion del almacen lo lee tambien: si esta y nombra
-  // ese ajuste, el nombre es el bueno. Que al firmar ponga «sign» solo se ve despues de aplicar, pidiendo un enlace.
-  const op = (await uno("select max(p.prosrc) texto from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'storage' and p.proname = 'operation'")).texto;
-  dice("S1b", "almacen: dice que operacion hace en el ajuste «storage.operation», con el que se cierran los enlaces firmados", op?.includes("storage.operation") ? true : null,
-    op === null ? "storage.operation() no existe: no se sabe si los enlaces firmados quedan cerrados" : op.includes("storage.operation") ? "" : "storage.operation() existe pero no nombra ese ajuste: revisar");
-  const disparadores = await db.q("select tgname from pg_trigger where tgrelid = 'storage.objects'::regclass and not tgisinternal order by 1");
-  dice("S1c", "almacen: disparadores que ya hay en storage.objects (si S2 falla, mirar aqui)", null, disparadores.map((x) => x.tgname).join(" ") || "ninguno");
+  // Con que se ata una revision a su objeto. version y eTag pueden faltar: la huella sigue con lo que haya.
+  const col = await uno("select bool_or(column_name = 'id') id, bool_or(column_name = 'version') version, bool_or(column_name = 'metadata') metadata from information_schema.columns where table_schema = 'storage' and table_name = 'objects'");
+  dice("S1", "almacen: storage.objects tiene id, que es lo minimo para saber si un objeto es el que se reviso", col.id === true);
+  const o = await uno("select count(*)::int objetos, count(o.f ->> 'version')::int con_version, count(o.f -> 'metadata' ->> 'eTag')::int con_etag, count(o.f -> 'metadata' ->> 'size')::int con_tamano " +
+    "from (select to_jsonb(x) f from (select * from storage.objects order by created_at desc nulls last limit 500) x) o");
+  dice("S1b", "almacen: que mas traen los objetos recientes (version, eTag y tamano)", null, "columna version: " + (col.version ? "si" : "no") + "; columna metadata: " + (col.metadata ? "si" : "no") + "; " + JSON.stringify(o));
 
   await db.exec("begin");
   try {
@@ -102,32 +95,59 @@ export async function ensaya(db, texto, dice) {
     dice("B2", "un canal privado de prueba con un admin y una persona que no lo es", !!canal);
     if (!canal) return;
 
-    const nueva = () => canal + "/" + randomUUID() + ".jpg";
-    const FOTO = JSON.stringify({ mimetype: "image/jpeg", size: 1234 });
-    const sube = (uid, ruta, amr) => pide(uid, "insert into storage.objects (bucket_id, name, owner_id, metadata) values ('chat-files', $1, $2, $3::jsonb) returning 1", [ruta, uid, FOTO], amr);
-    const lee = async (uid, ruta, amr, rol) => { const r = await pide(uid, "select 1 from storage.objects where bucket_id = 'chat-files' and name = $1", [ruta], amr, rol); return r.codigo ?? r.filas.length; };
-    const ruta = nueva();
-    let r = await sube(V, ruta);
-    dice("S2", "subir: un miembro sube a la carpeta de su conversacion", !r.codigo, cod(r));
-    const no = [await sube(Q, nueva()), await sube(A2, nueva()), await sube(V, nueva(), ENTRAR_COMO), await sube(V, canal + "/x.jpg")];
-    dice("S2b", "subir: ni quien no es miembro, ni un admin de fuera, ni dentro de «Cambiar usuario», ni con otra forma de nombre", no.every((x) => x.codigo === "42501"), no.map(cod).join(" "));
-    dice("S3", "leer: sin enviar, solo quien lo subio", (await lee(V, ruta)) === 1 && (await lee(A, ruta)) === 0 && (await lee(Q, ruta)) === 0);
-
+    // El servidor, como en la web: con la sesion de la persona pide sitio; con su llave mira la huella y apunta la revision.
+    const servidor = (sql, p) => pide(null, sql, p, null, "service_role");
+    const pideSitio = (uid, amr, tipo = "image/jpeg") => pide(uid, "select public.chat_archivo_nuevo($1, $2, 1234) ruta", [canal, tipo], amr);
+    const huella = async (x) => (await servidor("select public.chat_huella_de_objeto($1) h", [x])).filas?.[0]?.h ?? null;
+    const revisa = (x, h, uid, rol = "service_role") => pide(uid ?? null, "select public.chat_archivo_revisado($1, true, 'image/jpeg', 1234, null, $2) bien", [x, h], CON_CLAVE, rol);
+    // Lo que haria el servicio del almacen al recibir los bytes: su fila.
+    const sube = (x) => db.q("insert into storage.objects (bucket_id, name, metadata) values ('chat-files', $1, $2::jsonb)", [x, JSON.stringify({ mimetype: "image/jpeg", size: 1234, eTag: "ensayo" })]);
+    const lee = async (uid, x, amr, rol) => { const y = await pide(uid, "select public.chat_puede_leer_archivo($1) si", [x], amr, rol); return y.codigo ?? (y.filas[0].si ? 1 : 0); };
     const envia = (uid, archivos, hilo = null, cuerpo = marca) => pide(uid, "select * from public.chat_enviar($1, $2, null, $3, false, '{}', null, '{}', $4::jsonb)", [canal, cuerpo, hilo, JSON.stringify(archivos.map((x) => ({ ruta: x, nombre: "x.jpg", tipo: "text/html", tamano: 1 })))]);
+
+    let r = await pideSitio(V);
+    const ruta = r.filas?.[0]?.ruta, otra = (await pideSitio(V)).filas?.[0]?.ruta;
+    dice("F1", "pedir sitio: un miembro si, y la ruta es de su conversacion", !!ruta && !!otra && ruta.startsWith(canal + "/") && ruta.endsWith(".jpg"), cod(r));
+    if (!ruta || !otra) return;
+    const no = [await pideSitio(Q), await pideSitio(A2), await pideSitio(V, ENTRAR_COMO), await pideSitio(null, CON_CLAVE)];
+    dice("F2", "pedir sitio: ni quien no es miembro, ni un admin de fuera, ni dentro de «Cambiar usuario», ni sin persona", no.every((x) => x.codigo === "42501"), no.map(cod).join(" "));
+    r = await pideSitio(V, CON_CLAVE, "text/html");
+    dice("F3", "pedir sitio: un tipo que no esta en la lista, no", r.codigo === "22023", cod(r));
+    await sube(ruta); await sube(otra);
+
+    const nombran = await n("pg_policies where schemaname = 'storage' and tablename = 'objects' and (coalesce(qual, '') || coalesce(with_check, '')) like '%chat-files%'");
+    const ve = [], mete = [], toca = [];
+    for (const [uid, amr, rol] of [[V, CON_CLAVE], [A, CON_CLAVE], [A2, CON_CLAVE], [Q, CON_CLAVE], [V, ENTRAR_COMO], [null, CON_CLAVE, "anon"]]) {
+      const cuantos = async (sql) => { const x = await pide(uid, sql, [], amr, rol); return x.codigo ?? x.filas.length; };
+      ve.push(await cuantos("select 1 from storage.objects where bucket_id = 'chat-files'"));
+      mete.push(cod(await pide(uid, "insert into storage.objects (bucket_id, name) values ('chat-files', $1)", [canal + "/" + randomUUID() + ".jpg"], amr, rol)));
+      toca.push(await cuantos("update storage.objects set metadata = '{}'::jsonb where bucket_id = 'chat-files' returning 1"), await cuantos("delete from storage.objects where bucket_id = 'chat-files' returning 1"));
+    }
+    dice("S2", "el navegador no LEE nada del cubo del chat, y ninguna politica lo nombra", nombran === 0 && ve.every((x) => x === 0 || x === "42501"), "politicas: " + nombran + "; " + ve.join(" "));
+    dice("S3", "el navegador no SUBE nada al cubo del chat", mete.every((x) => x === "42501"), mete.join(" "));
+    dice("S5", "el navegador no CAMBIA ni BORRA nada en el cubo del chat", toca.every((x) => typeof x === "string" || x === 0) && (await n("storage.objects where bucket_id = 'chat-files' and metadata ->> 'size' = '1234'")) === 2, toca.join(" "));
+
+    r = await envia(V, [ruta]);
+    dice("A1", "enviar: un archivo sin revisar, no", r.codigo === "42501" && (await lee(V, ruta)) === 0, cod(r));
+    const h = await huella(ruta);
+    const colada = [await revisa(ruta, h, V, "authenticated"), await revisa(ruta, h, A, "authenticated"), await pide(V, "select public.chat_huella_de_objeto($1)", [ruta])];
+    dice("A2", "revisar es solo del servidor", colada.every((x) => x.codigo === "42501"), colada.map(cod).join(" "));
+    r = await revisa(ruta, h);
+    dice("A3", "el servidor revisa: queda atado a ese objeto, y hasta enviarlo solo lo lee quien lo subio", !!h && r.filas?.[0]?.bien === true && (await lee(V, ruta)) === 1 && (await lee(A, ruta)) === 0 && (await lee(Q, ruta)) === 0, cod(r));
+    // El segundo, cambiado por otro despues de revisado.
+    r = await revisa(otra, await huella(otra));
+    await db.q("update storage.objects set metadata = metadata || '{\"eTag\":\"otro\"}'::jsonb where bucket_id = 'chat-files' and name = $1", [otra]);
+    const cambiado = await envia(V, [otra]);
+    dice("A4", "enviar: si el objeto ya no es el que se reviso, no", r.filas?.[0]?.bien === true && cambiado.codigo === "42501", cod(cambiado));
+    r = await envia(A, [ruta]);
+    dice("A5", "enviar: el archivo revisado de otra persona, no", r.codigo === "42501", cod(r));
     r = await envia(V, [ruta], null, marca + " " + palabra);
     const m = r.filas?.[0]?.mensaje_id;
     const guardado = m && (await uno("select id, tipo, tamano::int from public.chat_adjuntos where mensaje_id = $1", [m]));
-    dice("A1", "enviar con archivo: el tipo y el tamano guardados son los del almacen", !!guardado && guardado.tipo === "image/jpeg" && guardado.tamano === 1234, cod(r));
+    dice("A6", "enviar con archivo: el tipo y el tamano guardados son los de la revision", !!guardado && guardado.tipo === "image/jpeg" && guardado.tamano === 1234, cod(r));
     if (!m || !guardado) return;
-    r = await envia(A, [ruta]);
-    dice("A2", "nadie adjunta el archivo de otra persona", r.codigo === "42501", cod(r));
     const quien = [await lee(A, ruta), await lee(V, ruta), await lee(Q, ruta), await lee(A2, ruta), await lee(V, ruta, ENTRAR_COMO), await lee(null, ruta, CON_CLAVE, "anon")];
     dice("S4", "leer: enviado, los dos miembros; ni quien no lo es, ni un admin de fuera, ni «Cambiar usuario», ni anonimo", quien[0] === 1 && quien[1] === 1 && quien.slice(2).every((x) => x === 0 || x === "42501"), quien.join(" "));
-    const con = async (operacion) => { await db.q("select set_config('storage.operation', $1, true)", [operacion]); const x = await lee(V, ruta); await db.q("select set_config('storage.operation', '', true)"); return x; };
-    const firma = [await con("storage.object.sign"), await con("storage.object.get_authenticated")];
-    dice("S4b", "leer: si el almacen dice que esta firmando un enlace, no; si dice que descarga, si", firma[0] === 0 && firma[1] === 1, firma.join(" "));
-    const toca = [await pide(V, "update storage.objects set metadata = '{}'::jsonb where bucket_id = 'chat-files' and name = $1 returning 1", [ruta]), await pide(V, "delete from storage.objects where bucket_id = 'chat-files' and name = $1 returning 1", [ruta])];
-    dice("S5", "nadie cambia ni borra un archivo desde su sesion", toca.every((x) => x.codigo || x.filas.length === 0) && (await n("storage.objects where bucket_id = 'chat-files' and name = $1 and metadata ->> 'size' = '1234'", [ruta])) === 1, toca.map((x) => x.codigo ?? x.filas.length + " filas").join(" "));
 
     r = await pide(A, "select public.chat_reaccionar($1, '👍') a", [m]);
     dice("R1", "reaccionar: un miembro si, y la senal va solo a los miembros", r.filas?.[0]?.a?.length === 2, cod(r));
@@ -171,7 +191,7 @@ export async function ensaya(db, texto, dice) {
     dice("V4", "vista de administrador: quien no es admin, no", r.codigo === "42501", cod(r));
   } finally {
     await db.exec("rollback");
-    const q = await uno("select (select count(*)::int from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relname in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_mensajes_busca')) tablas, " +
+    const q = await uno("select (select count(*)::int from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relname in ('chat_reacciones', 'chat_adjuntos', 'chat_hilos_seguidos', 'chat_archivos_subidos', 'chat_mensajes_busca')) tablas, " +
       "(select count(*)::int from storage.buckets where id = 'chat-files') cubo, (select count(*)::int from storage.objects where bucket_id = 'chat-files') objetos, " +
       "(select count(*)::int from public.chat_mensajes where cuerpo like $1) mensajes, (select count(*)::int from public.schema_migrations where name = $2) registro", [marca + "%", NOMBRE]);
     const igual = JSON.stringify(await uno(huella)) === JSON.stringify(antes);

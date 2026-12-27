@@ -92,7 +92,7 @@ grant usage on all sequences in schema realtime to authenticated;
 create function realtime.topic() returns text language sql stable as $$
   select nullif(current_setting('realtime.topic', true), '') $$;
 
--- El almacén (lo mínimo para la 443): el servicio no está, solo la tabla cuya política decide quién sube y quién lee. Los
+-- El almacén (lo mínimo para la 443): el servicio no está, solo la tabla donde apunta cada objeto. Los
 -- permisos de tabla son TODOS, como en Supabase: lo que no se puede, lo cierra la RLS y no un permiso que falte aquí.
 create schema storage;
 create table storage.buckets (
@@ -100,7 +100,7 @@ create table storage.buckets (
 );
 create table storage.objects (
   id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text,
-  owner uuid, owner_id text, metadata jsonb, created_at timestamptz default now(), unique (bucket_id, name)
+  owner uuid, owner_id text, version text, metadata jsonb, created_at timestamptz default now(), unique (bucket_id, name)
 );
 alter table storage.buckets enable row level security;
 alter table storage.objects enable row level security;

@@ -2,9 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createElement, type ComponentProps, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cola, porSubir, type AccionDeCola, type ArchivoEnCola, type Preparado } from "@/lib/chat/adjuntos-de-pantalla";
+import { cola, FalloAlPreparar, porSubir, type AccionDeCola, type ArchivoEnCola, type Preparado } from "@/lib/chat/adjuntos-de-pantalla";
 import { ErrorDeChat, TAMANO_MAXIMO_DE_ARCHIVO, type Adjunto, type AdjuntoPorEnviar, type FuenteDelChat } from "@/lib/chat/contrato";
 import { PrefsConIdioma } from "@/lib/prefs";
+import { estaLimpia } from "@/lib/chat/bytes-de-archivo";
 import { ProveedorDelEntorno, type Entorno } from "../Comunes";
 import { BuscarMensajes } from "../buscar/BuscarMensajes";
 import type { HUECOS } from "../HuecosDeLaParte2";
@@ -12,8 +13,10 @@ import { AdjuntosDelMensaje } from "./AdjuntosDelMensaje";
 import { AdjuntosParaAdmin } from "./AdjuntosParaAdmin";
 import { BotonDeAdjuntar } from "./BotonDeAdjuntar";
 import { creaMemoria } from "./bytes";
+import { APP1_EXIF, bytes, COMENTARIO_GIF, contiene, exif, ftyp, gif, jpeg, LUGAR, png, trozoPng, trozoWebp, webp, XMP_GIF } from "./fotos-de-prueba";
 import { creaMotor } from "./motor";
 import { preparaArchivo } from "./prepara";
+import { noLoAbras } from "./soltar";
 import { TiraDeArchivosPorEnviar } from "./TiraDeArchivosPorEnviar";
 
 const respira = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
@@ -53,6 +56,16 @@ describe("quien sube", () => {
     m.cambia({ t: "quita", clave: "0" }); await m.sube(0);
     expect([m.lista().map((x) => x.clave), m.van.map((x) => x.nombre)]).toEqual([["1", "2"], ["0.png", "1.png", "2.png"]]);
   });
+  it("si no se pudo preparar, o el servidor dice por qué, se dice y no se ofrece reintentar", async () => {
+    const m = monta(2);
+    m.prepara.mockRejectedValueOnce(new FalloAlPreparar("formato-de-iphone"));
+    m.motor.empuja(); await respira();
+    m.van[0].mal(Object.assign(new ErrorDeChat("no-valido"), { motivo: "tipo" })); await respira();
+    expect([m.van.length, m.lista().map((x) => x.motivo)]).toEqual([1, ["formato-de-iphone", "tipo"]]);
+    const html = pinta(createElement(TiraDeArchivosPorEnviar, { archivos: m.lista(), onCambia: () => {} }));
+    for (const s of ["Envíala como JPG o PNG.", "El archivo no es lo que dice su nombre."]) expect(html).toContain(s);
+    expect(html).not.toContain("Reintentar");
+  });
   it("lo que ni preparado cabe no se sube", async () => {
     const m = monta(1), enorme = { size: TAMANO_MAXIMO_DE_ARCHIVO + 1, type: "image/png" } as Blob;
     m.prepara.mockResolvedValueOnce({ blob: enorme, nombre: "0.png", tipo: "image/png", ancho: 1, alto: 1 });
@@ -70,39 +83,75 @@ describe("quien sube", () => {
 
 describe("preparar una foto (con un lienzo de mentira)", () => {
   afterEach(() => vi.unstubAllGlobals());
-  function navegador(ancho: number, alto: number, guarda = true) {
-    const abrir = vi.fn(async () => ({ width: ancho, height: alto, close: () => {} }));
+  /** guarda: los bytes que «pinta» el lienzo; null, uno que no puede. ancho 0: el navegador no sabe abrir la foto. */
+  function navegador(ancho: number, alto: number, guarda: ((tipo: string) => Uint8Array | null) = (t) => (t === "image/png" ? png() : jpeg())) {
+    const abrir = vi.fn(async () => { if (!ancho) throw new Error("no sabe"); return { width: ancho, height: alto, close: () => {} }; });
     vi.stubGlobal("createImageBitmap", abrir);
-    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob: (f: (b: Blob | null) => void, type: string) => f(guarda ? new Blob(["una copia mas larga que la original"], { type }) : null) }) });
+    vi.stubGlobal("Image", class { src = ""; decode() { return Promise.reject(new Error("no sabe")); } });
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob: (f: (b: Blob | null) => void, type: string) => { const b = guarda(type); f(b && new Blob([b as BlobPart], { type })); } }) });
     return abrir;
   }
-  const de = (nombre: string, tipo: string) => ({ blob: new Blob(["orig"], { type: tipo }), nombre, tipo });
-  it("una foto chica también sale nueva, aunque pese más: la original, con sus metadatos, no sube", async () => {
+  const de = (nombre: string, tipo: string, b: Uint8Array) => ({ blob: new Blob([b as BlobPart], { type: tipo }), nombre, tipo });
+  const dentro = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
+  const CON_LUGAR: [string, string, Uint8Array][] = [["a.jpg", "image/jpeg", jpeg(APP1_EXIF())], ["b.png", "image/png", png(trozoPng("eXIf", exif()))], ["c.webp", "image/webp", webp(8, trozoWebp("EXIF", exif()))]];
+  const motivo = (p: Promise<unknown>) => p.then(() => "subió", (e: unknown) => (e as { motivo?: string }).motivo ?? e);
+
+  it("una foto chica también se pinta de nuevo: la original, con el lugar, no sube", async () => {
     const abrir = navegador(800, 600);
-    for (const [n, t, nombre, tipo] of [["a.jpg", "image/jpeg", "a.jpg", "image/jpeg"], ["b.png", "image/png", "b.png", "image/png"], ["c.webp", "image/webp", "c.jpg", "image/jpeg"]]) {
-      const x = de(n, t), r = await preparaArchivo(x);
-      expect(r).toMatchObject({ nombre, tipo, ancho: 800, alto: 600 });
-      expect(r.blob).not.toBe(x.blob);
+    for (const [i, [n, t, b]] of CON_LUGAR.entries()) {
+      const r = await preparaArchivo(de(n, t, b));
+      expect(r).toMatchObject({ nombre: ["a.jpg", "b.png", "c.jpg"][i], tipo: ["image/jpeg", "image/png", "image/jpeg"][i], ancho: 800, alto: 600 });
+      expect(await dentro(r.blob)).toEqual(t === "image/png" ? png() : jpeg());
     }
     expect(abrir).toHaveBeenCalledWith(expect.anything(), { imageOrientation: "from-image" });
   });
-  it("una grande se reduce; un GIF solo se mide; un PDF ni se abre", async () => {
+  it("una grande se reduce; un PDF y un video ni se miran", async () => {
     const abrir = navegador(4000, 3000);
-    expect(await preparaArchivo(de("b.png", "image/png"))).toMatchObject({ nombre: "b.jpg", tipo: "image/jpeg", ancho: 2000, alto: 1500 });
-    const gif = de("g.gif", "image/gif"), pdf = de("p.pdf", "application/pdf");
-    expect(await preparaArchivo(gif)).toEqual({ ...gif, ancho: 4000, alto: 3000 });
-    expect(await preparaArchivo(pdf)).toEqual({ ...pdf, ancho: null, alto: null });
-    expect(abrir).toHaveBeenCalledTimes(2);
+    expect(await preparaArchivo(de("b.png", "image/png", png()))).toMatchObject({ nombre: "b.jpg", tipo: "image/jpeg", ancho: 2000, alto: 1500 });
+    for (const x of [de("p.pdf", "application/pdf", bytes("%PDF-")), de("v.mp4", "video/mp4", ftyp("isom"))]) expect(await preparaArchivo(x)).toEqual({ ...x, ancho: null, alto: null });
+    expect(abrir).toHaveBeenCalledTimes(1);
   });
-  it("si se abrió pero no se pudo guardar, falla: no sube la original", async () => {
-    navegador(800, 600, false);
-    await expect(preparaArchivo(de("a.jpg", "image/jpeg"))).rejects.toThrow();
+  it("lo que el lienzo añade por su cuenta también se quita", async () => {
+    navegador(800, 600, () => jpeg(APP1_EXIF()));
+    expect(await dentro((await preparaArchivo(de("a.jpg", "image/jpeg", jpeg()))).blob)).toEqual(jpeg());
   });
-  it("lo que el navegador no sabe abrir sube como está", async () => {
-    vi.stubGlobal("createImageBitmap", async () => { throw new Error("no"); });
-    const x = de("x.heic", "image/heic");
-    expect((await preparaArchivo(x)).blob).toBe(x.blob);
+  it.each([["no la abre", 0, (): null => null], ["la abre pero el lienzo no guarda", 800, (): null => null], ["la abre pero el lienzo lanza", 800, (): null => { throw new Error("sin memoria"); }], ["guarda algo que no se entiende", 800, () => bytes("basura")]] as const)(
+    "si el navegador %s, nunca sale el lugar", async (_n, ancho, guarda) => {
+      navegador(ancho, ancho, guarda);
+      for (const [n, t, b] of CON_LUGAR) {
+        const r = await preparaArchivo(de(n, t, b)).catch((e: { motivo?: string }) => e.motivo);
+        if (typeof r === "string") { expect(r).toBe("no-se-puede-limpiar"); continue; }
+        const s = await dentro(r!.blob);
+        expect([r!.tipo, contiene(s, LUGAR), estaLimpia(s, t)]).toEqual([t, false, true]);
+      }
+    });
+  it("sin abrirse, se limpian sus propios bytes; si no se puede, no sube", async () => {
+    navegador(0, 0);
+    expect(await dentro((await preparaArchivo(de("a.jpg", "image/jpeg", jpeg(APP1_EXIF())))).blob)).toEqual(jpeg());
+    for (const [t, b] of [["image/jpeg", jpeg(APP1_EXIF()).slice(0, -4)], ["image/png", png(trozoPng("eXIf", exif(6)))], ["image/png", bytes("<html>")]] as const) expect(await motivo(preparaArchivo(de("x", t, b)))).toBe("no-se-puede-limpiar");
   });
+  it("un HEIC que no se abre no sube, tampoco disfrazado de .jpg; si se abre, sale en JPEG; y nunca sale un HEIC", async () => {
+    const heic = de("x.heic", "image/heic", ftyp("heic", "mif1"));
+    navegador(0, 0);
+    expect([await motivo(preparaArchivo(heic)), await motivo(preparaArchivo(de("x.jpg", "image/jpeg", ftyp("heic", "mif1"))))]).toEqual(["formato-de-iphone", "formato-de-iphone"]);
+    navegador(800, 600);
+    expect(await preparaArchivo(heic)).toMatchObject({ nombre: "x.jpg", tipo: "image/jpeg" });
+    navegador(800, 600, () => null);
+    expect(await motivo(preparaArchivo(heic))).toBe("no-se-puede-limpiar");
+  });
+  it("un GIF no se repinta: se queda igual, o sin lo que le sobra, o no sube", async () => {
+    navegador(300, 200, () => { throw new Error("no se pinta"); });
+    const limpio = de("g.gif", "image/gif", gif());
+    expect(await preparaArchivo(limpio)).toEqual({ ...limpio, ancho: 300, alto: 200 });
+    expect(await dentro((await preparaArchivo(de("g.gif", "image/gif", gif(COMENTARIO_GIF, XMP_GIF)))).blob)).toEqual(gif());
+    expect(await motivo(preparaArchivo(de("g.gif", "image/gif", gif().slice(0, -1))))).toBe("no-se-puede-limpiar");
+  });
+});
+
+it("soltar un archivo donde nadie lo recoge no lo abre encima del chat", () => {
+  const e = (dentroDelChat: boolean, tipos = ["Files"], defaultPrevented = false) => ({ defaultPrevented, dataTransfer: { types: tipos, dropEffect: "copy" }, preventDefault: vi.fn(), target: { closest: (s: string) => (s === ".chat-marco" && dentroDelChat ? {} : null) } });
+  const corta = (x: ReturnType<typeof e>) => { noLoAbras(x as unknown as DragEvent); return x.preventDefault.mock.calls.length === 1 && x.dataTransfer.dropEffect === "none"; };
+  expect([corta(e(true)), corta(e(false)), corta(e(true, ["text/plain"])), corta(e(true, ["Files"], true))]).toEqual([true, false, false, false]);
 });
 
 describe("los bytes en memoria", () => {
@@ -152,6 +201,11 @@ describe("pintado", () => {
     for (const s of ["En espera", "Subiendo…", "No se subió", 'aria-label="Quitar c.pdf"']) expect(html).toContain(s);
     expect(html.match(/>Reintentar</g)).toHaveLength(1);
     expect(pinta(createElement(TiraDeArchivosPorEnviar, { archivos, onCambia: () => {} }), "en")).toContain("Waiting");
+  });
+  it("bajo un video por enviar se dice que va tal cual; bajo una foto, no", () => {
+    const uno = (tipo: string) => pinta(createElement(TiraDeArchivosPorEnviar, { archivos: [porSubir("x", tipo, new Blob(["x"]), "x")], onCambia: () => {} }));
+    expect(uno("video/mp4")).toContain("pueden incluir dónde se grabaron");
+    expect(uno("image/png")).not.toContain("se grabaron");
   });
   it("el botón: en la computadora abre los archivos; en el teléfono pregunta de dónde. Ni HTML ni SVG en lo que se ofrece", () => {
     const b = (telefono: boolean) => pinta(createElement(BotonDeAdjuntar, { conversacionId: "c", archivos: [], onCambia: () => {}, fuente: F }), "es", telefono);
