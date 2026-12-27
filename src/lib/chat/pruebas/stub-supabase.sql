@@ -68,8 +68,12 @@ create table public.notifications (
   kind        text not null,
   message     text not null,
   read        boolean not null default false,
-  created_at  timestamptz not null default now()
+  created_at  timestamptz not null default now(),
+  message_es  text,
+  link        text
 );
+create function public.notif_puede_avisar_a_otros() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select p.role in ('admin', 'manager', 'driver') from public.profiles p where p.id = auth.uid()), false) $$;
 alter table public.notifications enable row level security;
 grant select, insert, update, delete on public.notifications to authenticated;
 grant all on public.notifications to service_role;
@@ -77,7 +81,7 @@ create policy "notif read own" on public.notifications for select to authenticat
 create policy "notif update own" on public.notifications for update to authenticated
   using ((user_id = (select auth.uid()))) with check ((user_id = (select auth.uid())));
 create policy "notif insert (propia o de quien avisa)" on public.notifications for insert to authenticated
-  with check (user_id = (select auth.uid()) or (select public.is_admin()));
+  with check (user_id = (select auth.uid()) or (select public.notif_puede_avisar_a_otros()));
 alter publication supabase_realtime add table public.notifications;
 
 -- Tiempo real: la tabla cuya política decide quién abre un tema privado, y el tema que se está pidiendo.
