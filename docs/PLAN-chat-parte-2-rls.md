@@ -181,4 +181,4 @@ filas y en el mismo orden, y los mismos ids en `chat_candidatos`.
 - **Lo que copia el navegador o una descarga guardada** ya está fuera del alcance de la base.
 - **Tiempo real.** La base devuelve a quién mandar la señal; que llegue es cosa del servidor.
 - **Dos cosas a la vez.** La base en memoria tiene una conexión: los candados de `chat_reaccionar` se han leído, no probado.
-- **Archivos huérfanos.** Lo subido y no enviado se queda en el cubo, y no hay tope de cuánto sube una persona. Nada lo limpia todavía.
+- **Archivos huérfanos.** Lo subido y no enviado se queda en el cubo; el único tope es de ritmo (40 archivos cada 10 minutos por persona), no de total. Nada lo limpia todavía.
