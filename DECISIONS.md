@@ -54844,3 +54844,13 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Cómo:** la cáscara pregunta a la página (`src/lib/atras-android`) y esta pulsa el botón de cerrar de la propia ventana, en vez de tocar más de cien ventanas una por una. Con una web anterior o colgada, solo vuelve en el historial. En un navegador o en una APK anterior no cambia nada.
 **No cubierto:** los paneles que se despliegan dentro de una página («Armar rutas»), las listas de sugerencias y los resultados del buscador general no cuentan como ventana.
 **No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Tocar un aviso del chat en Android abre esa conversación (2026-12-27, sin migración ni APK nueva)
+
+**Qué pasaba:** en la web el toque ya abría la conversación; en la app de Android nadie escuchaba el toque y solo se abría donde estaba.
+**Cambio:** la app escucha el toque, también el que la abre estando cerrada, y va a la misma dirección que la web. El aviso ya llevaba los ids de la conversación y del mensaje, así que el servidor no cambia y el texto sigue neutro. Una respuesta abre su hilo.
+**Seguridad:** del aviso solo se leen ids, y la dirección se arma en la página. Descartado: mandar la ruta en el aviso y validarla, porque sería confiar en algo que no hace falta. La conversación se abre con los permisos de quien la lee.
+**No hace nada, como hasta ahora:** sin sesión, sin el chat nuevo, dentro de «Cambiar usuario», y con los avisos de otras cosas.
+**Lo escrito:** si la pantalla tiene algo a medias, pregunta antes con la misma ventana de «Atrás», también en las APK anteriores a la 20. El borrador del chat se conserva y no pregunta.
+**Una sola vez:** Android repite el toque si recrea la app; los ids de los avisos ya abiertos se guardan en el teléfono y no se repiten.
+**No comprobado:** en un teléfono de verdad.
