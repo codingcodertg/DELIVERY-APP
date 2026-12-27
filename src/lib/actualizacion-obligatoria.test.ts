@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  aplaza, APLAZO_MS, decide, ESPERA_DE_COLAS_MS, estaAplazada, leeSalida, puedeSalir, puedeVenirDePlay, trabajoEnCurso,
+  aplaza, APLAZO_MS, decide, estaAplazada, leeSalida, puedeSalir, puedeVenirDePlay, rutaEnLaCola, trabajoEnCurso,
   TURNO_OLVIDADO_MS, URL_DE_PLAY, viaDeActualizacion, type EntradaDeExigencia, type SenalesDeTrabajo,
 } from "./actualizacion-obligatoria";
 import { ACTUALIZACION_DE_PLAY } from "./app-versions";
@@ -61,9 +61,9 @@ describe("bloquear, avisar o nada", () => {
     expect(decide("tienda", "libre", false)).toEqual({ tipo: "bloquea", via: "tienda" });
     expect(decide("nativa", "libre", false)).toEqual({ tipo: "bloquea", via: "nativa" });
   });
-  it("con trabajo en curso, o sin saberlo, no se bloquea: franja fija", () => {
-    for (const t of ["trabajando", "desconocido"] as const) {
-      expect(decide("nativa", t, false)).toEqual({ tipo: "aviso", via: "nativa", porque: "trabajo" });
+  it("con trabajo en curso, o sin saberlo, no se bloquea: franja fija, y dice cuál de los motivos es", () => {
+    for (const t of ["ruta", "sin_guardar", "subiendo", "desconocido"] as const) {
+      expect(decide("nativa", t, false)).toEqual({ tipo: "aviso", via: "nativa", porque: t });
     }
   });
   it("antes de mirar el trabajo no se enseña nada; aplazada, franja; la 16 nunca bloquea", () => {
@@ -76,34 +76,44 @@ describe("bloquear, avisar o nada", () => {
 
 const hace = (ms: number) => new Date(AHORA - ms).toISOString();
 const trabajo = (x: Partial<SenalesDeTrabajo>) => trabajoEnCurso({
-  sinGuardar: false, escriturasEnVuelo: 0, enCola: 0, enColaDesde: null, gpsActivo: false,
+  sinGuardar: false, escriturasEnVuelo: 0, rutaEnCola: false, gpsActivo: false,
   base: { conSesion: true, turnoDesde: null, cargadas: 0 }, ahora: AHORA, ...x,
 });
 
 describe("trabajo en curso", () => {
   it("sin nada: libre", () => { expect(trabajo({})).toBe("libre"); });
-  it("turno abierto u orden cargada: trabajando", () => {
-    expect(trabajo({ base: { conSesion: true, turnoDesde: hace(3_600_000), cargadas: 0 } })).toBe("trabajando");
-    expect(trabajo({ base: { conSesion: true, turnoDesde: null, cargadas: 1 } })).toBe("trabajando");
+  it("turno abierto u orden cargada: en ruta", () => {
+    expect(trabajo({ base: { conSesion: true, turnoDesde: hace(3_600_000), cargadas: 0 } })).toBe("ruta");
+    expect(trabajo({ base: { conSesion: true, turnoDesde: null, cargadas: 1 } })).toBe("ruta");
   });
   it("un turno olvidado desde ayer no cuenta, salvo que lleve algo cargado", () => {
     const turnoDesde = hace(TURNO_OLVIDADO_MS + 1);
     expect(trabajo({ base: { conSesion: true, turnoDesde, cargadas: 0 } })).toBe("libre");
-    expect(trabajo({ base: { conSesion: true, turnoDesde, cargadas: 1 } })).toBe("trabajando");
+    expect(trabajo({ base: { conSesion: true, turnoDesde, cargadas: 1 } })).toBe("ruta");
   });
-  it("un formulario, una firma o una foto subiendo: trabajando", () => {
-    expect(trabajo({ sinGuardar: true })).toBe("trabajando");
-    expect(trabajo({ escriturasEnVuelo: 1 })).toBe("trabajando");
+  it("un formulario, una firma o una foto subiendo: se perdería", () => {
+    expect(trabajo({ sinGuardar: true })).toBe("sin_guardar");
+    expect(trabajo({ escriturasEnVuelo: 1 })).toBe("subiendo");
   });
-  it("lo que está en cola espera a salir, pero no para siempre: está guardado en el teléfono", () => {
-    expect(trabajo({ enCola: 5, enColaDesde: null })).toBe("trabajando");
-    expect(trabajo({ enCola: 5, enColaDesde: AHORA - ESPERA_DE_COLAS_MS + 1 })).toBe("trabajando");
-    expect(trabajo({ enCola: 5, enColaDesde: AHORA - ESPERA_DE_COLAS_MS })).toBe("libre");
+  it("una entrada o una recogida marcadas sin señal: en ruta, aunque la base no lo sepa o no conteste", () => {
+    expect(trabajo({ rutaEnCola: true })).toBe("ruta");
+    expect(trabajo({ rutaEnCola: true, base: null })).toBe("ruta");
+  });
+  it("de las colas solo cuenta estar en ruta: lo último que se marcó, y no de hace días", () => {
+    const op = (kind: "in" | "out", ms: number) => ({ kind, at: hace(ms) });
+    const hito = (deliveryId: string, stage: "picked_up" | "delivered", ms: number) => ({ deliveryId, stage, at: hace(ms) });
+    expect(rutaEnLaCola([], [], AHORA)).toBe(false);
+    expect(rutaEnLaCola([op("in", 5_000)], [], AHORA)).toBe(true);
+    expect(rutaEnLaCola([op("out", 1_000), op("in", 5_000)], [], AHORA)).toBe(false);
+    expect(rutaEnLaCola([op("in", TURNO_OLVIDADO_MS)], [], AHORA)).toBe(false);
+    expect(rutaEnLaCola([], [hito("a", "picked_up", 5_000)], AHORA)).toBe(true);
+    expect(rutaEnLaCola([], [hito("a", "delivered", 1_000), hito("a", "picked_up", 5_000)], AHORA)).toBe(false);
+    expect(rutaEnLaCola([], [hito("b", "picked_up", 9_000), hito("a", "delivered", 1_000)], AHORA)).toBe(true);
   });
   it("si la base no contesta, no se sabe", () => { expect(trabajo({ base: null })).toBe("desconocido"); });
   it("sesión caducada a media ruta: el GPS en marcha dice que sigue trabajando", () => {
     const base = { conSesion: false, turnoDesde: null, cargadas: 0 };
-    expect(trabajo({ base, gpsActivo: true })).toBe("trabajando");
+    expect(trabajo({ base, gpsActivo: true })).toBe("ruta");
     expect(trabajo({ base })).toBe("libre");
   });
 });
@@ -164,6 +174,11 @@ describe("el cableado con la app Android", () => {
     const resume = java("PlayUpdatePlugin").split("void handleOnResume()")[1].split("@PluginMethod")[0];
     expect(resume).toContain('notifyListeners("resumed"');
     expect(resume).not.toMatch(/abre\(|startUpdateFlow/);
+  });
+  it("el botón de la franja no vuelve a decidir si toca: abre Play", () => {
+    const tsx = readFileSync("src/components/ActualizacionDePlay.tsx", "utf8");
+    expect(tsx).toMatch(/if \(!yaDecidio\) \{\s+const d = await evalua\(\);/);
+    expect(tsx).toContain("if (pierde) setPregunta(true); else void abrePlay(true);");
   });
   it("el enlace a Play no lleva target: _blank no pasa por launchIntent", () => {
     const tsx = readFileSync("src/components/ActualizacionDePlay.tsx", "utf8");
