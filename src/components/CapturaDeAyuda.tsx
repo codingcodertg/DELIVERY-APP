@@ -535,8 +535,8 @@ export function EditorDeCaptura({ fotograma, t, ocupado, onUsar, onDescartar, on
             {lleno && <li className="hint">{t(`That's the maximum (${MAX_RECUADROS}).`, `Es el máximo (${MAX_RECUADROS}).`)}</li>}
           </ol>
         )}
-        <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onDescartar} disabled={ocupado}>
+        <div className="modal-actions" data-atras-escrito={recuadros.length > 0 ? "" : undefined}>
+          <button className="btn btn-ghost" data-atras-cierra onClick={onDescartar} disabled={ocupado}>
             {t("Discard", "Descartar")}
           </button>
           <button className="btn btn-ghost" onClick={() => setRecuadros([])} disabled={ocupado || recuadros.length === 0}>

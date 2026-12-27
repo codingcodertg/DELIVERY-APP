@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Conversacion, FilaDeResumen, Mensaje, Persona, ResumenDeHilo } from "./contrato";
 import {
   cabenMas, conAlgoNuevo, contadoresConPuntero, contadoresTrasSenal, detalleDePersona, etiquetaDeDia, explicaElNivel, fallaElNombreDeCanal, filtraPersonas,
-  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, NIVELES_DE_AVISOS, nombreDeConversacion, nombreDelNivel, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
+  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, NIVELES_DE_AVISOS, nombreDeConversacion, nombreDelNivel, nombreEscritoAMano, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
   renglones, saltos, textoDeError, tieneNuevo, tituloDeLaPestana, troceaCuerpo, ultimaRespuesta,
 } from "./vista";
 
@@ -174,6 +174,20 @@ describe("@ al escribir", () => {
     expect(mencionEnCurso("@ana\notra", 9)).toBeNull();
     expect(mencionEnCurso("sin nada", 8)).toBeNull();
   });
+  it("una mención terminada no está en curso, esté donde esté el cursor", () => {
+    const una = [{ id: "ana", nombre: "Ana" }, { id: "ap", nombre: "Ana Prueba" }];
+    for (const s of ["@Ana Prueba", "@Ana Prueba ", "@Ana Prueba m", "@Ana Prueba, hola"]) {
+      for (let n = 0; n <= s.length; n++) expect(mencionEnCurso(s, n, una)).toBeNull();
+    }
+    expect(mencionEnCurso("@Ana Pruebas", 12, una.slice(1))).toEqual({ desde: 0, consulta: "Ana Pruebas" });
+    expect(mencionEnCurso("@Ana Prueb", 10, una.slice(1))).toEqual({ desde: 0, consulta: "Ana Prueb" });
+  });
+  it("un nombre escrito a mano es de alguien solo si no hay duda", () => {
+    expect(nombreEscritoAMano("@beto animas ", 13, [], GENTE, "yo")).toMatchObject({ desde: 0, hasta: 12, persona: { id: "beto" } });
+    expect(nombreEscritoAMano("@beto animas", 12, [], GENTE, "yo")).toBeNull();
+    expect(nombreEscritoAMano("@ana prueba ", 12, [], GENTE, "yo")).toBeNull();
+    expect(nombreEscritoAMano("a@beto animas ", 14, [], GENTE, "yo")).toBeNull();
+  });
   it("filtra sin acentos, sin mí y sin quien se fue; los repetidos salen los dos, con su tienda", () => {
     expect(filtraPersonas("ana", GENTE, { yo: "yo" }).map(detalleDePersona)).toEqual(["Tienda Norte", "Tienda Sur"]);
     expect(filtraPersonas("animas", GENTE, { yo: "yo" }).map((p) => p.id)).toEqual(["beto"]);
@@ -184,6 +198,9 @@ describe("@ al escribir", () => {
   it("pone el nombre en su sitio y solo manda los ids que siguen escritos", () => {
     const r = ponMencion("oye @an mira", 4, 7, "Ana Prueba");
     expect(r).toEqual({ texto: "oye @Ana Prueba mira", cursor: 16 });
+    // Lo que sigue al cursor y no es del nombre se queda: nunca se borra texto de quien escribe.
+    expect(ponMencion("oye @anita mira", 4, 7, "Ana Prueba").texto).toBe("oye @Ana Prueba ita mira");
+    expect(ponMencion("oye @ana mira", 4, 7, "Ana Prueba")).toEqual(r);
     const elegidas = [{ id: "ana", nombre: "Ana Prueba" }, { id: "beto", nombre: "Beto Ánimas" }];
     expect(mencionesDelTexto(r.texto, elegidas)).toEqual(["ana"]);
     expect(mencionesDelTexto("nada", elegidas)).toEqual([]);

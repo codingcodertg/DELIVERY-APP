@@ -66,7 +66,7 @@ export function CamaraDeVariasFotos({
   };
 
   return createPortal(
-    <div className="rafaga" role="dialog" aria-modal="true" aria-label={t("Several photos", "Varias fotos")} data-camara-rafaga>
+    <div className="rafaga" role="dialog" aria-modal="true" aria-label={t("Several photos", "Varias fotos")} data-camara-rafaga data-atras-escrito={fotos.length > 0 ? "" : undefined}>
       <div className="rafaga-visor">
         <video ref={videoRef} autoPlay muted playsInline onPlaying={() => setViendo(true)} />
         {!viendo && <div className="rafaga-cargando">{t("Opening the camera…", "Abriendo la cámara…")}</div>}

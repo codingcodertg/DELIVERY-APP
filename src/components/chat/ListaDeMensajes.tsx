@@ -7,14 +7,16 @@ import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { Icono, useCapacidades, useEntorno } from "./Comunes";
 import type { Hilera } from "./estado/reductor";
-import { Edicion, MensajeEnLista, PieDelHilo, Saliendo, teclasDeLista, useAcciones, type Permisos } from "./Mensaje";
+import { Edicion, MensajeEnLista, PieDelHilo, Saliendo, teclasDeLista, type Acciones } from "./Mensaje";
 import { useAncla } from "./useAncla";
 
 const CERCA_DEL_PRINCIPIO = 300;
 
 /** Los mensajes de una conversación, del más viejo al más nuevo. Se monta de nuevo con cada conversación (`key`). */
-export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tramo = false }: {
-  c: string; hilera: Hilera; candidatos: readonly Persona[]; permisos: Permisos;
+export function ListaDeMensajes({ c, hilera, candidatos, a, resalta, tramo = false }: {
+  c: string; hilera: Hilera; candidatos: readonly Persona[];
+  /** Las acciones las tiene la conversación: el cuadro de escribir también las usa. */
+  a: Acciones;
   /** Son mensajes de antes, sueltos (se saltó a uno): ni aquí empieza la conversación ni esto es el final. */
   tramo?: boolean;
   /** Un mensaje al que se llegó por su dirección: se lleva a la vista y se marca un momento. */
@@ -23,7 +25,6 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
   const { t, lang } = usePrefs();
   const { chat, yo } = useEntorno();
   const hay = useCapacidades();
-  const a = useAcciones(c, permisos, false);
   const { hace } = chat;
   const { mensajes, pendientes, raya, hayMas, antiguos } = hilera;
   // Los hilos que se quedaron sin su primer mensaje, en el tramo que está cargado (los de más atrás saldrán con sus páginas).
@@ -32,7 +33,11 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
   const filas = renglones(mensajes, { raya, yo, borrados });
   const hoy = isoInTZ(new Date());
 
-  const { caja, contenido, abajo, alRodar: rodo, alFinal } = useAncla({ lista: true, mensajes, pendientes, resalta, alMirar: hace.ponAlFinal });
+  const editado = a.editando ? mensajes.find((m) => m.id === a.editando) : undefined;
+  // Al cambiar de lista (a un tramo de antes, o de vuelta) la edición se cierra: que no se reabra sola más tarde.
+  const { dejaDeEditar } = a;
+  useEffect(() => dejaDeEditar, [dejaDeEditar]);
+  const { caja, contenido, abajo, alRodar: rodo, alFinal } = useAncla({ lista: true, mensajes, pendientes, resalta, editando: editado?.id ?? null, alMirar: hace.ponAlFinal });
   const alRodar = () => {
     rodo();
     const el = caja.current;
@@ -49,7 +54,6 @@ export function ListaDeMensajes({ c, hilera, candidatos, permisos, resalta, tram
     if (m.autor_id !== yo) setDicho(`${m.autor_nombre}: ${m.cuerpo.slice(0, 200) || t("files", "archivos")}`);
   }, [mensajes, yo, t]);
 
-  const editado = a.editando ? mensajes.find((m) => m.id === a.editando) : undefined;
   return (
     <>
       <div ref={caja} className="chat-rollo" onScroll={alRodar} onKeyDown={(e) => teclasDeLista(e, caja.current, (id) => mensajes.find((m) => m.id === id), a.abreHoja)}>

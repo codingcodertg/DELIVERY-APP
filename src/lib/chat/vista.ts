@@ -213,6 +213,10 @@ type Mencionada = { id: string; nombre: string };
 const ordenDeMenciones = (gente: readonly Mencionada[], yo: string): Mencionada[] =>
   gente.filter((g) => g.nombre.trim()).sort((a, b) => b.nombre.length - a.nombre.length || Number(b.id === yo) - Number(a.id === yo));
 
+/** Quién está nombrado entero en el «@» de `i`: detrás del nombre va el final, un blanco o un signo. `gente` ya viene en su orden. */
+const nombradoEn = (s: string, i: number, gente: readonly Mencionada[]): Mencionada | undefined =>
+  gente.find((g) => s.startsWith(g.nombre, i + 1) && !LETRA.test(s.charAt(i + 1 + g.nombre.length)));
+
 /** Trocea un tramo sin direcciones en texto y menciones («@Nombre Apellido» de cada id mencionado). */
 function conMenciones(s: string, gente: readonly Mencionada[], yo: string): Trozo[] {
   const out: Trozo[] = [];
@@ -220,7 +224,7 @@ function conMenciones(s: string, gente: readonly Mencionada[], yo: string): Troz
   let i = s.indexOf("@");
   while (i !== -1) {
     const suelta = i === 0 || !LETRA.test(s[i - 1]);
-    const quien = suelta ? gente.find((g) => s.startsWith(g.nombre, i + 1) && !LETRA.test(s.charAt(i + 1 + g.nombre.length))) : undefined;
+    const quien = suelta ? nombradoEn(s, i, gente) : undefined;
     if (quien) {
       if (i > desde) out.push({ clase: "texto", texto: s.slice(desde, i) });
       desde = i + 1 + quien.nombre.length;
@@ -253,15 +257,48 @@ export function troceaCuerpo(cuerpo: string, menciones: readonly Mencionada[], y
 
 // ---- @ en el cuadro de escribir -------------------------------------------------------------------------------------
 
-/** La mención que se está escribiendo justo antes del cursor: dónde empieza el «@» y qué lleva escrito. */
-export function mencionEnCurso(texto: string, cursor: number): { desde: number; consulta: string } | null {
+/** El «@» que hay antes del cursor, a 60 caracteres como mucho. null: no hay, o va pegado a una letra (un correo). */
+function arrobaAntes(texto: string, cursor: number): number | null {
   const antes = texto.slice(Math.max(0, cursor - 60), cursor);
   const i = antes.lastIndexOf("@");
   if (i === -1) return null;
-  const desde = cursor - antes.length + i;
-  if (desde > 0 && LETRA.test(texto[desde - 1])) return null;   // un correo no es una mención
-  const consulta = antes.slice(i + 1);
+  const desde = Math.min(cursor, texto.length) - antes.length + i;
+  return desde > 0 && LETRA.test(texto[desde - 1]) ? null : desde;
+}
+
+/**
+ * La mención que se está escribiendo justo antes del cursor: dónde empieza el «@» y qué lleva escrito. Si ahí ya está entero el
+ * nombre de una persona elegida, está terminada: se mira el texto y no solo hasta el cursor, que puede estar en medio del nombre.
+ */
+export function mencionEnCurso(texto: string, cursor: number, elegidas: readonly Mencionada[] = []): { desde: number; consulta: string } | null {
+  const desde = arrobaAntes(texto, cursor);
+  if (desde === null || nombradoEn(texto, desde, ordenDeMenciones(elegidas, ""))) return null;
+  const consulta = texto.slice(desde + 1, cursor);
   return /\n|^\s|\s\s/.test(consulta) ? null : { desde, consulta };
+}
+
+/**
+ * Un nombre completo escrito a mano antes del cursor (o hasta él) y ya cerrado con un blanco o un signo: de quién es y dónde
+ * acaba. null si no es de una sola persona, o si puede ser el principio de otro nombre: ahí elige quien escribe.
+ */
+export function nombreEscritoAMano(texto: string, cursor: number, elegidas: readonly Mencionada[], personas: readonly Persona[], yo: string):
+  { desde: number; hasta: number; persona: Persona } | null {
+  const desde = arrobaAntes(texto, cursor);
+  if (desde === null) return null;
+  const gente = filtraPersonas("", personas, { yo, tope: Infinity }).map((p) => ({ p, n: norm(p.full_name) })).filter((x) => x.n);
+  const yaElegida = nombradoEn(texto, desde, ordenDeMenciones(elegidas, ""))?.nombre.length ?? 0;
+  // Del más largo al más corto, y nunca más corto que la elegida que ya está ahí («Ana López» gana a «Ana»).
+  for (let hasta = Math.min(texto.length - 1, desde + 80); hasta > desde + 1 + yaElegida; hasta--) {
+    const tras = texto[hasta];
+    if (/[\p{L}\p{N}\p{M}_]/u.test(tras) || /\s/.test(texto[hasta - 1])) continue;
+    const n = norm(texto.slice(desde + 1, hasta));
+    const suyas = gente.filter((x) => x.n === n);
+    if (suyas.length !== 1) continue;
+    // Tras un signo solo estorba el nombre que siga con ese mismo signo («Ana» y «Ana-Luz»).
+    const sigue = n + norm(tras);
+    return gente.some((x) => x.n !== n && x.n.startsWith(sigue)) ? null : { desde, hasta, persona: suyas[0].p };
+  }
+  return null;
 }
 
 /** Qué tan bien casa un nombre con lo escrito: 0 empieza así, 1 una palabra empieza así, 2 lo contiene, null no casa. */
@@ -284,9 +321,35 @@ export function filtraPersonas(consulta: string, personas: readonly Persona[], a
     .slice(0, a.tope ?? 8).map((x) => x.p);
 }
 
+const PALABRA_QUE_SIGUE = /^[^\s@]*[\p{L}\p{N}\p{M}_]/u;
+/**
+ * Dónde acaba lo que sustituye una mención elegida con el cursor en medio. Lo que sigue al cursor solo se sustituye si es del
+ * nombre: lo completa («@car|la»), o es lo que quedó de él al borrar por el medio («@Ca|la Muestra» no deja «la Muestra»).
+ * Cualquier otra cosa la escribió la persona y se queda: «@car|revisa esto» no pierde «revisa».
+ */
+function finDeLoEscrito(texto: string, desde: number, cursor: number, nombre: string): number {
+  const escrito = texto.slice(desde + 1, cursor), n = norm(nombre);
+  const palabras = (s: string) => s.split(/\s+/).filter(Boolean);
+  const cola = /\s$/.test(escrito) ? "" : PALABRA_QUE_SIGUE.exec(texto.slice(cursor))?.[0] ?? "";
+  const completa = !!cola && (" " + n).includes(" " + norm(escrito + cola));
+  const rota = !!cola && !completa && palabras(n).some((p) => p.startsWith(norm(palabras(escrito).at(-1))) && p.endsWith(norm(cola)));
+  // El resto del nombre, si ya está escrito detrás, también se sustituye: no queda un apellido repetido.
+  const fin = cursor + (completa || rota ? cola.length : 0);
+  let hasta = fin;
+  for (const x of palabras(nombre).slice(palabras(texto.slice(desde + 1, fin)).length)) {
+    const blancos = /^ */.exec(texto.slice(hasta))![0].length;
+    const sigue = PALABRA_QUE_SIGUE.exec(texto.slice(hasta + blancos))?.[0];
+    // Un nombre roto solo se reconoce entero: si no sigue su resto, lo de detrás del cursor es texto y no se toca.
+    if (!sigue || norm(sigue) !== norm(x)) return rota ? cursor : fin;
+    hasta += blancos + sigue.length;
+  }
+  return hasta;
+}
+
+/** Cambia lo escrito desde el «@» por el nombre entero y un blanco, con el cursor detrás. */
 export function ponMencion(texto: string, desde: number, cursor: number, nombre: string): { texto: string; cursor: number } {
   const antes = texto.slice(0, desde) + "@" + nombre + " ";
-  return { texto: antes + texto.slice(cursor).replace(/^ /, ""), cursor: antes.length };
+  return { texto: antes + texto.slice(finDeLoEscrito(texto, desde, cursor, nombre)).replace(/^ /, ""), cursor: antes.length };
 }
 
 /** De las personas elegidas con @, las que siguen escritas en el texto. Dos con el mismo nombre: tantas como veces salga. */

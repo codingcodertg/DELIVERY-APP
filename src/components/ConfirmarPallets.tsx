@@ -44,7 +44,7 @@ export function ConfirmarPallets({ pedido, ocupado, onDescartar, onConfirmar, on
         </div>
 
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-          <button className="btn btn-ghost" onClick={onDescartar} disabled={ocupado}>{t("Discard", "Descartar")}</button>
+          <button className="btn btn-ghost" data-atras-cierra onClick={onDescartar} disabled={ocupado}>{t("Discard", "Descartar")}</button>
           <button className="btn btn-green" onClick={confirmar} disabled={ocupado}>{t("Confirm & mark ready", "Confirmar y marcar listo")}</button>
         </div>
       </div>

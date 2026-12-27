@@ -38,7 +38,9 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
   const sigo = !!estado.misHilos?.some((x) => x.raiz_id === raizId);
   const hoy = isoInTZ(new Date());
 
-  const { caja, contenido, alRodar } = useAncla({ lista, mensajes: respuestas ?? NINGUNO, pendientes: pendientes ?? NINGUNO, resalta, alMirar: hace.ponHiloAlFinal });
+  const todos = [...(raiz ? [raiz] : []), ...(respuestas ?? [])];
+  const editado = a.editando ? todos.find((m) => m.id === a.editando) : undefined;
+  const { caja, contenido, alRodar } = useAncla({ lista, mensajes: respuestas ?? NINGUNO, pendientes: pendientes ?? NINGUNO, resalta, editando: editado?.id ?? null, alMirar: hace.ponHiloAlFinal });
 
   // Esc cierra el panel esté donde esté el foco; lo que se abre encima (diálogos, menús, la lista de @) se queda con el suyo.
   const cierra = useRef(cierraHilo);
@@ -65,8 +67,6 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
   }, [antes, raizId]);
 
   const sigue = () => { hace.seguirHilo(raizId, !sigo).then(() => avisa(sigo ? t("You no longer follow this thread", "Ya no sigues este hilo") : t("You follow this thread", "Sigues este hilo")), (e: unknown) => avisa(textoDe(e))); };
-  const todos = [...(raiz ? [raiz] : []), ...(respuestas ?? [])];
-  const editado = a.editando ? todos.find((m) => m.id === a.editando) : undefined;
   const cuantas = respuestas?.length ?? 0;
   const nada = lista && !raiz && cuantas === 0;
 
@@ -119,6 +119,7 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
       {reciente?.hilo === raizId && permisos.puedoResponder && aviso}
       {permisos.puedoResponder && !nada && (
         <CuadroDeEscribir key={vuelta} c={c} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} etiqueta={t("Reply in the thread", "Responder en el hilo")}
+          editando={!!editado} onEditarUltimo={() => a.editaUltimo(todos)}
           casilla={!permisos.puedoPublicar ? undefined : esCanal ? t("Also send to the channel", "Enviar también al canal") : t("Also send to the conversation", "Enviar también a la conversación")}
           onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, { hilo_de: raizId, tambien_al_canal: e.tambien, ...(e.adjuntos.length ? { adjuntos: e.adjuntos } : {}) })} />
       )}

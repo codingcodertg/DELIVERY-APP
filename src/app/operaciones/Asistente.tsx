@@ -198,7 +198,7 @@ export function Asistente({ tipo, ctx }: { tipo: TipoDeReporte; ctx: Contexto })
           <span className="ops-asistente-acciones">
             {/* Roberto (21 nov): desde una merma nueva, ir directo al informe de merma. */}
             {tipo === "scrap" && <Link href="/operaciones/reportes?pestana=merma" className="ops-boton ops-boton-chico" data-accion="ir-informe-merma">🧱 {t("Scrap report", "Informe de merma")}</Link>}
-            <button type="button" className="ops-boton ops-boton-chico" onClick={cerrar} disabled={enviando} data-accion="cerrar">✕ {t("Close", "Cerrar")}</button>
+            <button type="button" className="ops-boton ops-boton-chico" onClick={cerrar} disabled={enviando} data-accion="cerrar" data-atras-pagina={i === 0 && cambiado ? "" : undefined}>✕ {t("Close", "Cerrar")}</button>
           </span>
         </div>
         {!cambiaTienda && tienda && <p className="hint ops-tienda-arriba" data-tienda-fija>{t("Store", "Tienda")}: <b>{tienda}</b></p>}
@@ -288,7 +288,7 @@ export function Asistente({ tipo, ctx }: { tipo: TipoDeReporte; ctx: Contexto })
       <footer className="ops-botonera">
         {avisoBorrador && <p className="ops-aviso ops-botonera-entera" role="status" data-aviso="borrador">{avisoBorrador}</p>}
         {/* Primer paso: «✕ Cerrar» (arriba) ya cancela; abajo solo queda «Siguiente», a todo el ancho. */}
-        {i !== 0 && <button type="button" className="ops-boton" onClick={() => { setVolverAlResumen(false); setI((n) => n - 1); }} disabled={enviando}>{t("Back", "Atrás")}</button>}
+        {i !== 0 && <button type="button" className="ops-boton" data-atras-pagina onClick={() => { setVolverAlResumen(false); setI((n) => n - 1); }} disabled={enviando}>{t("Back", "Atrás")}</button>}
         {enResumen
           ? <button type="button" className="ops-boton ops-boton-primario" onClick={() => void enviar()} disabled={enviando || !envio.ok} data-accion="enviar"
               title={envio.ok ? undefined : motivoDeBloqueo(envio.motivo, lang)} data-bloqueado={envio.ok ? undefined : envio.motivo}>

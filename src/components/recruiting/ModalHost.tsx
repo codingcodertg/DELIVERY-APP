@@ -210,7 +210,7 @@ function ProfileModal({ id, close }: { id: string; close: () => void }) {
     ) : null;
 
   return (
-    <div className="overlay" onClick={cerrarGuardado}>
+    <div className="overlay" data-atras-guarda={altaActiva ? "propia" : undefined} onClick={cerrarGuardado}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }}>
         <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
           {c.photo ? (
@@ -619,7 +619,7 @@ function NewCandidateModal({ close }: { close: () => void }) {
   };
 
   return (
-    <div className="overlay" onClick={guardedClose}>
+    <div className="overlay" data-atras-guarda={dirty ? "propia" : undefined} onClick={guardedClose}>
       <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
         <h3>➕ {t("New candidate", "Nuevo candidato")}</h3>
         <div className="hint" style={{ marginTop: -8, marginBottom: 14 }}>
@@ -1378,7 +1378,7 @@ function InterviewModal({ id, close, openResume }: { id: string; close: () => vo
   return (
     /* No onClick on the overlay: a mis-click outside used to close this modal and
        silently discard the whole interview. Use the buttons at the bottom. */
-    <div className="overlay">
+    <div className="overlay" data-atras-guarda={dirty ? "propia" : undefined}>
       <div className="modal" style={{ maxWidth: 720 }}>
         <h3>🎤 {t("Phone interview", "Entrevista telefónica")} — {c.name}</h3>
         {showRestored && (
