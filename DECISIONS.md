@@ -54865,6 +54865,17 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
 **Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.
 
+## D-NEXT · Avisos en Android: el canal, la prueba desde la app y lo que suena, al momento (2026-12-27, migración 449 sin aplicar, sin APK nueva)
+
+**El canal:** el servidor manda al canal `assignments` y ninguna APK lo creaba, así que Android usaba uno genérico, que no asoma en la pantalla. Lo crea la página al registrar el teléfono, con importancia alta. Si la persona lo cambia en los ajustes, manda lo suyo.
+**Con la app delante,** Android no enseña los avisos: se los da a la página, que ahora los enseña arriba y los hace sonar. No sale el de la conversación que se está viendo, ni dentro de otra cuenta.
+**Personalizar en la app:** si están permitidas, bloqueadas o sin sonido, un botón a los ajustes del teléfono y «Mándame una prueba» (solo a ese teléfono, a los 5 segundos, para poder salir de la app).
+**Ajustes del chat → «Probar el aviso del chat»:** un administrador se manda a sí mismo el aviso de su último mensaje, con el envío de verdad. No escribe nada ni recibe a quién avisar.
+**Navegador:** Personalizar dice si estaban encendidas y el permiso ya no está. La insignia de Android es una silueta propia: con el icono opaco salía un cuadro liso.
+**449:** el trigger que despierta al servidor también mira el Notification Center; lo que suena por él esperaba hasta 2 minutos. No cambia qué suena.
+**Pide APK nueva:** icono pequeño propio, canal por defecto en el manifiesto, y saber si están bloqueadas por debajo de Android 13.
+**No comprobado:** nada de esto en un teléfono de verdad. La aplicación nativa se simuló en Chromium; la 449, en PGlite.
+
 ## D-NEXT · Tocar cualquier aviso abre su pantalla, y a quien prueba el chat le suena todo (2026-12-27, sin migración ni APK nueva)
 
 **Qué pasaba:** en la app de Android solo el aviso del chat abría algo; los de la campana dejaban la app donde estaba. En un iPhone, el sistema puede traer la app al frente sin llevarla a la pantalla (WebKit 263687 y 268797, abiertos).

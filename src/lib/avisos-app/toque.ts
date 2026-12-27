@@ -136,6 +136,13 @@ export function creaToques(e: Entorno) {
   }
 
   return {
+    /** El aviso que pintó la propia página (la app estaba delante): lo toca la persona, así que no se mira si se repite. */
+    abre(notification: unknown): void {
+      turno++;
+      guardado = null;
+      const t = leeToque({ notification });
+      if (t) empieza(t);
+    },
     /** Devuelve cómo soltarla. Un toque que llegue sin nadie montado espera al siguiente. */
     monta(p: Pagina): () => void {
       pagina = p;

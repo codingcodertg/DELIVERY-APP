@@ -12,7 +12,7 @@ import { COOKIE_CAPACITACION } from "@/lib/timetracker/capacitacion";
 import {
   clavePublica, esSafariDeMac, estadoDeAvisos, navegadorIos, plataformaDe, versionDeIos, type EstadoDeAvisos, type NavegadorIos, type Plataforma,
 } from "@/lib/avisos-web/estado";
-import { apaga, enciende, estaSuscrito, ponAlDia, prueba, quienDice, unaALaVez, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
+import { apaga, enciende, estaSuscrito, leeMarca, ponAlDia, prueba, quienDice, unaALaVez, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
 
 const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 // Next la mete en el código al compilar: si se agrega en Vercel, no vale hasta el siguiente despliegue.
@@ -54,6 +54,8 @@ export interface AvisosWeb {
   plataforma: Plataforma;
   navegador: NavegadorIos;
   safariDeMac: boolean;
+  /** Aquí estaban encendidas y el permiso ya no está: lo quitó el navegador, o alguien en sus ajustes. */
+  quitadas?: boolean;
   ocupado: boolean;
   resultado: { accion: "encender" | "probar"; r: Resultado } | null;
   encender: () => void;
@@ -64,6 +66,7 @@ export interface AvisosWeb {
 export function useAvisosWeb(): AvisosWeb {
   // «cargando» también en el servidor: la pantalla no pinta nada hasta saber qué puede este dispositivo.
   const [estado, setEstado] = useState<EstadoDeAvisos | "cargando">("cargando");
+  const [quitadas, setQuitadas] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [resultado, setResultado] = useState<AvisosWeb["resultado"]>(null);
 
@@ -71,6 +74,7 @@ export function useAvisosWeb(): AvisosWeb {
     const ua = navigator.userAgent;
     const clave = !!clavePublica(CLAVE);
     const puede = clave && !fuera() && soporta();
+    setQuitadas(puede && !!leeMarca(localStorage)?.quiere && Notification.permission !== "granted");
     setEstado(estadoDeAvisos({
       clave,
       appAndroid: isNativeApp() || /RDZDeliveries\//.test(ua),
@@ -113,7 +117,7 @@ export function useAvisosWeb(): AvisosWeb {
   };
 
   return {
-    estado, ocupado, resultado,
+    estado, quitadas, ocupado, resultado,
     plataforma: typeof navigator === "undefined" ? "computadora" : plataformaDe(navigator.userAgent, navigator.maxTouchPoints),
     navegador: typeof navigator === "undefined" ? "safari" : navegadorIos(navigator.userAgent),
     safariDeMac: typeof navigator !== "undefined" && esSafariDeMac(navigator.userAgent, navigator.maxTouchPoints),

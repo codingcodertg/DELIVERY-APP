@@ -25,6 +25,7 @@ export function VistaDeAvisos({ a }: { a: AvisosWeb }) {
 
 function Cuerpo({ a }: { a: AvisosWeb }) {
   const { t } = usePrefs();
+  const fuerte = (texto: string) => <p style={{ margin: "0 0 4px", fontWeight: 600 }}>{texto}</p>;
   const pista = (texto: string) => <p className="hint" style={{ margin: 0 }}>{texto}</p>;
   switch (a.estado) {
     case "encendido":
@@ -38,11 +39,17 @@ function Cuerpo({ a }: { a: AvisosWeb }) {
             </button>
             <button type="button" className="btn btn-ghost" disabled={a.ocupado} onClick={a.apagar}>{t("Turn off", "Apagar")}</button>
           </div>
+          {a.plataforma === "android" && (
+            <p className="hint" style={{ margin: "10px 0 0" }}>
+              {t("If Chrome marks a notice as possible spam, open it and choose to always allow this site.", "Si Chrome marca un aviso como posible spam, ábrelo y elige permitir siempre este sitio.")}
+            </p>
+          )}
         </>
       );
     case "apagado":
       return (
         <>
+          {a.quitadas && fuerte(t("They were on, but this browser no longer has permission. Turn them on again.", "Estaban encendidas, pero este navegador ya no tiene permiso. Enciéndelas otra vez."))}
           <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
             {t("Get your notices here even when the iFloor page is closed. On a computer, the browser has to be running.", "Recibe tus avisos aquí aunque la página de iFloor esté cerrada. En una computadora, el navegador tiene que seguir abierto.")}
           </p>
@@ -61,7 +68,9 @@ function Cuerpo({ a }: { a: AvisosWeb }) {
     case "bloqueado":
       return (
         <>
-          <p style={{ margin: "0 0 4px", fontWeight: 600 }}>{t("Notifications are blocked on this device.", "Las notificaciones están bloqueadas en este dispositivo.")}</p>
+          {fuerte(a.quitadas
+            ? t("They were on, but this browser blocked them.", "Estaban encendidas, pero este navegador las bloqueó.")
+            : t("Notifications are blocked on this device.", "Las notificaciones están bloqueadas en este dispositivo."))}
           <PasosParaDesbloquear plataforma={a.plataforma} safariDeMac={a.safariDeMac} />
         </>
       );

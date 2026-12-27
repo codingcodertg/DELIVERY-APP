@@ -2655,6 +2655,13 @@ tr.nc-bloqueado td { background: color-mix(in srgb, var(--line) 25%, transparent
 .play-aviso { position: sticky; top: 0; z-index: 45; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 64px 8px 14px; background: var(--amber-soft); color: var(--text); font-size: 13.5px; line-height: 1.35; }
 .play-aviso a, .play-aviso button { padding: 6px 10px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
+/* Un aviso que llega con la app de Android delante: Android no lo enseña, así que lo enseña la página. */
+.aviso-delante { position: fixed; z-index: 3000; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; right: 8px; max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 8px 28px rgb(0 0 0 / .28); }
+.aviso-delante-texto { flex: 1; min-width: 0; min-height: 52px; display: grid; gap: 2px; align-content: center; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 1.35; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.aviso-delante .avisos-web-x { width: 44px; height: 44px; }
+.avisos-app-nota { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.avisos-app-nota .btn { margin-top: 8px; }
+
 /* Notificaciones en este dispositivo (Web Push): el control de Personalizar y la tarjeta de la portada y del chat. */
 .avisos-web-on { margin: 0 0 10px; font-weight: 600; color: var(--green); }
 .avisos-web-botones { display: flex; flex-wrap: wrap; gap: 8px; }

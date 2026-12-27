@@ -217,6 +217,8 @@ function Formulario() {
         {dice("vista_admin")}
       </section>
 
+      <ProbarAviso />
+
       {/* Parte 2: avisar a todo un canal (@canal) y la limpieza de borrados todavía no existen. Sus ajustes se guardan en
           la base desde ya, pero no se enseñan hasta que hagan algo. */}
       {CON_AJUSTES_DE_LA_PARTE_2 && (<>
@@ -247,6 +249,38 @@ function Formulario() {
       </section>
       </>)}
     </div>
+  );
+}
+
+/** Para comprobar los avisos sin pedirle a nadie que escriba: solo suena para quien toca el botón. */
+function ProbarAviso() {
+  const { t } = usePrefs();
+  const [estado, setEstado] = useState<"quieto" | "va" | "fallo" | number>("quieto");
+  const prueba = async () => {
+    setEstado("va");
+    try {
+      const r = await fetch("/api/chat/probar-aviso", { method: "POST" });
+      setEstado(r.ok ? Number(((await r.json()) as { enviados: number }).enviados) : "fallo");
+    } catch { setEstado("fallo"); }
+  };
+  return (
+    <section className="card" aria-labelledby="chat-admin-probar">
+      <h3 id="chat-admin-probar">{t("Test the chat notification", "Probar el aviso del chat")}</h3>
+      <p className="chat-admin-nota">
+        {t("Sends you the same notification as a mention, on all your devices. Tapping it opens your most recent conversation. Nobody else gets it and nothing is written in the chat.",
+          "Te manda el mismo aviso que una mención, a todos tus aparatos. Al tocarlo se abre tu conversación más reciente. No le llega a nadie más y no se escribe nada en el chat.")}
+      </p>
+      <div className="chat-admin-pie">
+        <button type="button" className="btn btn-primary" disabled={estado === "va"} onClick={() => void prueba()}>{t("Send it to me", "Mándamelo")}</button>
+        <span className={"chat-admin-aviso" + (estado === "fallo" || estado === 0 ? " mal" : " bien")} role="status">
+          {estado === "va" ? t("It rings in about 8 seconds. You can leave the app now.", "Suena en unos 8 segundos. Ya puedes salir de la app.")
+            : estado === "fallo" ? t("It couldn't be sent. Try again.", "No se pudo mandar. Inténtalo otra vez.")
+            : estado === 0 ? t("None of your phones or browsers accepted it. Turn notifications on in Customize.", "Ningún teléfono ni navegador tuyo lo aceptó. Enciende las notificaciones en Personalizar.")
+            : typeof estado === "number" ? t(`Sent. Phones and browsers: ${estado}.`, `Enviado. Teléfonos y navegadores: ${estado}.`)
+            : ""}
+        </span>
+      </div>
+    </section>
   );
 }
 
