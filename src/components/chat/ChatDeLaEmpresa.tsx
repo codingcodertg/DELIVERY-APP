@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, RUTA_DE_AJUSTES, type Acceso, type FilaDeResumen } from "@/lib/chat/contrato";
 import { nombreDeConversacion, nombreDePersona, tituloDeLaPestana } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { TarjetaDeAvisosWeb } from "@/components/avisos-web/TarjetaDeAvisosWeb";
 import { useAcceso } from "./admin/useAcceso";
 import { PantallaDelAviso } from "./Aviso";
 import { BarraLateral, Esqueleto } from "./BarraLateral";
@@ -144,6 +145,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
     <ProveedorDelEntorno value={entorno}>
       {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos saldrán cuando vuelva.")}</p>}
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
+      <TarjetaDeAvisosWeb donde="chat" />
       <div className="chat-dos">
         {(!telefono || (!abierta && !enHilos)) && <BarraLateral abierta={abierta} enHilos={enHilos} />}
         {abierta

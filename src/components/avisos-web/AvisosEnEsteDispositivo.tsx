@@ -59,7 +59,12 @@ function Cuerpo({ a }: { a: AvisosWeb }) {
         "Este iPhone necesita iOS 16.4 o más nuevo. Abre Ajustes → General → Actualización de software, instálala y vuelve aquí.",
       ));
     case "bloqueado":
-      return <ComoDesbloquear plataforma={a.plataforma} />;
+      return (
+        <>
+          <p style={{ margin: "0 0 4px", fontWeight: 600 }}>{t("Notifications are blocked on this device.", "Las notificaciones están bloqueadas en este dispositivo.")}</p>
+          <PasosParaDesbloquear plataforma={a.plataforma} safariDeMac={a.safariDeMac} />
+        </>
+      );
     case "suplantando":
       return pista(t(
         "This device rings for your own account. Go back to your user to change it.",
@@ -131,18 +136,18 @@ export function GuiaDelIphone({ navegador }: { navegador: NavegadorIos }) {
   );
 }
 
-function ComoDesbloquear({ plataforma }: { plataforma: Plataforma }) {
+/** Cómo quitar el bloqueo en cada aparato. Lo usan Personalizar y la tarjeta. */
+export function PasosParaDesbloquear({ plataforma, safariDeMac }: { plataforma: Plataforma; safariDeMac: boolean }) {
   const { t } = usePrefs();
   return (
-    <>
-      <p style={{ margin: "0 0 4px", fontWeight: 600 }}>{t("Notifications are blocked on this device.", "Las notificaciones están bloqueadas en este dispositivo.")}</p>
-      <p className="hint" style={{ margin: 0 }}>
-        {plataforma === "ios"
-          ? t("Open the iPhone's Settings → Notifications → iFloor and turn on Allow Notifications. Then come back here.", "Abre Ajustes del iPhone → Notificaciones → iFloor y enciende Permitir notificaciones. Luego vuelve aquí.")
-          : plataforma === "android"
-            ? t("Tap the icon to the left of the address → Permissions → Notifications → Allow. Then reload the page.", "Toca el icono a la izquierda de la dirección → Permisos → Notificaciones → Permitir. Luego recarga la página.")
+    <p className="hint" style={{ margin: 0 }}>
+      {plataforma === "ios"
+        ? t("Open the iPhone's Settings → Notifications → iFloor and turn on Allow Notifications. Then come back here.", "Abre Ajustes del iPhone → Notificaciones → iFloor y enciende Permitir notificaciones. Luego vuelve aquí.")
+        : plataforma === "android"
+          ? t("Tap the icon to the left of the address → Permissions → Notifications → Allow. Then reload the page.", "Toca el icono a la izquierda de la dirección → Permisos → Notificaciones → Permitir. Luego recarga la página.")
+          : safariDeMac
+            ? t("In the menu at the top of the screen, open Safari → Settings → Websites → Notifications and set this site to Allow. Then reload the page.", "En el menú de arriba de la pantalla, abre Safari → Ajustes → Sitios web → Notificaciones y pon este sitio en Permitir. Luego recarga la página.")
             : t("Click the icon to the left of the address, set Notifications to Allow, and reload the page.", "Haz clic en el icono a la izquierda de la dirección, pon Notificaciones en Permitir y recarga la página.")}
-      </p>
-    </>
+    </p>
   );
 }

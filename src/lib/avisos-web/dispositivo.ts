@@ -1,4 +1,4 @@
-import { clavePublica } from "@/lib/avisos-web/estado";
+import { clavePublica, dejaPaso, queHaceEstaPestana, rutaDelAviso } from "@/lib/avisos-web/estado";
 
 /**
  * La suscripción Web Push de este navegador: encender, apagar, probar y ponerla al día al arrancar. Sin React y con todo
@@ -10,10 +10,16 @@ import { clavePublica } from "@/lib/avisos-web/estado";
 export const SW_DE_AVISOS = "/avisos-sw.js";
 export const RUTA_DE_AVISOS_WEB = "/api/push/web";
 export const CLAVE_MARCA = "rtg_avisos_web";
-/** Con el permiso dado, se vuelve a guardar cada hora: si el servidor la borró y la sesión sigue, vuelve sola. */
-export const CADA_CUANTO_SE_GUARDA_MS = 3600_000;
+/**
+ * Con el permiso dado, se vuelve a guardar cada 10 minutos: si el servidor la borró y la sesión sigue, vuelve sola. Si nada
+ * cambió, el servidor no vuelve a escribir la suscripción, pero cada POST sí se apunta en el límite de peticiones (20 por
+ * minuto y persona): por eso no se hace más a menudo.
+ */
+export const CADA_CUANTO_SE_GUARDA_MS = 10 * 60_000;
+/** Lo mínimo entre dos intentos que fallan: ni volver a la pestaña ni el reloj insisten antes. El botón «Encender», sí. */
+export const ESPERA_TRAS_FALLO_MS = 60_000;
 
-export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number }
+export interface Marca { quiere: boolean; de: string | null; endpoint: string | null; guardado: number; /** Cuándo falló el último intento; 0 si salió bien. */ fallo?: number }
 type Almacen = Pick<Storage, "getItem" | "setItem">;
 
 export interface Navegador {
@@ -34,7 +40,7 @@ export function leeMarca(a: Almacen): Marca | null {
   try {
     const m = JSON.parse(a.getItem(CLAVE_MARCA) ?? "null") as Partial<Marca> | null;
     if (!m || typeof m.quiere !== "boolean") return null;
-    return { quiere: m.quiere, de: typeof m.de === "string" ? m.de : null, endpoint: typeof m.endpoint === "string" ? m.endpoint : null, guardado: Number(m.guardado) || 0 };
+    return { quiere: m.quiere, de: typeof m.de === "string" ? m.de : null, endpoint: typeof m.endpoint === "string" ? m.endpoint : null, guardado: Number(m.guardado) || 0, fallo: Number(m.fallo) || 0 };
   } catch {
     return null;
   }
@@ -101,14 +107,14 @@ const cuerpo = (sub: PushSubscription) => {
   return { endpoint: sub.endpoint, p256dh: j.keys?.p256dh ?? "", auth: j.keys?.auth ?? "" };
 };
 
-async function pide(n: Navegador, method: "POST" | "DELETE", body: unknown): Promise<{ ok: boolean; caducada?: boolean }> {
-  if (n.demo) return { ok: true };
+async function pide(n: Navegador, method: "POST" | "DELETE", body: unknown): Promise<{ ok: boolean; estado: number; caducada?: boolean }> {
+  if (n.demo) return { ok: true, estado: 200 };
   try {
     const r = await n.fetch(RUTA_DE_AVISOS_WEB, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(method === "DELETE" ? 4000 : 15_000) });
     const j = (await r.json().catch(() => ({}))) as { caducada?: boolean };
-    return { ok: r.ok, caducada: j.caducada === true };
+    return { ok: r.ok, estado: r.status, caducada: j.caducada === true };
   } catch {
-    return { ok: false };
+    return { ok: false, estado: 0 }; // no llegó o no contestó
   }
 }
 
@@ -122,10 +128,24 @@ async function olvida(n: Navegador): Promise<boolean> {
   return ok;
 }
 
+/** El servidor dijo que no a esta persona o a este dispositivo. Lo demás (sin red, 429, 5xx) es de un momento. */
+const RECHAZOS = [401, 403, 409];
+
 async function guarda(n: Navegador, sub: PushSubscription, userId: string): Promise<boolean> {
-  const { ok } = await pide(n, "POST", cuerpo(sub));
-  // Si no se pudo, queda «la quiere, pero sin dueño»: el control sale apagado y se reintenta en la próxima carga.
-  escribeMarca(n.almacen, { quiere: true, de: ok ? userId : null, endpoint: sub.endpoint, guardado: ok ? (n.ahora ?? Date.now)() : 0 });
+  const { ok, estado } = await pide(n, "POST", cuerpo(sub));
+  const ahora = (n.ahora ?? Date.now)();
+  // Se lee otra vez: mientras el POST iba y venía pudieron tocar «Apagar», y eso manda.
+  const marca = leeMarca(n.almacen);
+  if (marca?.quiere === false) {
+    await olvida(n).catch(() => false);
+    await sub.unsubscribe().catch(() => false);
+    return false;
+  }
+  if (ok) escribeMarca(n.almacen, { quiere: true, de: userId, endpoint: sub.endpoint, guardado: ahora });
+  // Ya estaba guardada así y falló un momento: sigue encendida, y se reintenta en la siguiente vuelta.
+  else if (marca?.de === userId && marca.endpoint === sub.endpoint && !RECHAZOS.includes(estado)) escribeMarca(n.almacen, { ...marca, fallo: ahora });
+  // Un alta que no llegó, o un rechazo: «la quiere, pero sin dueño». El control sale apagado y se reintenta.
+  else escribeMarca(n.almacen, { quiere: true, de: null, endpoint: sub.endpoint, guardado: 0, fallo: ahora });
   return ok;
 }
 
@@ -137,6 +157,8 @@ export async function enciende(n: Navegador, userId: string): Promise<Resultado>
   if (!clave) return { ok: false, motivo: "clave" };
   try {
     await limpiaRegistrosViejos(n);
+    // Tras un «Apagar», que la marca diga ya que la quiere: `guarda` no pisa un «no».
+    if (leeMarca(n.almacen)?.quiere === false) escribeMarca(n.almacen, { quiere: true, de: null, endpoint: null, guardado: 0 });
     return (await guarda(n, await suscribe(n, clave), userId)) ? { ok: true } : { ok: false, motivo: "servidor" };
   } catch {
     return { ok: false, motivo: "navegador" };
@@ -171,17 +193,20 @@ export async function prueba(n: Navegador, userId: string, textoDelDemo: { title
   }
 }
 
-/** ¿Está suscrito y guardado este dispositivo? */
-export async function estaSuscrito(n: Navegador): Promise<boolean> {
+/** La suscripción de este dispositivo si está encendida, viva y hecha con la clave de ahora. */
+async function laViva(n: Navegador): Promise<PushSubscription | null> {
   const clave = clavePublica(n.clave);
-  if (!clave || !avisosWebEncendidos(n.almacen)) return false;
+  if (!clave || !avisosWebEncendidos(n.almacen)) return null;
   try {
     const sub = await (await registroActual(n))?.pushManager.getSubscription();
-    return !!sub && mismaClave(sub, clave);
+    return sub && mismaClave(sub, clave) ? sub : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/** ¿Está suscrito y guardado este dispositivo? */
+export const estaSuscrito = async (n: Navegador): Promise<boolean> => !!(await laViva(n));
 
 /** Quién dice auth-js que está dentro. Con error no dice «nadie»: dice que no lo sabe. */
 export function quienDice(r: { data: { session: { user: { id: string } } | null }; error: unknown }): string | null | undefined {
@@ -220,8 +245,9 @@ export async function ponAlDia(n: Navegador, userId: string | null | undefined, 
   if (userId === undefined) return;
   const marca = leeMarca(n.almacen);
   if (!userId) {
-    if (!marca?.de) return;
-    escribeMarca(n.almacen, { ...marca, de: null, guardado: 0 });
+    // La espera tras un fallo era de la sesión que se fue: quien entre no la hereda.
+    if (!marca?.de) { if (marca?.fallo) escribeMarca(n.almacen, { ...marca, fallo: 0 }); return; }
+    escribeMarca(n.almacen, { ...marca, de: null, guardado: 0, fallo: 0 });
     await olvida(n).catch(() => false);
     return;
   }
@@ -230,11 +256,61 @@ export async function ponAlDia(n: Navegador, userId: string | null | undefined, 
   try {
     const registros = await n.sw.getRegistrations();
     if (!marca && !registros.length) return;
-    const reciente = marca?.de === userId && (n.ahora ?? Date.now)() - marca.guardado < CADA_CUANTO_SE_GUARDA_MS;
-    if (reciente && (await estaSuscrito(n))) return;
+    const ahora = (n.ahora ?? Date.now)();
+    const desdeElFallo = ahora - (marca?.fallo || -Infinity);
+    if (desdeElFallo >= 0 && desdeElFallo < ESPERA_TRAS_FALLO_MS) return;
+    const reciente = marca?.de === userId && ahora - marca.guardado < CADA_CUANTO_SE_GUARDA_MS;
+    // Con otra dirección que la guardada (el navegador la cambió solo), se guarda ya: a la vieja no llega nada.
+    if (reciente && (await laViva(n))?.endpoint === marca.endpoint) return;
     if (!(await puede())) return;
     const teniaVieja = await limpiaRegistrosViejos(n);
     if (!marca?.quiere && !teniaVieja) return;
+    if (leeMarca(n.almacen)?.quiere === false) return; // «Apagar» mientras se preguntaba
     await guarda(n, await suscribe(n, clave), userId);
   } catch { /* se reintenta en la próxima carga */ }
+}
+
+/** Cuánto falta para volver a guardar. Sin nada guardado, o si tocaba y no se pudo, otra vuelta entera. */
+export function esperaDelReloj(marca: Marca | null, ahora: number): number {
+  const falta = marca?.de ? marca.guardado + CADA_CUANTO_SE_GUARDA_MS - ahora : 0;
+  return falta > 0 && falta <= CADA_CUANTO_SE_GUARDA_MS ? falta + 1000 : CADA_CUANTO_SE_GUARDA_MS;
+}
+
+/**
+ * Un trabajo que no corre dos veces a la vez. Quien llama mientras corre hace que se repita al terminar, y espera también a
+ * eso: el que entra rápido no se queda con la vuelta que todavía vio «nadie».
+ */
+export function unaALaVez(trabajo: () => Promise<void>): () => Promise<void> {
+  let corre: Promise<void> | null = null;
+  let otra = false;
+  return () => {
+    if (corre) { otra = true; return corre; }
+    corre = (async () => {
+      do { otra = false; await trabajo().catch(() => {}); } while (otra);
+    })().finally(() => { corre = null; });
+    return corre;
+  };
+}
+
+/**
+ * La página contesta al worker cuando se toca un aviso (ver `notificationclick` en public/avisos-sw.js): dice qué puede, y
+ * solo se mueve si es la elegida. `libre` se mira en ese momento.
+ */
+export function oyeLosToques(sw: Pick<ServiceWorkerContainer, "addEventListener" | "removeEventListener">, p: {
+  aqui: () => { origin: string; pathname: string; search: string };
+  libre: () => boolean;
+  ve: (ruta: string, conPaso: boolean) => void;
+}): () => void {
+  const oye = (e: Event) => {
+    const { data, ports } = e as MessageEvent<{ tipo?: unknown; ruta?: unknown } | null>;
+    const puerto = ports?.[0];
+    if (data?.tipo !== "rtg:abre-aviso" || !puerto) return;
+    const aqui = p.aqui();
+    const ruta = rutaDelAviso(data.ruta, aqui.origin);
+    const puede = queHaceEstaPestana(ruta, aqui, p.libre());
+    puerto.onmessage = () => { puerto.close(); if (puede === "aqui" || puede === "menu") p.ve(ruta, dejaPaso(ruta, aqui)); };
+    puerto.postMessage(puede);
+  };
+  sw.addEventListener("message", oye);
+  return () => sw.removeEventListener("message", oye);
 }
