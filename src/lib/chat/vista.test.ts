@@ -198,7 +198,9 @@ describe("@ al escribir", () => {
   it("pone el nombre en su sitio y solo manda los ids que siguen escritos", () => {
     const r = ponMencion("oye @an mira", 4, 7, "Ana Prueba");
     expect(r).toEqual({ texto: "oye @Ana Prueba mira", cursor: 16 });
-    expect(ponMencion("oye @anita mira", 4, 7, "Ana Prueba")).toEqual(r);
+    // Lo que sigue al cursor y no es del nombre se queda: nunca se borra texto de quien escribe.
+    expect(ponMencion("oye @anita mira", 4, 7, "Ana Prueba").texto).toBe("oye @Ana Prueba ita mira");
+    expect(ponMencion("oye @ana mira", 4, 7, "Ana Prueba")).toEqual(r);
     const elegidas = [{ id: "ana", nombre: "Ana Prueba" }, { id: "beto", nombre: "Beto Ánimas" }];
     expect(mencionesDelTexto(r.texto, elegidas)).toEqual(["ana"]);
     expect(mencionesDelTexto("nada", elegidas)).toEqual([]);

@@ -323,19 +323,24 @@ export function filtraPersonas(consulta: string, personas: readonly Persona[], a
 
 const PALABRA_QUE_SIGUE = /^[^\s@]*[\p{L}\p{N}\p{M}_]/u;
 /**
- * Dónde acaba lo que sustituye una mención elegida con el cursor en medio: toda la palabra (sin los signos de detrás), y las
- * palabras siguientes si son el resto del nombre («@Ca|la Muestra» no deja otro «Muestra»).
+ * Dónde acaba lo que sustituye una mención elegida con el cursor en medio. Lo que sigue al cursor solo se sustituye si es del
+ * nombre: lo completa («@car|la»), o es lo que quedó de él al borrar por el medio («@Ca|la Muestra» no deja «la Muestra»).
+ * Cualquier otra cosa la escribió la persona y se queda: «@car|revisa esto» no pierde «revisa».
  */
 function finDeLoEscrito(texto: string, desde: number, cursor: number, nombre: string): number {
-  const enPalabra = !/\s$/.test(texto.slice(desde + 1, cursor));
-  const fin = cursor + (enPalabra ? PALABRA_QUE_SIGUE.exec(texto.slice(cursor))?.[0].length ?? 0 : 0);
+  const escrito = texto.slice(desde + 1, cursor), n = norm(nombre);
   const palabras = (s: string) => s.split(/\s+/).filter(Boolean);
-  const resto = palabras(nombre).slice(palabras(texto.slice(desde + 1, fin)).length);
+  const cola = /\s$/.test(escrito) ? "" : PALABRA_QUE_SIGUE.exec(texto.slice(cursor))?.[0] ?? "";
+  const completa = !!cola && (" " + n).includes(" " + norm(escrito + cola));
+  const rota = !!cola && !completa && palabras(n).some((p) => p.startsWith(norm(palabras(escrito).at(-1))) && p.endsWith(norm(cola)));
+  // El resto del nombre, si ya está escrito detrás, también se sustituye: no queda un apellido repetido.
+  const fin = cursor + (completa || rota ? cola.length : 0);
   let hasta = fin;
-  for (const x of resto) {
+  for (const x of palabras(nombre).slice(palabras(texto.slice(desde + 1, fin)).length)) {
     const blancos = /^ */.exec(texto.slice(hasta))![0].length;
     const sigue = PALABRA_QUE_SIGUE.exec(texto.slice(hasta + blancos))?.[0];
-    if (!sigue || norm(sigue) !== norm(x)) return fin;
+    // Un nombre roto solo se reconoce entero: si no sigue su resto, lo de detrás del cursor es texto y no se toca.
+    if (!sigue || norm(sigue) !== norm(x)) return rota ? cursor : fin;
     hasta += blancos + sigue.length;
   }
   return hasta;

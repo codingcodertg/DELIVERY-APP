@@ -219,6 +219,28 @@ describe("a quién ofrece y qué sustituye", () => {
     c.tecla("Enter");
     expect([c.ve(), c.lista(), c.menciones()]).toEqual([queda, [], ["carla"]]);
   });
+  it.each([
+    ["@carrevisa esto", "@car", "@Carla Muestra |revisa esto"],
+    ["oye @carmira esto", "@car", "oye @Carla Muestra |mira esto"],
+    ["@car, revisa", "@car", "@Carla Muestra |, revisa"],
+    ["@car.revisa", "@car", "@Carla Muestra |.revisa"],
+    ["@carta para ti", "@car", "@Carla Muestra |ta para ti"],
+    ["@Cala para ti", "@Ca", "@Carla Muestra |la para ti"],
+  ])("elegir delante de un texto que no es el nombre no lo borra: «%s»", (texto, tras, queda) => {
+    const c = monta(GENTE, {}, texto).va(tras);
+    expect(c.lista()).toEqual(["carla"]);
+    c.tecla("Enter");
+    expect([c.ve(), c.lista(), c.menciones()]).toEqual([queda, [], ["carla"]]);
+  });
+  it("escribir una mención delante de un mensaje ya escrito lo deja entero", () => {
+    const c = monta(GENTE, {}, "revisa esto, por favor").alInicio().escribe("@car");
+    expect(c.lista()).toEqual(["carla"]);
+    c.tecla("Enter");
+    expect([c.ve(), c.menciones()]).toEqual(["@Carla Muestra |revisa esto, por favor", ["carla"]]);
+    const d = monta(GENTE, {}, "revisa esto").va("revisa ").escribe("@an");
+    d.elige("ana");
+    expect([d.ve(), d.menciones()]).toEqual(["revisa @Ana Prueba |esto", ["ana"]]);
+  });
   it("una segunda mención, y una en medio de un texto largo", () => {
     const c = monta().escribe("@car"); c.tecla("Enter");
     c.escribe("y @an"); expect(c.lista()).toEqual(["ana", "beto"]);
