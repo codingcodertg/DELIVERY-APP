@@ -54912,3 +54912,14 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** `safeToReload`, que decide la recarga de versión de todos, ni la salida de 4 horas.
 **Límite:** un borrador en otra conversación del chat, que no está en pantalla, no se detecta y se pierde al actualizar.
 **No comprobado:** en un teléfono de verdad ni con Google Play; se simuló en Chromium sin pantalla.
+
+## D-NEXT · La app de Windows avisa con la ventana cerrada (2026-12-27, escritorio 1.7.7, sin migración)
+
+**Pidió:** el dueño: «y quieor que el app sienta que auqneu no lo tegna abierto o que lo tengo un segundo plano qeu ele sepa y ahi me mande la notifiacion».
+**La X:** esconde la ventana junto al reloj y la app sigue avisando. La primera vez lo explica en una frase. En el icono: «Abrir» y «Salir del todo». Si el icono no se pudo poner, la X cierra como antes.
+**Con Time Tracker abierto** la X pregunta cada vez: antes cerrar paraba el cronómetro, y escondida seguiría contando horas.
+**Con Windows** arranca escondida. La de la tienda recibe el argumento desde su manifiesto, declarado de forma que un Windows 10 anterior a la 2004 lo ignore y abra la ventana. En el instalador propio se reescribe el arranque que ya existe, con el mismo nombre, sin prender el que alguien apagó. Si arranca sin sesión, un aviso de Windows dice que hay que entrar.
+**Al tocar un aviso** la ventana sale al frente en su pantalla; con algo a medias, esa pantalla se abre aparte. El hub sigue sin preload: la página pide abrir una ventana con un nombre acordado, la app no la abre y solo se pone al frente, si la página es nuestra.
+**Instalador propio:** ahora dice a Windows su identidad, que hacía falta para los avisos. Como la app ya casi no se cierra, una actualización bajada se instala al esconderla y vuelve a abrir escondida.
+**No cambia:** el cierre de las 20:00. Sin sesión no hay avisos.
+**No comprobado:** en Windows con la app instalada: el icono, los avisos reales, el arranque escondido y la actualización. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, con el icono y los diálogos simulados.
