@@ -45,6 +45,13 @@ export function modoDeLaEntrada(respuesta: { data: unknown; error: unknown } | n
   return fila.puedo ? "ensayo" : "siempre";
 }
 
+/**
+ * El modo, sabiendo además si esta sesión está dentro de otra persona. Ahí el chat está cerrado del todo, también el de siempre
+ * (el dueño, 2026-12-26): `cerrada`, conteste la base lo que conteste y aunque aún no haya contestado. Mientras no se sepa si
+ * está dentro (`false`), el modo de siempre: a quien está en su cuenta no se le retrasa ni se le cambia nada.
+ */
+export const modoEnEstaSesion = (modo: ModoDeLaEntrada | null, dentroDeOtra: boolean): ModoDeLaEntrada | null => (dentroDeOtra ? "cerrada" : modo);
+
 /** ¿Está en la pantalla del chat (o en Ajustes, o en la vista de administrador)? Ahí no van la burbuja ni su panel. */
 export function enElChat(pathname: string | null | undefined): boolean {
   const p = pathname ?? "";
@@ -54,7 +61,8 @@ export function enElChat(pathname: string | null | undefined): boolean {
 /** El número de una conversación, el mismo que pinta la barra del chat: en un directo, lo que falta por leer; en un canal, las menciones. */
 export function contadorDeFila(f: FilaDeResumen): number {
   if (f.archivado) return 0;
-  return f.tipo === "canal" ? f.menciones : f.sin_leer;
+  // Silenciada: solo cuentan las menciones, como en la barra del chat.
+  return f.tipo === "canal" || f.silenciado ? f.menciones : f.sin_leer;
 }
 
 export const sinLeerDelChat = (filas: readonly FilaDeResumen[]): number => filas.reduce((n, f) => n + contadorDeFila(f), 0);

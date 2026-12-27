@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { LARGO_MAXIMO_DE_MENSAJE, type Persona } from "@/lib/chat/contrato";
+import { LARGO_MAXIMO_DE_MENSAJE, type AdjuntoPorEnviar, type Persona } from "@/lib/chat/contrato";
+import { fuenteDelChat } from "@/lib/chat/fuente";
 import { detalleDePersona, filtraPersonas, mencionEnCurso, mencionesDelTexto, ponMencion } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
-import { Foto, Icono, useEntorno } from "./Comunes";
+import { Foto, Icono, useCapacidades, useEntorno, useTextoDeError } from "./Comunes";
+import { HUECOS, type ArchivoPorEnviar, type CambiaArchivos } from "./HuecosDeLaParte2";
 
 export type Elegida = { id: string; nombre: string };
-export interface Borrador { texto: string; elegidas: Elegida[] }
+export interface Borrador { texto: string; elegidas: Elegida[]; archivos?: readonly ArchivoPorEnviar[] }
 
 /** Los caracteres que cuenta la base: sin blancos alrededor, y un emoji es uno. */
 export const largoDe = (s: string): number => (s.length > LARGO_MAXIMO_DE_MENSAJE ? [...s.trim()].length : s.trim().length);
@@ -92,32 +94,72 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
   );
 }
 
-/** El cuadro de escribir de una conversación. Lo que se queda a medias lo guarda quien lo monta (`onCambia`). */
-export function CuadroDeEscribir({ inicial, onCambia, candidatos, nombre, onEnviar }: {
-  inicial: Borrador; onCambia: (b: Borrador) => void; candidatos: readonly Persona[]; nombre: string;
-  onEnviar: (texto: string, menciones: string[]) => void;
+/** Lo que sale del cuadro al enviar. */
+export interface Escrito { texto: string; menciones: string[]; adjuntos: AdjuntoPorEnviar[]; tambien: boolean }
+
+/** El cuadro de escribir de una conversación o de un hilo. Lo que se queda a medias lo guarda quien lo monta (`onCambia`). */
+export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, casilla, onEnviar }: {
+  c: string; inicial: Borrador; onCambia: (b: Borrador) => void; candidatos: readonly Persona[]; etiqueta: string;
+  /** El texto de una casilla bajo el campo (en un hilo, «Enviar también al canal»). Sin él, no hay casilla. */
+  casilla?: string;
+  onEnviar: (e: Escrito) => void;
 }) {
   const { t } = usePrefs();
   const { telefono } = useEntorno();
-  const [borrador, setBorrador] = useState(inicial);
-  const cambia = (b: Borrador) => { setBorrador(b); onCambia(b); };
+  const hay = useCapacidades();
+  // El borrador guarda también lo que subía o falló al irse a otra conversación: al volver, el botón de adjuntar sigue subiendo.
+  const [borrador, setBorrador] = useState<Borrador>(inicial);
+  const [tambien, setTambien] = useState(false);
+  const ultimo = useRef(borrador);
+  const cambia = (b: Borrador) => { ultimo.current = b; setBorrador(b); onCambia(b); };
+  const cambiaArchivos: CambiaArchivos = (f) => cambia({ ...ultimo.current, archivos: f(ultimo.current.archivos ?? []) });
+  const archivos = borrador.archivos ?? [];
   const largo = largoDe(borrador.texto);
   const sobra = largo - LARGO_MAXIMO_DE_MENSAJE;
-  const puede = largo > 0 && sobra <= 0;
+  const puede = (largo > 0 || archivos.length > 0) && sobra <= 0 && archivos.every((x) => x.estado === "listo");
   const envia = () => {
     if (!puede) return;
-    onEnviar(borrador.texto.trim(), mencionesDelTexto(borrador.texto, borrador.elegidas));
+    onEnviar({
+      texto: borrador.texto.trim(), menciones: mencionesDelTexto(borrador.texto, borrador.elegidas),
+      adjuntos: archivos.flatMap((x) => x.subido ?? []), tambien: !!casilla && tambien,
+    });
     cambia({ texto: "", elegidas: [] });
+    setTambien(false);
   };
+  const { BotonDeAdjuntar, TiraDeArchivos } = HUECOS;
   return (
-    <form className="chat-cuadro" data-unsaved={largo > 0 ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
+    <form className="chat-cuadro" data-unsaved={largo > 0 || archivos.length > 0 ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
       <div className="chat-cuadro-caja">
-        <CampoConMenciones borrador={borrador} onCambia={cambia} candidatos={candidatos} onIntro={envia} enfoca={!telefono}
-          etiqueta={t(`Message to ${nombre}`, `Mensaje para ${nombre}`)} />
+        {hay.archivos && archivos.length > 0 && <div className="chat-cuadro-tira"><TiraDeArchivos hay={hay.archivos} archivos={archivos} onCambia={cambiaArchivos} /></div>}
+        {hay.archivos && <BotonDeAdjuntar hay={hay.archivos} conversacionId={c} archivos={archivos} onCambia={cambiaArchivos} fuente={fuenteDelChat()} />}
+        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...b, archivos: ultimo.current.archivos })} candidatos={candidatos} onIntro={envia} enfoca={!telefono} etiqueta={etiqueta} />
         <button type="submit" className="chat-enviar" disabled={!puede} aria-label={t("Send", "Enviar")} title={t("Send", "Enviar")}
           onMouseDown={(e) => e.preventDefault() /* el campo no pierde el foco: en el teléfono no se cierra el teclado */}><Icono de="enviar" /></button>
       </div>
+      {casilla && <label className="chat-casilla chat-cuadro-casilla"><input type="checkbox" checked={tambien} onChange={(e) => setTambien(e.target.checked)} /><span>{casilla}</span></label>}
       {sobra > 0 && <p className="chat-fallo" role="alert">{t(`Too long: remove ${sobra} characters.`, `Demasiado largo: quita ${sobra} caracteres.`)}</p>}
     </form>
   );
+}
+
+/**
+ * «Mensaje enviado · Deshacer»: borra lo último que se envió y, si el cuadro está vacío, le devuelve el texto. `vuelta` es
+ * la llave del cuadro: al devolverle el texto se monta otra vez con él.
+ */
+export function useDeshacer(borrador: () => Borrador, onBorrador: (b: Borrador) => void) {
+  const { t } = usePrefs();
+  const { chat, nombreDe, avisa } = useEntorno();
+  const { textoDe } = useTextoDeError();
+  const [vuelta, setVuelta] = useState(0);
+  const { reciente, hace } = chat;
+  const deshace = async () => {
+    if (!reciente) return;
+    hace.olvidaReciente();
+    try {
+      await hace.borrar(reciente.c, reciente.id);
+      if (!borrador().texto) { onBorrador({ ...borrador(), texto: reciente.cuerpo, elegidas: reciente.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }); setVuelta((n) => n + 1); }
+    } catch (e) { avisa(textoDe(e)); }
+  };
+  const aviso = <p className="chat-reciente" role="status">{t("Message sent", "Mensaje enviado")} · <button type="button" className="chat-enlace" onClick={() => void deshace()}>{t("Undo", "Deshacer")}</button></p>;
+  return { vuelta, aviso };
 }

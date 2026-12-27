@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Res = { data: unknown; error: { code?: string; message?: string } | null };
 type Canal = { tema: string; op: unknown; llega: (m: unknown) => void; estado: (s: string) => void };
 const g = vi.hoisted(() => ({
   yo: "u" as string | null, rpc: vi.fn(), filas: [] as Res[], pasos: [] as unknown[][], canales: [] as Canal[], quitados: 0, orden: [] as string[], creados: 0,
+  subidas: [] as unknown[][], almacen: { data: null, error: null } as { data: unknown; error: unknown },
 }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
   g.creados++;
@@ -11,11 +13,14 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
     const pasos: unknown[] = [tabla];
     g.pasos.push(pasos);
     const q: Record<string, unknown> = { then: (ok: (r: Res) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(g.filas.shift() ?? { data: [], error: null }).then(ok, ko) };
-    for (const f of ["select", "eq", "is", "or", "lt", "gt", "order", "limit", "maybeSingle"]) q[f] = (...a: unknown[]) => { pasos.push([f, ...a]); return q; };
+    for (const f of ["select", "eq", "is", "or", "lt", "gt", "lte", "in", "range", "order", "limit", "maybeSingle"]) q[f] = (...a: unknown[]) => { pasos.push([f, ...a]); return q; };
     return q;
   };
   return {
     auth: { getSession: async () => ({ data: { session: g.yo ? { user: { id: g.yo } } : null } }) },
+    storage: { from: (cubo: string) => ({
+      uploadToSignedUrl: async (...a: unknown[]) => { g.orden.push("sube"); g.subidas.push([cubo, ...a]); return g.almacen; },
+    }) },
     rpc: g.rpc, from: consulta, realtime: { setAuth: async () => { g.orden.push("setAuth"); } },
     channel: (tema: string, op: unknown) => {
       g.orden.push("channel");
@@ -28,7 +33,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
   };
 } }));
 
-import { ACCESO_CERRADO, COLUMNAS_DE_MIEMBRO, ErrorDeChat } from "./contrato";
+import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
 import { fuenteDeSupabase, leeSenal } from "./fuente-supabase";
 
 const id = (n: number) => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
@@ -38,7 +43,7 @@ const codigo = (p: Promise<unknown>) => p.then(() => "ninguno", (e) => (e instan
 const ratito = () => new Promise((r) => setTimeout(r, 5));
 
 beforeEach(() => {
-  Object.assign(g, { yo: A, filas: [], pasos: [], canales: [], quitados: 0, orden: [], creados: 0 });
+  Object.assign(g, { yo: A, filas: [], pasos: [], canales: [], quitados: 0, orden: [], creados: 0, subidas: [], almacen: { data: { path: "x" }, error: null } });
   g.rpc.mockReset().mockResolvedValue({ data: [ABIERTO], error: null });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -82,6 +87,14 @@ describe("la forma de la señal", () => {
     expect(leeSenal({ t: "mensaje", c: C, m: M, s: 7, a: null, x: 2 })).toEqual({ t: "mensaje", c: C, m: M, s: 7, a: null });
     expect(leeSenal({ t: "cambio", c: C, m: M })).toEqual({ t: "cambio", c: C, m: M });
     expect(leeSenal({ t: "conversacion", c: C, m: M })).toEqual({ t: "conversacion", c: C });
+  });
+  it("parte 2: el hilo (h, y k solo con él) y las reacciones (r)", () => {
+    const m = { t: "mensaje", c: C, m: M, s: 7, a: null };
+    expect(leeSenal({ ...m, h: A, k: 1 })).toEqual({ ...m, h: A, k: 1 });
+    expect(leeSenal({ ...m, h: A, k: 2 })).toEqual({ ...m, h: A });
+    for (const mal of [{ h: "x", k: 1 }, { k: 1 }]) expect(leeSenal({ ...m, ...mal })).toEqual(m);
+    expect(leeSenal({ t: "cambio", c: C, m: M, r: 1 })).toEqual({ t: "cambio", c: C, m: M, r: 1 });
+    expect(leeSenal({ t: "cambio", c: C, m: M, r: "1" })).toEqual({ t: "cambio", c: C, m: M });
   });
   it.each([null, undefined, "x", 1, {}, [], { t: "mensaje", c: C, m: M }, { t: "mensaje", c: C, m: M, s: -1 }, { t: "mensaje", c: "x", m: M, s: 1 },
     { t: "cambio", c: C }, { t: "otra", c: C, m: M, s: 1 }])("rechaza %o", (x) => expect(leeSenal(x)).toBeNull());
@@ -224,4 +237,213 @@ describe("escribir por las rutas", () => {
     [404, "<html>", "no-disponible"], [503, '{"error":"service_unavailable"}', "sin-conexion"], [400, '{"codigo":"toString"}', "no-valido"], [200, "<html>", "sin-conexion"],
   ])("respuesta %i %s → %s", async (estado, cuerpo, esperado) => { contesta(estado, cuerpo); expect(await codigo(fuenteDeSupabase().borrar(M))).toBe(esperado); });
   it("sin red: sin-conexion", async () => { vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("red"); })); expect(await codigo(fuenteDeSupabase().unirse(C))).toBe("sin-conexion"); });
+});
+
+describe("capacidades()", () => {
+  const TODO = { hilos: true, reacciones: true, archivos: true, buscar: true };
+  it.each<[string, () => unknown, object]>([
+    ["una fila", () => ({ data: [TODO], error: null }), TODO], ["la fila suelta", () => ({ data: { ...TODO, otra: 1 }, error: null }), TODO],
+    ["con algo apagado", () => ({ data: [{ ...TODO, archivos: false }], error: null }), { ...TODO, archivos: false }],
+    ["no existe", () => ({ data: null, error: { code: "PGRST202" } }), SIN_PARTE_2], ["error con datos", () => ({ data: [TODO], error: { code: "XX000" } }), SIN_PARTE_2],
+    ["sin filas", () => ({ data: [], error: null }), SIN_PARTE_2], ["dos filas", () => ({ data: [TODO, TODO], error: null }), SIN_PARTE_2], ["null", () => ({ data: null, error: null }), SIN_PARTE_2],
+    ["true", () => ({ data: true, error: null }), SIN_PARTE_2], ["le falta uno", () => ({ data: [{ hilos: true, reacciones: true, archivos: true }], error: null }), SIN_PARTE_2],
+    ["textos", () => ({ data: [{ ...TODO, buscar: "true" }], error: null }), SIN_PARTE_2], ["la red falla", () => { throw new Error("red"); }, SIN_PARTE_2], ["nada", () => undefined, SIN_PARTE_2],
+  ])("%s", async (_n, contesta, esperado) => {
+    g.rpc.mockImplementation(async () => contesta());
+    expect(await fuenteDeSupabase().capacidades()).toEqual(esperado);
+    expect(g.rpc.mock.calls).toEqual([["chat_parte_2"]]);
+  });
+  it("lo que contestó bien se guarda; un fallo, no", async () => {
+    const f = fuenteDeSupabase();
+    g.rpc.mockRejectedValueOnce(new Error("red")).mockResolvedValue({ data: [TODO], error: null });
+    expect(await Promise.all([f.capacidades(), f.capacidades()])).toEqual([SIN_PARTE_2, SIN_PARTE_2]);
+    expect([await f.capacidades(), await f.capacidades()]).toEqual([TODO, TODO]);
+    expect(g.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("quien escucha o pregunta su acceso (la burbuja) no la llama", async () => {
+    const f = fuenteDeSupabase();
+    f.escuchar(vi.fn()); await f.acceso(); await ratito();
+    expect(g.rpc.mock.calls.map((c) => c[0])).toEqual(["chat_mi_acceso"]);
+  });
+});
+
+describe("hilos", () => {
+  const fila = { raiz_id: M, conversacion_id: C, raiz_seq: "5", raiz_creado_en: "x", raiz_borrada: false, respuestas: 2, ultimo_seq: "9", ultima_en: "x", autores: null };
+  const leida = { ...fila, raiz_seq: 5, ultimo_seq: 9, autores: [] };
+  it("hilo: la raíz y todas sus respuestas en orden, página a página", async () => {
+    g.filas = [{ data: { id: M, seq: "5" }, error: null }, { data: Array.from({ length: 500 }, (_, i) => ({ seq: String(i + 6) })), error: null }, { data: [{ seq: 506 }], error: null }];
+    const h = await fuenteDeSupabase().hilo(M);
+    expect([h.raiz, h.respuestas.length, h.respuestas[0].seq, h.respuestas[500].seq]).toEqual([{ id: M, seq: 5 }, 501, 6, 506]);
+    expect(g.pasos[1]).toEqual(expect.arrayContaining([["eq", "hilo_de", M], ["gt", "seq", 0], ["order", "seq", { ascending: true }]]));
+    expect(g.pasos[2]).toContainEqual(["gt", "seq", 505]);
+  });
+  it("si la raíz se borró: null, y las respuestas siguen", async () => {
+    g.filas = [{ data: null, error: null }, { data: [{ seq: 6 }], error: null }];
+    expect(await fuenteDeSupabase().hilo(M)).toEqual({ raiz: null, respuestas: [{ seq: 6 }] });
+  });
+  it("hilosDe", async () => {
+    g.rpc.mockResolvedValue({ data: [fila, { ...fila, ultimo_seq: null, autores: [A] }], error: null });
+    expect(await fuenteDeSupabase().hilosDe(C, 1, 9)).toEqual([leida, { ...leida, ultimo_seq: null, autores: [A] }]);
+    expect(g.rpc.mock.calls).toEqual([["chat_hilos_de", { p_conv: C, p_desde: 1, p_hasta: 9 }]]);
+  });
+  it("misHilos: primero los que tienen respuestas nuevas, y dentro el más reciente", async () => {
+    const h = (raiz_id: string, ultimo_seq: number, nuevas: number) => ({ ...fila, raiz_id, ultimo_seq, nuevas, sigo: true, leido_hasta: "3" });
+    g.rpc.mockResolvedValue({ data: [h("a", 90, 0), h("b", 10, 1), h("c", 20, 4), h("d", 95, 0)], error: null });
+    const r = await fuenteDeSupabase().misHilos();
+    expect(r.map((x) => x.raiz_id)).toEqual(["c", "b", "d", "a"]);
+    expect(r[0]).toMatchObject({ leido_hasta: 3, nuevas: 4, sigo: true });
+  });
+  it("marcar leído y seguir", async () => {
+    const f = fuenteDeSupabase();
+    await f.marcarHiloLeido(M, 9); await f.seguirHilo(M, false);
+    expect(g.rpc.mock.calls).toEqual([["chat_marcar_hilo_leido", { p_raiz: M, p_hasta: 9 }], ["chat_seguir_hilo", { p_raiz: M, p_sigue: false }]]);
+  });
+});
+
+describe("reacciones y archivos de unos mensajes", () => {
+  it("sin mensajes no se pregunta", async () => { const f = fuenteDeSupabase(); expect([await f.reacciones([]), await f.adjuntos([])]).toEqual([[], []]); expect(g.pasos).toEqual([]); });
+  it("en tandas de 100 ids sin repetir, con las columnas permitidas", async () => {
+    await fuenteDeSupabase().reacciones([...Array.from({ length: 250 }, (_, i) => id(i)), id(0)]);
+    expect(g.pasos.map((p) => (p.find((x) => Array.isArray(x) && x[0] === "in") as [string, string, string[]])[2].length)).toEqual([100, 100, 50]);
+    expect(g.pasos[0]).toEqual(expect.arrayContaining(["chat_reacciones", ["select", COLUMNAS_DE_REACCION]]));
+  });
+  it("si una tanda llena la página, se pide lo que sigue", async () => {
+    g.filas = [{ data: Array.from({ length: 500 }, () => ({ emoji: "👍" })), error: null }, { data: [{ emoji: "✅" }], error: null }];
+    expect(await fuenteDeSupabase().reacciones([M])).toHaveLength(501);
+    expect(g.pasos.map((p) => p.find((x) => Array.isArray(x) && x[0] === "range"))).toEqual([["range", 0, 499], ["range", 500, 999]]);
+  });
+  it("adjuntos: el tamaño, como número", async () => {
+    g.filas = [{ data: [{ id: A, tamano: "10" }], error: null }];
+    expect(await fuenteDeSupabase().adjuntos([M])).toEqual([{ id: A, tamano: 10 }]);
+    expect(g.pasos[0]).toEqual(expect.arrayContaining(["chat_adjuntos", ["select", COLUMNAS_DE_ADJUNTO], ["in", "mensaje_id", [M]], ["order", "orden"]]));
+  });
+});
+
+/** Las rutas y el almacén, de mentira: qué contesta cada dirección. Lo que se pidió queda en g.orden. */
+type Pedido = [direccion: string, opciones: RequestInit];
+const red = (contesta: Record<string, () => Response>) => {
+  const f = vi.fn(async (...[u, i]: Pedido) => { const k = (i.method ?? "GET") + " " + u.split("?")[0]; g.orden.push(k); const r = contesta[k]; if (!r) throw new TypeError("red"); return r(); });
+  vi.stubGlobal("fetch", f);
+  return f;
+};
+const json = (x: unknown, status = 200) => () => new Response(JSON.stringify(x), { status });
+const PASE = "http://almacen.test/x?token=1";
+
+describe("archivos", () => {
+  const RUTA = C + "/" + id(77) + ".png";
+  const sube = (archivo: Blob, mas: object = {}, conv = C) => fuenteDeSupabase().subirArchivo(conv, archivo, { nombre: "../foto.html", tipo: "image/png", ...mas });
+  const rutas = (mas: Record<string, () => Response> = {}) => red({ "POST /api/chat/archivo": json({ ruta: RUTA, token: "pase" }), "POST /api/chat/archivo/revisar": json({ ruta: RUTA, tipo: "image/png", tamano: "4" }), ...mas });
+  const falla = (p: Promise<unknown>) => p.then(() => "ninguno", (e: ErrorDeChat) => [e.codigo, e.motivo]);
+  it("pide el pase, sube con él y pide la revisión; el tipo y el tamaño son los que dijo el servidor", async () => {
+    const f = rutas();
+    const r = await sube(new Blob(["abc"], { type: "text/html" }), { ancho: 10.4, alto: 100_000 });
+    expect(r).toEqual({ ruta: RUTA, nombre: "foto.html", tipo: "image/png", tamano: 4, ancho: 10, alto: null });
+    expect(g.orden).toEqual(["POST /api/chat/archivo", "sube", "POST /api/chat/archivo/revisar"]);
+    expect(f.mock.calls.map(([, i]) => JSON.parse(String(i.body)))).toEqual([{ conversacion_id: C, tipo: "image/png", tamano: 3 }, { ruta: RUTA }]);
+    const [cubo, ruta, token, cuerpo, op] = g.subidas[0];
+    expect([cubo, ruta, token, (cuerpo as Blob).type, await (cuerpo as Blob).text(), op]).toEqual(["chat-files", RUTA, "pase", "image/png", "abc", { contentType: "image/png", cacheControl: "0" }]);
+  });
+  it.each<[string, () => Promise<unknown>, string | undefined]>([
+    ["html", () => sube(new Blob(["a"]), { tipo: "text/html" }), "tipo"], ["svg", () => sube(new Blob(["a"]), { tipo: "image/svg+xml" }), "tipo"], ["heic", () => sube(new Blob(["a"]), { tipo: "image/heic" }), "tipo"],
+    ["vacío", () => sube(new Blob([])), "vacio"], ["de más de 25 MB", () => sube({ size: TAMANO_MAXIMO_DE_ARCHIVO + 1, type: "image/png" } as Blob), "tamano"],
+    ["a algo que no es una conversación", () => sube(new Blob(["a"]), {}, "../otra"), undefined],
+  ])("%s: no-valido, sin pedir nada", async (_n, f, motivo) => { const r = rutas(); expect(await falla(f())).toEqual(["no-valido", motivo]); expect(r).not.toHaveBeenCalled(); expect(g.subidas).toEqual([]); });
+  it.each(["metadatos", "tipo", "cambio"])("si la revisión dice «%s», el error lo lleva", async (motivo) => {
+    rutas({ "POST /api/chat/archivo/revisar": json({ error: "archivo-no-valido", codigo: "no-valido", motivo }, 422) });
+    expect(await falla(sube(new Blob(["a"])))).toEqual(["no-valido", motivo]);
+  });
+  it("sin pase no se sube; si la subida falla no se pide la revisión", async () => {
+    rutas({ "POST /api/chat/archivo": json({ codigo: "sin-permiso" }, 403) });
+    expect(await codigo(sube(new Blob(["a"])))).toBe("sin-permiso");
+    expect(g.subidas).toEqual([]);
+    rutas(); g.orden = []; g.almacen = { data: null, error: { message: "Failed to fetch" } };
+    expect(await codigo(sube(new Blob(["a"])))).toBe("sin-conexion");
+    expect(g.orden).toEqual(["POST /api/chat/archivo", "sube"]);
+  });
+  it("descargar: pide el pase y baja los bytes, los dos sin caché", async () => {
+    const f = red({ "GET /api/chat/archivo": json({ url: PASE }), "GET http://almacen.test/x": () => new Response("abc") });
+    expect(await (await fuenteDeSupabase().descargarArchivo(RUTA)).text()).toBe("abc");
+    expect(f.mock.calls.map(([u, i]) => [u, i.cache])).toEqual([["/api/chat/archivo?ruta=" + encodeURIComponent(RUTA), "no-store"], [PASE, "no-store"]]);
+  });
+  it.each<[string, Record<string, () => Response>, string, number]>([
+    ["la base dice que no", { "GET /api/chat/archivo": json({ codigo: "sin-permiso" }, 404) }, "sin-permiso", 1], ["no viene dirección", { "GET /api/chat/archivo": json({}) }, "sin-conexion", 1],
+    ["el pase caducó", { "GET /api/chat/archivo": json({ url: PASE }), "GET http://almacen.test/x": () => new Response("{}", { status: 400 }) }, "sin-conexion", 2], ["no hay red al bajar", { "GET /api/chat/archivo": json({ url: PASE }) }, "sin-conexion", 2],
+  ])("descargar, si %s", async (_n, contesta, esperado, veces) => { const f = red(contesta); expect(await codigo(fuenteDeSupabase().descargarArchivo(RUTA))).toBe(esperado); expect(f).toHaveBeenCalledTimes(veces); });
+  it("la fuente no fabrica pases ni enlaces, ni toca el almacén de otra forma que con el pase de subida", () => {
+    const s = readFileSync("src/lib/chat/fuente-supabase.ts", "utf8");
+    expect(s).toContain(".uploadToSignedUrl(");
+    expect(s).not.toMatch(/createSigned|getPublicUrl|\.upload\(|\.download\(|upsert/);
+  });
+});
+
+describe("buscar y saltar", () => {
+  it("buscar: recorta, y pide lo que toca", async () => {
+    g.rpc.mockResolvedValue({ data: [{ mensaje_id: M, seq: "9" }], error: null });
+    const f = fuenteDeSupabase();
+    expect(await f.buscar("  piso ")).toEqual([{ mensaje_id: M, seq: 9 }]);
+    await f.buscar("piso", { conversacion_id: C, antes: 9, limite: 500 });
+    expect(g.rpc.mock.calls).toEqual([
+      ["chat_buscar", { p_texto: "piso", p_conv: null, p_antes: null, p_limite: 30 }], ["chat_buscar", { p_texto: "piso", p_conv: C, p_antes: 9, p_limite: 100 }],
+    ]);
+  });
+  it("sin texto no se pregunta", async () => { expect(await fuenteDeSupabase().buscar("  ")).toEqual([]); expect(g.rpc).not.toHaveBeenCalled(); });
+  it("mensajesAlrededor: antes, ese y después, en orden y solo la línea principal", async () => {
+    g.filas = [{ data: [{ seq: "5" }, { seq: 4 }, { seq: 3 }], error: null }, { data: [{ seq: 6 }, { seq: "7" }], error: null }];
+    expect((await fuenteDeSupabase().mensajesAlrededor(C, 5, 2)).map((m) => m.seq)).toEqual([3, 4, 5, 6, 7]);
+    const linea = ["or", "hilo_de.is.null,tambien_al_canal.is.true"];
+    expect(g.pasos[0]).toEqual(expect.arrayContaining([linea, ["lte", "seq", 5], ["limit", 3]]));
+    expect(g.pasos[1]).toEqual(expect.arrayContaining([linea, ["gt", "seq", 5], ["limit", 2]]));
+  });
+});
+
+describe("la vista de administrador: archivos", () => {
+  const FALTA = { data: null, error: { code: "55000" } };
+  /** `falta`: cuántas veces dice que falta el rastro del día cada función. */
+  const base = (falta: Record<string, number> = {}, ruta: unknown = C + "/x.pdf") => {
+    g.rpc.mockImplementation(async (fn: string) => {
+      g.orden.push(fn);
+      if (fn === "chat_admin_abrir") return { data: null, error: null };
+      if ((falta[fn] ?? 0) > 0) { falta[fn]--; return FALTA; }
+      return { data: fn === "chat_admin_adjuntos" ? [{ id: A, tamano: "5", borrado_en: "x" }] : ruta, error: null };
+    });
+    red({ "GET /api/chat/archivo": json({ url: PASE }), "GET http://almacen.test/x": () => new Response("a") });
+  };
+  const BAJA = ["GET /api/chat/archivo", "GET http://almacen.test/x"];
+  it("abre un archivo dejando ANTES su rastro, y baja la ruta que dice la base", async () => {
+    base();
+    expect(await (await fuenteDeSupabase().admin.descargarArchivo(A)).text()).toBe("a");
+    expect(g.orden).toEqual(["chat_admin_abrir_archivo", ...BAJA]);
+    expect(g.rpc.mock.calls[0][1]).toEqual({ p_adjunto: A });
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("/api/chat/archivo?ruta=" + encodeURIComponent(C + "/x.pdf"));
+  });
+  it("lista también los borrados; si falta el rastro del día, lo deja y reintenta una vez", async () => {
+    base({ chat_admin_adjuntos: 1 });
+    expect(await fuenteDeSupabase().admin.adjuntos(C)).toEqual([{ id: A, tamano: 5, borrado_en: "x" }]);
+    expect(g.orden).toEqual(["chat_admin_adjuntos", "chat_admin_abrir", "chat_admin_adjuntos"]);
+  });
+  it("si el día cambia entre listar y abrir, igual: una vez, con la conversación de ese archivo", async () => {
+    base({ chat_admin_abrir_archivo: 1 });
+    const f = fuenteDeSupabase();
+    await f.admin.adjuntos(C); g.orden = [];
+    await f.admin.descargarArchivo(A);
+    expect(g.orden).toEqual(["chat_admin_abrir_archivo", "chat_admin_abrir", "chat_admin_abrir_archivo", ...BAJA]);
+    expect(g.rpc.mock.calls.find((c) => c[0] === "chat_admin_abrir")?.[1]).toEqual({ p_conv: C });
+  });
+  it.each<[string, () => void]>([
+    ["el rastro sigue faltando", () => base({ chat_admin_abrir_archivo: 9 })], ["no hay ruta", () => base({}, null)], ["la ruta no es un texto", () => base({}, [])],
+    ["la base dice que no", () => { base(); g.rpc.mockResolvedValue({ data: null, error: { code: "42501" } }); }],
+  ])("si %s, no se baja ni un byte", async (_n, prepara) => {
+    prepara();
+    expect(await codigo(fuenteDeSupabase().admin.descargarArchivo(A))).not.toBe("ninguno");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("parte 2 por las rutas", () => {
+  it("reaccionar, y un envío con hilo y archivos viaja entero", async () => {
+    const f = vi.fn(async (_u: string, _i: RequestInit) => new Response(JSON.stringify({ id: M, seq: 7, creado_en: "x" }))); vi.stubGlobal("fetch", f);
+    const envio = { conversacion_id: C, id: M, cuerpo: "", hilo_de: A, tambien_al_canal: true, adjuntos: [{ ruta: C + "/x.png", nombre: "x", tipo: "image/png", tamano: 1 }] };
+    await fuenteDeSupabase().reaccionar(M, "👍"); await fuenteDeSupabase().enviar(envio);
+    expect(f.mock.calls.map(([u, i]) => [u, JSON.parse(String(i.body))])).toEqual([["/api/chat/mensaje", { accion: "reaccionar", id: M, emoji: "👍" }], ["/api/chat/enviar", envio]]);
+  });
 });

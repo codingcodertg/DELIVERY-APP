@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CodigoDeError, FuenteDelChat, Senal } from "./contrato";
-import { escribeOtraPersona, fuenteDeMemoria } from "./fuente-memoria";
+import { ARCHIVOS_POR_MENSAJE, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO, type CodigoDeError, type FuenteDelChat, type Senal } from "./contrato";
+import { GRUPOS_DE_EMOJI } from "./reacciones";
+import { escribeOtraPersona, fuenteDeMemoria, provocaEnLaParte2, rastroDeArchivos } from "./fuente-memoria";
 
 const AHORA = Date.parse("2026-12-26T18:00:00Z");
 let reloj = AHORA;
@@ -191,9 +192,12 @@ describe("leído hasta", () => {
     const f = nueva();
     const v = await canal(f, "ventas");
     await f.marcarLeido(v.conversacion_id, 999999);
-    expect(await canal(f, "ventas")).toMatchObject({ sin_leer: 0, menciones: 0, leido_hasta: v.ultimo_seq });
+    expect(await canal(f, "ventas")).toMatchObject({ sin_leer: 0, menciones: 0 });
+    // El tope es el último mensaje de la conversación, contando las respuestas de hilo (chat_marcar_leido hace lo mismo).
+    const tope = (await canal(f, "ventas")).leido_hasta;
+    expect(tope).toBe(Math.max(...(await f.admin.mensajes(v.conversacion_id, { limite: 200 })).map((m) => m.seq)));
     await f.marcarLeido(v.conversacion_id, 1);
-    expect((await canal(f, "ventas")).leido_hasta).toBe(v.ultimo_seq);
+    expect((await canal(f, "ventas")).leido_hasta).toBe(tope);
     await f.marcarNoLeido(v.conversacion_id, v.ultimo_seq!);
     expect(await canal(f, "ventas")).toMatchObject({ sin_leer: 1, menciones: 1 });
   });
@@ -281,5 +285,285 @@ describe("en vivo y sin red", () => {
     await dice(f.resumen(), "sin-conexion");
     await dice(f.enviar({ conversacion_id: "x", cuerpo: "x", id: id(1) }), "sin-conexion");
     expect(await f.acceso()).toMatchObject({ puedo: true });
+  });
+});
+
+// ---- Parte 2 --------------------------------------------------------------------------------------------------------
+const ventasDe = async (f: FuenteDelChat) => (await canal(f, "ventas")).conversacion_id;
+const manda = (f: FuenteDelChat, c: string, n: number, mas: object = {}) => f.enviar({ conversacion_id: c, cuerpo: "texto " + n, id: id(n), ...mas });
+const TODO = Number.MAX_SAFE_INTEGER;
+
+describe("parte 2: qué hay", () => {
+  it("todo, salvo con ?parte2=falta o sin red; nunca lanza", async () => {
+    expect(await nueva().capacidades()).toEqual({ hilos: true, reacciones: true, archivos: true, buscar: true });
+    vi.stubGlobal("window", { location: { search: "?parte2=falta" } });
+    expect(await fuenteDeMemoria().capacidades()).toEqual(SIN_PARTE_2);
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(await nueva().capacidades()).toEqual(SIN_PARTE_2);
+  });
+  it("si falta, sus funciones no existen y la siembra es la de la parte 1; enviar un mensaje normal sigue igual", async () => {
+    const f = nueva({ parte2: "falta" });
+    const v = await ventasDe(f);
+    for (const p of [f.misHilos(), f.hilosDe(v, 0, TODO), f.reacciones([]), f.adjuntos([]), f.buscar("piso"), f.reaccionar("x", "👍"), f.admin.adjuntos(v)]) await dice(p, "no-disponible");
+    expect((await f.mensajes(v, { limite: 500 })).every((m) => !m.hilo_de)).toBe(true);
+    await manda(f, v, 1);
+    await dice(manda(f, v, 2, { adjuntos: [{ ruta: "x", nombre: "x", tipo: "image/png", tamano: 1 }] }), "no-valido");
+  });
+});
+
+describe("parte 2: hilos", () => {
+  it("la siembra: uno con respuestas y una nueva, otro con el primer mensaje borrado, para los tres papeles", async () => {
+    for (const como of ["admin", "ventas", "chofer"] as const) {
+      const f = nueva({ como });
+      const hs = await f.misHilos();
+      expect(hs.map((h) => [h.nuevas, h.raiz_borrada, h.respuestas])).toEqual([[1, false, 5], [0, true, 3]]);
+      const roto = await f.hilo(hs[1].raiz_id);
+      expect(roto.raiz).toBeNull();
+      expect(roto.respuestas).toHaveLength(3);
+      const enLinea = (await f.mensajes(await ventasDe(f))).filter((m) => m.hilo_de);
+      expect(enLinea.map((m) => m.tambien_al_canal)).toEqual([true]);
+      expect((await canal(f, "entregas-hoy"))).toMatchObject({ silenciado: true, sin_leer: 2 });
+    }
+  });
+  it("una respuesta no sale en la línea principal ni cuenta como no leída, salvo «también al canal»", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    const antes = await canal(f, "ventas");
+    await manda(f, v, 2, { hilo_de: id(1) });
+    expect((await f.mensajes(v)).at(-1)!.id).toBe(id(1));
+    expect((await f.mensajesDesde(v, antes.ultimo_seq!))).toEqual([]);
+    expect(await canal(f, "ventas")).toMatchObject({ ultimo_seq: antes.ultimo_seq, sin_leer: antes.sin_leer });
+    await manda(f, v, 3, { hilo_de: id(1), tambien_al_canal: true });
+    expect((await f.mensajes(v)).at(-1)!.id).toBe(id(3));
+    expect(await f.hilosDe(v, 0, TODO)).toContainEqual(expect.objectContaining({ raiz_id: id(1), respuestas: 2, raiz_borrada: false }));
+  });
+  it("un solo nivel, y de la misma conversación; bajo uno borrado se puede seguir respondiendo", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    await manda(f, v, 2, { hilo_de: id(1) });
+    await dice(manda(f, v, 3, { hilo_de: id(2) }), "no-valido");
+    await dice(manda(f, (await canal(f, "general")).conversacion_id, 3, { hilo_de: id(1) }), "no-valido");
+    await dice(manda(f, v, 3, { hilo_de: "no-existe" }), "no-valido");
+    await f.borrar(id(1));
+    await manda(f, v, 3, { hilo_de: id(1) });
+    expect((await f.hilosDe(v, 0, TODO)).find((h) => h.raiz_id === id(1))).toMatchObject({ raiz_borrada: true, respuestas: 2 });
+  });
+  it("lo borrado no cuenta, y un hilo sin respuestas deja de ser un hilo", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    await manda(f, v, 2, { hilo_de: id(1) });
+    await manda(f, v, 3, { hilo_de: id(1) });
+    await f.borrar(id(3));
+    const suyo = async () => (await f.hilosDe(v, 0, TODO)).find((h) => h.raiz_id === id(1));
+    expect(await suyo()).toMatchObject({ respuestas: 1, ultimo_seq: (await f.mensaje(id(2)))!.seq });
+    await f.borrar(id(2));
+    expect(await suyo()).toBeUndefined();
+    expect((await f.misHilos()).some((h) => h.raiz_id === id(1))).toBe(false);
+  });
+  it("hilosDe mira solo el tramo pedido", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const [h] = await f.hilosDe(v, 0, TODO);
+    expect(await f.hilosDe(v, h.raiz_seq, h.raiz_seq)).toHaveLength(1);
+    expect(await f.hilosDe(v, h.raiz_seq + 1, TODO)).toEqual([]);
+  });
+  it("sigo el que respondo; dejar de seguir lo quita y volver a responder lo trae; leer solo avanza", async () => {
+    const f = nueva();
+    const [h] = await f.misHilos();
+    await f.marcarHiloLeido(h.raiz_id, h.leido_hasta - 1);
+    expect((await f.misHilos())[0]).toMatchObject({ nuevas: 1, leido_hasta: h.leido_hasta });
+    await f.marcarHiloLeido(h.raiz_id, TODO);
+    expect((await f.misHilos()).find((x) => x.raiz_id === h.raiz_id)).toMatchObject({ nuevas: 0, leido_hasta: h.ultimo_seq });
+    await f.seguirHilo(h.raiz_id, false);
+    expect((await f.misHilos()).some((x) => x.raiz_id === h.raiz_id)).toBe(false);
+    provocaEnLaParte2(f, "hilo");   // otra persona responde sin mencionarme: sigo sin seguirlo
+    expect((await f.misHilos()).some((x) => x.raiz_id === h.raiz_id)).toBe(false);
+    provocaEnLaParte2(f, "mencion");   // ni aunque me mencione
+    expect((await f.misHilos()).some((x) => x.raiz_id === h.raiz_id)).toBe(false);
+    await manda(f, h.conversacion_id, 1, { hilo_de: h.raiz_id });
+    expect((await f.misHilos()).find((x) => x.raiz_id === h.raiz_id)).toMatchObject({ sigo: true, nuevas: 0 });
+  });
+  it("empezar a seguir uno a mano no trae lo viejo como nuevo", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const ajeno = (await f.mensajes(v)).find((m) => m.autor_id !== null && !m.hilo_de)!;
+    await f.seguirHilo(ajeno.id, true);
+    expect((await f.misHilos()).some((h) => h.raiz_id === ajeno.id)).toBe(false);   // sin respuestas todavía
+    await manda(f, v, 1, { hilo_de: ajeno.id });
+    expect((await f.misHilos()).find((h) => h.raiz_id === ajeno.id)).toMatchObject({ nuevas: 0, respuestas: 1 });
+  });
+  it("para seguir un hilo basta con poder leerlo: también en un canal público en el que no estoy", async () => {
+    const f = nueva({ como: "ventas" });
+    const c = (await f.canalesPublicos()).find((x) => x.nombre === "entregas-hoy")!;
+    await f.salir(c.id);
+    expect((await f.resumen()).some((x) => x.conversacion_id === c.id)).toBe(false);
+    await expect(f.seguirHilo((await f.mensajes(c.id))[0].id, true)).resolves.toBeUndefined();
+  });
+  it("en anuncios, quien no es admin responde en hilo, pero no también al canal", async () => {
+    const f = nueva({ como: "ventas" });
+    const a = (await canal(f, "anuncios")).conversacion_id;
+    const raiz = (await f.mensajes(a)).at(-1)!;
+    await dice(manda(f, a, 1, { hilo_de: raiz.id, tambien_al_canal: true }), "sin-permiso");
+    await manda(f, a, 1, { hilo_de: raiz.id });
+    await f.editar(id(1), "corregida");
+    expect((await f.hilo(raiz.id)).respuestas.map((m) => m.cuerpo)).toEqual(["corregida"]);
+  });
+  it("de un privado ajeno no se ve ningún hilo", async () => {
+    const f = nueva();
+    const g = (await canal(f, "gerencia")).conversacion_id;
+    const raiz = (await f.mensajes(g))[0];
+    const chofer = nueva({ como: "chofer" });   // la misma siembra: los mismos ids
+    expect(await chofer.hilo(raiz.id)).toEqual({ raiz: null, respuestas: [] });
+    expect(await chofer.hilosDe(g, 0, TODO)).toEqual([]);
+    await dice(chofer.seguirHilo(raiz.id, true), "sin-permiso");
+  });
+  it("la señal de una respuesta lleva su hilo, y k si va también al canal", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const oidas: Senal[] = [];
+    f.escuchar((s) => oidas.push(s));
+    await manda(f, v, 1); await manda(f, v, 2, { hilo_de: id(1) }); await manda(f, v, 3, { hilo_de: id(1), tambien_al_canal: true });
+    await f.reaccionar(id(1), "👍");
+    await luego();
+    expect(oidas.map((s) => (s.t === "mensaje" ? [s.h, s.k] : s.t === "cambio" ? s.r : null))).toEqual([[undefined, undefined], [id(1), undefined], [id(1), 1], 1]);
+    expect("h" in oidas[0]).toBe(false);
+  });
+});
+
+describe("parte 2: reacciones", () => {
+  it("un toque pone, otro quita; lo que no es emoji, no", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    await f.reaccionar(id(1), "👍");
+    expect(await f.reacciones([id(1)])).toMatchObject([{ emoji: "👍", mensaje_id: id(1), conversacion_id: v }]);
+    await f.reaccionar(id(1), "👍");
+    expect(await f.reacciones([id(1)])).toEqual([]);
+    for (const malo of ["", "hola", "a👍", "👍 👍", "👍".repeat(33)]) await dice(f.reaccionar(id(1), malo), "no-valido");
+  });
+  it("veinte emoji distintos y ni uno más; sumarse o quitar sí se puede", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    const muchos = GRUPOS_DE_EMOJI.flatMap((g) => g.emoji.map((e) => e[0]));
+    for (const e of muchos.slice(0, 20)) await f.reaccionar(id(1), e);
+    await dice(f.reaccionar(id(1), muchos[20]), "no-valido");
+    await f.reaccionar(id(1), muchos[0]);
+    await f.reaccionar(id(1), muchos[20]);
+    expect(await f.reacciones([id(1)])).toHaveLength(20);
+  });
+  it("no en lo borrado, ni en una archivada, ni sin ser miembro, ni sin aceptar el aviso", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    await manda(f, v, 1);
+    await f.reaccionar(id(1), "👍");
+    await f.borrar(id(1));
+    expect(await f.reacciones([id(1)])).toEqual([]);
+    await dice(f.reaccionar(id(1), "👍"), "sin-permiso");
+    await dice(f.reaccionar((await f.mensajes((await canal(f, "feria-del-verano")).conversacion_id))[0].id, "👍"), "no-valido");
+    const sinAviso = nueva({ acceso: "sin-aviso" });
+    await dice(sinAviso.reaccionar((await sinAviso.mensajes(await ventasDe(sinAviso)))[0].id, "👍"), "falta-aviso");
+  });
+});
+
+describe("parte 2: archivos", () => {
+  const png = (n = 10) => new Blob([new Uint8Array(n)], { type: "image/png" });
+  const sube = (f: FuenteDelChat, c: string, b = png(), tipo = "image/png") => f.subirArchivo(c, b, { nombre: "../una foto.png", tipo, ancho: 4, alto: 3 });
+  it("la siembra trae una foto PNG de verdad y un PDF", async () => {
+    const f = nueva();
+    const as = await f.adjuntos((await f.mensajes(await ventasDe(f))).map((m) => m.id));
+    expect(as.map((a) => a.tipo).sort()).toEqual(["application/pdf", "image/png"]);
+    const bytes = async (tipo: string) => new Uint8Array(await (await f.descargarArchivo(as.find((a) => a.tipo === tipo)!.ruta)).arrayBuffer());
+    const b = await bytes("image/png");
+    expect([...b.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    // Los datos se descomprimen y miden lo que dice la cabecera: 240 de ancho más el byte de cada renglón, por 160.
+    const { inflateSync } = await import("node:zlib");
+    const i = Buffer.from(b).indexOf("IDAT");
+    expect(inflateSync(b.slice(i + 4, i + 4 + Buffer.from(b).readUInt32BE(i - 4)))).toHaveLength(241 * 160);
+    expect(new TextDecoder().decode(await bytes("application/pdf"))).toMatch(/^%PDF-/);
+  });
+  it("con archivos el texto puede ir vacío; se lee mientras el mensaje se lea, y al borrarlo deja de leerse", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const a = await sube(f, v);
+    expect(a).toMatchObject({ nombre: "una foto.png", tipo: "image/png", tamano: 10 });
+    expect(a.ruta).toMatch(new RegExp("^" + v + "/[0-9a-f-]{36}\\.png$"));
+    expect((await f.descargarArchivo(a.ruta)).size).toBe(10);   // subido y sin enviar: quien lo subió sí lo ve
+    await dice(f.descargarArchivo(v + "/no-existe.png"), "sin-permiso");
+    await f.enviar({ conversacion_id: v, cuerpo: "", id: id(1), adjuntos: [a] });
+    expect(await f.adjuntos([id(1)])).toMatchObject([{ mensaje_id: id(1), ruta: a.ruta, ancho: 4, alto: 3 }]);
+    expect((await f.descargarArchivo(a.ruta)).size).toBe(10);
+    await dice(f.enviar({ conversacion_id: v, cuerpo: "", id: id(2), adjuntos: [a] }), "no-valido");   // ya cuelga de otro
+    await f.borrar(id(1));
+    await dice(f.descargarArchivo(a.ruta), "sin-permiso");
+    expect(await f.adjuntos([id(1)])).toEqual([]);
+  });
+  it("los topes: tipo, tamaño, diez por mensaje, y solo a la conversación donde se subió", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    for (const tipo of ["text/html", "image/svg+xml", "application/zip"]) await dice(sube(f, v, png(), tipo), "no-valido");
+    await dice(sube(f, v, new Blob([])), "no-valido");
+    await dice(sube(f, v, { size: TAMANO_MAXIMO_DE_ARCHIVO + 1 } as Blob), "no-valido");
+    const once = await Promise.all(Array.from({ length: ARCHIVOS_POR_MENSAJE + 1 }, () => sube(f, v)));
+    await dice(f.enviar({ conversacion_id: v, cuerpo: "x", id: id(1), adjuntos: once }), "no-valido");
+    await dice(f.enviar({ conversacion_id: (await canal(f, "general")).conversacion_id, cuerpo: "x", id: id(1), adjuntos: once.slice(0, 1) }), "no-valido");
+    expect(await f.mensaje(id(1))).toBeNull();
+    await f.enviar({ conversacion_id: v, cuerpo: "x", id: id(1), adjuntos: once.slice(0, 10) });
+  });
+  it("la vista de administrador ve también los de mensajes borrados, y cada archivo que abre deja rastro", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const a = await sube(f, v);
+    await f.enviar({ conversacion_id: v, cuerpo: "", id: id(1), adjuntos: [a] });
+    await f.borrar(id(1));
+    const suyo = (await f.admin.adjuntos(v)).find((x) => x.ruta === a.ruta)!;
+    expect(suyo.borrado_en).toEqual(expect.any(String));
+    expect(rastroDeArchivos(f)).toEqual([]);
+    expect((await f.admin.descargarArchivo(suyo.id)).size).toBe(10);
+    expect(rastroDeArchivos(f)).toMatchObject([{ adjunto_id: suyo.id, admin_id: (await f.acceso()).yo }]);
+    await f.admin.cambiarAjustes({ vista_admin: false });
+    await dice(f.admin.descargarArchivo(suyo.id), "sin-permiso");
+    expect(rastroDeArchivos(f)).toHaveLength(1);
+    await dice(nueva({ como: "ventas" }).admin.adjuntos(v), "sin-permiso");
+  });
+});
+
+describe("parte 2: buscar", () => {
+  it("sin acentos ni mayúsculas, por principio de palabra, de lo más nuevo a lo más viejo, y se pagina", async () => {
+    const f = nueva();
+    const r = await f.buscar("COTIZACION mande");
+    expect(r.length).toBeGreaterThan(1);
+    expect(r.every((x) => /mandé la cotización/.test(x.cuerpo))).toBe(true);
+    expect(r.map((x) => x.seq)).toEqual([...r.map((x) => x.seq)].sort((a, b) => b - a));
+    expect(await f.buscar("otizacion")).toEqual([]);
+    expect(await f.buscar("  ¡! ")).toEqual([]);
+    const uno = await f.buscar("piso", { limite: 2 });
+    const dos = await f.buscar("piso", { limite: 2, antes: uno[1].seq });
+    expect(new Set([...uno, ...dos].map((x) => x.mensaje_id)).size).toBe(4);
+  });
+  it("hace falta una palabra de dos letras o más", async () => {
+    const f = nueva();
+    expect(await f.buscar("a")).toEqual([]);
+    expect(await f.buscar(" . ")).toEqual([]);
+    expect((await f.buscar("l")).length).toBe(0);
+  });
+  it("solo lo legible: nada de privados ajenos ni de lo borrado; las respuestas de hilo dicen su hilo", async () => {
+    const f = nueva();
+    expect(await f.buscar("revisar el mes")).toHaveLength(1);
+    expect(await nueva({ como: "chofer" }).buscar("revisar el mes")).toEqual([]);
+    expect(await f.buscar("cerramos cinco")).toEqual([]);   // el mensaje borrado de la siembra
+    expect((await f.buscar("zoclo también"))[0].hilo_de).toEqual(expect.any(String));
+    const g = (await canal(f, "gerencia")).conversacion_id;
+    expect((await f.buscar("a", { conversacion_id: g })).every((x) => x.conversacion_id === g)).toBe(true);
+  });
+  it("mensajesAlrededor: ese mensaje con los de antes y después, solo de la línea principal", async () => {
+    const f = nueva();
+    const v = await ventasDe(f);
+    const todos = await f.mensajes(v, { limite: 500 });
+    const medio = todos[100];
+    expect((await f.mensajesAlrededor(v, medio.seq, 3)).map((m) => m.id)).toEqual(todos.slice(97, 104).map((m) => m.id));
   });
 });

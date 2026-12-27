@@ -1,43 +1,54 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { registerForPush } from "@/lib/native-bridge";
-import type { Profile } from "@/lib/types";
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { enPractica, quienEntro } from "@/components/avisos-web/useAvisosWeb";
+import { estaSuplantando } from "@/components/SuplantacionEnBurbuja";
+import { creaRegistro } from "@/lib/avisos-app/registro";
+import { isNativeApp, registerForPush } from "@/lib/native-bridge";
 
 // ============================================================
 // Tells the server which phone to push to.
 //
 // Firebase hands each install a token; without it stored against the user, a
-// notification has nowhere to go. Registered on every app start rather than
-// once, because a token is not permanent — Firebase rotates it after a
-// reinstall, a restore onto a new phone, or a long idle period, and a stale
-// one fails silently forever.
+// notification has nowhere to go. The server route stores it, so a phone handed
+// to someone else changes owner: from the browser, the table's policy would not
+// let anyone touch the previous person's row.
 //
-// Renders nothing, and does nothing at all outside the APK.
+// Mounted once for the whole hub, and it looks again on every navigation because
+// signing in does not reload the page. Renders nothing, and does nothing at all
+// outside the APK.
 // ============================================================
 
-export function PushRegistrar({ me }: { me: Profile }) {
-  const done = useRef(false);
+const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    void registerForPush(async (token) => {
-      try {
-        const supabase = createClient();
-        // Upsert on the token: the same phone handed to a different driver
-        // simply changes owner, instead of pushing that person's work to
-        // someone else's pocket.
-        await supabase.from("device_tokens").upsert(
-          { token, user_id: me.id, platform: "android", updated_at: new Date().toISOString() },
-          { onConflict: "token" },
-        );
-      } catch {
-        // Nothing the driver can act on; the in-app bell is unaffected.
-      }
-    });
-  }, [me.id]);
+const registro = creaRegistro({
+  registra: registerForPush,
+  quien: quienEntro,
+  puede: async () => !enPractica() && !(await estaSuplantando()),
+  fetch: (...a) => window.fetch(...a),
+  almacen: () => localStorage,
+});
+const aqui = () => !DEMO && isNativeApp();
 
+/** Never asks for anything: it only registers a phone that already allows notifications. */
+export function PushRegistrar() {
+  const ruta = usePathname();
+  useEffect(() => { if (aqui()) void registro.ponAlDia(); }, [ruta]);
   return null;
+}
+
+/** Deliveries only, where Android's permission dialog has always come up. Do not mount it anywhere else without saying so. */
+export function PidePermisoDeAvisos() {
+  useEffect(() => {
+    if (!aqui()) return;
+    void registro.entraDondeSePide();
+    return () => registro.saleDeDondeSePide();
+  }, []);
+  return null;
+}
+
+/** For the sign-out that does not go through `/auth/signout`. Never throws and never waits for long. */
+export async function olvidaEsteTelefonoAlSalir(): Promise<void> {
+  if (aqui()) await registro.olvidaAlSalir();
 }

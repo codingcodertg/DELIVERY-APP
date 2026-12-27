@@ -1,0 +1,228 @@
+"use client";
+
+import { memo, useRef, useState } from "react";
+import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo } from "@/lib/chat/contrato";
+import { fuenteDelChat } from "@/lib/chat/fuente";
+import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
+import { horaDe, mencionesDelTexto, textoDeError, troceaCuerpo, ultimaRespuesta } from "@/lib/chat/vista";
+import { usePrefs } from "@/lib/prefs";
+import { isoInTZ } from "@/lib/utils";
+import { CampoConMenciones, largoDe, type Borrador } from "./CuadroDeEscribir";
+import { Dialogo, Fallo, Foto, Icono, Pregunta, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
+import type { Pendiente } from "./estado/reductor";
+import { HUECOS } from "./HuecosDeLaParte2";
+import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
+
+/** Un mensaje y lo que se puede hacer con él. Lo usan la conversación y el panel de un hilo, para que sean el mismo. */
+
+const MANTENER_PULSADO_MS = 450;
+
+/** Lo que esta conversación me deja hacer. La base decide de verdad; aquí se quita lo que iba a decir que no. */
+export interface Permisos {
+  archivada: boolean; puedoPublicar: boolean; soyMiembro: boolean;
+  /** Responder en un hilo: también en un canal de anuncios. */
+  puedoResponder: boolean;
+}
+
+/** Las acciones de un mensaje, con sus ventanas (la hoja, el selector de emoji y la pregunta de borrar). */
+export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
+  const { t } = usePrefs();
+  const { chat, yo, soyAdmin, avisa, abreHilo } = useEntorno();
+  const { textoDe } = useTextoDeError();
+  const hay = useCapacidades();
+  const { hace } = chat;
+  const [editando, setEditando] = useState<string | null>(null);
+  const [hoja, setHoja] = useState<Mensaje | null>(null);
+  const [borrando, setBorrando] = useState<Mensaje | null>(null);
+  const [eligiendo, setEligiendo] = useState<Mensaje | null>(null);
+
+  const reacciono = hay.reacciones && p.soyMiembro && !p.archivada;
+  const reacciona = (m: Mensaje, emoji: string) => { hace.reaccionar(m, emoji).catch((e: unknown) => avisa(textoDe(e))); };
+  const copia = async (m: Mensaje) => {
+    try { await navigator.clipboard.writeText(m.cuerpo); avisa(t("Text copied", "Texto copiado")); }
+    catch { avisa(t("The text couldn't be copied.", "No se pudo copiar el texto.")); }
+  };
+  const noLeido = async (m: Mensaje) => {
+    try { await hace.noLeidoDesde(m); avisa(t("Marked as unread", "Marcado como no leído")); } catch (e) { avisa(textoDe(e)); }
+  };
+  const acciones = (m: Mensaje) => {
+    const conHilo = !enHilo && hay.hilos && (p.puedoResponder || chat.estado.hilos.has(raizDe(m)));
+    const editar = m.autor_id === yo && m.tipo === "normal" && p.soyMiembro && !p.archivada && (p.puedoPublicar || !enLineaPrincipal(m));
+    return [
+      ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
+      ...(m.cuerpo ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
+      ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
+      ...(editar ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
+      ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
+    ];
+  };
+  const ventanas = (
+    <>
+      {hoja && (
+        <Dialogo titulo={t("Message actions", "Acciones del mensaje")} onCerrar={() => setHoja(null)} clase="hoja">
+          <p className="chat-hoja-texto">{hoja.cuerpo.slice(0, 140)}</p>
+          {reacciono && <ReaccionesRapidas m={hoja} enHoja onReaccionar={(e) => { setHoja(null); reacciona(hoja, e); }} onMas={() => { setHoja(null); setEligiendo(hoja); }} />}
+          {hay.reacciones && <QuienReacciono m={hoja} />}
+          {acciones(hoja).map((a, i) => (
+            <button key={a.clave} type="button" data-foco={i === 0 ? "" : undefined} className={"chat-hoja-accion" + (a.clave === "borrar" ? " peligro" : "")} onClick={() => { setHoja(null); a.hace(); }}><Icono de={a.icono} /> {a.texto}</button>
+          ))}
+        </Dialogo>
+      )}
+      {eligiendo && <SelectorDeEmoji m={eligiendo} onCerrar={() => setEligiendo(null)} onReaccionar={(e) => reacciona(eligiendo, e)} />}
+      {borrando && (
+        <Pregunta titulo={t("Delete this message?", "¿Borrar este mensaje?")} si={t("Delete", "Borrar")} onCerrar={() => setBorrando(null)} onSi={() => hace.borrar(c, borrando.id)}
+          texto={t("It disappears for everyone in the conversation. This can't be undone.", "Desaparece para todos los de la conversación. No se puede deshacer.")} />
+      )}
+    </>
+  );
+  return { acciones, reacciono, reacciona, ventanas, editando, dejaDeEditar: () => setEditando(null), abreHoja: setHoja, abreSelector: setEligiendo };
+}
+export type Acciones = ReturnType<typeof useAcciones>;
+
+/** Con las flechas se va de un mensaje a otro y Enter abre sus acciones: un solo alto con Tab en toda la lista. */
+export function teclasDeLista(e: React.KeyboardEvent, caja: HTMLElement | null, busca: (id: string) => Mensaje | undefined, abre: (m: Mensaje) => void) {
+  const aqui = e.target as HTMLElement;
+  if (!aqui.dataset.mensaje) return;
+  if (e.key === "Enter") { const m = busca(aqui.dataset.mensaje); if (m) { e.preventDefault(); abre(m); } return; }
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  const todos = [...(caja?.querySelectorAll<HTMLElement>("[data-mensaje]") ?? [])];
+  todos[todos.indexOf(aqui) + (e.key === "ArrowUp" ? -1 : 1)]?.focus();
+}
+
+export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false }: {
+  m: Mensaje; cabeza: boolean; resaltado: boolean;
+  /** El que recibe el foco con Tab. */
+  conTab: boolean; a: Acciones; enHilo?: boolean;
+}) {
+  const { t, lang } = usePrefs();
+  const { chat, yo, nombreDe, abreHilo } = useEntorno();
+  const hay = useCapacidades();
+  const dedo = useRef<Dedo>({ x: 0, y: 0 });
+  const persona = m.autor_id ? chat.estado.personas.get(m.autor_id) : undefined;
+  const adjuntos = chat.estado.adjuntos.get(m.id);
+  const pie = hay.hilos && !enHilo && !m.hilo_de ? chat.estado.hilos.get(m.id) : undefined;
+  const { AdjuntosDelMensaje } = HUECOS;
+  const editado = m.editado_en ? t("(edited)", "(editado)") : null;
+  return (
+    <li data-mensaje={m.id} tabIndex={conTab ? 0 : -1}
+      className={"chat-mensaje" + (cabeza ? " cabeza" : "") + (m.menciones.includes(yo) ? " para-mi" : "") + (resaltado ? " resaltado" : "")}
+      {...alMantener(dedo.current, () => a.abreHoja(m))}>
+      {cabeza ? <Foto nombre={m.autor_nombre} url={persona?.avatar_url} /> : <time className="chat-mensaje-hora" dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time>}
+      <div className="chat-mensaje-cuerpo">
+        {cabeza && <p className="chat-mensaje-autor"><strong>{m.autor_nombre}</strong> <time dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time></p>}
+        {hay.hilos && m.hilo_de && (enHilo
+          ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
+          : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
+        {(m.cuerpo || editado) && <Texto cuerpo={m.cuerpo} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
+        {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
+        {hay.reacciones && <FilaDeReacciones m={m} puedo={a.reacciono} onReaccionar={(e) => a.reacciona(m, e)} onMas={() => a.abreSelector(m)} />}
+        {pie && <PieDelHilo h={pie} />}
+      </div>
+      <div className="chat-acciones">
+        {a.reacciono && (enHilo
+          ? <button type="button" tabIndex={-1} className="chat-icono" aria-label={t("React", "Reaccionar")} title={t("React", "Reaccionar")} onClick={() => a.abreSelector(m)}><Icono de="carita" tam={16} /></button>
+          : <ReaccionesRapidas m={m} onReaccionar={(e) => a.reacciona(m, e)} onMas={() => a.abreSelector(m)} />)}
+        {a.acciones(m).map((x) => (
+          <button key={x.clave} type="button" tabIndex={-1} className={"chat-icono" + (x.clave === "borrar" ? " peligro" : "")} aria-label={x.texto} title={x.texto} onClick={x.hace}><Icono de={x.icono} tam={16} /></button>
+        ))}
+      </div>
+    </li>
+  );
+}
+
+/** Bajo el mensaje que abre un hilo: quién respondió, cuántas y cuándo la última. Con respuestas nuevas para mí, resaltado. */
+export function PieDelHilo({ h }: { h: ResumenDeHilo }) {
+  const { t, lang } = usePrefs();
+  const { chat, nombreDe, abreHilo } = useEntorno();
+  const nuevas = chat.estado.misHilos?.find((x) => x.raiz_id === h.raiz_id)?.nuevas ?? 0;
+  return (
+    <button type="button" className={"chat-pie-hilo" + (nuevas > 0 ? " nuevo" : "")} onClick={() => abreHilo(h.raiz_id)}>
+      <span className="chat-pie-hilo-fotos">{h.autores.map((id) => <Foto key={id} nombre={nombreDe(id)} url={chat.estado.personas.get(id)?.avatar_url} clase="chica" />)}</span>
+      <strong>{cuantasRespuestas(h.respuestas, t)}</strong>
+      {nuevas > 0 && <span className="chat-num">{cuantasNuevas(nuevas, t)}</span>}
+      {h.ultima_en && <small>{ultimaRespuesta(h.ultima_en, isoInTZ(new Date()), lang)}</small>}
+    </button>
+  );
+}
+
+/** Mantener pulsado con el dedo abre las acciones; moverlo (rodar) lo cancela. Con ratón no hace nada. */
+export interface Dedo { reloj?: ReturnType<typeof setTimeout>; x: number; y: number }
+export function alMantener(d: Dedo, abre: () => void) {
+  const suelta = () => clearTimeout(d.reloj);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== "touch" || (e.target as HTMLElement).closest("a, button")) return;
+      d.x = e.clientX; d.y = e.clientY;
+      suelta();
+      d.reloj = setTimeout(abre, MANTENER_PULSADO_MS);
+    },
+    onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) suelta(); },
+    onPointerUp: suelta, onPointerCancel: suelta, onPointerLeave: suelta,
+  };
+}
+
+/** El texto de un mensaje: SIEMPRE nodos de texto; solo una dirección http(s) se vuelve enlace. */
+const Texto = memo(function Texto({ cuerpo, menciones, yo, nombreDe, editado }: { cuerpo: string; menciones: readonly string[]; yo: string; nombreDe: (id: string) => string; editado: string | null }) {
+  return (
+    <p className="chat-texto">
+      {troceaCuerpo(cuerpo, menciones.map((id) => ({ id, nombre: nombreDe(id) })), yo).map((x, i) => (
+        x.clase === "enlace" ? <a key={i} href={x.href} target="_blank" rel="noopener noreferrer">{x.texto}</a>
+          : x.clase === "mencion" ? <span key={i} className={"chat-mencion" + (x.yo ? " yo" : "")}>{x.texto}</span> : x.texto
+      ))}
+      {editado && <small> {editado}</small>}
+    </p>
+  );
+});
+
+/** Un mensaje mío que va saliendo (gris) o que no salió. */
+export function Saliendo({ p }: { p: Pendiente }) {
+  const { t } = usePrefs();
+  const { chat, yo, nombreDe } = useEntorno();
+  const nombre = nombreDe(yo);
+  return (
+    <li className={"chat-mensaje cabeza " + (p.estado === "fallo" ? "fallido" : "saliendo")}>
+      <Foto nombre={nombre} url={chat.estado.personas.get(yo)?.avatar_url} />
+      <div className="chat-mensaje-cuerpo">
+        <p className="chat-mensaje-autor"><strong>{nombre}</strong> {p.estado === "enviando" && <span className="chat-nota">{t("Sending…", "Enviando…")}</span>}</p>
+        {p.cuerpo && <Texto cuerpo={p.cuerpo} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} />}
+        {!!p.adjuntos?.length && <p className="chat-nota">{p.adjuntos.length === 1 ? p.adjuntos[0].nombre : t(`${p.adjuntos.length} files`, `${p.adjuntos.length} archivos`)}</p>}
+        {p.estado === "fallo" && (
+          <p className="chat-fallo" role="alert">
+            {t("Not sent", "No se envió")} · <button type="button" className="chat-enlace" onClick={() => chat.hace.reintentar(p)}>{t("Try again", "Reintentar")}</button>
+            {" "}· <button type="button" className="chat-enlace" onClick={() => chat.hace.descartar(p)}>{t("Discard", "Descartar")}</button>
+            {p.codigo && p.codigo !== "sin-conexion" && <small> {textoDeError(p.codigo, t)}</small>}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Editar en su sitio: Enter guarda, Esc cancela. */
+export function Edicion({ m, candidatos, onCerrar }: { m: Mensaje; candidatos: readonly Persona[]; onCerrar: () => void }) {
+  const { t } = usePrefs();
+  const { chat, nombreDe } = useEntorno();
+  const { ocupado, error, corre } = useCorre();
+  const [b, setB] = useState<Borrador>(() => ({ texto: m.cuerpo, elegidas: m.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }));
+  const largo = largoDe(b.texto);
+  const puede = largo > 0 && largo <= LARGO_MAXIMO_DE_MENSAJE && !ocupado;
+  const guarda = () => {
+    if (!puede) return;
+    if (b.texto.trim() === m.cuerpo) { onCerrar(); return; }
+    void corre(async () => { await chat.hace.editar(m, b.texto.trim(), mencionesDelTexto(b.texto, b.elegidas)); onCerrar(); });
+  };
+  return (
+    <li className="chat-mensaje cabeza editando" data-unsaved="">
+      <Foto nombre={m.autor_nombre} url={m.autor_id ? chat.estado.personas.get(m.autor_id)?.avatar_url : null} />
+      <div className="chat-mensaje-cuerpo">
+        <CampoConMenciones borrador={b} onCambia={setB} candidatos={candidatos} onIntro={guarda} onEsc={onCerrar} etiqueta={t("Edit message", "Editar mensaje")} enfoca />
+        <Fallo texto={error} />
+        <div className="chat-edicion-pie">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onCerrar}>{t("Cancel", "Cancelar")}</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!puede} onClick={guarda}>{t("Save", "Guardar")}</button>
+        </div>
+      </div>
+    </li>
+  );
+}

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { MAXIMO_EN_UN_GRUPO, type Conversacion, type Persona } from "@/lib/chat/contrato";
-import { detalleDePersona, fallaElNombreDeCanal, formaDeCanal, saltos, type FalloDeNombre, type Salto, type Traduce } from "@/lib/chat/vista";
+import { MAXIMO_EN_UN_GRUPO, type AvisosDeConversacion, type Conversacion, type FilaDeResumen, type Persona } from "@/lib/chat/contrato";
+import { fuenteDelChat } from "@/lib/chat/fuente";
+import { detalleDePersona, explicaElNivel, fallaElNombreDeCanal, formaDeCanal, NIVELES_DE_AVISOS, nombreDelNivel, saltos, type FalloDeNombre, type Salto, type Traduce } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Esqueleto } from "./BarraLateral";
-import { Dialogo, Fallo, Foto, Icono, Pregunta, Signo, useCorre, useEntorno, useTextoDeError } from "./Comunes";
+import { Dialogo, Fallo, Foto, Icono, Pregunta, Signo, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
+import { HUECOS } from "./HuecosDeLaParte2";
 import { SelectorDePersonas, aLaVista } from "./SelectorDePersonas";
 
 const LARGO_DE_TEXTO = 250;
@@ -23,9 +25,11 @@ function usePublicos(): { publicos: Conversacion[] | null; error: string | null;
 }
 
 // ---- Ctrl+K ---------------------------------------------------------------------------------------------------------
-export function SaltarA() {
+export function SaltarA({ abierta }: { abierta: string | null }) {
   const { t } = usePrefs();
-  const { chat, yo, nombreDeFila, ve, abre } = useEntorno();
+  const { chat, yo, nombreDeFila, ve, veMensaje, abre } = useEntorno();
+  const hay = useCapacidades();
+  const [buscando, setBuscando] = useState(false);
   const { publicos } = usePublicos();
   const { ocupado, error, corre } = useCorre();
   const [consulta, setConsulta] = useState("");
@@ -44,6 +48,10 @@ export function SaltarA() {
     else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (lista[cual]) va(lista[cual]); }
   };
   const rotulo = t("Channel or person", "Canal o persona");
+  const { BuscarMensajes } = HUECOS;
+  if (buscando) return (
+    <BuscarMensajes hay={hay.buscar} consulta={consulta} conversacionId={abierta} fuente={fuenteDelChat()} onCerrar={() => abre(null)} onIr={(r) => { abre(null); veMensaje(r.conversacion_id, r.mensaje_id); }} />
+  );
   return (
     <Dialogo titulo={t("Go to…", "Ir a…")} onCerrar={() => abre(null)} clase="arriba">
       <input type="text" data-foco value={consulta} role="combobox" aria-label={rotulo} placeholder={rotulo} aria-expanded={lista.length > 0} aria-controls={id} aria-autocomplete="list"
@@ -59,6 +67,9 @@ export function SaltarA() {
         ))}
       </ul>
       {lista.length === 0 && <p className="chat-nota">{t("Nothing matches.", "Nada coincide.")}</p>}
+      {hay.buscar && (
+        <button type="button" className="chat-hoja-accion" onClick={() => setBuscando(true)}><Icono de="buscar" /> {consulta.trim() ? t(`Search messages for “${consulta.trim()}”`, `Buscar «${consulta.trim()}» en los mensajes`) : t("Search messages", "Buscar en los mensajes")}</button>
+      )}
     </Dialogo>
   );
 }
@@ -238,6 +249,7 @@ export function Detalles({ c }: { c: string }) {
           {fila && !general && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPregunta("salir")}>{t("Leave channel", "Salir del canal")}</button>}
         </div>
       )}
+      {fila && <Avisos fila={fila} />}
       <div className="chat-seccion-cabeza">
         <h3>{t("Members", "Miembros")} · {ids.length}</h3>
         {gobierno && !agregar && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAgregar([])}><Icono de="mas" tam={14} /> {t("Add people", "Agregar personas")}</button>}
@@ -264,6 +276,35 @@ export function Detalles({ c }: { c: string }) {
         })}
       </ul>
     </Dialogo>
+  );
+}
+
+/** Silenciar y qué avisa al teléfono, solo para mí. Se guarda al tocar. */
+function Avisos({ fila }: { fila: FilaDeResumen }) {
+  const { t } = usePrefs();
+  const { chat } = useEntorno();
+  const hay = useCapacidades();
+  const { ocupado, error, corre } = useCorre();
+  const id = useId();
+  const cambia = (cambios: { silenciado?: boolean; avisos?: AvisosDeConversacion }) => void corre(() => chat.hace.preferencias(fila.conversacion_id, cambios));
+  return (
+    <section className="chat-avisos" aria-label={t("Alerts", "Avisos")}>
+      <Casilla marcada={fila.silenciado} onCambia={(silenciado) => cambia({ silenciado })}>
+        {t("Mute", "Silenciar")}
+        <small>{t("It turns gray in your list, without bold or a number unless you're mentioned, and your phone gets no alerts from it.", "Sale atenuada en tu lista, sin negrita ni número salvo que te mencionen, y no llega ningún aviso al teléfono.")}</small>
+      </Casilla>
+      <div className="chat-dato">
+        <label htmlFor={id}>{t("Alerts", "Avisos")}</label>
+        <select id={id} value={fila.avisos} disabled={ocupado} aria-describedby={id + "d"} onChange={(e) => cambia({ avisos: e.target.value as AvisosDeConversacion })}>
+          {NIVELES_DE_AVISOS.map((n) => <option key={n} value={n}>{nombreDelNivel(n, t)}</option>)}
+        </select>
+        <p id={id + "d"} className="chat-nota">
+          {fila.silenciado ? t("While it's muted, your phone gets no alerts. This choice applies again when you unmute it.", "Mientras esté silenciada no llega ningún aviso. Esta opción vuelve a valer cuando dejes de silenciarla.")
+            : <>{explicaElNivel(fila.avisos, fila.tipo, t)}{hay.hilos && fila.avisos !== "nada" && <> {t("You also get alerts for replies in the threads you follow.", "También avisa de las respuestas en los hilos que sigues.")}</>}</>}
+        </p>
+      </div>
+      <Fallo texto={error} />
+    </section>
   );
 }
 

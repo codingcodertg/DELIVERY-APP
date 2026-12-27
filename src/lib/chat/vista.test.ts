@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Conversacion, FilaDeResumen, Mensaje, Persona } from "./contrato";
+import type { Conversacion, FilaDeResumen, Mensaje, Persona, ResumenDeHilo } from "./contrato";
 import {
-  cabenMas, conAlgoNuevo, contadoresConPuntero, contadoresTrasSenal, detalleDePersona, etiquetaDeDia, fallaElNombreDeCanal, filtraPersonas,
-  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, nombreDeConversacion, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
-  renglones, saltos, textoDeError, tieneNuevo, tituloDeLaPestana, troceaCuerpo,
+  cabenMas, conAlgoNuevo, contadoresConPuntero, contadoresTrasSenal, detalleDePersona, etiquetaDeDia, explicaElNivel, fallaElNombreDeCanal, filtraPersonas,
+  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, NIVELES_DE_AVISOS, nombreDeConversacion, nombreDelNivel, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
+  renglones, saltos, textoDeError, tieneNuevo, tituloDeLaPestana, troceaCuerpo, ultimaRespuesta,
 } from "./vista";
 
 const t = (_en: string, es: string) => es;
@@ -57,6 +57,10 @@ describe("barra lateral", () => {
     expect(numeroDe(fila("d", { tipo: "directo", sin_leer: 7 }))).toBe(7);
     expect(tieneNuevo(fila("a", { sin_leer: 7, silenciado: true }))).toBe(false);
     expect(tieneNuevo(fila("a", { sin_leer: 7, menciones: 1, silenciado: true }))).toBe(true);
+    // Un directo silenciado tampoco lleva número ni suma al título, salvo que me mencionen.
+    const callado = fila("d", { tipo: "directo", sin_leer: 7, silenciado: true });
+    expect([numeroDe(callado), tieneNuevo(callado), conAlgoNuevo([callado])]).toEqual([0, false, 0]);
+    expect([numeroDe({ ...callado, menciones: 1 }), tieneNuevo({ ...callado, menciones: 1 })]).toEqual([1, true]);
     const filas = [fila("a", { sin_leer: 7 }), fila("b"), fila("d", { tipo: "directo", sin_leer: 1 }), fila("e", { sin_leer: 1, archivado: true })];
     expect(conAlgoNuevo(filas)).toBe(2);
     expect(tituloDeLaPestana(filas)).toBe("(2) iFloor Chat");
@@ -76,6 +80,12 @@ describe("contadores", () => {
     expect(contadoresTrasSenal(f, s({ a: "yo" }), a)).toMatchObject({ sin_leer: 0, ultimo_seq: 11 });
     expect(contadoresTrasSenal(f, s({ s: 10 }), a)).toBe(f);
     expect(contadoresTrasSenal(f, s(), { ...a, mirando: true })).toMatchObject({ sin_leer: 0, ultimo_seq: 11 });
+  });
+  it("una respuesta de hilo no es un mensaje sin leer del canal, salvo «también al canal»; si me menciona, cuenta la mención", () => {
+    expect(contadoresTrasSenal(f, s({ h: "m1" }), a)).toBe(f);
+    expect(contadoresTrasSenal(f, s({ h: "m1", k: 1 }), a)).toMatchObject({ sin_leer: 1, ultimo_seq: 11 });
+    expect(contadoresTrasSenal(f, s({ h: "m1", x: 1 }), a)).toMatchObject({ sin_leer: 0, menciones: 1, ultimo_seq: 10 });
+    expect(contadoresTrasSenal(f, s({ h: "m1", x: 1, a: "yo" }), a)).toBe(f);
   });
   it("al mover el puntero se cuenta sobre lo cargado: sin lo mío y sin lo borrado", () => {
     const ms = [msj(1), msj(2, { menciones: ["yo"] }), msj(3, { autor_id: "yo" }), msj(4, { borrado_en: "2026-12-26T18:01:00Z" }), msj(5)];
@@ -100,6 +110,18 @@ describe("lista de mensajes", () => {
     expect(primeroNuevo(ms, 1, "yo")).toBe("m4");
     expect(primeroNuevo(ms, 4, "yo")).toBeNull();
     expect(primeroNuevo(ms, null, "yo")).toBeNull();
+  });
+  it("el primer mensaje de un hilo, borrado, deja su hueco en su sitio y en su día; sin respuestas o si aún está, nada", () => {
+    const hueco = (seq: number, mas: Partial<ResumenDeHilo> = {}): ResumenDeHilo => ({ raiz_id: "m" + seq, conversacion_id: "c", raiz_seq: seq, raiz_creado_en: "2026-12-26T18:00:00Z", raiz_borrada: true, respuestas: 1, ultimo_seq: 9, ultima_en: "", autores: [], ...mas });
+    const pinta = (ms: Mensaje[], borrados: ResumenDeHilo[]) => renglones(ms, { raya: null, yo: "yo", borrados }).map((x) => (x.clase === "mensaje" ? x.mensaje.id + (x.cabeza ? "*" : "") : x.clase === "dia" ? x.dia : x.clase === "borrado" ? "-" + x.hilo.raiz_id : "NUEVOS"));
+    expect(pinta([msj(1), msj(2), msj(4)], [hueco(9), hueco(3), hueco(2), hueco(5, { respuestas: 0 }), hueco(6, { raiz_borrada: false })])).toEqual(["2026-12-26", "m1*", "m2", "-m3", "m4*", "-m9"]);
+    expect(pinta([], [hueco(3)])).toEqual(["2026-12-26", "-m3"]);
+    expect(pinta([msj(5)], [hueco(3, { raiz_creado_en: "2026-12-25T18:00:00Z" })])).toEqual(["2026-12-25", "-m3", "2026-12-26", "m5*"]);
+  });
+  it("la última respuesta: la hora si fue hoy, el día si no", () => {
+    expect(ultimaRespuesta("2026-12-26T19:20:00Z", "2026-12-26", "es")).toMatch(/^última a la 1:20/);
+    expect(ultimaRespuesta("2026-12-26T21:20:00Z", "2026-12-26", "es")).toMatch(/^última a las 3:20/);
+    expect(ultimaRespuesta("2026-12-20T21:20:00Z", "2026-12-26", "en")).toBe("last on Dec 20");
   });
   it("Hoy, Ayer, el día, y el año si es otro", () => {
     expect(etiquetaDeDia("2026-12-26", "2026-12-26", "es")).toBe("Hoy");
@@ -212,6 +234,14 @@ describe("canales y permisos de pantalla", () => {
     expect(m(null, { archivado_en: null, solo_admin_publica: false })).toBe("no-miembro");
     expect(m(fila("d", { tipo: "directo", miembros: ["yo", "fue"] }), null)).toBe("sin-personas");
     expect(m(fila("d", { tipo: "directo", miembros: ["yo", "ana"] }), null)).toBeNull();
+  });
+  it("cada nivel de avisos se dice en los dos idiomas, y «predeterminado» explica qué es según la conversación", () => {
+    for (const n of NIVELES_DE_AVISOS) {
+      expect(nombreDelNivel(n, (en) => en)).not.toBe(nombreDelNivel(n, t));
+      expect(explicaElNivel(n, "canal", (en) => en)).not.toBe(explicaElNivel(n, "canal", t));
+    }
+    expect(explicaElNivel("predeterminado", "canal", t)).toMatch(/^En los canales.*solo cuando te mencionan/);
+    expect(explicaElNivel("predeterminado", "directo", t)).toMatch(/^En los mensajes directos.*todos los mensajes/);
   });
   it("cada código de error se dice en los dos idiomas", () => {
     for (const c of ["sin-permiso", "falta-aviso", "no-disponible", "no-valido", "ya-existe", "muy-seguido", "sin-conexion"] as const) {

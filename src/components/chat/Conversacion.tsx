@@ -5,41 +5,55 @@ import type { Persona } from "@/lib/chat/contrato";
 import { motivoSinEscribir, textoDeError, type MotivoSinEscribir } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { Esqueleto } from "./BarraLateral";
-import { Fallo, Icono, Signo, useCorre, useEntorno, useTextoDeError } from "./Comunes";
-import { CuadroDeEscribir, type Borrador } from "./CuadroDeEscribir";
+import { Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
+import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir";
 import { ListaDeMensajes } from "./ListaDeMensajes";
+import type { Hilera } from "./estado/reductor";
 import { EnLaBarra } from "./MarcoDelChat";
+import { PanelDelHilo } from "./PanelDelHilo";
 
-/** Una conversación abierta: su nombre arriba, los mensajes y el cuadro de escribir (o por qué no lo hay). */
-export function Conversacion({ c, borrador, onBorrador, mensaje, alLlegarAlMensaje }: {
+const TRAMO: Omit<Hilera, "mensajes"> = { pendientes: [], carga: "lista", codigo: null, hayMas: false, antiguos: "quieto", raya: null, alDia: 0 };
+
+/**
+ * Una conversación abierta: su nombre arriba, los mensajes y el cuadro de escribir (o por qué no lo hay). Con un hilo
+ * abierto, su panel va al lado; en el teléfono la tapa entera (sigue debajo, para volver a donde se estaba).
+ */
+export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDelHilo = borrador, onBorradorDelHilo = onBorrador, mensaje, alLlegarAlMensaje }: {
   c: string;
+  /** El hilo abierto en el panel, por el mensaje que lo abre. */
+  hilo?: string | null;
+  borradorDelHilo?: () => Borrador; onBorradorDelHilo?: (b: Borrador) => void;
   /** Lo que hay a medias AHORA: el cuadro escribe ahí sin volver a pintar la conversación. */
   borrador: () => Borrador; onBorrador: (b: Borrador) => void;
   /** El mensaje de la dirección (?m=), si se vino a uno en concreto. */
-  mensaje: string | null; alLlegarAlMensaje: () => void;
+  mensaje: string | null; alLlegarAlMensaje: (hilo: string | null) => void;
 }) {
   const { t } = usePrefs();
-  const { chat, yo, soyAdmin, telefono, nombreDe, nombreDeFila, ve, abre, avisa } = useEntorno();
-  const { textoDe } = useTextoDeError();
-  const { estado, hilera, marcada, reciente, hace } = chat;
+  const { chat, yo, soyAdmin, telefono, nombreDeFila, ve, abre, avisa, cierraHilo } = useEntorno();
+  const { estado, marcada, reciente, hace } = chat;
+  const hay = useCapacidades();
+  const tramo = estado.tramos.get(c);
+  const hileraDelTramo = useMemo<Hilera | null>(() => (tramo ? { ...TRAMO, mensajes: [...tramo] } : null), [tramo]);
+  const hilera = chat.hilera;
   const fila = estado.filas.find((f) => f.conversacion_id === c) ?? null;
   const ficha = estado.fichas.get(c);
   const cual = fila ?? ficha ?? null;
   const nombre = cual ? nombreDeFila(fila ?? { tipo: ficha!.tipo, nombre: ficha!.nombre, miembros: null }) : "";
   const ids = fila?.miembros ?? estado.miembros.get(c) ?? null;
   const candidatos = useMemo(() => (ids ?? []).map((x) => estado.personas.get(x)).filter((p): p is Persona => !!p), [ids, estado.personas]);
-  const [vuelta, setVuelta] = useState(0);   // «Deshacer» devuelve el texto al cuadro: se monta otra vez con él
+  const { vuelta, aviso } = useDeshacer(borrador, onBorrador);
   const [resalta, setResalta] = useState<string | null>(null);
 
   const lista = marcada && hilera?.carga === "lista";
   useEffect(() => {
     if (!mensaje || !lista) return;
     let vivo = true;
-    void hace.trae(c, mensaje).then((esta) => {
+    setResalta(null);
+    void hace.trae(c, mensaje).then((donde) => {
       if (!vivo) return;
-      if (esta) setResalta(mensaje);
+      if (donde) setResalta(mensaje);
       else avisa(t("That message is no longer here.", "Ese mensaje ya no está aquí."));
-      alLlegarAlMensaje();
+      alLlegarAlMensaje(donde?.hilo ?? null);
     });
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se va a cada mensaje una vez; el idioma y los avisos no cuentan
@@ -52,18 +66,22 @@ export function Conversacion({ c, borrador, onBorrador, mensaje, alLlegarAlMensa
   const tema = ficha?.tema ?? fila?.tema ?? null;
   const conSigno = cual?.tipo === "canal" ? "#" + nombre : nombre;
 
-  const deshacer = async () => {
-    if (!reciente) return;
-    hace.olvidaReciente();
-    try {
-      await hace.borrar(reciente.c, reciente.id);
-      if (!borrador().texto) { onBorrador({ texto: reciente.cuerpo, elegidas: reciente.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }); setVuelta((n) => n + 1); }
-    } catch (e) { avisa(textoDe(e)); }
+  const permisos = {
+    archivada: motivo === "archivado", puedoPublicar: soyAdmin || !ficha?.solo_admin_publica, soyMiembro: !!fila,
+    puedoResponder: !!cual && !noExiste && (motivo === null || motivo === "anuncios"),
   };
+  const enPanel = hay.hilos && !noExiste && cual ? hilo : null;
+  const tapada = telefono && !!enPanel;
 
   return (
-    <main className="chat-conv" aria-label={conSigno || undefined}>
-      {telefono ? (
+    <>
+    <main className="chat-conv" aria-label={conSigno || undefined} inert={tapada}>
+      {tapada ? (
+        <EnLaBarra>
+          <button type="button" className="chat-barra-boton" aria-label={t("Back to the conversation", "Volver a la conversación")} onClick={cierraHilo}><Icono de="atras" tam={22} /></button>
+          <span className="chat-barra-nombre"><strong>{t("Thread", "Hilo")}</strong><small>{conSigno}</small></span>
+        </EnLaBarra>
+      ) : telefono ? (
         <EnLaBarra>
           <button type="button" className="chat-barra-boton" aria-label={t("Back to conversations", "Volver a las conversaciones")} onClick={() => ve(null)}><Icono de="atras" tam={22} /></button>
           {cual && !noExiste && (
@@ -94,17 +112,23 @@ export function Conversacion({ c, borrador, onBorrador, mensaje, alLlegarAlMensa
         </div>
       ) : !lista || !hilera ? <Esqueleto renglones={7} alto /> : (
         <>
-          <ListaDeMensajes c={c} hilera={hilera} candidatos={candidatos} resalta={resalta} archivada={motivo === "archivado"}
-            puedoPublicar={soyAdmin || !ficha?.solo_admin_publica} soyMiembro={!!fila} />
-          {reciente?.c === c && motivo !== "archivado" && (
-            <p className="chat-reciente" role="status">{t("Message sent", "Mensaje enviado")} · <button type="button" className="chat-enlace" onClick={() => void deshacer()}>{t("Undo", "Deshacer")}</button></p>
-          )}
+          {hileraDelTramo
+            ? <ListaDeMensajes key="tramo" tramo c={c} hilera={hileraDelTramo} candidatos={candidatos} resalta={resalta} permisos={permisos} />
+            : <ListaDeMensajes key="todo" c={c} hilera={hilera} candidatos={candidatos} resalta={resalta} permisos={permisos} />}
+          {tramo && <button type="button" className="chat-hay-nuevos" onClick={() => hace.dejaElTramo(c)}><Icono de="abajo" tam={16} /> {t("You're looking at earlier messages. Go to the latest", "Estás viendo mensajes de antes. Ir a los últimos")}</button>}
+          {reciente?.c === c && !reciente.hilo && motivo !== "archivado" && aviso}
           {cual && (motivo
             ? <SinCuadro c={c} motivo={motivo} />
-            : <CuadroDeEscribir key={vuelta} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} nombre={conSigno} onEnviar={(texto, menciones) => hace.enviar(c, texto, menciones)} />)}
+            : <CuadroDeEscribir key={vuelta} c={c} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} etiqueta={t(`Message to ${conSigno}`, `Mensaje para ${conSigno}`)}
+                onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, e.adjuntos.length ? { adjuntos: e.adjuntos } : {})} />)}
         </>
       )}
     </main>
+    {enPanel && (
+      <PanelDelHilo key={enPanel} c={c} raiz={enPanel} nombre={conSigno} esCanal={cual?.tipo === "canal"} candidatos={candidatos} permisos={permisos} resalta={resalta}
+        borrador={borradorDelHilo} onBorrador={onBorradorDelHilo} />
+    )}
+    </>
   );
 }
 

@@ -20,7 +20,7 @@ const CLAVE = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 /** Encender o apagar en una pantalla pone al día las demás (el control y la tarjeta). */
 const EVENTO = "rtg:avisos-web";
 
-const enPractica = () => {
+export const enPractica = () => {
   try { return leeEnsenanza(localStorage) || ensenanzaDeLasCookies(document.cookie) !== null || document.cookie.includes(COOKIE_CAPACITACION + "="); } catch { return false; }
 };
 /** Aquí los avisos van por otro camino (la app de Android, la de escritorio) o no es un dispositivo (la vista móvil). */
@@ -40,7 +40,7 @@ function delNavegador(): Navegador {
 }
 
 /** `null`: no hay nadie dentro. `undefined`: no se pudo saber (sin red, el refresco falló); no es lo mismo. */
-async function quienEntro(): Promise<string | null | undefined> {
+export async function quienEntro(): Promise<string | null | undefined> {
   if (DEMO) return "demo";
   try { return quienDice(await createClient().auth.getSession()); } catch { return undefined; }
 }

@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   rpc: async (n: string, a: { p_user: string }) => { f.pedidos.push("rpc " + n + " " + a.p_user); return f.rpcFalla ? { data: null, error: { message: "no" } } : { data: 3, error: null }; },
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: f.rol } }) }) }), update: () => ({ eq: () => ({ select: async () => ({ data: [{ id: "d" }], error: null }) }) }) }),
   auth: {
-  signOut: async () => ({ error: null }), getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: f.usuario ? { id: f.usuario } : null } }),
+  signOut: async () => { f.pedidos.push("signOut"); return { error: null }; }, getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: f.usuario ? { id: f.usuario } : null } }),
   refreshSession: async () => ({ data: { session: null }, error: f.refreshFalla ? { message: "caducado" } : null }) } }) }));
 vi.mock("@/lib/impersonation-log", () => ({ apuntarImpersonacion: async () => true }));
 vi.mock("@/lib/impersonation-revoke", () => ({ revocarSesionImpersonada: async () => true }));
@@ -31,7 +31,7 @@ import { POST as volver } from "@/app/api/impersonate/return/route";
 import { GET as volverSolo } from "@/app/api/impersonate/auto-return/route";
 import { POST as saltar } from "@/app/api/impersonate/switch/route";
 import { olvidaTodosMisAparatos } from "@/lib/avisos-web/acciones";
-import { COOKIE_DEL_DISPOSITIVO, cuentaApagada } from "@/lib/avisos-web/olvida";
+import { COOKIE_DE_LA_APP, COOKIE_DEL_DISPOSITIVO, cuentaApagada } from "@/lib/avisos-web/olvida";
 import { cambiaEstadoDeDispositivo, cierraSesionesDe } from "@/app/security/actions";
 import { COOKIE_ENSENANZA } from "@/lib/ensenanza-general";
 import { COOKIE_RETORNO, empaquetar } from "@/lib/impersonation-cookie";
@@ -63,6 +63,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+const TOKEN = "cAbC-1_2:" + "A".repeat(120);
+const BORRA_APP = "DELETE /rest/v1/device_tokens?token=eq." + encodeURIComponent(TOKEN);
 const BORRA = "DELETE /rest/v1/push_subscriptions?id=eq." + FILA;
 const TODOS = (id: string) => ["DELETE /rest/v1/push_subscriptions?employee_id=eq." + id, "DELETE /rest/v1/device_tokens?user_id=eq." + id];
 const pide = (ruta: string) => new Request("http://localhost" + ruta, { method: "POST", body: "{}" });
@@ -84,22 +86,53 @@ describe("cada salida quita los avisos de este navegador", () => {
 
   it("volver bien a la cuenta del admin no la quita: el dispositivo es suyo", async () => {
     vuelta();
+    f.galletas.set(COOKIE_DE_LA_APP, TOKEN);
     await volver(pide("/api/impersonate/return"));
     expect(pedidos).toEqual([]);
     expect(f.galletas.has(COOKIE_DEL_DISPOSITIVO)).toBe(true);
+    expect(f.galletas.has(COOKIE_DE_LA_APP)).toBe(true);
+  });
+
+  it("en la app de Android, cerrar sesión borra ANTES el token de ese teléfono, y solo ese", async () => {
+    f.galletas.delete(COOKIE_DEL_DISPOSITIVO);
+    f.galletas.set(COOKIE_DE_LA_APP, TOKEN);
+    await salir(pide("/auth/signout"));
+    expect(pedidos).toEqual([BORRA_APP, "signOut"]);
+    expect(f.galletas.has(COOKIE_DE_LA_APP)).toBe(false);
+  });
+  it.each<[string, () => void]>([
+    ["la base contesta mal", () => { f.falla = true; }],
+    ["no hay red", () => vi.stubGlobal("fetch", async () => { throw new TypeError("fetch failed"); })],
+    ["la base no contesta", () => vi.stubGlobal("fetch", (_u: string, i: RequestInit) => new Promise((_b, mal) => { i.signal!.addEventListener("abort", () => mal(i.signal!.reason)); }))],
+    ["no hay llave", () => vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")],
+  ])("si %s, la sesión se cierra igual y la cookie se queda para reintentar", async (_n, prepara) => {
+    f.galletas.set(COOKIE_DE_LA_APP, TOKEN);
+    prepara();
+    const r = await salir(pide("/auth/signout"));
+    expect([r.status, r.headers.get("location")]).toEqual([303, "http://localhost/login"]);
+    expect(pedidos).toContain("signOut");
+    expect(f.galletas.has(COOKIE_DE_LA_APP)).toBe(true);
+  });
+  it("una cookie que no es un token no llega a la base", async () => {
+    f.galletas.delete(COOKIE_DEL_DISPOSITIVO);
+    f.galletas.set(COOKIE_DE_LA_APP, "con espacio " + "a".repeat(40));
+    await salir(pide("/auth/signout"));
+    expect(pedidos).toEqual(["signOut"]);
   });
 
   it("el cierre de las 20:00, en el middleware", async () => {
     const req = new NextRequest(new URL("https://hub.test/home"));
     req.cookies.set("sb-access-token", "x");
     req.cookies.set(COOKIE_DEL_DISPOSITIVO, FILA);
+    req.cookies.set(COOKIE_DE_LA_APP, TOKEN);
     const r = await updateSession(req, {
       getUser: async () => true, ahora: new Date("2026-09-11T14:00:00Z"),
       gate: async () => ({ session_created_at: "2026-09-10T15:00:00Z", deliveries_role: "sales", clockin_role: null }),
     });
     expect(r.headers.get("location")).toContain("/login");
-    expect(pedidos).toEqual([BORRA]);
+    expect(pedidos).toEqual([BORRA, BORRA_APP]);
     expect(r.cookies.get(COOKIE_DEL_DISPOSITIVO)?.value).toBe("");
+    expect(r.cookies.get(COOKIE_DE_LA_APP)?.value).toBe("");
   });
 
   it("cerrar sesión en todos los dispositivos: las suyas, su app de Android y la de aquí", async () => {
@@ -165,9 +198,9 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "revoked")).toEqual({ ok: true });
     expect(pedidos).toEqual(["like %#%.abcd-1234"]);
   });
-  it("cerrar sesión en un solo equipo no toca la app de Android", async () => {
+  it("cerrar sesión en la computadora no toca la app de Android", async () => {
     await salir(pide("/auth/signout"));
-    expect(pedidos).toEqual([BORRA]);
+    expect(pedidos).toEqual([BORRA, "signOut"]);
   });
 });
 

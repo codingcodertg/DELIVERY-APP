@@ -53,9 +53,10 @@ function CapturasDemo({ sesionIds, onCambio, ...resto }: CapturasDeSesionProps) 
   async function deleteShot(s: Screenshot) {
     const forfeitSeconds = (Number(APP_SETTINGS.screenshotIntervalMin) || 10) * 60;
     const msg = s.sessionId ? t("mgr.shots.delConfirm", { d: fmtHM(forfeitSeconds) }) : t("mgr.shots.delConfirmNoSess");
+    const sesion = s.sessionId ? mySessions.find((x) => x.id === s.sessionId) : null;
+    if (sesion?.payrollId) { notify(t("mgr.shots.sessionPaid")); return; }
     if (!confirm(msg)) return;
     await deleteScreenshot(s.id, s.path);
-    const sesion = s.sessionId ? mySessions.find((x) => x.id === s.sessionId) : null;
     if (sesion) {
       const dur = Math.max(0, sesion.durationSeconds - forfeitSeconds);
       await updateSession(sesion.id, { durationSeconds: dur, activeSeconds: Math.max(0, Math.min(sesion.activeSeconds, dur)) });
@@ -81,6 +82,7 @@ function CapturasDemo({ sesionIds, onCambio, ...resto }: CapturasDeSesionProps) 
 
 function CapturasReal({ sesionIds, onCambio, ...resto }: CapturasDeSesionProps) {
   const t = useT();
+  const { notify } = useData();
   const supabase = useMemo(() => createClient(), []);
   const [shots, setShots] = useState<Screenshot[]>([]);
   const [estado, setEstado] = useState<"cargando" | "ok" | "error">("cargando");
@@ -129,27 +131,36 @@ function CapturasReal({ sesionIds, onCambio, ...resto }: CapturasDeSesionProps) 
     } finally { setPurging(false); }
   }
 
-  // Delete a shot AND forfeit its ~segment of paid time (Upwork-style).
+  // Delete a shot AND forfeit its ~segment of paid time (Upwork-style). Lo que ya está dentro de un pago no cambia: entonces no
+  // se borra nada y se dice por qué. El tiempo va primero y con la condición de «sin pagar» en la misma escritura; si después la
+  // captura no se deja borrar, se devuelve.
   async function deleteShot(s: Screenshot) {
     const segMin = Number(APP_SETTINGS.screenshotIntervalMin) || 10;
     const forfeitSeconds = segMin * 60;
     const msg = s.sessionId ? t("mgr.shots.delConfirm", { d: fmtHM(forfeitSeconds) }) : t("mgr.shots.delConfirmNoSess");
-    if (!confirm(msg)) return;
     try {
+      let tiempo: { duration_seconds: number | null; active_seconds: number | null; payroll_id: string | null } | null = null;
+      if (s.sessionId) {
+        const { data, error: errLee } = await supabase.from("sessions").select("duration_seconds,active_seconds,payroll_id").eq("id", s.sessionId).maybeSingle();
+        if (errLee) throw errLee;
+        tiempo = data;
+      }
+      if (tiempo?.payroll_id) { notify(t("mgr.shots.sessionPaid")); return; }
+      if (!confirm(msg)) return;
+      if (s.sessionId && tiempo) {
+        const dur = Math.max(0, (tiempo.duration_seconds || 0) - forfeitSeconds);
+        const act = Math.max(0, Math.min(tiempo.active_seconds || 0, dur));
+        const { data: restadas, error: errSes } = await supabase.from("sessions").update({ duration_seconds: dur, active_seconds: act }).eq("id", s.sessionId).is("payroll_id", null).select("id");
+        if (errSes) throw errSes;
+        if (!restadas?.length) { notify(t("mgr.shots.sessionPaid")); return; } // se pagó mientras se confirmaba
+      }
       // Sin error no quiere decir borrada: RLS deja 0 filas en silencio. Se pide lo borrado y se comprueba.
       const { data: borradas, error: errDel } = await supabase.from("screenshots").delete().eq("id", s.id).select("id");
-      if (errDel) throw errDel;
-      if (!borradas || borradas.length === 0) throw new Error("no se borró la captura (sin permiso o ya no existe)");
-      if (s.path) { try { await supabase.storage.from("timetracker-screenshots").remove([s.path]); } catch { /* best-effort */ } }
-      if (s.sessionId && forfeitSeconds > 0) {
-        const { data } = await supabase.from("sessions").select("duration_seconds,active_seconds").eq("id", s.sessionId).single();
-        if (data) {
-          const dur = Math.max(0, ((data.duration_seconds as number) || 0) - forfeitSeconds);
-          const act = Math.max(0, Math.min((data.active_seconds as number) || 0, dur));
-          const { error: errSes } = await supabase.from("sessions").update({ duration_seconds: dur, active_seconds: act }).eq("id", s.sessionId);
-          if (errSes) throw errSes;
-        }
+      if (errDel || !borradas || borradas.length === 0) {
+        if (s.sessionId && tiempo) await supabase.from("sessions").update({ duration_seconds: tiempo.duration_seconds, active_seconds: tiempo.active_seconds }).eq("id", s.sessionId).is("payroll_id", null);
+        throw errDel ?? new Error("no se borró la captura (sin permiso o ya no existe)");
       }
+      if (s.path) { try { await supabase.storage.from("timetracker-screenshots").remove([s.path]); } catch { /* best-effort */ } }
       setShots((prev) => prev.filter((x) => x.id !== s.id));
       onCambio?.();
     } catch (e) {

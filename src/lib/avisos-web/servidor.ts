@@ -44,6 +44,15 @@ const paraLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
 const tabla = () => createAdminClient().schema("clockin").from("push_subscriptions");
 
+/** Pone el token de la app de Android a nombre de `userId`, aunque antes fuera de otra persona (el teléfono cambió de manos). */
+export async function guardaTokenDeApp(userId: string, token: string): Promise<boolean> {
+  const { error } = await createAdminClient().from("device_tokens").upsert(
+    { token, user_id: userId, platform: "android", updated_at: new Date().toISOString() }, { onConflict: "token" },
+  );
+  if (error) console.error("[avisos-web] no se guardó el teléfono", error.code ?? error.message);
+  return !error;
+}
+
 /** ¿El admin revocó este dispositivo en Security? Entonces no vuelve a apuntarse solo. */
 export async function dispositivoRevocado(id: string | null | undefined): Promise<boolean> {
   if (!idDeDispositivoValido(id)) return false;

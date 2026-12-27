@@ -52,7 +52,7 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-franja { flex: none; padding: 6px 16px; background: var(--amber-soft); color: var(--text); font-size: 13px; text-align: center; }
 .chat-dicho { background: var(--accent-soft); }
 .chat-dicho.vacia { padding: 0; }
-.chat-dos { flex: 1; min-height: 0; display: flex; }
+.chat-dos { flex: 1; min-height: 0; display: flex; position: relative; }
 
 .chat-menu-caja { position: relative; }
 .chat-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 230px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--chat-sombra); }
@@ -82,6 +82,8 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-fila-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-fila.nueva { color: var(--text); font-weight: 700; }
 .chat-fila.callada { color: var(--gray); }
+.chat-fila-callada { flex: none; display: inline-grid; place-items: center; }
+.chat-fila-hilos { margin-bottom: 12px; }
 .chat-fila[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 .chat-fila time { flex: none; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
 .chat-lado-pie { flex: none; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 11.5px; line-height: 1.45; }
@@ -134,7 +136,7 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 
 /* ---- El cuadro de escribir ---- */
 .chat-cuadro { flex: none; padding: 6px 18px calc(14px + env(safe-area-inset-bottom, 0px)); }
-.chat-cuadro-caja { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border: 1px solid var(--chat-campo); border-radius: 12px; background: var(--card); }
+.chat-cuadro-caja { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 5px; border: 1px solid var(--chat-campo); border-radius: 12px; background: var(--card); }
 .chat-cuadro-caja:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .chat-campo { position: relative; flex: 1; min-width: 0; }
 .chat-campo textarea { display: block; resize: none; max-height: min(40vh, 260px); overflow-y: auto; font-size: 15px; line-height: 22px; }
@@ -150,6 +152,59 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-campo-lista li[aria-selected="true"], .chat-opciones li[aria-selected="true"] { background: var(--accent-soft); }
 .chat-sin-cuadro { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--paper); color: var(--ink-soft); text-align: center; line-height: 1.45; }
 
+/* Los archivos por enviar van en su propio renglón, encima del campo. */
+.chat-cuadro-tira { flex: 0 0 100%; min-width: 0; }
+.chat-cuadro .chat-cuadro-casilla { width: fit-content; align-items: center; gap: 8px; margin: 2px 0 -6px; padding: 4px 2px; color: var(--ink-soft); font-size: 13px; }
+
+/* ---- Reacciones ---- */
+.chat-emoji { display: inline-grid; place-items: center; flex: none; width: 30px; height: 32px; border-radius: 8px; color: var(--text); font-size: 17px; line-height: 1; }
+.chat-emoji:hover { background: var(--card-hover); }
+.chat-emoji[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.chat-rapidas { display: flex; align-items: center; margin-right: 2px; padding-right: 2px; border-right: 1px solid var(--line); }
+.chat-rapidas.en-hoja { justify-content: space-between; margin: 0 0 8px; padding: 0 0 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+.chat-rapidas.en-hoja :is(.chat-emoji, .chat-icono) { width: 44px; height: 44px; }
+.chat-rapidas.en-hoja .chat-emoji { font-size: 22px; }
+.chat-reacciones { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.chat-reaccion { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 42px; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--text); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chat-reaccion > :first-child { font-size: 14px; }
+.chat-reaccion:not(:disabled):hover { border-color: var(--chat-campo); }
+.chat-reaccion[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.chat-reaccion.mas { color: var(--ink-soft); }
+.chat-quien-reacciono { display: grid; gap: 4px; max-height: 26vh; margin-bottom: 8px; overflow-y: auto; color: var(--ink-soft); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.chat-emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); margin-bottom: 12px; }
+.chat-emojis .chat-emoji { width: 100%; height: 44px; font-size: 22px; }
+
+/* ---- Hilos: el pie de un mensaje, el panel y la vista ---- */
+.chat-pie-hilo { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-width: 100%; min-height: 32px; margin: 2px 0 2px -5px; padding: 3px 8px 3px 5px; border-radius: 8px; color: var(--blue); font-size: 13px; text-align: left; }
+.chat-pie-hilo:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.chat-pie-hilo small { color: var(--ink-soft); font-size: 12px; }
+.chat-pie-hilo.nuevo { background: var(--accent-soft); color: var(--text); }
+.chat-pie-hilo-fotos { display: flex; gap: 3px; }
+.chat-de-hilo { display: flex; align-items: center; gap: 5px; color: var(--ink-soft); font-size: 12.5px; line-height: 20px; text-align: left; }
+button.chat-de-hilo:hover { color: var(--text); text-decoration: underline; }
+.chat-borrado-hueco { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--line); color: var(--ink-soft); }
+.chat-borrado > .chat-nota { align-self: center; }
+.chat-borrado .chat-nota { font-style: italic; }
+.chat-cuantas { display: flex; align-items: center; gap: 10px; padding: 8px 18px 2px; color: var(--ink-soft); font-size: 12px; font-weight: 600; }
+.chat-cuantas::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.chat-panel-hilo { flex: none; width: clamp(320px, 34vw, 440px); min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--card); outline: 0; }
+.chat-panel-hilo-cabeza { flex: none; display: flex; align-items: center; gap: 4px; height: 53px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); }
+.chat-panel-hilo-cabeza > :first-child { flex: 1; min-width: 0; }
+.chat-panel-hilo-cabeza h2 { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 700; }
+.chat-panel-hilo-cabeza h2 small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font: 400 13px/1.4 'Inter', system-ui, sans-serif; }
+/* Con el hilo al lado, la barra de acciones de un mensaje no cabe con las seis: queda «más». */
+@media (max-width: 1360px) { .chat-conv:has(+ .chat-panel-hilo) .chat-acciones .chat-emoji { display: none; } }
+
+.chat-hilos li { border-bottom: 1px solid var(--row-line); }
+.chat-hilo-fila { display: grid; gap: 3px; width: 100%; padding: 12px 18px; color: var(--text); text-align: left; }
+.chat-hilo-fila:hover { background: var(--card-hover); }
+.chat-hilo-fila-donde { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.chat-hilo-fila-donde > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-hilo-fila.nuevo .chat-hilo-fila-donde { color: var(--text); }
+.chat-hilo-fila-texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; }
+.chat-hilo-fila > small { color: var(--ink-soft); font-size: 12.5px; }
+
 /* ---- Diálogos ---- */
 .chat-marco .modal.chat-dialogo { max-width: 540px; padding: 18px 20px 20px; outline: 0; }
 .chat-marco .modal.chat-dialogo.estrecho { max-width: 440px; }
@@ -161,6 +216,9 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-dato label, .chat-rotulo { display: block; margin: 0 0 4px; color: var(--text); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .chat-casilla { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 6px 0; color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .chat-casilla input { flex: none; width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
+.chat-casilla small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12.5px; }
+.chat-avisos { margin-bottom: 12px; padding: 8px 0 2px; border-block: 1px solid var(--line); }
+.chat-avisos .chat-nota { margin-top: 6px; }
 .chat-opciones { max-height: min(320px, 40vh); overflow-y: auto; margin-top: 8px; }
 .chat-elegidas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .chat-elegidas li { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; }
@@ -186,8 +244,9 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-piezas > p { margin: 10px 0; }
 .chat-piezas a.btn { text-decoration: none; }
 .chat-pieza { margin-top: 24px; }
+.chat-pieza-caja > .chat-buscar-panel { flex: 1; }
 .chat-pieza h3 { margin-bottom: 8px; font-size: 15px; }
-.chat-pieza-caja { display: flex; height: 460px; max-width: 900px; border: 1px solid var(--line); overflow: hidden; }
+.chat-pieza-caja { position: relative; display: flex; height: 460px; max-width: 900px; border: 1px solid var(--line); overflow: hidden; }
 
 /* ---- Teléfono y pantallas estrechas: una cosa a la vez, y todo se puede tocar con el dedo ---- */
 @media (max-width: 899px) {
@@ -207,6 +266,16 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
   .chat-cuadro .chat-campo textarea { padding-block: 11px; }
   .chat-hay-nuevos, .chat-menu > *, .chat-campo-lista li, .chat-opciones li, .chat-casilla { min-height: 44px; }
   .chat-marco .btn, .chat-reciente .chat-enlace, .chat-fallo .chat-enlace { min-height: 44px; }
+  .chat-cuantas, .chat-hilo-fila { padding-inline: 12px; }
+  .chat-pie-hilo { min-height: 44px; font-size: 14px; }
+  button.chat-de-hilo { min-height: 44px; font-size: 13.5px; }
+  .chat-reacciones { gap: 8px; margin-block: 8px 6px; }
+  .chat-reaccion { height: 36px; min-width: 48px; font-size: 14px; }
+  .chat-reaccion::after { content: ""; position: absolute; inset: -5px -4px; }
+  .chat-reaccion > :first-child { font-size: 16px; }
+  /* El hilo tapa la conversación entera; debajo sigue donde estaba. */
+  .chat-panel-hilo { position: absolute; inset: 0; z-index: 5; width: auto; border-left: 0; }
+  .chat-panel-hilo-cabeza { height: 48px; padding: 0 4px 0 12px; }
   .chat-velo { padding: 12px; }
   .chat-velo:has(.hoja) { align-items: flex-end; padding: 0; }
   .chat-marco .modal.chat-dialogo.hoja { max-width: none; margin: auto 0 0; border-radius: 14px 14px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }

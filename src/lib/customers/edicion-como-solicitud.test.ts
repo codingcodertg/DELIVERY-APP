@@ -130,7 +130,7 @@ describe("las pantallas", () => {
     expect(ficha).toContain("data-nota-de-edicion");
     expect(ficha).toContain('edicionComoSolicitud ? t("Send request", "Enviar solicitud") : t("Save", "Guardar")');
     expect(ficha).toContain("{cliente && !editando && !esVendedor && <HistorialDelCliente clienteId={cliente.id} almacen={almacen} t={t} />}");
-    expect(ficha.indexOf("if (edicionComoSolicitud) { await solicitarLaEdicion(); return; }")).toBeLessThan(ficha.indexOf("almacen.guardar(cliente.id, parche)"));
+    expect(ficha.indexOf("if (edicionComoSolicitud) { await solicitarLaEdicion(); return; }")).toBeLessThan(ficha.indexOf("almacen.guardar(cliente.id, parche, abierta)"));
   });
   it("la ventana de solicitudes pinta cada cambio antes → después, la nota, y aprueba la edición con su función", () => {
     expect(ventana).toContain("data-cambios-pedidos");

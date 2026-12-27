@@ -10,11 +10,17 @@ import { clockinRestHeaders } from "@/lib/clockin/rest";
 
 /** El id de la fila de ESTE navegador, en una cookie que solo lee el servidor. Es lo único que hace falta para borrarla. */
 export const COOKIE_DEL_DISPOSITIVO = "rtg_avisos_web_id";
+/** El token de la app de Android de ESTE teléfono, por lo mismo: las salidas pasan por el servidor, que si no no sabría cuál es. */
+export const COOKIE_DE_LA_APP = "rtg_avisos_app";
 export const AJUSTES_DE_LA_COOKIE = {
   httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: 400 * 86400,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Firebase no promete qué letras usa: basta con que sea de una pieza. En el filtro va siempre codificado. */
+const TOKEN_DE_APP = /^[\x21-\x7e]{32,1024}$/;
+/** Lo que puede ser un token de Firebase, o null. */
+export const tokenDeApp = (t: unknown): string | null => (typeof t === "string" && TOKEN_DE_APP.test(t) ? t : null);
 /** Lo que se espera a la base: la salida no se queda colgada por esto. */
 const LIMITE_MS = 1500;
 
@@ -36,10 +42,16 @@ export async function olvidaEsteDispositivo(id: string | null | undefined): Prom
   return !id || !UUID.test(id) ? true : borraFilas(`id=eq.${id}`);
 }
 
+/** Borra ESE token de la app de Android, y ninguno más. `true` también si no estaba. Nunca lanza. */
+export async function olvidaTokenDeApp(token: string | null | undefined): Promise<boolean> {
+  const t = tokenDeApp(token);
+  return !t ? true : borraFilas(`token=eq.${encodeURIComponent(t)}`, "device_tokens");
+}
+
 /**
  * Todos los aparatos de una persona, navegadores y app de Android: solo cuando se cierran TODAS sus sesiones. Quien llama
  * ya comprobó que puede. La app vuelve a registrar su token al entrar de nuevo (`PushRegistrar`). Al cerrar sesión en un
- * solo equipo no se toca: el servidor no sabe cuál de los tokens es el suyo.
+ * solo equipo se borra solo el de ese teléfono (`olvidaEsteNavegador`).
  */
 export async function olvidaTodosLosDe(userId: string): Promise<boolean> {
   if (!UUID.test(userId)) return false;
@@ -48,7 +60,8 @@ export async function olvidaTodosLosDe(userId: string): Promise<boolean> {
 }
 
 /**
- * LA función de las salidas: borra la fila que nombra la cookie y quita la cookie. Vale con `cookies()` de Next y con
+ * LA función de las salidas: borra lo que nombran las cookies de este equipo (la suscripción del navegador y, en la app de
+ * Android, el token del teléfono) y quita cada cookie. Vale con `cookies()` de Next y con
  * las de una petición y su respuesta (middleware). Si la base no contesta, la cookie se queda, para reintentarlo desde
  * `/login` (`ponAlDia`). Nunca lanza: nadie se queda dentro por esto.
  */
@@ -57,10 +70,12 @@ export async function olvidaEsteNavegador(
   quita: { delete: (n: string) => unknown },
 ): Promise<boolean> {
   const id = galletas.get(COOKIE_DEL_DISPOSITIVO)?.value;
-  if (!id || !UUID.test(id)) return true;
-  const ok = await olvidaEsteDispositivo(id);
-  if (ok) quita.delete(COOKIE_DEL_DISPOSITIVO);
-  return ok;
+  const token = tokenDeApp(galletas.get(COOKIE_DE_LA_APP)?.value);
+  // A la vez: la salida espera como mucho `LIMITE_MS`, no el doble.
+  const [web, app] = await Promise.all([olvidaEsteDispositivo(id), olvidaTokenDeApp(token)]);
+  if (web && id && UUID.test(id)) quita.delete(COOKIE_DEL_DISPOSITIVO);
+  if (app && token) quita.delete(COOKIE_DE_LA_APP);
+  return web && app;
 }
 
 /**

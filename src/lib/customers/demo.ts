@@ -1,7 +1,8 @@
 import { tratoDeCotizacion, tratoDeOrden } from "./tratos";
 import { conVendedores, nombresDeVendedores, type Vendedor } from "./vendedores";
 import { creaUnaPorUna } from "./alta";
-import type { AlmacenDeClientes } from "./almacen";
+import { camposCambiados } from "./candado";
+import { enConflicto, type AlmacenDeClientes } from "./almacen";
 import type { ArchivoDeCliente } from "./archivos";
 import { claveDeEmpresa, juntaEnMemoria, motivoDeLaCola, sospechosos } from "./duplicados";
 import type { Sugerencia } from "./empresas";
@@ -329,13 +330,14 @@ export function almacenDemoNuevo(semilla: readonly SolicitudDeCliente[] = [], qu
       lista = lista.map((c) => {
         if (!set.has(c.id)) return c;
         n++;
-        return conVendedores([{ ...c, ...(parche as Partial<Cliente>) }], NOMBRES_DEMO)[0];
+        return conVendedores([{ ...c, ...(parche as Partial<Cliente>), updated_at: new Date().toISOString() }], NOMBRES_DEMO)[0];
       });
       return { ok: true, valor: n };
     },
-    async guardar(id, parche: Parche) {
+    async guardar(id, parche: Parche, tenia) {
       const i = lista.findIndex((c) => c.id === id);
       if (i < 0) return sinFila;
+      if (tenia && tenia.updated_at !== lista[i].updated_at && camposCambiados(tenia, lista[i]).length) return enConflicto({ ...lista[i] });
       const nuevo = conVendedores([{ ...lista[i], ...(parche as Partial<Cliente>), updated_at: new Date().toISOString() } as Cliente], NOMBRES_DEMO)[0];
       {
         const d = diff(lista[i], nuevo);

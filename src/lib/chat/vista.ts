@@ -3,8 +3,9 @@ import { formateadorDeFecha } from "@/lib/formateador";
 import type { Idioma } from "@/lib/idioma";
 import {
   MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, NOMBRE_DEL_CHAT,
-  type CodigoDeError, type Conversacion, type FilaDeResumen, type Mensaje, type Persona, type Senal,
+  type AvisosDeConversacion, type CodigoDeError, type Conversacion, type FilaDeResumen, type Mensaje, type Persona, type ResumenDeHilo, type Senal,
 } from "./contrato";
+import { esRespuestaSoloDeHilo } from "./hilos";
 
 /**
  * iFloor Chat · las reglas de la pantalla, puras (sin React, sin red): qué nombre se pinta, en qué orden, cómo se
@@ -38,8 +39,8 @@ export function nombreDeConversacion(c: ParaNombrar, yo: string, personas: Perso
 
 // ---- La barra lateral -----------------------------------------------------------------------------------------------
 
-/** El número: en un directo, los mensajes sin leer; en un canal, las veces que me mencionan. */
-export const numeroDe = (f: FilaDeResumen): number => (f.tipo === "canal" ? f.menciones : f.sin_leer);
+/** El número: en un directo, los mensajes sin leer; en un canal, y en cualquiera silenciada, las veces que me mencionan. */
+export const numeroDe = (f: FilaDeResumen): number => (f.tipo === "canal" || f.silenciado ? f.menciones : f.sin_leer);
 /** ¿Hay algo nuevo (negrita)? Silenciada, solo si me toca a mí (lleva número). */
 export const tieneNuevo = (f: FilaDeResumen): boolean => (f.sin_leer > 0 && !f.silenciado) || numeroDe(f) > 0;
 export const conAlgoNuevo = (filas: readonly FilaDeResumen[]): number => filas.filter((f) => !f.archivado && tieneNuevo(f)).length;
@@ -72,8 +73,12 @@ export function ordenaBarra(
 
 // ---- Contadores -----------------------------------------------------------------------------------------------------
 
-/** Una señal «mensaje» sobre su fila. Lo mío no cuenta, lo repetido tampoco, y lo que estoy mirando nace leído. */
+/**
+ * Una señal «mensaje» sobre su fila. Lo mío no cuenta, lo repetido tampoco, y lo que estoy mirando nace leído. Una respuesta
+ * que se queda en su hilo no es un mensaje sin leer del canal; si me menciona, eso sí cuenta (chat_resumen hace lo mismo).
+ */
 export function contadoresTrasSenal(f: FilaDeResumen, s: Extract<Senal, { t: "mensaje" }>, a: { yo: string; mirando: boolean; ahora: string }): FilaDeResumen {
+  if (esRespuestaSoloDeHilo(s)) return s.x && s.a !== a.yo && s.s > f.leido_hasta ? { ...f, menciones: f.menciones + 1 } : f;
   if (s.s <= (f.ultimo_seq ?? 0)) return f;
   const base = { ...f, ultimo_seq: s.s, ultimo_en: a.ahora, oculto: false };
   if (s.a === a.yo || s.s <= f.leido_hasta || a.mirando) return base;
@@ -93,7 +98,9 @@ export function contadoresConPuntero(f: FilaDeResumen, leidoHasta: number, mensa
 export type Renglon =
   | { clase: "dia"; clave: string; dia: string }
   | { clase: "nuevos"; clave: string }
-  | { clase: "mensaje"; clave: string; mensaje: Mensaje; cabeza: boolean };
+  | { clase: "mensaje"; clave: string; mensaje: Mensaje; cabeza: boolean }
+  /** El sitio de un mensaje borrado que abrió un hilo: sus respuestas siguen. */
+  | { clase: "borrado"; clave: string; hilo: ResumenDeHilo };
 
 /** Dónde va la raya «Nuevos»: antes del primer mensaje de otra persona después de «raya» (null = sin raya). */
 export function primeroNuevo(mensajes: readonly Mensaje[], raya: number | null, yo: string): string | null {
@@ -104,22 +111,43 @@ export function primeroNuevo(mensajes: readonly Mensaje[], raya: number | null, 
 const minuto = (iso: string) => Math.floor(Date.parse(iso) / 60000);
 export const diaDe = (iso: string): string => isoInTZ(new Date(iso));
 
-/** Separador al cambiar de día, raya «Nuevos» en su sitio, y foto y nombre solo al cambiar de autor o de minuto. */
-export function renglones(mensajes: readonly Mensaje[], a: { raya: number | null; yo: string }): Renglon[] {
+/**
+ * Separador al cambiar de día, raya «Nuevos» en su sitio, y foto y nombre solo al cambiar de autor o de minuto. «borrados»:
+ * los hilos cuyo primer mensaje se borró; cada uno sale donde estaba ese mensaje.
+ */
+export function renglones(mensajes: readonly Mensaje[], a: { raya: number | null; yo: string; borrados?: readonly ResumenDeHilo[] }): Renglon[] {
   const nuevo = primeroNuevo(mensajes, a.raya, a.yo);
   const out: Renglon[] = [];
   let previo: Mensaje | null = null;
   let dia = "";
+  const ponDia = (iso: string, id: string): boolean => {
+    const d = diaDe(iso);
+    if (d === dia) return false;
+    out.push({ clase: "dia", clave: "dia-" + d + "-" + id, dia: d });
+    dia = d;
+    return true;
+  };
+  const estan = new Set(mensajes.map((m) => m.id));
+  const huecos = (a.borrados ?? []).filter((h) => h.raiz_borrada && h.respuestas > 0 && !estan.has(h.raiz_id)).sort((x, y) => x.raiz_seq - y.raiz_seq);
+  let i = 0;
+  const ponHuecos = (hasta: number): boolean => {
+    const desde = i;
+    for (; i < huecos.length && huecos[i].raiz_seq < hasta; i++) {
+      ponDia(huecos[i].raiz_creado_en, huecos[i].raiz_id);
+      out.push({ clase: "borrado", clave: huecos[i].raiz_id, hilo: huecos[i] });
+    }
+    return i > desde;
+  };
   for (const m of mensajes) {
-    const d = diaDe(m.creado_en);
-    let corta = false;
-    if (d !== dia) { out.push({ clase: "dia", clave: "dia-" + d + "-" + m.id, dia: d }); dia = d; corta = true; }
+    let corta = ponHuecos(m.seq);
+    if (ponDia(m.creado_en, m.id)) corta = true;
     if (m.id === nuevo) { out.push({ clase: "nuevos", clave: "nuevos" }); corta = true; }
     const cabeza = corta || !previo || previo.autor_id !== m.autor_id || previo.autor_nombre !== m.autor_nombre
       || previo.tipo !== m.tipo || minuto(previo.creado_en) !== minuto(m.creado_en);
     out.push({ clase: "mensaje", clave: m.id, mensaje: m, cabeza });
     previo = m;
   }
+  ponHuecos(Infinity);
   return out;
 }
 
@@ -142,6 +170,13 @@ export function cuandoCorto(iso: string | null, hoy: string, lang: Idioma): stri
   if (!iso) return "";
   if (diaDe(iso) === hoy) return horaDe(iso, lang);
   return formateadorDeFecha(local(lang), { day: "numeric", month: "short", timeZone: BUSINESS_TZ }).format(new Date(iso));
+}
+
+/** «última a las 3:45 p. m.», o el día si no fue hoy. */
+export function ultimaRespuesta(iso: string, hoy: string, lang: Idioma): string {
+  const cuando = cuandoCorto(iso, hoy, lang);
+  if (diaDe(iso) !== hoy) return lang === "es" ? `última el ${cuando}` : `last on ${cuando}`;
+  return lang === "es" ? `última a ${/^1:/.test(cuando) ? "la" : "las"} ${cuando}` : `last at ${cuando}`;
 }
 
 // ---- El texto de un mensaje -----------------------------------------------------------------------------------------
@@ -334,6 +369,29 @@ export function motivoSinEscribir(a: {
     if (otros.length && !otros.some((x) => { const p = a.personas.get(x); return p && !p.left_at; })) return "sin-personas";
   }
   return null;
+}
+
+// ---- Silenciar y avisos ---------------------------------------------------------------------------------------------
+
+export const NIVELES_DE_AVISOS: readonly AvisosDeConversacion[] = ["predeterminado", "todo", "menciones", "nada"];
+export function nombreDelNivel(n: AvisosDeConversacion, t: Traduce): string {
+  switch (n) {
+    case "predeterminado": return t("Default", "Predeterminado");
+    case "todo": return t("Every message", "Todos los mensajes");
+    case "menciones": return t("Only mentions", "Solo menciones");
+    case "nada": return t("Nothing", "Nada");
+  }
+}
+/** Qué avisa al teléfono cada nivel en ESTA conversación: lo que hace chat_a_quien_avisar, dicho en palabras. */
+export function explicaElNivel(n: AvisosDeConversacion, tipo: FilaDeResumen["tipo"], t: Traduce): string {
+  switch (n) {
+    case "predeterminado": return tipo === "canal"
+      ? t("In channels, the default only alerts you when someone mentions you. In direct and group messages, it alerts you to every message.", "En los canales, lo predeterminado avisa solo cuando te mencionan. En los mensajes directos y de grupo, avisa de todos los mensajes.")
+      : t("In direct and group messages, the default alerts you to every message. In channels, only when someone mentions you.", "En los mensajes directos y de grupo, lo predeterminado avisa de todos los mensajes. En los canales, solo cuando te mencionan.");
+    case "todo": return t("Your phone alerts you to every message in this conversation.", "El teléfono te avisa de todos los mensajes de esta conversación.");
+    case "menciones": return t("Your phone alerts you only when someone mentions you.", "El teléfono te avisa solo cuando te mencionan.");
+    case "nada": return t("Your phone never alerts you about this conversation, not even when someone mentions you.", "El teléfono no te avisa nunca de esta conversación, tampoco cuando te mencionan.");
+  }
 }
 
 export function textoDeError(codigo: CodigoDeError, t: Traduce): string {

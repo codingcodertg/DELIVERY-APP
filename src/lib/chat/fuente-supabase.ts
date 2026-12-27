@@ -1,12 +1,15 @@
 import { createClient } from "@/lib/supabase/client";
 import {
-  ACCESO_CERRADO, API_CONVERSACION, API_ENVIAR, API_MENSAJE, COLUMNAS_DE_CONVERSACION, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO,
-  EVENTO_DE_SENAL, ErrorDeChat, MENSAJES_POR_PAGINA, temaDe,
-  type Acceso, type AccionDeConversacion, type AccionDeMensaje, type Ajustes, type CodigoDeError, type Conversacion,
-  type ConversacionParaAdmin, type Enviado, type Envio, type FilaDeResumen, type FuenteDelChat, type Mensaje, type MensajeParaAdmin,
-  type Miembro, type Persona, type Senal,
+  ACCESO_CERRADO, ALMACEN_DEL_CHAT, API_CONVERSACION, API_ENVIAR, API_MENSAJE, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_CONVERSACION,
+  COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, EVENTO_DE_SENAL, ErrorDeChat, MENSAJES_POR_PAGINA,
+  RESULTADOS_POR_PAGINA, SIN_PARTE_2, temaDe,
+  type Acceso, type AccionDeConversacion, type AccionDeMensaje, type Adjunto, type AdjuntoParaAdmin, type Ajustes, type Capacidades,
+  type CodigoDeError, type Conversacion, type ConversacionParaAdmin, type Enviado, type Envio, type FilaDeResumen, type FuenteDelChat,
+  type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type Persona, type Reaccion, type ResultadoDeBusqueda,
+  type ResumenDeHilo, type Senal,
 } from "./contrato";
-import { TEXTO_DEL_ERROR, traduceError } from "./servidor/errores";
+import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
+import { TEXTO_DEL_ERROR, codigoDelAlmacen, traduceError } from "./servidor/errores";
 
 /**
  * La fuente de verdad del chat, en el navegador. Lee las tablas con la sesión de la persona (la RLS decide); lo que avisa
@@ -14,7 +17,11 @@ import { TEXTO_DEL_ERROR, traduceError } from "./servidor/errores";
  */
 
 const PAGINA_AL_DIA = 500;
+/** Cuántos ids caben en una consulta «in (…)»: viajan en la dirección, que tiene un largo máximo. */
+const IDS_POR_TANDA = 100;
 const LIMITE_MS = 20_000;
+/** La revisión baja el archivo entero en el servidor, que tiene 60 segundos. */
+const LIMITE_DE_LA_REVISION_MS = 65_000;
 const REABRIR_MS = 5000;
 const REABRIR_MAXIMO_MS = 60_000;
 
@@ -22,12 +29,21 @@ const REABRIR_MAXIMO_MS = 60_000;
 // Piezas
 // ---------------------------------------------------------------------------------------------------------------------
 
+type Contestacion = { data: unknown; error: { code?: string; message?: string } | null };
 /** Espera una consulta de Supabase; cualquier fallo sale como ErrorDeChat, sin el texto de la base. */
-async function listo<T>(consulta: PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<T> {
+async function listo<T>(consulta: PromiseLike<Contestacion>): Promise<T> {
   let r: Awaited<typeof consulta>;
   try { r = await consulta; } catch { throw new ErrorDeChat("sin-conexion"); }
   if (r.error) throw new ErrorDeChat(traduceError(r.error).codigo);
   return r.data as T;
+}
+
+/** Lo mismo, del almacén de archivos. */
+async function delAlmacen<T>(peticion: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
+  let r: Awaited<typeof peticion>;
+  try { r = await peticion; } catch { throw new ErrorDeChat("sin-conexion"); }
+  if (r.error || !r.data) throw new ErrorDeChat(codigoDelAlmacen(r.error as { status?: number; statusCode?: string } | null));
+  return r.data;
 }
 
 function codigoDeLaRespuesta(estado: number, cuerpo: unknown): CodigoDeError {
@@ -39,21 +55,56 @@ function codigoDeLaRespuesta(estado: number, cuerpo: unknown): CodigoDeError {
   return estado === 400 ? "no-valido" : "sin-conexion";
 }
 
-async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion): Promise<T> {
+type PedidoDeArchivo = { conversacion_id: string; tipo: string; tamano: number } | { ruta: string };
+/** `cuerpo` null: solo se lee (GET). */
+async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | null, limite = LIMITE_MS): Promise<T> {
   let r: Response, datos: unknown;
   try {
     r = await fetch(ruta, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout?.(LIMITE_MS),
+      ...(cuerpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) } : { cache: "no-store" as const }),
+      signal: AbortSignal.timeout?.(limite),
     });
     datos = await r.json().catch(() => null);
   } catch { throw new ErrorDeChat("sin-conexion"); }
-  if (!r.ok) throw new ErrorDeChat(codigoDeLaRespuesta(r.status, datos));
+  if (!r.ok) {
+    const motivo = (datos as { motivo?: unknown } | null)?.motivo;
+    throw new ErrorDeChat(codigoDeLaRespuesta(r.status, datos), undefined, typeof motivo === "string" ? motivo : undefined);
+  }
   if (!datos) throw new ErrorDeChat("sin-conexion");
   return datos as T;
 }
 
 const conSeq = <T extends { seq: number }>(m: T): T => ({ ...m, seq: Number(m.seq) });
 const tope = (n: number | undefined) => Math.min(Math.max(Math.trunc(n ?? MENSAJES_POR_PAGINA), 1), 200);
+const numero = (x: number | string | null) => (x === null ? null : Number(x));
+const conHilo = <T extends ResumenDeHilo>(h: T): T =>
+  ({ ...h, raiz_seq: Number(h.raiz_seq), respuestas: Number(h.respuestas), ultimo_seq: numero(h.ultimo_seq), autores: h.autores ?? [] });
+const conTamano = <T extends Adjunto>(a: T): T => ({ ...a, tamano: Number(a.tamano) });
+/** Una medida de imagen que la base acepta, o null. */
+const medida = (n: number | null | undefined) => (n && n >= 1 && n < 99_999 ? Math.round(n) : null);
+
+/** Lee lo que cuelga de unos mensajes: en tandas de ids, y cada tanda hasta el final (la base corta cada respuesta). */
+async function deLosMensajes<T>(ids: string[], pagina: (tanda: string[], desde: number, hasta: number) => PromiseLike<Contestacion>): Promise<T[]> {
+  const unicos = [...new Set(ids)], tandas: string[][] = [];
+  for (let i = 0; i < unicos.length; i += IDS_POR_TANDA) tandas.push(unicos.slice(i, i + IDS_POR_TANDA));
+  return (await Promise.all(tandas.map(async (tanda) => {
+    const todas: T[] = [];
+    for (let desde = 0; ; desde += PAGINA_AL_DIA) {
+      const filas = (await listo<T[] | null>(pagina(tanda, desde, desde + PAGINA_AL_DIA - 1))) ?? [];
+      todas.push(...filas);
+      if (filas.length < PAGINA_AL_DIA) return todas;
+    }
+  }))).flat();
+}
+
+/** La fila de chat_parte_2(), si trae sus cuatro booleanos. */
+function leeCapacidades(data: unknown): Capacidades | null {
+  const f = (Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data) as Record<string, unknown> | null | undefined;
+  if (!f || typeof f !== "object") return null;
+  const { hilos, reacciones, archivos, buscar } = f;
+  if (typeof hilos !== "boolean" || typeof reacciones !== "boolean" || typeof archivos !== "boolean" || typeof buscar !== "boolean") return null;
+  return { hilos, reacciones, archivos, buscar };
+}
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const esId = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
@@ -65,10 +116,13 @@ export function leeSenal(x: unknown): Senal | null {
   if (!esId(s.c)) return null;
   if (s.t === "conversacion") return { t: "conversacion", c: s.c };
   if (!esId(s.m)) return null;
-  if (s.t === "cambio") return { t: "cambio", c: s.c, m: s.m };
+  if (s.t === "cambio") return { t: "cambio", c: s.c, m: s.m, ...(s.r === 1 ? { r: 1 as const } : {}) };
   const seq = Number(s.s);
   if (s.t !== "mensaje" || !Number.isSafeInteger(seq) || seq <= 0) return null;
-  return { t: "mensaje", c: s.c, m: s.m, s: seq, a: esId(s.a) ? s.a : null, ...(s.x === 1 ? { x: 1 as const } : {}) };
+  return {
+    t: "mensaje", c: s.c, m: s.m, s: seq, a: esId(s.a) ? s.a : null, ...(s.x === 1 ? { x: 1 as const } : {}),
+    ...(esId(s.h) ? { h: s.h, ...(s.k === 1 ? { k: 1 as const } : {}) } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -103,6 +157,42 @@ export function fuenteDeSupabase(): FuenteDelChat {
   };
 
   let genteGuardada: Promise<Persona[]> | null = null;
+
+  /** Qué hay de la parte 2: una pregunta, aunque la hagan varios a la vez. Se guarda solo lo que la base contestó bien. */
+  let parte2: Promise<Capacidades | null> | null = null;
+  const preguntaParte2 = async (): Promise<Capacidades | null> => {
+    try {
+      const { data, error } = await cliente().rpc("chat_parte_2");
+      return error ? null : leeCapacidades(data);
+    } catch { return null; }
+  };
+
+  /** De qué conversación es cada archivo que la vista de administrador listó: hace falta para volver a dejar el rastro. */
+  const conversacionDelArchivo = new Map<string, string>();
+  const dejaRastro = (conversacionId: string) => cliente().rpc("chat_admin_abrir", { p_conv: conversacionId });
+  /** Si la base dice que falta el rastro de hoy (55000), se deja y se reintenta UNA vez. */
+  const conRastro = async (conversacionId: string | undefined, lee: () => PromiseLike<Contestacion>): Promise<Contestacion> => {
+    const r = await lee();
+    if (r.error?.code !== "55000" || !conversacionId) return r;
+    const a = await dejaRastro(conversacionId);
+    return a.error ? a : lee();
+  };
+  /** En cada lectura el servidor pregunta a la base y da un pase de segundos, que se gasta aquí y no se enseña ni se guarda. */
+  const descarga = async (ruta: string): Promise<Blob> => {
+    const { url } = await pide<{ url?: unknown }>(API_ARCHIVO + "?" + new URLSearchParams({ ruta }).toString(), null);
+    if (typeof url !== "string" || !url) throw new ErrorDeChat("sin-conexion");
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (r.ok) return await r.blob();
+    } catch { /* la red */ }
+    throw new ErrorDeChat("sin-conexion"); // también un pase caducado: se vuelve a pedir
+  };
+  const lineaPrincipal = (conversacionId: string) => cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE)
+    .eq("conversacion_id", conversacionId).or("hilo_de.is.null,tambien_al_canal.is.true");
+  const leeMensaje = async (id: string): Promise<Mensaje | null> => {
+    const m = await listo<Mensaje | null>(cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE).eq("id", id).maybeSingle());
+    return m && conSeq(m);
+  };
 
   // --- La señal: un solo canal por pestaña, con todos los que escuchan.
   type Estado = "conectado" | "sin-conexion";
@@ -197,10 +287,7 @@ export function fuenteDeSupabase(): FuenteDelChat {
         desde = filas[filas.length - 1].seq;
       }
     },
-    async mensaje(id) {
-      const m = await listo<Mensaje | null>(cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE).eq("id", id).maybeSingle());
-      return m && conSeq(m);
-    },
+    mensaje: leeMensaje,
 
     async enviar(envio) {
       const e = await pide<Enviado>(API_ENVIAR, envio);
@@ -219,6 +306,77 @@ export function fuenteDeSupabase(): FuenteDelChat {
     async cambiarMiembros(conversacionId, agregar, quitar) { await pide(API_CONVERSACION, { accion: "miembros", conversacion_id: conversacionId, agregar, quitar }); },
     async unirse(conversacionId) { await pide(API_CONVERSACION, { accion: "unirse", conversacion_id: conversacionId }); },
     async salir(conversacionId) { await pide(API_CONVERSACION, { accion: "salir", conversacion_id: conversacionId }); },
+
+    // --- Parte 2 (443) ---
+    async capacidades() {
+      const mia = (parte2 ??= preguntaParte2());
+      const hay = await mia;
+      if (!hay && parte2 === mia) parte2 = null;
+      return { ...(hay ?? SIN_PARTE_2) };
+    },
+
+    async hilo(raizId) {
+      const respuestas = async () => {
+        const todas: Mensaje[] = [];
+        for (let desde = 0; ;) {
+          const filas = (await listo<Mensaje[] | null>(cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE).eq("hilo_de", raizId)
+            .gt("seq", desde).order("seq", { ascending: true }).limit(PAGINA_AL_DIA)) ?? []).map(conSeq);
+          todas.push(...filas);
+          if (filas.length < PAGINA_AL_DIA) return todas;
+          desde = filas[filas.length - 1].seq;
+        }
+      };
+      const [raiz, lista] = await Promise.all([leeMensaje(raizId), respuestas()]);
+      return { raiz, respuestas: lista };
+    },
+    async hilosDe(conversacionId, desdeSeq, hastaSeq) {
+      const filas = await listo<ResumenDeHilo[] | null>(cliente().rpc("chat_hilos_de", { p_conv: conversacionId, p_desde: desdeSeq, p_hasta: hastaSeq }));
+      return (filas ?? []).map(conHilo);
+    },
+    async misHilos() {
+      const filas = ((await listo<MiHilo[] | null>(cliente().rpc("chat_mis_hilos"))) ?? [])
+        .map((h) => ({ ...conHilo(h), leido_hasta: Number(h.leido_hasta), nuevas: Number(h.nuevas) }));
+      return filas.sort((a, b) => Number(b.nuevas > 0) - Number(a.nuevas > 0) || (b.ultimo_seq ?? 0) - (a.ultimo_seq ?? 0));
+    },
+    async marcarHiloLeido(raizId, hastaSeq) { await listo(cliente().rpc("chat_marcar_hilo_leido", { p_raiz: raizId, p_hasta: hastaSeq })); },
+    async seguirHilo(raizId, sigo) { await listo(cliente().rpc("chat_seguir_hilo", { p_raiz: raizId, p_sigue: sigo })); },
+
+    reacciones: (mensajeIds) => deLosMensajes<Reaccion>(mensajeIds, (ids, desde, hasta) => cliente().from("chat_reacciones").select(COLUMNAS_DE_REACCION)
+      .in("mensaje_id", ids).order("creado_en").order("mensaje_id").order("user_id").order("emoji").range(desde, hasta)),
+    async reaccionar(mensajeId, emoji) { await pide(API_MENSAJE, { accion: "reaccionar", id: mensajeId, emoji }); },
+
+    async adjuntos(mensajeIds) {
+      return (await deLosMensajes<Adjunto>(mensajeIds, (ids, desde, hasta) => cliente().from("chat_adjuntos").select(COLUMNAS_DE_ADJUNTO)
+        .in("mensaje_id", ids).order("creado_en").order("mensaje_id").order("orden").range(desde, hasta))).map(conTamano);
+    },
+    async subirArchivo(conversacionId, archivo, datos) {
+      const tipo = tipoBase(datos.tipo), motivo = porQueNoSeSube({ tipo, tamano: archivo.size });
+      if (motivo || !esId(conversacionId)) throw new ErrorDeChat("no-valido", undefined, motivo ?? undefined);
+      const { ruta, token } = await pide<{ ruta: string; token: string }>(API_ARCHIVO, { conversacion_id: conversacionId, tipo, tamano: archivo.size });
+      // De un Blob, el almacén guarda el tipo que lleva PUESTO y no mira contentType: se le pone el comprobado.
+      const cuerpo = archivo.type === tipo ? archivo : new Blob([archivo], { type: tipo });
+      await delAlmacen(cliente().storage.from(ALMACEN_DEL_CHAT).uploadToSignedUrl(ruta, token, cuerpo, { contentType: tipo, cacheControl: "0" }));
+      const bien = await pide<{ ruta: string; tipo: string; tamano: number }>(API_REVISAR_ARCHIVO, { ruta }, LIMITE_DE_LA_REVISION_MS);
+      return { ruta, nombre: nombreLimpio(datos.nombre), tipo: bien.tipo, tamano: Number(bien.tamano), ancho: medida(datos.ancho), alto: medida(datos.alto) };
+    },
+    descargarArchivo: descarga,
+
+    async buscar(texto, opciones) {
+      const p_texto = texto.trim();
+      if (!p_texto) return [];
+      const filas = await listo<ResultadoDeBusqueda[] | null>(cliente().rpc("chat_buscar", {
+        p_texto, p_conv: opciones?.conversacion_id ?? null, p_antes: opciones?.antes ?? null, p_limite: Math.min(tope(opciones?.limite ?? RESULTADOS_POR_PAGINA), 100),
+      }));
+      return (filas ?? []).map(conSeq);
+    },
+    async mensajesAlrededor(conversacionId, seq, cada = 25) {
+      const n = tope(cada);
+      const [antes, despues] = await Promise.all([
+        listo<Mensaje[] | null>(lineaPrincipal(conversacionId).lte("seq", seq).order("seq", { ascending: false }).limit(n + 1)),
+        listo<Mensaje[] | null>(lineaPrincipal(conversacionId).gt("seq", seq).order("seq", { ascending: true }).limit(n)),
+      ]);
+      return [...(antes ?? []).reverse(), ...(despues ?? [])].map(conSeq);
+    },
 
     escuchar(alLlegar, alEstado) {
       const o: Oyente = { alLlegar, alEstado };
@@ -242,16 +400,25 @@ export function fuenteDeSupabase(): FuenteDelChat {
        * con la primera página, y otra vez si el día cambió mientras se leía (55000), con un solo reintento.
        */
       async mensajes(conversacionId, opciones) {
-        const abrir = () => cliente().rpc("chat_admin_abrir", { p_conv: conversacionId });
         const lee = () => cliente().rpc("chat_admin_mensajes", { p_conv: conversacionId, p_antes: opciones?.antes ?? null, p_limite: tope(opciones?.limite) });
         const filas = await listo<MensajeParaAdmin[] | null>((async () => {
-          if (opciones?.antes === undefined) { const a = await abrir(); if (a.error) return a; }
-          const r = await lee();
-          if (r.error?.code !== "55000") return r;
-          const a = await abrir();
-          return a.error ? a : lee();
+          if (opciones?.antes === undefined) { const a = await dejaRastro(conversacionId); if (a.error) return a; }
+          return conRastro(conversacionId, lee);
         })());
         return (filas ?? []).map(conSeq).reverse();
+      },
+      async adjuntos(conversacionId) {
+        const filas = (await listo<AdjuntoParaAdmin[] | null>(
+          conRastro(conversacionId, () => cliente().rpc("chat_admin_adjuntos", { p_conv: conversacionId })))) ?? [];
+        for (const a of filas) conversacionDelArchivo.set(a.id, conversacionId);
+        return filas.map(conTamano);
+      },
+      /** Primero el rastro de ESTE archivo, que es lo que devuelve su ruta; sin él no se pide ni un byte. */
+      async descargarArchivo(adjuntoId) {
+        const ruta = await listo<string | null>(
+          conRastro(conversacionDelArchivo.get(adjuntoId), () => cliente().rpc("chat_admin_abrir_archivo", { p_adjunto: adjuntoId })));
+        if (typeof ruta !== "string" || !ruta) throw new ErrorDeChat("sin-permiso");
+        return descarga(ruta);
       },
     },
   };

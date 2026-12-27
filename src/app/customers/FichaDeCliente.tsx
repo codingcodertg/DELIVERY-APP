@@ -22,6 +22,7 @@ import { hayRedes, NOMBRE_DE_RED, parcheDeRedes, REDES, redesDe, redesEnEdicion,
 import { NOMBRE_NO_DISPONIBLE, vendedoresEnOrden, vendedoresParaElSegundo, type Vendedor } from "@/lib/customers/vendedores";
 import { avisaAlAdminDeLaSolicitud, type SolicitudDeCliente } from "@/lib/customers/solicitud-de-cliente";
 import type { Cambio } from "@/lib/customers/edicion-como-solicitud";
+import { camposCambiados, cambiosDeOtraPersona } from "@/lib/customers/candado";
 import { HistorialDelCliente } from "./HistorialDelCliente";
 import { PedirTienda } from "./PedirTienda";
 import { AvisoDeTraslado } from "./AvisoDeTraslado";
@@ -920,12 +921,35 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
         ? t("Not saved: the database did not accept the change (no permission).", "No se guardó: la base no aceptó el cambio (sin permiso).")
         : t("Not saved: ", "No se guardó: ") + mensajeDeError(r.error);
 
+  // Otra persona guardó este cliente mientras estaba abierto: así quedó. El siguiente «Guardar» ya cuenta con esta versión.
+  const [deOtra, setDeOtra] = useState<Cliente | null>(null);
+  useEffect(() => { setDeOtra(null); }, [cliente]);
+  const abierta = deOtra ?? cliente ?? undefined;
+  const textoDelConflicto = (antes: Cliente, ahora: Cliente) => {
+    const corto = (v: string) => (v.length > 60 ? v.slice(0, 59) + "…" : v);
+    const cambios = cambiosDeOtraPersona(antes, ahora);
+    const lista = cambios.slice(0, 4).map((c) => `${t(c.en, c.es)}: ${corto(c.antes)} → ${corto(c.despues)}`).join("; ") + (cambios.length > 4 ? t(`; and ${cambios.length - 4} more`, `; y ${cambios.length - 4} más`) : "");
+    const cambio = lista ? t(` Now — ${lista}.`, ` Ahora — ${lista}.`) : "";
+    if (!editando) return t("Someone else changed this customer. Nothing was saved; this is how it is now.", "Otra persona cambió este cliente. No se guardó nada; así está ahora.") + cambio;
+    const pisa = camposCambiados(antes, ahora).some((k) => k in parche);
+    return t("Someone else changed this customer while you were editing. Nothing was saved, and what you typed is still here.", "Otra persona cambió este cliente mientras lo editabas. No se guardó nada, y lo que escribiste sigue aquí.") + cambio +
+      (pisa
+        ? t(" «Save» again replaces theirs with yours where both changed it; «Cancel» keeps theirs.", " Si vuelves a «Guardar», lo tuyo reemplaza lo suyo donde coincida; «Cancelar» deja lo suyo.")
+        : t(" «Save» again adds yours and keeps theirs.", " Si vuelves a «Guardar», se añade lo tuyo y se conserva lo suyo."));
+  };
+
   /** Escribe y pinta lo que devolvió la base; en rojo lo que no se guardó. */
   const aplicar = async (escritura: () => ReturnType<AlmacenDeClientes["guardar"]>, hecho: string): Promise<boolean> => {
     setOcupado(true);
     setAviso(null);
     const r = await escritura();
     setOcupado(false);
+    if (!r.ok && r.conflicto && abierta) {
+      setAviso({ tono: "ambar", texto: textoDelConflicto(abierta, r.conflicto) });
+      // Con algo a medio escribir la ficha no se repinta (lo borraría); leyendo, sí.
+      if (editando) setDeOtra(r.conflicto); else onGuardado(r.conflicto);
+      return false;
+    }
     if (!r.ok) {
       setAviso({ tono: "rojo", texto: textoDelFallo(r) });
       return false;
@@ -1003,7 +1027,7 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
     if (nuevo && altaComoSolicitud) { await solicitarEnLasTiendas(); return; }
     if (nuevo) { await crearEnLasTiendas(); return; }
     if (edicionComoSolicitud) { await solicitarLaEdicion(); return; }
-    if (await aplicar(() => almacen.guardar(cliente.id, parche), t("Saved ✓", "Guardado ✓"))) setEditando(false);
+    if (await aplicar(() => almacen.guardar(cliente.id, parche, abierta), t("Saved ✓", "Guardado ✓"))) setEditando(false);
   };
   const cancelar = () => {
     if (nuevo) { pedirCierre(); return; }
@@ -1013,21 +1037,22 @@ export function FichaEnVentana({ cliente, hermanas, lista = [], onCambia, puedeE
     setContactoElegido(0);
     setEditando(false);
     setAviso(null);
+    if (deOtra) onGuardado(deOtra); // lo que guardó la otra persona, a la vista
   };
   const archivar = async () => {
     if (nuevo || !puedeArchivar) return;
     // D-778: «que diga seguro»: un confirm del navegador, como el de cerrar sin guardar. Sin motivo (el dueño: «solamente así»).
     if (!window.confirm(t(`Archive ${cliente.account}? It disappears from the list; it can be restored.`, `¿Seguro que quieres archivar ${cliente.account}? Desaparece de la lista; se puede desarchivar.`))) return;
-    await aplicar(() => almacen.guardar(cliente.id, parcheArchivar("")), t("Archived ✓", "Archivado ✓"));
+    await aplicar(() => almacen.guardar(cliente.id, parcheArchivar(""), abierta), t("Archived ✓", "Archivado ✓"));
   };
   const desarchivar = async () => {
     if (nuevo || !puedeArchivar) return;
-    await aplicar(() => almacen.guardar(cliente.id, PARCHE_DESARCHIVAR), t("Restored ✓", "Desarchivado ✓"));
+    await aplicar(() => almacen.guardar(cliente.id, PARCHE_DESARCHIVAR, abierta), t("Restored ✓", "Desarchivado ✓"));
   };
   // Separar (189): esta fila deja la empresa y pasa a ser la suya propia (otra clave). Las demás no se tocan.
   const separar = async () => {
     if (nuevo) return;
-    await aplicar(() => almacen.guardar(cliente.id, { company_id: crypto.randomUUID() }), t("Split ✓", "Separada ✓"));
+    await aplicar(() => almacen.guardar(cliente.id, { company_id: crypto.randomUUID() }, abierta), t("Split ✓", "Separada ✓"));
   };
 
   const campo = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));

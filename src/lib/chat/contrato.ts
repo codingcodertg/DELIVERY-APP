@@ -1,5 +1,5 @@
 /**
- * iFloor Chat · EL CONTRATO (parte 1). Tipos, nombres y rutas que comparten la base (migración 441), el servidor y las
+ * iFloor Chat · EL CONTRATO (partes 1 y 2). Tipos, nombres y rutas que comparten la base (migración 441), el servidor y las
  * pantallas. Quien necesite cambiar algo de aquí lo dice antes: este fichero tiene un solo dueño.
  *
  * Tres reglas que no se negocian, y que la base repite por su cuenta (la pantalla nunca es la barrera):
@@ -55,7 +55,7 @@ export interface Mensaje {
   /** El nombre tal como era al escribir: se pinta este si la persona ya no está. */
   autor_nombre: string;
   cuerpo: string;
-  /** Hilos: parte 2. En la parte 1 siempre null. */
+  /** Respuesta en hilo: el id del mensaje que lo abre (un solo nivel). null = línea principal. */
   hilo_de: string | null;
   tambien_al_canal: boolean;
   menciones: string[];
@@ -147,9 +147,10 @@ export const temaDe = (userId: string): string => "chat:u:" + userId;
 export const EVENTO_DE_SENAL = "chat";
 export type Senal =
   /** Mensaje nuevo en c. s = su seq, a = quién lo escribió, x = 1 si ME menciona. */
-  | { t: "mensaje"; c: string; m: string; s: number; a: string | null; x?: 1 }
-  /** Un mensaje cambió (editado o borrado): se vuelve a leer ese mensaje. */
-  | { t: "cambio"; c: string; m: string }
+  /** Parte 2: h = el mensaje que abre el hilo, si es una respuesta; k = 1 si además va «también al canal». */
+  | { t: "mensaje"; c: string; m: string; s: number; a: string | null; x?: 1; h?: string; k?: 1 }
+  /** Un mensaje cambió (editado o borrado): se vuelve a leer ese mensaje. r = 1: lo que cambió son sus reacciones. */
+  | { t: "cambio"; c: string; m: string; r?: 1 }
   /** Algo de la conversación cambió (nombre, miembros, me agregaron, me quitaron): se vuelve a pedir el resumen. */
   | { t: "conversacion"; c: string };
 
@@ -166,11 +167,19 @@ export interface Envio {
   /** Lo genera el navegador (uuid): reintentar el mismo envío NO lo duplica. */
   id: string;
   menciones?: string[];
+  /** Parte 2. Respuesta en hilo: el id del mensaje que lo abre. */
+  hilo_de?: string | null;
+  /** Parte 2. Solo con hilo_de: la respuesta sale también en la línea principal. */
+  tambien_al_canal?: boolean;
+  /** Parte 2. Archivos YA subidos por mí a la carpeta de esta conversación. Con archivos, el texto puede ir vacío. */
+  adjuntos?: AdjuntoPorEnviar[];
 }
 export interface Enviado { id: string; seq: number; creado_en: string }
 export type AccionDeMensaje =
   | { accion: "editar"; id: string; cuerpo: string; menciones?: string[] }
-  | { accion: "borrar"; id: string };
+  | { accion: "borrar"; id: string }
+  /** Parte 2. Pone mi reacción; si ya estaba, la quita. */
+  | { accion: "reaccionar"; id: string; emoji: string };
 export type CambiosDeCanal = { nombre?: string; tema?: string | null; descripcion?: string | null; privado?: boolean; solo_admin_publica?: boolean; archivado?: boolean };
 export type AccionDeConversacion =
   | { accion: "abrir_directo"; otros: string[] }
@@ -187,6 +196,128 @@ export const NOMBRE_DE_CANAL = /^[a-z0-9áéíóúüñ][a-z0-9áéíóúüñ_-]{
 export const MENSAJES_POR_PAGINA = 50;
 
 // ---------------------------------------------------------------------------------------------------------------------
+// PARTE 2 (migración 443): hilos, reacciones, archivos, búsqueda. Silenciar y el nivel de avisos ya venían en la 441.
+// Nada de esto se enseña si la 443 no está aplicada: «capacidades()» lo dice, y solo se pregunta DENTRO de /home/chat
+// (nunca desde la burbuja). La web tiene que funcionar igual antes y después de aplicarla.
+// ---------------------------------------------------------------------------------------------------------------------
+/** chat_parte_2(). Si la función no existe o falla: SIN_PARTE_2. */
+export interface Capacidades { hilos: boolean; reacciones: boolean; archivos: boolean; buscar: boolean }
+export const SIN_PARTE_2: Capacidades = { hilos: false, reacciones: false, archivos: false, buscar: false };
+
+/** chat_hilos_de(): lo que la línea principal sabe de un hilo SIN leer sus respuestas. Nunca lleva texto. */
+export interface ResumenDeHilo {
+  raiz_id: string;
+  conversacion_id: string;
+  raiz_seq: number;
+  raiz_creado_en: string;
+  /** El mensaje que abre el hilo se borró: sus respuestas siguen, y en su sitio va «mensaje borrado». */
+  raiz_borrada: boolean;
+  /** Respuestas sin borrar. */
+  respuestas: number;
+  ultimo_seq: number | null;
+  ultima_en: string | null;
+  /** Hasta tres personas distintas que respondieron, la más reciente primero. */
+  autores: string[];
+}
+/** chat_mis_hilos(): los hilos que sigo (lo abrí, respondí, me mencionaron o lo seguí a mano), con lo mío. */
+export interface MiHilo extends ResumenDeHilo {
+  sigo: boolean;
+  /** Mi puntero de leído DENTRO del hilo (seq). */
+  leido_hasta: number;
+  /** Respuestas de otros después de mi puntero. */
+  nuevas: number;
+}
+export interface Reaccion { mensaje_id: string; conversacion_id: string; user_id: string; emoji: string; creado_en: string }
+export const COLUMNAS_DE_REACCION = "mensaje_id, conversacion_id, user_id, emoji, creado_en";
+/** Un archivo de un mensaje. «ruta» es su sitio en el almacén privado: <conversacion_id>/<uuid>.<ext>. No es un enlace. */
+export interface Adjunto {
+  id: string; mensaje_id: string; conversacion_id: string; subido_por: string | null;
+  ruta: string; nombre: string; tipo: string; tamano: number; ancho: number | null; alto: number | null; creado_en: string;
+  /** Su sitio dentro del mensaje (0, 1, 2…): el orden en que se eligieron. */
+  orden: number;
+}
+export const COLUMNAS_DE_ADJUNTO = "id, mensaje_id, conversacion_id, subido_por, ruta, nombre, tipo, tamano, ancho, alto, creado_en, orden";
+/** Lo que el navegador dice de un archivo que acaba de subir. El tipo y el tamaño de verdad los lee la base del almacén. */
+export interface AdjuntoPorEnviar { ruta: string; nombre: string; tipo: string; tamano: number; ancho?: number | null; alto?: number | null }
+export interface AdjuntoParaAdmin extends Adjunto { borrado_en: string | null }
+/** chat_buscar(): solo devuelve lo que esa persona puede leer con un select normal. */
+export interface ResultadoDeBusqueda {
+  mensaje_id: string; conversacion_id: string; seq: number; autor_id: string | null; autor_nombre: string;
+  cuerpo: string; creado_en: string; hilo_de: string | null;
+}
+
+/** El almacén privado de los archivos del chat. El navegador no lo lee: el servidor da un pase de segundos en cada lectura. */
+export const ALMACEN_DEL_CHAT = "chat-files";
+export const ARCHIVOS_POR_MENSAJE = 10;
+/** 25 MB por archivo (la base y el almacén tienen el mismo tope y mandan). */
+export const TAMANO_MAXIMO_DE_ARCHIVO = 25 * 1024 * 1024;
+/** Lo que se GUARDA. Nada que el navegador pueda ejecutar: ni HTML ni SVG. La base y el almacén repiten la lista. */
+export const TIPOS_DE_ARCHIVO: readonly string[] = [
+  "image/jpeg", "image/png", "image/webp", "image/gif",
+  "application/pdf", "text/plain", "text/csv",
+  "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "video/mp4", "video/quicktime",
+];
+/**
+ * Fotos que se pueden ELEGIR pero nunca se guardan así: el navegador las convierte a JPEG antes de subir (y con eso salen
+ * sin metadatos). Si no sabe abrirlas (HEIC en una computadora o en Android), no se suben y la pantalla lo dice.
+ */
+export const FOTOS_QUE_SE_CONVIERTEN: readonly string[] = ["image/heic", "image/heif"];
+/** Los que se pintan dentro del mensaje (desde un blob, nunca desde una dirección). El resto se descarga. */
+export const TIPOS_QUE_SE_VEN: readonly string[] = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+/** Las reacciones de un toque. */
+export const REACCIONES_RAPIDAS: readonly string[] = ["👍", "✅", "👀", "❤️", "😂", "🙏"];
+export const REACCIONES_DISTINTAS_POR_MENSAJE = 20;
+export const LARGO_MAXIMO_DE_REACCION = 32;
+export const RESULTADOS_POR_PAGINA = 30;
+
+/** Lo que la parte 2 añade a la fuente de datos. Las dos fuentes (la de verdad y la de memoria) lo cumplen entero. */
+export interface FuenteDeLaParte2 {
+  /** Qué hay de la parte 2 en esta base. Nunca lanza. Se llama UNA vez por carga de /home/chat. */
+  capacidades(): Promise<Capacidades>;
+
+  /** El mensaje que abre el hilo (null si se borró o no lo puedo leer) y sus respuestas, de la más vieja a la más nueva. */
+  hilo(raizId: string): Promise<{ raiz: Mensaje | null; respuestas: Mensaje[] }>;
+  /** Los hilos de un tramo de la línea principal (por seq de su raíz, los dos extremos incluidos). */
+  hilosDe(conversacionId: string, desdeSeq: number, hastaSeq: number): Promise<ResumenDeHilo[]>;
+  /** La vista «Hilos»: los que sigo, primero los que tienen respuestas nuevas. */
+  misHilos(): Promise<MiHilo[]>;
+  /** Solo avanza. */
+  marcarHiloLeido(raizId: string, hastaSeq: number): Promise<void>;
+  seguirHilo(raizId: string, sigo: boolean): Promise<void>;
+
+  reacciones(mensajeIds: string[]): Promise<Reaccion[]>;
+  /** Pone mi reacción; si ya estaba, la quita. */
+  reaccionar(mensajeId: string, emoji: string): Promise<void>;
+
+  adjuntos(mensajeIds: string[]): Promise<Adjunto[]>;
+  /**
+   * Sube UN archivo a esa conversación. El navegador no tiene permisos sobre el almacén: el servidor pide a la base la ruta
+   * (permiso, tipo y tamaño), da un pase de un solo uso para subir ESE objeto, y después REVISA los bytes (que el tipo sea
+   * el que dice y que una foto no lleve metadatos). Solo lo revisado se puede poner en un mensaje. Lanza «no-valido» si el
+   * tipo, el tamaño o la revisión no pasan. Lo que devuelve (tipo y tamaño) es lo que comprobó el servidor.
+   */
+  subirArchivo(conversacionId: string, archivo: Blob, datos: { nombre: string; tipo: string; ancho?: number | null; alto?: number | null }): Promise<AdjuntoPorEnviar>;
+  /**
+   * Los bytes. En CADA lectura el servidor pregunta a la base, con mi sesión, si puedo leer ahora ese archivo, y solo
+   * entonces da un pase que dura segundos. El navegador no puede leer el almacén ni fabricar pases por su cuenta.
+   */
+  descargarArchivo(ruta: string): Promise<Blob>;
+
+  /** Texto en los mensajes que puedo leer; del más nuevo al más viejo. «antes»: seq para paginar. */
+  buscar(texto: string, opciones?: { conversacion_id?: string; antes?: number; limite?: number }): Promise<ResultadoDeBusqueda[]>;
+  /** Para saltar a un resultado: ese mensaje de la línea principal con «cada» mensajes antes y después, en orden. */
+  mensajesAlrededor(conversacionId: string, seq: number, cada?: number): Promise<Mensaje[]>;
+}
+/** Vista de administrador, parte 2. Cada archivo que se abre deja rastro ANTES de salir un byte. */
+export interface AdminDeLaParte2 {
+  adjuntos(conversacionId: string): Promise<AdjuntoParaAdmin[]>;
+  descargarArchivo(adjuntoId: string): Promise<Blob>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Los errores, con un código que la pantalla sabe decir en los dos idiomas.
 // ---------------------------------------------------------------------------------------------------------------------
 export type CodigoDeError =
@@ -199,7 +330,11 @@ export type CodigoDeError =
   | "sin-conexion";    // la red o el servidor no contestaron: se puede reintentar
 export class ErrorDeChat extends Error {
   readonly codigo: CodigoDeError;
-  constructor(codigo: CodigoDeError, mensaje?: string) { super(mensaje ?? codigo); this.name = "ErrorDeChat"; this.codigo = codigo; }
+  /** Al subir un archivo: por qué no pasó (MotivoDeRechazo o MotivoDeRevision, en archivos.ts), si se sabe. */
+  readonly motivo?: string;
+  constructor(codigo: CodigoDeError, mensaje?: string, motivo?: string) {
+    super(mensaje ?? codigo); this.name = "ErrorDeChat"; this.codigo = codigo; this.motivo = motivo;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -207,7 +342,7 @@ export class ErrorDeChat extends Error {
 // (el demo NEXT_PUBLIC_LOCAL_MODE y las pruebas). Cambiar de una a otra no toca ningún componente.
 // Todo lo que falla lanza ErrorDeChat, salvo «acceso()», que NUNCA lanza.
 // ---------------------------------------------------------------------------------------------------------------------
-export interface FuenteDelChat {
+export interface FuenteDelChat extends FuenteDeLaParte2 {
   /** Quién soy para el chat. Nunca lanza: ante cualquier fallo, ACCESO_CERRADO. Se llama UNA vez por carga. */
   acceso(): Promise<Acceso & { yo: string | null }>;
   aceptarAviso(): Promise<void>;
@@ -259,5 +394,5 @@ export interface FuenteDelChat {
     listoParaTodos(): Promise<boolean>;
     conversaciones(): Promise<ConversacionParaAdmin[]>;
     mensajes(conversacionId: string, opciones?: { antes?: number; limite?: number }): Promise<MensajeParaAdmin[]>;
-  };
+  } & AdminDeLaParte2;
 }

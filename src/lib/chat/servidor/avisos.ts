@@ -13,7 +13,11 @@ import { DETALLE_DEL_AVISO, textoDelAviso, type DetalleDelAviso } from "../regla
  */
 export const ESPERA_ANTES_DE_AVISAR_MS = 8000;
 
-export interface AvisoPendiente { conversacion_id: string; mensaje_id: string; seq: number }
+export interface AvisoPendiente {
+  conversacion_id: string; mensaje_id: string; seq: number;
+  /** Una respuesta de hilo: el mensaje que lo abre, y si además salió en la línea principal. */
+  hilo_de?: string; tambien_al_canal?: boolean;
+}
 
 /** Lo deja para después de responder. Nunca lanza. */
 export function programaAviso(p: AvisoPendiente): void {
@@ -28,19 +32,24 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
     const avisar = (quienes.data as string[] | null) ?? [];
     if (!avisar.length) return;
     await new Promise((r) => setTimeout(r, ESPERA_ANTES_DE_AVISAR_MS));
-    const [m, c, mm] = await Promise.all([
+    const [m, c, mm, h] = await Promise.all([
       admin.from("chat_mensajes").select(detalle === "texto" ? "autor_nombre, cuerpo, borrado_en" : "borrado_en").eq("id", p.mensaje_id).maybeSingle(),
       admin.from("chat_conversaciones").select("tipo, nombre, privado").eq("id", p.conversacion_id).maybeSingle(),
       admin.from("chat_miembros").select("user_id, leido_hasta").eq("conversacion_id", p.conversacion_id).in("user_id", avisar),
+      p.hilo_de ? admin.from("chat_hilos_seguidos").select("user_id, leido_hasta").eq("raiz_id", p.hilo_de).in("user_id", avisar) : null,
     ]);
-    const error = m.error ?? c.error ?? mm.error;
+    const error = m.error ?? c.error ?? mm.error ?? h?.error;
     // Si no se puede comprobar que sigue ahí y sin leer, no se avisa.
     if (error) { console.error("[chat/aviso]", error.code); return; }
     const msg = m.data as { autor_nombre?: string; cuerpo?: string; borrado_en: string | null } | null;
     const conv = c.data as { tipo: TipoDeConversacion; nombre: string | null; privado: boolean | null } | null;
     if (!msg || msg.borrado_en || !conv) return;
     // Quien ya no es miembro no tiene fila: tampoco suena.
-    const faltan = (mm.data as { user_id: string; leido_hasta: number | string }[]).filter((x) => Number(x.leido_hasta) < p.seq).map((x) => x.user_id);
+    // Una respuesta de hilo se lee en su hilo, que tiene su propio puntero: el de la línea principal solo cuenta si salió ahí.
+    type Puntero = { user_id: string; leido_hasta: number | string };
+    const leyo = (l: Puntero[], uid: string) => l.some((x) => x.user_id === uid && Number(x.leido_hasta) >= p.seq);
+    const linea = mm.data as Puntero[], hilo = (h?.data ?? []) as Puntero[];
+    const faltan = linea.map((x) => x.user_id).filter((uid) => !((!p.hilo_de || p.tambien_al_canal) && leyo(linea, uid)) && !leyo(hilo, uid));
     if (!faltan.length) return;
 
     // El idioma de cada quien. Si no se puede leer, inglés.

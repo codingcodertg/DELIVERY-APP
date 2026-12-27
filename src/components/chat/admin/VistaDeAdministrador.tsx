@@ -10,6 +10,7 @@ import {
 } from "@/lib/chat/contrato";
 import { errorEnPalabras, filtraConversaciones, juntaMensajes, nombreDeConversacion, trozosDeTexto } from "@/lib/chat/entrada";
 import { fuenteDelChat } from "@/lib/chat/fuente";
+import { AdjuntosParaAdmin } from "../archivos/AdjuntosParaAdmin";
 import { useAcceso } from "./useAcceso";
 
 /**
@@ -142,6 +143,7 @@ function Lector() {
               <h2>{nombreDe(abierta)}</h2>
               <small>{tipoDe(abierta)}</small>
             </header>
+            <AdjuntosParaAdmin conversacionId={abierta.conversacion_id} fuente={fuenteDelChat()} nombreDe={(id) => nombres.get(id)} />
             <div ref={rollo} className="chat-admin-rollo" tabIndex={0}>
               {hayMas && <button type="button" className="btn btn-ghost btn-sm chat-admin-anteriores" disabled={cargando} onClick={() => void pide(abierta, mensajes[0]?.seq)}>{t("Show earlier messages", "Ver mensajes anteriores")}</button>}
               {fallo !== null && <p className="chat-admin-error" role="alert">{errorEnPalabras(fallo, t)} {mensajes.length === 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void pide(abierta)}>{t("Try again", "Reintentar")}</button>}</p>}

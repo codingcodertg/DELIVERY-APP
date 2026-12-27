@@ -2,6 +2,7 @@ import { codigoDeTiendaDelPerfil } from "./visibilidad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { soloActivos } from "@/lib/baja";
 import { creaUnaPorUna, type ResultadoDelAlta } from "./alta";
+import { camposCambiados } from "./candado";
 import { archivoDeLaBase, CUBO_DE_ARCHIVOS, MAX_BYTES_DE_ARCHIVO, rutaDeArchivo, type ArchivoDeCliente, type ClaseDeArchivo } from "./archivos";
 import { sugerenciaDeLaBase, type Sugerencia } from "./empresas";
 import { clienteDeLaBase, type Cliente, type Parche } from "./reglas";
@@ -26,14 +27,15 @@ import { COLUMNAS_DE_NOTA, notaDeLaBase, type NotaInterna } from "./notas-intern
  *
  * Sin la 180 aplicada (el código llega antes que la migración) se devuelve `sinTabla` y la pantalla lo dice.
  */
-export type Res<T> = { ok: true; valor: T } | { ok: false; sinTabla: boolean; sinPermiso: boolean; duplicado: boolean; error: string };
+export type Res<T> = { ok: true; valor: T } | { ok: false; sinTabla: boolean; sinPermiso: boolean; duplicado: boolean; error: string; /** Otra persona cambió la fila: así está ahora. No se escribió nada. */ conflicto?: Cliente };
 
 /** D-NEXT (385): una tienda y si sus vendedores ven todos sus clientes. */
 export type TiendaDeClientes = { id: string; name: string; reps_see_all_customers: boolean; /** D-NEXT (389): otras tiendas cuyos sin vendedor ven sus vendedores. Sin la 389, vacío. */ reps_see_unassigned_from?: string[] };
 
 export interface AlmacenDeClientes {
   leer(): Promise<Res<Cliente[]>>;
-  guardar(id: number, parche: Parche): Promise<Res<Cliente>>;
+  /** Con `abierta` (la fila que tenía la ficha) solo escribe si nadie la cambió desde entonces; si no, `conflicto` y no se pisa nada. */
+  guardar(id: number, parche: Parche, abierta?: Cliente): Promise<Res<Cliente>>;
   crear(fila: Parche): Promise<Res<Cliente>>;
   /**
    * El alta en varias tiendas (D-664): una fila por tienda (`filasDelAlta`). La que choca (la cuenta ya existe en esa
@@ -238,6 +240,8 @@ export function esDuplicado(error: { code?: string | null } | null | undefined):
 const fallo = (error: { code?: string | null; message: string }): Res<never> =>
   ({ ok: false, sinTabla: faltaLaTabla(error), sinPermiso: esSinPermiso(error), duplicado: esDuplicado(error), error: error.message });
 
+/** Otra persona guardó antes: la fila como está ahora, para enseñarla y guardar encima solo si quien escribe lo decide. */
+export const enConflicto = (ahora: Cliente): Res<never> => ({ ok: false, sinTabla: false, sinPermiso: false, duplicado: false, error: "changed by someone else", conflicto: ahora });
 /** Cero filas de vuelta: la política no dejó pasar la escritura (o la fila ya no existe). PostgREST no lo cuenta como error. */
 const sinFila = (): Res<never> => ({ ok: false, sinTabla: false, sinPermiso: true, duplicado: false, error: "not saved: no row came back" });
 
@@ -516,9 +520,26 @@ export function almacenDeLaBase(sb: SupabaseClient<any, "erp", "erp">): AlmacenD
     async tratos(cliente) {
       try { return { ok: true, valor: await leeTratos(sb, cliente) }; } catch (e) { return fallo({ message: e instanceof Error ? e.message : String(e) }); }
     },
-    async guardar(id, parche) {
+    async guardar(id, parche, abierta) {
       // D-NEXT (432): la escritura solo pide el id; la fila entera (con crédito, si quien mira lo ve) se relee por la vista.
-      const { data, error } = await sb.from("customers").update(parche).eq("id", id).select("id").maybeSingle();
+      const escribe = (version?: string | null) => {
+        let q = sb.from("customers").update(parche).eq("id", id);
+        if (version === null) q = q.is("updated_at", null);
+        else if (version !== undefined) q = q.eq("updated_at", version);
+        return q.select("id").maybeSingle();
+      };
+      let { data, error } = await escribe(abierta?.updated_at);
+      if (!error && !data && abierta) {
+        // Cero filas: o la cambiaron, o la política no deja. Se relee para saberlo.
+        const r = await relee([id]);
+        if (r.error) return fallo(r.error);
+        const ahora = r.filas.get(id);
+        if (!ahora || ahora.updated_at === abierta.updated_at) return sinFila();
+        if (camposCambiados(abierta, ahora).length) return enConflicto((await conNombres([ahora]))[0]);
+        // Solo se movió la fecha (p. ej. la barra de lo elegido, que pinta su cambio sin releer): no hay nada que pisar.
+        ({ data, error } = await escribe(ahora.updated_at));
+        if (!error && !data) return enConflicto((await conNombres([ahora]))[0]); // y justo ahora entró otra
+      }
       if (error) return fallo(error);
       if (!data) return sinFila();
       const r = await relee([id]);
