@@ -21,9 +21,9 @@
 // bajar nada (D-029/D-087) y se queda con codigo viejo sin que nadie lo note.
 // Ver "Flujo de ramas" en CLAUDE.md y docs/WORKFLOW-PARALELO.md.
 export const APP_VERSIONS = {
-  deliveries: "1.699.0",
+  deliveries: "1.700.0",
   recruiting: "0.118.0",
-  timetracker: "1.52.1",
+  timetracker: "1.52.2",
   clockin: "0.51.0",
   // El ERP no tenía contador propio: llegó en D-090 y nadie le puso uno, así que el
   // sello de versión no habría tenido qué enseñar en /erp. Empieza en 0.1.0 por la
@@ -41,7 +41,7 @@ export const APP_VERSIONS = {
   // rama porque sin ella /leads no tiene sello de version; los siguientes numeros, el orquestador.
   leads: "0.42.0",
   // Clientes (D-569): la primera, como leads.
-  customers: "0.72.0",
+  customers: "0.72.1",
   // Security (D-811): la primera, como las demás apps nuevas.
   security: "0.35.1",
   // Operaciones de almacén (D-883, migración 247): la primera, como las demás apps nuevas. La entrada la pone la rama

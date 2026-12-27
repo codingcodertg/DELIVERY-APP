@@ -51,6 +51,16 @@ describe("la ventana de capturas", () => {
     expect(ventana).toContain('t("mgr.shots.delConfirm"');
   });
 
+  it("de una sesión ya pagada no se borra nada, en el demo y en real", () => {
+    const [demo, real] = ventana.split("function CapturasReal(");
+    for (const v of [demo, real]) {
+      expect(v).toContain('notify(t("mgr.shots.sessionPaid"))');
+      expect(v.indexOf('notify(t("mgr.shots.sessionPaid"))')).toBeLessThan(v.indexOf("if (!confirm(msg)) return;"));
+    }
+    // Y la resta lleva la condición consigo, por si se paga mientras se confirma.
+    expect(real).toContain('.eq("id", s.sessionId).is("payroll_id", null).select("id")');
+  });
+
   it("la purga de más de 14 días sigue en el pie, con su clave", () => {
     expect(ventana).toContain('t("mgr.shots.purgeBtn")');
     expect(ventana).toContain('t("mgr.shots.purgeConfirm")');
