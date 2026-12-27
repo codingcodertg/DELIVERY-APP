@@ -68,11 +68,13 @@ describe("las piezas del chat, pintadas en los dos idiomas", () => {
     await vi.waitFor(() => expect(lista.map((x) => x.estado)).toEqual(["listo", "fallo"]));
     expect(subidos).toEqual(["a"]);
   });
-  it("el aviso de la empresa, con su texto exacto, también al pie de la lista", () => {
-    const es = "iFloor Chat es de la empresa. Los administradores pueden leer cualquier conversación, incluidos los mensajes directos, los canales privados y los mensajes anteriores a este aviso.";
-    const en = "iFloor Chat belongs to the company. Administrators can read any conversation, including direct messages, private channels and messages sent before this notice.";
-    expect(pinta("es").split(es)).toHaveLength(6);   // las cuatro listas y la pantalla de entrada
-    expect(pinta("en").split(en)).toHaveLength(6);
+  it("sin aviso de la empresa: ni al pie de la lista, ni pantalla de entrada, ni nada en el chat que lo mande aceptar", () => {
+    expect(pinta("es")).not.toMatch(/es de la empresa|Aviso de la empresa|chat-lado-pie/);
+    expect(pinta("en")).not.toMatch(/belongs to the company|Company notice/);
+    const dir = "src/components/chat/";
+    const ficheros = readdirSync(dir, { recursive: true }).map(String).filter((x) => /\.tsx?$/.test(x) && !x.includes(".test."));
+    expect(ficheros.length).toBeGreaterThan(20);
+    for (const f of ficheros) expect(readFileSync(dir + f, "utf8"), f).not.toMatch(/aviso_aceptado|chat_aceptar_aviso|aceptarAviso/);
   });
   it("puerta: nada de HTML crudo ni de sondeo en las pantallas del chat", () => {
     const dir = "src/components/chat/";

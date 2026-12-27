@@ -73,11 +73,6 @@ describe("acceso()", () => {
     g.yo = C; g.rpc.mockResolvedValue({ data: [ACCESO_CERRADO], error: null });
     expect(await f.acceso()).toEqual({ ...ACCESO_CERRADO, yo: C });
   });
-  it("tras aceptar el aviso se vuelve a preguntar", async () => {
-    const f = fuenteDeSupabase();
-    await f.acceso(); await f.aceptarAviso(); await f.acceso();
-    expect(g.rpc.mock.calls.map((c) => c[0])).toEqual(["chat_mi_acceso", "chat_aceptar_aviso", "chat_mi_acceso"]);
-  });
   it("crear la fuente no crea ningún cliente", () => { fuenteDeSupabase(); expect(g.creados).toBe(0); });
 });
 

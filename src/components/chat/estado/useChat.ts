@@ -7,6 +7,7 @@ import {
 } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cabeLaReaccion } from "@/lib/chat/reacciones";
+import { entraEnElGeneral } from "./general";
 import { estadoInicial, mensajeAMano, reductor, type Accion, type EstadoDelChat, type Pendiente } from "./reductor";
 import { ritmoDeLeido } from "./ritmo";
 
@@ -270,9 +271,17 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         if (f?.tipo === "canal") despacha({ t: "miembros", c, ids: (await fuente.miembros(c)).map((m) => m.user_id) });
       } catch { /* se queda lo que hubiera; la base decide igual */ }
     };
+    let miradoElGeneral = false;
     const resumen = deUnaEnUna(async () => {
       despacha({ t: "resumen-cargando" });
-      try { despacha({ t: "resumen", filas: await fuente.resumen(), adelantado: ritmo.adelantado() }); } catch { despacha({ t: "resumen-error" }); }
+      try {
+        let filas = await fuente.resumen();
+        if (!miradoElGeneral) {
+          miradoElGeneral = true;   // una vez por carga
+          if (await entraEnElGeneral(fuente, filas)) filas = await fuente.resumen();
+        }
+        despacha({ t: "resumen", filas, adelantado: ritmo.adelantado() });
+      } catch { despacha({ t: "resumen-error" }); }
       // Me sacaron de la que tenía abierta (o se abrió antes de existir la fila): se vuelve a preguntar qué puedo ver.
       const c = v.current.abierta;
       if (c && !s().hileras.has(c)) { void primera(c); void ficha(c); }

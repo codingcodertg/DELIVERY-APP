@@ -25,13 +25,12 @@ describe("acceso", () => {
     expect(a).toMatchObject({ puedo: false, para_todos: false, soy_admin: true, vista_admin: false });
     expect(await f.resumen()).toEqual([]);
     expect(await f.canalesPublicos()).toEqual([]);
-    await dice(f.aceptarAviso(), "no-disponible");
     await dice(f.admin.conversaciones(), "sin-permiso");
     await f.admin.cambiarAjustes({ piloto: [a.yo!] });
     expect(await f.acceso()).toMatchObject({ puedo: true, para_todos: false });
   });
-  it("sin aceptar el aviso se lee, pero no se escribe, ni se abre un directo, ni se crea, cambia o une a un canal", async () => {
-    const f = nueva({ acceso: "sin-aviso" });
+  it("sin aceptar nada se escribe, se abre un directo, y se crea, cambia o une a un canal", async () => {
+    const f = nueva();
     const g = (await canal(f, "general")).conversacion_id;
     const ideas = (await f.canalesPublicos()).find((x) => x.nombre === "ideas")!.id;
     const hugo = await por(f, "Hugo Simulado");
@@ -39,9 +38,6 @@ describe("acceso", () => {
       () => f.enviar({ conversacion_id: g, cuerpo: "hola", id: id(1) }), () => f.abrirDirecto([hugo]), () => f.crearCanal({ nombre: "nuevo", privado: false }),
       () => f.editarCanal(g, { tema: "x" }), () => f.cambiarMiembros(ideas, [hugo], []), () => f.unirse(ideas),
     ];
-    for (const x of intentos) await dice(x(), "falta-aviso");
-    await f.aceptarAviso();
-    expect((await f.acceso()).aviso_aceptado).toBe(true);
     for (const x of intentos) await x();
   });
   it("los parámetros del demo se leen de la dirección, y un valor raro no abre nada nuevo", async () => {
@@ -455,7 +451,7 @@ describe("parte 2: reacciones", () => {
     await f.reaccionar(id(1), muchos[20]);
     expect(await f.reacciones([id(1)])).toHaveLength(20);
   });
-  it("no en lo borrado, ni en una archivada, ni sin ser miembro, ni sin aceptar el aviso", async () => {
+  it("no en lo borrado, ni en una archivada, ni sin ser miembro", async () => {
     const f = nueva();
     const v = await ventasDe(f);
     await manda(f, v, 1);
@@ -464,8 +460,6 @@ describe("parte 2: reacciones", () => {
     expect(await f.reacciones([id(1)])).toEqual([]);
     await dice(f.reaccionar(id(1), "👍"), "sin-permiso");
     await dice(f.reaccionar((await f.mensajes((await canal(f, "feria-del-verano")).conversacion_id))[0].id, "👍"), "no-valido");
-    const sinAviso = nueva({ acceso: "sin-aviso" });
-    await dice(sinAviso.reaccionar((await sinAviso.mensajes(await ventasDe(sinAviso)))[0].id, "👍"), "falta-aviso");
   });
 });
 

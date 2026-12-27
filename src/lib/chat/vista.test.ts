@@ -261,6 +261,8 @@ describe("canales y permisos de pantalla", () => {
     expect(explicaElNivel("predeterminado", "directo", t)).toMatch(/^En los mensajes directos.*todos los mensajes/);
   });
   it("cada código de error se dice en los dos idiomas", () => {
+    // Una base sin la 448 todavía lo contesta: no hay nada que aceptar, así que el texto no puede mandarlo.
+    for (const lang of ["es", "en"] as const) expect(textoDeError("falta-aviso", (en, es) => (lang === "es" ? es : en))).not.toMatch(/acept|accept|aviso|notice/i);
     for (const c of ["sin-permiso", "falta-aviso", "no-disponible", "no-valido", "ya-existe", "muy-seguido", "sin-conexion"] as const) {
       expect(textoDeError(c, (en) => en)).not.toBe(textoDeError(c, t));
     }

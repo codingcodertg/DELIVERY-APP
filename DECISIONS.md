@@ -54854,3 +54854,13 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Lo escrito:** si la pantalla tiene algo a medias, pregunta antes con la misma ventana de «Atrás», también en las APK anteriores a la 20. El borrador del chat se conserva y no pregunta.
 **Una sola vez:** Android repite el toque si recrea la app; los ids de los avisos ya abiertos se guardan en el teléfono y no se repiten.
 **No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Chat: fuera el aviso de la empresa; nadie tiene que aceptar nada para escribir (2026-12-27, migración 448 antes de publicar)
+
+**Pidió:** el dueño, al preguntarle si apagaba la vista de administrador: «no y de hecho quita ese aviso no es necesario».
+**Cambio:** se quitan la pantalla de entrada con «Entendido», el texto al pie de la lista y la frase de Ajustes que lo mencionaba. La vista de administrador se queda como estaba: encendida, con sus puertas y su rastro.
+**Base (448):** `chat_exige_aviso` ya no exige nada y `chat_mi_acceso` contesta que sí en esa columna a toda sesión propia. Las demás puertas no cambian: de baja, en «Cambiar usuario», sin acceso o sin ser miembro, se sigue sin poder escribir. La tabla de quienes aceptaron se conserva tal cual.
+**Descartado:** aceptar el aviso en nombre de la gente. Dejaría constancia de algo que nadie leyó.
+**Canal general:** aceptar el aviso era también lo que metía en «general» a quien entró a la empresa después de la 441. Ahora se une al abrir el chat, por la función de unirse de siempre.
+**Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
+**Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.

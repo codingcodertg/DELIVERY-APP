@@ -58,7 +58,7 @@ Las ocho puertas:
 1. **Sesión propia**: no es una sesión de «Cambiar usuario» (`chat_sesion_propia()`, por el `amr` del token).
 2. **Cuenta activa**: `profiles.left_at` vacío.
 3. **Ensayo o encendido**: el interruptor general está encendido, o la persona está en la lista del ensayo. Nadie pasa por ser admin.
-4. **Aviso aceptado**: la persona aceptó el aviso de la empresa.
+4. **Aviso aceptado**: la persona aceptó el aviso de la empresa. **Desde la 448 ya no se exige** (decisión del dueño, 2026-12-27): `chat_exige_aviso` está vacía y `chat_mi_acceso` contesta que sí a toda sesión propia. La tabla y sus filas se conservan. Las otras siete puertas no cambian.
 5. **Miembro**: es miembro de esa conversación.
 6. **No archivada**: la conversación no está archivada.
 7. **Canal de anuncios**: en un canal donde solo publica el admin, solo el admin.
@@ -66,14 +66,14 @@ Las ocho puertas:
 
 | Función | Quién la llama | 1 Sesión | 2 Activa | 3 Ensayo | 4 Aviso | 5 Miembro | 6 No archivada | 7 Anuncios | 8 Vista admin | Deja registro |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `chat_enviar` | navegador (por la ruta) | sí | sí | sí | sí | sí | sí | sí | — | — |
-| `chat_editar` | navegador (por la ruta) | sí | sí | sí | sí | sí, y ser el autor | sí | sí | — | versión anterior guardada |
+| `chat_enviar` | navegador (por la ruta) | sí | sí | sí | ya no (448) | sí | sí | sí | — | — |
+| `chat_editar` | navegador (por la ruta) | sí | sí | sí | ya no (448) | sí, y ser el autor | sí | sí | — | versión anterior guardada |
 | `chat_borrar` (también «deshacer») | navegador (por la ruta) | sí | sí | sí | no (a) | sí; el autor, o un admin que sea miembro | sí (b) | no (c) | — | `borrado_por` |
-| `chat_abrir_directo` | navegador (por la ruta) | sí | sí | sí, y TODAS las personas del directo | sí | — (lo crea) | — | — | — | sí, al crearlo |
-| `chat_crear_canal` | navegador (por la ruta) | sí | sí | sí | sí | — (lo crea); solo admin | — | — | — | sí |
-| `chat_editar_canal` (nombre, tema, privado, anuncios, archivar) | navegador (por la ruta) | sí | sí | sí | sí | solo admin; en un privado, ser miembro | no (d) | — | sí, si es un privado del que NO es miembro | sí, con lo que había antes |
-| `chat_miembros_de_canal` | navegador (por la ruta) | sí | sí | sí | sí | solo admin; en un privado, ser miembro | no (d) | — | sí, si es un privado del que NO es miembro | sí, con quién entró y quién salió |
-| `chat_unirse` | navegador (por la ruta) | sí | sí | sí | sí | — (solo canal público) | sí | — | — | sí |
+| `chat_abrir_directo` | navegador (por la ruta) | sí | sí | sí, y TODAS las personas del directo | ya no (448) | — (lo crea) | — | — | — | sí, al crearlo |
+| `chat_crear_canal` | navegador (por la ruta) | sí | sí | sí | ya no (448) | — (lo crea); solo admin | — | — | — | sí |
+| `chat_editar_canal` (nombre, tema, privado, anuncios, archivar) | navegador (por la ruta) | sí | sí | sí | ya no (448) | solo admin; en un privado, ser miembro | no (d) | — | sí, si es un privado del que NO es miembro | sí, con lo que había antes |
+| `chat_miembros_de_canal` | navegador (por la ruta) | sí | sí | sí | ya no (448) | solo admin; en un privado, ser miembro | no (d) | — | sí, si es un privado del que NO es miembro | sí, con quién entró y quién salió |
+| `chat_unirse` | navegador (por la ruta) | sí | sí | sí | ya no (448) | — (solo canal público) | sí | — | — | sí |
 | `chat_salir` | navegador (por la ruta) | sí | sí | sí | no (a) | sí; si no lo es, no hace nada y contesta igual que si no existiera | no | — | — | sí |
 | `chat_aceptar_aviso` | navegador | sí | sí | sí | — | — | — | — | — | fila propia en `chat_aviso_aceptado` |
 | `chat_marcar_leido` | navegador | sí | sí | sí | no (e) | solo su propia fila | no | — | — | — |

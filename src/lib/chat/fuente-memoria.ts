@@ -14,11 +14,11 @@ import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
  * encuentre aquí los mismos «no» que en la de verdad. Al recargar, todo vuelve a la siembra.
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
- * Los parámetros de dirección ?como=admin|ventas|chofer ?acceso=cerrado|sin-aviso ?cierre=falta y ?parte2=falta (como si la 443
+ * Los parámetros de dirección ?como=admin|ventas|chofer ?acceso=cerrado ?cierre=falta y ?parte2=falta (como si la 443
  * no estuviera aplicada) se leen aquí y en ningún otro sitio.
  */
 export type Papel = "admin" | "ventas" | "chofer";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado" | "sin-aviso"; cierre?: "falta"; parte2?: "falta"; ahora?: () => number }
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string };
 type FilaDeMensaje = Mensaje & { versiones: number };
@@ -100,7 +100,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
   const acceso = q.get("acceso");
   return {
     como: como === "ventas" || como === "chofer" ? como : "admin",
-    acceso: acceso === "cerrado" || acceso === "sin-aviso" ? acceso : undefined,
+    acceso: acceso === "cerrado" ? acceso : undefined,
     cierre: q.get("cierre") === "falta" ? "falta" : undefined,
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
   };
@@ -123,8 +123,6 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
   };
   const conversaciones = new Map<string, FilaDeConversacion>();
   const mensajes: FilaDeMensaje[] = [];
-  const aceptaron = new Set(PERSONAS.map((p) => p.id));
-  if (opciones.acceso === "sin-aviso") aceptaron.delete(yo);
   const oyentes = new Set<(s: Senal) => void>();
   let seq = 0;
   let nuevos = 0;
@@ -142,9 +140,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
   const puedeUsar = (id: string) => { const p = gente.get(id); return !!p && !p.left_at && (ajustes.activo || ajustes.piloto.includes(id)); };   // chat_puede_usar
   const conRed = () => { if (typeof navigator !== "undefined" && navigator.onLine === false) no("sin-conexion"); };
   const exigeEscritor = () => { conRed(); if (!puedeUsar(yo)) no("no-disponible"); };
-  // chat_exige_aviso: publicar o cambiar lo que otros ven. Leer, marcar leído, salir y borrar no lo piden.
-  const exigeAviso = () => { exigeEscritor(); if (!aceptaron.has(yo)) no("falta-aviso"); };
-  const exigeAdmin = () => { exigeAviso(); if (!esAdmin(yo)) no("sin-permiso"); };
+  const exigeAdmin = () => { exigeEscritor(); if (!esAdmin(yo)) no("sin-permiso"); };
   const exigeVistaAdmin = () => { conRed(); if (!esAdmin(yo) || !puedeUsar(yo) || !ajustes.vista_admin) no("sin-permiso"); };
   const soyMiembro = (id: string) => !!conversaciones.get(id)?.miembros.has(yo);
   const legible = (id: string) => { const c = conversaciones.get(id); return !!c && puedeUsar(yo) && ((c.tipo === "canal" && !c.privado) || c.miembros.has(yo)); };   // chat_legibles
@@ -334,13 +330,8 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       try {
         const puedo = puedeUsar(yo);
         const soy_admin = esAdmin(yo);
-        return { yo, puedo, aviso_aceptado: aceptaron.has(yo), para_todos: ajustes.activo, soy_admin, vista_admin: soy_admin && puedo && ajustes.vista_admin };
+        return { yo, puedo, aviso_aceptado: true, para_todos: ajustes.activo, soy_admin, vista_admin: soy_admin && puedo && ajustes.vista_admin };
       } catch { return { ...ACCESO_CERRADO, yo: null }; }
-    },
-    async aceptarAviso() {
-      exigeEscritor();
-      aceptaron.add(yo);
-      for (const c of conversaciones.values()) if (c.es_general) meteMiembros(c, [yo]);
     },
 
     // chat_resumen
@@ -391,7 +382,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
 
     // chat_enviar
     async enviar(e) {
-      exigeAviso();
+      exigeEscritor();
       const c = conversaciones.get(e.conversacion_id);
       if (!c || !c.miembros.has(yo)) return no("sin-permiso");
       if (c.archivado_en) no("no-valido");
@@ -415,7 +406,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     },
     // chat_editar
     async editar(id, texto, menciones) {
-      exigeAviso();
+      exigeEscritor();
       const m = mensajes.find((x) => x.id === id);
       if (!m || m.autor_id !== yo || m.borrado_en || m.tipo !== "normal" || !soyMiembro(m.conversacion_id)) return no("sin-permiso");
       const c = conversaciones.get(m.conversacion_id)!;
@@ -455,7 +446,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
 
     // chat_abrir_directo
     async abrirDirecto(otros) {
-      exigeAviso();
+      exigeEscritor();
       const todos = [...new Set([...otros, yo])];
       if (todos.length < 2 || todos.length > MAXIMO_EN_UN_GRUPO || !todos.every(puedeUsar)) no("no-valido");
       const clave = clavePara(todos);
@@ -499,7 +490,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       senala({ t: "conversacion", c: id }, estaba);
     },
     async unirse(id) {
-      exigeAviso();
+      exigeEscritor();
       const c = conversaciones.get(id);
       if (!c || c.tipo !== "canal" || c.privado || c.archivado_en) return no("sin-permiso");
       meteMiembros(c, [yo]);
@@ -559,9 +550,9 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       const de = new Set(ids.filter((id) => mensajeLegible(id)));
       return reacciones.filter((r) => de.has(r.mensaje_id)).map((r) => ({ ...r }));
     },
-    // chat_reaccionar: otros lo ven, así que pide el aviso; miembro y sin archivar. En un canal de anuncios reacciona cualquiera.
+    // chat_reaccionar: miembro y sin archivar. En un canal de anuncios reacciona cualquiera.
     async reaccionar(id, emoji) {
-      exigeParte2(); exigeAviso();
+      exigeParte2(); exigeEscritor();
       const m = mensajeLegible(id);
       if (!m || !soyMiembro(m.conversacion_id)) return no("sin-permiso");
       if (conversaciones.get(m.conversacion_id)!.archivado_en || !esEmoji(emoji)) no("no-valido");
@@ -578,7 +569,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       return adjuntos.filter((a) => de.has(a.mensaje_id)).map((a) => ({ ...a }));
     },
     async subirArchivo(id, archivo, datos) {
-      exigeParte2(); exigeAviso();
+      exigeParte2(); exigeEscritor();
       if (!soyMiembro(id)) no("sin-permiso");
       if (conversaciones.get(id)!.archivado_en || porQueNoSeSube({ tipo: datos.tipo, tamano: archivo.size })) no("no-valido");
       return guardaEnElAlmacen(id, yo, archivo, datos);

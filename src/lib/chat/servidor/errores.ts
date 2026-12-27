@@ -8,7 +8,7 @@ export interface ErrorTraducido { codigo: CodigoDeError; estado: number; error: 
 
 export const TEXTO_DEL_ERROR: Record<CodigoDeError, string> = {
   "sin-permiso": "You don't have permission to do that.",
-  "falta-aviso": "Accept the company notice first.",
+  "falta-aviso": "The chat is being updated. Try again in a few minutes.",
   "no-disponible": "The chat is not available.",
   "no-valido": "That is not valid.",
   "ya-existe": "That name already exists.",

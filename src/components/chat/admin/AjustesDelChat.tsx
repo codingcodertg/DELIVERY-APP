@@ -207,8 +207,8 @@ function Formulario() {
           <Interruptor puesto={ajustes.vista_admin} etiqueta="chat-admin-vista" disabled={ocupado} onClick={() => void alternaVista()} />
         </div>
         <p className="chat-admin-atencion">
-          {t("When it's on, administrators can read any conversation, including old direct messages. It's best to turn it on once everyone has been shown the company notice.",
-            "Al encenderla, los administradores pueden leer cualquier conversación, también los directos antiguos. Conviene encenderla cuando el aviso de la empresa ya se le haya enseñado a todos.")}
+          {t("When it's on, administrators can read any conversation, including old direct messages.",
+            "Al encenderla, los administradores pueden leer cualquier conversación, también los directos antiguos.")}
         </p>
         <p className="chat-admin-nota">
           {t("To use it, the administrator must also have the chat: on the trial list, or on for everyone.", "Para usarla, el administrador también tiene que tener el chat: en la lista del ensayo, o encendido para todos.")}

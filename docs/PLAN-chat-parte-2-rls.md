@@ -38,9 +38,9 @@ Las ocho puertas son las de `docs/PLAN-chat-rls.md` §3. «sí» = lo exige; si 
 
 | Función o lectura | Quién la llama | 1 Sesión | 2 Activa | 3 Ensayo | 4 Aviso | 5 Miembro | 6 No archivada | 7 Anuncios | 8 Vista admin | Deja registro |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `chat_reaccionar` | navegador (por la ruta) | sí | sí | sí | sí | sí | sí | no (a) | — | — |
-| `chat_archivo_nuevo` | navegador (por la ruta) | sí | sí | sí | sí | sí | sí | no (b) | — | — |
-| `chat_adjuntar_interno` (enviar con archivos) | `chat_enviar` | sí | sí | sí | sí | sí | sí | sí | — | — |
+| `chat_reaccionar` | navegador (por la ruta) | sí | sí | sí | ya no (448) | sí | sí | no (a) | — | — |
+| `chat_archivo_nuevo` | navegador (por la ruta) | sí | sí | sí | ya no (448) | sí | sí | no (b) | — | — |
+| `chat_adjuntar_interno` (enviar con archivos) | `chat_enviar` | sí | sí | sí | ya no (448) | sí | sí | sí | — | — |
 | `chat_reacciones` (leer) | navegador | sí | sí | sí | no (c) | sí, o canal público | no | — | — | — |
 | `chat_adjuntos` (leer) | navegador | sí | sí | sí | no (c) | sí, o canal público | no | — | — | — |
 | `chat_puede_leer_archivo` | el servidor, con la sesión de la persona | sí | sí | sí | no (c) | sí, o canal público | no | — | — | — |

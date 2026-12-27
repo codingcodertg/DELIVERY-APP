@@ -6,7 +6,7 @@ import { ensaya } from "../../../scripts/chat/ensayo-443.mjs";
 import { COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_REACCION, REACCIONES_RAPIDAS, TIPOS_DE_ARCHIVO } from "./contrato";
 import { extensionDe } from "./archivos";
 import { GRUPOS_DE_EMOJI } from "./reacciones";
-import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseCon442, baseCon443, baseDeHoy, lee443, lista } from "./pruebas/base-de-prueba";
+import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, SIN_AMR, baseCon441, baseCon442, baseCon443, baseDeHoy, lee443, lee448, lista } from "./pruebas/base-de-prueba";
 
 // La matriz de permisos de la parte 2 (migración 443): reacciones, archivos, hilos y búsqueda, en un Postgres de verdad en
 // memoria. El navegador no toca el almacén: se prueba lo que la base le contesta al servidor, y que por su cuenta no puede nada
@@ -78,7 +78,6 @@ const deprueba = async <T>(fn: () => Promise<T>): Promise<T> => {
 
 const prepara = async () => {
   await ajusta({ activo: true });
-  for (const [k, uid] of Object.entries(P)) if (k !== "baja") pasa(await b.pide(uid, "select public.chat_aceptar_aviso()"));
   const crea = async (nombre: string, privado: boolean, ...m: string[]) => pasa(await b.pide(P.admin, "select public.chat_crear_canal($1, $2, null, $3::uuid[]) id", [nombre, privado, lista(...m)])).filas[0].id as string;
   const monta = async (conv: string, quien: string, otra: string): Promise<Lugar> => {
     const ruta = await guarda(conv, quien);
@@ -97,7 +96,8 @@ const prepara = async () => {
   pasa(await b.pide(P.admin, "select public.chat_editar_canal($1, '{\"archivado\":true}')", [L.archivado.conv]));
   await b.fija();
 };
-beforeAll(async () => { b = await baseCon443(); await prepara(); }, TIEMPO);
+// Con la 448 encima, que es como queda la base: aquí nadie ha aceptado nada.
+beforeAll(async () => { b = await baseCon443(); await b.db.exec(lee448()); await prepara(); }, TIEMPO);
 afterEach(() => b.deshaz());
 afterAll(() => b.cierra());
 
@@ -162,9 +162,9 @@ describe("quién puede qué, y dónde", () => {
   it("conversación archivada: se lee, y no se reacciona, no se sube y no se envía, tampoco el admin", async () => {
     for (const u of [P.ana, P.admin]) expect(await puede(u, L.archivado)).toEqual(LECTURA);
   });
-  it("sin aceptar el aviso: lee y lleva lo suyo; no reacciona, no sube, no envía", async () => {
-    await b.dueno("delete from public.chat_aviso_aceptado where user_id = $1", [P.ana]);
-    expect(await puede(P.ana, L.privado)).toEqual(LECTURA);
+  it("nadie ha aceptado ningún aviso, y aun así reaccionan, suben y envían", async () => {
+    expect(await cuenta("public.chat_aviso_aceptado")).toBe(0);
+    expect(await puede(P.ana, L.privado)).toEqual(TODO);
   });
   it("un admin, en su chat normal, no hace nada en un directo ajeno, ni con la vista de administrador encendida", async () => {
     expect(await puede(P.admin, L.dm)).toEqual([]);
@@ -242,7 +242,6 @@ describe("la tabla de puertas del plan, celda por celda", () => {
     expect(await deprueba(() => corre(CON_CLAVE)), "con todo en regla no se pudo: la prueba no demostraría nada").toBe(true);
     if (i === 1) await b.dueno("update public.profiles set left_at = current_date where id = $1", [uid]);
     if (i === 2) await b.dueno("update public.chat_ajustes set activo = false, piloto = $1::uuid[]", [lista(P.caro)]);
-    if (i === 3) await b.dueno("delete from public.chat_aviso_aceptado where user_id = $1", [uid]);
     if (i === 4) await b.dueno("delete from public.chat_miembros where conversacion_id = $1 and user_id = $2", [L.privado.conv, uid]);
     if (i === 5) await b.dueno("update public.chat_conversaciones set archivado_en = now()");
     if (i === 6) await b.dueno("update public.chat_conversaciones set solo_admin_publica = true");

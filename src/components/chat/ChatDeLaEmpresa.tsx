@@ -7,7 +7,6 @@ import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, RUTA_DE_AJUSTES, type Acceso, type Fila
 import { nombreDeConversacion, nombreDePersona, tituloDeLaPestana } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { useAcceso } from "./admin/useAcceso";
-import { PantallaDelAviso } from "./Aviso";
 import { BarraLateral, Esqueleto } from "./BarraLateral";
 import { ProveedorDelEntorno, useTelefono, type Entorno, type Ventana } from "./Comunes";
 import { Conversacion } from "./Conversacion";
@@ -21,7 +20,6 @@ import { useChat } from "./estado/useChat";
 export function ChatDeLaEmpresa() {
   const { t } = usePrefs();
   const acceso = useAcceso();
-  const [aceptado, setAceptado] = useState(false);
   if (!acceso) return <Esqueleto renglones={8} alto />;
   if (!acceso.puedo || !acceso.yo) {
     return (
@@ -33,7 +31,6 @@ export function ChatDeLaEmpresa() {
       </main>
     );
   }
-  if (!acceso.aviso_aceptado && !aceptado) return <PantallaDelAviso alAceptar={() => setAceptado(true)} />;
   return <Chat yo={acceso.yo} acceso={acceso} />;
 }
 
