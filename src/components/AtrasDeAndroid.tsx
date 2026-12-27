@@ -12,7 +12,7 @@ import { usePrefs } from "@/lib/prefs";
  * vale en todo el hub. En un navegador, o en una APK anterior, no instala nada.
  */
 export function AtrasDeAndroid() {
-  const { t, lang } = usePrefs();
+  const { lang } = usePrefs();
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const idioma = useRef(lang);
   useEffect(() => { idioma.current = lang; }, [lang]);
@@ -21,8 +21,13 @@ export function AtrasDeAndroid() {
     return instalaAtras({ idioma: () => idioma.current, pregunta: setPregunta });
   }, []);
 
+  return <PreguntaAntesDeSalir pregunta={pregunta} onCerrar={() => setPregunta(null)} />;
+}
+
+/** «¿Salir sin guardar?». La usan «Atrás» y el toque en un aviso (`AbreDesdeAviso`). */
+export function PreguntaAntesDeSalir({ pregunta, onCerrar: sigue }: { pregunta: Pregunta | null; onCerrar: () => void }) {
+  const { t } = usePrefs();
   if (!pregunta) return null;
-  const sigue = () => setPregunta(null);
   return (
     // Por encima del panel de Ayuda y de la cámara de varias fotos (10050), que también pueden tener algo a medias. En el teléfono las ventanas ocupan toda la
     // pantalla; esta no, para que se vea detrás lo que se va a perder.

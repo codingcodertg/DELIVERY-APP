@@ -42,7 +42,8 @@ const valorDe = (el: Element): string =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent ?? "";
 const CAMPO = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]), textarea, [contenteditable=true]";
 
-function vigila(): () => void {
+/** Apunta en qué campos se escribe. Hace falta antes de preguntar si algo se pierde. */
+export function vigila(): () => void {
   const entra = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO) && !alEntrar.has(el)) alEntrar.set(el, valorDe(el)); };
   const escribe = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO)) tocados.add(el); };
   const firma = (e: Event) => { const el = e.target; if (el instanceof HTMLCanvasElement && !el.closest(MAPAS)) tocados.add(el); };
@@ -91,6 +92,23 @@ function sePierdeAlSalir(destino: string | null): boolean {
   if ([...document.querySelectorAll("[data-unsaved]")].some(cuenta)) return true;
   return escritos().some((el) => cuenta(el) && !(el instanceof HTMLCanvasElement)
     && !(el instanceof HTMLInputElement && /^(file|date|month|week|time|datetime-local|color)$/.test(el.type)));
+}
+
+/**
+ * Va a otra pantalla sin que la persona cierre antes lo que tiene abierto (tocó un aviso). Si algo se perdería, pregunta.
+ * Con una pantalla que no se cierra a mano (actualización obligatoria), no va a ninguna parte.
+ */
+export function saltaA(destino: string, { pregunta, sigue }: { pregunta: (p: Pregunta) => void; sigue: () => void }): void {
+  if ([...document.querySelectorAll(BLOQUEOS)].some(seVe)) return;
+  if (sePierdeAlSaltar(destino)) pregunta({ de: "pagina", siSale: sigue }); else sigue();
+}
+
+/** Como al salir, y además lo de las ventanas abiertas: fotos, firmas, fechas, y las que iban a preguntar ellas al cerrarse. */
+function sePierdeAlSaltar(destino: string): boolean {
+  if (sePierdeAlSalir(destino)) return true;
+  if (mismaPantalla(location.href, destino)) return false;
+  if (document.querySelector("[data-atras-escrito], [data-atras-guarda=propia]")) return true;
+  return escritos().some((el) => { const v = el.closest<HTMLElement>(VENTANAS); return !!v && sePierdeEn(v); });
 }
 
 // ---- Qué está arriba -------------------------------------------------------------------------------------------------
