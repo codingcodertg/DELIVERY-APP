@@ -125,6 +125,10 @@ describe("empujaAviso: una vez, en su idioma, en cada aparato", () => {
     expect((await empujaAviso(base({ tokens: ["t1"], subs: 1 }), "n1")).enviados).toBe(2);
     expect(web.sendToSub.mock.calls[0][1].url).toMatch(/^\//);
   });
+  it("la app de Android recibe el id del aviso, para saber qué abrir al tocarlo", async () => {
+    await empujaAviso(base({ tokens: ["t1"] }), "n1");
+    expect(fcm.sendPush.mock.calls[0][1]).toMatchObject({ data: { kind: "canceled", delivery_id: "d1", aviso: "n1" } });
+  });
   it("sin la app de Android, por Web Push", async () => {
     const r = await empujaAviso(base({ tokens: [], subs: 1 }), "n1");
     expect(r.canal).toBe("web");

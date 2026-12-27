@@ -313,6 +313,8 @@ export function oyeLosToques(sw: Pick<ServiceWorkerContainer, "addEventListener"
   aqui: () => { origin: string; pathname: string; search: string };
   libre: () => boolean;
   ve: (ruta: string, conPaso: boolean) => void;
+  /** Fue la elegida: el respaldo del toque (`destino-guardado.ts`) ya no hace falta. */
+  atendido?: () => void;
 }): () => void {
   const oye = (e: Event) => {
     const { data, ports } = e as MessageEvent<{ tipo?: unknown; ruta?: unknown } | null>;
@@ -321,7 +323,7 @@ export function oyeLosToques(sw: Pick<ServiceWorkerContainer, "addEventListener"
     const aqui = p.aqui();
     const ruta = rutaDelAviso(data.ruta, aqui.origin);
     const puede = queHaceEstaPestana(ruta, aqui, p.libre());
-    puerto.onmessage = () => { puerto.close(); if (puede === "aqui" || puede === "menu") p.ve(ruta, dejaPaso(ruta, aqui)); };
+    puerto.onmessage = () => { puerto.close(); p.atendido?.(); if (puede === "aqui" || puede === "menu") p.ve(ruta, dejaPaso(ruta, aqui)); };
     puerto.postMessage(puede);
   };
   sw.addEventListener("message", oye);

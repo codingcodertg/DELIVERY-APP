@@ -54865,6 +54865,14 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
 **Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.
 
+## D-NEXT · Tocar cualquier aviso abre su pantalla, y a quien prueba el chat le suena todo (2026-12-27, sin migración ni APK nueva)
+
+**Qué pasaba:** en la app de Android solo el aviso del chat abría algo; los de la campana dejaban la app donde estaba. En un iPhone, el sistema puede traer la app al frente sin llevarla a la pantalla (WebKit 263687 y 268797, abiertos).
+**Android:** el push de la campana lleva el id del aviso. Al tocarlo, la app lee esa fila con la sesión de la persona y abre lo mismo que la campana; si ya no está, la orden que traía. Los de Time Tracker llevan una clave de una lista cerrada (`avisos-app/pantallas.ts`). Nunca se obedece una dirección que venga en el aviso, y dentro de otra cuenta no se abre nada.
+**Respaldo en la web:** al tocar, el service worker apunta el destino en IndexedDB (sigue sin caché). La página lo mira al arrancar, al cambiar de pantalla y al ponerse delante. Un solo uso, dos minutos, solo en la sesión de la persona a la que se mandó (el aviso web lleva su id, cifrado). Con algo a medias no se mueve.
+**Sonar en todos los aparatos:** a quien está en `chat_ajustes.piloto` le suena también el navegador del Android que ya tiene la app, en la campana, el chat y Time Tracker. No mira `activo`: el dueño pidió que se quede encendido. A los demás, cada aparato una vez, como siempre.
+**No comprobado:** un toque en un iPhone o un Android de verdad. El respaldo se recorrió en Chromium y en el WebKit de Playwright, sin pantalla.
+
 ## D-NEXT · Notificaciones en la web: que no se callen solas (2026-12-27, sin migración)
 
 **Pidió:** el dueño: «con las notificaciones usando google chrome o safari el hub que siemepre mantenga abierto y deje notificaciones por parte del app y de del chat igual».

@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cuentaApagada } from "@/lib/avisos-web/olvida";
+import { suenaEnTodos } from "@/lib/avisos-web/en-todos";
 import { repartePush, type Mensaje } from "@/lib/reparte-push";
 import type { Sub } from "@/lib/web-push-envio";
 import { creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
@@ -49,7 +50,7 @@ export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje):
   const s = (subs ?? []) as (Sub & { id: string })[];
   if ((t.length || s.length) && (await cuentaApagada(userId))) return { canal: null, enviados: 0 };
   const r = await repartePush({
-    tokens: t, subs: s, msg,
+    tokens: t, subs: s, msg, para: userId, enTodos: await suenaEnTodos(userId, t, s),
     borraTokens: (muertos) => admin.from("device_tokens").delete().in("token", muertos),
     borraSub: (id) => admin.schema("clockin").from("push_subscriptions").delete().eq("id", id),
   });
@@ -179,7 +180,8 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), 
   try {
     r = await enviaAPersona(admin, fila.user_id, {
       title, body,
-      data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "" },
+      // `aviso`: con él la app de Android lee la fila, con la sesión de la persona, y sabe qué abrir (`avisos-app/toque.ts`).
+      data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "", aviso: fila.id },
       url: rutaDelAviso(fila),
       tag: `aviso-${fila.id}`,
     });

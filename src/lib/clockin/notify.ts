@@ -3,6 +3,8 @@
 import { clockinRestHeaders } from "./rest";
 import { fcmConfigured } from "@/lib/fcm";
 import { repartePush } from "@/lib/reparte-push";
+import { pantallaDeTt } from "@/lib/avisos-app/pantallas";
+import { suenaEnTodos } from "@/lib/avisos-web/en-todos";
 import { cuentaApagada } from "@/lib/avisos-web/olvida";
 import type { Sub } from "@/lib/web-push-envio";
 
@@ -108,7 +110,7 @@ export async function empujaASusAparatos(userId: string, subs: Sub[], payload: {
   }
   if (!tokens.length && !subs.length) return;
   if (await cuentaApagada(userId)) return;
-  await repartePush({ tokens, subs, msg: { ...payload, data: { kind: payload.tag ?? "timetracker" } }, borraSub: deleteSub });
+  await repartePush({ tokens, subs, para: userId, enTodos: await suenaEnTodos(userId, tokens, subs), msg: { ...payload, data: { kind: payload.tag ?? "timetracker", pantalla: pantallaDeTt(payload.url) } }, borraSub: deleteSub });
 }
 
 // --- Service-role REST helpers (for event-driven notifications) ---
