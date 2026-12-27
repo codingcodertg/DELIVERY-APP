@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { kindsQuePuedenSonar, MATRIZ_DE_LA_JUNTA, SEMILLA_DE_AVISOS } from "@/lib/avisos-config";
 import { creadorPuedeAvisar, destinosDelPush, KINDS_CON_PUSH, MARCA_ANDROID, suenaEnElTelefono, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
 
 describe("qué suena en el teléfono", () => {
@@ -69,6 +70,30 @@ describe("a qué aparatos: a todos, y a cada uno una vez", () => {
   it("un sistema sin configurar no cuenta, ni calla al otro", () => {
     expect(destinosDelPush({ tokens: ["t"], subs: [chromeAndroid], fcmListo: false, webListo: true })).toEqual({ tokens: [], subs: [chromeAndroid], reserva: [] });
     expect(destinosDelPush({ tokens: ["t"], subs: [pc], fcmListo: true, webListo: false })).toEqual({ tokens: ["t"], subs: [], reserva: [] });
+  });
+});
+
+describe("ningún aviso que puede sonar sale como «Tienes un aviso nuevo»", () => {
+  // Los que se quedan genéricos A PROPÓSITO: los de clientes dicen «Nuevo aviso en Clientes» (el nombre está en la campana).
+  const GENERICOS_A_PROPOSITO = ["cliente_solicitud_nueva", "cliente_solicitud_nueva_gerente", "cliente_solicitud_aprobada", "cliente_solicitud_rechazada", "cliente_solicitud_revisar"];
+  // Todo lo que está en la matriz, aunque hoy su celda sea solo campana: el admin la puede encender desde el Notification Center.
+  const todos = [...new Set([...kindsQuePuedenSonar(MATRIZ_DE_LA_JUNTA, KINDS_CON_PUSH), ...[...MATRIZ_DE_LA_JUNTA, ...SEMILLA_DE_AVISOS].flatMap((x) => x.celdas.flatMap((c) => c.kinds))])];
+  it("cada uno tiene su texto, en los dos idiomas", () => {
+    for (const k of ["approved", "tomada_por_chofer", "assign_request", ...KINDS_CON_PUSH]) expect(todos).toContain(k);
+    for (const l of ["en", "es"]) {
+      const generico = textoDeServidor("algo", null, l).body, deClientes = textoDeServidor("cliente_algo", null, l).body;
+      expect(todos.filter((k) => textoDeServidor(k, "#1", l).body === generico)).toEqual([]);
+      expect(todos.filter((k) => textoDeServidor(k, "#1", l).body === deClientes).sort()).toEqual([...GENERICOS_A_PROPOSITO].sort());
+    }
+    for (const k of todos) if (!GENERICOS_A_PROPOSITO.includes(k)) expect(textoDeServidor(k, "#1", "es").body, k).not.toBe(textoDeServidor(k, "#1", "en").body);
+  });
+  it("dicen lo mismo que la campana, con la orden si se sabe", () => {
+    const de = (k: string, x: string | null) => ["en", "es"].map((l) => textoDeServidor(k, x, l).body);
+    expect(de("approved", "#12")).toEqual(["Order #12 is approved — ready to prepare", "La orden #12 está aprobada — lista para preparar"]); // vale también para una restaurada
+    expect(de("tomada_por_chofer", "#12")).toEqual(["A driver took order #12", "Un chofer tomó la orden #12"]);
+    expect(de("assign_request", "#12")).toEqual(["New assign request: #12", "Nueva solicitud de asignación: #12"]);
+    expect(de("assign_request_rejected", null)).toEqual(["Your assign request was rejected", "Tu solicitud de asignación fue rechazada"]);
+    for (const k of todos) for (const b of de(k, null)) expect(b, k).not.toMatch(/ {2}|: ?$|undefined|null/);
   });
 });
 

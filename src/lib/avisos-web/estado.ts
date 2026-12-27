@@ -51,13 +51,70 @@ export function estadoDeAvisos(d: Dispositivo): EstadoDeAvisos {
   return d.permiso === "granted" && d.suscrito ? "encendido" : "apagado";
 }
 
-/** La tarjeta de la portada solo sale cuando la persona puede hacer algo: encender, o seguir los pasos del iPhone. */
+/** La tarjeta solo sale cuando la persona puede hacer algo: encender, desbloquear, o seguir los pasos del iPhone. */
 export function saleLaTarjeta(estado: EstadoDeAvisos, cerradaHasta: string | null, ahora: number): boolean {
-  if (estado !== "apagado" && estado !== "ios-pestana") return false;
+  if (estado !== "apagado" && estado !== "ios-pestana" && estado !== "bloqueado") return false;
   const hasta = Number(cerradaHasta);
   return !(Number.isFinite(hasta) && hasta > ahora);
 }
 export const DIAS_CERRADA = 30;
+/** Dónde se apunta la ✕. La de «bloqueado» va aparte: quien cerró «encender» no sabe todavía que quedaron bloqueadas. */
+export const claveDeCerrada = (estado: EstadoDeAvisos): string => "rtg_avisos_web_tarjeta" + (estado === "bloqueado" ? "_bloqueado" : "");
+
+// ---- Tocar un aviso: qué hace cada pestaña abierta (lo pregunta `public/avisos-sw.js`) ----
+
+// Regla única de rutas de aviso (servidor, estado.ts y avisos-sw.js): de este origen, y ningún segmento del pathname, ya decodificado y en minúsculas, es exactamente «api» o «auth»; si no vale, «/».
+export function rutaDelAviso(url: unknown, origen: string): string {
+  try {
+    const u = new URL(String(url || "/"), origen);
+    if (u.origin !== origen || decodeURIComponent(u.pathname).toLowerCase().split("/").some((s) => s === "api" || s === "auth")) return "/";
+    if (u.pathname.startsWith("//")) return "/"; // «/.//otro.com» queda en «//otro.com», que ya es otro sitio
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return "/";
+  }
+}
+
+/**
+ * - `exacta`: ya está ahí; basta con enfocarla.
+ * - `aqui`: es la misma pantalla con otra conversación u otra orden, y cambia sin recargar.
+ * - `menu`: está en el menú del hub, que no tiene nada que perder.
+ * - `no`: se abre aparte.
+ */
+export type LoQuePuede = "exacta" | "aqui" | "menu" | "no";
+/** Las pantallas que hacen caso a su dirección cuando cambia sin recargar. En otra, moverse no enseñaría nada. */
+const OYEN_SU_DIRECCION = ["/", "/home/chat"];
+
+/**
+ * ¿Se puede mover esta pantalla sin perder nada? `foco` es `document.activeElement`: al tocar un aviso la ventana no tiene
+ * el foco y `:focus` no encuentra el campo donde se estaba escribiendo. El chat guarda sus borradores al cambiar de
+ * conversación; un diálogo abierto o un mensaje en edición (`chatOcupado`), no.
+ */
+export function pantallaLibre(p: {
+  pathname: string; recargable: boolean; chatOcupado: boolean;
+  foco: { tagName: string; isContentEditable?: boolean; value?: string } | null;
+}): boolean {
+  if (p.pathname === "/home/chat") return !p.chatOcupado;
+  if (!p.recargable) return false;
+  if (!p.foco) return true;
+  if (p.foco.isContentEditable || p.foco.tagName === "SELECT") return false;
+  return !(/^(INPUT|TEXTAREA)$/.test(p.foco.tagName) && !!p.foco.value);
+}
+
+/** `libre`: aquí no hay nada a medias. */
+export function queHaceEstaPestana(ruta: string, aqui: { pathname: string; search: string }, libre: boolean): LoQuePuede {
+  const d = new URL(ruta, "https://x");
+  if (d.pathname === aqui.pathname && d.search === aqui.search) return "exacta";
+  if (!libre) return "no";
+  if (d.pathname === aqui.pathname && OYEN_SU_DIRECCION.includes(d.pathname)) return "aqui";
+  return aqui.pathname === "/home" ? "menu" : "no";
+}
+
+/** ¿Deja un paso atrás? Otra pantalla u otra conversación, sí; otro mensaje de la misma, u otra orden, no. */
+export function dejaPaso(ruta: string, aqui: { pathname: string; search: string }): boolean {
+  const d = new URL(ruta, "https://x");
+  return d.pathname !== aqui.pathname || d.searchParams.get("c") !== new URLSearchParams(aqui.search).get("c");
+}
 
 const iosSinPush = ([mayor, menor]: [number, number]) => mayor < 16 || (mayor === 16 && menor < 4);
 
@@ -65,6 +122,11 @@ const iosSinPush = ([mayor, menor]: [number, number]) => mayor < 16 || (mayor ==
 export function plataformaDe(ua: string, puntosTactiles = 0): Plataforma {
   if (/\b(iPhone|iPad|iPod)\b/.test(ua) || (/\bMacintosh\b/.test(ua) && puntosTactiles > 1)) return "ios";
   return /\bAndroid\b/.test(ua) ? "android" : "computadora";
+}
+
+/** Safari en un Mac: el permiso no se cambia junto a la dirección, sino en sus Ajustes. Un iPad también dice «Macintosh». */
+export function esSafariDeMac(ua: string, puntosTactiles = 0): boolean {
+  return /\bMacintosh\b/.test(ua) && puntosTactiles <= 1 && /\bVersion\/[\d.]+.*\bSafari\//.test(ua) && !/\b(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS)\//.test(ua);
 }
 
 /**

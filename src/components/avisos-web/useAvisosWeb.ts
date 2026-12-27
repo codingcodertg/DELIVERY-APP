@@ -10,9 +10,9 @@ import { isNativeApp } from "@/lib/native-bridge";
 import { createClient } from "@/lib/supabase/client";
 import { COOKIE_CAPACITACION } from "@/lib/timetracker/capacitacion";
 import {
-  clavePublica, estadoDeAvisos, navegadorIos, plataformaDe, versionDeIos, type EstadoDeAvisos, type NavegadorIos, type Plataforma,
+  clavePublica, esSafariDeMac, estadoDeAvisos, navegadorIos, plataformaDe, versionDeIos, type EstadoDeAvisos, type NavegadorIos, type Plataforma,
 } from "@/lib/avisos-web/estado";
-import { apaga, enciende, estaSuscrito, ponAlDia, prueba, quienDice, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
+import { apaga, enciende, estaSuscrito, ponAlDia, prueba, quienDice, unaALaVez, type Navegador, type Resultado } from "@/lib/avisos-web/dispositivo";
 
 const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 // Next la mete en el código al compilar: si se agrega en Vercel, no vale hasta el siguiente despliegue.
@@ -45,19 +45,15 @@ export async function quienEntro(): Promise<string | null | undefined> {
   try { return quienDice(await createClient().auth.getSession()); } catch { return undefined; }
 }
 
-/** Lo que corre en cada pantalla (una vez por cambio de ruta, y casi siempre sin salir a la red). */
-let enMarcha: Promise<void> | null = null;
-export function ponAlDiaEsteNavegador(): Promise<void> {
-  if (!clavePublica(CLAVE) || fuera() || !soporta()) return Promise.resolve();
-  return (enMarcha ??= (async () => {
-    await ponAlDia(delNavegador(), await quienEntro(), async () => !enPractica() && !(await estaSuplantando()));
-  })().finally(() => { enMarcha = null; }));
-}
+/** Lo que corre en cada pantalla (al cambiar de ruta, al volver y con el reloj; casi siempre sin salir a la red). */
+const ponlo = unaALaVez(async () => ponAlDia(delNavegador(), await quienEntro(), async () => !enPractica() && !(await estaSuplantando())));
+export const ponAlDiaEsteNavegador = (): Promise<void> => (!clavePublica(CLAVE) || fuera() || !soporta() ? Promise.resolve() : ponlo());
 
 export interface AvisosWeb {
   estado: EstadoDeAvisos | "cargando";
   plataforma: Plataforma;
   navegador: NavegadorIos;
+  safariDeMac: boolean;
   ocupado: boolean;
   resultado: { accion: "encender" | "probar"; r: Resultado } | null;
   encender: () => void;
@@ -120,6 +116,7 @@ export function useAvisosWeb(): AvisosWeb {
     estado, ocupado, resultado,
     plataforma: typeof navigator === "undefined" ? "computadora" : plataformaDe(navigator.userAgent, navigator.maxTouchPoints),
     navegador: typeof navigator === "undefined" ? "safari" : navegadorIos(navigator.userAgent),
+    safariDeMac: typeof navigator !== "undefined" && esSafariDeMac(navigator.userAgent, navigator.maxTouchPoints),
     encender: () => {
       // `enciende` pide el permiso antes de cualquier espera; el id de quien entró se busca a la vez.
       const n = delNavegador();
