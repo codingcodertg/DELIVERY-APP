@@ -48,9 +48,12 @@ describe("442 · el fichero", () => {
     expect(problemasParaAplicar({ nombre: NOMBRE_442, texto: SQL, registradas: new Map() })).toEqual([]);
     expect(shaDeclarado(SQL, NOMBRE_442)).toBe(checksum(SQL));
   });
-  it("no toca roles, ajustes de la base, publicaciones ni datos, y solo define dos funciones", () => {
-    expect(LIMPIO).not.toMatch(/alter\s+(role|user|database|system|table|publication|default)|(create|drop)\s+(publication|table|trigger)|truncate|delete\s+from/i);
-    expect([...LIMPIO.matchAll(/create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)/gi)].map((m) => m[1])).toEqual(["chat_cierre_del_chat_viejo", "chat_admin_ajustes"]);
+  it("no toca roles, ajustes de la base, publicaciones ni datos, y solo define tres funciones y un disparador", () => {
+    expect(LIMPIO).not.toMatch(/alter\s+(role|user|database|system|table|publication|default)|(create|drop)\s+(publication|table)|truncate|delete\s+from/i);
+    expect([...LIMPIO.matchAll(/create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)/gi)].map((m) => m[1])).toEqual(["notifications_guarda_chat", "chat_cierre_del_chat_viejo", "chat_admin_ajustes"]);
+    // Un solo disparador, el que guarda el texto de los avisos del chat, y con WHEN: no corre para los demás avisos.
+    expect([...LIMPIO.matchAll(/create\s+trigger\s+(\w+)[^;]*;/gi)].map((m) => m[0].replace(/\s+/g, " "))).toEqual([
+      "create trigger notifications_guarda_chat before update on public.notifications for each row when (old.kind = 'chat' or new.kind = 'chat') execute function public.notifications_guarda_chat();"]);
   });
   it("chat_admin_ajustes, quitando la guarda, es letra por letra la de la 441", () => {
     const funcion = (sql: string) => /create or replace function public\.chat_admin_ajustes\(p_cambios jsonb\)[\s\S]*?\nend \$\$;\n/.exec(sql)![0];
@@ -180,6 +183,11 @@ describe("442 · la marca y la guarda", () => {
     ["con la política de los avisos del chat dejando pasar", 'alter policy "chat 442: avisos del chat solo sesion propia" on public.notifications using (true)'],
     ["con la política de los avisos del chat sin mirar la sesión", "alter policy \"chat 442: avisos del chat solo sesion propia\" on public.notifications using (kind is distinct from 'chat')"],
     ["con la RLS de la campana apagada", "alter table public.notifications disable row level security"],
+    ["sin la política que impide escribir avisos del chat", 'drop policy "chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications'],
+    ["con la política de escribir avisos del chat dejando pasar", 'alter policy "chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications with check (true)'],
+    ["con la política de escribir avisos del chat dejando pasar a algunos", "alter policy \"chat 442: nadie escribe avisos del chat desde el navegador\" on public.notifications with check (kind is distinct from 'chat' or (select public.is_admin()))"],
+    ["sin el disparador que guarda el texto de los avisos del chat", "drop trigger notifications_guarda_chat on public.notifications"],
+    ["con ese disparador apagado", "alter table public.notifications disable trigger notifications_guarda_chat"],
     ["con una política del mismo nombre que deja pasar", 'alter policy "' + POLITICAS[1] + '" on public.chat_messages using (true)'],
     ["con una política del mismo nombre que no es restrictiva", 'drop policy "' + POLITICAS[1] + '" on public.chat_messages; create policy "' + POLITICAS[1] + '" on public.chat_messages for select to authenticated using (public.chat_sesion_propia())'],
   ];
@@ -242,6 +250,7 @@ describe("442 · la campana: los avisos del chat de siempre llevan el texto", ()
     ('${P.ana}', 'route_published', 'Tu ruta de mañana está publicada'), ('${P.ana}', 'ayuda_respuesta', 'Respondieron tu solicitud'),
     ('${P.beto}', 'chat', '💬 Ana Prueba: gracias'), ('${P.beto}', 'route_published', 'Tu ruta de mañana está publicada')`;
   const LEE_AVISOS = "select kind, message, read from public.notifications order by kind, message";
+  const ESCRIBE_AVISO = "insert into public.notifications (user_id, kind, message) values ($1, $2, $3)";
   const MARCA_AVISOS = "update public.notifications set read = true where user_id = $1 and read = false returning kind";
   let con441: BaseDePrueba, con442: BaseDePrueba;
   beforeAll(async () => {
@@ -275,9 +284,39 @@ describe("442 · la campana: los avisos del chat de siempre llevan el texto", ()
     expect(pasa(await con442.pide(P.ana, "update public.notifications set read = true where kind = 'chat' returning id", [], amr)).filas).toHaveLength(0);
     expect(pasa(await con442.pide(P.ana, "update public.notifications set read = true", [], amr)).filas).toHaveLength(0);
     expect((await todas(con442)).filter((f) => f.kind === "chat" && f.read)).toHaveLength(0);
-    // y no puede disfrazar otro aviso de aviso del chat
-    const r = await con442.pide(P.ana, "update public.notifications set kind = 'chat' where kind = 'route_published'", [], amr);
-    expect(r.codigo).toBe("42501");
+    // y no puede disfrazar otro aviso de aviso del chat, ni fabricar uno
+    pasa(await con442.pide(P.ana, "update public.notifications set kind = 'chat', message = '💬 Jefe: falso' where kind = 'route_published'", [], amr));
+    expect((await todas(con442)).filter((f) => f.kind === "chat" || /falso/.test(f.message))).toEqual((await todas(con441)).filter((f) => f.kind === "chat"));
+    niega(await con442.pide(P.ana, ESCRIBE_AVISO, [P.ana, "chat", "💬 Jefe: falso"], amr), POR_POLITICA);
+    // los demás avisos se escriben como siempre, también ahí dentro (el hub los escribe con la sesión de quien hace el paso)
+    pasa(await con442.pide(P.ana, ESCRIBE_AVISO, [P.ana, "route_published", "otro"], amr));
+  });
+  it("nadie escribe un aviso del chat desde un navegador; los demás avisos, quien podía y a quien podía", async () => {
+    for (const [quien, uid] of Object.entries(P)) {
+      for (const para of [uid, P.beto === uid ? P.ana : P.beto]) {
+        niega(await con442.pide(uid, ESCRIBE_AVISO, [para, "chat", "💬 Jefe: falso"]), POR_POLITICA);
+        const antes = await con441.pide(uid, ESCRIBE_AVISO, [para, "ayuda_respuesta", "hola"]), ahora = await con442.pide(uid, ESCRIBE_AVISO, [para, "ayuda_respuesta", "hola"]);
+        expect(ahora.codigo, quien).toBe(antes.codigo);
+      }
+    }
+    // no es que la 441 sola ya lo impidiera: es lo que se cierra
+    pasa(await con441.pide(P.admin, ESCRIBE_AVISO, [P.ana, "chat", "💬 Jefe: falso"]));
+    pasa(await con441.pide(P.ana, ESCRIBE_AVISO, [P.ana, "chat", "💬 Jefe: falso"]));
+    niega(await con441.pide(P.ana, ESCRIBE_AVISO, [P.beto, "ayuda_respuesta", "hola"]), POR_POLITICA);
+    expect((await todas(con442)).filter((f) => /falso/.test(f.message))).toHaveLength(0);
+  });
+  it("en sesión propia: marcar leído un aviso del chat sí; cambiarle el texto o convertir otro en uno, no se guarda", async () => {
+    const antes = await todas(con442);
+    pasa(await con442.pide(P.ana, "update public.notifications set message = 'cambiado', message_es = 'cambiado', kind = 'route_published' where kind = 'chat'"));
+    pasa(await con442.pide(P.ana, "update public.notifications set kind = 'chat', message = '💬 Jefe: falso' where kind = 'route_published'"));
+    expect(await todas(con442)).toEqual(antes);
+    // marcar leído, en la misma orden que intenta cambiar el texto: se guarda lo leído y nada más
+    expect(pasa(await con442.pide(P.ana, "update public.notifications set read = true, message = 'cambiado' where kind = 'chat' returning message, read")).filas).toEqual([
+      { message: "💬 Beto Prueba: nos vemos a las cinco", read: true }, { message: "💬 Caro Prueba: ya llegó", read: true }].sort((a, b) => a.message.localeCompare(b.message)));
+    // un aviso que no es del chat se cambia como hoy (lo deja «notif update own»): la 442 no lo toca
+    for (const b of [con441, con442]) expect(pasa(await b.pide(P.ana, "update public.notifications set message = 'editado' where kind = 'ayuda_respuesta' returning message")).filas).toEqual([{ message: "editado" }]);
+    // el servidor sí cambia lo que quiera de un aviso del chat (p. ej. la marca de enviado al teléfono usa otra columna)
+    expect(pasa(await con442.pide(null, "update public.notifications set message = 'del servidor' where kind = 'chat' and user_id = $1 returning message", [P.beto], undefined, "service_role")).filas).toEqual([{ message: "del servidor" }]);
   });
   it("nadie lee la campana de otra persona, antes ni después", async () => {
     for (const b of [con441, con442]) expect(pasa(await b.pide(P.caro, LEE_AVISOS)).filas).toHaveLength(0);
@@ -296,8 +335,11 @@ describe("442 · la campana: los avisos del chat de siempre llevan el texto", ()
   });
   it("la política mira la sesión una vez por consulta, no por fila (forma «(select …)»)", () => {
     const politicas = LIMPIO.split(/create policy/).slice(1).map((x) => x.slice(0, x.indexOf(";"))).filter((x) => x.includes("on public.notifications"));
-    expect(politicas).toHaveLength(2);
-    for (const p of politicas) {
+    expect(politicas).toHaveLength(3);
+    // la de escribir no mira la sesión: nadie escribe avisos del chat desde un navegador
+    expect(politicas.filter((p) => /for insert/.test(p)).map((p) => p.replace(/\s+/g, " ").trim())).toEqual([
+      `"chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications as restrictive for insert to authenticated with check (kind is distinct from 'chat')`]);
+    for (const p of politicas.filter((p) => !/for insert/.test(p))) {
       expect(p).toMatch(/as restrictive/);
       expect(p.replace(/\(select public\.chat_sesion_propia\(\)\)/g, "")).not.toMatch(/chat_sesion_propia/);
       expect(p).toMatch(/kind is distinct from 'chat' or \(select public\.chat_sesion_propia\(\)\)/);

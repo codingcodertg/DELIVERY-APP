@@ -265,6 +265,8 @@ la 184 no: esa tabla no se toca.
 - **La campana dentro de «Cambiar usuario»:** los avisos que deja el chat de siempre (`notifications`, kind `chat`: quién
   escribe y un recorte del texto) dejan de leerse y de marcarse ahí dentro. Los demás avisos de esa persona se ven igual.
   No se borra ni se cambia ninguna fila.
+- **Nadie fabrica un aviso del chat desde un navegador:** no se puede escribir un aviso kind `chat`, convertir otro en uno
+  ni cambiarle el texto a uno del chat, en ninguna sesión. Los escribe solo el servidor. Hoy ningún código del hub lo hace.
 - **Nadie elige** ya el id, la hora ni lo leído de un mensaje al escribirlo.
 - **Encender el chat para todos** exige que este cierre esté puesto. Lo comprueba la base (`chat_admin_ajustes`) mirando las
   políticas y los permisos de verdad (`chat_cierre_del_chat_viejo()`), además de la pantalla. Apagar, la lista del ensayo y la
@@ -287,6 +289,9 @@ la 184 no: esa tabla no se toca.
 | «Cambiar usuario»: leer en la campana los avisos del chat (kind `chat`) | sí, con el recorte del texto | 0 filas, sin error |
 | «Cambiar usuario»: leer y marcar los demás avisos de esa persona | sí | sí, los mismos |
 | Sesión con contraseña: la campana entera | sí | sí, las mismas filas |
+| Cualquier sesión de navegador: escribir un aviso kind `chat` (para sí o para otra persona) | sí, si podía avisar | no (42501, política) |
+| Cualquier sesión de navegador: convertir un aviso en kind `chat`, o cambiar el texto de uno del chat | sí, en los suyos | el cambio no se guarda (sin error); marcar leído sí |
+| Cualquier sesión de navegador: escribir avisos de otros tipos | como dice la 318 | igual |
 | Anónimo | nada | nada |
 | El servidor (`service_role`) | todo | todo |
 
@@ -378,6 +383,9 @@ drop policy if exists "chat 442: lee solo sesion propia" on public.chat_messages
 drop policy if exists "chat 442: marca leido solo sesion propia" on public.chat_messages;
 drop policy if exists "chat 442: avisos del chat solo sesion propia" on public.notifications;
 drop policy if exists "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications;
+drop policy if exists "chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications;
+drop trigger if exists notifications_guarda_chat on public.notifications;
+drop function if exists public.notifications_guarda_chat();
 revoke insert on public.chat_messages from authenticated;
 grant insert on public.chat_messages to authenticated;
 -- 3) la marca y el registro

@@ -12,6 +12,8 @@
 --   · Los avisos de la campana que deja el chat de siempre (public.notifications, kind «chat»: quién escribe y un recorte
 --     del texto) tampoco se leen ni se marcan dentro de «Cambiar usuario». Los demás avisos de esa persona, como siempre.
 --     No se borra ni se cambia ninguna fila: solo deja de verse en sesiones ajenas.
+--   · Ningún navegador escribe un aviso kind «chat» ni convierte otro aviso en uno, ni le cambia el texto a uno del chat,
+--     en ninguna sesión. Los escribe solo el servidor. Marcar leído, como siempre. Hoy nadie hace ninguna de esas cosas.
 --   · Nadie elige ya id, created_at ni read_at al escribir: el navegador solo manda from_user, to_user y body.
 --   · Un admin no puede encender el chat nuevo para todos si este cierre no está puesto. Lo exige la base, no la pantalla.
 --   · El servidor (service_role) y las funciones de la 441 (el puente, la copia): nada.
@@ -21,7 +23,8 @@
 -- Antes de aplicarla: docs/PLAN-chat-rls.md, «Migración 442», con lo que hay que comprobar en la base real y cómo se deshace.
 --
 -- Requiere la 441. Sin begin/commit propios. Se puede correr dos veces. Toma un candado breve sobre chat_messages.
--- No toca roles de conexión, ajustes de la base ni la publicación de tiempo real. La única función que recrea es
+-- No toca roles de conexión, ajustes de la base ni la publicación de tiempo real. Pone UN disparador en notifications
+-- (notifications_guarda_chat, que solo corre para avisos del chat). La única función que recrea es
 -- chat_admin_ajustes, desde el texto exacto de la 441 y con una sola cosa más, la guarda (una prueba los compara).
 -- =====================================================================================================================
 
@@ -61,6 +64,32 @@ drop policy if exists "chat 442: avisos del chat se marcan solo en sesion propia
 create policy "chat 442: avisos del chat se marcan solo en sesion propia" on public.notifications as restrictive for update to authenticated
   using (kind is distinct from 'chat' or (select public.chat_sesion_propia()))
   with check (kind is distinct from 'chat' or (select public.chat_sesion_propia()));
+-- Escribir: el aviso del chat lo deja SOLO el servidor (/api/chat/send, con su llave, que no pasa por las políticas).
+-- Ningún navegador, función ni disparador del hub inserta kind «chat». La política de insert de la 318 deja avisar a una
+-- misma y, a quien avisa a otros, a cualquiera: sin esto, una sesión (propia o ajena) fabricaba un aviso «💬 fulano: …».
+-- No hace falta mirar la sesión: nadie lo escribe desde un navegador.
+drop policy if exists "chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications;
+create policy "chat 442: nadie escribe avisos del chat desde el navegador" on public.notifications as restrictive for insert to authenticated
+  with check (kind is distinct from 'chat');
+-- Cambiar: «notif update own» deja editar la fila propia entera, y una política no ve el valor de antes. Como hace la 381
+-- con created_by y pushed_at: un disparador devuelve a su sitio lo que el navegador no debe tocar, aquí el kind y el texto
+-- cuando el aviso es del chat o se quiere convertir en uno. Marcar leído no cambia. Con WHEN: la función solo corre para
+-- esas filas; en las demás, el coste es comparar «kind». INVOKER a propósito, como notifications_pon_creador (386):
+-- current_user es el rol de quien cambia la fila (navegador = authenticated; servidor = service_role; función DEFINER = su dueño).
+create or replace function public.notifications_guarda_chat()
+  returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user = 'authenticated' then
+    new.kind := old.kind;
+    new.message := old.message;
+    new.message_es := old.message_es;
+  end if;
+  return new;
+end $$;
+revoke all on function public.notifications_guarda_chat() from public, anon;
+drop trigger if exists notifications_guarda_chat on public.notifications;
+create trigger notifications_guarda_chat before update on public.notifications
+  for each row when (old.kind = 'chat' or new.kind = 'chat') execute function public.notifications_guarda_chat();
 -- Borrar: notifications no tiene política de borrado para el navegador (nadie borra avisos desde una sesión), así que no
 -- hay nada que cerrar. Las comprobaciones del final fallan si apareciera una.
 
@@ -78,13 +107,22 @@ create or replace function public.chat_cierre_del_chat_viejo()
                                           ('chat 442: lee solo sesion propia', 'SELECT'),
                                           ('chat 442: marca leido solo sesion propia', 'UPDATE'))
             and coalesce(p.qual, p.with_check) like '%chat_sesion_propia()%') = 3
-    -- … y la campana: las dos políticas de los avisos kind «chat».
+    -- … y la campana: las tres políticas de los avisos kind «chat» y el disparador que guarda su texto.
     and (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = 'public.notifications'::regclass)
     and (select count(*) from pg_catalog.pg_policies p
           where p.schemaname = 'public' and p.tablename = 'notifications' and p.permissive = 'RESTRICTIVE'
             and 'authenticated' = any (p.roles)
             and (p.policyname, p.cmd) in (('chat 442: avisos del chat solo sesion propia', 'SELECT'), ('chat 442: avisos del chat se marcan solo en sesion propia', 'UPDATE'))
             and p.qual like '%chat_sesion_propia()%' and p.qual like '%''chat''%') = 2
+    and exists (select 1 from pg_catalog.pg_policies p
+          where p.schemaname = 'public' and p.tablename = 'notifications' and p.permissive = 'RESTRICTIVE'
+            and 'authenticated' = any (p.roles) and p.cmd = 'INSERT'
+            and p.policyname = 'chat 442: nadie escribe avisos del chat desde el navegador'
+            and p.with_check like '%IS DISTINCT FROM ''chat''%' and p.with_check not like '% OR %')
+    and exists (select 1 from pg_catalog.pg_trigger t
+          join pg_catalog.pg_proc f on f.oid = t.tgfoid join pg_catalog.pg_namespace n on n.oid = f.pronamespace
+          where t.tgrelid = 'public.notifications'::regclass and not t.tgisinternal and t.tgenabled in ('O', 'A')
+            and t.tgname = 'notifications_guarda_chat' and n.nspname = 'public' and f.proname = 'notifications_guarda_chat')
     and not has_table_privilege('authenticated', 'public.chat_messages', 'INSERT')
     and not has_column_privilege('authenticated', 'public.chat_messages', 'id', 'INSERT')
     and not has_column_privilege('authenticated', 'public.chat_messages', 'created_at', 'INSERT')
@@ -159,6 +197,10 @@ begin
   if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and permissive = 'PERMISSIVE' and cmd in ('DELETE', 'ALL')) then
     raise exception '442: hay una politica de borrado en notifications que este cierre no cubre';
   end if;
+  -- El disparador nombra message_es (243): si la columna no estuviera, fallaría al cambiar el primer aviso del chat.
+  if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name in ('kind', 'message', 'message_es')) <> 3 then
+    raise exception '442: a notifications le falta kind, message o message_es';
+  end if;
   if has_function_privilege('anon', 'public.chat_cierre_del_chat_viejo()', 'execute') or has_function_privilege('anon', 'public.chat_admin_ajustes(jsonb)', 'execute')
      or not has_function_privilege('authenticated', 'public.chat_cierre_del_chat_viejo()', 'execute')
      or not has_function_privilege('authenticated', 'public.chat_admin_ajustes(jsonb)', 'execute') then
@@ -168,4 +210,4 @@ end $$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('442_chat_cierre_del_chat_de_siempre.sql', '3547b6d649231b2349b814610909fbf0b4b08d3c2855c47bbd5710c03e67e1fd') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('442_chat_cierre_del_chat_de_siempre.sql', 'c6009e205f3499accb1ca4ba01ff97d7da84dc5b0345aca15442c38354e619d1') on conflict (name) do nothing;
