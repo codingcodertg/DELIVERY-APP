@@ -1,19 +1,22 @@
 // 1.7.7: iFloor sigue avisando con la ventana cerrada. La X la esconde junto al reloj (la bandeja) y con Windows arranca ya
 // escondida. Aquí va la lógica, sin Electron, para poder probarla; main.js pone la ventana, el icono y los diálogos.
 
-/** Con este argumento la app abre sin ventana: lo ponen el arranque de Windows y la actualización hecha estando escondida. */
+const { diaDe } = require("./clasica.js");
+
+/** Con este argumento la app abre sin ventana: lo pone el arranque de Windows. */
 const OCULTA = "--oculta";
 
 /** El hub no tiene preload: para sacar la ventana al frente al tocar un aviso, la página pide abrir una ventana con este
  *  nombre. No se abre ninguna y no viaja nada más. Es el mismo texto de src/lib/avisos-escritorio/oyente.ts. */
 const AL_FRENTE = "rtg-al-frente";
 
-/** El instalador reabre la app con «--updated» y sin nada nuestro: si se actualizó escondida, lo dice este apunte. */
-const RECIEN_MS = 10 * 60_000;
-function naceOculta(argv, apunte = null, ahora = Date.now()) {
-  if (argv.includes(OCULTA)) return true;
-  const hace = ahora - Number(apunte && apunte.cuando);
-  return argv.includes("--updated") && hace >= 0 && hace < RECIEN_MS;
+/**
+ * ¿Toca decir «entra para recibir avisos»? Solo con la ventana escondida y sin sesión, y una vez al día. Al arrancar, ya; si
+ * la sesión se cerró con la app escondida (a las 20:00), a la mañana siguiente y no esa noche.
+ */
+function tocaRecordar({ escondida, fuera, recordado = null, ahora = new Date(), alArrancar = false }) {
+  if (!escondida || !fuera || recordado === diaDe(ahora)) return false;
+  return alArrancar || (ahora.getHours() >= 7 && ahora.getHours() < 19);
 }
 
 /**
@@ -56,4 +59,4 @@ function textos(idioma) {
   };
 }
 
-module.exports = { OCULTA, AL_FRENTE, RECIEN_MS, naceOculta, alCerrar, arranquesPorArreglar, textos };
+module.exports = { OCULTA, AL_FRENTE, tocaRecordar, alCerrar, arranquesPorArreglar, textos };

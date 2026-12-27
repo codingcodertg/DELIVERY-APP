@@ -29,12 +29,16 @@ describe("la X y la bandeja (1.7.7)", () => {
 });
 
 describe("arrancar escondida", () => {
-  it("con Windows, o tras una actualización hecha escondida y reciente", () => {
-    expect(B.naceOculta(["iFloor.exe", "--oculta"])).toBe(true);
-    expect(B.naceOculta(["iFloor.exe"], { cuando: 1000 }, 2000)).toBe(false);
-    expect(B.naceOculta(["iFloor.exe", "--updated"], { cuando: 1000 }, 2000)).toBe(true);
-    expect(B.naceOculta(["iFloor.exe", "--updated"], { cuando: 1000 }, 1000 + B.RECIEN_MS)).toBe(false);
-    expect(B.naceOculta(["iFloor.exe", "--updated"], { explicado: true }, 2000)).toBe(false);
+  it("sin sesión y escondida lo recuerda una vez al día: ya al arrancar; si se cerró a las 20:00, a la mañana siguiente", () => {
+    const r = (o: object) => B.tocaRecordar({ escondida: true, fuera: true, ahora: new Date(2026, 11, 28, 8), ...o });
+    expect(r({})).toBe(true);
+    expect(r({ recordado: "2026-12-28" })).toBe(false);
+    expect(r({ recordado: "2026-12-27" })).toBe(true);
+    expect(r({ escondida: false })).toBe(false);
+    expect(r({ fuera: false })).toBe(false);
+    const noche = new Date(2026, 11, 27, 20, 1);
+    expect(r({ ahora: noche })).toBe(false);
+    expect(r({ ahora: noche, alArrancar: true })).toBe(true);
   });
   it("el arranque que ya existía conserva su nombre, y a quien lo apagó no se le prende", () => {
     const x = (o: object) => ({ name: "electron.app.iFloor", scope: "user", enabled: true, args: [], ...o });
@@ -71,7 +75,7 @@ describe("sacar la ventana al frente al tocar un aviso", () => {
 describe("la protección de capturas al volver a mostrar la ventana (electron#45844)", () => {
   it("se muestra transparente, se protege otra vez y entonces se ve", () => {
     const f = main.slice(main.indexOf("muestraVentana = (id = null)"), main.indexOf("const hayCronometro"));
-    const pasos = ["win.setOpacity(0)", "win.show()", "aplicaTodas()", "win.setOpacity(1)"].map((x) => f.indexOf(x));
+    const pasos = ["win.setOpacity(0)", "win.restore()", "win.show()", "aplicaTodas()", "win.setOpacity(1)"].map((x) => f.indexOf(x));
     expect(pasos.every((p) => p > 0)).toBe(true);
     expect([...pasos].sort((a, b) => a - b)).toEqual(pasos);
   });

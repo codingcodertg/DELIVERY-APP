@@ -83,7 +83,7 @@ const PESTANAS = () => path.join(app.getPath("userData"), "pestanas.json");
 // 1.7.6, solo la de la Store: el día del último aviso de «hay dos iFloor» y el pid de la que está abierta (clasica.js).
 const AVISO_CLASICA = path.join(app.getPath("userData"), "aviso-clasica.json");
 const ABIERTA_TIENDA = path.join(app.getPath("userData"), "tienda-abierta.json");
-// 1.7.7: si ya se explicó qué hace la X, y si la última actualización se instaló con la app escondida (bandeja.js).
+// 1.7.7: si ya se explicó qué hace la X (bandeja.js).
 const BANDEJA = () => path.join(app.getPath("userData"), "bandeja.json");
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const escribeJson = (f, v) => { try { fs.writeFileSync(f, JSON.stringify(v)); } catch { /* nunca rompe la app */ } };
@@ -251,7 +251,7 @@ if (!unica && TIENDA && !clasica.loTieneLaTienda(leeJson(ABIERTA_TIENDA))) {
   app.whenReady().then(() => {
     abrirAlIniciarLaPrimeraVez();
     ponIcono();
-    const oculta = !!icono && bandeja.naceOculta(process.argv, leeJson(BANDEJA()));
+    const oculta = !!icono && process.argv.includes(bandeja.OCULTA);
     crearVentana({ oculta });
     // 1.6.6: confiar en el certificado de firma de RTG; nunca frena la app (ver certificado.js).
     if (!TIENDA) setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
@@ -352,12 +352,12 @@ function crearVentana({ oculta = false } = {}) {
   cuandoSeVea = (f) => { if (win.isDestroyed()) return; if (!escondida) f(); else win.once("show", () => f()); };
   muestraVentana = (id = null) => {
     if (win.isDestroyed()) return;
-    if (win.isMinimized()) win.restore();
     // Al mostrar una ventana escondida, Electron 33 le quita la protección de capturas (electron#45844, medido en la 33.4.11).
     // Se muestra transparente, se vuelve a proteger y entonces se ve.
     const tapada = escondida;
     if (tapada) win.setOpacity(0);
     try {
+      if (win.isMinimized()) win.restore();
       win.show();
       win.focus();
       if (conPestanas && id != null && estado && estado.activa !== id) accion({ tipo: "activar", id });
@@ -369,8 +369,7 @@ function crearVentana({ oculta = false } = {}) {
     w.executeJavaScript("!!window.__rtgSanarEscucha", true).catch(() => false),
     new Promise((ok) => setTimeout(() => ok(false), 1000)),
   ]))).then((r) => r.includes(true));
-  let alEsconder = () => {};   // la actualización pendiente del instalador propio, más abajo
-  const esconde = () => { guardaEstado(win); escondida = true; win.hide(); alEsconder(); };
+  const esconde = () => { guardaEstado(win); escondida = true; win.hide(); };
   let cerrando = false;
   const cierraOEsconde = async () => {
     if (cerrando) return;
@@ -393,20 +392,25 @@ function crearVentana({ oculta = false } = {}) {
     cierraOEsconde().catch(() => undefined);
   });
   win.on("session-end", () => { saliendo = true; });
-  // Sin sesión no hay avisos: lo dice el icono, y al arrancar escondida se avisa una vez.
-  let recordado = !oculta;
-  let recordatorio = null;
-  const miraSesion = (url) => {
-    let fuera = false;
-    try { fuera = new URL(url).pathname.startsWith("/login"); } catch { return; }
-    if (icono) icono.setToolTip(fuera ? textos.pistaSinSesion : textos.pista);
-    if (recordado) return;
-    recordado = true;
-    if (!fuera || !escondida || !Notification.isSupported()) return;
+  // Sin sesión no hay avisos: lo dice el icono, y con la ventana escondida se avisa una vez al día (bandeja.tocaRecordar).
+  let fuera = false, recordado = null, recordatorio = null;
+  const recuerda = (alArrancar) => {
+    const ahora = new Date();
+    if (!bandeja.tocaRecordar({ escondida, fuera, recordado, ahora, alArrancar }) || !Notification.isSupported()) return;
+    recordado = clasica.diaDe(ahora);
     recordatorio = new Notification({ ...textos.sinSesion, icon: path.join(__dirname, "build", "icon.ico") });
     recordatorio.on("click", () => muestraVentana());
     recordatorio.show();
   };
+  let primera = oculta;
+  const miraSesion = (url) => {
+    try { fuera = new URL(url).pathname.startsWith("/login"); } catch { return; }
+    if (icono) icono.setToolTip(fuera ? textos.pistaSinSesion : textos.pista);
+    recuerda(primera);
+    primera = false;
+  };
+  const relojDeSesion = setInterval(() => recuerda(false), Number(DEV.RTG_RECUERDA_MS) || 15 * 60_000);
+  win.on("closed", () => clearInterval(relojDeSesion));
   const wcActivo = () => {
     if (!conPestanas) return win.webContents;
     const v = vistas.get(estado.activa);
@@ -961,19 +965,8 @@ function crearVentana({ oculta = false } = {}) {
   app.on("before-quit", () => {
     if (bajada && !instalando && autoUpdater.autoInstallOnAppQuit) apuntaIntento(bajada);
   });
-  // 1.7.7: con la X la app ya no se cierra, así que lo de «se instala al cerrar» se hace al esconderla, y vuelve a abrir
-  // escondida. No con otra ventana abierta ni con Time Tracker abierto.
-  const instalaEscondida = async () => {
-    const version = bajada;
-    if (!version || instalando || enPausa(version) || hijas.size || (await hayCronometro())) return false;
-    if (win.isDestroyed() || !escondida) return false;
-    escribeJson(BANDEJA(), { ...(leeJson(BANDEJA()) || {}), cuando: Date.now() });
-    instalaYa(version, true);
-    return true;
-  };
-  alEsconder = () => { instalaEscondida().catch(() => undefined); };
   let preguntado = null;   // versión por la que ya se preguntó en esta sesión: «Luego» no vuelve a preguntar cada 4 h
-  const instalaYa = (version, escondida = false) => {
+  const instalaYa = (version) => {
     if (instalando) return;
     instalando = true;
     saliendo = true;
@@ -988,7 +981,7 @@ function crearVentana({ oculta = false } = {}) {
     // instalación salió bien, la app nueva ya está abierta y este segundo arranque solo la enfoca (instancia única).
     if (app.isPackaged) {
       try {
-        spawn("cmd.exe", ["/d", "/c", `timeout /t 90 /nobreak >nul & start "" "${process.execPath}"${escondida ? ` ${bandeja.OCULTA}` : ""}`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).unref();
+        spawn("cmd.exe", ["/d", "/c", `timeout /t 90 /nobreak >nul & start "" "${process.execPath}"`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).unref();
       } catch (e) { anota(`sin red de seguridad: ${e && e.message ? e.message : e}`); }
     }
     try {
@@ -1022,8 +1015,7 @@ function crearVentana({ oculta = false } = {}) {
       defaultId: 0,
       cancelId: 1,
     }).then(({ response }) => { if (response === 0) instalaYa(info.version); else anota(`luego ${info.version}`); }); };
-    if (!escondida) pregunta();
-    else instalaEscondida().then((ya) => { if (!ya) cuandoSeVea(pregunta); }).catch(() => undefined);
+    cuandoSeVea(pregunta);   // escondida no se instala sola: se perdería lo que quedó a medio escribir
   });
   const buscaActualizacion = () => autoUpdater.checkForUpdates().catch(() => undefined);
   setTimeout(buscaActualizacion, 15_000);
