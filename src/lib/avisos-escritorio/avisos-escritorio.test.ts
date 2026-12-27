@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 vi.mock("server-only", () => ({}));
 import { avisaAlEscritorio } from "@/lib/avisos-escritorio/servidor";
-import { EVENTO_DE_AVISO, REPETIDO_MS, creaRepetidos, esIFloorDeEscritorio, leeAviso, quienAbre, sePuedeEnsenar, sesionAbiertaEn, type Respuesta } from "@/lib/avisos-escritorio/oyente";
+import { EVENTO_DE_AVISO, REPETIDO_MS, creaRepetidos, esIFloorDeEscritorio, leeAviso, puedePreguntarExencion, quienAbre, sePuedeEnsenar, sesionAbiertaEn, type Respuesta } from "@/lib/avisos-escritorio/oyente";
 
 const O = "https://hub.test";
 const token = (seg: number) => "x." + btoa(JSON.stringify({ amr: [{ method: "password", timestamp: seg }] })) + ".y";
@@ -46,7 +46,7 @@ describe("lo que llega", () => {
 describe("sin sesión no hay avisos, y a las 8 PM tampoco", () => {
   const tarde = new Date("2026-12-28T02:30:00Z"); // 20:30 en la tienda
   const manana = Date.parse("2026-12-27T14:00:00Z") / 1000;
-  const puede = (s: { id: string; token: string } | null | undefined, exento: boolean | null, ahora: Date) => sePuedeEnsenar({ yo: "u", sesion: async () => s, exento: async () => exento, ahora });
+  const puede = (s: { id: string; token: string } | null | undefined, exento: boolean | null, ahora: Date) => sePuedeEnsenar({ yo: "u", sesion: async () => s, exento: () => exento, ahora });
   it("sin sesión, sin saberlo, o con otra persona: no", async () => {
     const dia = new Date("2026-12-27T18:00:00Z");
     for (const s of [null, undefined, { id: "otra", token: token(manana) }]) expect(await puede(s, true, dia)).toBe(false);
@@ -58,6 +58,12 @@ describe("sin sesión no hay avisos, y a las 8 PM tampoco", () => {
     expect(await puede(vieja, null, tarde)).toBe(false);
     expect(await puede(vieja, true, tarde)).toBe(true);
     expect(await puede({ id: "u", token: token(Date.parse("2026-12-28T02:10:00Z") / 1000) }, false, tarde)).toBe(true);
+  });
+  it("nunca se pregunta la exención pasado el corte, salvo en una página que cargó después", () => {
+    const vieja = token(manana), carga = (s: string) => Date.parse(s);
+    expect(puedePreguntarExencion({ token: vieja, cargadaEn: carga("2026-12-27T15:00:00Z"), ahora: new Date("2026-12-27T18:00:00Z") })).toBe(true);
+    expect(puedePreguntarExencion({ token: vieja, cargadaEn: carga("2026-12-27T15:00:00Z"), ahora: tarde })).toBe(false);
+    expect(puedePreguntarExencion({ token: vieja, cargadaEn: carga("2026-12-28T02:20:00Z"), ahora: tarde })).toBe(true);
   });
   it("lee cuándo se abrió la sesión, y un token raro no lanza", () => {
     expect(sesionAbiertaEn(token(manana))?.getTime()).toBe(manana * 1000);

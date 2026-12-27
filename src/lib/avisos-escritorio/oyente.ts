@@ -1,5 +1,5 @@
 import { rutaDelAviso, type LoQuePuede } from "@/lib/avisos-web/estado";
-import { debeCerrarSesion } from "@/lib/session-cutoff";
+import { debeCerrarSesion, ultimoCortePasado } from "@/lib/session-cutoff";
 
 /**
  * Los avisos en la app de escritorio de Windows: lo que decide la página. Sin React y con todo por parámetro.
@@ -58,15 +58,26 @@ export function sesionAbiertaEn(token: string): Date | null {
 
 /**
  * ¿Se puede enseñar ahora a `yo`? Sin sesión no hay avisos, y a las 20:00 la sesión se cierra (D-248): entre esa hora y que la
- * página llegue a /login puede entrar un aviso, y tampoco sale. A quien está exento solo se le pregunta entonces.
+ * página llegue a /login puede entrar un aviso, y tampoco sale. `exento` es lo que ya se sabía: aquí no se pregunta.
  */
 export async function sePuedeEnsenar(p: {
-  yo: string; sesion: () => Promise<{ id: string; token: string } | null | undefined>; exento: () => Promise<boolean | null>; ahora?: Date;
+  yo: string; sesion: () => Promise<{ id: string; token: string } | null | undefined>; exento: () => boolean | null; ahora?: Date;
 }): Promise<boolean> {
   const s = await p.sesion();
   if (!s || s.id !== p.yo) return false;
   if (!debeCerrarSesion({ sesionCreadaEn: sesionAbiertaEn(s.token), ahora: p.ahora })) return true;
-  return (await p.exento()) === true;
+  return p.exento() === true;
+}
+
+/**
+ * ¿Se puede preguntar ya si está exento? Pasado el corte la pregunta cierra la sesión de quien no lo está
+ * (`use-cutoff-exempt.ts`), y un aviso de fondo no puede hacer eso. Antes del corte sí; después, solo en una página que cargó
+ * después: esa ya pasó por la misma puerta al abrirse.
+ */
+export function puedePreguntarExencion(p: { token: string; cargadaEn: number; ahora?: Date }): boolean {
+  if (!debeCerrarSesion({ sesionCreadaEn: sesionAbiertaEn(p.token), ahora: p.ahora })) return true;
+  const corte = ultimoCortePasado(p.ahora);
+  return !!corte && p.cargadaEn > corte.getTime();
 }
 
 // ---- Tocarlo ----
@@ -76,8 +87,8 @@ export interface Respuesta { id: string; delante: boolean; puede: LoQuePuede }
 
 /**
  * Quién abre lo que se tocó. Una página que esté DELANTE y pueda ir sin perder nada (la misma regla que el navegador,
- * `queHaceEstaPestana`); si no hay, `null`: una ventana aparte. Una página que no está delante no sirve aunque pueda: la app
- * instalada no deja que una página saque su ventana al frente, y se quedaría minimizada con la pantalla ya abierta.
+ * `queHaceEstaPestana`); si no hay, `null`: una ventana aparte. Una página que no está delante no sirve aunque pueda: según el
+ * código de Electron 33 no puede sacar su ventana al frente, y se quedaría minimizada con la pantalla ya abierta.
  */
 export function quienAbre(r: readonly Respuesta[]): string | null {
   for (const p of ["exacta", "aqui", "menu"] as const) {

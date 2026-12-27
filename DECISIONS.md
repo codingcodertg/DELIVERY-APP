@@ -54642,6 +54642,7 @@ Resumen para el dueño: C:/CLAUDE/auditorias/2026-12-14/lote-base-de-datos.md.
 **La salida:** tras dos intentos fallidos se puede seguir 4 horas. En la 17 no hay forma de saber si Play ya la ofrece, así que quien abra Play dos veces sin actualizar también puede seguir. Se acepta.
 **La 16** no dice si vino de Play; solo ve un aviso que se puede cerrar.
 **Apagado al fusionar:** minima 0. El orden para publicar está en mobile/README.md.
+**Reemplazada en parte por D-NEXT (2026-12-27), «La franja de actualizar lleva botón»:** la franja ya deja actualizar en el momento, y una ventana abierta, un campo vacío o algo en cola ya no cuentan como trabajo.
 
 ## D-NEXT · El admin puede escribir la contraseña nueva de otra persona (2026-12-22, Entregas 1.689.0, RR. HH. 0.117.0, sin migración)
 
@@ -54892,10 +54893,22 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Cambio:** iFloor para Windows no tiene Web Push. El servidor, en los dos sitios que hacen sonar los teléfonos (`enviaAPersona` y `empujaASusAparatos`), emite además el aviso por Realtime al tema privado de la persona, y la app abierta, minimizada o detrás lo enseña como aviso de Windows con sonido. Decide el servidor, como siempre: suenan los mismos avisos que en el teléfono.
 **El tema:** el que ya usaba el chat (`chat:u:<uid>`, migración 441). Solo lo escucha esa persona y nunca dentro de «Cambiar usuario», y no depende de tener el chat encendido.
 **Una sola página escucha** aunque haya varias pestañas o ventanas. Tiene su propia conexión, porque el chat cierra la suya al salir de su pantalla, y el latido va en un worker para que minimizada no se corte.
-**Al tocarlo:** si la ventana está delante y sin nada a medias, va ahí a su pantalla; si está minimizada, detrás o con algo escrito, abre esa pantalla en una ventana aparte. La app instalada no deja que una página saque su ventana al frente.
+**Al tocarlo:** si la ventana está delante y sin nada a medias, va ahí a su pantalla; si está minimizada, detrás o con algo escrito, abre esa pantalla en una ventana aparte. Según el código de Electron 33, en la app instalada una página no puede sacar su ventana al frente.
 **Chrome en la misma computadora:** suenan los dos, a propósito mientras se prueba.
 **El aviso de orden asignada** que la página pintaba por su cuenta se calla en la app de Windows, para no doblar.
 **Personalizar:** tarjeta con «Mándame una prueba», solo en esa app.
-**No cambia:** sin sesión no hay avisos, tampoco después del cierre de las 20:00 hasta volver a entrar.
+**No cambia:** sin sesión no hay avisos, tampoco después del cierre de las 20:00 hasta volver a entrar. Si la persona está exenta se pregunta antes de esa hora: después, la pregunta misma cierra la sesión.
 **Límites:** cerrada con la X no avisa, y lo que llegue sin conexión no se repite. La bandeja y el arranque con Windows piden una versión nueva de la app. El instalador propio (no la tienda) puede que no enseñe los avisos: no declara a Windows su identidad.
 **No comprobado:** el aviso real de Windows, su sonido y su toque, ni la entrega por Supabase. Se probó en Electron 33.4.11 con la ventana oculta, un servidor de Realtime simulado y el aviso interceptado.
+
+## D-NEXT · La franja de actualizar lleva botón, y sin nada que perder se va directo a actualizar (2026-12-27, sin migración ni APK nueva)
+
+**Pidió:** el dueño: «en el app de android dice tenemos una actualización, te la pediremos al terminar, ¿por qué hace eso en vez de actualizarla de un solo?», y después: «no me gustó eso, quiero que sea más fácil».
+**Qué pasaba:** no tenía turno ni órdenes cargadas. Contaban como trabajo un campo con el foco aunque estuviera vacío, cualquier ventana abierta, una lista o un filtro cambiados, un mapa tocado, algo en cola y cualquier petición en vuelo, también las que la app hace sola al abrirse. La siguiente mirada tardaba dos minutos. Cuál de ellas fue en su teléfono no se sabe.
+**Ahora:** sin turno, sin orden cargada y sin nada sin guardar, sale directamente la pantalla de actualizar. A los demás les sigue saliendo la franja, con «Actualizar ahora». Ante la duda sigue sin taparse la pantalla.
+**Qué cuenta como sin guardar:** la regla que ya usa «Atrás» (`atras-android/pagina.ts`), más el borrador del chat, que vive en memoria, y lo elegido o fotografiado sin guardar. Solo entonces, o con una subida en vuelo, el botón pregunta antes. Un turno o una orden cargada no preguntan: están en la base.
+**Las colas:** entregas, fichajes y GPS se guardan en el teléfono (localStorage y SharedPreferences) y salen al volver a abrir Entregas, así que tenerlas llenas ya no es trabajo. Una entrada o una recogida marcadas sin señal sí ponen en ruta.
+**Peticiones en vuelo:** se esperan hasta 5 segundos antes de contarlas. Con una subida o una consulta sin contestar se vuelve a mirar cada 15 segundos.
+**No cambia:** `safeToReload`, que decide la recarga de versión de todos, ni la salida de 4 horas.
+**Límite:** un borrador en otra conversación del chat, que no está en pantalla, no se detecta y se pierde al actualizar.
+**No comprobado:** en un teléfono de verdad ni con Google Play; se simuló en Chromium sin pantalla.

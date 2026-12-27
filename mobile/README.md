@@ -213,8 +213,9 @@ La app dice «Hay una actualización / Update required» y no deja seguir hasta 
 | APK puesta a mano, navegador, escritorio | Nada nuevo. |
 
 **Nunca bloquea** sin red, si falla la consulta, o con trabajo en curso: turno abierto (menos de 16 h), una orden recogida
-sin entregar, un formulario o firma a medias, una subida sin terminar, o una cola por enviar (10 minutos como mucho: la
-cola está guardada en el teléfono y sobrevive a la actualización). Mientras, sale una franja que no se puede cerrar.
+sin entregar, un formulario o firma a medias, o una subida sin terminar. Mientras, sale una franja que no se puede cerrar,
+con «Actualizar ahora»; solo pregunta antes si se perdería algo. Una ventana abierta, un campo vacío o algo en cola no
+cuentan: la cola está guardada en el teléfono y sobrevive a la actualización.
 
 **Salida:** «Seguir por ahora» (4 horas) aparece tras abrir Play dos veces en la 17, o tras dos fallos de Play en la 18.
 Cancelar en la pantalla de Play no la da.
@@ -251,7 +252,7 @@ instalada **desde Play**, con una cuenta probadora de la prueba interna.
 
 1. Con la 18 instalada desde Play, subir una 19 (vale el mismo código con el número subido) y esperar al «Actualizar» de Play.
 2. Modo avión y abrir iFloor: no bloquea.
-3. Con red y un turno abierto u orden recogida: solo la franja. Tomar una foto de entrega y volver: Play no se abre.
+3. Con red y un turno abierto u orden recogida: solo la franja; su botón abre la pantalla de Play. Tomar una foto de entrega y volver: Play no se abre.
 4. Cerrar el turno: en unos 2 minutos, o al reabrir la app, sale la pantalla.
 5. Cancelar en la pantalla de Play: vuelve a «Hay una actualización», sin botón para seguir.
 6. Empezar a actualizar, salir a otra app a media descarga y volver: Play la retoma.
