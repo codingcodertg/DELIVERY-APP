@@ -34,16 +34,20 @@ export async function repartePush(a: {
   tokens: string[];
   subs: Sub[];
   msg: Mensaje;
+  /** Id de la persona. Va cifrado en el aviso web (`avisos-web/destino-guardado.ts`). */
+  para?: string;
+  /** Sin callar el navegador del teléfono que ya tiene la app (`avisos-web/en-todos.ts`). */
+  enTodos?: boolean;
   borraTokens?: (tokens: string[]) => PromiseLike<unknown>;
   borraSub?: (id: string) => PromiseLike<unknown>;
 }): Promise<{ canal: "fcm" | "web" | "fcm+web" | null; enviados: number; temporales?: number; dudosos?: number }> {
   const { msg } = a;
-  const d = destinosDelPush({ tokens: a.tokens, subs: a.subs, fcmListo: fcmConfigured(), webListo: webListo() });
+  const d = destinosDelPush({ tokens: a.tokens, subs: a.subs, fcmListo: fcmConfigured(), webListo: webListo(), enTodos: a.enTodos });
   let temporales = 0, dudosos = 0;
   const borra = async (f: () => PromiseLike<unknown> | undefined) => { try { await f(); } catch { console.error("[push] no se pudo borrar un registro muerto"); } };
   const porWeb = async (subs: Sub[]) => {
     const r = await Promise.all(subs.map(async (s) => {
-      const uno = await sendToSub(s, { title: msg.title, body: recorta(msg.body), url: msg.url, tag: msg.tag });
+      const uno = await sendToSub(s, { title: msg.title, body: recorta(msg.body), url: msg.url, tag: msg.tag, ...(a.para ? { para: a.para } : {}) });
       if (uno.temporal) temporales++;
       if (uno.dudoso) dudosos++;
       const id = s.id;

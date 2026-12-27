@@ -1,6 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { avisaAlEscritorio } from "@/lib/avisos-escritorio/servidor";
 import { cuentaApagada } from "@/lib/avisos-web/olvida";
+import { suenaEnTodos } from "@/lib/avisos-web/en-todos";
 import { repartePush, type Mensaje } from "@/lib/reparte-push";
 import type { Sub } from "@/lib/web-push-envio";
 import { creadorPuedeAvisar, EDAD_MAXIMA_DEL_PUSH_MS, KINDS_CON_PUSH, textoDelPush, textoDeServidor } from "@/lib/push-de-avisos";
@@ -32,7 +34,7 @@ export function faltaEnLaBase(e: { code?: string; message?: string } | null | un
 
 /**
  * LA función para mandar un push a una persona: `enviaAPersona(createAdminClient(), userId, { title, body, url, tag, data })`.
- * Llega a todos sus aparatos (la app de Android, y los navegadores e iPhones con los avisos encendidos), una vez en cada
+ * Llega a todos sus aparatos (la app de Android, los navegadores e iPhones con los avisos encendidos, y la app de Windows si está abierta), una vez en cada
  * uno, y limpia los registros muertos. A una cuenta dada de baja no le manda nada. Quien la llama decide ANTES si toca avisar y a quién: no mira el Notification
  * Center (para un aviso de la campana se usa `empujaAviso`, que sí). `url` es una ruta del hub («/home/…»); el mismo
  * `tag` reemplaza el aviso anterior en vez de apilarlo (uno por conversación, por ejemplo); `data` solo la lee la app de
@@ -47,12 +49,15 @@ export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje):
   ]);
   const t = (tokens ?? []).map((r) => r.token as string);
   const s = (subs ?? []) as (Sub & { id: string })[];
-  if ((t.length || s.length) && (await cuentaApagada(userId))) return { canal: null, enviados: 0 };
-  const r = await repartePush({
-    tokens: t, subs: s, msg,
+  if (await cuentaApagada(userId)) return { canal: null, enviados: 0 };
+  // La app de escritorio va aparte y a la vez: no cuenta como aparato ni cambia si se reintenta. Un reintento la vuelve a
+  // avisar, y ella descarta el repetido.
+  const enTodos = await suenaEnTodos(userId, t, s);
+  const [r] = await Promise.all([repartePush({
+    tokens: t, subs: s, msg, para: userId, enTodos,
     borraTokens: (muertos) => admin.from("device_tokens").delete().in("token", muertos),
     borraSub: (id) => admin.schema("clockin").from("push_subscriptions").delete().eq("id", id),
-  });
+  }), avisaAlEscritorio(userId, msg)]);
   const error = sinTokens ?? sinSubs;
   if (!error) return r;
   const codigo = error.code || "sin código";
@@ -179,7 +184,8 @@ export async function empujaAviso(admin: Admin, id: string, ahora = Date.now(), 
   try {
     r = await enviaAPersona(admin, fila.user_id, {
       title, body,
-      data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "" },
+      // `aviso`: con él la app de Android lee la fila, con la sesión de la persona, y sabe qué abrir (`avisos-app/toque.ts`).
+      data: { kind: fila.kind ?? "", delivery_id: fila.delivery_id ?? "", aviso: fila.id },
       url: rutaDelAviso(fila),
       tag: `aviso-${fila.id}`,
     });

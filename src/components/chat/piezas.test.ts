@@ -52,7 +52,7 @@ describe("las piezas del chat, pintadas en los dos idiomas", () => {
     expect(m).toContain('aria-label="Ver foto-6.png y 2 más"');
     expect(m).toContain('aria-label="Descargar: Lista de enero con un nombre bastante largo para la ficha.pdf"');
     const e = trozo("Archivos por enviar: listo, subiendo y sin subir");
-    for (const x of ["Quitar plano.pdf", "Subiendo…", "Reintentar con medidas-de-la-sala", 'aria-label="Adjuntar archivos"']) expect(e).toContain(x);
+    for (const x of ["Quitar plano.pdf", "Subiendo…", "Reintentar con medidas-de-la-sala", 'aria-label="Añadir al mensaje"']) expect(e).toContain(x);
     expect(e).toMatch(/class="chat-enviar" disabled=""/);   // con uno a medias o fallado, no se envía
     // Soltar y pegar buscan estas tres cajas alrededor del botón.
     expect(e).toMatch(/<main class="chat-conv"[^]*<form class="chat-cuadro"[^]*type="file"/);

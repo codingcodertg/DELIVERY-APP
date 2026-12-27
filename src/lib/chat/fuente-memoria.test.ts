@@ -43,6 +43,11 @@ describe("acceso", () => {
   it("los parámetros del demo se leen de la dirección, y un valor raro no abre nada nuevo", async () => {
     vi.stubGlobal("window", { location: { search: "?como=chofer&acceso=cerrado" } });
     expect(await fuenteDeMemoria().acceso()).toMatchObject({ puedo: false, soy_admin: false });
+    for (const [como, nombre] of [["almacen", "Fabián Modelo"], ["contabilidad", "Elena Inventada"], ["toString", "Alma Demo"]]) {
+      vi.stubGlobal("window", { location: { search: "?como=" + como } });
+      const f = fuenteDeMemoria();
+      expect((await f.acceso()).yo).toBe(await por(f, nombre));
+    }
     vi.stubGlobal("window", { location: { search: "?como=otro&acceso=x" } });
     expect(await fuenteDeMemoria().acceso()).toMatchObject({ puedo: true });
   });
@@ -60,7 +65,7 @@ describe("acceso", () => {
 
 describe("leer", () => {
   it("la siembra: canales, directos, un grupo, 200 mensajes para paginar, algo sin leer y una mención", async () => {
-    for (const como of ["admin", "ventas", "chofer"] as const) {
+    for (const como of ["admin", "ventas", "chofer", "almacen", "contabilidad"] as const) {
       const f = nueva({ como });
       const r = await f.resumen();
       expect(r.filter((x) => x.tipo === "directo")).toHaveLength(3);
@@ -99,6 +104,29 @@ describe("leer", () => {
     await f.enviar({ conversacion_id: ideas, cuerpo: "hola", id: id(1) });
     await f.salir(ideas);
     expect(await canal(f, "ideas")).toBeUndefined();
+  });
+});
+
+describe("órdenes y rutas compartidas", () => {
+  const registros = [{ t: "orden" as const, id: id(50) }, { t: "ruta" as const, chofer: id(51), dia: "2026-12-26" }];
+  it("se guardan y vuelven con el mensaje; editar el texto no las toca, y quien lee no las puede cambiar", async () => {
+    const f = nueva();
+    const c = (await canal(f, "general")).conversacion_id;
+    await f.enviar({ conversacion_id: c, cuerpo: "Miren", id: id(1), registros });
+    await f.editar(id(1), "Miren esto");
+    const m = (await f.mensaje(id(1)))!;
+    expect(m).toMatchObject({ cuerpo: "Miren esto", meta: { registros } });
+    (m.meta.registros as unknown[]).length = 0;
+    expect((await f.mensaje(id(1)))!.meta).toEqual({ registros });
+    await f.enviar({ conversacion_id: c, cuerpo: "Sin nada", id: id(2) });
+    expect((await f.mensaje(id(2)))!.meta).toEqual({});
+  });
+  it("sin texto no, aunque lleve una; y mal formadas tampoco", async () => {
+    const f = nueva();
+    const c = (await canal(f, "general")).conversacion_id;
+    await dice(f.enviar({ conversacion_id: c, cuerpo: " ", id: id(1), registros }), "no-valido");
+    await dice(f.enviar({ conversacion_id: c, cuerpo: "x", id: id(1), registros: [{ t: "orden", id: "falso" }] }), "no-valido");
+    expect(await f.mensaje(id(1))).toBeNull();
   });
 });
 

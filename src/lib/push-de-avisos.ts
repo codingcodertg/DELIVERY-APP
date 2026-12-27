@@ -76,6 +76,7 @@ export function textoDelPush(n: { message: string; message_es?: string | null },
  * fragmento de URL: no viaja al servicio de push, y dice de qué aparato es sin una columna nueva.
  */
 export const MARCA_ANDROID = "#android";
+export const esNavegadorDeAndroid = (s: { endpoint: string }): boolean => (`#${s.endpoint.split("#")[1] ?? ""}`).split(".")[0] === MARCA_ANDROID;
 
 /**
  * A qué aparatos de una persona se manda: a TODOS, y a cada uno una sola vez (2026-12-26). Antes era un solo sistema, y
@@ -83,14 +84,13 @@ export const MARCA_ANDROID = "#android";
  *
  * Los dos sistemas solo coinciden en el mismo aparato cuando un teléfono Android tiene la app Y los avisos encendidos en
  * su navegador: ahí suena la app, y el navegador queda en `reserva` por si la app ya no está. Quien solo tiene la app de
- * Android recibe lo mismo que antes.
+ * Android recibe lo mismo que antes. Con `enTodos` (`avisos-web/en-todos.ts`) no hay reserva: suenan los dos.
  */
-export function destinosDelPush<S extends { endpoint: string }>(hay: { tokens: string[]; subs: S[]; fcmListo: boolean; webListo: boolean }): { tokens: string[]; subs: S[]; reserva: S[] } {
+export function destinosDelPush<S extends { endpoint: string }>(hay: { tokens: string[]; subs: S[]; fcmListo: boolean; webListo: boolean; enTodos?: boolean }): { tokens: string[]; subs: S[]; reserva: S[] } {
   const tokens = hay.fcmListo ? hay.tokens : [];
   const subs = hay.webListo ? hay.subs : [];
-  const enAndroid = (s: S) => (`#${s.endpoint.split("#")[1] ?? ""}`).split(".")[0] === MARCA_ANDROID;
-  return tokens.length
-    ? { tokens, subs: subs.filter((s) => !enAndroid(s)), reserva: subs.filter(enAndroid) }
+  return tokens.length && !hay.enTodos
+    ? { tokens, subs: subs.filter((s) => !esNavegadorDeAndroid(s)), reserva: subs.filter(esNavegadorDeAndroid) }
     : { tokens, subs, reserva: [] };
 }
 

@@ -33,8 +33,9 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
   };
 } }));
 
-import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
+import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
 import { fuenteDeSupabase, leeSenal } from "./fuente-supabase";
+import { leeRegistros } from "./registros";
 
 const id = (n: number) => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
 const C = id(1), M = id(2), A = id(3);
@@ -226,6 +227,12 @@ describe("escribir por las rutas", () => {
     expect(await fuenteDeSupabase().enviar(envio)).toEqual({ id: M, seq: 7, creado_en: "x" });
     expect([f.mock.calls[0][0], JSON.parse(String(f.mock.calls[0][1].body))]).toEqual(["/api/chat/enviar", envio]);
   });
+  it("enviar con una orden y una ruta: los registros viajan tal cual a la ruta del servidor", async () => {
+    const f = contesta(200, JSON.stringify({ id: M, seq: "8", creado_en: "x" }));
+    const envio = { conversacion_id: C, id: M, cuerpo: "Compartió registros del hub", registros: [{ t: "orden" as const, id: M }, { t: "ruta" as const, chofer: A, dia: "2026-12-27" }] };
+    await fuenteDeSupabase().enviar(envio);
+    expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual(envio);
+  });
   it("abrirDirecto devuelve el id", async () => { contesta(200, JSON.stringify({ id: C })); expect(await fuenteDeSupabase().abrirDirecto([A])).toBe(C); });
   it.each([
     [409, '{"codigo":"ya-existe"}', "ya-existe"], [403, '{"codigo":"falta-aviso"}', "falta-aviso"], [401, '{"error":"x"}', "sin-permiso"], [429, "{}", "muy-seguido"],
@@ -259,6 +266,28 @@ describe("capacidades()", () => {
     const f = fuenteDeSupabase();
     f.escuchar(vi.fn()); await f.acceso(); await ratito();
     expect(g.rpc.mock.calls.map((c) => c[0])).toEqual(["chat_mi_acceso"]);
+  });
+});
+
+describe("órdenes y rutas compartidas: «meta» se pide y llega entero por todos los caminos que leen mensajes", () => {
+  const meta = { registros: [{ t: "orden", id: M }, { t: "ruta", chofer: A, dia: "2026-12-27" }] };
+  const m = (seq: number) => ({ id: M, seq: String(seq), cuerpo: "Compartió registros del hub", meta });
+  const todas = () => { for (const p of g.pasos.filter((x) => x[0] === "chat_mensajes")) expect(p).toContainEqual(["select", COLUMNAS_DE_MENSAJE]); };
+  it("la constante lo lleva", () => { expect(COLUMNAS_DE_MENSAJE.split(", ")).toContain("meta"); });
+  it.each([
+    ["mensajes", [[m(5)]], async () => (await fuenteDeSupabase().mensajes(C))[0]],
+    ["mensajesDesde", [[m(5)]], async () => (await fuenteDeSupabase().mensajesDesde(C, 0))[0]],
+    ["mensajesAlrededor", [[m(5)], []], async () => (await fuenteDeSupabase().mensajesAlrededor(C, 5, 2))[0]],
+    ["mensaje (el que avisa la señal)", [m(5)], async () => fuenteDeSupabase().mensaje(M)],
+    ["hilo: la raíz", [m(5), []], async () => (await fuenteDeSupabase().hilo(M)).raiz],
+    ["hilo: una respuesta", [null, [m(6)]], async () => (await fuenteDeSupabase().hilo(M)).respuestas[0]],
+  ] as const)("%s", async (_n, filas, lee) => {
+    g.filas = filas.map((data) => ({ data, error: null }));
+    const leido = await lee();
+    expect(leido?.meta).toEqual(meta);
+    expect(leeRegistros(leido?.meta)).toHaveLength(2);
+    expect(g.pasos.some((x) => x[0] === "chat_mensajes")).toBe(true);
+    todas();
   });
 });
 

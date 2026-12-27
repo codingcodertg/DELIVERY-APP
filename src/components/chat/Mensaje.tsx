@@ -4,6 +4,7 @@ import { memo, useCallback, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
+import { leeRegistros, metaDeRegistros, textoVisible } from "@/lib/chat/registros";
 import { horaDe, mencionesDelTexto, textoDeError, troceaCuerpo, ultimaRespuesta } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
@@ -12,6 +13,8 @@ import { Dialogo, Fallo, Foto, Icono, Pregunta, useCapacidades, useCorre, useEnt
 import type { Pendiente } from "./estado/reductor";
 import { HUECOS } from "./HuecosDeLaParte2";
 import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
+import { TarjetasDelMensaje } from "./registros/TarjetasDelMensaje";
+import { alGuardarLaEdicion } from "./registros/vista-de-registros";
 
 /** Un mensaje y lo que se puede hacer con él. Lo usan la conversación y el panel de un hilo, para que sean el mismo. */
 
@@ -45,7 +48,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   const reacciono = hay.reacciones && p.soyMiembro && !p.archivada;
   const reacciona = (m: Mensaje, emoji: string) => { hace.reaccionar(m, emoji).catch((e: unknown) => avisa(textoDe(e))); };
   const copia = async (m: Mensaje) => {
-    try { await navigator.clipboard.writeText(m.cuerpo); avisa(t("Text copied", "Texto copiado")); }
+    try { await navigator.clipboard.writeText(textoVisible(m)); avisa(t("Text copied", "Texto copiado")); }
     catch { avisa(t("The text couldn't be copied.", "No se pudo copiar el texto.")); }
   };
   const noLeido = async (m: Mensaje) => {
@@ -55,7 +58,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
     const conHilo = !enHilo && hay.hilos && (p.puedoResponder || chat.estado.hilos.has(raizDe(m)));
     return [
       ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
-      ...(m.cuerpo ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
+      ...(textoVisible(m) ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
       ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
       ...(puedoEditar(m, yo, p) ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
       ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
@@ -116,6 +119,7 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
   const pie = hay.hilos && !enHilo && !m.hilo_de ? chat.estado.hilos.get(m.id) : undefined;
   const { AdjuntosDelMensaje } = HUECOS;
   const editado = m.editado_en ? t("(edited)", "(editado)") : null;
+  const texto = textoVisible(m);
   return (
     <li data-mensaje={m.id} tabIndex={conTab ? 0 : -1}
       className={"chat-mensaje" + (cabeza ? " cabeza" : "") + (m.menciones.includes(yo) ? " para-mi" : "") + (resaltado ? " resaltado" : "")}
@@ -126,8 +130,9 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
         {hay.hilos && m.hilo_de && (enHilo
           ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
           : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
-        {(m.cuerpo || editado) && <Texto cuerpo={m.cuerpo} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
+        {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
+        <TarjetasDelMensaje registros={leeRegistros(m.meta)} />
         {hay.reacciones && <FilaDeReacciones m={m} puedo={a.reacciono} onReaccionar={(e) => a.reacciona(m, e)} onMas={() => a.abreSelector(m)} />}
         {pie && <PieDelHilo h={pie} />}
       </div>
@@ -173,7 +178,10 @@ export function alMantener(d: Dedo, abre: () => void) {
   const suelta = () => clearTimeout(d.reloj);
   return {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType !== "touch" || (e.target as HTMLElement).closest("a, button")) return;
+      // Un enlace o un botón del mensaje hacen lo suyo; la ficha de una orden o de una ruta no: en un mensaje que es solo la ficha
+      // no quedaría dónde mantener pulsado. El toque corto la abre; mantener abre las acciones (y el clic de soltar se traga).
+      const boton = (e.target as HTMLElement).closest("a, button");
+      if (e.pointerType !== "touch" || (boton && !boton.matches("[data-ficha]"))) return;
       d.x = e.clientX; d.y = e.clientY;
       suelta();
       d.reloj = setTimeout(() => { tragaElClic(); abre(); }, MANTENER_PULSADO_MS);
@@ -201,13 +209,15 @@ export function Saliendo({ p }: { p: Pendiente }) {
   const { t } = usePrefs();
   const { chat, yo, nombreDe } = useEntorno();
   const nombre = nombreDe(yo);
+  const meta = metaDeRegistros(p.registros ?? []), texto = textoVisible({ cuerpo: p.cuerpo, meta });
   return (
     <li className={"chat-mensaje cabeza " + (p.estado === "fallo" ? "fallido" : "saliendo")}>
       <Foto nombre={nombre} url={chat.estado.personas.get(yo)?.avatar_url} />
       <div className="chat-mensaje-cuerpo">
         <p className="chat-mensaje-autor"><strong>{nombre}</strong> {p.estado === "enviando" && <span className="chat-nota">{t("Sending…", "Enviando…")}</span>}</p>
-        {p.cuerpo && <Texto cuerpo={p.cuerpo} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} />}
+        {texto && <Texto cuerpo={texto} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} />}
         {!!p.adjuntos?.length && <p className="chat-nota">{p.adjuntos.length === 1 ? p.adjuntos[0].nombre : t(`${p.adjuntos.length} files`, `${p.adjuntos.length} archivos`)}</p>}
+        <TarjetasDelMensaje registros={leeRegistros(meta)} />
         {p.estado === "fallo" && (
           <p className="chat-fallo" role="alert">
             {t("Not sent", "No se envió")} · <button type="button" className="chat-enlace" onClick={() => chat.hace.reintentar(p)}>{t("Try again", "Reintentar")}</button>
@@ -222,16 +232,16 @@ export function Saliendo({ p }: { p: Pendiente }) {
 
 /** Editar en su sitio: Enter guarda, Esc cancela. */
 export function Edicion({ m, candidatos, onCerrar }: { m: Mensaje; candidatos: readonly Persona[]; onCerrar: () => void }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const { chat, nombreDe } = useEntorno();
   const { ocupado, error, corre } = useCorre();
-  const [b, setB] = useState<Borrador>(() => ({ texto: m.cuerpo, elegidas: m.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }));
-  const largo = largoDe(b.texto);
-  const puede = largo > 0 && largo <= LARGO_MAXIMO_DE_MENSAJE && !ocupado;
+  const [b, setB] = useState<Borrador>(() => ({ texto: textoVisible(m), elegidas: m.menciones.map((id) => ({ id, nombre: nombreDe(id) })) }));
+  const que = alGuardarLaEdicion(m, b.texto, lang);
+  const puede = que.hace !== "nada" && largoDe(b.texto) <= LARGO_MAXIMO_DE_MENSAJE && !ocupado;
   const guarda = () => {
     if (!puede) return;
-    if (b.texto.trim() === m.cuerpo) { onCerrar(); return; }
-    void corre(async () => { await chat.hace.editar(m, b.texto.trim(), mencionesDelTexto(b.texto, b.elegidas)); onCerrar(); });
+    if (que.hace === "cerrar") { onCerrar(); return; }
+    void corre(async () => { await chat.hace.editar(m, que.cuerpo, mencionesDelTexto(b.texto, b.elegidas)); onCerrar(); });
   };
   return (
     <li className="chat-mensaje cabeza editando" data-unsaved="">

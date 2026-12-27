@@ -31,9 +31,31 @@ self.addEventListener("push", (event) => {
     badge: "/icon-192.png",
     ...(tag ? { tag, renotify: true } : {}),
     silent: false, // en un Mac no suena si no se pide (Apple, WWDC23 10120)
-    data: { url: rutaSegura(d.url) },
+    data: { url: rutaSegura(d.url), para: typeof d.para === "string" ? d.para : "" },
   }));
 });
+
+// ---- El respaldo: a dónde iba el toque ----
+// En un iPhone, focus() y openWindow() pueden traer la app al frente sin llevarla a la pantalla (WebKit 263687 y 268797). La
+// página mira esto al arrancar y al ponerse delante: `src/lib/avisos-web/destino-guardado.ts`, con los mismos nombres.
+function apunta(ruta, para) {
+  return new Promise((listo) => {
+    if (ruta === "/" || !para) return listo();
+    try {
+      const a = indexedDB.open("rtg-avisos", 1);
+      a.onupgradeneeded = () => { a.result.createObjectStore("toque"); };
+      a.onerror = a.onblocked = () => listo();
+      a.onsuccess = () => {
+        const fin = () => { a.result.close(); listo(); };
+        try {
+          const tx = a.result.transaction("toque", "readwrite");
+          tx.oncomplete = tx.onerror = tx.onabort = fin;
+          tx.objectStore("toque").put({ ruta, para, t: Date.now() }, "ultimo");
+        } catch (e) { fin(); }
+      };
+    } catch (e) { listo(); }
+  });
+}
 
 // ---- Al tocarlo ----
 // El worker no sabe en qué pantalla está cada pestaña (`WindowClient.url` es la dirección con la que CARGÓ, y el hub cambia
@@ -41,6 +63,8 @@ self.addEventListener("push", (event) => {
 const LO_MEJOR = ["exacta", "aqui", "menu"];
 // Tras el toque, Firefox de escritorio solo da 1 s para enfocar o abrir (Safari 2, Chromium 10).
 const ESPERA_MS = 400;
+/** Lo más que se espera a que quede apuntado. Suele estar antes de que contesten las pestañas. */
+const APUNTAR_MS = 150;
 
 /** La pestaña que mejor puede enseñar `ruta` sin perder nada, o null. Una congelada no contesta: se deja de esperar. */
 function quienPuede(ventanas, ruta) {
@@ -68,12 +92,15 @@ function quienPuede(ventanas, ruta) {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const ruta = rutaSegura(event.notification.data && event.notification.data.url);
+  const apuntado = apunta(ruta, event.notification.data && event.notification.data.para);
+  event.waitUntil(apuntado);
   event.waitUntil((async () => {
     let una = null;
     try {
       const abiertas = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter((w) => w.frameType !== "nested");
       una = await quienPuede(abiertas, ruta);
     } catch (e) { /* sin saber de ninguna pestaña, se abre aparte */ }
+    await Promise.race([apuntado, new Promise((r) => setTimeout(r, APUNTAR_MS))]);
     if (!una) return self.clients.openWindow(ruta);
     try {
       // Un toque deja enfocar o abrir UNA vez: si ya está delante, no se gasta.

@@ -121,7 +121,7 @@ export function PanelDelHilo({ c, raiz: raizId, nombre, esCanal, candidatos, per
         <CuadroDeEscribir key={vuelta} c={c} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} etiqueta={t("Reply in the thread", "Responder en el hilo")}
           editando={!!editado} onEditarUltimo={() => a.editaUltimo(todos)}
           casilla={!permisos.puedoPublicar ? undefined : esCanal ? t("Also send to the channel", "Enviar también al canal") : t("Also send to the conversation", "Enviar también a la conversación")}
-          onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, { hilo_de: raizId, tambien_al_canal: e.tambien, ...(e.adjuntos.length ? { adjuntos: e.adjuntos } : {}) })} />
+          onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, { hilo_de: raizId, tambien_al_canal: e.tambien, ...(e.adjuntos.length ? { adjuntos: e.adjuntos } : {}), ...(e.registros.length ? { registros: e.registros } : {}) })} />
       )}
       {a.ventanas}
     </section>

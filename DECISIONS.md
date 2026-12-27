@@ -54865,6 +54865,14 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
 **Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.
 
+## D-NEXT · Tocar cualquier aviso abre su pantalla, y a quien prueba el chat le suena todo (2026-12-27, sin migración ni APK nueva)
+
+**Qué pasaba:** en la app de Android solo el aviso del chat abría algo; los de la campana dejaban la app donde estaba. En un iPhone, el sistema puede traer la app al frente sin llevarla a la pantalla (WebKit 263687 y 268797, abiertos).
+**Android:** el push de la campana lleva el id del aviso. Al tocarlo, la app lee esa fila con la sesión de la persona y abre lo mismo que la campana; si ya no está, la orden que traía. Los de Time Tracker llevan una clave de una lista cerrada (`avisos-app/pantallas.ts`). Nunca se obedece una dirección que venga en el aviso, y dentro de otra cuenta no se abre nada.
+**Respaldo en la web:** al tocar, el service worker apunta el destino en IndexedDB (sigue sin caché). La página lo mira al arrancar, al cambiar de pantalla y al ponerse delante. Un solo uso, dos minutos, solo en la sesión de la persona a la que se mandó (el aviso web lleva su id, cifrado). Con algo a medias no se mueve.
+**Sonar en todos los aparatos:** a quien está en `chat_ajustes.piloto` le suena también el navegador del Android que ya tiene la app, en la campana, el chat y Time Tracker. No mira `activo`: el dueño pidió que se quede encendido. A los demás, cada aparato una vez, como siempre.
+**No comprobado:** un toque en un iPhone o un Android de verdad. El respaldo se recorrió en Chromium y en el WebKit de Playwright, sin pantalla.
+
 ## D-NEXT · Notificaciones en la web: que no se callen solas (2026-12-27, sin migración)
 
 **Pidió:** el dueño: «con las notificaciones usando google chrome o safari el hub que siemepre mantenga abierto y deje notificaciones por parte del app y de del chat igual».
@@ -54877,3 +54885,17 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cambia:** qué avisos suenan, el texto neutro del chat, el cierre de las 20:00 (ese navegador deja de recibir hasta volver a entrar, y al entrar vuelve solo) ni la app de escritorio, que sigue sin avisos de la campana ni del chat.
 **Límite del navegador:** con Chrome cerrado del todo no llega nada hasta abrirlo; Safari en Mac y el iPhone con el icono sí reciben cerrados.
 **No comprobado:** un toque real, el sonido, iPhone, Safari y Firefox de verdad, ni la entrega por Google o Apple. El recorrido se hizo en Chromium sin pantalla, con el push entregado por CDP y el envío contra un servicio de push simulado.
+
+## D-NEXT · Notificaciones en la app de Windows, con la app que ya está instalada (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «y quieor que el app sienta que auqneu no lo tegna abierto o que lo tengo un segundo plano qeu ele sepa y ahi me mande la notifiacion», y para probar: «quiero ahorita para probar todo que suene en todo donde este abierto».
+**Cambio:** iFloor para Windows no tiene Web Push. El servidor, en los dos sitios que hacen sonar los teléfonos (`enviaAPersona` y `empujaASusAparatos`), emite además el aviso por Realtime al tema privado de la persona, y la app abierta, minimizada o detrás lo enseña como aviso de Windows con sonido. Decide el servidor, como siempre: suenan los mismos avisos que en el teléfono.
+**El tema:** el que ya usaba el chat (`chat:u:<uid>`, migración 441). Solo lo escucha esa persona y nunca dentro de «Cambiar usuario», y no depende de tener el chat encendido.
+**Una sola página escucha** aunque haya varias pestañas o ventanas. Tiene su propia conexión, porque el chat cierra la suya al salir de su pantalla, y el latido va en un worker para que minimizada no se corte.
+**Al tocarlo:** si la ventana está delante y sin nada a medias, va ahí a su pantalla; si está minimizada, detrás o con algo escrito, abre esa pantalla en una ventana aparte. La app instalada no deja que una página saque su ventana al frente.
+**Chrome en la misma computadora:** suenan los dos, a propósito mientras se prueba.
+**El aviso de orden asignada** que la página pintaba por su cuenta se calla en la app de Windows, para no doblar.
+**Personalizar:** tarjeta con «Mándame una prueba», solo en esa app.
+**No cambia:** sin sesión no hay avisos, tampoco después del cierre de las 20:00 hasta volver a entrar.
+**Límites:** cerrada con la X no avisa, y lo que llegue sin conexión no se repite. La bandeja y el arranque con Windows piden una versión nueva de la app. El instalador propio (no la tienda) puede que no enseñe los avisos: no declara a Windows su identidad.
+**No comprobado:** el aviso real de Windows, su sonido y su toque, ni la entrega por Supabase. Se probó en Electron 33.4.11 con la ventana oculta, un servidor de Realtime simulado y el aviso interceptado.

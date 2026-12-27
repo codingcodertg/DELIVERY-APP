@@ -6,7 +6,7 @@ import { BuscarMensajes } from "./buscar/BuscarMensajes";
 
 /**
  * Por aquí entran las piezas de archivos (archivos/) y de búsqueda (buscar/) en el resto de la pantalla, y aquí se dice qué
- * recibe cada una. Todas llevan «hay»: si la base dice que esa capacidad no está, no pintan nada.
+ * recibe cada una. Todas llevan «hay»: si la base dice que esa capacidad no está, no pintan nada (el «+» se queda, sin archivos).
  */
 
 /** Bajo el texto de un mensaje (en la conversación y en el hilo). Solo se monta si el mensaje tiene archivos. */
@@ -22,8 +22,14 @@ export interface ArchivoPorEnviar {
 }
 /** Se cambia con una función: una subida termina más tarde, cuando la lista ya puede ser otra. */
 export type CambiaArchivos = (f: (lista: readonly ArchivoPorEnviar[]) => readonly ArchivoPorEnviar[]) => void;
-/** El botón, a la izquierda del campo de escribir: elige, reduce, sube a esa conversación y apunta cada archivo en la lista. */
-export interface PropsDeBotonDeAdjuntar { conversacionId: string; archivos: readonly ArchivoPorEnviar[]; onCambia: CambiaArchivos; fuente: FuenteDelChat }
+/** De dónde se eligen los archivos: «archivo» y «archivos» son lo mismo, todos los que se admiten. */
+export type DeDonde = "archivo" | "camara" | "fotos" | "archivos";
+/** El «+», a la izquierda del campo de escribir: elige, reduce, sube a esa conversación y apunta cada archivo en la lista. */
+export interface PropsDeBotonDeAdjuntar {
+  conversacionId: string; archivos: readonly ArchivoPorEnviar[]; onCambia: CambiaArchivos; fuente: FuenteDelChat;
+  /** Las entradas del menú. También sin la capacidad de archivos: el «+» sirve para órdenes y rutas. */
+  entradas: (cierra: () => void, abre: (de: DeDonde) => void) => React.ReactNode;
+}
 /** La tira, encima del campo: lo elegido, cómo va, y quitar. Solo se monta si hay algo en la lista. */
 export interface PropsDeTiraDeArchivos { archivos: readonly ArchivoPorEnviar[]; onCambia: CambiaArchivos }
 

@@ -125,7 +125,7 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
             ? <SinCuadro c={c} motivo={motivo} />
             : <CuadroDeEscribir key={vuelta} c={c} inicial={borrador()} onCambia={onBorrador} candidatos={candidatos} etiqueta={t(`Message to ${conSigno}`, `Mensaje para ${conSigno}`)}
                 editando={aLaVista.some((m) => m.id === a.editando)} onEditarUltimo={() => a.editaUltimo(aLaVista.filter(enLineaPrincipal))}
-                onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, e.adjuntos.length ? { adjuntos: e.adjuntos } : {})} />)}
+                onEnviar={(e) => hace.enviar(c, e.texto, e.menciones, { ...(e.adjuntos.length ? { adjuntos: e.adjuntos } : {}), ...(e.registros.length ? { registros: e.registros } : {}) })} />)}
         </>
       )}
     </main>

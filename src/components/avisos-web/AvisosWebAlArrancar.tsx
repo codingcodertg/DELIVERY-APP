@@ -2,10 +2,11 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ponAlDiaEsteNavegador } from "@/components/avisos-web/useAvisosWeb";
+import { ponAlDiaEsteNavegador, quienEntro } from "@/components/avisos-web/useAvisosWeb";
 import { safeToReload } from "@/lib/app-update";
 import { esperaDelReloj, leeMarca, oyeLosToques } from "@/lib/avisos-web/dispositivo";
-import { pantallaLibre } from "@/lib/avisos-web/estado";
+import { leeDestino, MIRADAS_MS, queHacerCon, tomaDestino } from "@/lib/avisos-web/destino-guardado";
+import { dejaPaso, pantallaLibre } from "@/lib/avisos-web/estado";
 import { estaEnUnMarco } from "@/lib/mobile-preview";
 
 const libre = () => pantallaLibre({
@@ -14,6 +15,20 @@ const libre = () => pantallaLibre({
   foco: document.activeElement as (HTMLElement & { value?: string }) | null,
 });
 const marca = () => { try { return leeMarca(localStorage); } catch { return null; } };
+
+/** La dirección con la que cargó la página, antes de que la app la cambie. */
+const carga = () => ({ url: performance.getEntriesByType("navigation")[0]?.name ?? "", t: performance.timeOrigin });
+
+/** El respaldo de un toque que no llegó a su pantalla. Casi siempre no hay nada guardado, y no pasa de leerlo. */
+async function miraElDestino(ve: (ruta: string, conPaso: boolean) => void): Promise<void> {
+  const g = await leeDestino();
+  if (!g) return;
+  const quien = await quienEntro();
+  if (document.hidden) return;
+  const que = queHacerCon(g, { ahora: Date.now(), quien, aqui: window.location, carga: carga(), libre: libre() });
+  if (que === "espera") return;
+  if ((await tomaDestino(g)) && que !== "borra") ve(que.ve, dejaPaso(que.ve, window.location));
+}
 
 /**
  * Mantiene vivos los avisos de este navegador (ver `ponAlDia`): una vez, en el layout raíz. Se mira al cambiar de ruta (el
@@ -50,7 +65,28 @@ export function AvisosWebAlArrancar() {
       aqui: () => window.location,
       libre,
       ve: (r, conPaso) => { if (conPaso) router.push(r); else router.replace(r); },
+      atendido: () => { void leeDestino().then((g) => g && tomaDestino(g)); },
     });
   }, [router]);
+
+  // Al arrancar, al cambiar de ruta (el inicio de sesión) y al ponerse delante.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || estaEnUnMarco(window)) return;
+    let relojes: ReturnType<typeof setTimeout>[] = [];
+    const mira = () => {
+      relojes.forEach(clearTimeout);
+      relojes = document.hidden ? [] : MIRADAS_MS.map((ms) => setTimeout(() => { void miraElDestino((r, conPaso) => { if (conPaso) router.push(r); else router.replace(r); }); }, ms));
+    };
+    mira();
+    window.addEventListener("focus", mira);
+    window.addEventListener("pageshow", mira);
+    document.addEventListener("visibilitychange", mira);
+    return () => {
+      relojes.forEach(clearTimeout);
+      window.removeEventListener("focus", mira);
+      window.removeEventListener("pageshow", mira);
+      document.removeEventListener("visibilitychange", mira);
+    };
+  }, [ruta, router]);
   return null;
 }

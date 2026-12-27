@@ -21,6 +21,8 @@ export interface Contexto {
   editaUltimo?: boolean;
   /** Hay archivos por enviar: el cuadro no está vacío aunque no haya texto. */
   conArchivos?: boolean;
+  /** Hay órdenes o rutas por enviar: igual. */
+  conRegistros?: boolean;
   /** Un teclado que compone está a medias: no se le cambia el texto debajo. */
   componiendo?: boolean;
 }
@@ -107,7 +109,7 @@ export function alTeclear(e: EstadoDeCampo, k: Tecla, ctx: Contexto): TrasTecla 
   if (k.key === "Escape" && ctx.sale) return { ...nuestra, frena: true, hace: "salir" };
   // Con cualquier cosa escrita, aunque sea un blanco, la flecha mueve el cursor.
   const sola = !k.shiftKey && !k.ctrlKey && !k.altKey && !k.metaKey;
-  if (k.key === "ArrowUp" && sola && ctx.editaUltimo && !ctx.telefono && e.texto === "" && !ctx.conArchivos) return { ...nuestra, hace: "editar-ultimo" };
+  if (k.key === "ArrowUp" && sola && ctx.editaUltimo && !ctx.telefono && e.texto === "" && !ctx.conArchivos && !ctx.conRegistros) return { ...nuestra, hace: "editar-ultimo" };
   if (k.key === "Enter" && !ctx.telefono) return { ...nuestra, hace: "enviar" };   // en el teléfono es un renglón nuevo y se envía con el botón
   return suya;
 }

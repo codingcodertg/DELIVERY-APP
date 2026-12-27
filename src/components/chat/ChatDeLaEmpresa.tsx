@@ -14,6 +14,7 @@ import { Conversacion } from "./Conversacion";
 import type { Borrador } from "./CuadroDeEscribir";
 import { CrearCanal, Detalles, ExplorarCanales, MensajeNuevo, SaltarA } from "./Dialogos";
 import { useMarco } from "./MarcoDelChat";
+import { ProveedorDeRegistros } from "./registros/useRegistros";
 import { VistaDeHilos } from "./VistaDeHilos";
 import { useChat } from "./estado/useChat";
 
@@ -140,6 +141,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   const guarda = (k: string) => (b: Borrador) => { borradores.current.set(k, b); };
   return (
     <ProveedorDelEntorno value={entorno}>
+    <ProveedorDeRegistros>
       {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos saldrán cuando vuelva.")}</p>}
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
       <TarjetaDeAvisosWeb donde="chat" />
@@ -156,6 +158,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
       {ventana === "mensaje" && <MensajeNuevo />}
       {ventana === "explorar" && <ExplorarCanales />}
       {ventana === "detalles" && abierta && <Detalles c={abierta} />}
+    </ProveedorDeRegistros>
     </ProveedorDelEntorno>
   );
 }

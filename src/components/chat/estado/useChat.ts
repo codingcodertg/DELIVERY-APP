@@ -7,6 +7,7 @@ import {
 } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cabeLaReaccion } from "@/lib/chat/reacciones";
+import type { Registro } from "@/lib/chat/registros";
 import { entraEnElGeneral } from "./general";
 import { estadoInicial, mensajeAMano, reductor, type Accion, type EstadoDelChat, type Pendiente } from "./reductor";
 import { ritmoDeLeido } from "./ritmo";
@@ -48,7 +49,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
   /** La conversación abierta cuya raya «Nuevos» ya está fijada: hasta entonces no se pinta ni se marca nada. */
   const [marcada, setMarcada] = useState<string | null>(null);
   /** Lo último que envié, mientras se pueda deshacer. */
-  const [reciente, setReciente] = useState<{ c: string; id: string; cuerpo: string; menciones: string[]; hilo?: string | null } | null>(null);
+  const [reciente, setReciente] = useState<{ c: string; id: string; cuerpo: string; menciones: string[]; hilo?: string | null; registros?: Registro[] } | null>(null);
 
   // Lo que las respuestas de la red necesitan leer al llegar, siempre al día (no lo que había al salir la llamada).
   const v = useRef({ estado, abierta, marcada, alFinal: false, pausada: null as string | null, vivo: true, hilo, tapada, hiloAlFinal: false });
@@ -354,13 +355,14 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       cola = cola.then(async () => {
         try {
           const r = await fuente.enviar({ conversacion_id: c, cuerpo: p.cuerpo, id: p.id, menciones: p.menciones,
-            ...(p.hilo_de ? { hilo_de: p.hilo_de, tambien_al_canal: !!p.tambien_al_canal } : {}), ...(p.adjuntos?.length ? { adjuntos: p.adjuntos } : {}) });
+            ...(p.hilo_de ? { hilo_de: p.hilo_de, tambien_al_canal: !!p.tambien_al_canal } : {}), ...(p.adjuntos?.length ? { adjuntos: p.adjuntos } : {}),
+            ...(p.registros?.length ? { registros: p.registros } : {}) });
           despacha({ t: "confirmado", c, id: r.id, seq: r.seq, creado_en: r.creado_en, autor_nombre: s().personas.get(yo)?.full_name ?? "" });
           if (!v.current.vivo) return;
           if (p.adjuntos?.length) void leeAdjuntos([r.id]);
           if (p.hilo_de && !s().misHilos?.some((h) => h.raiz_id === p.hilo_de)) void misHilos();   // al responder, lo sigo
           clearTimeout(relojDeDeshacer);
-          setReciente({ c, id: r.id, cuerpo: p.cuerpo, menciones: p.menciones, hilo: p.hilo_de ?? null });
+          setReciente({ c, id: r.id, cuerpo: p.cuerpo, menciones: p.menciones, hilo: p.hilo_de ?? null, registros: p.registros ?? [] });
           relojDeDeshacer = setTimeout(() => setReciente(null), PARA_DESHACER_MS);
         } catch (e) { despacha({ t: "fallido", c, id: p.id, codigo: codigoDe(e) }); }
       });
@@ -395,7 +397,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       reintentaMensajes: (c: string) => primera(c),
       /** La lista dice si el final está a la vista. */
       ponAlFinal(si: boolean) { v.current.alFinal = si; if (si) revisa(); },
-      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[] } = {}) {
+      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[] } = {}) {
         manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), ...mas });
       },
       averigua, misHilos, abrirHilo, revisaHilo, reaccionar,

@@ -301,8 +301,8 @@ describe("flecha arriba con el campo vacío: editar mi último mensaje", () => {
   it.each(["shiftKey", "ctrlKey", "altKey", "metaKey", "componiendo"])("con %s, no", (m) => {
     expect(monta(GENTE, CUADRO).tecla("ArrowUp", { [m]: true })).toEqual(NADA);
   });
-  it("en el teléfono, con archivos por enviar o donde no se ofrece (al editar), no; y otras teclas tampoco", () => {
-    for (const mas of [{ ...CUADRO, telefono: true }, { ...CUADRO, conArchivos: true }, {}, { sale: true }]) expect(monta(GENTE, mas).tecla("ArrowUp")).toEqual(NADA);
+  it("en el teléfono, con archivos, órdenes o rutas por enviar, o donde no se ofrece (al editar), no; y otras teclas tampoco", () => {
+    for (const mas of [{ ...CUADRO, telefono: true }, { ...CUADRO, conArchivos: true }, { ...CUADRO, conRegistros: true }, {}, { sale: true }]) expect(monta(GENTE, mas).tecla("ArrowUp")).toEqual(NADA);
     for (const k of ["ArrowDown", "ArrowLeft", "Home"]) expect(monta(GENTE, CUADRO).tecla(k)).toEqual(NADA);
   });
 });
