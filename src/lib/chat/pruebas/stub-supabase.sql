@@ -66,6 +66,27 @@ grant usage on all sequences in schema realtime to authenticated;
 create function realtime.topic() returns text language sql stable as $$
   select nullif(current_setting('realtime.topic', true), '') $$;
 
+-- El almacén (lo mínimo para la 443): el servicio no está, solo la tabla cuya política decide quién sube y quién lee. Los
+-- permisos de tabla son TODOS, como en Supabase: lo que no se puede, lo cierra la RLS y no un permiso que falte aquí.
+create schema storage;
+create table storage.buckets (
+  id text primary key, name text not null unique, public boolean default false, file_size_limit bigint, allowed_mime_types text[]
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text,
+  owner uuid, owner_id text, metadata jsonb, created_at timestamptz default now(), unique (bucket_id, name)
+);
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$
+  select (string_to_array(name, '/'))[1:cardinality(string_to_array(name, '/')) - 1] $$;
+grant usage on schema storage to anon, authenticated, service_role;
+grant all on storage.buckets, storage.objects to anon, authenticated, service_role;
+-- Otro cubo con su política, como los demás del hub: la 443 no puede abrirlo ni cerrarlo.
+insert into storage.buckets (id, name) values ('otro-cubo', 'otro-cubo');
+create policy "otro cubo: cada quien lo suyo" on storage.objects for select to authenticated
+  using (bucket_id = 'otro-cubo' and owner_id = (select auth.uid())::text);
+
 -- El registro de migraciones del repo (102).
 create table public.schema_migrations (name text primary key, checksum text, applied_at timestamptz default now());
 revoke all on public.schema_migrations from anon, authenticated;

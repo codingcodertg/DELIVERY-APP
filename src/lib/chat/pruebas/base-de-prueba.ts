@@ -2,12 +2,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Un Postgres de verdad en memoria, con un Supabase de mentira alrededor, para demostrar los permisos de la 441.
+// Un Postgres de verdad en memoria, con un Supabase de mentira alrededor, para demostrar los permisos de la 441 y la 443.
 // Solo se importa desde pruebas: no abre red, no lee .env y muere con el proceso.
 
 export const NOMBRE_441 = "441_chat_canales.sql";
 export const RUTA_441 = join(process.cwd(), "supabase", "migrations", NOMBRE_441);
 export const lee441 = () => readFileSync(RUTA_441, "utf8").replace(/\r\n/g, "\n");
+export const NOMBRE_443 = "443_chat_parte_2.sql";
+export const lee443 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_443), "utf8").replace(/\r\n/g, "\n");
 const STUB = join(process.cwd(), "src", "lib", "chat", "pruebas", "stub-supabase.sql");
 
 const id = (fin: string) => "00000000-0000-4000-8000-" + fin.padStart(12, "0");
@@ -93,6 +95,15 @@ export async function baseDeHoy(): Promise<BaseDePrueba> {
 export async function baseCon441(): Promise<BaseDePrueba> {
   const b = await baseDeHoy();
   await b.db.exec(lee441());
+  await b.fija();
+  return b;
+}
+
+/** Con la 441 y la 443 recién aplicadas: los interruptores, como nacen. */
+export async function baseCon443(): Promise<BaseDePrueba> {
+  const b = await baseDeHoy();
+  await b.db.exec(lee441());
+  await b.db.exec(lee443());
   await b.fija();
   return b;
 }
