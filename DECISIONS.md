@@ -54844,3 +54844,16 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Cómo:** la cáscara pregunta a la página (`src/lib/atras-android`) y esta pulsa el botón de cerrar de la propia ventana, en vez de tocar más de cien ventanas una por una. Con una web anterior o colgada, solo vuelve en el historial. En un navegador o en una APK anterior no cambia nada.
 **No cubierto:** los paneles que se despliegan dentro de una página («Armar rutas»), las listas de sugerencias y los resultados del buscador general no cuentan como ventana.
 **No comprobado:** en un teléfono de verdad.
+
+## D-NEXT · Notificaciones en la web: que no se callen solas (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «con las notificaciones usando google chrome o safari el hub que siemepre mantenga abierto y deje notificaciones por parte del app y de del chat igual».
+**Qué pasaba:** un segundo mensaje de la misma conversación sustituía al primero sin sonar; tocar un aviso podía mover una pestaña con algo a medias; si el servidor perdía la fila de un navegador con la sesión viva, pasaba hasta una hora sin avisos con el control en «Encendidas»; «orden aprobada» sonaba como «Tienes un aviso nuevo»; los avisos que no son de una orden abrían «/»; y un fallo de un momento del servicio de push perdía el aviso sin dejar rastro.
+**Service worker:** `renotify` cuando hay `tag`. Al tocar ya no navega él: pregunta a las pestañas abiertas y solo se mueve la que ya está en esa pantalla o en el menú y no tiene nada a medias; si ninguna puede, ventana aparte. Atiende `pushsubscriptionchange`.
+**La suscripción al día:** cada 10 minutos (era una hora), al volver a la pestaña y con un reloj; al instante si el navegador cambió la dirección. Un fallo de red no la da por apagada, y «Apagar» gana a un guardado en vuelo.
+**Envío:** el push lleva al mismo sitio que la campana (`destinoDelAviso`). Si no llegó a ningún aparato por un corte de red, un 5xx o la base, se suelta `pushed_at` y lo reintenta el barrido mientras el aviso tenga menos de 5 minutos. Un tiempo agotado o un 429 no se reintentan: pudo llegar, e insistir atasca el barrido, que además deja de tomar avisos a los 45 s. Cada fallo deja una línea con el servicio y el código, nada de la persona. El chat reintenta una vez.
+**Rutas de un aviso:** una sola regla en el servidor, la página y el worker: de este origen y sin ningún segmento `api` o `auth`.
+**Tarjeta:** sale también dentro del chat y cuando el permiso está bloqueado, con los pasos para desbloquear (Safari de Mac incluido). La ✕ sigue en 30 días.
+**No cambia:** qué avisos suenan, el texto neutro del chat, el cierre de las 20:00 (ese navegador deja de recibir hasta volver a entrar, y al entrar vuelve solo) ni la app de escritorio, que sigue sin avisos de la campana ni del chat.
+**Límite del navegador:** con Chrome cerrado del todo no llega nada hasta abrirlo; Safari en Mac y el iPhone con el icono sí reciben cerrados.
+**No comprobado:** un toque real, el sonido, iPhone, Safari y Firefox de verdad, ni la entrega por Google o Apple. El recorrido se hizo en Chromium sin pantalla, con el push entregado por CDP y el envío contra un servicio de push simulado.
