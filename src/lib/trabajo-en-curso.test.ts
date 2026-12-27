@@ -24,8 +24,13 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+const pantalla = { pierde: false, enVuelo: 0 };
+vi.mock("@/lib/atras-android/pagina", () => ({ sePierdeAlActualizar: () => pantalla.pierde }));
+vi.mock("@/lib/fallas/cliente", () => ({ escriturasEnVuelo: () => pantalla.enVuelo }));
+
 beforeEach(() => {
   vi.resetModules();
+  pantalla.pierde = false; pantalla.enVuelo = 0;
   preguntas.length = 0;
   sesion = { user: { id: "u1" } };
   respuestas.driver_shifts = { data: [], error: null };
@@ -34,9 +39,8 @@ beforeEach(() => {
   const guardado: Record<string, string> = {};
   const localStorage = { getItem: (k: string) => guardado[k] ?? null, setItem: (k: string, v: string) => { guardado[k] = v; }, removeItem: (k: string) => { delete guardado[k]; } };
   vi.stubGlobal("window", { localStorage });
-  vi.stubGlobal("document", { querySelector: () => null });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const mira = async () => (await import("./trabajo-en-curso")).miraElTrabajo();
 
@@ -46,12 +50,12 @@ describe("miraElTrabajo", () => {
     expect(preguntas.find((p) => p.startsWith("driver_shifts"))).toContain("eq(driver_id,u1).is(ended_at,)");
     expect(preguntas.find((p) => p.startsWith("deliveries"))).toContain("eq(assigned_driver,Chofer Uno).eq(stage,picked_up)");
   });
-  it("con turno abierto o con una orden cargada: trabajando", async () => {
+  it("con turno abierto o con una orden cargada: en ruta", async () => {
     respuestas.driver_shifts = { data: [{ started_at: new Date().toISOString() }], error: null };
-    expect(await mira()).toBe("trabajando");
+    expect(await mira()).toBe("ruta");
     respuestas.driver_shifts = { data: [], error: null };
     respuestas.deliveries = { data: [{ id: "d1" }], error: null };
-    expect(await mira()).toBe("trabajando");
+    expect(await mira()).toBe("ruta");
   });
   it("si cualquiera de las tres lecturas falla, no se sabe", async () => {
     for (const tabla of ["driver_shifts", "profiles", "deliveries"]) {
@@ -66,9 +70,30 @@ describe("miraElTrabajo", () => {
     expect(await mira()).toBe("libre");
     expect(preguntas).toEqual([]);
   });
-  it("con una entrega en cola en el teléfono: trabajando, sin gastar una consulta", async () => {
-    window.localStorage.setItem("rtg_outbox_v1", JSON.stringify([{ id: "a" }]));
-    expect(await mira()).toBe("trabajando");
+  it("algo en cola en el teléfono no lo hace trabajo; una recogida marcada sin señal, sí", async () => {
+    const at = new Date().toISOString();
+    window.localStorage.setItem("rtg_gps_outbox_v1", JSON.stringify([{ lat: 1, lng: 1, recorded_at: at }]));
+    window.localStorage.setItem("rtg_outbox_v1", JSON.stringify([{ id: "a", deliveryId: "d1", stage: "delivered", at }]));
+    expect(await mira()).toBe("libre");
+    window.localStorage.setItem("rtg_outbox_v1", JSON.stringify([{ id: "a", deliveryId: "d1", stage: "picked_up", at }]));
+    expect(await mira()).toBe("ruta");
+  });
+  it("algo sin guardar en la pantalla: se sabe sin gastar una consulta", async () => {
+    pantalla.pierde = true;
+    expect(await mira()).toBe("sin_guardar");
     expect(preguntas).toEqual([]);
+  });
+  it("una petición que acaba enseguida no cuenta; una subida que sigue ahí, sí", async () => {
+    vi.useFakeTimers();
+    pantalla.enVuelo = 2;
+    const corta = mira();
+    await vi.advanceTimersByTimeAsync(300);
+    pantalla.enVuelo = 0;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await corta).toBe("libre");
+    pantalla.enVuelo = 1;
+    const larga = mira();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await larga).toBe("subiendo");
   });
 });

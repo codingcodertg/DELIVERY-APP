@@ -1,4 +1,6 @@
 import { installedApkVersion, installedFromPlay } from "@/lib/app-update";
+import type { OutboxItem } from "@/lib/outbox";
+import type { ShiftOp } from "@/lib/shift-outbox";
 
 // ============================================================
 // Actualización obligatoria de la app Android de Google Play: la decisión. PURO: sin React, sin red, sin window.
@@ -14,6 +16,9 @@ import { installedApkVersion, installedFromPlay } from "@/lib/app-update";
 //  · Lo demás (navegador, escritorio, APK a mano): nada.
 //
 // Ante la duda no se bloquea: sin red, si la consulta falla, o si no se sabe si hay trabajo en curso.
+//
+// Quien no tiene turno, ni orden cargada, ni nada sin guardar va directo a la pantalla de actualizar. A los demás les sale
+// una franja con su botón: también pueden actualizar en ese momento.
 // ============================================================
 
 /** La primera versión que trae PlayUpdatePlugin. */
@@ -27,7 +32,8 @@ export const APLAZO_MS = 4 * 60 * 60_000;
 export const INTENTOS_PARA_SALIR = 2;
 
 export type EstadoDePlay = "disponible" | "en_progreso" | "ninguna" | "error" | "no_es_play";
-export type Trabajo = "libre" | "trabajando" | "desconocido";
+/** `sin_guardar` y `subiendo` son lo único que se perdería al actualizar; un turno o una orden cargada están en la base. */
+export type Trabajo = "libre" | "ruta" | "sin_guardar" | "subiendo" | "desconocido";
 export type Via = "nativa" | "tienda" | "solo_aviso";
 
 export interface EntradaDeExigencia {
@@ -62,7 +68,7 @@ export function viaDeActualizacion(e: EntradaDeExigencia): Via | null {
 
 export type Decision =
   | { tipo: "nada" }
-  | { tipo: "aviso"; via: Via; porque: "trabajo" | "aplazada" | "sin_marca" }
+  | { tipo: "aviso"; via: Via; porque: Exclude<Trabajo, "libre"> | "aplazada" | "sin_marca" }
   | { tipo: "bloquea"; via: "nativa" | "tienda" };
 
 /** `trabajo` null = todavía no se ha mirado: no se enseña nada. */
@@ -70,7 +76,7 @@ export function decide(via: Via | null, trabajo: Trabajo | null, aplazada: boole
   if (!via) return { tipo: "nada" };
   if (via === "solo_aviso") return { tipo: "aviso", via, porque: "sin_marca" };
   if (trabajo == null) return { tipo: "nada" };
-  if (trabajo !== "libre") return { tipo: "aviso", via, porque: "trabajo" };
+  if (trabajo !== "libre") return { tipo: "aviso", via, porque: trabajo };
   if (aplazada) return { tipo: "aviso", via, porque: "aplazada" };
   return { tipo: "bloquea", via };
 }
@@ -79,17 +85,14 @@ export function decide(via: Via | null, trabajo: Trabajo | null, aplazada: boole
 
 /** Un turno abierto hace más de esto es un turno que se olvidó cerrar. Con algo cargado sigue contando como trabajo. */
 export const TURNO_OLVIDADO_MS = 16 * 60 * 60_000;
-/** Lo que está en una cola guardada en el teléfono sobrevive a la actualización: se le da este rato para salir. */
-export const ESPERA_DE_COLAS_MS = 10 * 60_000;
 
 export interface SenalesDeTrabajo {
-  /** Una ventana abierta, un campo con el foco o algo escrito sin guardar en la pantalla. */
+  /** Algo escrito, firmado o elegido en la pantalla que nadie ha guardado. Un campo vacío o una ventana abierta no cuentan. */
   sinGuardar: boolean;
-  /** Escrituras o subidas que han salido y aún no tienen respuesta (fotos, firmas, formularios). */
+  /** Escrituras o subidas que siguen sin respuesta después de esperarlas un poco (fotos, firmas, formularios). */
   escriturasEnVuelo: number;
-  /** Puntos de GPS, hitos y fichajes en las colas del teléfono, y desde cuándo se ven pendientes. */
-  enCola: number;
-  enColaDesde: number | null;
+  /** Las colas del teléfono dicen que está en ruta, y la base aún no lo sabe (`rutaEnLaCola`). */
+  rutaEnCola: boolean;
   /** Android está subiendo posiciones ahora mismo. */
   gpsActivo: boolean;
   /** Lo que dice la base; null si no se pudo leer. */
@@ -97,21 +100,32 @@ export interface SenalesDeTrabajo {
   ahora: number;
 }
 
-/** Lo que se sabe sin preguntar a la base. true = ya está claro que hay trabajo. */
-export function trabajoEnElTelefono(s: Omit<SenalesDeTrabajo, "base" | "gpsActivo">): boolean {
-  if (s.sinGuardar || s.escriturasEnVuelo > 0) return true;
-  return s.enCola > 0 && s.ahora - (s.enColaDesde ?? s.ahora) < ESPERA_DE_COLAS_MS;
+const esReciente = (iso: string, ahora: number): boolean => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) || ahora - t < TURNO_OLVIDADO_MS;
+};
+
+/**
+ * Tener algo en cola no es trabajo: las colas están guardadas en el teléfono y salen solas al volver a abrir. Pero una
+ * entrada o una recogida marcadas sin señal ponen al chofer en ruta antes de que la base lo sepa.
+ */
+export function rutaEnLaCola(turnos: Pick<ShiftOp, "kind" | "at">[], hitos: Pick<OutboxItem, "deliveryId" | "stage" | "at">[], ahora: number): boolean {
+  const porHora = <T extends { at: string }>(xs: T[]) => [...xs].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const ultimo = porHora(turnos).at(-1);
+  if (ultimo?.kind === "in" && esReciente(ultimo.at, ahora)) return true;
+  const porOrden = new Map(porHora(hitos).map((h) => [h.deliveryId, h] as const));
+  return [...porOrden.values()].some((h) => h.stage === "picked_up" && esReciente(h.at, ahora));
 }
 
 export function trabajoEnCurso(s: SenalesDeTrabajo): Trabajo {
-  if (trabajoEnElTelefono(s)) return "trabajando";
+  if (s.sinGuardar) return "sin_guardar";
+  if (s.escriturasEnVuelo > 0) return "subiendo";
+  if (s.rutaEnCola) return "ruta";
   if (!s.base) return "desconocido";
   // Sesión caducada a media ruta: no se puede leer el turno, pero el GPS del turno sigue en marcha.
-  if (!s.base.conSesion) return s.gpsActivo ? "trabajando" : "libre";
-  if (s.base.cargadas > 0) return "trabajando";
-  if (!s.base.turnoDesde) return "libre";
-  const desde = Date.parse(s.base.turnoDesde);
-  return Number.isNaN(desde) || s.ahora - desde < TURNO_OLVIDADO_MS ? "trabajando" : "libre";
+  if (!s.base.conSesion) return s.gpsActivo ? "ruta" : "libre";
+  if (s.base.cargadas > 0) return "ruta";
+  return s.base.turnoDesde && esReciente(s.base.turnoDesde, s.ahora) ? "ruta" : "libre";
 }
 
 // ---- La salida -----------------------------------------------------------------

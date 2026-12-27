@@ -1,13 +1,12 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import { safeToReload } from "@/lib/app-update";
+import { sePierdeAlActualizar } from "@/lib/atras-android/pagina";
 import { escriturasEnVuelo } from "@/lib/fallas/cliente";
-import { loadGpsOutbox } from "@/lib/gps-outbox";
 import { loadOutbox } from "@/lib/outbox";
 import { loadShiftOutbox } from "@/lib/shift-outbox";
 import { subidaDeGps } from "@/lib/native-bridge";
-import { trabajoEnCurso, trabajoEnElTelefono, type SenalesDeTrabajo, type Trabajo } from "@/lib/actualizacion-obligatoria";
+import { rutaEnLaCola, trabajoEnCurso, type SenalesDeTrabajo, type Trabajo } from "@/lib/actualizacion-obligatoria";
 
 // ============================================================
 // ¿Hay trabajo en curso en este teléfono? Junta las señales; la regla es `trabajoEnCurso` (pura, con pruebas).
@@ -18,34 +17,6 @@ import { trabajoEnCurso, trabajoEnElTelefono, type SenalesDeTrabajo, type Trabaj
 
 const SIN_BASE = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 const ESPERA_DE_LA_BASE_MS = 10_000;
-
-const tocados = new Set<Element>();
-
-/**
- * Recuerda los campos y lienzos (firmas) que la persona ha tocado. Cuentan mientras sigan en pantalla con algo dentro:
- * al guardar, la ventana se cierra o el campo se vacía y dejan de contar solos. Los buscadores no cuentan.
- */
-export function vigilaLoEscrito(): () => void {
-  const apunta = (e: Event) => {
-    const el = e.target;
-    if (!(el instanceof HTMLElement)) return;
-    const campo = e.type === "pointerdown" ? el instanceof HTMLCanvasElement : el.matches("input, textarea, select, [contenteditable]");
-    if (campo && !el.matches("input[type=search], .buscador-con-borrar input")) tocados.add(el);
-  };
-  const eventos = ["input", "change", "pointerdown"] as const;
-  for (const ev of eventos) document.addEventListener(ev, apunta, { capture: true, passive: true });
-  return () => { for (const ev of eventos) document.removeEventListener(ev, apunta, { capture: true }); };
-}
-
-function algoEscrito(): boolean {
-  for (const el of tocados) {
-    if (!el.isConnected) { tocados.delete(el); continue; }
-    const vacio = (el instanceof HTMLInputElement && el.type !== "file") || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
-      ? el.value === "" : false;
-    if (!vacio) return true;
-  }
-  return false;
-}
 
 async function leeLaBase(): Promise<SenalesDeTrabajo["base"]> {
   if (SIN_BASE) return { conSesion: false, turnoDesde: null, cargadas: 0 };
@@ -74,19 +45,30 @@ async function leeLaBase(): Promise<SenalesDeTrabajo["base"]> {
   }
 }
 
-let enColaDesde: number | null = null;
+/** Al abrir una pantalla siempre hay algo saliendo (el chat, los avisos) que acaba enseguida: se le espera esto como mucho. */
+const ESPERA_DE_ESCRITURAS_MS = 5_000;
+const PASO_MS = 100;
+
+/** Las escrituras que siguen sin respuesta cuando se acaba la espera; 0 en cuanto no queda ninguna. */
+async function escriturasTrasEsperar(ms: number): Promise<number> {
+  for (let pasado = 0; pasado < ms && escriturasEnVuelo() > 0; pasado += PASO_MS) await new Promise((r) => setTimeout(r, PASO_MS));
+  return escriturasEnVuelo();
+}
+
+/** ¿Se perdería algo si la app se cerrara ahora para actualizarse? Lo que está en las colas del teléfono no se pierde. */
+export async function sePerderiaAlgo(espera = 1_000): Promise<boolean> {
+  return sePierdeAlActualizar() || (await escriturasTrasEsperar(espera)) > 0;
+}
 
 export async function miraElTrabajo(): Promise<Trabajo> {
-  const gps = await subidaDeGps();
-  const enCola = gps.pendientes + loadOutbox().length + loadGpsOutbox(window.localStorage).length + loadShiftOutbox(window.localStorage).length;
+  // Si la pantalla ya lo deja claro, no se gasta una consulta.
+  if (sePierdeAlActualizar()) return "sin_guardar";
+  const [gps, base, enVuelo] = await Promise.all([subidaDeGps(), leeLaBase(), escriturasTrasEsperar(ESPERA_DE_ESCRITURAS_MS)]);
   const ahora = Date.now();
-  enColaDesde = enCola > 0 ? enColaDesde ?? ahora : null;
-  const telefono = {
-    sinGuardar: !safeToReload(document) || algoEscrito(),
-    escriturasEnVuelo: escriturasEnVuelo(),
-    enCola, enColaDesde, ahora,
-  };
-  // Si el teléfono ya lo deja claro, no se gasta una consulta.
-  if (trabajoEnElTelefono(telefono)) return "trabajando";
-  return trabajoEnCurso({ ...telefono, gpsActivo: gps.activa, base: await leeLaBase() });
+  return trabajoEnCurso({
+    sinGuardar: sePierdeAlActualizar(),   // otra vez: pudo empezar a escribir mientras contestaba la base
+    escriturasEnVuelo: enVuelo,
+    rutaEnCola: rutaEnLaCola(loadShiftOutbox(window.localStorage), loadOutbox(), ahora),
+    gpsActivo: gps.activa, base, ahora,
+  });
 }

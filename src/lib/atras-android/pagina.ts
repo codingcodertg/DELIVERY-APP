@@ -38,6 +38,9 @@ export interface Pregunta { de: "capa" | "pagina"; siSale: () => void }
 // ---- Lo escrito ------------------------------------------------------------------------------------------------------
 const alEntrar = new WeakMap<Element, string>();
 const tocados = new Set<HTMLElement>();
+/** Listas, casillas y selectores de foto que se han usado. Solo los mira la actualización: «Atrás» no pregunta por ellos. */
+const elegidos = new Set<HTMLElement>();
+let vigilantes = 0;
 const valorDe = (el: Element): string =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent ?? "";
 const CAMPO = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]), textarea, [contenteditable=true]";
@@ -47,17 +50,26 @@ export function vigila(): () => void {
   const entra = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO) && !alEntrar.has(el)) alEntrar.set(el, valorDe(el)); };
   const escribe = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO)) tocados.add(el); };
   const firma = (e: Event) => { const el = e.target; if (el instanceof HTMLCanvasElement && !el.closest(MAPAS)) tocados.add(el); };
+  const elige = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches("select, input[type=checkbox], input[type=radio], input[type=range]")) elegidos.add(el); };
+  // Desde que se abre la cámara, no desde que vuelve con la foto: al volver, la app mira enseguida si puede pedir la actualización.
+  const abreFoto = (e: Event) => { const el = e.target; if (el instanceof HTMLInputElement && el.type === "file") elegidos.add(el); };
   const oye = { capture: true, passive: true } as const;
   document.addEventListener("focusin", entra, oye);
   document.addEventListener("input", escribe, oye);
   document.addEventListener("change", escribe, oye);
   document.addEventListener("pointerdown", firma, oye);
+  document.addEventListener("change", elige, oye);
+  document.addEventListener("click", abreFoto, oye);
+  vigilantes++;
   return () => {
     document.removeEventListener("focusin", entra, oye);
     document.removeEventListener("input", escribe, oye);
     document.removeEventListener("change", escribe, oye);
     document.removeEventListener("pointerdown", firma, oye);
-    tocados.clear();
+    document.removeEventListener("change", elige, oye);
+    document.removeEventListener("click", abreFoto, oye);
+    // Lo apuntado es de todos los que vigilan: solo se borra al irse el último.
+    if (--vigilantes === 0) { tocados.clear(); elegidos.clear(); }
   };
 }
 
@@ -109,6 +121,16 @@ function sePierdeAlSaltar(destino: string): boolean {
   if (mismaPantalla(location.href, destino)) return false;
   if (document.querySelector("[data-atras-escrito], [data-atras-guarda=propia]")) return true;
   return escritos().some((el) => { const v = el.closest<HTMLElement>(VENTANAS); return !!v && sePierdeEn(v); });
+}
+
+/**
+ * Actualizar cierra la app entera: cuenta lo mismo que al saltar a otra pantalla (también el borrador del chat, que vive en
+ * memoria) y lo elegido en una ventana sin guardar. Un campo vacío, un buscador, un filtro o una ventana abierta no cuentan.
+ */
+export function sePierdeAlActualizar(): boolean {
+  if (sePierdeAlSaltar("")) return true;
+  for (const el of elegidos) if (!el.isConnected) elegidos.delete(el);
+  return [...elegidos].some((el) => (el instanceof HTMLInputElement && el.type === "file") || !!el.closest(".overlay, [aria-modal=true], .fixed.inset-0"));
 }
 
 // ---- Qué está arriba -------------------------------------------------------------------------------------------------
