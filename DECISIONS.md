@@ -54827,6 +54827,13 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **No cubierto:** los cambios a varios clientes a la vez y aprobar una solicitud de edición siguen sin mirar la versión.
 **Orden:** el código funciona antes y después de la 446.
 
+## D-NEXT · Chat: una mención ya elegida queda terminada (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «hago @roberto y no se quita aunque lo seleccione».
+**Causa:** `mencionEnCurso` solo se rendía con dos blancos seguidos: tras elegir, la lista seguía abierta y Enter volvía a elegir en vez de enviar.
+**Cambio:** la mención elegida cuenta como terminada y la lista se cierra. Todo lo que decide el campo pasa a una pieza pura (`estado/campo.ts`), probada por secuencias de teclas. Elegir con el cursor en medio solo sustituye lo que es del nombre; el texto que sigue no se borra.
+**De paso:** flecha arriba con el campo vacío edita tu último mensaje, y soltar una pulsación larga ya no cuenta como un toque.
+
 ## D-NEXT · «Atrás» en Android vuelve dentro de la app en vez de sacar de ella (2026-12-26, sin migración, APK 20)
 
 **Pidió:** el dueño: «si le doy el botón de back en android me saca, me refiero volver, no que me saque».
