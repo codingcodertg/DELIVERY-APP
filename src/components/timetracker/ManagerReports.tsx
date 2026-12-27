@@ -300,7 +300,8 @@ export function ManagerReports({ period, soloUids = null, trabajando, enLista }:
   }
   async function deleteEntry(s: Session) {
     if (!confirm(t("mgr.rep.delEntryConfirm"))) return;
-    await removeSession(s.id);
+    try { await removeSession(s.id); }
+    catch (e) { const err = e as { message?: string } | null; alert(t("mgr.rep.removeFail", { e: err?.message || "unknown error" })); return; }
     await logAudit("Entry deleted", (uMap.get(s.employeeUid)?.fullName || "") + " · " + s.date);
     sessionsSince(start, end).then(setSessions);
   }

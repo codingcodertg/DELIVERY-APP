@@ -54806,3 +54806,12 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Para mandar desde otra función:** `enviaAPersona(admin, userId, { title, body, url, tag, data })` en `push-de-avisos-servidor.ts`. No mira el Notification Center: quien llama decide si toca. El chat interno nuevo debe entrar por ahí.
 **Al publicar:** primero `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` en Vercel, y después el despliegue: la pública se mete en el código al compilar.
 **No comprobado:** en un iPhone de verdad.
+
+## D-NEXT · La base repite reglas de Nómina que la app ya aplica, y un cliente no se guarda encima de otra persona (2026-12-26, migración 446 sin aplicar)
+
+**Qué.** Cumple lo que quedó pendiente en «Nómina: un almuerzo sin regreso…» (2026-12-22) y cierra lo mismo en Clientes. Ninguna regla nueva.
+**Nómina (446):** lo que está dentro de un pago no cambia sus horas ni se borra sin reabrirlo; no se quita una asignación con horas sin pagar o con el reloj en marcha; una solicitud nace pendiente, se resuelve una vez y un ajuste o un borrado se aprueba solo sobre una sesión de quien la pide y sin pagar; el tiempo libre lo decide otra persona, una vez; una solicitud no cambia de persona, y decidida no cambia lo pedido (la de tiempo libre tampoco se borra); una entrada nueva nace fuera de un pago; con el periodo firmado no se ponen ni se quitan aprobaciones. La service key y los trabajos sin usuario pasan. El reloj en marcha puede parar siempre.
+**Capturas:** borrar una captura resta su tramo de la sesión. Si la sesión ya está pagada, ahora no se borra nada y se dice por qué: era la única pantalla que cambiaba horas dentro de un pago.
+**Clientes (sin migración):** guardar, archivar, desarchivar y separar llevan el `updated_at` de la ficha abierta (`candado.ts`). Si otra persona cambió el cliente, no se escribe nada, se dice qué cambió y lo escrito se queda; «Guardar» otra vez va encima, «Cancelar» deja lo suyo. Si solo se movió la fecha y los datos son los mismos, se guarda sin preguntar.
+**No cubierto:** los cambios a varios clientes a la vez y aprobar una solicitud de edición siguen sin mirar la versión.
+**Orden:** el código funciona antes y después de la 446.
