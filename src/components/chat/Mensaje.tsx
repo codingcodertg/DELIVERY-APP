@@ -178,7 +178,10 @@ export function alMantener(d: Dedo, abre: () => void) {
   const suelta = () => clearTimeout(d.reloj);
   return {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType !== "touch" || (e.target as HTMLElement).closest("a, button")) return;
+      // Un enlace o un botón del mensaje hacen lo suyo; la ficha de una orden o de una ruta no: en un mensaje que es solo la ficha
+      // no quedaría dónde mantener pulsado. El toque corto la abre; mantener abre las acciones (y el clic de soltar se traga).
+      const boton = (e.target as HTMLElement).closest("a, button");
+      if (e.pointerType !== "touch" || (boton && !boton.matches("[data-ficha]"))) return;
       d.x = e.clientX; d.y = e.clientY;
       suelta();
       d.reloj = setTimeout(() => { tragaElClic(); abre(); }, MANTENER_PULSADO_MS);

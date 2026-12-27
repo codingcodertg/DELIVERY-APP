@@ -57,6 +57,19 @@ describe("el clic de soltar tras mantener pulsado", () => {
     expect(abre).toHaveBeenCalledTimes(1);
     expect([manda(w, "click"), manda(w, "click")]).toEqual([TRAGADO, PASA]);
   });
+  it("sobre un botón del mensaje no abre; sobre la ficha de una orden o una ruta, sí", () => {
+    vi.useFakeTimers();
+    const prueba = (esFicha: boolean) => {
+      const w = new EventTarget(), abre = vi.fn();
+      vi.stubGlobal("window", w);
+      const boton = { matches: (s: string) => esFicha && s === "[data-ficha]" };
+      alMantener({ x: 0, y: 0 }, abre).onPointerDown({ pointerType: "touch", target: { closest: () => boton }, clientX: 5, clientY: 5 } as unknown as React.PointerEvent);
+      vi.runAllTimers();
+      return { abre: abre.mock.calls.length, clic: manda(w, "click") };
+    };
+    expect(prueba(false)).toEqual({ abre: 0, clic: PASA });
+    expect(prueba(true)).toEqual({ abre: 1, clic: TRAGADO });
+  });
   it("un toque corto o rodar ni abre ni se traga nada", () => {
     for (const suelta of [(m: ReturnType<typeof alMantener>) => m.onPointerUp(), (m: ReturnType<typeof alMantener>) => m.onPointerMove({ clientX: 5, clientY: 40 } as React.PointerEvent)]) {
       const { w, abre, m } = mantiene();

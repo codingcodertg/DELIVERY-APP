@@ -16,7 +16,7 @@ export const ORDEN = {
   inexistente: uuid(6, 99),
 } as const;
 /** Los mensajes de #entregas-hoy que las llevan. */
-export const MENSAJE_CON = { orden: uuid(7, 1), ruta: uuid(7, 2), dos: uuid(7, 3), anulada: uuid(7, 4), inexistente: uuid(7, 5) } as const;
+export const MENSAJE_CON = { orden: uuid(7, 1), ruta: uuid(7, 2), dos: uuid(7, 3), anulada: uuid(7, 4), inexistente: uuid(7, 5), rutaDeOtro: uuid(7, 6), rutaQueNoEsta: uuid(7, 7) } as const;
 export const CHOFER_CON_RUTA = P(3), OTRO_CHOFER = P(9);
 /** «Hoy», como en Entregas: el día de Texas. */
 export const hoyDe = (ahora: number): string => isoInTZ(new Date(ahora));

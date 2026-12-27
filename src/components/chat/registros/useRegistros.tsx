@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fuenteDeRegistros } from "@/lib/chat/fuente-de-registros";
 import { claveDeRegistro, type Registro } from "@/lib/chat/registros";
 import type { ParadaBreve } from "@/lib/chat/registros-fuente";
@@ -97,7 +98,8 @@ function alTeclearConTarjeta(e: KeyboardEvent, a: { capa: HTMLElement | null; ci
   const donde = e.target instanceof Element ? e.target : null;
   const enElAire = !donde || donde === document.body;
   // Algo de fuera del chat (la burbuja de ayuda): es suyo. Lo marcado no cierra el hilo, que mira defaultPrevented.
-  if (!enElAire && !donde.closest(".chat-marco")) { if (e.key === "Escape") e.preventDefault(); return; }
+  // La orden abierta cuelga de <body> (ver OrdenEncima), pero es del chat.
+  if (!enElAire && !donde.closest(".chat-marco") && !a.capa?.contains(donde)) { if (e.key === "Escape") e.preventDefault(); return; }
   const para = () => { e.preventDefault(); e.stopPropagation(); };
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { para(); return; }
   if (e.isComposing) return;
@@ -124,11 +126,26 @@ function alTeclearConTarjeta(e: KeyboardEvent, a: { capa: HTMLElement | null; ci
   if (x) x.click(); else a.cierra();
 }
 
-/** La orden, encima de todo. Si no se puede bajar o revienta, se dice aquí: el chat de debajo (y lo escrito) sigue vivo. */
+/**
+ * La orden, encima de todo. Si no se puede bajar o revienta, se dice aquí: el chat de debajo (y lo escrito) sigue vivo.
+ * Cuelga de <body>, fuera de «.chat-marco»: es la ficha de Entregas y tiene que verse como allí, sin los estilos del chat
+ * (botones de 44 px en el teléfono, listas sin viñetas). Por eso su aviso usa el marco del hub y no el <Dialogo> del chat.
+ */
 function OrdenEncima({ orden, capa, onCerrar }: { orden: OrdenAbierta; capa: React.RefObject<HTMLDivElement | null>; onCerrar: () => void }) {
   const { t } = usePrefs();
-  const aviso = (texto: string) => <Dialogo titulo={nombreDeOrden(orden.numero, t)} onCerrar={onCerrar} clase="estrecho"><p role="status">{texto}</p></Dialogo>;
-  return (
+  const titulo = nombreDeOrden(orden.numero, t);
+  const aviso = (texto: string) => (
+    <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={titulo}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+          <h3 style={{ margin: 0 }}>{titulo}</h3>
+          <button type="button" className="btn btn-ghost" onClick={onCerrar} aria-label={t("Close", "Cerrar")}>✕</button>
+        </div>
+        <p className="hint" role="status">{texto}</p>
+      </div>
+    </div>
+  );
+  return createPortal(
     <div ref={capa} className="chat-orden-encima" data-orden-encima={orden.id} tabIndex={-1}>
       <SiFalla aviso={aviso(t("This order couldn't be opened. Reload the page and try again.", "No se pudo abrir esta orden. Recarga la página e inténtalo otra vez."))}>
         <Suspense fallback={aviso(t("Loading…", "Cargando…"))}>
@@ -136,7 +153,8 @@ function OrdenEncima({ orden, capa, onCerrar }: { orden: OrdenAbierta; capa: Rea
           <OrdenEnTarjeta deliveryId={idDeLaTarjeta(orden.id)} etiqueta={orden.numero} onCerrar={onCerrar} />
         </Suspense>
       </SiFalla>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

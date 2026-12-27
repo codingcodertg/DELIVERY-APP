@@ -6,7 +6,8 @@ import {
   type MiHilo, type Miembro, type Persona, type Reaccion, type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
-import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, P, hoyDe, uuid } from "./muestra-de-registros";
+import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, OTRO_CHOFER, P, hoyDe, uuid } from "./muestra-de-registros";
+import { shiftDateISO } from "@/lib/utils";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
@@ -318,6 +319,9 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     comparte(MENSAJE_CON.dos, P(4), 160, [{ t: "orden", id: ORDEN.pendiente }, { t: "orden", id: ORDEN.ajena }], "Estas dos van en el mismo camión.");
     comparte(MENSAJE_CON.anulada, P(4), 150, [{ t: "orden", id: ORDEN.anulada }], "Esta ya no sale.");
     comparte(MENSAJE_CON.inexistente, P(9), 140, [{ t: "orden", id: ORDEN.inexistente }], "¿Alguien sabe algo de esta?");
+    // La ruta del chofer de otra tienda (no todos la ven) y una de hace días que ya no tiene paradas.
+    comparte(MENSAJE_CON.rutaDeOtro, P(7), 135, [{ t: "ruta", chofer: OTRO_CHOFER, dia: hoyDe(inicio) }], "La de Hugo, para quien la necesite.");
+    comparte(MENSAJE_CON.rutaQueNoEsta, P(7), 132, [{ t: "ruta", chofer: CHOFER_CON_RUTA, dia: shiftDateISO(hoyDe(inicio), -3) }]);
     for (const c of conversaciones.values()) if (c !== ventas) for (const f of c.miembros.values()) f.leido_hasta = seq;
 
     guarda(entregas, P(9), "Salió la ruta dos.", { cuando: min(95) });

@@ -13,13 +13,13 @@ describe("el demo", () => {
   it("se elige con la variable de compilación, como la del chat", () => {
     expect(readFileSync("src/lib/chat/fuente-de-registros.ts", "utf8")).toMatch(/process\.env\.NEXT_PUBLIC_LOCAL_MODE === "true"[\s\S]*LOCAL_MODE \? registrosDeMemoria\(\) : registrosDeSupabase\(\)/);
   });
-  it.each(PAPELES)("%s: los cinco mensajes de muestra están leídos y hablan de lo que hay en la fuente", async (como) => {
+  it.each(PAPELES)("%s: los mensajes de muestra están leídos y hablan de lo que hay en la fuente", async (como) => {
     const chat = fuenteDeMemoria({ como, ahora: () => AHORA }), f = mira(como);
     const canal = (await chat.resumen()).find((x) => x.nombre === "entregas-hoy")!;
     const ms = (await chat.mensajes(canal.conversacion_id)).filter((m) => leeRegistros(m.meta).length);
     expect(ms.map((m) => m.id)).toEqual(Object.values(MENSAJE_CON));
     expect(ms.every((m) => m.seq <= canal.leido_hasta)).toBe(true);
-    expect(ms.map(esSoloRegistros)).toEqual([false, true, false, false, false]);
+    expect(ms.map(esSoloRegistros)).toEqual([false, true, false, false, false, false, true]);
     const ordenes = await f.ordenes(ms.flatMap((m) => leeRegistros(m.meta)).flatMap((r) => (r.t === "orden" ? [r.id] : [])));
     // Un almacén no lee las anuladas; a ventas no le toca la ajena; la que no existe, nadie.
     expect([...ordenes].filter(([, v]) => !v.ve).map(([id]) => id)).toEqual([...(como === "ventas" ? [ORDEN.ajena] : []), ...(como === "almacen" ? [ORDEN.anulada] : []), ORDEN.inexistente]);
