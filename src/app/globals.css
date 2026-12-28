@@ -1339,8 +1339,9 @@ a.mapa-casilla:hover, a.mapa-casilla:focus-visible { background: var(--paper); b
   font-size: 13px; font-weight: 700; color: var(--accent); background: none; border: none; border-top: 1px solid var(--line);
 }
 .notif-centro-abrir:hover { background: var(--card-hover); }
+/* Por encima de los botones flotantes (1000): abierto sobre una pantalla, nada de ella se queda delante. */
 .notif-centro {
-  position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; outline: none;
+  position: fixed; inset: 0; z-index: 1010; display: flex; flex-direction: column; outline: none;
   background: var(--card); color: var(--text);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -1364,6 +1365,7 @@ a.mapa-casilla:hover, a.mapa-casilla:focus-visible { background: var(--paper); b
 .notif-centro-tipo { padding-left: 24px; font-size: 12.5px; font-weight: 500; }
 .notif-centro-flecha { display: inline-block; width: 14px; color: var(--gray); }
 .notif-head-enlace { color: var(--accent, #2563eb); text-decoration: underline; text-underline-offset: 2px; }
+button.notif-head-enlace { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .notif-head-enlace:hover { text-decoration-thickness: 2px; }
 .notif-centro-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notif-centro-cifras { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }

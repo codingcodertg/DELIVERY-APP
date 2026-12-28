@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { BarraDeApp } from "@/components/BarraDeApp";
 import { MenuDeCuenta, OpcionPersonalizar, OpcionSalir } from "@/components/MenuDeCuenta";
 import { CentroDeAvisos } from "@/components/CentroDeAvisos";
@@ -14,6 +15,9 @@ import {
   COLUMNAS_DE_PUESTO, NOMBRE_DE_COLUMNA, textoDeCelda, type CeldaDeAviso, type ColumnaDePuesto, type RenglonDeAviso,
 } from "@/lib/avisos-config";
 import type { UserRole } from "@/lib/types";
+import { avisosDeSusApps, seAbreAqui } from "@/lib/centro-de-avisos";
+import type { CoberturaDeTardanzas, SinDestinatario } from "@/lib/clockin/gerentes-de-tienda";
+import { normalizeModules, roleHome } from "@/lib/constants";
 import { guardaCeldaDeAviso, guardaRenglonDeAviso } from "./actions";
 
 type Estado = "ok" | "demo" | "sin-migracion" | "error";
@@ -23,12 +27,18 @@ const LIMITE = 200;
 /**
  * Notification Center (D-NEXT): la app de avisos del hub, a pantalla completa, con la barra de todas las apps y sus dos
  * pestañas DENTRO de ella (un solo renglón). «My notifications» es el centro de avisos de la campana, en grande y en su
- * propia pantalla; «Settings» (solo admin) es la matriz del Excel.
+ * propia pantalla; «Settings» (solo admin) es la matriz del Excel. Quien no es admin solo tiene la primera: sin pestañas.
  */
-export function NotificationCenter({ me, config, estado }: {
+export function NotificationCenter({ me, config, estado, cobertura = null, soloApps = null, rrhhDemo }: {
   me: { id: string; role: UserRole; module_access: string[] | null; nombre: string };
   config: RenglonDeAviso[];
   estado: Estado;
+  /** Solo admin: quién recibe los avisos de tardanza de cada tienda. */
+  cobertura?: CoberturaDeTardanzas | null;
+  /** En un teléfono limitado, las únicas apps que se abren; `null` = sin límite. */
+  soloApps?: string[] | null;
+  /** Solo en el demo con `?como=`: sus avisos de fichaje, en vez de pedirlos. */
+  rrhhDemo?: AvisoRrhh[];
 }) {
   const { t } = usePrefs();
   const esAdmin = me.role === "admin";
@@ -41,37 +51,42 @@ export function NotificationCenter({ me, config, estado }: {
   return (
     <div className="nc-app">
       <BarraDeApp nombre="Notification Center" deliveriesRole={me.role} moduleAccess={me.module_access}>
-        <div className="tabs" role="tablist">
+        {/* El chofer no tiene casa en la barra (D-173): sin esto no podría volver a su ruta, donde viven su GPS y su turno. */}
+        {me.role === "driver" && (
+          <Link href={normalizeModules(me.module_access).includes("deliveries") ? roleHome("driver") : "/home"} className="tab" data-nc-volver>{t("My route", "Mi ruta")}</Link>
+        )}
+        {esAdmin && <div className="tabs" role="tablist">
           <button type="button" role="tab" aria-selected={pestana === "mias"} className={"tab" + (pestana === "mias" ? " active" : "")}
             onClick={() => setPestana("mias")} data-nc-tab="mias">{t("My notifications", "Mis notificaciones")}</button>
-          {esAdmin && (
-            <button type="button" role="tab" aria-selected={pestana === "config"} className={"tab" + (pestana === "config" ? " active" : "")}
-              onClick={() => setPestana("config")} data-nc-tab="config">{t("Settings", "Configuración")}</button>
-          )}
-        </div>
+          <button type="button" role="tab" aria-selected={pestana === "config"} className={"tab" + (pestana === "config" ? " active" : "")}
+            onClick={() => setPestana("config")} data-nc-tab="config">{t("Settings", "Configuración")}</button>
+        </div>}
         <MenuDeCuenta nombre={me.nombre}>
           {(cierra) => (<><OpcionPersonalizar alPulsar={cierra} /><OpcionSalir /></>)}
         </MenuDeCuenta>
       </BarraDeApp>
-      {pestana === "mias" ? <MisNotificaciones demoYo={estado === "demo" ? me.id : undefined} /> : <Configuracion inicial={config} estado={estado} />}
+      {pestana === "mias" ? <MisNotificaciones me={me} soloApps={soloApps} rrhhDemo={rrhhDemo} demoYo={estado === "demo" ? me.id : undefined} /> : <Configuracion inicial={config} estado={estado} cobertura={cobertura} />}
     </div>
   );
 }
 
 // ---- Mis notificaciones ------------------------------------------------------------------------------------------
 
-function MisNotificaciones({ demoYo }: { demoYo?: string }) {
+function MisNotificaciones({ me, soloApps, rrhhDemo, demoYo }: { me: { role: UserRole; module_access: string[] | null }; soloApps: string[] | null; rrhhDemo?: AvisoRrhh[]; demoYo?: string }) {
   const { t } = usePrefs();
   const router = useRouter();
   const { avisos, marcaLeido, marcaVarios } = useAvisosPropios({ canal: "centro", demoYo, limite: LIMITE });
-  const [rrhh, setRrhh] = useState<AvisoRrhh[]>([]);
+  const [rrhh, setRrhh] = useState<AvisoRrhh[]>(rrhhDemo ?? []);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const conDemo = !!rrhhDemo;
   useEffect(() => {
+    if (conDemo) return;
     let vivo = true;
     void cargarAvisosRrhh().then((r) => { if (vivo) setRrhh(r); }).catch(() => {});
     return () => { vivo = false; };
-  }, []);
-  const todos = useMemo(() => unificarAvisos({ base: avisos, rrhh }), [avisos, rrhh]);
+  }, [conDemo]);
+  const todos = useMemo(() => avisosDeSusApps(unificarAvisos({ base: avisos, rrhh }), me), [avisos, rrhh, me]);
+  const seAbre = useCallback((href: string) => seAbreAqui(href, soloApps), [soloApps]);
 
   const marcaRrhh = (ids: string[]) => {
     if (!ids.length) return;
@@ -93,7 +108,7 @@ function MisNotificaciones({ demoYo }: { demoYo?: string }) {
 
   return (
     <div className="nc-cuerpo nc-mias">
-      <CentroDeAvisos enLinea todos={todos} appActual="hub" abierta={abierta} onPick={onPick} onMarcar={onMarcar} onCerrar={() => {}}
+      <CentroDeAvisos enLinea todos={todos} appActual="hub" abierta={abierta} onPick={onPick} onMarcar={onMarcar} onCerrar={() => {}} seAbre={seAbre}
         pie={t(`Loaded: your last ${LIMITE} notifications from every app, and the last 60 from HR.`,
           `Se cargan tus últimos ${LIMITE} avisos de todas las apps y los últimos 60 de RR. HH.`)} />
     </div>
@@ -128,7 +143,41 @@ function CeldaDePuesto({ cel, deshabilitada, onCambia }: { cel: CeldaDeAviso | u
   );
 }
 
-function Configuracion({ inicial, estado }: { inicial: RenglonDeAviso[]; estado: Estado }) {
+const POR_QUE: Record<SinDestinatario, readonly [en: string, es: string]> = {
+  sin_tienda: ["no store set", "sin tienda puesta"],
+  sin_gerente: ["the store has no manager", "la tienda no tiene gerente"],
+  es_el_gerente: ["is the store's only manager", "es el único gerente de la tienda"],
+};
+
+/** Los avisos de tardanza del Time Tracker van al gerente de cada tienda, no por puesto: aquí se ve a quién, y a quién le falta. */
+function TardanzasPorTienda({ cobertura }: { cobertura: CoberturaDeTardanzas | null }) {
+  const { t } = usePrefs();
+  const n = cobertura?.sinDestinatario.length ?? 0;
+  return (
+    <details className={"nc-aviso" + (!cobertura || n ? " nc-aviso-fuerte" : "")} data-nc-tardanzas>
+      <summary style={{ cursor: "pointer" }}>
+        <b>{t("Late alerts (Time Tracker) go to each store's manager", "Los avisos de tardanza (Time Tracker) van al gerente de cada tienda")}</b>
+        {!cobertura && <> · {t("could not read the stores", "no se pudieron leer las tiendas")}</>}
+        {n > 0 && <> · {t(`${n} without anyone to tell`, `${n} sin nadie a quien avisar`)}</>}
+      </summary>
+      {cobertura && (
+        <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+          {cobertura.tiendas.map((x) => <li key={x.tienda}>{x.tienda}: {x.gerentes.length ? x.gerentes.join(", ") : <b>{t("no manager", "sin gerente")}</b>}</li>)}
+        </ul>
+      )}
+      {cobertura && n > 0 && (
+        <>
+          <p style={{ margin: "10px 0 0" }}><b>{t("With a schedule, but nobody gets their late alert:", "Con horario, pero nadie recibe su aviso de tardanza:")}</b></p>
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {cobertura.sinDestinatario.map((x) => <li key={x.nombre}>{x.nombre}{x.tienda ? ` (${x.tienda})` : ""}: {t(...POR_QUE[x.motivo])}</li>)}
+          </ul>
+        </>
+      )}
+    </details>
+  );
+}
+
+function Configuracion({ inicial, estado, cobertura }: { inicial: RenglonDeAviso[]; estado: Estado; cobertura: CoberturaDeTardanzas | null }) {
   const { t, lang } = usePrefs();
   const [filas, setFilas] = useState<RenglonDeAviso[]>(inicial);
   const [abierto, setAbierto] = useState<number | null>(null);
@@ -211,6 +260,7 @@ function Configuracion({ inicial, estado }: { inicial: RenglonDeAviso[]; estado:
           {t("Not saved: ", "No se guardó: ")}{error} <button type="button" className="btn btn-ghost btn-sm" onClick={() => setError(null)}>✕</button>
         </div>
       )}
+      <TardanzasPorTienda cobertura={cobertura} />
       <TablaEstandar id="notif-center-matriz" filas={filas} claveDe={(r) => String(r.fila)} columnas={columnas}
         barra={leyenda} onFila={(r) => setAbierto(r.fila)} claseDeFila={(r) => (!r.encendido ? "nc-apagado" : !r.controlable ? "nc-bloqueado" : undefined)}
         vacio={t("No notifications.", "Sin avisos.")} />

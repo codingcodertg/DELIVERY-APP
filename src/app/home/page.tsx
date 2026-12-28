@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { COOKIE_RETORNO, desempaquetar } from "@/lib/impersonation-cookie";
 import { accessibleModules, canReachHub, HUB_TOOLS, landingRoute } from "@/lib/constants";
 import { HomeSelector } from "@/components/HomeSelector";
-import { CUENTA_DEMO, PERFIL_DEMO } from "@/lib/home/demo-data";
+import { CUENTA_DEMO, PERFIL_DEMO, personaDelDemo } from "@/lib/home/demo-data";
 import type { Profile } from "@/lib/types";
 import { tieneElChat } from "@/lib/chat/entrada";
 import { ProfileReadError } from "@/components/ProfileReadError";
@@ -45,6 +45,8 @@ export default async function HomePage({
 }) {
   // Tema de temporada (Navidad, Año Nuevo): fechas del negocio + el interruptor del admin. Se decide aquí, en el
   // servidor, para que el navegador no calcule fechas al pintar (y no haya diferencia de hidratación).
+  const comoDemo = LOCAL_MODE ? personaDelDemo((await searchParams).como) : null;
+  if (comoDemo) return <HomeSelector me={comoDemo} suplantando={false} cuenta={CUENTA_DEMO} soloApps={null} {...temaDelHub(await leeModoDelTema())} />;
   if (LOCAL_MODE) return <HomeSelector me={PERFIL_DEMO} suplantando={false} cuenta={CUENTA_DEMO} soloApps={null} {...temaDelHub(await leeModoDelTema())} />;
 
   const sp = await searchParams;

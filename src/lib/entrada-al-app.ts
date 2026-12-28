@@ -17,12 +17,14 @@ import type { ClienteDePrefs } from "@/lib/user-prefs";
  *   sus puertas (cierre diario, dispositivo, contraseña temporal) y antes de pintar nada: el hub no se ve un instante.
  */
 
-/** El Notification Center en el hub: solo el admin (el dueño, 2026-12-08: «solo es para admin ahora»). */
+/** El Notification Center en el hub: todos (el dueño, 2026-12-28: «que cada quien vea lo suyo»). El texto es el de quien no es admin. */
 export const TARJETA_NOTIFICATION_CENTER: ModuleInfo = {
   key: "notification-center", href: "/home/notificaciones", emoji: "🔔",
   label_en: "Notification Center", label_es: "Notification Center",
-  desc_en: "All your notifications, and who gets what", desc_es: "Todos tus avisos, y quién recibe qué",
+  desc_en: "All your notifications", desc_es: "Todos tus avisos",
 };
+/** La del admin, que además decide quién recibe qué (Settings). */
+const TARJETA_DEL_ADMIN: ModuleInfo = { ...TARJETA_NOTIFICATION_CENTER, desc_en: "All your notifications, and who gets what", desc_es: "Todos tus avisos, y quién recibe qué" };
 
 export type QuienEntra = { role: UserRole; module_access?: string[] | null };
 
@@ -34,7 +36,7 @@ export function appsDelHub(me: QuienEntra, soloApps: readonly string[] | null = 
     .filter((m) => m.key !== "customers" || puedeEntrarAClientes(me))
     // D-811: lo que el middleware va a rebotar no se ofrece.
     .filter((m) => soloApps === null || soloApps.includes(m.key))
-    .concat(me.role === "admin" ? [TARJETA_NOTIFICATION_CENTER] : []);
+    .concat(me.role === "admin" ? TARJETA_DEL_ADMIN : TARJETA_NOTIFICATION_CENTER);
 }
 
 /** La ruta de una tarjeta. La de Entregas depende del rol: almacén a su cola, logística a rutas, el chofer a «Mi ruta». */
