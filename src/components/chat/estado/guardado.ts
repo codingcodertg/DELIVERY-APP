@@ -3,7 +3,10 @@ import { validaRegistros, type Registro } from "@/lib/chat/registros";
 import { leeEnvio, MAXIMO_EN_UNA_LISTA } from "@/lib/chat/reglas";
 import { mencionesDelTexto } from "@/lib/chat/vista";
 import type { Elegida } from "./campo";
+import { claveDe, type Almacen } from "./guardado-claves";
 import type { Pendiente } from "./reductor";
+
+export { PREFIJO, borraLoDeOtros, claveDe, olvidaTodo, type Almacen } from "./guardado-claves";
 
 /**
  * Lo escrito y sin enviar (los borradores y los mensajes que no salieron), para que no se pierda al salir del chat ni al recargarse
@@ -15,13 +18,6 @@ import type { Pendiente } from "./reductor";
  *
  * NO se guardan los archivos del cuadro ni el nombre con el que se eligió una orden o una ruta (lleva factura y cliente): solo sus ids.
  */
-export interface Almacen {
-  readonly length: number;
-  key(i: number): string | null;
-  getItem(clave: string): string | null;
-  setItem(clave: string, valor: string): void;
-  removeItem(clave: string): void;
-}
 export interface BorradorGuardado { texto: string; elegidas: Elegida[]; registros?: Registro[] }
 export type PendienteGuardado = Omit<Pendiente, "estado">;
 export interface LoGuardado {
@@ -29,10 +25,6 @@ export interface LoGuardado {
   borradores: Map<string, BorradorGuardado>;
   fallidos: PendienteGuardado[];
 }
-
-/** Sin la versión: al borrar se va también lo que dejara una versión anterior. */
-export const PREFIJO = "ifloor-chat:escrito:";
-export const claveDe = (yo: string): string => PREFIJO + "v1:" + yo;
 
 export const TOPE_DE_BORRADORES = 50;
 export const TOPE_DE_FALLIDOS = 50;
@@ -119,18 +111,6 @@ export function escribe(almacen: Almacen | null, yo: string, g: LoGuardado): boo
     return true;
   } catch { return false; }
 }
-
-function borra(almacen: Almacen | null, sobra: (clave: string) => boolean) {
-  try {
-    if (!almacen) return;
-    const claves = Array.from({ length: almacen.length }, (_, i) => almacen.key(i)).filter((k) => k !== null && k.startsWith(PREFIJO) && sobra(k)) as string[];
-    for (const k of claves) almacen.removeItem(k);
-  } catch { /* sin almacén */ }
-}
-/** Entró esta persona al chat: lo que otra dejara en esta pestaña se va. */
-export const borraLoDeOtros = (almacen: Almacen | null, yo: string): void => borra(almacen, (k) => k !== claveDe(yo));
-/** Lo llama la pantalla de entrada: por ahí pasa toda salida. */
-export const olvidaTodo = (almacen: Almacen | null): void => borra(almacen, () => true);
 
 /**
  * Quien escribe mientras el chat está abierto. Cada vez parte de lo que hay en el almacén: un envío que se quedó de camino al salir

@@ -9,7 +9,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { VersionFooter } from "@/components/VersionFooter";
 import { destinoAlEntrar, RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
 import { escribeEnsenanza, leeEnsenanza } from "@/lib/boton-general";
-import { olvidaTodo } from "@/components/chat/estado/guardado";
+import { olvidaTodo } from "@/components/chat/estado/guardado-claves";
 import {
   loadAccounts, saveAccounts, upsertAccount, removeAccount, type RememberedAccount,
 } from "@/lib/remembered-accounts";
