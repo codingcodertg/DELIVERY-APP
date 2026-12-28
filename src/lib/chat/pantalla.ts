@@ -14,8 +14,10 @@ export const CUADROS_POR_SEGUNDO = 15;
 export const LATIDO_MS = 15_000;
 export const CADUCA_MS = 60_000;
 export const LARGO_MAXIMO_DE_SDP = 24_000;
-/** Lo que dura un pase del relevo. */
-export const RELEVO_SEG = 2 * 60 * 60;
+/** Lo que dura una credencial del relevo. Corta: si se acaba a mitad, quien mira vuelve a conectar con otra. */
+export const RELEVO_SEG = 60 * 60;
+/** Hasta cuándo la reutiliza la misma página: a la que se empieza a usar le queda al menos la mitad. */
+export const RELEVO_SE_REUSA_MS = (RELEVO_SEG * 1000) / 2;
 /** Para que cada aparato sepa su dirección de salida. Público y gratis; no pasa vídeo por ahí. */
 export const STUN: RTCIceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
 
@@ -26,16 +28,20 @@ export type Dato =
   | { k: "respuesta"; i: number; sdp: string }
   | { k: "lleno"; i: number }
   | { k: "adios" };
-/** `c` conversación, `s` esta vez que se comparte, `p` la página, `d` desde cuándo (ms). */
+/**
+ * `c` conversación, `s` esta vez que se comparte, `p` la página, `d` desde cuándo (ms). `s` y `d` los pone el SERVIDOR en el primer
+ * latido, que va sin `pase`; los demás llevan el pase firmado del anterior, y con él se sabe de quién es el turno.
+ */
 export type PedidoDePantalla =
-  | { accion: "latido"; c: string; s: string; p: string; d: number }
-  | { accion: "cierra"; c: string; s: string }
+  | { accion: "latido"; c: string; p: string; pase?: string }
+  | { accion: "cierra"; c: string; pase: string }
   | { accion: "senal"; c: string; s: string; para: string; de: string; a: string | null; dato: Dato }
-  | { accion: "relevo"; c: string };
-export interface RespuestaDePantalla { miembros?: string[]; iceServers?: RTCIceServer[] | null }
+  | { accion: "relevo"; c: string; pase: string };
+/** `relevo`: el pase para pedir el relevo, el mismo que llega a los demás en la `abierta`. */
+export interface RespuestaDePantalla { miembros?: string[]; s?: string; d?: number; pase?: string; relevo?: string; iceServers?: RTCIceServer[] | null }
 /** Lo que llega por el tema. `q`: quién lo manda; lo pone el servidor, no el navegador. */
 export type SenalDePantalla =
-  | { t: "abierta"; c: string; s: string; q: string; p: string; d: number }
+  | { t: "abierta"; c: string; s: string; q: string; p: string; d: number; r: string }
   | { t: "cerrada"; c: string; s: string; q: string }
   | { t: "para-ti"; c: string; s: string; q: string; de: string; a: string | null; dato: Dato };
 
@@ -50,6 +56,7 @@ export interface FuenteDeLaPantalla {
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const esId = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
 const esHora = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x > 0;
+const esPase = (x: unknown): x is string => typeof x === "string" && /^[\w.-]{20,900}$/.test(x);
 const objeto = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 
 export function leeDato(x: unknown): Dato | null {
@@ -68,10 +75,12 @@ export function leeDato(x: unknown): Dato | null {
 export function leePedido(x: unknown): PedidoDePantalla | null {
   const p = objeto(x);
   if (!p || !esId(p.c)) return null;
-  if (p.accion === "relevo") return { accion: "relevo", c: p.c };
+  if (p.accion === "relevo" || p.accion === "cierra") return esPase(p.pase) ? { accion: p.accion, c: p.c, pase: p.pase } : null;
+  if (p.accion === "latido") {
+    if (!esId(p.p) || !(p.pase === undefined || esPase(p.pase))) return null;
+    return { accion: "latido", c: p.c, p: p.p, ...(p.pase ? { pase: p.pase } : {}) };
+  }
   if (!esId(p.s)) return null;
-  if (p.accion === "cierra") return { accion: "cierra", c: p.c, s: p.s };
-  if (p.accion === "latido") return esId(p.p) && esHora(p.d) ? { accion: "latido", c: p.c, s: p.s, p: p.p, d: p.d } : null;
   const dato = leeDato(p.dato);
   if (p.accion !== "senal" || !dato || !esId(p.para) || !esId(p.de) || !(p.a === null || esId(p.a))) return null;
   return { accion: "senal", c: p.c, s: p.s, para: p.para, de: p.de, a: p.a, dato };
@@ -83,7 +92,7 @@ export function leeSenalDePantalla(x: unknown): SenalDePantalla | null {
   if (!s || !esId(s.c) || !esId(s.s) || !esId(s.q)) return null;
   const base = { c: s.c, s: s.s, q: s.q };
   if (s.t === "cerrada") return { t: "cerrada", ...base };
-  if (s.t === "abierta") return esId(s.p) && esHora(s.d) ? { t: "abierta", ...base, p: s.p, d: s.d } : null;
+  if (s.t === "abierta") return esId(s.p) && esHora(s.d) && esPase(s.r) ? { t: "abierta", ...base, p: s.p, d: s.d, r: s.r } : null;
   const dato = leeDato(s.dato);
   if (s.t !== "para-ti" || !dato || !esId(s.de) || !(s.a === null || esId(s.a))) return null;
   return { t: "para-ti", ...base, de: s.de, a: s.a, dato };

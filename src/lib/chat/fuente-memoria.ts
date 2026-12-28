@@ -114,6 +114,8 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
 }
 
 const CANAL_DE_PANTALLA = "demo-chat-pantalla";
+/** Los turnos de ESTA página: en el demo hacen de firma del servidor. */
+const turnosDePantalla = new Map<string, { c: string; s: string; d: number }>();
 const no = (codigo: CodigoDeError, mensaje?: string): never => { throw new ErrorDeChat(codigo, mensaje); };
 const limpio = (s: string | null | undefined) => (s ?? "").trim() || null;
 const cuerpoLimpio = (s: string) => s.replace(/\r\n/g, "\n").trim();
@@ -679,14 +681,19 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
         if (!c?.miembros.has(yo) || (c.archivado_en && x.accion !== "cierra")) no("sin-permiso");
         const miembros = [...c!.miembros.keys()].filter(puedeUsar);
         if (x.accion === "relevo") return { iceServers: null };
+        const mio = x.accion === "senal" || !x.pase ? undefined : turnosDePantalla.get(x.pase);
+        if (x.accion !== "senal" && x.pase && mio?.c !== x.c) no("sin-permiso");
         if (x.accion === "latido" && c!.solo_admin_publica && !esAdmin(yo)) no("sin-permiso");
         if (x.accion === "senal" && !miembros.includes(x.para)) no("sin-permiso");
-        const s: SenalDePantalla = x.accion === "latido" ? { t: "abierta", c: x.c, s: x.s, q: yo, p: x.p, d: x.d }
-          : x.accion === "cierra" ? { t: "cerrada", c: x.c, s: x.s, q: yo } : { t: "para-ti", c: x.c, s: x.s, q: yo, de: x.de, a: x.a, dato: x.dato };
+        const pase = "demo-" + crypto.randomUUID(), turno = mio ?? { c: x.c, s: crypto.randomUUID(), d: Date.now() };
+        const s: SenalDePantalla = x.accion === "latido" ? { t: "abierta", ...turno, q: yo, p: x.p, r: pase }
+          : x.accion === "cierra" ? { t: "cerrada", c: x.c, s: turno.s, q: yo } : { t: "para-ti", c: x.c, s: x.s, q: yo, de: x.de, a: x.a, dato: x.dato };
         const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
         canal.postMessage({ para: x.accion === "senal" ? [x.para] : miembros, s });
         canal.close();
-        return x.accion === "latido" ? { miembros } : {};
+        if (x.accion !== "latido") return {};
+        turnosDePantalla.set(pase, turno);
+        return { miembros, s: turno.s, d: turno.d, pase, relevo: pase };
       },
       escucha(alLlegar) {
         const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
