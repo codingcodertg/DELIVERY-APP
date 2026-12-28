@@ -9,6 +9,7 @@ import {
   type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
+import { API_PANTALLA, EVENTO_DE_PANTALLA, leeSenalDePantalla, type PedidoDePantalla, type RespuestaDePantalla, type SenalDePantalla } from "./pantalla";
 import { TEXTO_DEL_ERROR, codigoDelAlmacen, traduceError } from "./servidor/errores";
 
 /**
@@ -57,12 +58,13 @@ function codigoDeLaRespuesta(estado: number, cuerpo: unknown): CodigoDeError {
 
 type PedidoDeArchivo = { conversacion_id: string; tipo: string; tamano: number } | { ruta: string };
 /** `cuerpo` null: solo se lee (GET). */
-async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | null, limite = LIMITE_MS): Promise<T> {
+async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | PedidoDePantalla | null, limite = LIMITE_MS): Promise<T> {
   let r: Response, datos: unknown;
   try {
     r = await fetch(ruta, {
       ...(cuerpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) } : { cache: "no-store" as const }),
       signal: AbortSignal.timeout?.(limite),
+      ...(cuerpo && "accion" in cuerpo && cuerpo.accion === "cierra" ? { keepalive: true } : {}), // sale también si la página se está cerrando
     });
     datos = await r.json().catch(() => null);
   } catch { throw new ErrorDeChat("sin-conexion"); }
@@ -196,7 +198,7 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
   // --- La señal: un solo canal por pestaña, con todos los que escuchan.
   type Estado = "conectado" | "sin-conexion";
-  type Oyente = { alLlegar: (s: Senal) => void; alEstado?: (e: Estado) => void };
+  type Oyente = { alLlegar?: (s: Senal) => void; alEstado?: (e: Estado) => void; alPantalla?: (s: SenalDePantalla) => void };
   const oyentes = new Set<Oyente>();
   let canal: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
   let estado: Estado | null = null;
@@ -219,7 +221,11 @@ export function fuenteDeSupabase(): FuenteDelChat {
       canal = sb.channel(temaDe(a.yo), { config: { private: true } })
         .on("broadcast", { event: EVENTO_DE_SENAL }, (m: { payload?: unknown }) => {
           const s = mia === vuelta ? leeSenal(m.payload) : null;
-          if (s) for (const o of [...oyentes]) o.alLlegar(s);
+          if (s) for (const o of [...oyentes]) o.alLlegar?.(s);
+        })
+        .on("broadcast", { event: EVENTO_DE_PANTALLA }, (m: { payload?: unknown }) => {
+          const s = mia === vuelta ? leeSenalDePantalla(m.payload) : null;
+          if (s) for (const o of [...oyentes]) o.alPantalla?.(s);
         });
       canal.subscribe((st) => {
         if (mia !== vuelta) return;
@@ -243,6 +249,13 @@ export function fuenteDeSupabase(): FuenteDelChat {
     const c = canal;
     canal = null;
     if (c) cierre = cliente().removeChannel(c).catch(() => undefined);
+  };
+
+  const oye = (o: Oyente): (() => void) => {
+    oyentes.add(o);
+    if (oyentes.size === 1) void abre();
+    else if (estado) { const e = estado; queueMicrotask(() => { if (oyentes.has(o)) o.alEstado?.(e); }); } // llegó con el canal ya abierto
+    return () => { if (oyentes.delete(o) && oyentes.size === 0) cierra(); };
   };
 
   return {
@@ -388,12 +401,11 @@ export function fuenteDeSupabase(): FuenteDelChat {
       return [...(antes ?? []).reverse(), ...(despues ?? [])].map(conSeq);
     },
 
-    escuchar(alLlegar, alEstado) {
-      const o: Oyente = { alLlegar, alEstado };
-      oyentes.add(o);
-      if (oyentes.size === 1) void abre();
-      else if (estado) { const e = estado; queueMicrotask(() => { if (oyentes.has(o)) alEstado?.(e); }); } // llegó con el canal ya abierto
-      return () => { if (oyentes.delete(o) && oyentes.size === 0) cierra(); };
+    escuchar: (alLlegar, alEstado) => oye({ alLlegar, alEstado }),
+
+    pantalla: {
+      manda: (p) => pide<RespuestaDePantalla>(API_PANTALLA, p),
+      escucha: (alPantalla) => oye({ alPantalla }),
     },
 
     admin: {

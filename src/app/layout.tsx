@@ -6,6 +6,7 @@ import { CierreDiario } from "@/components/CierreDiario";
 import { HelpButton } from "@/components/HelpButton";
 import { ChatFlotante } from "@/components/ChatFlotante";
 import { BotonGeneral } from "@/components/BotonGeneral";
+import { BarraDeCompartir } from "@/components/chat/pantalla/BarraDeCompartir";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
 import { AvisosDeEscritorio } from "@/components/avisos-escritorio/AvisosDeEscritorio";
@@ -127,6 +128,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BotonGeneral />
           {/* Fichar desde el hub (2026-11-25): solo en la app de escritorio, con el interruptor de la persona. Encima de la burbuja de Ayuda. */}
           <FichajeDelHub />
+          {/* «Estás compartiendo tu pantalla» (chat): en todas las apps mientras dure. Sin compartir no pinta nada. */}
+          <BarraDeCompartir />
           </div></SoloEnHub>
         </PrefsSegunRuta>
         {/* Una sola vez, aquí: es el único layout por el que pasan las cinco apps y el hub. */}

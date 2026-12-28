@@ -9,6 +9,7 @@ import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
 import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, OTRO_CHOFER, P, hoyDe, uuid } from "./muestra-de-registros";
 import { shiftDateISO } from "@/lib/utils";
 import { AVISOS_DE_FABRICA } from "./niveles";
+import { leePedido, leeSenalDePantalla, type SenalDePantalla } from "./pantalla";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
@@ -22,7 +23,7 @@ import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./regi
  * no estuviera aplicada) y ?avisos=falta (lo mismo con la 450) se leen aquí y en ningún otro sitio.
  */
 export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; ahora?: () => number }
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; /** «1»: con los canales del hub y lo que publica iFloor (455). */ bots?: "1"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string; avisos_hilos?: boolean | null };
 type FilaDeMensaje = Mensaje & { versiones: number };
@@ -108,9 +109,11 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
     cierre: q.get("cierre") === "falta" ? "falta" : undefined,
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
     avisos: q.get("avisos") === "falta" ? "falta" : undefined,
+    bots: q.get("bots") === "1" ? "1" : undefined,
   };
 }
 
+const CANAL_DE_PANTALLA = "demo-chat-pantalla";
 const no = (codigo: CodigoDeError, mensaje?: string): never => { throw new ErrorDeChat(codigo, mensaje); };
 const limpio = (s: string | null | undefined) => (s ?? "").trim() || null;
 const cuerpoLimpio = (s: string) => s.replace(/\r\n/g, "\n").trim();
@@ -339,6 +342,23 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     quienes.forEach((user_id, i) => reacciones.push({ mensaje_id: m.id, conversacion_id: m.conversacion_id, user_id, emoji, creado_en: iso(Date.parse(m.creado_en) + (reacciones.length + i + 1) * 1000) }));
   }
   siembra();
+  if (opciones.bots) {
+    const min = (n: number) => inicio - n * 60000;
+    const publica = (c: FilaDeConversacion, hace: number, cuerpo: string, meta: Record<string, unknown>) =>
+      Object.assign(guarda(c, "", cuerpo, { cuando: min(hace), meta }), { autor_id: null, autor_nombre: "iFloor", tipo: "bot" as const });
+    const fichas = (...ids: string[]) => metaDeRegistros(ids.map((id) => ({ t: "orden" as const, id })));
+    const avisos = crea({ tipo: "canal", nombre: "avisos-entregas", privado: true, solo_admin_publica: true, tema: "Lo que se salió del plan" }, [P(1), P(2), P(4), P(6), P(8), P(12)]);
+    const norte = crea({ tipo: "canal", nombre: "tienda-norte", privado: true }, [P(1), P(2), P(3), P(4), P(12)]);
+    publica(avisos, 300, "Orden anulada · Order canceled", { bot: { aviso: "anulada", n: 1 }, ...fichas(ORDEN.anulada) });
+    const rechazo = publica(avisos, 150, "El cliente rechazó una entrega · Delivery refused by the customer", { bot: { aviso: "rechazada", n: 1 }, ...fichas(ORDEN.pendiente) });
+    if (hayParte2) guarda(avisos, P(4), "Pidió otro tono. Ya hablé con él, se la llevamos mañana.", { cuando: min(140), hilo_de: rechazo.id });
+    publica(avisos, 35, "No salió en su día y cambió de fecha · Missed its day and was rescheduled", { bot: { aviso: "no_salio", n: 7 }, ...fichas(ORDEN.ajena, ORDEN.manana, ORDEN.deHugo, ORDEN.entregada, ORDEN.inexistente) });
+    publica(norte, 560, "Así empieza la tienda hoy · How the store starts today", { bot: { aviso: "manana", cuentas: { hoy: 12, listas: 7, sin_preparar: 4, sin_chofer: 1, llegan: 3, atrasadas: 2 } } });
+    guarda(norte, P(4), "Yo preparo las 4 que faltan.", { cuando: min(550) });
+    // Alguien que copia la marca: sale como lo que es, un mensaje suyo.
+    guarda(norte, P(2), "Gracias, Carla.", { cuando: min(540), meta: { bot: { aviso: "anulada", n: 1 } } });
+    publica(norte, 5, "Así cierra la tienda hoy · How the store closes today", { bot: { aviso: "cierre", cuentas: { entregadas: 10, rechazadas: 1, cambiaron: 1, quedan: 0, siguiente: 9, siguiente_sin_preparar: 5 } } });
+  }
 
   /** Lo que la señal dice de una respuesta de hilo. */
   const deHilo = (m: Mensaje): { h?: string; k?: 1 } => (m.hilo_de ? { h: m.hilo_de, ...(m.tambien_al_canal ? { k: 1 as const } : {}) } : {});
@@ -648,6 +668,34 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
         oyentes.delete(oye);
         if (enVentana) { window.removeEventListener("online", dice); window.removeEventListener("offline", dice); }
       };
+    },
+
+    /** Entre pestañas del mismo navegador: el demo no tiene servidor. Mismas reglas que `/api/chat/pantalla`, y sin relevo. */
+    pantalla: {
+      async manda(pedido) {
+        exigeEscritor();
+        const x = leePedido(pedido) ?? no("no-valido");
+        const c = conversaciones.get(x.c);
+        if (!c?.miembros.has(yo) || (c.archivado_en && x.accion !== "cierra")) no("sin-permiso");
+        const miembros = [...c!.miembros.keys()].filter(puedeUsar);
+        if (x.accion === "relevo") return { iceServers: null };
+        if (x.accion === "latido" && c!.solo_admin_publica && !esAdmin(yo)) no("sin-permiso");
+        if (x.accion === "senal" && !miembros.includes(x.para)) no("sin-permiso");
+        const s: SenalDePantalla = x.accion === "latido" ? { t: "abierta", c: x.c, s: x.s, q: yo, p: x.p, d: x.d }
+          : x.accion === "cierra" ? { t: "cerrada", c: x.c, s: x.s, q: yo } : { t: "para-ti", c: x.c, s: x.s, q: yo, de: x.de, a: x.a, dato: x.dato };
+        const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
+        canal.postMessage({ para: x.accion === "senal" ? [x.para] : miembros, s });
+        canal.close();
+        return x.accion === "latido" ? { miembros } : {};
+      },
+      escucha(alLlegar) {
+        const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
+        canal.onmessage = (e: MessageEvent<{ para?: string[]; s?: unknown }>) => {
+          const s = e.data?.para?.includes(yo) ? leeSenalDePantalla(e.data.s) : null;
+          if (s) alLlegar(s);
+        };
+        return () => canal.close();
+      },
     },
 
     admin: {

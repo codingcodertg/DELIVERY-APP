@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
+import { publicaLosAvisos } from "@/lib/chat/servidor/bots";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revisaRecogidas } from "@/lib/reportes-choferes/eficiencia-servidor";
 
@@ -13,11 +14,15 @@ export const maxDuration = 60;
  *
  * `?dry=1`: dice qué marcaría, SIN escribir ni avisar (para probar contra producción sin tocar nada).
  * `?verify=1`: solo comprueba la llave.
+ *
+ * De paso, y DESPUÉS de contestar, iFloor Chat publica sus avisos de órdenes (migración 455): va aquí para no abrir otro cron, que
+ * escribiría en la base cada 5 minutos casi siempre para nada. Ni espera ni cambia lo de las recogidas: si falla, falla solo.
  */
 export async function GET(req: Request) {
   if (!(await cronAutorizadoORBoleto(req, "/api/cron/recogidas-por-gps"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const q = new URL(req.url).searchParams;
   if (q.get("verify") === "1") return NextResponse.json({ ok: true, verify: true });
+  if (q.get("dry") !== "1") after(publicaLosAvisos);
   try {
     const r = await revisaRecogidas(createAdminClient(), { seco: q.get("dry") === "1" });
     return NextResponse.json({

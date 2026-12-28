@@ -194,3 +194,21 @@ describe("rutas", () => {
     expect(await f.ruta(P(3), HOY)).toEqual({ ve: false });
   });
 });
+
+describe("/hoy", () => {
+  it("una consulta, de hoy, sin práctica y sin nada que nombre la orden; a ventas, solo las suyas", async () => {
+    const r = await registrosDeSupabase().miDia(HOY);
+    expect(r).toMatchObject({ alcance: "mias" });
+    expect(de("deliveries")).toHaveLength(1);
+    const { columnas, filtros } = de("deliveries")[0];
+    expect(columnas).toEqual(["id", "stage", "created_by", "assigned_sales_rep", "store", "pickup_name", "assigned_driver"]);
+    expect(filtros).toEqual(expect.arrayContaining([["eq", "delivery_date", HOY], ["or", `stage.eq.draft,created_by.eq.${VENTAS},assigned_sales_rep.eq.${VENTAS}`]]));
+    nuncaDeMas();
+  });
+  it("si la base no contesta lanza: un cero mentiría; sin ajustes, null", async () => {
+    g.falla = (c) => (c.tabla === "deliveries" ? { error: { code: "42501", message: "no" }, status: 403 } : null);
+    await expect(registrosDeSupabase().miDia(HOY)).rejects.toMatchObject({ codigo: "sin-conexion" });
+    olvidaQuienMira(); g.falla = null; g.tablas.settings = [];
+    expect(await registrosDeSupabase().miDia(HOY)).toBeNull();
+  });
+});

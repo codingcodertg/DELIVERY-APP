@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Res = { data: unknown; error: { code?: string; message?: string } | null };
-type Canal = { tema: string; op: unknown; llega: (m: unknown) => void; estado: (s: string) => void };
+type Canal = { tema: string; op: unknown; llega: (m: unknown) => void; pantalla: (m: unknown) => void; estado: (s: string) => void };
 const g = vi.hoisted(() => ({
   yo: "u" as string | null, rpc: vi.fn(), filas: [] as Res[], pasos: [] as unknown[][], canales: [] as Canal[], quitados: 0, orden: [] as string[], creados: 0,
   subidas: [] as unknown[][], almacen: { data: null, error: null } as { data: unknown; error: unknown },
@@ -25,7 +25,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
     channel: (tema: string, op: unknown) => {
       g.orden.push("channel");
       const c = { tema, op } as Canal;
-      const api = { on: (_t: string, _f: unknown, f: Canal["llega"]) => { c.llega = f; return api; }, subscribe: (f: Canal["estado"]) => { c.estado = f; return api; } };
+      const api = { on: (_t: string, de: { event: string }, f: Canal["llega"]) => { if (de.event === "pantalla") c.pantalla = f; else c.llega = f; return api; }, subscribe: (f: Canal["estado"]) => { c.estado = f; return api; } };
       g.canales.push(c);
       return api;
     },
@@ -121,6 +121,12 @@ describe("escuchar()", () => {
     expect(e2.mock.calls.flat()).toEqual(["conectado"]);
     g.canales[0].llega({ payload: { t: "cambio", c: C, m: M } }); g.canales[0].llega({ payload: { t: "mala" } }); g.canales[0].llega({});
     expect([uno.mock.calls, dos.mock.calls]).toEqual([[[{ t: "cambio", c: C, m: M }]], [[{ t: "cambio", c: C, m: M }]]]);
+    // Compartir pantalla va por el mismo canal, con su propio evento, y solo le llega a quien la escucha.
+    const pan = vi.fn(), cerrada = { t: "cerrada", c: C, s: M, q: A };
+    const deja3 = f.pantalla.escucha(pan);
+    g.canales[0].pantalla({ payload: cerrada }); g.canales[0].pantalla({ payload: { ...cerrada, q: 1 } });
+    expect([pan.mock.calls, uno.mock.calls.length, g.canales.length]).toEqual([[[cerrada]], 1, 1]);
+    deja3();
     deja1(); deja1();
     expect(g.quitados).toBe(0);
     deja2();

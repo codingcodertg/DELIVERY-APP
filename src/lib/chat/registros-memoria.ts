@@ -4,7 +4,7 @@ import { PERSONAS, quienMiraElDemo, type Papel } from "./fuente-memoria";
 import { AJUSTES_DE_MUESTRA, ordenesDeMuestra, type OrdenDeMuestra } from "./muestra-de-registros";
 import { claveDeRuta } from "./registros";
 import type { ChoferBreve, FuenteDeRegistros } from "./registros-fuente";
-import { cuantasParadas, decideLaRuta, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer, type Yo } from "./registros-reglas";
+import { cuantasParadas, cuentaMiDia, DE_ALMACEN, decideLaRuta, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer, type Yo } from "./registros-reglas";
 
 /**
  * Las órdenes y rutas compartidas en el DEMO: datos inventados (muestra-de-registros.ts) y las MISMAS reglas que la de verdad
@@ -12,7 +12,6 @@ import { cuantasParadas, decideLaRuta, ordenBreve, paradasDeLaRuta, puedoAbrir, 
  */
 
 /** Lo que la RLS de `deliveries` haría antes de las reglas: chofer, lo suyo; almacén, de aprobada en adelante. */
-const DE_ALMACEN: ReadonlySet<string> = new Set(["approved", "fulfilling", "ready", "picked_up", "delivered"]);
 const laBaseLaDa = (yo: Yo, d: OrdenDeMuestra): boolean =>
   (yo.role === "driver" ? d.created_by === yo.id || d.assigned_driver === yo.nombre : yo.role !== "warehouse" || DE_ALMACEN.has(d.stage));
 
@@ -43,6 +42,7 @@ export function registrosDeMemoria(opciones: { como?: Papel; ahora?: () => numbe
       conRed();
       return PERSONAS.filter((p) => p.role === "driver" && !p.left_at).map(breve).filter((c) => veoAlChofer(yo, AJUSTES_DE_MUESTRA, c)).sort((x, y) => x.nombre.localeCompare(y.nombre));
     },
+    async miDia(dia) { conRed(); return cuentaMiDia(yo, AJUSTES_DE_MUESTRA, legibles.filter((d) => d.delivery_date === dia)); },
     async rutas(refs) {
       conRed();
       return new Map(refs.map(({ chofer, dia }) => {
