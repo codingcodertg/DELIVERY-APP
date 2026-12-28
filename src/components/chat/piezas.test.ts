@@ -82,4 +82,14 @@ describe("las piezas del chat, pintadas en los dos idiomas", () => {
       expect(readFileSync(dir + f, "utf8"), f).not.toMatch(/dangerouslySetInnerHTML|innerHTML|setInterval\(/);
     }
   });
+  it("la franja sin red no promete enviar nada: los mensajes nuevos «aparecerán»", () => {
+    const fuente = readFileSync("src/components/chat/ChatDeLaEmpresa.tsx", "utf8");
+    expect(fuente).toContain("Sin conexión. Los mensajes nuevos aparecerán cuando vuelva.");
+    expect(fuente).not.toMatch(/saldrán cuando/);
+  });
+  it("las iniciales no llevan el color puesto a mano: el tono lo pinta chat.css", () => {
+    const fuente = readFileSync("src/components/chat/Comunes.tsx", "utf8");
+    expect(fuente).toContain("data-tono={foto ? undefined : tonoDe(nombre)}");
+    expect(fuente).not.toMatch(/avatarColor/);
+  });
 });
