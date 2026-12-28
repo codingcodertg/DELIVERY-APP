@@ -2,11 +2,10 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { mismoOrigen, respuestaCsrf } from "@/lib/csrf";
 import { limita, respuesta429 } from "@/lib/rate-limit";
-import { dispositivoDeLaPeticion } from "@/lib/security/reglas";
 import { sendToSub, webListo } from "@/lib/web-push-envio";
 import { AJUSTES_DE_LA_COOKIE, COOKIE_DEL_DISPOSITIVO, olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
-import { puertaDeAvisos } from "@/lib/avisos-web/puerta";
-import { borraPorId, dispositivoRevocado, guardaSuscripcion, suscripcionValida } from "@/lib/avisos-web/servidor";
+import { dispositivoQueSeApunta, puertaDeAvisos } from "@/lib/avisos-web/puerta";
+import { borraPorId, guardaSuscripcion, suscripcionValida } from "@/lib/avisos-web/servidor";
 
 // ============================================================
 // Los avisos en ESTE navegador (iPhone con el icono en la pantalla de inicio, computadora, Android sin la app).
@@ -32,11 +31,13 @@ export async function POST(req: Request) {
   const sub = suscripcionValida(cuerpo);
   if (!sub) return NextResponse.json({ error: "suscripcion" }, { status: 400 });
 
-  // El id de este dispositivo en Security (el mismo que mira la puerta de dispositivo): revocado, no se apunta.
-  const dispositivo = dispositivoDeLaPeticion({ cabecera: req.headers.get("x-rtg-device"), cookie: req.headers.get("cookie") })?.id ?? null;
-  if (await dispositivoRevocado(dispositivo)) return NextResponse.json({ error: "revocado" }, { status: 403 });
-  const id = await guardaSuscripcion(p.user.id, sub, req.headers.get("user-agent"), dispositivo);
+  // El id de este dispositivo en Security (el mismo que mira la puerta de dispositivo): revocado o sin comprobar, no se apunta.
+  const d = await dispositivoQueSeApunta(req, p.supabase);
+  if (!d.ok) return d.response;
+  const id = await guardaSuscripcion(p.user.id, sub, req.headers.get("user-agent"), d.id);
   if (!id) return NextResponse.json({ error: "no-guardada" }, { status: 503 });
+  const ya = await d.sigue();
+  if (ya) { await borraPorId(id); return ya.response; }
   p.galletas.set(COOKIE_DEL_DISPOSITIVO, id, AJUSTES_DE_LA_COOKIE);
   if (cuerpo?.prueba !== true) return NextResponse.json({ ok: true });
 

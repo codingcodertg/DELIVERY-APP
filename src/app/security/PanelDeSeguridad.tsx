@@ -780,12 +780,12 @@ export function PanelDeSeguridad({ enforced, webBloqueada, exentos = [], cambiad
               {d.status !== "approved" && (
                 <button className="btn btn-sm btn-green" disabled={ocupado} data-accion="aprobar" onClick={() => void corre(() => cambiaEstadoDeDispositivo(d.id, "approved"))}>✓ {t("Approve", "Aprobar")}</button>
               )}
-              {d.status === "approved" && (
+              {d.status !== "revoked" && (
                 <button className="btn btn-sm btn-danger" disabled={ocupado} data-accion="revocar" onClick={() => void corre(() => cambiaEstadoDeDispositivo(d.id, "revoked"))}>✕ {t("Revoke", "Revocar")}</button>
               )}
               <button className="btn btn-sm btn-ghost" data-accion="editar" onClick={() => setEditando(editando === d.id ? null : d.id)}>✏️</button>
-              {d.status !== "approved" && (
-                <button className="btn btn-sm btn-ghost" disabled={ocupado} data-accion="borrar" title={t("Delete (never approved)", "Borrar (nunca aprobado)")} onClick={() => void corre(() => borraDispositivo(d.id))}>🗑</button>
+              {d.status === "pending" && (
+                <button className="btn btn-sm btn-ghost" disabled={ocupado} data-accion="borrar" title={t("Remove from the list. If it is used again, it comes back: to block it, revoke it.", "Quitar de la lista. Si se vuelve a usar, vuelve a salir: para cortarlo, revócalo.")} onClick={() => void corre(() => borraDispositivo(d.id))}>🗑</button>
               )}
             </span>
           )}

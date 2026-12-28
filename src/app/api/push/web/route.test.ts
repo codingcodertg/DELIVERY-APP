@@ -1,19 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const g = vi.hoisted(() => ({ cookies: new Map<string, string>(), sesion: true, comoOtra: false, fila: null as null | Record<string, unknown>, revocado: false, borradas: [] as string[], base: 204, escrito: [] as { op: string; v?: unknown; eq: unknown[] }[], envio: { ok: true, gone: false }, listo: true }));
+const g = vi.hoisted(() => ({ cookies: new Map<string, string>(), sesion: true, comoOtra: false, fila: null as null | Record<string, unknown>, estados: ["approved"] as (string | null | Error)[], sinUso: false, borradas: [] as string[], base: 204, escrito: [] as { op: string; v?: unknown; eq: unknown[] }[], envio: { ok: true, gone: false }, listo: true }));
 vi.mock("next/headers", () => ({ cookies: async () => ({
   get: (k: string) => (g.cookies.has(k) ? { value: g.cookies.get(k) } : undefined),
   set: (k: string, v: string) => void g.cookies.set(k, v), delete: (k: string) => void g.cookies.delete(k) }) }));
 vi.mock("@/lib/api-auth", () => ({ requireUser: async () => g.sesion
-  ? { ok: true, user: { id: "u1" }, supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { language: "es" } }) }) }) }) } }
+  ? { ok: true, user: { id: "u1" }, supabase: { rpc: async () => ({ error: g.sinUso ? { message: "x" } : null }), auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { language: "es" } }) }) }) }) } }
   : { ok: false, response: new Response(null, { status: 401 }) } }));
 vi.mock("@/lib/impersonation", () => ({ sesionDeEntrarComo: () => g.comoOtra }));
 vi.mock("@/lib/rate-limit", () => ({ limita: async () => ({ ok: true }), respuesta429: () => new Response(null, { status: 429 }) }));
 const envia = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }, _p: { body: string }) => g.envio), webListo: () => g.listo }));
 vi.mock("@/lib/web-push-envio", () => envia);
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { status: g.revocado ? "revoked" : "approved" } }) }) }) }),
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => {
+    const s = g.estados.length > 1 ? g.estados.shift()! : g.estados[0];
+    return s instanceof Error ? { data: null, error: { message: "x" } } : { data: s ? { status: s } : null, error: null };
+  } }) }) }),
   schema: () => ({ from: (t: string) => {
   const p: { op: string; v?: unknown; eq: unknown[] } = { op: "select", eq: [] };
   const api: Record<string, unknown> = {};
@@ -39,7 +42,7 @@ import { COOKIE_ENSENANZA } from "@/lib/ensenanza-general";
 const SUB = { endpoint: "https://web.push.apple.com/abc", p256dh: "B".repeat(87), auth: "a".repeat(22) };
 const pide = (body: unknown, mas: Record<string, string> = {}) => new Request("http://x/api/push/web", { method: "POST", headers: { "user-agent": "iPhone", cookie: "rtg_device=abcd-1234", ...mas }, body: JSON.stringify(body) });
 
-beforeEach(() => { g.cookies.clear(); g.sesion = true; g.comoOtra = false; g.fila = null; g.escrito = []; g.envio = { ok: true, gone: false }; g.listo = true; g.revocado = false; g.borradas = []; g.base = 204; envia.sendToSub.mockClear(); });
+beforeEach(() => { g.cookies.clear(); g.sesion = true; g.comoOtra = false; g.fila = null; g.escrito = []; g.envio = { ok: true, gone: false }; g.listo = true; g.estados = ["approved"]; g.sinUso = false; g.borradas = []; g.base = 204; envia.sendToSub.mockClear(); });
 
 describe("POST /api/push/web", () => {
   it("la guarda a nombre de la sesión, aunque el cuerpo diga otra persona y aunque no tenga ficha de fichaje", async () => {
@@ -61,12 +64,21 @@ describe("POST /api/push/web", () => {
     ["con una sesión de «entrar como» sin cookie", () => { g.comoOtra = true; }, 409],
     ["en modo enseñanza", () => g.cookies.set(COOKIE_ENSENANZA, "1"), 403],
     ["sin sesión", () => { g.sesion = false; }, 401],
-    ["desde un dispositivo revocado en Security", () => { g.revocado = true; }, 403],
+    ["desde un dispositivo revocado en Security", () => { g.estados = ["revoked"]; }, 403],
+    ["si no se pudo leer el dispositivo", () => { g.estados = [new Error()]; }, 503],
+    ["si no se pudo apuntar quién lo usa", () => { g.sinUso = true; }, 503],
     ["sin claves en el servidor", () => { g.listo = false; }, 503],
   ])("%s no guarda nada", async (_n, prepara, status) => {
     prepara();
     expect((await POST(pide(SUB))).status).toBe(status);
     expect(g.escrito).toEqual([]);
+  });
+  it("sin id de dispositivo: 400, y si lo revocan mientras se guarda, se borra", async () => {
+    expect((await POST(pide(SUB, { cookie: "" }))).status).toBe(400);
+    expect(g.escrito).toEqual([]);
+    g.estados = ["approved", "revoked"];
+    expect((await POST(pide(SUB))).status).toBe(403);
+    expect(g.escrito.map((x) => x.op)).toEqual(["upsert", "delete"]);
   });
   it("una dirección que no es de un servicio de push: 400", async () => {
     expect((await POST(pide({ ...SUB, endpoint: "https://evil.com/x" }))).status).toBe(400);

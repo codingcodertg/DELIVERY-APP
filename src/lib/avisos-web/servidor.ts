@@ -53,11 +53,14 @@ export async function guardaTokenDeApp(userId: string, token: string): Promise<b
   return !error;
 }
 
-/** ¿El admin revocó este dispositivo en Security? Entonces no vuelve a apuntarse solo. */
-export async function dispositivoRevocado(id: string | null | undefined): Promise<boolean> {
-  if (!idDeDispositivoValido(id)) return false;
-  const { data } = await createAdminClient().from("security_devices").select("status").eq("id", id).maybeSingle();
-  return data?.status === "revoked";
+/** ¿Puede este dispositivo recibir avisos? Solo «vale» si Security lo conoce y no está revocado. Si no se pudo leer, no se sabe. Nunca lanza. */
+export async function estadoParaAvisos(id: string): Promise<"vale" | "revocado" | "no-se-sabe"> {
+  try {
+    const { data, error } = await createAdminClient().from("security_devices").select("status").eq("id", id).maybeSingle();
+    return error || !data ? "no-se-sabe" : data.status === "revoked" ? "revocado" : "vale";
+  } catch {
+    return "no-se-sabe";
+  }
 }
 
 /** Guarda la suscripción a nombre de `userId`, aunque antes fuera de otra persona. Devuelve el id de la fila, o null. */

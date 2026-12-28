@@ -2,21 +2,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const g = vi.hoisted(() => ({
-  cookies: new Map<string, string>(), sesion: true, comoOtra: false, tope: false, revocado: false, error: null as null | { code: string }, sinLlave: false,
+  cookies: new Map<string, string>(), sesion: true, comoOtra: false, tope: false, estados: ["approved"] as (string | null | Error)[], sinUso: false, tocado: [] as unknown[], error: null as null | { code: string }, sinLlave: false,
   tabla: new Map<string, string>(), borradas: [] as string[], base: 204,
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({
   get: (k: string) => (g.cookies.has(k) ? { value: g.cookies.get(k) } : undefined),
   set: (k: string, v: string) => void g.cookies.set(k, v), delete: (k: string) => void g.cookies.delete(k) }) }));
 vi.mock("@/lib/api-auth", () => ({ requireUser: async () => g.sesion
-  ? { ok: true, user: { id: "u1" }, supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { language: "es" } }) }) }) }), auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) } } }
+  ? { ok: true, user: { id: "u1" }, supabase: { rpc: async (n: string, a: unknown) => { g.tocado.push(n, a); return { error: g.sinUso ? { message: "x" } : null }; }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { language: "es" } }) }) }) }), auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }) } } }
   : { ok: false, response: new Response(null, { status: 401 }) } }));
 vi.mock("@/lib/impersonation", () => ({ sesionDeEntrarComo: () => g.comoOtra }));
 vi.mock("@/lib/rate-limit", () => ({ limita: async () => ({ ok: !g.tope, reset: 1 }), respuesta429: () => new Response(null, { status: 429 }) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => {
   if (g.sinLlave) throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY");
   return { from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { status: g.revocado ? "revoked" : "approved" } }) }) }),
+    select: () => ({ eq: () => ({ maybeSingle: async () => {
+      // Lo que Security contesta cada vez; el último se repite. null: no hay fila.
+      const s = g.estados.length > 1 ? g.estados.shift()! : g.estados[0];
+      return s instanceof Error ? { data: null, error: { message: "x" } } : { data: s ? { status: s } : null, error: null };
+    } }) }),
     upsert: async (f: { token: string; user_id: string }, o: { onConflict: string }) => {
       expect(o.onConflict).toBe("token");
       if (!g.error) g.tabla.set(f.token, f.user_id);
@@ -40,7 +44,7 @@ const FILA = (t: string) => "DELETE http://base.test/rest/v1/device_tokens?token
 
 beforeEach(() => {
   g.cookies.clear(); g.tabla.clear(); g.borradas = [];
-  g.sesion = true; g.comoOtra = g.tope = g.revocado = g.sinLlave = false; g.error = null; g.base = 204;
+  g.sesion = true; g.comoOtra = g.tope = g.sinUso = g.sinLlave = false; g.estados = ["approved"]; g.tocado = []; g.error = null; g.base = 204;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://base.test");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "llave-falsa");
   vi.stubGlobal("fetch", vi.fn(async (u: string, i: RequestInit) => { g.borradas.push(i.method + " " + u); return new Response(null, { status: g.base }); }));
@@ -91,12 +95,35 @@ describe("POST /api/push/app", () => {
     expect(g.borradas).toEqual([FILA(OTRO)]);
     expect(g.cookies.get(COOKIE_DE_LA_APP)).toBe(TOKEN);
   });
-  it.each([...NEGADAS, ["desde un dispositivo revocado en Security", () => { g.revocado = true; }, 403],
+  it.each([...NEGADAS, ["desde un dispositivo revocado en Security", () => { g.estados = ["revoked"]; }, 403],
+    ["si no se pudo leer el dispositivo", () => { g.estados = [new Error()]; }, 503], ["si Security no conoce el dispositivo", () => { g.estados = [null]; }, 503],
+    ["si no se pudo apuntar quién lo usa", () => { g.sinUso = true; }, 503],
     ["si la base falla", () => { g.error = { code: "x" }; }, 503], ["sin la llave del servidor", () => { g.sinLlave = true; }, 503]] as typeof NEGADAS)("%s no guarda nada", async (_n, prepara, status) => {
     prepara();
     expect((await post()).status).toBe(status);
     expect(g.tabla.size).toBe(0);
     expect(g.cookies.has(COOKIE_DE_LA_APP)).toBe(false);
+  });
+  it("sin id de dispositivo, o con uno que no lo es: 400, y no guarda nada", async () => {
+    for (const cookie of ["", "rtg_device=x", "rtg_device=a%20b%3Bdrop"]) {
+      const r = await POST(new Request("http://x/api/push/app", { method: "POST", headers: { cookie }, body: JSON.stringify({ token: TOKEN }) }));
+      expect([r.status, g.tabla.size, g.tocado]).toEqual([400, 0, []]);
+    }
+  });
+  it("antes de guardar, Security sabe que esta persona usa este dispositivo: por ahí se borra al revocar", async () => {
+    await post();
+    expect(g.tocado).toEqual(["security_touch_device", { p_device: "abcd-1234", p_user_agent: "", p_kind: "browser", p_bound: false }]);
+  });
+  it.each([["lo revocan", "revoked", 403], ["deja de poder leerse", new Error(), 503]])("si %s mientras se guarda, no queda guardado", async (_n, despues, status) => {
+    g.estados = ["approved", despues];
+    expect((await post()).status).toBe(status);
+    expect(g.borradas).toEqual([FILA(TOKEN)]);
+    expect(g.cookies.has(COOKIE_DE_LA_APP)).toBe(false);
+  });
+  it("revocado, y su token seguía ahí porque no se pudo borrar: se borra al presentarlo", async () => {
+    g.estados = ["revoked"]; g.tabla.set(TOKEN, "u1");
+    expect((await post()).status).toBe(403);
+    expect(g.borradas).toEqual([FILA(TOKEN)]);
   });
   it.each(MALOS)("un token que no lo es (%#): 400", async (token) => {
     expect((await post({ token })).status).toBe(400);

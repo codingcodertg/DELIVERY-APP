@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   rpc: async (n: string, a: { p_user: string }) => { f.pedidos.push("rpc " + n + " " + a.p_user); return f.rpcFalla ? { data: null, error: { message: "no" } } : { data: 3, error: null }; },
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: f.rol } }) }) }), update: () => ({ eq: () => ({ select: async () => ({ data: [{ id: "d" }], error: null }) }) }),
     // Como en la base: borrar el dispositivo se lleva sus filas de uso.
-    delete: () => ({ eq: () => ({ neq: () => ({ select: async () => { f.pedidos.push("borra el dispositivo"); if (!f.aparato) return { data: [], error: null }; f.aparato = null; f.usos = []; return { data: [{ id: "d" }], error: null }; } }) }) }) }),
+    delete: () => ({ eq: () => ({ eq: (c: string, v: string) => ({ select: async () => { expect([c, v]).toEqual(["status", "pending"]); f.pedidos.push("borra el dispositivo"); if (!f.aparato || f.aparato.status === "revoked") return { data: [], error: null }; f.aparato = null; f.usos = []; return { data: [{ id: "d" }], error: null }; } }) }) }) }),
   auth: {
   signOut: async () => { f.pedidos.push("signOut"); return { error: null }; }, getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: f.usuario ? { id: f.usuario } : null } }),
   refreshSession: async () => ({ data: { session: null }, error: f.refreshFalla ? { message: "caducado" } : null }) } }) }));
@@ -222,10 +222,16 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(await hace()).toEqual({ ok: true });
     expect(borrados().filter((p) => p !== "borra el dispositivo").sort()).toEqual([DE_LA_APP, "like %#%.abcd-1234"].sort());
   });
-  it("borrar un dispositivo que la base no dejó borrar no quita los avisos de nadie", async () => {
-    f.usos = ["p2"];
-    expect(await borra()).toEqual({ ok: true });
+  it("uno revocado no se borra: su fila es lo que impide que vuelva; se dice, y no se quita nada a nadie", async () => {
+    f.aparato = { ...TELEFONO, status: "revoked" }; f.usos = ["p2"];
+    expect(await borra()).toMatchObject({ ok: false, message: expect.stringContaining("Only a pending device") });
     expect(borrados()).toEqual(["borra el dispositivo"]);
+    expect(f.aparato).not.toBeNull();
+  });
+  it("en la lista se revoca también uno pendiente, y solo uno pendiente se borra", () => {
+    const s = readFileSync("src/app/security/PanelDeSeguridad.tsx", "utf8");
+    expect(s).toMatch(/d\.status !== "revoked" && \(\s*<button[^>]*data-accion="revocar"/);
+    expect(s).toMatch(/d\.status === "pending" && \(\s*<button[^>]*data-accion="borrar"/);
   });
   // El agente lo manda el propio aparato: no puede librarlo.
   it.each([["falso", "Mozilla/5.0 (Windows NT 10.0) RTGHub/2.0"], ["vacío", ""], ["sin guardar", null]])("con el agente %s se quitan igual, al revocar y al borrar", async (_n, user_agent) => {

@@ -74,15 +74,19 @@ export async function renombraDispositivo(id: string, label: string, kind: TipoD
   return { ok: true };
 }
 
-/** Borrar un dispositivo que nunca se aprobó (ruido): sus filas de uso se van con él (on delete cascade). */
+/**
+ * Borrar un dispositivo que nunca se aprobó (ruido): sus filas de uso se van con él (on delete cascade). Uno revocado no se
+ * borra: esa fila es lo único que recuerda que está revocado, y sin ella volvería como pendiente en cuanto se usara.
+ */
 export async function borraDispositivo(id: string): Promise<R> {
   const a = await admin();
   if (!a.ok) return a;
   const personas = await personasConLaApp(id);
-  const { error, data } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved").select("id");
+  const { error, data } = await a.supabase.from("security_devices").delete().eq("id", id).eq("status", "pending").select("id");
   if (error) return { ok: false, message: error.message };
+  if (!data?.length) return { ok: false, message: "Only a pending device can be deleted. A revoked one stays on the list so it cannot come back. · Solo se borra un dispositivo pendiente. Uno revocado se queda en la lista para que no pueda volver." };
   revalidatePath("/security");
-  return { ok: true, ...(data?.length ? conAviso(await borraDelDispositivo(id, personas)) : {}) };
+  return { ok: true, ...conAviso(await borraDelDispositivo(id, personas)) };
 }
 
 /**
