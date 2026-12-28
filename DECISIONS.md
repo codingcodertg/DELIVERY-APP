@@ -55027,3 +55027,9 @@ La sesión es común a todo el navegador. Al cambiar de usuario (entrar, saltar 
 **Lo que estaba a medio escribir se pierde:** guardarlo sería guardarlo a nombre de otro. Antes de entrar como alguien o saltar, la pregunta dice si otra pestaña tiene algo sin guardar. «Volver» no pregunta.
 
 **Al entrar otra vez,** las pestañas que esperaban en la pantalla de entrar entran también, cada una donde estaba.
+
+## D-NEXT · Chat: compartir pantalla, turno y relevo firmados por el servidor (2026-12-27, sin migración)
+La sesión, el dueño y la hora de inicio los pone el servidor y viajan en un pase firmado que se renueva en cada latido; antes los mandaba el navegador y un miembro podía quitarle el sitio a quien presenta. El relevo, solo con alguien compartiendo ahora y con tope por persona (6 por hora y una décima parte del mes). La firma se deriva de la llave de servicio. Límite: un miembro puede fingir que comparte, a la vista de los demás y hasta su tope. No comprobado: el relevo de verdad.
+
+## D-NEXT · La burbuja general también en iFloor Chat (2026-12-27, sin migración)
+El dueño: «el help request para switch todo no está en el chat igual que en las otras apps». Se deshace lo de esconderla en `/home/chat`. En la computadora sale en su sitio y el cuadro de escribir le deja hueco. En el teléfono ese sitio es del cuadro y del teclado: el «?» de la barra abre el mismo menú. «Cambiar usuario» y «Volver» caen en el hub; lo escrito se queda en la pestaña.

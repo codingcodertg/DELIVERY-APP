@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { enElChat } from "@/lib/chat/entrada";
 import { createClient } from "@/lib/supabase/client";
 import { cuentaSinVer, leeVistos, type ClienteDeVistas } from "@/lib/tutorial-views";
 import type { Tutorial } from "@/lib/types";
@@ -15,8 +16,8 @@ import { noCierraOtrosMenus } from "@/components/CapturaDeAyuda";
 import { botonDeVista, enlaceAVistaMovil, esLaVistaMovil } from "@/lib/mobile-preview";
 import { useVistaEscritorio } from "@/lib/vista-escritorio";
 import {
-  EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA, RUTA_TUTORIALES,
-  destinoDeLaApp, escribeEnsenanza, leeEnsenanza, opcionesDelBotonGeneral, sinBotonGeneral, type OpcionGeneral,
+  EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_ABRIR_MENU, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA, RUTA_TUTORIALES,
+  destinoDeLaApp, escribeEnsenanza, leeEnsenanza, opcionesDelBotonGeneral, type OpcionGeneral,
 } from "@/lib/boton-general";
 import { burbujaEnLaRuta, colorDeLaBurbuja, textosDeSuplantacion } from "@/lib/suplantacion-en-burbuja";
 import { traduce } from "@/lib/aviso-de-suplantacion";
@@ -37,6 +38,10 @@ const SIN_SERVIDOR: Servidor = { adminReal: false, habilitado: false, users: [],
  * para volver a la cuenta propia; ya no hay franja arriba. Pulsarla abre el mismo menú, con «Cambiar usuario» (saltar a
  * otra persona) y «Vista móvil». Lo que la suplantación hace por debajo, en `useSuplantacion`; esas piezas hablan el
  * idioma del admin (D-516), no el de la persona en la que se entró.
+ *
+ * En iFloor Chat es la misma, abajo a la derecha, y el cuadro de escribir le deja su hueco (chat.css). En el teléfono ese
+ * sitio es del cuadro y del teclado: la burbuja no se pinta y el «?» de la barra abre este menú (`EVENTO_ABRIR_MENU`).
+ * Dentro de otra persona el chat está cerrado y no hay cuadro: la burbuja sale siempre, con la vuelta (D-243).
  */
 export function BotonGeneral() {
   const { t, lang } = usePrefs();
@@ -54,6 +59,9 @@ export function BotonGeneral() {
   const suplantando = sup.estado !== null;
   const ayudaAqui = ayudaEnLaRuta(pathname);
   const sale = burbujaEnLaRuta(pathname, suplantando);
+  const dentroDelChat = enElChat(pathname);
+  const caja = useRef<HTMLDivElement>(null);
+  const [arriba, setArriba] = useState<number | null>(null);
 
   useEffect(() => {
     if (!ayudaAqui) return;
@@ -88,6 +96,17 @@ export function BotonGeneral() {
   // Al cambiar de pantalla se cierra, como cualquier menú.
   useEffect(() => { setAbierto(false); setCambiando(false); }, [pathname]);
 
+  // El «?» de la barra del chat en el teléfono. El foco entra al menú: quien no ve la pantalla llega a él.
+  useEffect(() => {
+    const alPedir = (e: Event) => { setArriba(Number((e as CustomEvent<number>).detail) || 0); setCambiando(false); setAbierto(true); };
+    window.addEventListener(EVENTO_ABRIR_MENU, alPedir);
+    return () => window.removeEventListener(EVENTO_ABRIR_MENU, alPedir);
+  }, []);
+  useEffect(() => {
+    if (abierto && arriba !== null) caja.current?.querySelector<HTMLElement>(".fab-opcion")?.focus();
+    if (!abierto) setArriba(null);
+  }, [abierto, arriba]);
+
   // D-913: cuántos tutoriales de su rol le faltan por ver, para la insignia de «Tutoriales». Se pregunta al ABRIR el
   // menú (no en cada pantalla), una vez por carga; sin sesión, sin la 267 o con fallo, no hay insignia.
   const [sinVer, setSinVer] = useState<number | null>(null);
@@ -107,9 +126,8 @@ export function BotonGeneral() {
   }, [abierto, sinVer]);
 
   if (!sale) return null;
-  if (sinBotonGeneral(pathname, suplantando)) return null;
 
-  const opciones = opcionesDelBotonGeneral({ adminReal: servidor.adminReal, switchHabilitado: servidor.habilitado, suplantando, ayudaAqui });
+  const opciones = opcionesDelBotonGeneral({ adminReal: servidor.adminReal, switchHabilitado: servidor.habilitado, suplantando, ayudaAqui, enElChat: dentroDelChat });
   const cierra = () => { setAbierto(false); setCambiando(false); };
   // Dentro de una suplantación, lo que era de la franja habla el idioma del ADMIN (D-516).
   const tAdmin = sup.estado ? traduce(sup.estado.idioma) : t;
@@ -268,11 +286,12 @@ export function BotonGeneral() {
   // Dentro de otra persona la burbuja sigue siendo la de siempre, con un anillo ámbar; el aviso «Estás como …» y el
   // botón rojo salen al abrirla, y lo que se ve siempre es el chip de la barra de arriba (`BarraDeApp`).
   const viendo = colorDeLaBurbuja(sup.estado) === "naranja";
-  const nombre = abierto ? (textos ? tAdmin("Close", "Cerrar") : t("Close", "Cerrar")) : (textos ? textos.titulo : t("Help, chat and more", "Ayuda, chat y más"));
+  const nombre = abierto ? (textos ? tAdmin("Close", "Cerrar") : t("Close", "Cerrar")) : (textos ? textos.titulo : dentroDelChat ? t("Help and more", "Ayuda y más") : t("Help, chat and more", "Ayuda, chat y más"));
 
   return (
     // D-NEXT: pulsar la burbuja (y su «Ayuda») no cierra la campana ni otro menú abierto, para que salga en la captura.
-    <div className={"fab-general-caja no-print" + (viendo ? " viendo-como" : "")} data-boton-general {...noCierraOtrosMenus}>
+    <div ref={caja} className={"fab-general-caja no-print" + (viendo ? " viendo-como" : dentroDelChat ? " en-chat" : "")} data-boton-general {...noCierraOtrosMenus}
+      style={arriba ? ({ "--menu-arriba": arriba + "px" } as React.CSSProperties) : undefined}>
       {abierto && (
         <>
           <div className="fab-fondo" onClick={cierra} />
@@ -298,7 +317,7 @@ export function BotonGeneral() {
         aria-label={nombre}
       >
         <span aria-hidden>{abierto ? "✕" : "?"}</span>
-        {!abierto && sinLeer > 0 && <span className="chat-badge" data-sin-leer={sinLeer}>{sinLeer > 99 ? "99+" : sinLeer}</span>}
+        {!abierto && !dentroDelChat && sinLeer > 0 && <span className="chat-badge" data-sin-leer={sinLeer}>{sinLeer > 99 ? "99+" : sinLeer}</span>}
       </button>
     </div>
   );
