@@ -37,7 +37,8 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-barra-saltar kbd { font: inherit; font-size: 11px; opacity: .75; }
 .chat-barra-boton { font-size: 16px; }
 .chat-barra-saltar:hover, .chat-barra-boton:hover { background: color-mix(in srgb, white 20%, transparent); }
-.chat-barra-nombre { min-width: 0; min-height: 44px; text-align: left; color: inherit; }
+/* En columna y centrado: un título sin segundo renglón («Actividad») no se queda pegado arriba. */
+.chat-barra-nombre { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 44px; text-align: left; color: inherit; }
 .chat-barra-nombre strong, .chat-barra-nombre small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-barra-nombre strong { font-size: 15px; }
 .chat-barra-nombre small { font-size: 12px; opacity: .8; }
@@ -102,6 +103,9 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-fila.callada { color: var(--chat-callada); }
 .chat-fila-callada { flex: none; display: inline-grid; place-items: center; }
 .chat-fila-noleidos { margin-bottom: 12px; }
+/* Fase 3 (1B): «Actividad» y «Guardados» van en el mismo bloque; el aire queda debajo de la última. */
+.chat-fila-noleidos:has(+ .chat-fila-actividad, + .chat-fila-guardados) { margin-bottom: 0; }
+.chat-fila-actividad:not(:has(+ .chat-fila-guardados)), .chat-fila-guardados { margin-bottom: 12px; }
 .chat-fila-caja { position: relative; }
 /* Los tres puntos salen al pasar por encima o al llegar con el teclado; el número se corre para no quedar debajo. */
 .chat-fila-mas { position: absolute; top: 3px; right: 4px; width: 28px; height: 28px; opacity: 0; }

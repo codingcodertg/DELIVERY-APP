@@ -193,14 +193,14 @@ describe("la libreta de los guardados", () => {
     m.l.cierraLista();
     expect(m.l.mira().lista).toBeNull();
   });
-  it("guardar otra vez algo que sé que está hecho lo devuelve a «Por hacer»; lo demás es una sola escritura", async () => {
+  it("guardar otra vez algo que está hecho lo devuelve a «Por hacer» con una sola escritura: la base lo hace", async () => {
     const m = monta();
     void m.l.guardar("9", true); await m.escribe[0].da();
     void m.l.hecho("9", true); await m.escribe[1].da();
     expect(m.marcas()).toBe("");
     const va = m.l.guardar("9", true);
-    await m.escribe[2].da(); await m.escribe[3].da(); await va;
-    expect(m.escribe.map((x) => x.con)).toEqual([["guardar", "9", true], ["hecho", "9", true], ["guardar", "9", true], ["hecho", "9", false]]);
+    await m.escribe[2].da(); await va;
+    expect(m.escribe.map((x) => x.con)).toEqual([["guardar", "9", true], ["hecho", "9", true], ["guardar", "9", true]]);
     expect(m.marcas()).toBe("9");
   });
 });

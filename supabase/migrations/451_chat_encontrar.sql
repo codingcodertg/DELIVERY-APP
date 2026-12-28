@@ -148,7 +148,9 @@ begin
   select m.conversacion_id into v_conv from public.chat_mensajes m
    where m.id = p_mensaje and m.borrado_en is null and m.conversacion_id in (select public.chat_legibles()) for share;
   if v_conv is null then raise exception 'chat: ese mensaje no se puede leer' using errcode = '42501'; end if;
-  if exists (select 1 from public.chat_guardados g where g.user_id = v_uid and g.mensaje_id = p_mensaje) then return; end if;
+  -- Ya lo tenía: guardarlo otra vez lo devuelve a «por hacer» (si estaba hecho) y no cuenta para el tope. Conserva su fecha.
+  update public.chat_guardados g set hecho_en = null where g.user_id = v_uid and g.mensaje_id = p_mensaje;
+  if found then return; end if;
   if (select count(*) from public.chat_guardados g where g.user_id = v_uid and g.conversacion_id in (select public.chat_legibles())) >= 500 then
     raise exception 'chat: demasiados mensajes guardados' using errcode = '22023';
   end if;
@@ -301,4 +303,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('451_chat_encontrar.sql', '319d5cc4312f27ab046957fbab26fd03def7a893c3c51afc5f3a1a2ea9499723') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('451_chat_encontrar.sql', '80c3de64aec0ea4c8bdf283434e97f4c36fc2df52c6433f2f7ea9d8a77e78658') on conflict (name) do nothing;

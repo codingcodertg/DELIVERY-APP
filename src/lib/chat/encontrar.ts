@@ -187,9 +187,7 @@ export function creaGuardados(fuente: Pick<FuenteDelChat, "guardados" | "guardar
     },
     /** false: ese mensaje ya tiene un cambio de camino. Si la base dice que no, se deshace y lanza. */
     guardar: (id: string, si: boolean): Promise<boolean> => cambia(id, si, !si, async () => {
-      await fuente.guardar(id, si);
-      // Guardar algo que ya estaba guardado no lo toca: si sé que está en «Hechos», vuelve a «Por hacer», que es lo que se pide.
-      if (si && hechos.has(id)) await fuente.guardadoHecho(id, false);
+      await fuente.guardar(id, si);   // guardar otra vez algo que estaba en «Hechos» lo devuelve a «Por hacer»: lo hace la base
       hechos.delete(id);
     }),
     hecho: (id: string, hecho: boolean): Promise<boolean> => cambia(id, !hecho, true, async () => {

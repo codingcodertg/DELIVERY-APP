@@ -688,6 +688,10 @@ describe("1B: guardar", () => {
     const hecho = (await f.guardados({ hecho: true })).find((x) => x.mensaje_id === id(1))!.hecho_en;
     reloj += 5000; await f.guardadoHecho(id(1), true);
     expect((await f.guardados({ hecho: true })).find((x) => x.mensaje_id === id(1))!.hecho_en).toBe(hecho);
+    // guardar otra vez algo hecho lo devuelve a «por hacer», con su fecha de guardado
+    reloj += 5000; await f.guardar(id(1), true);
+    expect((await f.guardados({ hecho: false })).find((x) => x.mensaje_id === id(1))).toMatchObject({ hecho_en: null, guardado_en: uno.guardado_en });
+    await f.guardadoHecho(id(1), true);
     await f.guardadoHecho(id(1), false);
     expect((await f.guardados({ hecho: false })).map((x) => x.mensaje_id)).toContain(id(1));
     await f.borrar(id(1));

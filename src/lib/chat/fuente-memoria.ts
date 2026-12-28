@@ -699,7 +699,8 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       if (!si) { guardados = guardados.filter((x) => x.mensaje_id !== id); return; }
       const m = mensajeLegible(id);
       if (!m) return no("sin-permiso");
-      if (guardados.some((x) => x.mensaje_id === id)) return;
+      // Ya lo tenía: vuelve a «por hacer» y conserva su fecha (como la base).
+      if (guardados.some((x) => x.mensaje_id === id)) { guardados = guardados.map((x) => (x.mensaje_id === id ? { ...x, hecho_en: null } : x)); return; }
       if (guardados.filter((x) => legible(x.conversacion_id)).length >= GUARDADOS_POR_PERSONA) no("no-valido");
       guardados = [...guardados, { mensaje_id: id, conversacion_id: m.conversacion_id, guardado_en: iso(), hecho_en: null }];
     },

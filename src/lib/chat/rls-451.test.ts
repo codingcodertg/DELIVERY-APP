@@ -213,6 +213,14 @@ describe("451 · guardar", () => {
     pasa(await b.pide(P.ana, HECHO, [L.privado.m, false]));
     expect((await mios(P.ana))[0].hecho_en).toBeNull();
   });
+  it("guardar otra vez algo que estaba hecho lo devuelve a «por hacer»: la misma fila, con su fecha de guardado; lo de otra persona no se toca", async () => {
+    for (const u of [P.ana, P.beto]) { pasa(await b.pide(u, GUARDAR, [L.privado.m, true])); pasa(await b.pide(u, HECHO, [L.privado.m, true])); }
+    await b.dueno("update public.chat_guardados set guardado_en = '2026-01-01'");
+    pasa(await b.pide(P.ana, GUARDAR, [L.privado.m, true]));
+    expect(await mios(P.ana)).toEqual([{ mensaje_id: L.privado.m, hecho_en: null }]);
+    expect((await b.uno("select count(*)::int n, bool_and(guardado_en = '2026-01-01') igual from public.chat_guardados where user_id = $1", [P.ana]))).toEqual({ n: 1, igual: true });
+    expect((await mios(P.beto))[0].hecho_en, "lo de la otra persona sigue hecho").not.toBeNull();
+  });
   it("lo que no puedo leer, lo borrado y lo inexistente contestan igual al guardar; quitar nunca falla ni dice nada", async () => {
     await borra(P.beto, L.privado.m);
     for (const m of [L.dm.m, NADIE, L.privado.m, null]) { rechaza(await b.pide(P.ana, GUARDAR, [m, true]), "42501", /^chat: ese mensaje no se puede leer$/); pasa(await b.pide(P.ana, GUARDAR, [m, false])); rechaza(await b.pide(P.ana, HECHO, [m, true]), "42501", /no esta en tus guardados/); }
