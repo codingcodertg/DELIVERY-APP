@@ -1,10 +1,11 @@
 import { fcmConfigured, sendPush } from "@/lib/fcm";
+import { idDeLaMarca, tratoDeCada } from "@/lib/avisos-web/estado-de-dispositivos";
 import { destinosDelPush } from "@/lib/push-de-avisos";
 import { sendToSub, webListo, type Sub } from "@/lib/web-push-envio";
 
 /** Lo que se manda. `data` es para la app de Android; `url` (una ruta del hub) y `tag`, para la web. */
 export interface Mensaje { title: string; body: string; data?: Record<string, string>; url?: string; tag?: string;
-  /** Lo que se enseña en su lugar en un teléfono que no se sabe si sigue siendo de la persona (`deAntes`). */
+  /** Si el texto es privado: lo que se enseña en un aparato que Security no conoce (`tratoDeCada`). */
   neutro?: { title: string; body: string } }
 
 /** Lo que se lee en una pantalla bloqueada: un renglón o dos, no el mensaje entero. */
@@ -34,8 +35,8 @@ const FCM_RAPIDO_MS = 1000;
  */
 export async function repartePush(a: {
   tokens: string[];
-  /** De esos, los registrados antes de `REGISTRO_DE_FIAR_DESDE`: reciben `msg.neutro`, si el aviso lo trae. */
-  deAntes?: string[];
+  /** El `platform` de cada token, que dice en qué dispositivo está (`marcaDeLaApp`). El que falte vale como sin dispositivo. */
+  marcas?: Record<string, string | null | undefined>;
   subs: Sub[];
   msg: Mensaje;
   /** Id de la persona. Va cifrado en el aviso web (`avisos-web/destino-guardado.ts`). */
@@ -46,12 +47,17 @@ export async function repartePush(a: {
   borraSub?: (id: string) => PromiseLike<unknown>;
 }): Promise<{ canal: "fcm" | "web" | "fcm+web" | null; enviados: number; temporales?: number; dudosos?: number }> {
   const { msg } = a;
-  const d = destinosDelPush({ tokens: a.tokens, subs: a.subs, fcmListo: fcmConfigured(), webListo: webListo(), enTodos: a.enTodos });
+  // A un dispositivo revocado, nada. Al que no se conoce, sin el texto privado.
+  const idDelToken = (t: string) => idDeLaMarca(a.marcas?.[t]), idDelNavegador = (s: Sub) => idDeLaMarca(s.endpoint.split("#")[1]);
+  const trato = await tratoDeCada([...a.tokens.map(idDelToken), ...a.subs.map(idDelNavegador)]);
+  const loQueLee = (id: string | null) => (msg.neutro && trato(id) !== "entero" ? msg.neutro : msg);
+  const d = destinosDelPush({ tokens: a.tokens.filter((t) => trato(idDelToken(t)) !== "nada"), subs: a.subs.filter((s) => trato(idDelNavegador(s)) !== "nada"), fcmListo: fcmConfigured(), webListo: webListo(), enTodos: a.enTodos });
   let temporales = 0, dudosos = 0;
   const borra = async (f: () => PromiseLike<unknown> | undefined) => { try { await f(); } catch { console.error("[push] no se pudo borrar un registro muerto"); } };
   const porWeb = async (subs: Sub[]) => {
     const r = await Promise.all(subs.map(async (s) => {
-      const uno = await sendToSub(s, { title: msg.title, body: recorta(msg.body), url: msg.url, tag: msg.tag, ...(a.para ? { para: a.para } : {}) });
+      const { title, body } = loQueLee(idDelNavegador(s));
+      const uno = await sendToSub(s, { title, body: recorta(body), url: msg.url, tag: msg.tag, ...(a.para ? { para: a.para } : {}) });
       if (uno.temporal) temporales++;
       if (uno.dudoso) dudosos++;
       const id = s.id;
@@ -72,8 +78,8 @@ export async function repartePush(a: {
     return r;
   };
   const porLaApp = async (tokens: string[]) => {
-    const neutro = msg.neutro, viejo = (t: string) => !!neutro && !!a.deAntes?.includes(t);
-    const [r, v] = await Promise.all([aLosTelefonos(tokens.filter((t) => !viejo(t)), msg), aLosTelefonos(tokens.filter(viejo), neutro ?? msg)]);
+    const entero = (t: string) => loQueLee(idDelToken(t)) === msg;
+    const [r, v] = await Promise.all([aLosTelefonos(tokens.filter(entero), msg), aLosTelefonos(tokens.filter((t) => !entero(t)), msg.neutro ?? msg)]);
     return { sent: r.sent + v.sent, dead: [...r.dead, ...v.dead] };
   };
   const [fcm, web] = await Promise.all([d.tokens.length ? porLaApp(d.tokens) : { sent: 0, dead: [] as string[] }, porWeb(d.subs)]);

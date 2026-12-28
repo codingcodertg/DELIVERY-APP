@@ -32,18 +32,12 @@ export async function POST(req: Request) {
   const token = tokenDeApp(cuerpo?.token);
   if (!token) return NextResponse.json({ error: "token" }, { status: 400 });
   const d = await dispositivoQueSeApunta(req, p.supabase);
-  if (!d.ok) {
-    // Si al revocarlo no se pudo borrar su token, se borra ahora que lo presenta.
-    if (d.revocado) await olvidaTokenDeApp(token);
-    return d.response;
-  }
+  if (!d.ok) return d.response;
   try {
-    if (!(await guardaTokenDeApp(p.user.id, token))) return NextResponse.json({ error: "no-guardado" }, { status: 503 });
+    if (!(await guardaTokenDeApp(p.user.id, token, d.id))) return NextResponse.json({ error: "no-guardado" }, { status: 503 });
   } catch {
     return NextResponse.json({ error: "no-guardado" }, { status: 503 });
   }
-  const ya = await d.sigue();
-  if (ya) { await olvidaTokenDeApp(token); return ya.response; }
   // Firebase le cambió el token a este teléfono: el de antes ya no es de nadie.
   const anterior = tokenDeApp(p.galletas.get(COOKIE_DE_LA_APP)?.value);
   if (anterior && anterior !== token) await olvidaTokenDeApp(anterior);

@@ -44,7 +44,7 @@ describe("/api/chat/send", () => {
   it("guardado: contesta el mensaje, con su campana y su push, como siempre", async () => {
     g.guarda = { data: { id: "m1", created_at: "2026-12-26T00:00:00Z" }, error: null };
     expect(await manda()).toEqual([200, { id: "m1", created_at: "2026-12-26T00:00:00Z", push: { sent: 1 } }]);
-    // A un teléfono que pudo cambiar de manos (`REGISTRO_DE_FIAR_DESDE`) no le llega el mensaje.
+    // A un teléfono que pudo cambiar de manos (`tratoDeCada`) no le llega el mensaje.
     expect(g.aviso).toEqual([expect.stringContaining("hola"), "💬 New message · Mensaje nuevo"]);
     expect(g.base).toEqual([...LECTURAS, "sesion insert chat_messages", "servicio insert notifications"]);
   });

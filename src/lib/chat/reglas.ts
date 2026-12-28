@@ -157,8 +157,8 @@ export function leeAccionDeConversacion(x: unknown): AccionDeConversacion | null
 
 /**
  * Qué se lee en la pantalla bloqueada. «neutro»: que hay un mensaje, sin decir de quién ni qué dice. «texto»: el autor y
- * el principio del mensaje. En «texto» desde el 2026-12-27, porque lo pidió el dueño. Un teléfono Android registrado antes de
- * que cambiar de manos lo cambiara de dueño puede ser aún de otra persona: a esos les llega `neutro` (`REGISTRO_DE_FIAR_DESDE`).
+ * el principio del mensaje. En «texto» desde el 2026-12-27, porque lo pidió el dueño. A un aparato que Security no
+ * conoce le llega `neutro`, y a uno revocado, nada (`avisos-web/estado-de-dispositivos.ts`).
  */
 export type DetalleDelAviso = "neutro" | "texto";
 export const DETALLE_DEL_AVISO: DetalleDelAviso = "texto";

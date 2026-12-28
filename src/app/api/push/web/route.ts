@@ -36,8 +36,6 @@ export async function POST(req: Request) {
   if (!d.ok) return d.response;
   const id = await guardaSuscripcion(p.user.id, sub, req.headers.get("user-agent"), d.id);
   if (!id) return NextResponse.json({ error: "no-guardada" }, { status: 503 });
-  const ya = await d.sigue();
-  if (ya) { await borraPorId(id); return ya.response; }
   p.galletas.set(COOKIE_DEL_DISPOSITIVO, id, AJUSTES_DE_LA_COOKIE);
   if (cuerpo?.prueba !== true) return NextResponse.json({ ok: true });
 

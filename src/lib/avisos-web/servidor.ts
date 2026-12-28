@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { olvidaTodosLosDe } from "@/lib/avisos-web/olvida";
 import { COOKIE_ENSENANZA, valorDeEnsenanza } from "@/lib/ensenanza-general";
+import { marcaDeLaApp } from "@/lib/avisos-web/estado-de-dispositivos";
 import { endpointDePush } from "@/lib/clockin/endpoint-push";
 import { MARCA_ANDROID } from "@/lib/push-de-avisos";
 import { idDeDispositivoValido } from "@/lib/security/reglas";
@@ -45,9 +46,9 @@ const paraLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 const tabla = () => createAdminClient().schema("clockin").from("push_subscriptions");
 
 /** Pone el token de la app de Android a nombre de `userId`, aunque antes fuera de otra persona (el teléfono cambió de manos). */
-export async function guardaTokenDeApp(userId: string, token: string): Promise<boolean> {
+export async function guardaTokenDeApp(userId: string, token: string, dispositivo: string): Promise<boolean> {
   const { error } = await createAdminClient().from("device_tokens").upsert(
-    { token, user_id: userId, platform: "android", updated_at: new Date().toISOString() }, { onConflict: "token" },
+    { token, user_id: userId, platform: marcaDeLaApp(dispositivo), updated_at: new Date().toISOString() }, { onConflict: "token" },
   );
   if (error) console.error("[avisos-web] no se guardó el teléfono", error.code ?? error.message);
   return !error;
@@ -131,19 +132,22 @@ export async function personasConLaApp(dispositivo: string): Promise<string[] | 
 }
 
 /**
- * Los avisos de un dispositivo que el admin revocó o borró en Security: su suscripción web y la app de Android. De un token no se
- * sabe en qué dispositivo está, así que se quitan los de todas las personas que lo usaron: los teléfonos que siguen valiendo se
- * vuelven a apuntar al abrir la app o volver a ella (`registro.ts`), y el revocado no puede (`/api/push/app` lo rechaza). En modo enseñanza no se tocan los
- * tokens, por lo mismo que en `borraSusAparatos`. `false`: algo no se pudo quitar.
+ * Limpieza de un dispositivo que el admin revocó o borró en Security: su suscripción web, su registro de la app de Android, y los
+ * que no dicen en qué dispositivo están de todas las personas que lo usaron, porque alguno puede ser el suyo. Los teléfonos que
+ * siguen valiendo se vuelven a apuntar al abrir la app o volver a ella (`registro.ts`). Que quede una fila no enseña nada: a un
+ * revocado no se le manda (`tratoDeCada`). En modo enseñanza no se tocan los tokens, por lo mismo que en `borraSusAparatos`.
+ * `false`: algo no se pudo quitar.
  */
 export async function borraDelDispositivo(dispositivo: string, personas?: string[] | null): Promise<boolean> {
   if (!idDeDispositivoValido(dispositivo)) return false;
   const web = async () => !(await tabla().delete().like("endpoint", "%#%." + paraLike(dispositivo))).error;
   const app = async () => {
     if (valorDeEnsenanza((await cookies()).get(COOKIE_ENSENANZA)?.value)) return true;
+    const tokens = () => createAdminClient().from("device_tokens").delete();
     const quienes = personas === undefined ? await personasConLaApp(dispositivo) : personas;
-    if (!quienes?.length) return quienes !== null;
-    return !(await createAdminClient().from("device_tokens").delete().in("user_id", quienes)).error;
+    const suyo = await tokens().eq("platform", marcaDeLaApp(dispositivo));
+    const sinId = quienes?.length ? await tokens().eq("platform", "android").in("user_id", quienes) : null;
+    return !suyo.error && !sinId?.error && quienes !== null;
   };
   // Que falle una no deja la otra sin borrar.
   const hechas = await Promise.all([web, app].map((f) => f().catch(() => false)));

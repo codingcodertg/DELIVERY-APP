@@ -14,7 +14,10 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ schema: () => ({ from: () => ({ delete: () => ({
   like: async (_c: string, v: string) => { f.pedidos.push("like " + v); return { error: f.falla ? { message: "x" } : null }; } }) }) }),
   from: (tabla: string) => ({
-    delete: () => ({ in: async (c: string, v: string[]) => { f.pedidos.push(`borra ${tabla} ${c} ${v.join(",")}`); return { error: f.falla ? { message: "x" } : null }; } }),
+    delete: () => ({ eq: (c: string, v: string) => {
+      const va = (mas: string) => { f.pedidos.push(`borra ${tabla} ${c}=${v}${mas}`); return Promise.resolve({ error: f.falla ? { message: "x" } : null }); };
+      return { in: (c2: string, v2: string[]) => va(` ${c2} ${v2.join(",")}`), then: (ok: (r: unknown) => unknown, mal: (e: unknown) => unknown) => va("").then(ok, mal) };
+    } }),
     select: () => ({ eq: (_c: string, id: string) => {
       const r = tabla === "security_devices" ? { data: f.aparato, error: null } : { data: f.usos.map((user_id) => ({ user_id })), error: f.sinUsos ? { message: "x" } : null };
       f.pedidos.push(`lee ${tabla} ${id}`);
@@ -210,17 +213,17 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "approved")).toEqual({ ok: true });
     expect(pedidos).toEqual([]);
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "revoked")).toEqual({ ok: true });
-    expect(borrados()).toEqual(["like %#%.abcd-1234"]);
+    expect(borrados()).toEqual(["like %#%.abcd-1234", EL_SUYO]);
   });
   const borrados = () => pedidos.filter((p) => !p.startsWith("lee "));
   const TELEFONO = { user_agent: "Mozilla/5.0 (Linux; Android 15; wv) RDZDeliveries", first_user_id: "p1", last_user_id: "p2" };
-  const DE_LA_APP = "borra device_tokens user_id p1,p2,p3";
+  const EL_SUYO = "borra device_tokens platform=android.abcd-1234", DE_LA_APP = "borra device_tokens platform=android user_id p1,p2,p3";
   const revoca = () => cambiaEstadoDeDispositivo("abcd-1234", "revoked");
   const borra = () => borraDispositivo("abcd-1234");
-  it.each([["revocar", revoca], ["borrar", borra]])("%s un teléfono Android quita la app de todos los que lo usaron, y de nadie más", async (_n, hace) => {
+  it.each([["revocar", revoca], ["borrar", borra]])("%s un teléfono Android quita su registro, y los que no dicen de qué dispositivo son de quienes lo usaron; los otros teléfonos de ellos se quedan", async (_n, hace) => {
     f.aparato = TELEFONO; f.usos = ["p2", "p3"];
     expect(await hace()).toEqual({ ok: true });
-    expect(borrados().filter((p) => p !== "borra el dispositivo").sort()).toEqual([DE_LA_APP, "like %#%.abcd-1234"].sort());
+    expect(borrados().filter((p) => p !== "borra el dispositivo").sort()).toEqual([EL_SUYO, DE_LA_APP, "like %#%.abcd-1234"].sort());
   });
   it("uno revocado no se borra: su fila es lo que impide que vuelva; se dice, y no se quita nada a nadie", async () => {
     f.aparato = { ...TELEFONO, status: "revoked" }; f.usos = ["p2"];

@@ -33,13 +33,6 @@ export function faltaEnLaBase(e: { code?: string; message?: string } | null | un
 }
 
 /**
- * Desde aquí, una fila de `device_tokens` dice de quién es el teléfono: con la 445 aplicada (2026-12-27 03:12:39 UTC, ya
- * publicado `/api/push/app`) solo la escribe esa ruta, que lo cambia de dueño, y cada arranque de la app pone la fecha al día.
- * Una anterior puede ser de quien tuvo antes el teléfono. No se borra: sigue sonando, con `msg.neutro` si el aviso lo trae.
- */
-export const REGISTRO_DE_FIAR_DESDE = Date.parse("2026-12-27T03:13:00Z");
-
-/**
  * LA función para mandar un push a una persona: `enviaAPersona(createAdminClient(), userId, { title, body, url, tag, data })`.
  * Llega a todos sus aparatos (la app de Android, los navegadores e iPhones con los avisos encendidos, y la app de Windows si está abierta), una vez en cada
  * uno, y limpia los registros muertos. A una cuenta dada de baja no le manda nada. Quien la llama decide ANTES si toca avisar y a quién: no mira el Notification
@@ -51,19 +44,18 @@ export const REGISTRO_DE_FIAR_DESDE = Date.parse("2026-12-27T03:13:00Z");
  */
 export async function enviaAPersona(admin: Admin, userId: string, msg: Mensaje): ReturnType<typeof repartePush> {
   const [{ data: tokens, error: sinTokens }, { data: subs, error: sinSubs }] = await Promise.all([
-    admin.from("device_tokens").select("token, updated_at").eq("user_id", userId),
+    admin.from("device_tokens").select("token, platform").eq("user_id", userId),
     admin.schema("clockin").from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("employee_id", userId),
   ]);
   const t = (tokens ?? []).map((r) => r.token as string);
-  // Sin fecha legible, tampoco es de fiar.
-  const deAntes = (tokens ?? []).filter((r) => !(Date.parse(r.updated_at as string) >= REGISTRO_DE_FIAR_DESDE)).map((r) => r.token as string);
+  const marcas = Object.fromEntries((tokens ?? []).map((r) => [r.token as string, r.platform as string | null]));
   const s = (subs ?? []) as (Sub & { id: string })[];
   if (await cuentaApagada(userId)) return { canal: null, enviados: 0 };
   // La app de escritorio va aparte y a la vez: no cuenta como aparato ni cambia si se reintenta. Un reintento la vuelve a
   // avisar, y ella descarta el repetido.
   const enTodos = await suenaEnTodos(userId, t, s);
   const [r] = await Promise.all([repartePush({
-    tokens: t, deAntes, subs: s, msg, para: userId, enTodos,
+    tokens: t, marcas, subs: s, msg, para: userId, enTodos,
     borraTokens: (muertos) => admin.from("device_tokens").delete().in("token", muertos),
     borraSub: (id) => admin.schema("clockin").from("push_subscriptions").delete().eq("id", id),
   }), avisaAlEscritorio(userId, msg)]);

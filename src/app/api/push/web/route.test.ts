@@ -13,7 +13,7 @@ vi.mock("@/lib/rate-limit", () => ({ limita: async () => ({ ok: true }), respues
 const envia = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }, _p: { body: string }) => g.envio), webListo: () => g.listo }));
 vi.mock("@/lib/web-push-envio", () => envia);
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => {
+  from: () => ({ delete: () => ({ eq: async () => ({ error: null }) }), select: () => ({ eq: () => ({ maybeSingle: async () => {
     const s = g.estados.length > 1 ? g.estados.shift()! : g.estados[0];
     return s instanceof Error ? { data: null, error: { message: "x" } } : { data: s ? { status: s } : null, error: null };
   } }) }) }),
@@ -64,7 +64,6 @@ describe("POST /api/push/web", () => {
     ["con una sesión de «entrar como» sin cookie", () => { g.comoOtra = true; }, 409],
     ["en modo enseñanza", () => g.cookies.set(COOKIE_ENSENANZA, "1"), 403],
     ["sin sesión", () => { g.sesion = false; }, 401],
-    ["desde un dispositivo revocado en Security", () => { g.estados = ["revoked"]; }, 403],
     ["si no se pudo leer el dispositivo", () => { g.estados = [new Error()]; }, 503],
     ["si no se pudo apuntar quién lo usa", () => { g.sinUso = true; }, 503],
     ["sin claves en el servidor", () => { g.listo = false; }, 503],
@@ -73,12 +72,14 @@ describe("POST /api/push/web", () => {
     expect((await POST(pide(SUB))).status).toBe(status);
     expect(g.escrito).toEqual([]);
   });
-  it("sin id de dispositivo: 400, y si lo revocan mientras se guarda, se borra", async () => {
+  it("sin id de dispositivo: 400", async () => {
     expect((await POST(pide(SUB, { cookie: "" }))).status).toBe(400);
     expect(g.escrito).toEqual([]);
-    g.estados = ["approved", "revoked"];
+  });
+  it("revocado: 403, y se borra la suscripción que ya tenía", async () => {
+    g.estados = ["revoked"];
     expect((await POST(pide(SUB))).status).toBe(403);
-    expect(g.escrito.map((x) => x.op)).toEqual(["upsert", "delete"]);
+    expect(g.escrito).toEqual([{ op: "delete", eq: [["endpoint", "%#%.abcd-1234"]] }]);
   });
   it("una dirección que no es de un servicio de push: 400", async () => {
     expect((await POST(pide({ ...SUB, endpoint: "https://evil.com/x" }))).status).toBe(400);

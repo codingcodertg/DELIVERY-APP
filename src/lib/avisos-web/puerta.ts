@@ -6,7 +6,7 @@ import { COOKIE_ENSENANZA, valorDeEnsenanza } from "@/lib/ensenanza-general";
 import { sesionDeEntrarComo } from "@/lib/impersonation";
 import { COOKIE_RETORNO } from "@/lib/impersonation-cookie";
 import { limita, respuesta429 } from "@/lib/rate-limit";
-import { estadoParaAvisos } from "@/lib/avisos-web/servidor";
+import { borraDelDispositivo, estadoParaAvisos } from "@/lib/avisos-web/servidor";
 import { dispositivoDeLaPeticion, tipoPorAgente } from "@/lib/security/reglas";
 
 /**
@@ -28,25 +28,24 @@ export async function puertaDeAvisos(req: Request, clave: string) {
 
 /**
  * El dispositivo que se quiere apuntar, después de `puertaDeAvisos`. Lo que se sostiene: **no queda un registro sin que Security
- * conozca el dispositivo, no lo tenga revocado y sepa que esta persona lo usa**; por esa lista se borra al revocar. Por eso se
- * apunta el uso aquí, y no se espera al latido (`/api/security/seen`), y todo lo que no se puede comprobar cierra.
- *
- * `sigue` se llama DESPUÉS de guardar: si lo revocaron entre medias, el borrado del admin pudo pasar antes que lo guardado.
+ * conozca el dispositivo, no lo tenga revocado y sepa que esta persona lo usa**. Por eso se apunta el uso aquí,
+ * y no se espera al latido (`/api/security/seen`), y todo lo que no se puede comprobar cierra. Es la primera puerta, no la que
+ * protege: si lo revocan un instante después, el envío lo mira otra vez (`tratoDeCada`), y por eso no se deshace lo guardado.
  */
 export async function dispositivoQueSeApunta(req: Request, supabase: Extract<Awaited<ReturnType<typeof requireUser>>, { ok: true }>["supabase"]) {
-  const no = (error: string, status: number) => ({ ok: false as const, revocado: status === 403, response: NextResponse.json({ error }, { status }) });
+  const no = (error: string, status: number) => ({ ok: false as const, response: NextResponse.json({ error }, { status }) });
   const d = dispositivoDeLaPeticion({ cabecera: req.headers.get("x-rtg-device"), cookie: req.headers.get("cookie") });
   if (!d) return no("sin-dispositivo", 400);
   const agente = req.headers.get("user-agent") ?? "";
-  const mira = async () => {
-    const estado = await estadoParaAvisos(d.id);
-    return estado === "vale" ? null : estado === "revocado" ? no("revocado", 403) : no("sin-comprobar", 503);
-  };
   try {
     const { error } = await supabase.rpc("security_touch_device", { p_device: d.id, p_user_agent: agente, p_kind: d.ligado ? "desktop" : tipoPorAgente(agente) === "phone" ? "phone" : "browser", p_bound: d.ligado });
     if (error) return no("sin-comprobar", 503);
   } catch {
     return no("sin-comprobar", 503);
   }
-  return (await mira()) ?? { ok: true as const, id: d.id, sigue: mira };
+  const estado = await estadoParaAvisos(d.id);
+  if (estado === "vale") return { ok: true as const, id: d.id };
+  // Lo que le quedara apuntado, fuera. Si no se puede, no pasa nada: el envío tampoco le manda.
+  if (estado === "revocado") await borraDelDispositivo(d.id, []);
+  return estado === "revocado" ? no("revocado", 403) : no("sin-comprobar", 503);
 }
