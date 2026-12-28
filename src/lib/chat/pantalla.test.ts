@@ -2,21 +2,24 @@ import { describe, expect, it } from "vitest";
 import { LARGO_MAXIMO_DE_SDP, empezoAntes, leePedido, leeSenalDePantalla, quePuedeEsteAparato } from "./pantalla";
 
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const C = id(1), S = id(2), YO = id(3), P = id(4), Q = id(5);
+const C = id(1), S = id(2), YO = id(3), P = id(4), Q = id(5), PASE = "carga-de-ejemplo.firma";
 
 describe("lo que entra", () => {
   it("solo sus campos", () => {
-    expect(leePedido({ accion: "latido", c: C, s: S, p: P, d: 5, q: YO, extra: 1 })).toEqual({ accion: "latido", c: C, s: S, p: P, d: 5 });
-    expect(leePedido({ accion: "relevo", c: C, s: "x" })).toEqual({ accion: "relevo", c: C });
+    // Ni la sesión ni la hora que mande el navegador pasan de aquí.
+    expect(leePedido({ accion: "latido", c: C, s: S, p: P, d: 5, q: YO, extra: 1 })).toEqual({ accion: "latido", c: C, p: P });
+    expect(leePedido({ accion: "latido", c: C, p: P, pase: PASE })).toEqual({ accion: "latido", c: C, p: P, pase: PASE });
+    expect(leePedido({ accion: "relevo", c: C, s: "x", pase: PASE })).toEqual({ accion: "relevo", c: C, pase: PASE });
     expect(leePedido({ accion: "senal", c: C, s: S, para: YO, de: P, a: null, dato: { k: "quiero", i: 1, sdp: "v=0" } }))
       .toEqual({ accion: "senal", c: C, s: S, para: YO, de: P, a: null, dato: { k: "quiero", i: 1 } });
   });
   it("sin forma, nada", () => {
     const senal = { accion: "senal", c: C, s: S, para: YO, de: P, a: Q };
-    for (const x of [null, [], "x", {}, { accion: "latido", c: C, s: S, p: P }, { accion: "latido", c: "1", s: S, p: P, d: 1 }, { accion: "otra", c: C, s: S },
+    for (const x of [null, [], "x", {}, { accion: "latido", c: C }, { accion: "latido", c: "1", p: P }, { accion: "latido", c: C, p: P, pase: "x" }, { accion: "latido", c: C, p: P, pase: "x".repeat(901) },
+      { accion: "relevo", c: C }, { accion: "cierra", c: C, s: S }, { accion: "otra", c: C, s: S },
       { ...senal, dato: null }, { ...senal, dato: { k: "oferta", i: 1, sdp: "hola" } }, { ...senal, dato: { k: "oferta", i: 1, sdp: "v=0" + "x".repeat(LARGO_MAXIMO_DE_SDP) } },
       { ...senal, dato: { k: "quiero" } }, { ...senal, a: undefined, dato: { k: "adios" } }]) expect(leePedido(x), JSON.stringify(x)?.slice(0, 80)).toBeNull();
-    for (const x of [null, { t: "abierta", c: C, s: S, p: P, d: 1 }, { t: "para-ti", c: C, s: S, q: YO, de: P, a: Q, dato: {} }]) expect(leeSenalDePantalla(x)).toBeNull();
+    for (const x of [null, { t: "abierta", c: C, s: S, p: P, d: 1, r: PASE }, { t: "abierta", c: C, s: S, q: YO, p: P, d: 1 }, { t: "para-ti", c: C, s: S, q: YO, de: P, a: Q, dato: {} }]) expect(leeSenalDePantalla(x)).toBeNull();
   });
   it("dos a la vez: sigue quien empezó antes, y las dos páginas deciden lo mismo", () => {
     const a = { d: 1, s: id(9) }, b = { d: 2, s: id(8) }, c = { d: 1, s: id(7) };

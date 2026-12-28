@@ -1,6 +1,6 @@
 import type { FuenteDelChat } from "@/lib/chat/contrato";
 import {
-  BITS_POR_SEGUNDO, CADUCA_MS, CUADROS_POR_SEGUNDO, LATIDO_MS, MAXIMO_MIRANDO, STUN, empezoAntes, type Dato, type SenalDePantalla,
+  BITS_POR_SEGUNDO, CADUCA_MS, CUADROS_POR_SEGUNDO, LATIDO_MS, MAXIMO_MIRANDO, RELEVO_SE_REUSA_MS, STUN, empezoAntes, type Dato, type SenalDePantalla,
 } from "@/lib/chat/pantalla";
 
 /**
@@ -14,7 +14,7 @@ export interface Presento { c: string; s: string; d: number; donde: string; mira
 export type FaseDeMirar = "conectando" | "viendo" | "reconectando" | "fallo" | "termino";
 export type PorQueFallo = "red" | "sin-respuesta" | "lleno";
 export interface Miro { c: string; s: string; quien: string; fase: FaseDeMirar; por?: PorQueFallo; video: MediaStream | null }
-export interface Abierta { c: string; s: string; quien: string; pagina: string; d: number; visto: number }
+export interface Abierta { c: string; s: string; quien: string; pagina: string; d: number; visto: number; relevo: string }
 export type PorQuePare = "yo" | "navegador" | "otro-empezo" | "sin-permiso";
 export interface EstadoDePantalla {
   presento: Presento | null;
@@ -93,6 +93,8 @@ export function creaMotor(z: Piezas) {
 
   // ---- Presentar -----------------------------------------------------------------------------------------------------
   let video: MediaStream | null = null;
+  /** Lo que firmó el servidor en el último latido: que este turno es mío, y el que da derecho al relevo. */
+  let turno = { pase: "", relevo: "" };
   let latido: ReturnType<typeof setInterval> | undefined;
   let dejaDeOir: (() => void) | null = null;
   let nombres: (uid: string) => string = () => "";
@@ -107,8 +109,10 @@ export function creaMotor(z: Piezas) {
 
   const late = async (x: Presento) => {
     try {
-      const { miembros } = await manda({ accion: "latido", c: x.c, s: x.s, p: pagina, d: x.d });
+      const { miembros, d, pase, relevo: r } = await manda({ accion: "latido", c: x.c, p: pagina, pase: turno.pase });
       if (estado.presento?.s !== x.s || !miembros) return;
+      if (pase && r) turno = { pase, relevo: r };
+      if (d && d !== estado.presento.d) pon({ presento: { ...estado.presento, d } });   // estuve sin latir y perdí la antigüedad
       for (const [p, q] of conexiones) if (!miembros.includes(q.uid)) suelta(p);   // ya no está en la conversación
     } catch (e) {
       const codigo = (e as { codigo?: string }).codigo;
@@ -127,14 +131,18 @@ export function creaMotor(z: Piezas) {
     if (!pista || pista.readyState === "ended") { tira(); return "no-se-pudo"; }
     if (estado.presento || estado.abiertas.has(c)) { tira(); return "ya-hay"; }
     pista.contentHint = "detail";   // letra nítida antes que movimiento fluido
-    const x: Presento = { c, s: z.id(), d: z.ahora(), donde, miran: [] };
-    try { await manda({ accion: "latido", c, s: x.s, p: pagina, d: x.d }); } catch (e) {
+    let x: Presento, mio: typeof turno;
+    try {
+      const r = await manda({ accion: "latido", c, p: pagina });
+      if (!r.s || !r.d || !r.pase || !r.relevo) { tira(); return "sin-conexion"; }
+      x = { c, s: r.s, d: r.d, donde, miran: [] }; mio = { pase: r.pase, relevo: r.relevo };
+    } catch (e) {
       tira();
       const codigo = (e as { codigo?: string }).codigo;
       return codigo === "sin-permiso" || codigo === "no-disponible" ? "sin-permiso" : "sin-conexion";
     }
-    if (pista.readyState !== "live" || estado.presento) { tira(); void manda({ accion: "cierra", c, s: x.s }).catch(calla); return "no-se-pudo"; }
-    video = v; nombres = nombreDe;
+    if (pista.readyState !== "live" || estado.presento) { tira(); void manda({ accion: "cierra", c, pase: mio.pase }).catch(calla); return "no-se-pudo"; }
+    turno = mio; video = v; nombres = nombreDe;
     dejaDeOir = oye();
     pista.addEventListener("ended", () => { if (estado.presento?.s === x.s) para("navegador"); });
     latido = setInterval(() => { if (estado.presento) void late(estado.presento); }, LATIDO_MS);
@@ -153,19 +161,27 @@ export function creaMotor(z: Piezas) {
     video = null;
     despierta?.(); despierta = null;
     pon({ presento: null, pare: por === "yo" ? null : por });
-    void manda({ accion: "cierra", c: x.c, s: x.s }).catch(calla);
+    void manda({ accion: "cierra", c: x.c, pase: turno.pase }).catch(calla);
     dejaDeOir?.(); dejaDeOir = null;
   };
 
-  const relevo = async (c: string): Promise<RTCIceServer[] | null> => {
-    try { return (await manda({ accion: "relevo", c })).iceServers ?? null; } catch { return null; }
+  /** Cada persona tiene pocos al mes: la página reutiliza el suyo mientras le quede tiempo. */
+  let guardado: { hasta: number; servidores: RTCIceServer[] } | null = null;
+  const relevo = async (c: string, pase: string | undefined): Promise<RTCIceServer[] | null> => {
+    if (guardado && z.ahora() < guardado.hasta) return guardado.servidores;
+    if (!pase) return null;
+    try {
+      const servidores = (await manda({ accion: "relevo", c, pase })).iceServers ?? null;
+      guardado = servidores && { hasta: z.ahora() + RELEVO_SE_REUSA_MS, servidores };
+      return servidores;
+    } catch { return null; }
   };
 
   const atiende = async (x: Presento, uid: string, p: string, d: Extract<Dato, { k: "quiero" }>) => {
     const di = (dato: Dato) => manda({ accion: "senal", c: x.c, s: x.s, para: uid, de: pagina, a: p, dato });
     if (conexiones.has(p)) suelta(p);
     if (conexiones.size >= MAXIMO_MIRANDO) { await di({ k: "lleno", i: d.i }).catch(calla); return; }
-    const extra = d.relevo ? await relevo(x.c) : null;
+    const extra = d.relevo ? await relevo(x.c, turno.relevo) : null;
     if (estado.presento?.s !== x.s || !video) return;
     if (conexiones.has(p)) suelta(p);
     if (conexiones.size >= MAXIMO_MIRANDO) { await di({ k: "lleno", i: d.i }).catch(calla); return; }
@@ -223,8 +239,8 @@ export function creaMotor(z: Piezas) {
       await intenta(m, false, m.fase);
       return;
     }
-    if (yo.conRelevo) { acabaDeMirar("fallo", "red"); return; }
-    const hay = await relevo(m.c);
+    if (yo.conRelevo) { guardado = null; acabaDeMirar("fallo", "red"); return; }
+    const hay = await relevo(m.c, estado.abiertas.get(m.c)?.relevo);
     if (mia !== yo) return;
     if (!hay) { acabaDeMirar("fallo", "red"); return; }
     miRelevo = hay;
@@ -279,14 +295,17 @@ export function creaMotor(z: Piezas) {
     if (x.t === "abierta") {
       if (x.p === pagina) return;
       const p = estado.presento;
-      if (p && p.c === x.c && p.s !== x.s) { if (empezoAntes(x, p)) para("otro-empezo"); else return; }
-      const ya = estado.abiertas.get(x.c);
+      const ya = estado.abiertas.get(x.c), m = estado.miro;
+      // Una sesión conocida no cambia de persona, y la mía solo la lato yo.
+      if (p?.s === x.s || (ya?.s === x.s && ya.quien !== x.q) || (m?.s === x.s && m.quien !== x.q)) return;
+      if (p && p.c === x.c) { if (empezoAntes(x, p)) para("otro-empezo"); else return; }
       if (ya && ya.s !== x.s && empezoAntes(ya, x) && z.ahora() - ya.visto < CADUCA_MS) return;
-      pon({ abiertas: new Map(estado.abiertas).set(x.c, { c: x.c, s: x.s, quien: x.q, pagina: x.p, d: x.d, visto: z.ahora() }) });
+      pon({ abiertas: new Map(estado.abiertas).set(x.c, { c: x.c, s: x.s, quien: x.q, pagina: x.p, d: x.d, visto: z.ahora(), relevo: x.r }) });
       return;
     }
     if (x.t === "cerrada") {
-      if (estado.abiertas.get(x.c)?.quien !== x.q) return;   // solo la cierra quien la abrió
+      const a = estado.abiertas.get(x.c);
+      if (a?.quien !== x.q || a.s !== x.s) return;   // solo la cierra quien la abrió, y solo esa
       quitaAbierta(x.c, x.s);
       if (estado.miro?.s === x.s) acabaDeMirar("termino");
       return;
