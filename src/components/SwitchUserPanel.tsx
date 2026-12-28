@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
+import { otraTieneAlgoSinGuardar } from "@/lib/identidad-de-la-pestana";
 import { roleLabel } from "@/lib/constants";
 import { avatarColor, initials } from "@/lib/utils";
 import { agruparPorTienda, totalFilas } from "@/lib/switch-user";
@@ -63,7 +64,8 @@ export function SwitchUserPanel({ users, tiendas, onClose, enPagina = false, mod
         `Sign in as ${nombre}? Everything you do will be recorded as done by them, and it is logged.`,
         `¿Entrar como ${nombre}? Todo lo que hagas quedará registrado como hecho por esa persona, y queda en el registro de seguridad.`,
       );
-    if (!await confirmAction(pregunta, { confirmLabel: modo === "saltar" ? t("Switch", "Cambiar") : t("Sign in as", "Entrar como") })) return;
+    const aviso = await otraTieneAlgoSinGuardar() ? t(" Another tab has unsaved work: it will be lost.", " Otra pestaña tiene algo sin guardar: se perderá.") : "";
+    if (!await confirmAction(pregunta + aviso, { confirmLabel: modo === "saltar" ? t("Switch", "Cambiar") : t("Sign in as", "Entrar como") })) return;
 
     if (process.env.NEXT_PUBLIC_LOCAL_MODE === "true") { setError(t("Not available in the demo.", "No disponible en el demo.")); return; }
     setEntrando(id);

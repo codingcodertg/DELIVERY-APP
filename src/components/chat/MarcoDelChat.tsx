@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { createPortal } from "react-dom";
 import { BarraDeApp, HUECO_DE_LA_BARRA } from "@/components/BarraDeApp";
 import { MenuDeCuenta, OpcionPersonalizar, OpcionSalir } from "@/components/MenuDeCuenta";
-import { EVENTO_ABRIR_AYUDA } from "@/lib/boton-general";
+import { EVENTO_ABRIR_MENU } from "@/lib/boton-general";
 import { NOMBRE_DEL_CHAT } from "@/lib/chat/contrato";
 import { usePrefs } from "@/lib/prefs";
 import type { UserRole } from "@/lib/types";
@@ -52,8 +52,9 @@ export function MarcoDelChat({ deliveriesRole, moduleAccess, persona, children }
               <Icono de="buscar" /><span className="chat-barra-texto">{t("Go to…", "Ir a…")}</span><kbd className="chat-barra-texto">Ctrl K</kbd>
             </button>
           )}
-          <button type="button" className="chat-barra-boton" aria-label={t("Help", "Ayuda")} title={t("Help", "Ayuda")}
-            onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_AYUDA))}>?</button>
+          {/* Solo en el teléfono (chat.css): abre el menú de la burbuja general, que en la computadora sale abajo a la derecha. */}
+          <button type="button" className="chat-barra-boton chat-barra-menu" aria-haspopup="menu" aria-label={t("Help and more", "Ayuda y más")} title={t("Help and more", "Ayuda y más")}
+            onClick={(e) => window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_MENU, { detail: Math.round((e.currentTarget.closest(".topbar") ?? e.currentTarget).getBoundingClientRect().bottom) }))}>?</button>
           <MenuDeCuenta nombre={persona}>
             {(cierra) => <><OpcionPersonalizar alPulsar={cierra} /><OpcionSalir /></>}
           </MenuDeCuenta>

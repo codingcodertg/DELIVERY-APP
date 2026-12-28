@@ -283,6 +283,25 @@ button.chat-de-hilo:hover { color: var(--text); text-decoration: underline; }
 .chat-pieza h3 { margin-bottom: 8px; font-size: 15px; }
 .chat-pieza-caja { position: relative; display: flex; height: 460px; max-width: 900px; border: 1px solid var(--line); overflow: hidden; }
 
+/* ---- La burbuja general (BotonGeneral), abajo a la derecha como en las demás apps: lo que quede en esa esquina le deja su
+   hueco (--fab-libre). La esquina es de lo último de .chat-dos: el hilo si está abierto; si no, la conversación. ---- */
+@media (min-width: 900px) {
+  .chat-barra-menu { display: none; }
+  .chat-dos > :last-child :is(.chat-cuadro, .chat-sin-cuadro) { padding-right: var(--fab-libre); }
+  .chat-dos > :last-child > .chat-rollo:last-child { padding-bottom: var(--fab-libre); }
+  .chat-cuerpo :is(.chat-admin-pagina, .chat-admin-rollo) { padding-bottom: var(--fab-libre); }
+  /* Mientras comparto mi pantalla todo sube 84 px y la burbuja queda debajo del cuadro, en el renglón de la barra de compartir. */
+  body:has(.pantalla-barra.compartiendo) .chat-marco { --fab-libre: 18px; }
+}
+/* En el teléfono ese sitio es del cuadro y del teclado: no hay burbuja y su menú sale debajo del «?» de la barra. */
+@media (max-width: 899px) {
+  .fab-general-caja.en-chat { top: var(--menu-arriba, 60px); bottom: auto; right: env(safe-area-inset-right, 0px); }
+  .fab-general-caja.en-chat .fab-general { display: none; }
+  .fab-general-caja.en-chat .fab-menu { flex-direction: column; max-height: calc(var(--chat-alto, 100dvh) - var(--menu-arriba, 60px)); overflow-y: auto; padding: 8px 10px 20px 20px; }
+  .fab-general-caja.en-chat .fab-opcion { min-height: 44px; font-size: 15px; }
+  .fab-general-caja.en-chat .fab-menu .switch-panel:not(.en-pagina) { position: fixed; top: calc(var(--menu-arriba, 60px) + 8px); right: 10px; bottom: auto; left: 10px; width: auto; max-width: none; max-height: calc(var(--chat-alto, 100dvh) - var(--menu-arriba, 60px) - 16px); }
+}
+
 /* ---- Teléfono y pantallas estrechas: una cosa a la vez, y todo se puede tocar con el dedo ---- */
 @media (max-width: 899px) {
   .chat-barra-texto { display: none; }

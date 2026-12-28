@@ -1,7 +1,6 @@
 import { appForPath } from "@/lib/app-for-path";
 import { MODULES } from "@/lib/constants";
 import type { Idioma } from "@/lib/idioma";
-import { enElChat } from "@/lib/chat/entrada";
 import { cookieDeEnsenanza, ensenanzaDeLasCookies } from "@/lib/ensenanza-general";
 import { cookieDeCapacitacion } from "@/lib/timetracker/capacitacion";
 import { olvidaPractica } from "@/lib/practica/fetch-de-practica";
@@ -30,8 +29,10 @@ export type OpcionGeneral = "ayuda" | "chat" | "tutoriales" | "usuario" | "movil
  * como salía en la franja: el panel pide su lista al pulsarlo y, si la ruta dice que no, se cierra.
  * `ayudaAqui: false` es una pantalla sin Ayuda (el login, `/no-access`…) en la que la burbuja sale solo porque se está
  * dentro de otra persona: ahí no hay Ayuda, Chat ni Modo enseñanza, solo las dos de la suplantación.
+ * `enElChat`: dentro de iFloor Chat sale todo lo demás; la opción «Chat» llevaría a donde ya se está.
  */
-export function opcionesDelBotonGeneral(a: { adminReal: boolean; switchHabilitado: boolean; suplantando?: boolean; ayudaAqui?: boolean }): OpcionGeneral[] {
+export function opcionesDelBotonGeneral(a: { adminReal: boolean; switchHabilitado: boolean; suplantando?: boolean; ayudaAqui?: boolean; enElChat?: boolean }): OpcionGeneral[] {
+  if (a.enElChat) return opcionesDelBotonGeneral({ ...a, enElChat: false }).filter((o) => o !== "chat");
   if (a.suplantando) {
     return a.ayudaAqui === false ? ["usuario", "movil"] : ["ayuda", "chat", "tutoriales", "usuario", "movil", "ensenanza"];
   }
@@ -67,20 +68,17 @@ export function destinoDeLaApp(pathname: string | null | undefined): string {
   return MODULES.find((m) => m.key === clave)?.href ?? "/";
 }
 
-/**
- * ¿Se quita el botón en esta pantalla? En iFloor Chat sí: abajo va el cuadro de escribir, y la Ayuda se abre desde su barra
- * (`EVENTO_ABRIR_AYUDA`; `HelpButton` sigue montado). Dentro de otra persona sale en TODAS (D-243): lleva la vuelta.
- */
-export function sinBotonGeneral(pathname: string | null, suplantando: boolean): boolean {
-  return !suplantando && enElChat(pathname);
-}
-
 /** La pantalla de Tutoriales, a donde lleva la opción del menú (D-913). */
 export const RUTA_TUTORIALES = "/home/tutorials";
 
 /** La burbuja pide abrir la Ayuda o el Chat; cada uno sigue siendo su componente (el formulario, el hilo). */
 export const EVENTO_ABRIR_AYUDA = "rtg:abrir-ayuda";
 export const EVENTO_ABRIR_CHAT = "rtg:abrir-chat";
+/**
+ * En el teléfono, dentro de iFloor Chat abajo va el cuadro de escribir (y el teclado): el «?» de su barra pide abrir ESTE
+ * mismo menú, que sale debajo de él. `detail: number`, los px desde arriba donde empieza.
+ */
+export const EVENTO_ABRIR_MENU = "rtg:abrir-menu-general";
 /** El chat cuenta sus no leídos y la burbuja general los enseña (`detail: number`). */
 export const EVENTO_CHAT_SIN_LEER = "rtg:chat-sin-leer";
 
