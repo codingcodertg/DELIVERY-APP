@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FilaDeResumen } from "@/lib/chat/contrato";
+import { SIN_PARTE_2, type FilaDeResumen } from "@/lib/chat/contrato";
 import { claveDe, huella } from "@/lib/chat/secciones";
 import { PrefsConIdioma } from "@/lib/prefs";
 import { MenuDeFila } from "../AvisosPorCanal";
@@ -18,7 +18,7 @@ const fila = (id: string, mas: Partial<FilaDeResumen> = {}): FilaDeResumen => ({
 });
 const FILAS = [fila("general", { es_general: true }), fila("ventas", { destacado: true, seccion: "Obras", sin_leer: 2 }), fila("norte", { seccion: "Obras" }), fila("sur", { seccion: "Obras", sin_leer: 1 }), fila("ana", { tipo: "directo", seccion: "Clientes" })];
 function pinta(que: React.ReactElement, telefono = false) {
-  const estado = [{ t: "resumen", filas: FILAS } as const, { t: "capacidades", hay: { hilos: true, reacciones: true, archivos: true, buscar: true } } as const].reduce(reductor, estadoInicial("yo"));
+  const estado = [{ t: "resumen", filas: FILAS } as const, { t: "capacidades", hay: { ...SIN_PARTE_2, hilos: true, reacciones: true, archivos: true, buscar: true } } as const].reduce(reductor, estadoInicial("yo"));
   const entorno = { chat: { estado, hace: {} }, yo: "yo", soyAdmin: false, vistaAdmin: false, telefono, nombreDe: (x: string) => x, nombreDeFila: (f: FilaDeResumen) => f.nombre } as unknown as Entorno;
   return renderToStaticMarkup(createElement(PrefsConIdioma, { lang: "es" } as ComponentProps<typeof PrefsConIdioma>, createElement(ProveedorDelEntorno, { value: entorno }, que)));
 }
