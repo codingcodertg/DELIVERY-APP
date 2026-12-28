@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  CLAVE_ENSENANZA, EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA,
+  CLAVE_ENSENANZA, EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_ABRIR_MENU, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA,
   destinoDeLaApp, escribeEnsenanza, leeEnsenanza, opcionesDelBotonGeneral,
 } from "./boton-general";
 
@@ -23,6 +23,13 @@ describe("las opciones de la burbuja general", () => {
     expect(opcionesDelBotonGeneral({ adminReal: true, switchHabilitado: false })).toEqual(["ayuda", "chat", "tutoriales", "movil", "ensenanza"]);
     expect(opcionesDelBotonGeneral({ adminReal: true, switchHabilitado: true })).toEqual(["ayuda", "chat", "tutoriales", "usuario", "movil", "ensenanza"]);
   });
+
+  it("dentro de iFloor Chat, lo mismo menos «Chat»: ya se está ahí", () => {
+    const enElChat = true;
+    expect(opcionesDelBotonGeneral({ adminReal: false, switchHabilitado: true, enElChat })).toEqual(["ayuda", "tutoriales", "ensenanza"]);
+    expect(opcionesDelBotonGeneral({ adminReal: true, switchHabilitado: true, enElChat })).toEqual(["ayuda", "tutoriales", "usuario", "movil", "ensenanza"]);
+    expect(opcionesDelBotonGeneral({ adminReal: false, switchHabilitado: false, suplantando: true, enElChat })).toEqual(["ayuda", "tutoriales", "usuario", "movil", "ensenanza"]);
+  });
 });
 
 describe("a dónde se cae al cambiar de usuario o al volver: la portada de la app en la que se está", () => {
@@ -37,6 +44,8 @@ describe("a dónde se cae al cambiar de usuario o al volver: la portada de la ap
     expect(destinoDeLaApp("/customers/1")).toBe("/customers");
     expect(destinoDeLaApp("/home")).toBe("/home");
     expect(destinoDeLaApp("/home/switch-user")).toBe("/home");
+    // El chat se cierra dentro de otra persona: se cae al hub, y al volver también.
+    for (const r of ["/home/chat", "/home/chat/ajustes", "/home/chat/administrador"]) expect(destinoDeLaApp(r)).toBe("/home");
     expect(destinoDeLaApp(null)).toBe("/");
     expect(destinoDeLaApp("")).toBe("/");
   });
@@ -79,7 +88,7 @@ describe("puerta: la burbuja general en el layout raíz, y Ayuda y Chat se abren
     expect(burbuja).toContain("const ayudaAqui = ayudaEnLaRuta(pathname);");
     expect(burbuja).toContain("const sale = burbujaEnLaRuta(pathname, suplantando);");
     expect(burbuja).toContain("if (!sale) return null;");
-    expect(burbuja).toContain("const opciones = opcionesDelBotonGeneral({ adminReal: servidor.adminReal, switchHabilitado: servidor.habilitado, suplantando, ayudaAqui });");
+    expect(burbuja).toContain("const opciones = opcionesDelBotonGeneral({ adminReal: servidor.adminReal, switchHabilitado: servidor.habilitado, suplantando, ayudaAqui, enElChat: dentroDelChat });");
     expect(burbuja).toContain("{opciones.map(opcion)}");
     expect(burbuja).toContain('className={"fab-general" + (abierto ? " abierto" : "") + (viendo ? " viendo-como" : "")}');
   });
@@ -97,6 +106,23 @@ describe("puerta: la burbuja general en el layout raíz, y Ayuda y Chat se abren
     expect(layout).toContain("<HelpButton sinBurbuja />");
     expect(layout).toContain("<ChatFlotante sinBurbuja />");
     expect(layout).toContain("<BotonGeneral />");
+  });
+
+  it("en iFloor Chat sale igual, con su hueco junto al cuadro; en el teléfono la abre el «?» de la barra", () => {
+    expect(EVENTO_ABRIR_MENU).toBe("rtg:abrir-menu-general");
+    expect(burbuja).toContain("window.addEventListener(EVENTO_ABRIR_MENU, alPedir);");
+    expect(burbuja).not.toContain("sinBotonGeneral");
+    // Dentro de otra persona no lleva la clase que la quita en el teléfono: la vuelta no puede faltar (D-243).
+    expect(burbuja).toContain('(viendo ? " viendo-como" : dentroDelChat ? " en-chat" : "")');
+    const marco = sinComentarios(leer("src/components/chat/MarcoDelChat.tsx"));
+    expect(marco).toContain("new CustomEvent(EVENTO_ABRIR_MENU, {");
+    expect(marco).not.toContain("EVENTO_ABRIR_AYUDA");
+    const css = leer("src/app/home/chat/chat.css");
+    const computadora = css.slice(css.indexOf("@media (min-width: 900px) {\n  .chat-barra-menu"));
+    expect(computadora).toContain(".chat-barra-menu { display: none; }");
+    expect(computadora).toContain(".chat-dos > :last-child :is(.chat-cuadro, .chat-sin-cuadro) { padding-right: var(--fab-libre); }");
+    expect(computadora).toContain(".chat-cuerpo :is(.chat-admin-pagina, .chat-admin-rollo) { padding-bottom: var(--fab-libre); }");
+    expect(css).toMatch(/@media \(max-width: 899px\) \{\n {2}\.fab-general-caja\.en-chat \{ top:[^}]*\}\n {2}\.fab-general-caja\.en-chat \.fab-general \{ display: none; \}/);
   });
 
   it("el chat le manda sus no leídos y la burbuja los enseña cerrada y en la opción", () => {
