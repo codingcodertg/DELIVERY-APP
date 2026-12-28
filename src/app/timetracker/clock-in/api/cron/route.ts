@@ -140,7 +140,7 @@ export async function GET(req: Request) {
     destinatarios.length
       ? q(`push_subscriptions?select=id,employee_id,endpoint,p256dh,auth&employee_id=in.(${destinatarios.join(",")})`)
       : Promise.resolve([] as Row[]),
-    q(`notifications?select=employee_id,type&created_at=gte.${todayStartIso}`),
+    lee(`notifications?select=employee_id,type&created_at=gte.${todayStartIso}`),
     q(`exceptions?select=employee_id,left_at,returned_at&reason=eq.lunch&left_at=gte.${weekStartIso}`),
     // Horas extra de más (matriz 2026-12-07): una vez por persona y SEMANA, así que se mira la semana entera.
     q(`notifications?select=employee_id,type&type=like.mgr_excess_overtime*&created_at=gte.${weekStartIso}`),
@@ -190,7 +190,7 @@ export async function GET(req: Request) {
   for (const [id, lunch] of lunchMinByEmp) {
     workedMin.set(id, Math.max(0, (workedMin.get(id) ?? 0) - lunch));
   }
-  const already = new Set([...sentRaw, ...sentWeekOt].map((n) => `${n.employee_id}|${n.type}`));
+  const already = new Set([...(sentRaw ?? []), ...sentWeekOt].map((n) => `${n.employee_id}|${n.type}`));
 
   let fired = 0;
   async function send(subs: Sub[], recipientId: string, companyId: string, dedupKey: string, body: string, url = "/timetracker") {
@@ -217,14 +217,17 @@ export async function GET(req: Request) {
 
   // Puntualidad (el dueño, 2026-12-28): solo a los gerentes de la tienda del empleado, nunca a los administradores. Sin
   // gerente que lo reciba no se manda a nadie: se cuenta aquí y el admin lo ve en Notification Center → Settings.
+  const losRecibian = new Set(emps.filter((e) => e.role === "owner").map((e) => e.id!));
   const sinGerente = new Map<string, SinDestinatario>();
   async function avisaAlGerente(companyId: string, msgType: AvisoDePuntualidad, empleadoId: string, dedupSubject: string, params: Record<string, string | number>) {
-    if (!personas) return;
+    // Sin saber quién es gerente, o qué salió ya hoy, espera a la vuelta siguiente.
+    if (!personas || !sentRaw) return;
     const destino = gerentesDelQueLlegaTarde(empleadoId, personas, nombreDeSitio);
     if (destino.motivo) { sinGerente.set(empleadoId, destino.motivo); return; }
     const dk = `${msgType}:${dedupSubject}`;
-    // Si hoy ya salió a otra persona (los administradores, antes de este cambio; o el gerente de antes), no sale otra vez.
-    if (sentRaw.some((n) => n.type === dk && !destino.gerentes.includes(n.employee_id!))) return;
+    // Si hoy ya salió a los administradores (antes de publicarse este cambio), no sale otra vez. Solo cuentan SUS filas, y
+    // nunca la de quien llega tarde: una fila a nombre de otro no calla el aviso (hasta la 467 cada quien podía crear la suya).
+    if (sentRaw.some((n) => n.type === dk && n.employee_id !== empleadoId && losRecibian.has(n.employee_id!))) return;
     for (const g of destino.gerentes) {
       if (already.has(`${g}|${dk}`)) continue;
       await send(subsByEmp.get(g) ?? [], g, companyId, dk, notifyText(msgType, lang(g), params), "/home/notificaciones");

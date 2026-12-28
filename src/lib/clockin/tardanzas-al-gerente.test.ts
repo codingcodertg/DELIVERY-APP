@@ -58,6 +58,32 @@ describe("llegó tarde", () => {
     await corre();
     expect(quienTiene("mgr_late")).toEqual(["admin", "g-pharr"]);
   });
+  it("quien llega tarde no puede callar su aviso creando antes la fila a su nombre (ni la de un compañero)", async () => {
+    b.tablas.scheduled_shifts = [turno("ana")];
+    b.tablas.notifications = [
+      { employee_id: "ana", type: "mgr_late:ana:t-ana", created_at: T("08:01") },
+      { employee_id: "sin", type: "mgr_late:ana:t-ana", created_at: T("08:01") },
+    ];
+    await corre(); await corre();
+    expect(quienTiene("mgr_late")).toEqual(["ana", "g-pharr", "sin"]);
+  });
+  it("tampoco si quien llega tarde es administrador en Time Tracker", async () => {
+    b.tablas.profiles.find((p) => p.id === "robert")!.store_id = "s-pha";
+    b.tablas.scheduled_shifts = [turno("robert")];
+    b.tablas.notifications = [{ employee_id: "robert", type: "mgr_late:robert:t-robert", created_at: T("08:01") }];
+    await corre();
+    expect(quienTiene("mgr_late")).toEqual(["g-pharr", "robert"]);
+  });
+  it("si no se puede leer lo ya enviado, espera: no avisa dos veces", async () => {
+    b.tablas.scheduled_shifts = [turno("ana")];
+    await corre();
+    b.fallos["notifications:select"] = "timeout";
+    vi.setSystemTime(new Date(T("08:15")));
+    await corre();
+    b.fallos = {};
+    await corre();
+    expect(quienTiene("mgr_late")).toEqual(["g-pharr"]);
+  });
   it("sin gerente que lo reciba (sin tienda, o es el propio gerente) no va a nadie, tampoco al admin, y queda contado", async () => {
     b.tablas.scheduled_shifts = [turno("sin"), turno("g-bro")];
     expect((await corre()).sinGerente).toBe(2);
