@@ -54946,3 +54946,9 @@ conversación, aunque no siga el hilo. Antes salía en la conversación y no avi
 **Sin la 450:** se elige el nivel de cada canal y se silencia; no se ofrecen el valor general ni la casilla de los hilos.
 
 **Se deja propuesto, sin hacer:** pausar, horario, silenciar un rato, palabras clave y un ajuste distinto en el teléfono.
+
+## D-NEXT · Chat: la notificación enseña quién escribe y el mensaje (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «en las notificaciones en vez de decir new message que muestre el actual message».
+**Cambio:** `DETALLE_DEL_AVISO` pasa de «neutro» a «texto»: autor (y #canal) y los primeros 140 caracteres; si solo hay archivos, «Envió un archivo».
+**Qué supone:** el texto se ve en la pantalla bloqueada y pasa por el servicio de avisos de cada teléfono o navegador. Un mensaje borrado antes de que salga el aviso no se manda; el que ya salió no se retira.
