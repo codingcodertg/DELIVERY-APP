@@ -148,3 +148,50 @@ describe("un mensaje con órdenes o rutas", () => {
     expect(html).not.toContain("disabled");
   });
 });
+
+describe("el formato de un mensaje", () => {
+  const CUERPO = "Hola *a todas*\n- [la lista](https://ejemplo.test/a)\n- <b>@Ana Prueba</b>\n> `x`";
+  const m = (meta: Record<string, unknown>, mas: Partial<Mensaje> = {}): Mensaje => ({
+    id: "m1", seq: 1, conversacion_id: "c", autor_id: "yo", autor_nombre: "Ana Prueba", cuerpo: CUERPO, hilo_de: null, tambien_al_canal: false,
+    menciones: ["ana"], mencion_masiva: null, tipo: "normal", meta, creado_en: "2026-12-26T12:00:00Z", editado_en: null, borrado_en: null, ...mas,
+  });
+  const pinta = (que: ReactNode, telefono = false) => renderToStaticMarkup(createElement(PrefsConIdioma, { lang: "es" } as ComponentProps<typeof PrefsConIdioma>,
+    createElement(ProveedorDelEntorno, { value: { chat: { estado: { ...estadoInicial("yo"), capacidades: SIN_PARTE_2 }, hace: {} }, yo: "yo", telefono, nombreDe: () => "Ana Prueba" } as unknown as Entorno }, createElement(ProveedorDeRegistros, null, que))));
+  const enLista = (x: Mensaje) => pinta(createElement(MensajeEnLista, { m: x, cabeza: true, resaltado: false, conTab: true, a: { acciones: () => [], reacciono: false } as unknown as Acciones }));
+  const edita = (x: Mensaje, telefono = false) => pinta(createElement(Edicion, { m: x, candidatos: [], onCerrar: () => {} }), telefono);
+  const CON_FORMATO = '<div class="chat-texto chat-fmt"><p>Hola <strong>a todas</strong></p><ul><li><a href="https://ejemplo.test/a" title="https://ejemplo.test/a" target="_blank" rel="noopener noreferrer">la lista</a></li>'
+    + '<li>&lt;b&gt;<span class="chat-mencion">@Ana Prueba</span>&lt;/b&gt;</li></ul><blockquote><code>x</code></blockquote>';
+
+  it("con la marca, en elementos; sin ella, exactamente lo que se escribió", () => {
+    expect(enLista(m({ f: 1 }))).toContain(CON_FORMATO + "</div>");
+    expect(enLista(m({ f: 1 }, { editado_en: "2026-12-26T13:00:00Z" }))).toContain(CON_FORMATO + "<p><small> (editado)</small></p></div>");
+    for (const meta of [{}, { f: true }]) {
+      const html = enLista(m(meta));
+      expect(html).toContain('<p class="chat-texto">Hola *a todas*\n- [la lista](');
+      expect(html).not.toMatch(/<strong>a todas|<ul>|<blockquote>|<code>/);
+    }
+  });
+  it("un texto sin marcas se pinta igual con formato que sin él", () => {
+    const texto = (html: string) => /<p class="chat-texto">[^]*?<\/p>/.exec(html)?.[0];
+    const x = { cuerpo: "Hola @Ana Prueba, 2*3*4\n\nve https://ejemplo.test/a_b.", editado_en: "2026-12-26T13:00:00Z" };
+    expect(texto(enLista(m({ f: 1 }, x)))).toBe(texto(enLista(m({}, x))));
+    expect(texto(enLista(m({ f: 1 }, x)))).toContain("(editado)");
+  });
+  it("también mientras sale", () => {
+    const sale = (formato?: boolean) => pinta(createElement(Saliendo, { p: { id: "p", conversacion_id: "c", cuerpo: "*ya*", menciones: [], creado_en: "2026-12-26T12:00:00Z", estado: "enviando", codigo: null, formato } }));
+    expect(sale(true)).toContain('<p class="chat-texto"><strong>ya</strong></p>');
+    expect(sale()).toContain('<p class="chat-texto">*ya*</p>');
+  });
+  it("al editar: la barra solo si nació con formato, y el texto con sus marcas; en el teléfono, detrás de «Aa»", () => {
+    const con = edita(m({ f: 1 })), sin = edita(m({}));
+    expect(con).toContain('role="toolbar"');
+    expect(con.match(/data-marca="/g)).toHaveLength(8);
+    expect(con).toContain('title="Negrita (Ctrl+B)"'); expect(con).toContain('title="Cita (Ctrl+Mayús+9)"');
+    expect(con.match(/data-marca="\w+" aria-label="[^"]+" aria-pressed="true"/g)).toEqual(['data-marca="cita" aria-label="Cita" aria-pressed="true"']);   // el cursor, al final
+    expect(sin).not.toMatch(/toolbar|chat-fmt/);
+    for (const html of [con, sin]) expect(html).toContain("Hola *a todas*\n- [la lista]");
+    const movil = edita(m({ f: 1 }), true);
+    expect(movil).toContain('aria-expanded="false"'); expect(movil).not.toContain("toolbar");
+    expect(edita(m({}), true)).not.toContain("chat-fmt");
+  });
+});

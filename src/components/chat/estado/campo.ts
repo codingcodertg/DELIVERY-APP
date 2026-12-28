@@ -1,5 +1,6 @@
 import type { Persona } from "@/lib/chat/contrato";
-import { filtraPersonas, mencionEnCurso, nombreEscritoAMano, ponMencion } from "@/lib/chat/vista";
+import { aplicaMarca, saltoEnLista, type Marca } from "@/lib/chat/formato";
+import { filtraPersonas, mencionEnCurso, mencionesDelTexto, nombreEscritoAMano, ponMencion } from "@/lib/chat/vista";
 
 /**
  * El campo de escribir con @, sin React ni DOM: qué queda escrito, dónde va el cursor, a quién se mencionó y cuándo sale la
@@ -8,6 +9,8 @@ import { filtraPersonas, mencionEnCurso, nombreEscritoAMano, ponMencion } from "
 export type Elegida = { id: string; nombre: string };
 export interface EstadoDeCampo {
   texto: string; cursor: number; elegidas: Elegida[];
+  /** Dónde acaba lo seleccionado, que empieza en el cursor. Sin él, no hay nada seleccionado. */
+  hasta?: number;
   /** La opción resaltada de la lista. */
   i: number;
   /** El «@» de la mención cuya lista se cerró con Esc. */
@@ -23,10 +26,12 @@ export interface Contexto {
   conArchivos?: boolean;
   /** Hay órdenes o rutas por enviar: igual. */
   conRegistros?: boolean;
+  /** El mensaje lleva formato: valen los atajos y un renglón nuevo sigue la lista. Si no, lo escrito es literal. */
+  formato?: boolean;
   /** Un teclado que compone está a medias: no se le cambia el texto debajo. */
   componiendo?: boolean;
 }
-export interface Tecla { key: string; shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; componiendo?: boolean }
+export interface Tecla { key: string; /** La tecla en sí: con Mayús, la del 7 dice «/» o «&» según el teclado. */ code?: string; shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; componiendo?: boolean }
 export interface TrasTecla {
   estado: EstadoDeCampo; hace: "nada" | "enviar" | "salir" | "editar-ultimo";
   /** El navegador no hace lo suyo con la tecla. */
@@ -59,6 +64,8 @@ function sigueCerrada(e: EstadoDeCampo, texto: string, cursor: number): number |
   return mencionEnCurso(texto, cursor, e.elegidas)?.desde === c ? null : c;
 }
 
+const conTexto = (e: EstadoDeCampo, texto: string, cursor: number): EstadoDeCampo => ({ ...e, texto, cursor, hasta: undefined, i: 0, cerrada: sigueCerrada(e, texto, cursor) });
+
 type AMano = NonNullable<ReturnType<typeof nombreEscritoAMano>>;
 /** Da por elegida a la persona cuyo nombre completo se acaba de escribir a mano, y lo deja escrito como es. */
 function conLaEscrita(e: EstadoDeCampo, { desde, hasta, persona }: AMano): EstadoDeCampo {
@@ -72,32 +79,66 @@ function conLaEscrita(e: EstadoDeCampo, { desde, hasta, persona }: AMano): Estad
 
 /** Cambió el texto: una tecla, un pegado, el corrector del teléfono. */
 export function alEscribir(e: EstadoDeCampo, texto: string, cursor: number, ctx: Contexto): EstadoDeCampo {
-  const nuevo = { ...e, texto, cursor, i: 0, cerrada: sigueCerrada(e, texto, cursor) };
+  const nuevo = conTexto(e, texto, cursor);
   const escrita = ctx.componiendo ? null : nombreEscritoAMano(texto, cursor, e.elegidas, ctx.candidatos, ctx.yo);
   // Solo lo que se acaba de completar: un nombre que ya estaba suelto en el mensaje no se vuelve mención por escribir detrás.
-  return escrita && !e.texto.startsWith(texto.slice(0, escrita.hasta + 1)) ? conLaEscrita(nuevo, escrita) : nuevo;
+  const queda = escrita && !e.texto.startsWith(texto.slice(0, escrita.hasta + 1)) ? conLaEscrita(nuevo, escrita) : nuevo;
+  return ctx.formato && !ctx.componiendo && esUnSalto(e.texto, texto, cursor) ? enSuLista(queda) : queda;
+}
+
+/** Lo único que cambió es un renglón nuevo en el cursor. Se mira el texto y no la tecla: hay teclados de teléfono que no la dicen. */
+const esUnSalto = (antes: string, texto: string, cursor: number): boolean =>
+  texto.length === antes.length + 1 && texto[cursor - 1] === "\n" && antes === texto.slice(0, cursor - 1) + texto.slice(cursor);
+/** El renglón recién abierto sigue la lista en la que estaba o, si su punto estaba vacío, la termina. */
+function enSuLista(e: EstadoDeCampo): EstadoDeCampo {
+  const r = saltoEnLista(e.texto.slice(0, e.cursor - 1) + e.texto.slice(e.cursor), e.cursor - 1);
+  return r ? conTexto(e, r.texto, r.cursor) : e;
+}
+
+// ---- El formato: los botones de la barra y sus atajos ---------------------------------------------------------------
+/** Con Ctrl (o Cmd). Ctrl+K no está: es «saltar a» en todo el chat. Los números, por su tecla y no por lo que escriben con Mayús. */
+export const ATAJOS: Record<Marca, { mayus: boolean; tecla: string }> = {
+  negrita: { mayus: false, tecla: "B" }, cursiva: { mayus: false, tecla: "I" }, tachado: { mayus: true, tecla: "X" }, codigo: { mayus: false, tecla: "E" }, enlace: { mayus: true, tecla: "U" },
+  numerada: { mayus: true, tecla: "7" }, lista: { mayus: true, tecla: "8" }, cita: { mayus: true, tecla: "9" },
+};
+/** AltGr llega como Ctrl+Alt y escribe signos: con Alt no es un atajo. */
+function marcaDeTecla(k: Tecla): Marca | undefined {
+  if (!(k.ctrlKey || k.metaKey) || k.altKey) return undefined;
+  return (Object.keys(ATAJOS) as Marca[]).find((m) => {
+    const { mayus, tecla } = ATAJOS[m];
+    return mayus === !!k.shiftKey && (k.key.toUpperCase() === tecla || k.code === "Digit" + tecla);
+  });
+}
+export function alFormatear(e: EstadoDeCampo, marca: Marca): EstadoDeCampo {
+  const r = aplicaMarca(e.texto, { desde: e.cursor, hasta: e.hasta ?? e.cursor }, marca, e.elegidas);
+  // Al enviar, «_@Nombre_» no cuenta como mención («_» es una letra para vista.ts) y a esa persona no le llegaría: no se pone.
+  if (mencionesDelTexto(r.texto, e.elegidas).length < mencionesDelTexto(e.texto, e.elegidas).length) return e;
+  return { ...conTexto(e, r.texto, r.desde), hasta: r.hasta };
 }
 
 /** El teclado terminó de componer: lo que alEscribir dejó sin mirar, si el nombre acaba justo ahí. */
 export function alTerminarDeComponer(e: EstadoDeCampo, texto: string, cursor: number, ctx: Contexto): EstadoDeCampo {
-  const nuevo = texto === e.texto ? { ...e, cursor } : alEscribir(e, texto, cursor, ctx);
+  const nuevo = texto === e.texto ? { ...e, cursor, hasta: undefined } : alEscribir(e, texto, cursor, ctx);
   const escrita = nombreEscritoAMano(nuevo.texto, nuevo.cursor, nuevo.elegidas, ctx.candidatos, ctx.yo);
   return escrita && escrita.hasta === nuevo.cursor - 1 ? conLaEscrita(nuevo, escrita) : nuevo;
 }
 
-export const alMoverCursor = (e: EstadoDeCampo, cursor: number): EstadoDeCampo => (cursor === e.cursor ? e : { ...e, cursor, i: 0 });
+export const alMoverCursor = (e: EstadoDeCampo, cursor: number, hasta = cursor): EstadoDeCampo =>
+  (cursor === e.cursor ? (hasta === (e.hasta ?? e.cursor) ? e : { ...e, hasta }) : { ...e, cursor, hasta, i: 0 });
 
 /** Se eligió a alguien de la lista (Enter, Tab, clic o toque). */
 export function alElegir(e: EstadoDeCampo, persona: Persona): EstadoDeCampo {
   const curso = mencionEnCurso(e.texto, e.cursor, e.elegidas);
   if (!curso) return e;
-  return { ...ponMencion(e.texto, curso.desde, e.cursor, persona.full_name.trim()), elegidas: conElegida(e.elegidas, persona), i: 0, cerrada: null };
+  return { ...ponMencion(e.texto, curso.desde, e.cursor, persona.full_name.trim()), hasta: undefined, elegidas: conElegida(e.elegidas, persona), i: 0, cerrada: null };
 }
 
 export function alTeclear(e: EstadoDeCampo, k: Tecla, ctx: Contexto): TrasTecla {
   const suya: TrasTecla = { estado: e, hace: "nada", previene: false, frena: false };   // la tecla hace lo del navegador
   if (k.componiendo) return suya;   // escribiendo un acento o con teclado de otro alfabeto
   const nuestra: TrasTecla = { ...suya, previene: true };
+  const marca = ctx.formato ? marcaDeTecla(k) : undefined;
+  if (marca) return { ...nuestra, estado: alFormatear(e, marca) };
   const { abierta, gente, cual, desde } = listaDe(e, ctx);
   if (k.key === "Enter" && k.shiftKey) return suya;   // siempre un renglón nuevo
   if (abierta) {

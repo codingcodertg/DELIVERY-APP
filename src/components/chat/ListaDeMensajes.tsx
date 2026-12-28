@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Persona } from "@/lib/chat/contrato";
+import { cuerpoLlano } from "@/lib/chat/formato";
 import { etiquetaDeDia, renglones } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
@@ -51,7 +52,7 @@ export function ListaDeMensajes({ c, hilera, candidatos, a, resalta, tramo = fal
     const m = mensajes.at(-1);
     if (!m || m.seq <= vistoHasta.current) return;
     vistoHasta.current = m.seq;
-    if (m.autor_id !== yo) setDicho(`${m.autor_nombre}: ${m.cuerpo.slice(0, 200) || t("files", "archivos")}`);
+    if (m.autor_id !== yo) setDicho(`${m.autor_nombre}: ${cuerpoLlano(m).slice(0, 200) || t("files", "archivos")}`);
   }, [mensajes, yo, t]);
 
   return (

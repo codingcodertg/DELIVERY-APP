@@ -431,7 +431,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       async preferencias(c: string, cambios: MisPreferencias) {
         const f = s().filas.find((x) => x.conversacion_id === c);
         if (!f) return;
-        const tenia: MisPreferencias = { avisos: f.avisos, silenciado: f.silenciado, destacado: f.destacado, oculto: f.oculto, avisos_hilos: s().misAvisos?.hilos_en[c] ?? null };
+        const tenia: MisPreferencias = { avisos: f.avisos, silenciado: f.silenciado, destacado: f.destacado, seccion: f.seccion, oculto: f.oculto, avisos_hilos: s().misAvisos?.hilos_en[c] ?? null };
         const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, tenia[k as keyof MisPreferencias]])) as MisPreferencias;
         despacha({ t: "preferencias", c, cambios });
         try { await enOrden(() => fuente.preferencias(c, cambios)); } catch (e) { despacha({ t: "preferencias", c, cambios: antes }); throw e; }
@@ -469,9 +469,14 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       todoLeido(c?: string) {
         for (const f of s().filas) {
           if (c && f.conversacion_id !== c) continue;
-          if (!f.ultimo_seq || (f.sin_leer === 0 && f.menciones === 0)) continue;
-          despacha({ t: "leido", c: f.conversacion_id, hasta: f.ultimo_seq });
-          ritmo.visto(f.conversacion_id, f.ultimo_seq);
+          if (f.sin_leer === 0 && f.menciones === 0) continue;
+          // El número de menciones cuenta también las de los hilos, que pueden ser posteriores al último mensaje de la línea
+          // principal: se marca hasta ahí (la base no deja pasar del último mensaje de la conversación).
+          const enHilos = f.menciones > 0 ? [...s().hilos.values(), ...(s().misHilos ?? [])].filter((h) => h.conversacion_id === f.conversacion_id).map((h) => h.ultimo_seq ?? 0) : [];
+          const hasta = Math.max(f.ultimo_seq ?? 0, ...enHilos);
+          if (!hasta) continue;
+          despacha({ t: "leido", c: f.conversacion_id, hasta });
+          ritmo.visto(f.conversacion_id, hasta);
         }
       },
       /**

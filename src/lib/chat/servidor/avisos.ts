@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { enviaAPersona } from "@/lib/push-de-avisos-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TipoDeConversacion } from "../contrato";
+import { cuerpoLlano } from "../formato";
 import { DETALLE_DEL_AVISO, textoDelAviso, type DetalleDelAviso } from "../reglas";
 
 /**
@@ -43,7 +44,7 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
     if (!avisar.length) return;
     await new Promise((r) => setTimeout(r, ESPERA_ANTES_DE_AVISAR_MS));
     const [m, c, mm, h] = await Promise.all([
-      admin.from("chat_mensajes").select(detalle === "texto" ? "autor_nombre, cuerpo, borrado_en" : "borrado_en").eq("id", p.mensaje_id).maybeSingle(),
+      admin.from("chat_mensajes").select(detalle === "texto" ? "autor_nombre, cuerpo, meta, borrado_en" : "borrado_en").eq("id", p.mensaje_id).maybeSingle(),
       admin.from("chat_conversaciones").select("tipo, nombre, privado").eq("id", p.conversacion_id).maybeSingle(),
       admin.from("chat_miembros").select("user_id, leido_hasta").eq("conversacion_id", p.conversacion_id).in("user_id", avisar),
       p.hilo_de ? admin.from("chat_hilos_seguidos").select("user_id, leido_hasta").eq("raiz_id", p.hilo_de).in("user_id", avisar) : null,
@@ -51,9 +52,11 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
     const error = m.error ?? c.error ?? mm.error ?? h?.error;
     // Si no se puede comprobar que sigue ahí y sin leer, no se avisa.
     if (error) { console.error("[chat/aviso]", error.code); return; }
-    const msg = m.data as { autor_nombre?: string; cuerpo?: string; borrado_en: string | null } | null;
+    const msg = m.data as { autor_nombre?: string; cuerpo?: string; meta?: unknown; borrado_en: string | null } | null;
     const conv = c.data as { tipo: TipoDeConversacion; nombre: string | null; privado: boolean | null } | null;
     if (!msg || msg.borrado_en || !conv) return;
+    // En el aviso no hay negritas: las marcas de formato se quitan. Sin leer («neutro»), sigue sin haber cuerpo.
+    const cuerpo = msg.cuerpo == null ? undefined : cuerpoLlano({ cuerpo: msg.cuerpo, meta: msg.meta });
     // Quien ya no es miembro no tiene fila: tampoco suena.
     // Una respuesta de hilo se lee en su hilo, que tiene su propio puntero: el de la línea principal solo cuenta si salió ahí.
     type Puntero = { user_id: string; leido_hasta: number | string };
@@ -67,7 +70,7 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
     const enEspanol = new Set(((idiomas ?? []) as { id: string; language: string | null }[]).filter((x) => x.language === "es").map((x) => x.id));
     const r = await Promise.allSettled(faltan.map(async (uid) => {
       const aviso = textoDelAviso({
-        conversacion_id: p.conversacion_id, mensaje_id: p.mensaje_id, autor: msg.autor_nombre, cuerpo: msg.cuerpo,
+        conversacion_id: p.conversacion_id, mensaje_id: p.mensaje_id, autor: msg.autor_nombre, cuerpo,
         tipo: conv.tipo, nombre: conv.nombre, privado: conv.privado, es: enEspanol.has(uid),
       }, detalle);
       await mandaElAviso(admin, uid, aviso);

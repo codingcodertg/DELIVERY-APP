@@ -247,6 +247,17 @@ describe("mis avisos (450)", () => {
     await f.preferencias(v.conversacion_id, { avisos: "nada" });
     expect((await canal(f, "ventas")).avisos).toBe("nada");
   });
+  it("favorita y sección: la sección se guarda como en la base (sin espacios en los bordes, 60 letras, vacía es ninguna)", async () => {
+    const f = nueva();
+    const { conversacion_id: c } = await canal(f, "ventas");
+    const queda = async (x: Parameters<FuenteDelChat["preferencias"]>[1]) => { await f.preferencias(c, x); const { destacado, seccion } = await canal(f, "ventas"); return { destacado, seccion }; };
+    expect(await queda({ seccion: "  Obras  " })).toEqual({ destacado: false, seccion: "Obras" });
+    expect(await queda({ destacado: true })).toEqual({ destacado: true, seccion: "Obras" });
+    expect((await queda({ seccion: "x".repeat(80) })).seccion).toHaveLength(60);
+    expect((await queda({ seccion: "   " })).seccion).toBeNull();
+    await queda({ seccion: "Obras" });
+    expect(await queda({ seccion: null, destacado: false })).toEqual({ destacado: false, seccion: null });
+  });
 });
 
 describe("directos y canales", () => {

@@ -5,7 +5,7 @@ import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
 import { avisoDelBot, esDelBot, masOrdenes } from "@/lib/chat/bot";
-import { metaDelEnvio } from "@/lib/chat/meta";
+import { conFormato, metaDelEnvio } from "@/lib/chat/meta";
 import { leeRegistros, textoVisible } from "@/lib/chat/registros";
 import { horaDe, mencionesDelTexto, textoDeError, troceaCuerpo, ultimaRespuesta } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
@@ -14,6 +14,7 @@ import { CampoConMenciones, largoDe, type Borrador } from "./CuadroDeEscribir";
 import { Dialogo, Fallo, Foto, Icono, Pregunta, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
 import { FotoDelBot, MarcaDeBot, ResumenDelBot, textoQueSeLee } from "./bot/MensajeDelBot";
 import type { Pendiente } from "./estado/reductor";
+import { TextoConFormato } from "./formato/TextoConFormato";
 import { HUECOS } from "./HuecosDeLaParte2";
 import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
 import { DeDondeViene } from "./reenviar/DeDondeViene";
@@ -140,7 +141,7 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
           ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
           : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
         <DeDondeViene m={m} />
-        {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
+        {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} formato={conFormato(m.meta)} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
         <ResumenDelBot a={aviso} />
         <TarjetasDelMensaje registros={registros} delBot={delBot} mas={masOrdenes(aviso, registros, t)} />
@@ -208,7 +209,8 @@ export function alMantener(d: Dedo, abre: () => void) {
 }
 
 /** El texto de un mensaje: SIEMPRE nodos de texto; solo una dirección http(s) se vuelve enlace. */
-const Texto = memo(function Texto({ cuerpo, menciones, yo, nombreDe, editado }: { cuerpo: string; menciones: readonly string[]; yo: string; nombreDe: (id: string) => string; editado: string | null }) {
+const Texto = memo(function Texto({ cuerpo, menciones, yo, nombreDe, editado, formato }: { cuerpo: string; menciones: readonly string[]; yo: string; nombreDe: (id: string) => string; editado: string | null; /** Nació con formato. Si no, sus asteriscos se ven. */ formato: boolean }) {
+  if (formato) return <TextoConFormato cuerpo={cuerpo} menciones={menciones} yo={yo} nombreDe={nombreDe} editado={editado} />;
   return (
     <p className="chat-texto">
       {troceaCuerpo(cuerpo, menciones.map((id) => ({ id, nombre: nombreDe(id) })), yo).map((x, i) => (
@@ -231,7 +233,7 @@ export function Saliendo({ p }: { p: Pendiente }) {
       <Foto nombre={nombre} url={chat.estado.personas.get(yo)?.avatar_url} />
       <div className="chat-mensaje-cuerpo">
         <p className="chat-mensaje-autor"><strong>{nombre}</strong> {p.estado === "enviando" && <span className="chat-nota">{t("Sending…", "Enviando…")}</span>}</p>
-        {texto && <Texto cuerpo={texto} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} />}
+        {texto && <Texto cuerpo={texto} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} formato={conFormato(metaDelEnvio(p))} />}
         {!!p.adjuntos?.length && <p className="chat-nota">{p.adjuntos.length === 1 ? p.adjuntos[0].nombre : t(`${p.adjuntos.length} files`, `${p.adjuntos.length} archivos`)}</p>}
         <TarjetasDelMensaje registros={leeRegistros(meta)} />
         {p.estado === "fallo" && (
@@ -263,7 +265,7 @@ export function Edicion({ m, candidatos, onCerrar }: { m: Mensaje; candidatos: r
     <li className="chat-mensaje cabeza editando" data-unsaved="">
       <Foto nombre={m.autor_nombre} url={m.autor_id ? chat.estado.personas.get(m.autor_id)?.avatar_url : null} />
       <div className="chat-mensaje-cuerpo">
-        <CampoConMenciones borrador={b} onCambia={setB} candidatos={candidatos} onIntro={guarda} onEsc={onCerrar} etiqueta={t("Edit message", "Editar mensaje")} enfoca />
+        <CampoConMenciones borrador={b} onCambia={setB} candidatos={candidatos} onIntro={guarda} onEsc={onCerrar} etiqueta={t("Edit message", "Editar mensaje")} enfoca formato={conFormato(m.meta)} />
         <Fallo texto={error} />
         <div className="chat-edicion-pie">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCerrar}>{t("Cancel", "Cancelar")}</button>

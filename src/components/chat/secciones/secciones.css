@@ -1,0 +1,16 @@
+/* iFloor Chat · secciones propias. Los colores son los de globals.css y los --chat-* del marco (chat.css): el oscuro sale solo. */
+.chat-seccion-mia { padding-left: 0; }
+.chat-seccion-mia h3 { flex: 1; min-width: 0; }
+.chat-seccion-plegar { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; min-height: 32px; padding: 0 8px 0 4px; border-radius: 8px; color: inherit; font: inherit; text-align: left; }
+.chat-seccion-plegar:hover { background: var(--line); color: var(--text); }
+.chat-seccion-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* El mismo trazo de «atrás»: abajo si está abierta, a la derecha si está plegada. */
+.chat-seccion-flecha { display: inline-grid; place-items: center; flex: none; width: 16px; transform: rotate(-90deg); }
+.chat-seccion-plegar[aria-expanded="false"] .chat-seccion-flecha { transform: rotate(180deg); }
+
+.chat-mover { margin-top: 4px; }
+.chat-mover .chat-hoja-accion > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chat-mover .chat-hoja-accion[aria-current] { background: var(--accent-soft); font-weight: 600; }
+.chat-mover small { flex: none; color: var(--ink-soft); font-size: 12.5px; font-weight: 400; }
+
+@media (max-width: 899px) { .chat-seccion-plegar { min-height: 44px; } }

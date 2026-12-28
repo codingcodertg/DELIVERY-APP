@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Persona } from "@/lib/chat/contrato";
+import type { Marca } from "@/lib/chat/formato";
 import { mencionesDelTexto } from "@/lib/chat/vista";
-import { alElegir, alEscribir, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo, type Tecla } from "./campo";
+import { alElegir, alEscribir, alFormatear, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo, type Tecla } from "./campo";
 
 const persona = (id: string, full_name: string, mas: Partial<Persona> = {}): Persona =>
   ({ id, full_name, store: null, role: "sales", title: null, avatar_url: null, left_at: null, ...mas });
@@ -18,6 +19,10 @@ function monta(gente: readonly Persona[] = GENTE, mas: Partial<Contexto> = {}, t
   const c = {
     escribe(s: string) { for (const x of s) pon(x); return c; },
     pega(s: string) { pon(s); return c; },
+    /** Selecciona este trozo. */
+    marca(s: string) { const i = e.texto.indexOf(s); e = alMoverCursor(e, i, i + s.length); return c; },
+    boton(m: Marca) { e = alFormatear(e, m); return c; },
+    seleccionado: () => e.texto.slice(e.cursor, e.hasta ?? e.cursor),
     compone(s: string) { for (const x of s) pon(x, true); return c; },
     acaba() { e = alTerminarDeComponer(e, e.texto, e.cursor, ctx); return c; },
     borra(n = 1) { for (; n > 0; n--) e = alEscribir(e, e.texto.slice(0, e.cursor - 1) + e.texto.slice(e.cursor), e.cursor - 1, ctx); return c; },
@@ -333,5 +338,66 @@ describe("Esc", () => {
     const c = monta().escribe("@car"); c.tecla("Escape");
     expect(c.escribe("\n@an").lista()).toEqual(["ana", "beto"]);
     expect(c.va("@car").lista()).toEqual([]);
+  });
+});
+
+describe("formato: los botones, los atajos y las listas", () => {
+  const CON = { formato: true }, NUESTRA = { hace: "nada", previene: true, frena: false }, ctrl = { ctrlKey: true }, conMayus = { ctrlKey: true, shiftKey: true };
+  it("seleccionar y Ctrl+B: la marca, con lo mismo seleccionado; otra vez la quita, y al escribir se sustituye lo seleccionado", () => {
+    const c = monta(GENTE, CON, "un par de cosas").marca("par");
+    expect(c.tecla("b", ctrl)).toEqual(NUESTRA);
+    expect([c.alFinal().ve(), c.marca("par").seleccionado()]).toEqual(["un *par* de cosas|", "par"]);
+    c.tecla("B", { metaKey: true });
+    expect([c.seleccionado(), c.alFinal().ve()]).toEqual(["par", "un par de cosas|"]);
+  });
+  it("abrir la marca, escribir dentro y salir con el mismo atajo; Enter envía el texto con sus marcas", () => {
+    const c = monta(GENTE, CON).escribe("hola "); c.tecla("b", ctrl);
+    c.escribe("ya"); expect(c.ve()).toBe("hola *ya|*");
+    c.tecla("b", ctrl); c.escribe(" voy"); expect(c.ve()).toBe("hola *ya* voy|");
+    expect(c.tecla("Enter")).toEqual(ENVIA);
+    expect(c.enviados).toEqual([{ texto: "hola *ya* voy", menciones: [] }]);
+  });
+  it.each([
+    ["i", ctrl, "_x_"], ["X", conMayus, "~x~"], ["e", ctrl, "`x`"], ["U", conMayus, "[x](https://)"], ["/", { ...conMayus, code: "Digit7" }, "1. x"], ["(", { ...conMayus, code: "Digit8" }, "- x"], ["9", { ...conMayus, code: "Digit9" }, "> x"],
+  ])("Ctrl con «%s»", (k, m, r) => { const c = monta(GENTE, CON, "x").marca("x"); expect(c.tecla(k, m)).toEqual(NUESTRA); expect(c.ve().replace("|", "")).toBe(r); });
+  it("no pisa lo que ya hay: Ctrl+K, AltGr, sin Ctrl, componiendo; y sin formato ningún atajo es nuestro", () => {
+    const c = monta(GENTE, CON, "x").marca("x");
+    for (const [k, m] of [["k", ctrl], ["K", conMayus], ["e", { ctrlKey: true, altKey: true }], ["b", {}], ["B", { shiftKey: true }], ["b", { ctrlKey: true, componiendo: true }], ["B", conMayus], ["7", { ...ctrl, code: "Digit7" }]] as const) expect([k, c.tecla(k, m)]).toEqual([k, NADA]);
+    const d = monta(GENTE, {}, "x").marca("x");
+    expect(d.tecla("b", ctrl)).toEqual(NADA);
+    expect(d.ve()).toBe("|x");
+  });
+  it("marcar una mención la envuelve entera y sigue siendo una mención", () => {
+    const c = monta(GENTE, CON).escribe("@car"); c.tecla("Enter");
+    c.marca("Carla").boton("negrita");
+    expect([c.alFinal().ve(), c.lista(), c.menciones()]).toEqual(["*@Carla Muestra* |", [], ["carla"]]);
+  });
+  it("ninguna marca hace perder una mención al enviar", () => {
+    for (const m of ["negrita", "cursiva", "tachado", "lista", "numerada", "cita"] as const) {
+      const c = monta(GENTE, CON).escribe("@car"); c.tecla("Enter");
+      c.marca("@Carla Muestra").boton(m);
+      expect([m, c.menciones()]).toEqual([m, ["carla"]]);
+    }
+  });
+  it("lista en el teléfono: Enter la sigue y en un punto vacío la termina", () => {
+    const c = monta(GENTE, { ...CON, telefono: true }).boton("lista").escribe("uno");
+    expect(c.tecla("Enter")).toEqual(NADA); expect(c.ve()).toBe("- uno\n- |");
+    c.escribe("dos"); c.tecla("Enter"); c.tecla("Enter");
+    expect(c.ve()).toBe("- uno\n- dos\n|");
+    c.tecla("Enter"); expect(c.ve()).toBe("- uno\n- dos\n\n|");
+  });
+  it("en la computadora la sigue Mayús+Enter; Enter envía, también en una lista", () => {
+    const c = monta(GENTE, CON).escribe("1. uno");
+    c.tecla("Enter", { shiftKey: true }); expect(c.ve()).toBe("1. uno\n2. |");
+    c.escribe("@carla muestra"); c.tecla("Enter", { shiftKey: true });
+    expect([c.ve(), c.menciones()]).toEqual(["1. uno\n2. @Carla Muestra\n3. |", ["carla"]]);
+    c.escribe("fin"); expect(c.tecla("Enter")).toEqual(ENVIA);
+  });
+  it("ni al borrar, ni al pegar varios renglones, ni componiendo, ni sin formato se añade una viñeta", () => {
+    expect(monta(GENTE, CON, "- uno\nx").borra().ve()).toBe("- uno\n|");
+    expect(monta(GENTE, CON, "- uno").pega("\ndos").ve()).toBe("- uno\ndos|");
+    expect(monta(GENTE, CON, "- uno").compone("\n").ve()).toBe("- uno\n|");
+    const c = monta(GENTE, { telefono: true }, "- uno"); c.tecla("Enter");
+    expect(c.ve()).toBe("- uno\n|");
   });
 });

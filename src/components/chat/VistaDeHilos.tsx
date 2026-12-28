@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { cuantasNuevas, cuantasRespuestas, recorte, tieneNuevas } from "@/lib/chat/hilos";
 import type { MiHilo } from "@/lib/chat/contrato";
+import { cuerpoLlano } from "@/lib/chat/formato";
 import { ultimaRespuesta } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
@@ -63,7 +64,7 @@ function FilaDeHilo({ h }: { h: MiHilo }) {
       <span className="chat-hilo-fila-donde"><span>{nombre}</span>{tieneNuevas(h) && <span className="chat-num">{cuantasNuevas(h.nuevas, t)}</span>}</span>
       <span className="chat-hilo-fila-texto">
         {h.raiz_borrada || raiz === null ? <em>{t("This message was deleted", "Este mensaje se borró")}</em>
-          : raiz ? <><strong>{raiz.autor_nombre}</strong> {recorte(raiz.cuerpo) || t("(files)", "(archivos)")}</> : t("Loading…", "Cargando…")}
+          : raiz ? <><strong>{raiz.autor_nombre}</strong> {recorte(cuerpoLlano(raiz)) || t("(files)", "(archivos)")}</> : t("Loading…", "Cargando…")}
       </span>
       <small>{cuantasRespuestas(h.respuestas, t)}{h.ultima_en && <> · {ultimaRespuesta(h.ultima_en, isoInTZ(new Date()), lang)}</>}</small>
     </button>

@@ -1,27 +1,39 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { RUTA_DE_ADMINISTRADOR, RUTA_DE_AJUSTES, RUTA_DEL_CHAT, urlDeConversacion, type FilaDeResumen } from "@/lib/chat/contrato";
 import { hilosConNuevas } from "@/lib/chat/hilos";
-import { conAlgoNuevo, cuandoCorto, numeroDe, ordenaBarra, textoDelNumero, tieneNuevo } from "@/lib/chat/vista";
+import { armaBarra, pliega } from "@/lib/chat/secciones";
+import { conAlgoNuevo, cuandoCorto, numeroDe, textoDelNumero, tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { MenuDeFila, SenalDeAvisos, alPedirMenu, type Punto } from "./AvisosPorCanal";
 import { Icono, Menu, Signo, useCapacidades, useEntorno } from "./Comunes";
 import type { Dedo } from "./Mensaje";
+import { CabeceraDeSeccion, VentanaDeSecciones, type VentanaDeSeccion } from "./secciones/Secciones";
+import { useSecciones } from "./secciones/useSecciones";
 
 /** Un clic normal cambia de conversación aquí; con Ctrl, rueda, etc., el navegador abre la dirección como siempre. */
 export const clicNormal = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-/** La lista: canales y directos, con lo nuevo en negrita y el número de lo que me toca a mí. */
-export function BarraLateral({ abierta, enHilos = false, enNoLeidos = false }: { abierta: string | null; enHilos?: boolean; /** Fase 3: está abierta la vista «No leídos». */ enNoLeidos?: boolean }) {
+interface Donde { abierta: string | null; enHilos?: boolean; /** Fase 3: está abierta la vista «No leídos». */ enNoLeidos?: boolean; /** false: no toca lo guardado en el aparato (la página de piezas). */ recuerda?: boolean }
+/** La lista: favoritos, mis secciones, canales y directos, con lo nuevo en negrita y el número de lo que me toca a mí. */
+export function BarraLateral(donde: Donde) {
+  const { yo } = useEntorno();
+  return <Barra key={yo} {...donde} />;   // lo del aparato es de cada persona
+}
+
+function Barra({ abierta, enHilos = false, enNoLeidos = false, recuerda = true }: Donde) {
   const { t } = usePrefs();
-  const { chat, soyAdmin, vistaAdmin, telefono, nombreDeFila, abre } = useEntorno();
+  const { chat, yo, soyAdmin, vistaAdmin, telefono, nombreDeFila, abre } = useEntorno();
   const hay = useCapacidades();
   const { filas, resumen } = chat.estado;
-  const { sinLeer, canales, directos } = ordenaBarra(filas, { nombre: nombreDeFila, abierta, noLeidosArriba: telefono });
+  const { aparato, cambia } = useSecciones(yo, recuerda);
+  const { sinLeer, favoritos, secciones, canales, directos, hayDirectos } = armaBarra(filas, { nombre: nombreDeFila, abierta, noLeidosArriba: telefono, aparato });
   const [menu, setMenu] = useState<{ c: string; en: Punto } | null>(null);
+  const [ventana, setVentana] = useState<VentanaDeSeccion | null>(null);
+  const id = useId();
   const fila = (f: FilaDeResumen) => <Fila key={f.conversacion_id} f={f} abierta={f.conversacion_id === abierta} alMenu={(en) => setMenu({ c: f.conversacion_id, en })} />;
 
   return (
@@ -51,24 +63,34 @@ export function BarraLateral({ abierta, enHilos = false, enNoLeidos = false }: {
         {resumen === "listo" && (
           <>
             {hay.hilos && <FilaDeHilos aqui={enHilos} />}
+            <FilaDeNoLeidos aqui={enNoLeidos} />
             {sinLeer.length > 0 && <Seccion titulo={t("Unread", "Sin leer")}><ul>{sinLeer.map(fila)}</ul></Seccion>}
+            {favoritos.length > 0 && <Seccion titulo={<><Icono de="estrella" tam={14} /> {t("Favorites", "Favoritos")}</>}><ul>{favoritos.map(fila)}</ul></Seccion>}
+            {secciones.map((s, i) => (
+              <section key={s.clave} className="chat-seccion">
+                <CabeceraDeSeccion nombre={s.nombre} plegada={s.plegada} lista={id + i} onPliega={() => cambia((g) => pliega(g, s.clave, !s.plegada))}
+                  onNombre={() => setVentana({ clase: "nombre", de: s })} onQuitar={() => setVentana({ clase: "quitar", de: s })} />
+                <ul id={id + i}>{s.filas.map(fila)}</ul>
+              </section>
+            ))}
             <Seccion titulo={t("Channels", "Canales")} mas={soyAdmin ? { etiqueta: t("Create a channel", "Crear un canal"), hace: () => abre("crear") } : undefined}>
               <ul>{canales.map(fila)}</ul>
               <button type="button" className="chat-lado-explorar" onClick={() => abre("explorar")}><span className="chat-signo"><Icono de="buscar" tam={16} /></span>{t("Browse channels", "Explorar canales")}</button>
             </Seccion>
             <Seccion titulo={t("Direct messages", "Mensajes directos")} mas={{ etiqueta: t("New message", "Mensaje nuevo"), hace: () => abre("mensaje") }}>
               {directos.length > 0 ? <ul>{directos.map(fila)}</ul>
-                : sinLeer.every((f) => f.tipo === "canal") && <p className="chat-nota">{t("Write to someone with the + button.", "Escríbele a alguien con el botón +.")}</p>}
+                : !hayDirectos && <p className="chat-nota">{t("Write to someone with the + button.", "Escríbele a alguien con el botón +.")}</p>}
             </Seccion>
           </>
         )}
       </div>
-      {menu && <MenuDeFila key={menu.c + menu.en.x + "," + menu.en.y} c={menu.c} en={menu.en} onCerrar={() => setMenu(null)} />}
+      {menu && <MenuDeFila key={menu.c + menu.en.x + "," + menu.en.y} c={menu.c} en={menu.en} onCerrar={() => setMenu(null)} alMover={() => { setMenu(null); setVentana({ clase: "mover", c: menu.c }); }} />}
+      {ventana && <VentanaDeSecciones cual={ventana} aparato={aparato} cambia={cambia} onCerrar={() => setVentana(null)} />}
     </nav>
   );
 }
 
-function Seccion({ titulo, mas, children }: { titulo: string; mas?: { etiqueta: string; hace: () => void }; children: React.ReactNode }) {
+function Seccion({ titulo, mas, children }: { titulo: React.ReactNode; mas?: { etiqueta: string; hace: () => void }; children: React.ReactNode }) {
   return (
     <section className="chat-seccion">
       <div className="chat-seccion-cabeza">
@@ -91,6 +113,21 @@ function FilaDeHilos({ aqui }: { aqui: boolean }) {
       <span className="chat-signo"><Icono de="hilo" tam={16} /></span>
       <span className="chat-fila-nombre">{t("Threads", "Hilos")}</span>
       {n > 0 && <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} with new replies`, `${n} con respuestas nuevas`)}</span></span>}
+    </a>
+  );
+}
+
+/** La vista «No leídos», con cuántas conversaciones tienen algo nuevo. */
+function FilaDeNoLeidos({ aqui }: { aqui: boolean }) {
+  const { t } = usePrefs();
+  const { chat, veNoLeidos } = useEntorno();
+  const n = conAlgoNuevo(chat.estado.filas);
+  return (
+    <a href={RUTA_DEL_CHAT + "?v=noleidos"} className={"chat-fila chat-fila-noleidos" + (n > 0 ? " nueva" : "")} aria-current={aqui ? "page" : undefined}
+      onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); veNoLeidos(true); } }}>
+      <span className="chat-signo"><Icono de="noleido" tam={16} /></span>
+      <span className="chat-fila-nombre">{t("Unreads", "No leídos")}</span>
+      {n > 0 && <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} conversations with something new`, `${n} conversaciones con algo nuevo`)}</span></span>}
     </a>
   );
 }

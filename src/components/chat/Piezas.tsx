@@ -48,6 +48,9 @@ const MENSAJES = [
   msj(3, "larga", "<b>Esto se pinta tal cual</b>, y https://ejemplo.test/" + "una-direccion-muy-larga-".repeat(8)),
   msj(4, OTRA, "@Alma Demo ¿lo confirmas con el cliente?", { menciones: [YO] }), msj(5, "nadie", "Un mensaje de alguien que ya no está."),
 ];
+/** Lo mismo escrito con la marca de formato y sin ella (uno de antes, o de un bot): el segundo enseña sus signos. */
+const FORMATEADO = "*Negrita*, _cursiva_, ~tachado~, `código` y [un enlace](https://ejemplo.test/lista).\n- Una viñeta\n- Otra, con *_las dos_*\n3. Tres\n4. Cuatro\n> Una cita\n> de dos renglones\nY 2*3*4 se queda igual.";
+const CON_FORMATO = [msj(1, OTRA, FORMATEADO, { meta: { f: 1 } }), msj(2, YO, FORMATEADO), msj(3, YO, "@Ana Prueba *mira esto*:\n- listo", { menciones: [OTRA], meta: { f: 1 }, editado_en: "2026-12-26T15:00:00Z" })];
 const con = (as: Accion[]): EstadoDelChat => as.reduce(reductor, { ...estadoInicial(YO), personas: new Map(PERSONAS.map((p) => [p.id, p])) });
 const base: Accion[] = [{ t: "resumen", filas: FILAS }, { t: "ficha", c: "ventas", ficha: ficha("ventas") }, { t: "miembros", c: "ventas", ids: PERSONAS.map((p) => p.id) }];
 const abierta = (ms: Mensaje[], hayMas = false): Accion[] => [{ t: "abrir", c: "ventas" }, { t: "mensajes", c: "ventas", parte: "primera", mensajes: ms, hayMas }];
@@ -147,6 +150,7 @@ export function Piezas() {
       <Caja titulo={t("Threads", "Hilos")} estado={con([...conHilos, { t: "raices", raices: new Map([[RAIZ.id, RAIZ]]) }])} vista />
       <Caja titulo={t("Threads: none", "Hilos: ninguno")} estado={con([...base, TODO, { t: "mis-hilos", hilos: [] }])} vista />
       <Caja titulo={t("Threads: error", "Hilos: error")} estado={con([...base, TODO, { t: "mis-hilos-error" }])} vista />
+      <Caja titulo={t("Text format", "Formato del texto")} estado={con([...base, TODO, ...abierta(CON_FORMATO)])} borrador={{ texto: "Un mensaje *con formato*", elegidas: [] }} />
       <Caja titulo={t("Messages with photos and a PDF", "Mensajes con fotos y un PDF")} estado={con(conArchivos())} />
       <Caja titulo={t("Files to send: ready, uploading and failed", "Archivos por enviar: listo, subiendo y sin subir")} estado={con([...base, TODO, ...abierta(MENSAJES.slice(0, 2))])} borrador={POR_ENVIAR} />
       <Caja titulo={t("Search: with results", "Búsqueda: con resultados")} estado={con([...base, TODO])}><Busqueda fuente={CON_RESULTADOS} consulta="lista" /></Caja>
@@ -174,7 +178,7 @@ function Caja({ titulo, estado, lista = false, reciente = false, soyAdmin = true
       <h3>{titulo}</h3>
       <ProveedorDelEntorno value={entorno}>
         <div className="chat-pieza-caja">
-          {children ?? (lista ? <BarraLateral abierta="general" /> : vista ? <VistaDeHilos /> : <Conversacion c="ventas" hilo={hilo} borrador={() => borrador} onBorrador={() => {}} mensaje={null} alLlegarAlMensaje={() => {}} />)}
+          {children ?? (lista ? <BarraLateral abierta="general" recuerda={false} /> : vista ? <VistaDeHilos /> : <Conversacion c="ventas" hilo={hilo} borrador={() => borrador} onBorrador={() => {}} mensaje={null} alLlegarAlMensaje={() => {}} />)}
         </div>
       </ProveedorDelEntorno>
     </section>

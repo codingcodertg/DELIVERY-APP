@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { TipoDeConversacion } from "@/lib/chat/contrato";
+import { cuerpoLlano } from "@/lib/chat/formato";
 import { textoDelAviso } from "@/lib/chat/reglas";
 import { ESPERA_ANTES_DE_AVISAR_MS, mandaElAviso } from "@/lib/chat/servidor/avisos";
 import { puertaDelChat, respuestaDeError, responde } from "@/lib/chat/servidor/puerta";
@@ -29,10 +30,10 @@ export async function POST(req: Request) {
   if (mias.error) return respuestaDeError("chat/probar-aviso", mias.error);
   const ids = (mias.data as { conversacion_id: string }[]).map((x) => x.conversacion_id);
   if (!ids.length) return responde("no-valido", 400);
-  const ultimo = await sb.from("chat_mensajes").select("id, conversacion_id, autor_nombre, cuerpo").in("conversacion_id", ids)
+  const ultimo = await sb.from("chat_mensajes").select("id, conversacion_id, autor_nombre, cuerpo, meta").in("conversacion_id", ids)
     .is("borrado_en", null).is("hilo_de", null).order("seq", { ascending: false }).limit(1).maybeSingle();
   if (ultimo.error) return respuestaDeError("chat/probar-aviso", ultimo.error);
-  const m = ultimo.data as { id: string; conversacion_id: string; autor_nombre: string; cuerpo: string } | null;
+  const m = ultimo.data as { id: string; conversacion_id: string; autor_nombre: string; cuerpo: string; meta: unknown } | null;
   if (!m) return responde("no-valido", 400);
   const [conv, perfil] = await Promise.all([
     sb.from("chat_conversaciones").select("tipo, nombre, privado").eq("id", m.conversacion_id).maybeSingle(),
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
   await new Promise((r) => setTimeout(r, ESPERA_ANTES_DE_AVISAR_MS));
   try {
     const r = await mandaElAviso(createAdminClient(), yo, textoDelAviso({
-      conversacion_id: m.conversacion_id, mensaje_id: m.id, autor: m.autor_nombre, cuerpo: m.cuerpo, tipo: c.tipo, nombre: c.nombre, privado: c.privado,
+      conversacion_id: m.conversacion_id, mensaje_id: m.id, autor: m.autor_nombre, cuerpo: cuerpoLlano(m), tipo: c.tipo, nombre: c.nombre, privado: c.privado,
       es: (perfil.data as { language?: string | null } | null)?.language === "es",
     }));
     return NextResponse.json({ enviados: r.enviados });

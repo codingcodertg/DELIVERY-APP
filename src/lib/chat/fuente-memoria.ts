@@ -488,10 +488,12 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       const f = filaPropia(id);
       if (f && f.leido_hasta >= desde) f.leido_hasta = Math.max(desde - 1, 0);
     },
-    async preferencias(id, { avisos_hilos, ...cambios }) {
+    async preferencias(id, { avisos_hilos, seccion, ...cambios }) {
       exigeEscritor();
       const f = filaPropia(id);
-      if (f) Object.assign(f, cambios, hay450 && avisos_hilos !== undefined ? { avisos_hilos } : {});   // sin la 450, la base no conoce ese campo
+      // Como la base: btrim (solo espacios), 60 letras, y vacía es ninguna. Sin el campo, se queda la que había.
+      const suya = seccion === undefined ? {} : { seccion: [...(seccion ?? "").replace(/^ +| +$/g, "")].slice(0, 60).join("") || null };
+      if (f) Object.assign(f, cambios, suya, hay450 && avisos_hilos !== undefined ? { avisos_hilos } : {});   // sin la 450, la base no conoce ese campo
     },
     // chat_mis_avisos y chat_poner_mis_avisos (450)
     async misAvisos() {
