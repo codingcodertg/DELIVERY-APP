@@ -55009,3 +55009,21 @@ día, ahora está para después y lo escribió quien puede reprogramarla. Una an
 
 ## D-NEXT · Chat: compartir pantalla entre computadoras (2026-12-27, sin migración)
 Pidió el dueño: «al menos quiero compartir pantalla entre las apps de windows o browser». Uno presenta y miran hasta cuatro, vídeo directo (WebRTC), sin voz, cámara ni teléfonos. La señal pasa por `/api/chat/pantalla`, que comprueba la membresía, y sale por el tema privado de cada miembro (441). Relevo de Cloudflare apagado, con tope mensual; si no se puede contar, no se da. El navegador no puede tapar datos: se avisa antes. La app de Windows lo tendrá con la 1.7.7. No comprobado: redes distintas, Supabase real ni relevo.
+
+## D-NEXT · «Actualizar» en una pestaña actualiza todas (2026-12-27, sin migración)
+El dueño: «parece que las tabs están independientes cuando debería ser una sola app; le di actualizar a una tab pero el otro aún sigue lo de actualizar». Pulsar el botón avisa a las demás pestañas del mismo navegador o de la app de Windows. Cada una comprueba si está vieja y se recarga en segundo plano, con unos segundos de diferencia y en la misma dirección. Vale también en las apps sin barra de versión (Clientes, ERP, Leads).
+
+**No se recarga** con una ventana abierta, algo escrito, cambios sin guardar o una pantalla compartida o a la vista: espera a que quede libre. Volver a una pestaña tampoco la recarga (regla del 21 dic): se queda la barra y se actualiza al dejarla. Un campo vacío con el cursor no frena a una pestaña de fondo, porque el chat siempre lo tiene.
+
+**La recarga automática no se propaga:** su reparto de 0 a 5 minutos protege la base (D-563). Time Tracker y Recruiting solo se recargan si cambió su propia versión.
+
+**De paso:** el idioma y el tema elegidos en una pestaña se ven en todas.
+
+## D-NEXT · Todas las pestañas son de la misma persona (2026-12-27, sin migración)
+La sesión es común a todo el navegador. Al cambiar de usuario (entrar, saltar o volver) en una pestaña, las demás se quedaban con la pantalla de antes y la sesión nueva: lo que se guardara ahí salía a nombre de otra persona. Al cerrar sesión, también a las 8 PM o en todos los dispositivos, seguían enseñando los datos.
+
+**Ahora** cada página recuerda de quién era la sesión al cargar y la compara con la cookie antes de cada escritura. Si cambió, no se envía. Además la pestaña se tapa entera con un aviso y se recarga: a la portada de su app, o a entrar si no hay sesión. Se mira también cuando el navegador avisa del cambio, cuando otra pestaña carga y al volver a ella. No hay reloj ni peticiones a la base, y entre pestañas no viaja quién es.
+
+**Lo que estaba a medio escribir se pierde:** guardarlo sería guardarlo a nombre de otro. Antes de entrar como alguien o saltar, la pregunta dice si otra pestaña tiene algo sin guardar. «Volver» no pregunta.
+
+**Al entrar otra vez,** las pestañas que esperaban en la pantalla de entrar entran también, cada una donde estaba.
