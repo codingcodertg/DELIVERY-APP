@@ -101,6 +101,7 @@ export function leeAccionDeMensaje(x: unknown): AccionDeMensaje | null {
   if (!esObjeto(x) || !esId(x.id)) return null;
   if (x.accion === "borrar") return { accion: "borrar", id: x.id };
   if (x.accion === "reaccionar") return esEmoji(x.emoji) ? { accion: "reaccionar", id: x.id, emoji: x.emoji } : null;
+  if (x.accion === "fijar") return typeof x.fijar === "boolean" ? { accion: "fijar", id: x.id, fijar: x.fijar } : null;
   if (x.accion !== "editar" || !esListaOpcional(x.menciones)) return null;
   const cuerpo = leeCuerpo(x.cuerpo);
   return cuerpo === null ? null : { accion: "editar", id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };

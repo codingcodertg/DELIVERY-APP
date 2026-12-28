@@ -354,6 +354,21 @@ describe("mensaje", () => {
     expect((await mensaje(pide({ accion: "reaccionar", id: M, emoji: "hola" }))).status).toBe(400);
     expect(g.rpc).toEqual([]);
   });
+  it.each([true, false])("fijar (%s): con la sesión, señala la lista de la conversación y no avisa al teléfono", async (fijar) => {
+    const r = await mensaje(pide({ accion: "fijar", id: M, fijar }));
+    expect([r.status, await r.json()]).toEqual([200, { ok: true }]);
+    expect(g.rpc).toEqual([{ quien: "sesion", fn: "chat_fijar", args: { p_mensaje: M, p_fijar: fijar } }]);
+    expect(senales()[0].map((m) => [m.topic, m.payload])).toEqual([YO, ANA].map((u) => ["chat:u:" + u, { t: "fijados", c: C }]));
+    expect(g.despues).toEqual([]);
+  });
+  it.each([
+    ["42501", "chat: aqui solo escribe el admin", 403, "sin-permiso"], ["22023", "chat: demasiados mensajes fijados", 400, "no-valido"], ["PGRST202", "sin la 451", 404, "no-disponible"],
+  ])("fijar, y la base dice %s «%s»: %i %s, sin señal", async (code, message, estado, codigo) => {
+    g.respuesta = { data: null, error: { code, message } };
+    const r = await mensaje(pide({ accion: "fijar", id: M, fijar: true }));
+    expect([r.status, (await r.json()).codigo]).toEqual([estado, codigo]);
+    expect(red).not.toHaveBeenCalled();
+  });
   it("si la base no devuelve a nadie, no se señala", async () => {
     g.respuesta = { data: [], error: null };
     expect((await mensaje(pide({ accion: "borrar", id: M }))).status).toBe(200);

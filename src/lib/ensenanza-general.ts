@@ -61,6 +61,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_mi_acceso", "chat_resumen", "chat_es_miembro", "chat_admin_conversaciones", "chat_admin_mensajes", // 441: iFloor Chat; solo leen.
   "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
   "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
+  "chat_parte_3", "chat_buscar_con_filtros", "chat_actividad", // 451: qué hay, buscar con filtros y Actividad; solo leen.
   "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
   "chat_admin_hub", // 455: los canales que lleva el hub y quién entraría; solo lee.
   "chat_mis_avisos", // 450: mis propios avisos del chat; solo lee.
@@ -173,6 +174,7 @@ export const RPC_QUE_SIGUEN = [
   "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
   "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias", "chat_poner_mis_avisos",
   "chat_marcar_hilo_leido", "chat_seguir_hilo", "chat_reaccionar", // 443: lo mismo, en los hilos y las reacciones.
+  "chat_fijar", "chat_guardar", "chat_guardado_hecho", // 451: fijar un mensaje y guardarlo para después.
   "chat_archivo_nuevo", "chat_archivo_revisado", // 443: subir un archivo a una conversación, y su revisión en el servidor.
   "chat_admin_abrir", "chat_admin_abrir_archivo", // la vista de administrador deja su rastro, que no se puede perder.
 ] as const;

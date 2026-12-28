@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
     const pasos: unknown[] = [tabla];
     g.pasos.push(pasos);
     const q: Record<string, unknown> = { then: (ok: (r: Res) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(g.filas.shift() ?? { data: [], error: null }).then(ok, ko) };
-    for (const f of ["select", "eq", "is", "or", "lt", "gt", "lte", "in", "range", "order", "limit", "maybeSingle"]) q[f] = (...a: unknown[]) => { pasos.push([f, ...a]); return q; };
+    for (const f of ["select", "eq", "is", "not", "or", "lt", "gt", "lte", "in", "range", "order", "limit", "maybeSingle"]) q[f] = (...a: unknown[]) => { pasos.push([f, ...a]); return q; };
     return q;
   };
   return {
@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => {
   };
 } }));
 
-import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
+import { ACCESO_CERRADO, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_FIJADO, COLUMNAS_DE_GUARDADO, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, ErrorDeChat, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO } from "./contrato";
 import { fuenteDeSupabase, leeSenal } from "./fuente-supabase";
 import { leeRegistros } from "./registros";
 
@@ -94,6 +94,8 @@ describe("la forma de la señal", () => {
     expect(leeSenal({ t: "mensaje", c: C, m: M, s: 7, a: null, x: 2 })).toEqual({ t: "mensaje", c: C, m: M, s: 7, a: null });
     expect(leeSenal({ t: "cambio", c: C, m: M })).toEqual({ t: "cambio", c: C, m: M });
     expect(leeSenal({ t: "conversacion", c: C, m: M })).toEqual({ t: "conversacion", c: C });
+    expect(leeSenal({ t: "fijados", c: C, m: M })).toEqual({ t: "fijados", c: C });
+    expect(leeSenal({ t: "fijados", c: "x" })).toBeNull();
   });
   it("parte 2: el hilo (h, y k solo con él) y las reacciones (r)", () => {
     const m = { t: "mensaje", c: C, m: M, s: 7, a: null };
@@ -260,6 +262,11 @@ describe("escribir por las rutas", () => {
 
 describe("capacidades()", () => {
   const TODO = { hilos: true, reacciones: true, archivos: true, buscar: true };
+  const NADA_DE_LA_3 = { fijar: false, guardar: false, filtros: false, actividad: false, archivosDeConversacion: false };
+  const TRES = { fijar: true, guardar: true, filtros: true, actividad: true, archivos: true };
+  const FALTA = { data: null, error: { code: "PGRST202" } };
+  /** Lo que contesta cada marca. */
+  const contesta = (dos: () => unknown, tres: () => unknown = () => FALTA) => { g.rpc.mockImplementation(async (fn: string) => (fn === "chat_parte_2" ? dos() : tres())); };
   it.each<[string, () => unknown, object]>([
     ["una fila", () => ({ data: [TODO], error: null }), TODO], ["la fila suelta", () => ({ data: { ...TODO, otra: 1 }, error: null }), TODO],
     ["con algo apagado", () => ({ data: [{ ...TODO, archivos: false }], error: null }), { ...TODO, archivos: false }],
@@ -267,17 +274,28 @@ describe("capacidades()", () => {
     ["sin filas", () => ({ data: [], error: null }), SIN_PARTE_2], ["dos filas", () => ({ data: [TODO, TODO], error: null }), SIN_PARTE_2], ["null", () => ({ data: null, error: null }), SIN_PARTE_2],
     ["true", () => ({ data: true, error: null }), SIN_PARTE_2], ["le falta uno", () => ({ data: [{ hilos: true, reacciones: true, archivos: true }], error: null }), SIN_PARTE_2],
     ["textos", () => ({ data: [{ ...TODO, buscar: "true" }], error: null }), SIN_PARTE_2], ["la red falla", () => { throw new Error("red"); }, SIN_PARTE_2], ["nada", () => undefined, SIN_PARTE_2],
-  ])("%s", async (_n, contesta, esperado) => {
-    g.rpc.mockImplementation(async () => contesta());
-    expect(await fuenteDeSupabase().capacidades()).toEqual(esperado);
-    expect(g.rpc.mock.calls).toEqual([["chat_parte_2"]]);
+  ])("la parte 2, sin la 451: %s", async (_n, dos, esperado) => {
+    contesta(dos);
+    expect(await fuenteDeSupabase().capacidades()).toEqual({ ...NADA_DE_LA_3, ...esperado });
+    expect(g.rpc.mock.calls).toEqual([["chat_parte_2"], ["chat_parte_3"]]);
   });
-  it("lo que contestó bien se guarda; un fallo, no", async () => {
+  it.each<[string, () => unknown, object]>([
+    ["está entera", () => ({ data: [TRES], error: null }), { fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: true }],
+    ["con algo apagado", () => ({ data: [{ ...TRES, archivos: false }], error: null }), { fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: false }],
+    ["no existe", () => FALTA, NADA_DE_LA_3], ["le falta una", () => ({ data: [{ ...TRES, filtros: undefined }], error: null }), NADA_DE_LA_3], ["la red falla", () => { throw new Error("red"); }, NADA_DE_LA_3],
+  ])("la 451 %s: lo de la parte 2 no cambia, y sus «archivos» no se confunden", async (_n, tres, esperado) => {
+    contesta(() => ({ data: [{ ...TODO, archivos: false }], error: null }), tres);
+    expect(await fuenteDeSupabase().capacidades()).toEqual({ ...TODO, archivos: false, ...esperado });
+  });
+  it("lo que contestó bien se guarda, cada parte por su lado; un fallo, no", async () => {
     const f = fuenteDeSupabase();
-    g.rpc.mockRejectedValueOnce(new Error("red")).mockResolvedValue({ data: [TODO], error: null });
-    expect(await Promise.all([f.capacidades(), f.capacidades()])).toEqual([SIN_PARTE_2, SIN_PARTE_2]);
-    expect([await f.capacidades(), await f.capacidades()]).toEqual([TODO, TODO]);
-    expect(g.rpc).toHaveBeenCalledTimes(2);
+    let hay = false;
+    contesta(() => { if (!hay) throw new Error("red"); return { data: [TODO], error: null }; }, () => ({ data: [TRES], error: null }));
+    const solo3 = { ...SIN_PARTE_2, fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: true };
+    expect(await Promise.all([f.capacidades(), f.capacidades()])).toEqual([solo3, solo3]);
+    hay = true;
+    expect([await f.capacidades(), await f.capacidades()]).toEqual([{ ...solo3, ...TODO }, { ...solo3, ...TODO }]);
+    expect(g.rpc.mock.calls.map((c) => c[0])).toEqual(["chat_parte_2", "chat_parte_3", "chat_parte_2"]);
   });
   it("quien escucha o pregunta su acceso (la burbuja) no la llama", async () => {
     const f = fuenteDeSupabase();
@@ -486,5 +504,70 @@ describe("parte 2 por las rutas", () => {
     const envio = { conversacion_id: C, id: M, cuerpo: "", hilo_de: A, tambien_al_canal: true, adjuntos: [{ ruta: C + "/x.png", nombre: "x", tipo: "image/png", tamano: 1 }] };
     await fuenteDeSupabase().reaccionar(M, "👍"); await fuenteDeSupabase().enviar(envio);
     expect(f.mock.calls.map(([u, i]) => [u, JSON.parse(String(i.body))])).toEqual([["/api/chat/mensaje", { accion: "reaccionar", id: M, emoji: "👍" }], ["/api/chat/enviar", envio]]);
+  });
+});
+
+describe("fase 3 · 1B", () => {
+  const pasos = (i: number) => g.pasos[i];
+  it("fijados: los de la conversación con su mensaje; el que ya no se puede leer viene con null", async () => {
+    g.filas = [{ data: [{ mensaje_id: M }, { mensaje_id: A }], error: null }, { data: [{ id: M, seq: "7" }], error: null }];
+    expect(await fuenteDeSupabase().fijados(C)).toEqual([{ mensaje_id: M, mensaje: { id: M, seq: 7 } }, { mensaje_id: A, mensaje: null }]);
+    expect(pasos(0)).toEqual(["chat_fijados", ["select", COLUMNAS_DE_FIJADO], ["eq", "conversacion_id", C], ["order", "fijado_en", { ascending: false }], ["order", "mensaje_id"], ["limit", 50]]);
+    expect(pasos(1)).toEqual(expect.arrayContaining(["chat_mensajes", ["select", COLUMNAS_DE_MENSAJE], ["in", "id", [M, A]]]));
+  });
+  it("sin nada fijado, guardado ni que me toque no se piden mensajes", async () => {
+    const f = fuenteDeSupabase();
+    g.rpc.mockResolvedValue({ data: [], error: null });
+    expect([await f.fijados(C), await f.guardados(), await f.actividad()]).toEqual([[], [], []]);
+    expect(g.pasos.map((p) => p[0])).toEqual(["chat_fijados", "chat_guardados"]);
+  });
+  it("fijar va por la ruta del servidor; guardar y «hecho», directos a la base", async () => {
+    const f = red({ "POST /api/chat/mensaje": json({ ok: true }) }), s = fuenteDeSupabase();
+    await s.fijar(M, false);
+    expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual({ accion: "fijar", id: M, fijar: false });
+    expect(g.rpc).not.toHaveBeenCalled();
+    await s.guardar(M, true); await s.guardadoHecho(M, false);
+    expect(g.rpc.mock.calls).toEqual([["chat_guardar", { p_mensaje: M, p_guardar: true }], ["chat_guardado_hecho", { p_mensaje: M, p_hecho: false }]]);
+    expect(f).toHaveBeenCalledTimes(1);
+    g.rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "chat: demasiados mensajes guardados" } });
+    expect(await codigo(s.guardar(M, true))).toBe("no-valido");
+  });
+  it("guardados: todos, los hechos, los pendientes, y la página siguiente con la hora tal cual", async () => {
+    const f = fuenteDeSupabase(), HORA = "2026-12-27T10:00:00.123456+00:00";
+    await f.guardados(); await f.guardados({ hecho: true, limite: 5 }); await f.guardados({ hecho: false, antes: HORA });
+    expect(pasos(0)).toEqual(["chat_guardados", ["select", COLUMNAS_DE_GUARDADO], ["order", "guardado_en", { ascending: false }], ["order", "mensaje_id"], ["limit", 50]]);
+    expect(pasos(1)).toEqual(expect.arrayContaining([["not", "hecho_en", "is", null], ["limit", 5]]));
+    expect(pasos(2)).toEqual(expect.arrayContaining([["is", "hecho_en", null], ["lt", "guardado_en", HORA]]));
+  });
+  it("buscarConFiltros: con un filtro basta; sin texto ni filtros no se pregunta", async () => {
+    const f = fuenteDeSupabase();
+    for (const nada of [{}, { texto: "  " }, { antes: 9 }, { conversacion_id: "", texto: "" }]) expect(await f.buscarConFiltros(nada)).toEqual([]);
+    expect(g.rpc).not.toHaveBeenCalled();
+    g.rpc.mockResolvedValue({ data: [{ mensaje_id: M, seq: "9", meta: { f: 1 } }], error: null });
+    expect(await f.buscarConFiltros({ autor_id: A })).toEqual([{ mensaje_id: M, seq: 9, meta: { f: 1 } }]);
+    await f.buscarConFiltros({ texto: " piso ", conversacion_id: C, desde: "2026-12-01T00:00:00Z", hasta: "2026-12-06T00:00:00Z", antes: 9, limite: 500 });
+    expect(await codigo(f.buscarConFiltros({ desde: "ayer" }))).toBe("no-valido");
+    expect(g.rpc.mock.calls.map((c) => c[1])).toEqual([
+      { p_texto: null, p_conv: null, p_autor: A, p_desde: null, p_hasta: null, p_antes: null, p_limite: 30 }, { p_texto: "piso", p_conv: C, p_autor: null, p_desde: "2026-12-01T00:00:00Z", p_hasta: "2026-12-06T00:00:00Z", p_antes: 9, p_limite: 100 },
+    ]);
+  });
+  it("actividad: cada cosa con su mensaje, que se pide una vez aunque salga en varias", async () => {
+    g.rpc.mockResolvedValue({ data: [{ clase: "reaccion", mensaje_id: M, seq: "9" }, { clase: "reaccion", mensaje_id: M, seq: "9" }], error: null });
+    g.filas = [{ data: [{ id: M, seq: "9" }], error: null }];
+    const r = await fuenteDeSupabase().actividad({ antes: "x", limite: 7 });
+    expect(r).toEqual(Array(2).fill({ clase: "reaccion", mensaje_id: M, seq: 9, mensaje: { id: M, seq: 9 } }));
+    expect(g.rpc.mock.calls).toEqual([["chat_actividad", { p_antes: "x", p_limite: 7 }]]);
+    expect(pasos(0)).toContainEqual(["in", "id", [M]]);
+  });
+  it("archivosDe: en orden, y la página siguiente desempata los que comparten hora", async () => {
+    const f = fuenteDeSupabase(), HORA = "2026-12-27T10:00:00.123456+00:00";
+    g.filas = [{ data: [{ id: A, tamano: "10" }], error: null }];
+    expect(await f.archivosDe(C, { limite: 3 })).toEqual([{ id: A, tamano: 10 }]);
+    expect(pasos(0)).toEqual(["chat_adjuntos", ["select", COLUMNAS_DE_ADJUNTO], ["eq", "conversacion_id", C], ["order", "creado_en", { ascending: false }], ["order", "mensaje_id"], ["order", "orden"], ["limit", 3]]);
+    await f.archivosDe(C, { tras: { creado_en: HORA, mensaje_id: M, orden: 2 } });
+    expect(pasos(1)).toContainEqual(["or", `creado_en.lt."${HORA}",and(creado_en.eq."${HORA}",mensaje_id.gt.${M}),and(creado_en.eq."${HORA}",mensaje_id.eq.${M},orden.gt.2)`]);
+    const bien = { creado_en: HORA, mensaje_id: M, orden: 2 };
+    for (const mal of [{ creado_en: 'x",id.gt.0' }, { creado_en: HORA + '"' }, { mensaje_id: "x)" }, { orden: 1.5 }]) expect(await codigo(f.archivosDe(C, { tras: { ...bien, ...mal } }))).toBe("no-valido");
+    expect(g.pasos.filter((p) => p.some((x) => Array.isArray(x) && x[0] === "or"))).toHaveLength(1);
   });
 });

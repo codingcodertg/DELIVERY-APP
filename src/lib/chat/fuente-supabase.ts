@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/client";
 import {
   ACCESO_CERRADO, ALMACEN_DEL_CHAT, API_CONVERSACION, API_ENVIAR, API_MENSAJE, COLUMNAS_DE_ADJUNTO, COLUMNAS_DE_CONVERSACION,
-  COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, EVENTO_DE_SENAL, ErrorDeChat, MENSAJES_POR_PAGINA,
+  COLUMNAS_DE_FIJADO, COLUMNAS_DE_GUARDADO, COLUMNAS_DE_MENSAJE, COLUMNAS_DE_MIEMBRO, COLUMNAS_DE_REACCION, EVENTO_DE_SENAL, ErrorDeChat, FIJADOS_POR_CONVERSACION, MENSAJES_POR_PAGINA,
   RESULTADOS_POR_PAGINA, SIN_PARTE_2, temaDe,
-  type Acceso, type AccionDeConversacion, type AccionDeMensaje, type Adjunto, type AdjuntoParaAdmin, type Ajustes, type Capacidades,
+  type Acceso, type Actividad, type AccionDeConversacion, type AccionDeMensaje, type Adjunto, type AdjuntoParaAdmin, type Ajustes, type Capacidades,
   type CodigoDeError, type Conversacion, type ConversacionParaAdmin, type Enviado, type Envio, type FilaDeResumen, type FuenteDelChat,
   type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type MisAvisos, type Persona, type Reaccion, type ResultadoDeBusqueda,
-  type ResumenDeHilo, type Senal,
+  type Fijado, type Guardado, type ResultadoConFiltros, type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
 import { API_PANTALLA, EVENTO_DE_PANTALLA, leeSenalDePantalla, type PedidoDePantalla, type RespuestaDePantalla, type SenalDePantalla } from "./pantalla";
@@ -99,17 +99,19 @@ async function deLosMensajes<T>(ids: string[], pagina: (tanda: string[], desde: 
   }))).flat();
 }
 
-/** La fila de chat_parte_2(), si trae sus cuatro booleanos. */
-function leeCapacidades(data: unknown): Capacidades | null {
+/** La fila de chat_parte_2() o chat_parte_3(), si trae TODOS sus booleanos; solo con ellos. */
+function leeMarca<K extends string>(data: unknown, claves: readonly K[]): Record<K, boolean> | null {
   const f = (Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data) as Record<string, unknown> | null | undefined;
-  if (!f || typeof f !== "object") return null;
-  const { hilos, reacciones, archivos, buscar } = f;
-  if (typeof hilos !== "boolean" || typeof reacciones !== "boolean" || typeof archivos !== "boolean" || typeof buscar !== "boolean") return null;
-  return { hilos, reacciones, archivos, buscar };
+  if (!f || typeof f !== "object" || !claves.every((k) => typeof f[k] === "boolean")) return null;
+  return Object.fromEntries(claves.map((k) => [k, f[k]])) as Record<K, boolean>;
 }
+const DE_LA_PARTE_2 = ["hilos", "reacciones", "archivos", "buscar"] as const;
+const DE_LA_PARTE_3 = ["fijar", "guardar", "filtros", "actividad", "archivos"] as const;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const esId = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
+/** Una hora como la escribe la base: con su fracción y su zona. */
+const HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:\d{2})?)$/;
 
 /** Lo que llegó por el tema, si tiene la forma de una señal; solo con sus campos. Es entrada de fuera: si no, null. */
 export function leeSenal(x: unknown): Senal | null {
@@ -117,6 +119,7 @@ export function leeSenal(x: unknown): Senal | null {
   const s = x as Record<string, unknown>;
   if (!esId(s.c)) return null;
   if (s.t === "conversacion") return { t: "conversacion", c: s.c };
+  if (s.t === "fijados") return { t: "fijados", c: s.c };
   if (!esId(s.m)) return null;
   if (s.t === "cambio") return { t: "cambio", c: s.c, m: s.m, ...(s.r === 1 ? { r: 1 as const } : {}) };
   const seq = Number(s.s);
@@ -160,14 +163,21 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
   let genteGuardada: Promise<Persona[]> | null = null;
 
-  /** Qué hay de la parte 2: una pregunta, aunque la hagan varios a la vez. Se guarda solo lo que la base contestó bien. */
-  let parte2: Promise<Capacidades | null> | null = null;
-  const preguntaParte2 = async (): Promise<Capacidades | null> => {
-    try {
-      const { data, error } = await cliente().rpc("chat_parte_2");
-      return error ? null : leeCapacidades(data);
-    } catch { return null; }
+  /** Qué hay de cada parte: una pregunta, aunque la hagan varios a la vez. Se guarda solo lo que la base contestó bien. Nunca lanza. */
+  const marca = <K extends string>(pregunta: () => PromiseLike<Contestacion>, claves: readonly K[]) => {
+    let guardada: Promise<Record<K, boolean> | null> | null = null;
+    const lee = async () => {
+      try { const { data, error } = await pregunta(); return error ? null : leeMarca(data, claves); } catch { return null; }
+    };
+    return async () => {
+      const mia = (guardada ??= lee());
+      const hay = await mia;
+      if (!hay && guardada === mia) guardada = null;
+      return hay;
+    };
   };
+  const parte2 = marca(() => cliente().rpc("chat_parte_2"), DE_LA_PARTE_2);
+  const parte3 = marca(() => cliente().rpc("chat_parte_3"), DE_LA_PARTE_3);
 
   /** De qué conversación es cada archivo que la vista de administrador listó: hace falta para volver a dejar el rastro. */
   const conversacionDelArchivo = new Map<string, string>();
@@ -194,6 +204,14 @@ export function fuenteDeSupabase(): FuenteDelChat {
   const leeMensaje = async (id: string): Promise<Mensaje | null> => {
     const m = await listo<Mensaje | null>(cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE).eq("id", id).maybeSingle());
     return m && conSeq(m);
+  };
+
+  /** A cada fila, su mensaje, leído con mis permisos. null: entre las dos lecturas se borró o dejé de poder leerlo. */
+  const conSuMensaje = async <T extends { mensaje_id: string }>(filas: T[]): Promise<(T & { mensaje: Mensaje | null })[]> => {
+    const ms = await deLosMensajes<Mensaje>(filas.map((f) => f.mensaje_id), (ids, desde, hasta) =>
+      cliente().from("chat_mensajes").select(COLUMNAS_DE_MENSAJE).in("id", ids).order("seq").range(desde, hasta));
+    const por = new Map(ms.map((m) => [m.id, conSeq(m)]));
+    return filas.map((f) => ({ ...f, mensaje: por.get(f.mensaje_id) ?? null }));
   };
 
   // --- La señal: un solo canal por pestaña, con todos los que escuchan.
@@ -332,10 +350,12 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
     // --- Parte 2 (443) ---
     async capacidades() {
-      const mia = (parte2 ??= preguntaParte2());
-      const hay = await mia;
-      if (!hay && parte2 === mia) parte2 = null;
-      return { ...(hay ?? SIN_PARTE_2) };
+      const [dos, tres] = await Promise.all([parte2(), parte3()]);
+      // «archivos» de la 451 es otra cosa que «archivos» de la 443: se pasa a mano.
+      return {
+        ...SIN_PARTE_2, ...dos,
+        ...(tres ? { fijar: tres.fijar, guardar: tres.guardar, filtros: tres.filtros, actividad: tres.actividad, archivosDeConversacion: tres.archivos } : {}),
+      };
     },
 
     async hilo(raizId) {
@@ -399,6 +419,52 @@ export function fuenteDeSupabase(): FuenteDelChat {
         listo<Mensaje[] | null>(lineaPrincipal(conversacionId).gt("seq", seq).order("seq", { ascending: true }).limit(n)),
       ]);
       return [...(antes ?? []).reverse(), ...(despues ?? [])].map(conSeq);
+    },
+
+    // --- Fase 3 · 1B (451) ---
+    async fijados(conversacionId) {
+      return conSuMensaje((await listo<Omit<Fijado, "mensaje">[] | null>(cliente().from("chat_fijados").select(COLUMNAS_DE_FIJADO)
+        .eq("conversacion_id", conversacionId).order("fijado_en", { ascending: false }).order("mensaje_id").limit(FIJADOS_POR_CONVERSACION))) ?? []);
+    },
+    async fijar(mensajeId, si) { await pide(API_MENSAJE, { accion: "fijar", id: mensajeId, fijar: si }); },
+
+    async guardados(opciones) {
+      let q = cliente().from("chat_guardados").select(COLUMNAS_DE_GUARDADO);
+      if (opciones?.hecho !== undefined) q = opciones.hecho ? q.not("hecho_en", "is", null) : q.is("hecho_en", null);
+      if (opciones?.antes !== undefined) q = q.lt("guardado_en", opciones.antes);
+      return conSuMensaje((await listo<Omit<Guardado, "mensaje">[] | null>(
+        q.order("guardado_en", { ascending: false }).order("mensaje_id").limit(tope(opciones?.limite)))) ?? []);
+    },
+    async guardar(mensajeId, si) { await listo(cliente().rpc("chat_guardar", { p_mensaje: mensajeId, p_guardar: si })); },
+    async guardadoHecho(mensajeId, hecho) { await listo(cliente().rpc("chat_guardado_hecho", { p_mensaje: mensajeId, p_hecho: hecho })); },
+
+    async buscarConFiltros(f) {
+      const p_texto = f.texto?.trim() || null;
+      if (!p_texto && !f.conversacion_id && !f.autor_id && !f.desde && !f.hasta) return [];
+      if ([f.desde, f.hasta].some((x) => x && Number.isNaN(Date.parse(x)))) throw new ErrorDeChat("no-valido");
+      const filas = await listo<ResultadoConFiltros[] | null>(cliente().rpc("chat_buscar_con_filtros", {
+        p_texto, p_conv: f.conversacion_id || null, p_autor: f.autor_id || null, p_desde: f.desde || null, p_hasta: f.hasta || null,
+        p_antes: f.antes ?? null, p_limite: Math.min(tope(f.limite ?? RESULTADOS_POR_PAGINA), 100),
+      }));
+      return (filas ?? []).map(conSeq);
+    },
+    async actividad(opciones) {
+      const filas = await listo<Omit<Actividad, "mensaje">[] | null>(cliente().rpc("chat_actividad", {
+        p_antes: opciones?.antes ?? null, p_limite: Math.min(tope(opciones?.limite ?? RESULTADOS_POR_PAGINA), 100),
+      }));
+      return conSuMensaje((filas ?? []).map(conSeq));
+    },
+    async archivosDe(conversacionId, opciones) {
+      let q = cliente().from("chat_adjuntos").select(COLUMNAS_DE_ADJUNTO).eq("conversacion_id", conversacionId);
+      const tras = opciones?.tras;
+      if (tras) {
+        // Va escrito dentro de un filtro: solo si es una hora, un id y un número.
+        if (!esId(tras.mensaje_id) || !Number.isSafeInteger(tras.orden) || !HORA.test(tras.creado_en)) throw new ErrorDeChat("no-valido");
+        const misma = `creado_en.eq."${tras.creado_en}"`;
+        q = q.or(`creado_en.lt."${tras.creado_en}",and(${misma},mensaje_id.gt.${tras.mensaje_id}),and(${misma},mensaje_id.eq.${tras.mensaje_id},orden.gt.${tras.orden})`);
+      }
+      const filas = await listo<Adjunto[] | null>(q.order("creado_en", { ascending: false }).order("mensaje_id").order("orden").limit(tope(opciones?.limite)));
+      return (filas ?? []).map(conTamano);
     },
 
     escuchar: (alLlegar, alEstado) => oye({ alLlegar, alEstado }),

@@ -315,6 +315,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
           if (puedeSerMio(x)) void misHilos();
           revisa();
         }
+      } else if (x.t === "fijados") {
+        // Fase 3 (1B): cambió lo fijado de esa conversación. Lo leerán sus pantallas cuando existan; hoy no hay nada que hacer.
       } else if (x.r) {
         if (mensajeAMano(s(), x.c, x.m)) void leeReacciones([x.m]);   // solo las de ese mensaje
       } else if (mensajeAMano(s(), x.c, x.m)) {

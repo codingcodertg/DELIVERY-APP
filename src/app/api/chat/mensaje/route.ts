@@ -4,8 +4,8 @@ import { puertaDelChat, respuestaDeError } from "@/lib/chat/servidor/puerta";
 import { emiteSenal } from "@/lib/chat/servidor/senal";
 
 // ============================================================
-// POST /api/chat/mensaje · AccionDeMensaje → { ok }. Editar, borrar o reaccionar a un mensaje, y señalar que cambió. Una reacción
-// no avisa al teléfono.
+// POST /api/chat/mensaje · AccionDeMensaje → { ok }. Editar, borrar, reaccionar a un mensaje o fijarlo, y señalar que cambió. Ni una
+// reacción ni fijar avisan al teléfono.
 // Con la sesión de la persona: la base decide. La llave de servicio solo sirve para la señal (ids) y el aviso.
 // ============================================================
 
@@ -23,10 +23,13 @@ export async function POST(req: Request) {
     ? await sb.rpc("chat_editar", { p_id: d.id, p_cuerpo: d.cuerpo, p_menciones: d.menciones ?? null })
     : d.accion === "reaccionar"
       ? await sb.rpc("chat_reaccionar", { p_mensaje: d.id, p_emoji: d.emoji })
-      : await sb.rpc("chat_borrar", { p_id: d.id });
+      : d.accion === "fijar"
+        ? await sb.rpc("chat_fijar", { p_mensaje: d.id, p_fijar: d.fijar })
+        : await sb.rpc("chat_borrar", { p_id: d.id });
   if (error) return respuestaDeError("chat/mensaje", error);
 
   const c = (antes as { conversacion_id: string } | null)?.conversacion_id;
-  if (c) await emiteSenal((data as string[] | null) ?? [], { t: "cambio", c, m: d.id, ...(d.accion === "reaccionar" ? { r: 1 as const } : {}) });
+  // Lo fijado no cambia el mensaje, sino la lista de su conversación.
+  if (c) await emiteSenal((data as string[] | null) ?? [], d.accion === "fijar" ? { t: "fijados", c } : { t: "cambio", c, m: d.id, ...(d.accion === "reaccionar" ? { r: 1 as const } : {}) });
   return NextResponse.json({ ok: true });
 }

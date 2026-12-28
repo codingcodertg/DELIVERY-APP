@@ -68,7 +68,7 @@ const hiloDe = (raiz_id: string, raiz_seq: number, mas: Partial<ResumenDeHilo> =
 const PIES = [hiloDe(RAIZ.id, 1), hiloDe(BORRADA, 2.5, { raiz_borrada: true, respuestas: 1, ultimo_seq: 5, autores: [OTRA] })];
 const sigo = (h: ResumenDeHilo, nuevas: number): MiHilo => ({ ...h, sigo: true, leido_hasta: (h.ultimo_seq ?? 0) - nuevas, nuevas });
 const reaccion = (mensaje_id: string, emoji: string, ...quienes: string[]): Reaccion[] => quienes.map((user_id) => ({ mensaje_id, conversacion_id: "ventas", user_id, emoji, creado_en: "2026-12-26T18:00:00Z" }));
-const TODO: Accion = { t: "capacidades", hay: { hilos: true, reacciones: true, archivos: true, buscar: true } };
+const TODO: Accion = { t: "capacidades", hay: { hilos: true, reacciones: true, archivos: true, buscar: true, fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: true } };
 const conHilos: Accion[] = [
   ...base, TODO, ...abierta([...MENSAJES, RESPUESTAS[2]]), { t: "hilos", c: "ventas", desde: 0, hasta: 99, hilos: PIES }, { t: "mis-hilos", hilos: [sigo(PIES[0], 2), sigo(PIES[1], 0)] },
   { t: "reacciones", ids: ["m1", "m4", "m7"], reacciones: [...reaccion("m1", "👍", OTRA, YO, "larga"), ...reaccion("m1", "🎉", OTRA), ...reaccion("m4", "✅", YO), ...reaccion("m7", "🙏", YO)] },
@@ -123,7 +123,8 @@ export function Piezas() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => provoca("hilo")}>{t("Have someone reply in a thread", "Que otra persona responda en un hilo")}</button>{" "}
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => provoca("reaccion")}>{t("Have someone react", "Que otra persona reaccione")}</button>{" "}
         {/* Carga entera a propósito: la fuente de datos mira la dirección una sola vez. */}
-        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte2=falta"}>{t("The chat without part 2", "El chat sin la parte 2")}</a>
+        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte2=falta"}>{t("The chat without part 2", "El chat sin la parte 2")}</a>{" "}
+        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte3=falta"}>{t("The chat without part 3", "El chat sin la parte 3")}</a>
       </p>
       <Caja titulo={t("List", "Lista")} estado={con(base)} lista />
       <Caja titulo={t("List: loading", "Lista: cargando")} estado={con([])} lista />
