@@ -1,4 +1,5 @@
 import { rutaDelAviso, type LoQuePuede } from "@/lib/avisos-web/estado";
+import { versionDeEscritorio, versionMenor } from "@/lib/desktop-version";
 import { debeCerrarSesion, ultimoCortePasado } from "@/lib/session-cutoff";
 
 /**
@@ -82,13 +83,22 @@ export function puedePreguntarExencion(p: { token: string; cargadaEn: number; ah
 
 // ---- Tocarlo ----
 
+/** Desde esta versión la app saca su ventana al frente si se lo pide la página: abrir una ventana con este nombre, que no se
+ *  llega a abrir (`desktop/bandeja.js`). También es la que sigue avisando con la ventana cerrada. */
+export const ESCRITORIO_CON_BANDEJA = "1.7.7";
+export const AL_FRENTE = "rtg-al-frente";
+export function conBandeja(userAgent: string): boolean {
+  const v = versionDeEscritorio(userAgent);
+  return v !== null && !versionMenor(v, ESCRITORIO_CON_BANDEJA);
+}
+
 /** Lo que contesta cada página de la app: si la ventana está delante con ella a la vista, y si puede enseñar esa ruta. */
 export interface Respuesta { id: string; delante: boolean; puede: LoQuePuede }
 
 /**
  * Quién abre lo que se tocó. Una página que esté DELANTE y pueda ir sin perder nada (la misma regla que el navegador,
  * `queHaceEstaPestana`); si no hay, `null`: una ventana aparte. Una página que no está delante no sirve aunque pueda: según el
- * código de Electron 33 no puede sacar su ventana al frente, y se quedaría minimizada con la pantalla ya abierta.
+ * código de Electron 33 no puede sacar su ventana al frente (hasta la 1.7.7, ver `conBandeja`), y se quedaría minimizada con la pantalla ya abierta.
  */
 export function quienAbre(r: readonly Respuesta[]): string | null {
   for (const p of ["exacta", "aqui", "menu"] as const) {

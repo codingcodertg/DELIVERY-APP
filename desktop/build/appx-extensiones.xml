@@ -1,5 +1,5 @@
 
-        <desktop:Extension Category="windows.startupTask" Executable="app\iFloor.exe" EntryPoint="Windows.FullTrustApplication">
+        <desktop:Extension Category="windows.startupTask" Executable="app\iFloor.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--oculta">
           <desktop:StartupTask TaskId="iFloorStartup" Enabled="true" DisplayName="iFloor" />
         </desktop:Extension>
       

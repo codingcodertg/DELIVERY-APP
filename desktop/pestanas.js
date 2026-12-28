@@ -15,16 +15,42 @@
 //     cargaban de cero: era lo que el dueño veía como «se vuelve a cargar, como si perdiera la conexión». Ahora solo se
 //     DUERME una (se cierra su página, se guarda la URL) si a la PC le queda menos de MEMORIA_MINIMA_MB de memoria
 //     libre, y entonces la que lleva más tiempo sin usarse (al menos DORMIR_MS), de una en una.
-//   · Al cerrar la app se guardan las URLs; al abrir, se recuperan solo las de nuestro sitio.
+//   · Al cerrar la app se guardan las URLs; al abrir, se recuperan solo las de nuestro sitio, con el nombre que dice su
+//     ruta (1.7.7: antes decían «Cargando…» hasta tocarlas), y se cargan solas de una en una detrás de la activa.
 // ============================================================
 
 const LIMITE = 6;
 const DORMIR_MS = 60 * 60 * 1000;
 const MEMORIA_MINIMA_MB = 1024;
+/** Para cargar sola una recuperada tiene que sobrar algo más: cargarla para dormirla luego no sirve de nada. */
+const MEMORIA_PARA_CARGAR_MB = 1536;
+/** Lo que se espera a que el sitio conteste a una carga que empezó la app. */
+const TOPE_DE_CARGA_MS = 45_000;
+const REINTENTO_MS = 5_000;
+/** Dos caídas de la misma página en este rato: no se vuelve a levantar sola. */
+const ENTRE_CAIDAS_MS = 5 * 60_000;
+
+/**
+ * El nombre de una pestaña por su ruta: el mismo título que pone la página al cargar. Es una lista cerrada y no sale de lo
+ * que hubiera escrito: ni el título ni la dirección se enseñan ni se guardan, que pueden llevar un cliente o una orden.
+ */
+const NOMBRES = [
+  ["/home/chat", "iFloor Chat"], ["/home/notificaciones", "Notification Center"], ["/customers", "RTG CUSTOMERS"], ["/erp", "RTG Inventory"],
+  ["/estimator", "RTG QUOTE BUILDER"], ["/leads", "RTG LEADS"], ["/operaciones", "Warehouse Ops"], ["/promos", "RTG PROMOS"],
+  ["/recruiting", "RTG HR Management"], ["/timetracker", "RTG Time Tracker"], ["/ringcentral", "RingCentral"],
+  ["/security", "Central Hub Monitoring"], ["/surveys", "QR Codes"], ["/app-draft", "App Draft"], ["/login", "RTG Hub"],
+];
+function nombreDeRuta(url) {
+  let ruta = "";
+  try { ruta = new URL(url).pathname; } catch { return "RTG Hub"; }
+  const n = NOMBRES.find(([r]) => ruta === r || ruta.startsWith(r + "/"));
+  return n ? n[1] : "Order & Dispatch";
+}
 
 /** Una pestaña nueva. */
 function pestana(id, url, extra = {}) {
-  return { id, url, titulo: "", icono: null, dormida: false, ultimaVez: 0, ...extra };
+  // carga: null | "cargando" | "fallo". porCargar: recuperada, espera su turno para cargarse sola.
+  return { id, url, titulo: "", icono: null, dormida: false, ultimaVez: 0, carga: null, porCargar: false, ...extra };
 }
 
 /** Estado inicial: solo la principal. */
@@ -65,7 +91,7 @@ function activar(e, id, ahora = 0) {
   return {
     ...e,
     activa: id,
-    pestanas: e.pestanas.map((p) => (p.id === id ? { ...p, dormida: false, ultimaVez: ahora } : p.id === e.activa ? { ...p, ultimaVez: ahora } : p)),
+    pestanas: e.pestanas.map((p) => (p.id === id ? { ...p, dormida: false, porCargar: false, ultimaVez: ahora } : p.id === e.activa ? { ...p, ultimaVez: ahora } : p)),
   };
 }
 
@@ -120,8 +146,8 @@ function paraGuardar(e) {
 
 /**
  * Lo guardado, de vuelta. Desconfía del fichero: solo URLs http(s) de nuestro sitio (`esNuestro`), como mucho LIMITE.
- * La principal siempre existe (si no hay nada válido, con `inicio`). Las demás nacen DORMIDAS: se cargan al
- * entrar en ellas, salvo la que estaba activa, que se despierta en main.js al activarla.
+ * La principal siempre existe (si no hay nada válido, con `inicio`). Las demás nacen DORMIDAS y por cargar: la que
+ * estaba activa se despierta en main.js al activarla, y las otras se cargan de una en una (`siguienteACargar`).
  */
 function desdeGuardado(guardado, esNuestro, inicio) {
   const valida = (u) => {
@@ -134,10 +160,41 @@ function desdeGuardado(guardado, esNuestro, inicio) {
   const resto = principal === urls[0] ? urls.slice(1) : urls.slice(0, LIMITE - 1);
   let e = crear(principal);
   for (const u of resto) e = nueva(e, u, { activar: false }).estado;
-  e = { ...e, pestanas: e.pestanas.map((p) => (p.principal ? p : { ...p, dormida: true })) };
+  e = { ...e, pestanas: e.pestanas.map((p) => (p.principal ? p : { ...p, dormida: true, porCargar: true })) };
   const a = guardado && Number.isInteger(guardado.activa) ? guardado.activa : 0;
   const objetivo = e.pestanas[a] || e.pestanas[0];
   return { ...e, activa: objetivo.id };
+}
+
+/**
+ * La recuperada que toca cargar ahora, o null. De una en una: con otra cargando, se espera. Las que se durmieron por falta
+ * de memoria no son `porCargar`: esas vuelven al tocarlas.
+ */
+function siguienteACargar(e) {
+  if (e.pestanas.some((p) => p.carga === "cargando")) return null;
+  const p = e.pestanas.find((x) => x.porCargar && x.dormida);
+  return p ? p.id : null;
+}
+
+/** ¿Hay memoria para cargar otra? Sin medida, sí. */
+const cabeOtra = (libreMb) => !(libreMb < MEMORIA_PARA_CARGAR_MB);
+
+/** Con poca memoria, las que faltaban se quedan en pausa, con su nombre, hasta que las toquen. */
+function dejaEnPausa(e) {
+  return { ...e, pestanas: e.pestanas.map((p) => (p.porCargar ? { ...p, porCargar: false } : p)) };
+}
+
+/** Una carga falló, no contestó o su página se cayó. Una vez se reintenta sola; luego se pregunta, si se está viendo, o queda dicho en la pestaña. */
+function trasFallar({ intentos, activa }) {
+  return intentos < 1 ? "reintenta" : activa ? "pregunta" : "fallo";
+}
+
+/** Lo que se lee en la pestaña y al pasar el ratón: siempre su nombre, y si no está lista, por qué. */
+function rotulo(p) {
+  const nombre = p.titulo || nombreDeRuta(p.url);
+  if (p.carga === "fallo") return { texto: nombre + " · no cargó", pista: nombre + " (no cargó: se reintenta al abrirla o al volver la conexión)" };
+  if (p.dormida) return { texto: nombre, pista: nombre + (p.porCargar ? " (se carga en un momento)" : " (en pausa: se carga al abrirla)") };
+  return { texto: nombre, pista: nombre + (p.carga === "cargando" ? " (cargando…)" : "") };
 }
 
 /** El título de la pestaña: el de la página sin el «RTG Hub |» del principio, que se repetiría en todas. */
@@ -180,6 +237,7 @@ function modoAlArrancar(conf) {
 }
 
 module.exports = {
+  MEMORIA_PARA_CARGAR_MB, TOPE_DE_CARGA_MS, REINTENTO_MS, ENTRE_CAIDAS_MS, nombreDeRuta, siguienteACargar, cabeOtra, dejaEnPausa, trasFallar, rotulo,
   LIMITE, DORMIR_MS, MEMORIA_MINIMA_MB, crear, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir,
   paraGuardar, desdeGuardado, tituloDePestana, vaAPestana, modoAlArrancar,
   pestanaDelDescanso, altoDeBarra,

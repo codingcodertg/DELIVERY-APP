@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>iFloor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; display: flex; flex-direction: column; background: #f4f6f9; color: #152238; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { padding: 18px 22px 10px; }
+  h1 { font-size: 19px; font-weight: 600; }
+  header p { margin-top: 4px; color: #3d4d68; }
+  main { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 22px 16px; }
+  h2 { margin: 12px 0 8px; font-size: 13px; font-weight: 600; color: #3d4d68; }
+  .rejilla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .rejilla button { padding: 8px; border: 2px solid #dfe5ee; border-radius: 10px; background: white; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .rejilla button:hover { border-color: #9db4e6; }
+  .rejilla button[aria-checked="true"] { border-color: #2456c9; background: #e8eefb; }
+  :focus-visible { outline: 2px solid #2456c9; outline-offset: 2px; }
+  .foto { height: 124px; display: grid; place-items: center; border-radius: 6px; background: #152238; overflow: hidden; }
+  .foto img { max-width: 100%; max-height: 100%; }
+  .nombre { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px; border-top: 1px solid #dfe5ee; background: white; }
+  footer button { min-height: 38px; padding: 6px 18px; border: 1px solid #c8d1de; border-radius: 8px; background: white; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  #si { border-color: #2456c9; background: #2456c9; color: white; }
+  #si:disabled { border-color: #dfe5ee; background: #dfe5ee; color: #6b7686; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<header><h1 id="pregunta"></h1><p id="nota"></p></header>
+<main id="todo" role="radiogroup" aria-labelledby="pregunta"></main>
+<footer><button id="no" type="button"></button><button id="si" type="button" disabled></button></footer>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let id = null;
+  const comparte = () => { if (id) window.pantalla.elige(id); };
+  window.pantalla.alDatos(({ t, pantallas, ventanas }) => {
+    document.documentElement.lang = t.idioma; document.title = t.titulo;
+    $("pregunta").textContent = t.pregunta; $("nota").textContent = t.nota; $("no").textContent = t.cancelar; $("si").textContent = t.compartir;
+    const grupo = (titulo, lista, nombre) => {
+      const h = document.createElement("h2"); h.textContent = titulo; $("todo").append(h);
+      if (!lista.length) { const p = document.createElement("p"); p.textContent = t.ninguna; $("todo").append(p); return; }
+      const r = document.createElement("div"); r.className = "rejilla";
+      lista.forEach((f, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", "false");
+        const c = document.createElement("span"); c.className = "foto";
+        if (f.foto) { const im = document.createElement("img"); im.alt = ""; im.src = f.foto; c.append(im); }
+        const n = document.createElement("span"); n.className = "nombre"; n.textContent = b.title = nombre(f, i);
+        b.append(c, n);
+        b.onclick = () => { id = f.id; for (const x of document.querySelectorAll("[role=radio]")) x.setAttribute("aria-checked", String(x === b)); $("si").disabled = false; };
+        b.ondblclick = comparte;
+        r.append(b);
+      });
+      $("todo").append(r);
+    };
+    grupo(t.ventanas, ventanas, (f) => f.nombre);
+    grupo(t.pantallas, pantallas, (_f, i) => t.pantalla + (pantallas.length > 1 ? " " + (i + 1) : ""));
+    (document.querySelector("[role=radio]") || $("no")).focus();
+  });
+  $("no").onclick = () => window.pantalla.elige(null);
+  $("si").onclick = comparte;
+  addEventListener("keydown", (e) => { if (e.key === "Escape") window.pantalla.elige(null); });
+</script>
+</body>
+</html>

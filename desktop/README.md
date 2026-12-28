@@ -154,6 +154,9 @@ sirve, o la app descarta la descarga.
   Configuración → Aplicaciones → Inicio o en el Administrador de tareas; si la persona lo apaga, la app no puede volver a
   prenderlo. Qué pasa al **actualizar** desde una versión sin esa tarea no está documentado: se cuenta con que haga falta
   abrir iFloor una vez después de actualizar.
+- **Con Windows abre escondida (1.7.7):** la tarea le pasa `--oculta` (`uap10:Parameters`, Windows 10 2004 o posterior; uno más
+  viejo lo ignora y abre la ventana). La X no cierra: esconde la ventana junto al reloj para seguir avisando, y se sale con
+  clic derecho en el icono → «Salir del todo». La lógica está en `bandeja.js`.
 - Íconos de la Store: `build/appx/` (StoreLogo 50, Square44x44, Square150x150, Wide310x150), sacados de `build/icon.ico`.
 - La versión del paquete es la de `package.json` (con un cuarto número que siempre es 0); cada envío sube de versión.
 - El .appx es un paquete MSIX: `msstore publish --inputFile` pide .msix o .msixupload; el mismo archivo con la extensión `.msix` se abre bien con makeappx, pero la CLI no se ha probado con él. En un envío va uno solo, no los dos.

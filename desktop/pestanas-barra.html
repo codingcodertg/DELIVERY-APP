@@ -16,6 +16,10 @@
   .p.dormida .t { opacity: .6; font-style: italic; }
   .p img, .p .ic { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 3px; }
   .p .ic { background: var(--amber); }
+  .p.cargando img, .p.cargando .ic { animation: late 1.2s ease-in-out infinite; }
+  .p.fallo .ic { background: #dc2626; }
+  @keyframes late { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .p.cargando img, .p.cargando .ic { animation: none; opacity: .5; } }
   .p .t { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
   .p .x { flex: 0 0 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 14px; line-height: 18px; padding: 0; cursor: pointer; }
   .p .x:hover { background: rgba(0,0,0,.15); }
@@ -41,16 +45,16 @@
     barra.textContent = "";
     if (e.plegado || e.descanso) {   // sin pestañas: solo el título, la franja sigue sirviendo para mover la ventana
       const p = e.pestanas.find((x) => x.id === e.activa);
-      barra.appendChild(Object.assign(document.createElement("span"), { id: "solo", textContent: (p && p.titulo) || "RTG Hub" }));
+      barra.appendChild(Object.assign(document.createElement("span"), { id: "solo", textContent: p ? p.rotulo.texto : "RTG Hub" }));
       return;
     }
     e.pestanas.forEach((p, i) => {
       const d = document.createElement("div");
-      d.className = "p" + (p.id === e.activa ? " activa" : "") + (p.dormida ? " dormida" : "");
-      d.title = (p.titulo || p.url) + (p.dormida ? " (en pausa: se recarga al abrirla)" : "") + (i < 9 ? "  ·  Ctrl+" + (i + 1) : "");
-      if (p.icono) { const img = document.createElement("img"); img.src = p.icono; img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), { className: "ic" })); d.appendChild(img); }
+      d.className = "p" + (p.id === e.activa ? " activa" : "") + (p.dormida ? " dormida" : "") + (p.carga ? " " + p.carga : "");
+      d.title = p.rotulo.pista + (i < 9 ? "  ·  Ctrl+" + (i + 1) : "");
+      if (p.icono && p.carga !== "fallo") { const img = document.createElement("img"); img.src = p.icono; img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), { className: "ic" })); d.appendChild(img); }
       else { const s = document.createElement("span"); s.className = "ic"; d.appendChild(s); }
-      const t = document.createElement("span"); t.className = "t"; t.textContent = p.titulo || "Cargando…"; d.appendChild(t);
+      const t = document.createElement("span"); t.className = "t"; t.textContent = p.rotulo.texto; d.appendChild(t);
       if (!p.principal) {
         const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Cerrar (Ctrl+W)";
         x.addEventListener("click", (ev) => { ev.stopPropagation(); manda({ tipo: "cerrar", id: p.id }); });

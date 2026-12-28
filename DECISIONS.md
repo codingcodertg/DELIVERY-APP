@@ -54924,6 +54924,27 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Límite:** un borrador en otra conversación del chat, que no está en pantalla, no se detecta y se pierde al actualizar.
 **No comprobado:** en un teléfono de verdad ni con Google Play; se simuló en Chromium sin pantalla.
 
+## D-NEXT · La app de Windows avisa con la ventana cerrada (2026-12-27, escritorio 1.7.7, sin migración)
+
+**Pidió:** el dueño: «y quieor que el app sienta que auqneu no lo tegna abierto o que lo tengo un segundo plano qeu ele sepa y ahi me mande la notifiacion».
+**La X:** esconde la ventana junto al reloj y la app sigue avisando. La primera vez lo explica en una frase. En el icono: «Abrir» y «Salir del todo». Si el icono no se pudo poner, la X cierra como antes.
+**Con Time Tracker abierto** la X pregunta cada vez: antes cerrar paraba el cronómetro, y escondida seguiría contando horas.
+**Con Windows** arranca escondida. La de la tienda recibe el argumento desde su manifiesto, declarado de forma que un Windows 10 anterior a la 2004 lo ignore y abra la ventana. En el instalador propio se reescribe el arranque que ya existe, con el mismo nombre, sin prender el que alguien apagó. Escondida y sin sesión, un aviso de Windows dice que hay que entrar, una vez al día: al arrancar, o a la mañana siguiente si la cerró el corte de las 20:00.
+**Al tocar un aviso** la ventana sale al frente en su pantalla; con algo a medias, esa pantalla se abre aparte. El hub sigue sin preload: la página pide abrir una ventana con un nombre acordado, la app no la abre y solo se pone al frente, si la página es nuestra.
+**Instalador propio:** ahora dice a Windows su identidad, que hacía falta para los avisos. Una actualización bajada se ofrece al abrir la ventana, o se instala con «Salir del todo». No se instala sola al esconderla: se perdería lo que quedó a medio escribir.
+**Capturas:** Electron 33 quita la protección contra capturas al mostrar una ventana escondida (electron#45844, arreglado desde la 34). Ahora se muestra transparente, se protege otra vez y entonces se ve; también se repone al restaurar o maximizar, y en las ventanas aparte. Medido leyendo la protección en Windows con una ventana fuera de la pantalla.
+**No cambia:** el cierre de las 20:00. Sin sesión no hay avisos.
+**No comprobado:** en Windows con la app instalada: el icono, los avisos reales, el arranque escondido y la actualización. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, con el icono y los diálogos simulados.
+
+## D-NEXT · App de Windows 1.7.7: las pestañas recuperadas tienen nombre y se cargan solas (2026-12-27, sin migración)
+El dueño: «muchas veces queda una tab y dice cargando en vez de que ya quede ahí». Al abrir la app, las pestañas guardadas nacían en pausa y sin título, y la barra ponía «Cargando…» hasta tocarlas. Además, una pestaña de fondo que fallaba se callaba, y tocarla no la volvía a pedir.
+
+**Ahora:** enseñan su nombre desde el principio, sacado de la ruta con una lista cerrada (no se guarda ningún título: podría llevar un cliente o una orden). Cuando la principal y la activa terminan, las demás se cargan de una en una. Con menos de 1,5 GB libres se quedan en pausa, con su nombre. Sin sesión o con la ventana escondida, la cola espera.
+
+**Si una falla, se cae o el sitio no contesta en 45 s,** se reintenta sola una vez. Después, la que se está viendo pregunta, y la de fondo dice «no cargó» y vuelve al tocarla o al volver la red. El tope nunca corta una página ya abierta ni una descarga.
+
+**No comprobado:** la app instalada ni el sitio real. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, contra un servidor de prueba.
+
 ---
 
 ## D-NEXT · Chat: cada quien elige sus avisos, en general y canal por canal (2026-12-27)

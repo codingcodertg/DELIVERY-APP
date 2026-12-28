@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>iFloor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px; background: #152238; color: white; font: 13px/1.35 "Segoe UI", system-ui, sans-serif; -webkit-app-region: drag; user-select: none; overflow: hidden; }
+  i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ff6b6b; }
+  p { flex: 1; min-width: 0; }
+  strong, span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  span { opacity: .85; }
+  button { flex: none; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 8px; background: #c93636; color: white; font: inherit; font-weight: 700; cursor: pointer; -webkit-app-region: no-drag; }
+  button:hover { background: #b02c2c; }
+  button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<i></i><p role="status"><strong id="titulo"></strong><span id="miran"></span></p><button id="para" type="button"></button>
+<script>
+  const $ = (id) => document.getElementById(id);
+  window.pantalla.alAviso((a) => { $("titulo").textContent = $("titulo").title = a.titulo; $("miran").textContent = $("miran").title = a.miran; $("para").textContent = a.boton; });
+  $("para").onclick = () => window.pantalla.para();
+</script>
+</body>
+</html>

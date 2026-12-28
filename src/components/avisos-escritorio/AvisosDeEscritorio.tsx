@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient as clienteDeSupabase, type SupabaseClient } from "@supabase/supabase-js";
 import { estaSuplantando } from "@/components/SuplantacionEnBurbuja";
 import { safeToReload } from "@/lib/app-update";
-import { CANAL, CANDADO, EVENTO_DE_AVISO, creaRepetidos, esIFloorDeEscritorio, leeAviso, puedePreguntarExencion, quienAbre, sePuedeEnsenar, type Aviso, type Respuesta } from "@/lib/avisos-escritorio/oyente";
+import { AL_FRENTE, CANAL, CANDADO, EVENTO_DE_AVISO, conBandeja, creaRepetidos, esIFloorDeEscritorio, leeAviso, puedePreguntarExencion, quienAbre, sePuedeEnsenar, type Aviso, type Respuesta } from "@/lib/avisos-escritorio/oyente";
 import { quienDice, unaALaVez } from "@/lib/avisos-web/dispositivo";
 import { dejaPaso, pantallaLibre, queHaceEstaPestana } from "@/lib/avisos-web/estado";
 import { temaDe } from "@/lib/chat/contrato";
@@ -160,8 +160,14 @@ export function AvisosDeEscritorio() {
       const quien = quienAbre(dicen);
       if (quien === YO) ve(r);
       else if (quien) canal.postMessage({ que: "ve", para: quien, ruta: r });
-      // Con medidas, para que la app la abra como ventana aparte (y no como pestaña de una ventana minimizada). El tamaño lo pone ella.
-      else window.open(r, "_blank", "popup,width=1200,height=800");
+      else {
+        // Escondida, minimizada o detrás: la app sale al frente con esta página y, si no pierde nada, va ella misma.
+        const alFrente = conBandeja(navigator.userAgent);
+        if (alFrente) window.open("/home", AL_FRENTE, "popup");
+        if (alFrente && contesto(r).puede !== "no") ve(r);
+        // Con medidas, para que la app la abra como ventana aparte (y no como pestaña de una ventana minimizada). El tamaño lo pone ella.
+        else window.open(r, "_blank", "popup,width=1200,height=800");
+      }
     };
     window.addEventListener(TOQUE, toca);
 

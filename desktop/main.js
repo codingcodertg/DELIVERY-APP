@@ -26,7 +26,7 @@
 // del navegador. Quien tenga que cronometrar con capturas sigue usando su cliente.
 // ============================================================
 
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, dialog, net, powerMonitor, screen } = require("electron");
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, Notification, dialog, net, powerMonitor, screen } = require("electron");
 const { tamanoDeHija } = require("./ventana-hija.js");
 const intentos = require("./intentos-actualizacion.js");
 const { estadoControlInteligente } = require("./control-inteligente.js");
@@ -36,6 +36,7 @@ const { tituloDeLaVentana } = require("./titulo.js");
 // 1.7.0: pestañas (experimental, solo admins). El estado vive en pestanas.js, que tiene pruebas.
 const {
   LIMITE, nueva, cerrar, activar, vecina, porNumero, mover, actualiza, aDormir, paraGuardar, desdeGuardado,
+  siguienteACargar, cabeOtra, dejaEnPausa, trasFallar, rotulo, TOPE_DE_CARGA_MS, REINTENTO_MS, ENTRE_CAIDAS_MS,
   tituloDePestana, vaAPestana, modoAlArrancar, pestanaDelDescanso, altoDeBarra,
 } = require("./pestanas.js");
 // D-1057: el programa se llama iFloor, pero sus datos (registro del dispositivo, sesión, ventana) siguen en la carpeta de
@@ -61,6 +62,9 @@ const { confiaEnCertificado, verificaActualizacion } = require("./certificado.js
 const { esTienda, enlaceTienda, INSTALADOR_MANUAL } = require("./tienda.js");
 const TIENDA = esTienda();
 const clasica = require("./clasica.js");
+const bandeja = require("./bandeja.js");
+const { AGENTE: AGENTE_DE_PANTALLA } = require("./pantalla.js");
+const { instalaPantalla } = require("./pantalla-ventanas.js");
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
 
@@ -82,6 +86,8 @@ const PESTANAS = () => path.join(app.getPath("userData"), "pestanas.json");
 // 1.7.6, solo la de la Store: el día del último aviso de «hay dos iFloor» y el pid de la que está abierta (clasica.js).
 const AVISO_CLASICA = path.join(app.getPath("userData"), "aviso-clasica.json");
 const ABIERTA_TIENDA = path.join(app.getPath("userData"), "tienda-abierta.json");
+// 1.7.7: si ya se explicó qué hace la X (bandeja.js).
+const BANDEJA = () => path.join(app.getPath("userData"), "bandeja.json");
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const escribeJson = (f, v) => { try { fs.writeFileSync(f, JSON.stringify(v)); } catch { /* nunca rompe la app */ } };
 const leePestanas = () => leeJson(PESTANAS()) || {};
@@ -175,10 +181,19 @@ function guardaEstado(win) {
 const ARRANQUE = () => path.join(app.getPath("userData"), "arranque.json");
 function abrirAlIniciarLaPrimeraVez() {
   if (!app.isPackaged || process.platform !== "win32" || TIENDA) return;
-  try { if (JSON.parse(fs.readFileSync(ARRANQUE(), "utf8")).decidido) return; } catch { /* primera vez */ }
+  const previo = leeJson(ARRANQUE());
+  if (previo && previo.decidido) {
+    // 1.7.7: el arranque que ya existe pasa a abrir la app escondida, una vez, sin prender lo que la persona apagó.
+    if (previo.oculta) return;
+    try {
+      for (const x of bandeja.arranquesPorArreglar(app.getLoginItemSettings().launchItems)) app.setLoginItemSettings(x);
+      fs.writeFileSync(ARRANQUE(), JSON.stringify({ ...previo, oculta: true }));
+    } catch { /* se intenta otra vez al siguiente arranque */ }
+    return;
+  }
   try {
-    app.setLoginItemSettings({ openAtLogin: true });
-    fs.writeFileSync(ARRANQUE(), JSON.stringify({ decidido: true, cuando: new Date().toISOString() }));
+    app.setLoginItemSettings({ openAtLogin: true, args: [bandeja.OCULTA] });
+    fs.writeFileSync(ARRANQUE(), JSON.stringify({ decidido: true, oculta: true, cuando: new Date().toISOString() }));
   } catch { /* sin permiso o sin carpeta: se intenta otra vez al siguiente arranque */ }
 }
 
@@ -198,6 +213,29 @@ async function avisaSiHayClasica(abierta) {
   if (response === 0) await shell.openExternal(clasica.APPS_INSTALADAS);
 }
 
+// 1.7.7: la bandeja. `muestraVentana` lo pone crearVentana; `saliendo` es «Salir del todo», instalar, o Windows apagándose.
+let icono = null;   // sin esta referencia el recolector se lleva el icono
+let muestraVentana = () => {};
+let saliendo = false;
+app.on("before-quit", () => { saliendo = true; });
+// El instalador propio tiene que decirle a Windows quién es, con el mismo id de su acceso directo, o Windows no enseña sus
+// avisos. La de la Store ya lo trae en el paquete.
+if (!TIENDA && app.isPackaged && process.platform === "win32") app.setAppUserModelId("net.rdztilegroup.hub");
+
+function ponIcono() {
+  const t = bandeja.textos(app.getLocale());
+  try {
+    icono = new Tray(path.join(__dirname, "build", "icon.ico"));
+    icono.setToolTip(t.pista);
+    icono.setContextMenu(Menu.buildFromTemplate([
+      { label: t.abrir, click: () => muestraVentana() },
+      { type: "separator" },
+      { label: t.salir, click: () => app.quit() },
+    ]));
+    icono.on("click", () => muestraVentana());
+  } catch { icono = null; /* sin icono, la X cierra como siempre */ }
+}
+
 /** Una sola ventana por máquina: abrir el acceso directo dos veces enfoca la que ya está. */
 const unica = app.requestSingleInstanceLock();
 if (!unica && TIENDA && !clasica.loTieneLaTienda(leeJson(ABIERTA_TIENDA))) {
@@ -212,19 +250,15 @@ if (!unica && TIENDA && !clasica.loTieneLaTienda(leeJson(ABIERTA_TIENDA))) {
     escribeJson(ABIERTA_TIENDA, { pid: process.pid });
     app.on("will-quit", () => { try { fs.unlinkSync(ABIERTA_TIENDA); } catch { /* ya no está */ } });
   }
-  app.on("second-instance", () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
+  app.on("second-instance", (_e, argv) => { if (!argv.includes(bandeja.OCULTA)) muestraVentana(); });
   app.whenReady().then(() => {
     abrirAlIniciarLaPrimeraVez();
-    crearVentana();
+    ponIcono();
+    const oculta = !!icono && process.argv.includes(bandeja.OCULTA);
+    crearVentana({ oculta });
     // 1.6.6: confiar en el certificado de firma de RTG; nunca frena la app (ver certificado.js).
     if (!TIENDA) setTimeout(() => { confiaEnCertificado({ userData: app.getPath("userData") }).catch(() => undefined); }, 8000);
-    if (TIENDA) setTimeout(() => { avisaSiHayClasica(false).catch(() => undefined); }, 5000);
+    if (TIENDA) setTimeout(() => { cuandoSeVea(() => { avisaSiHayClasica(false).catch(() => undefined); }); }, 5000);
   });
   app.on("window-all-closed", () => app.quit());
   app.on("activate", () => {
@@ -236,7 +270,10 @@ if (!unica && TIENDA && !clasica.loTieneLaTienda(leeJson(ABIERTA_TIENDA))) {
 const OVERLAY = process.platform === "win32";
 const ALTO_BARRA = 34;
 
-function crearVentana() {
+/** Los diálogos esperan a que haya ventana: escondida, saldrían solos en medio de la pantalla. */
+let cuandoSeVea = (f) => f();
+
+function crearVentana({ oculta = false } = {}) {
   const previo = leeEstado();
   // 1.7.0: pestañas (experimental, solo admins). Se decide al arrancar con lo último que dijo el sitio (ver
   // pestanas.js → modoAlArrancar). Sin pestañas, todo es exactamente como en la 1.6.9: el hub vive en la propia
@@ -247,6 +284,8 @@ function crearVentana() {
 
   const win = new BrowserWindow({
     ...previo,
+    // 1.7.7: con Windows abre sin ventana. `paintWhenInitiallyHidden: false`: la página sabe que está oculta y gasta menos.
+    ...(oculta ? { show: false, paintWhenInitiallyHidden: false } : {}),
     minWidth: 900,
     minHeight: 600,
     title: "RTG Hub by iFloor",
@@ -281,12 +320,15 @@ function crearVentana() {
     e.preventDefault();
     if (!conPestanas) win.setTitle(tituloDeLaVentana(titulo));
   });
-  if (previo.maximized) win.maximize();
+  // Maximizar enseña la ventana: si nace escondida, se hace al abrirla.
+  let vista = !oculta;
+  win.once("show", () => { vista = true; });
+  if (previo.maximized) { if (oculta) win.once("show", () => win.maximize()); else win.maximize(); }
   Menu.setApplicationMenu(null);
 
   // El agente de usuario dice qué es esto, igual que hace la cáscara de Android. `RTGHub/`, no `RDZHub/` (D-225):
   // en `src/` solo se mira para saber que es la app de escritorio y qué versión.
-  const ua = `${win.webContents.getUserAgent()} RTGHub/${app.getVersion()}`;
+  const ua = `${win.webContents.getUserAgent()} RTGHub/${app.getVersion()} ${AGENTE_DE_PANTALLA}`;
 
   let instalando = false;   // D-1085: ver instalaYa, más abajo
   const sesion = win.webContents.session;
@@ -305,6 +347,73 @@ function crearVentana() {
   let aviso = null;
   let principal = win.webContents;
   const hubs = () => (conPestanas ? [...vistas.values()].map((v) => v.webContents) : [win.webContents]).filter((w) => !w.isDestroyed());
+  // ---- La bandeja (1.7.7, bandeja.js) ----
+  const textos = bandeja.textos(app.getLocale());
+  // No sirve `isVisible()`: en Electron 33 también es false con la ventana solo minimizada.
+  let escondida = oculta;
+  win.on("show", () => { escondida = false; });
+  cuandoSeVea = (f) => { if (win.isDestroyed()) return; if (!escondida) f(); else win.once("show", () => f()); };
+  muestraVentana = (id = null) => {
+    if (win.isDestroyed()) return;
+    // Al mostrar una ventana escondida, Electron 33 le quita la protección de capturas (electron#45844, medido en la 33.4.11).
+    // Se muestra transparente, se vuelve a proteger y entonces se ve.
+    const tapada = escondida;
+    if (tapada) win.setOpacity(0);
+    try {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      if (conPestanas && id != null && estado && estado.activa !== id) accion({ tipo: "activar", id });
+      aplicaTodas();
+    } finally { if (tapada) win.setOpacity(1); }
+  };
+  /** ¿Está abierto Time Tracker en alguna página? Una que no contesta en 1 s no frena el cierre. */
+  const hayCronometro = () => Promise.all(hubs().map((w) => Promise.race([
+    w.executeJavaScript("!!window.__rtgSanarEscucha", true).catch(() => false),
+    new Promise((ok) => setTimeout(() => ok(false), 1000)),
+  ]))).then((r) => r.includes(true));
+  const esconde = () => { guardaEstado(win); escondida = true; win.hide(); };
+  let cerrando = false;
+  const cierraOEsconde = async () => {
+    if (cerrando) return;
+    cerrando = true;
+    try {
+      const c = leeJson(BANDEJA()) || {};
+      const que = bandeja.alCerrar({ hayBandeja: !!icono, saliendo, cronometro: await hayCronometro(), explicado: !!c.explicado });
+      if (win.isDestroyed()) return;
+      if (que === "cerrar") { app.quit(); return; }
+      if (que === "ocultar") { esconde(); return; }
+      const { response } = await dialog.showMessageBox(win, { type: "info", noLink: true, defaultId: 0, cancelId: que === "preguntar" ? 2 : 0, ...(que === "preguntar" ? textos.cronometro : textos.explica) });
+      if (que === "explicar") escribeJson(BANDEJA(), { ...(leeJson(BANDEJA()) || {}), explicado: true });
+      if (win.isDestroyed() || response === 2) return;
+      if (response === 1) app.quit(); else esconde();
+    } finally { cerrando = false; }
+  };
+  win.on("close", (e) => {
+    if (saliendo || !icono) return;
+    e.preventDefault();
+    cierraOEsconde().catch(() => undefined);
+  });
+  win.on("session-end", () => { saliendo = true; });
+  // Sin sesión no hay avisos: lo dice el icono, y con la ventana escondida se avisa una vez al día (bandeja.tocaRecordar).
+  let fuera = false, recordado = null, recordatorio = null;
+  const recuerda = (alArrancar) => {
+    const ahora = new Date();
+    if (!bandeja.tocaRecordar({ escondida, fuera, recordado, ahora, alArrancar }) || !Notification.isSupported()) return;
+    recordado = clasica.diaDe(ahora);
+    recordatorio = new Notification({ ...textos.sinSesion, icon: path.join(__dirname, "build", "icon.ico") });
+    recordatorio.on("click", () => muestraVentana());
+    recordatorio.show();
+  };
+  let primera = oculta;
+  const miraSesion = (url) => {
+    try { fuera = new URL(url).pathname.startsWith("/login"); } catch { return; }
+    if (icono) icono.setToolTip(fuera ? textos.pistaSinSesion : textos.pista);
+    recuerda(primera);
+    primera = false;
+  };
+  const relojDeSesion = setInterval(() => recuerda(false), Number(DEV.RTG_RECUERDA_MS) || 15 * 60_000);
+  win.on("closed", () => clearInterval(relojDeSesion));
   const wcActivo = () => {
     if (!conPestanas) return win.webContents;
     const v = vistas.get(estado.activa);
@@ -356,6 +465,10 @@ function crearVentana() {
     aplica(win, urlVisible());
     for (const h of hijas) aplica(h, h.isDestroyed() ? "" : h.webContents.getURL());
   };
+  // 1.7.7: cada vez que una ventana se muestra o cambia de estado se protege otra vez (ver muestraVentana). Electron no
+  // guarda el valor anterior: ponerle el mismo sirve.
+  const reprotege = (w, url) => { for (const ev of ["show", "restore", "maximize", "unmaximize"]) w.on(ev, () => aplica(w, url())); };
+  reprotege(win, urlVisible);
   // Olvida la respuesta, protege TODAS las ventanas (principal e hijas) y vuelve a preguntar.
   const reevalua = () => {
     esAdmin = false;
@@ -374,6 +487,9 @@ function crearVentana() {
     callback({ requestHeaders });
   });
 
+  // Compartir pantalla en el chat: siempre con el selector de la app, y con su aviso flotante mientras dure.
+  instalaPantalla({ win, sesion, esNuestro, idioma: app.getLocale() });
+
   // 1.7.0: avisos y notificaciones solo desde UNA pestaña (la principal). Las demás no pueden pedir ni mostrar
   // notificaciones del sistema, y van silenciadas (ver `creaVista`). Sin pestañas no se instala nada aquí.
   if (conPestanas) {
@@ -385,6 +501,22 @@ function crearVentana() {
   // ---------------------------------------------------------------------------
   // Lo que se cuelga de cada página del hub (la ventana de siempre, o cada pestaña)
   // ---------------------------------------------------------------------------
+  const preguntaSinConexion = (wc, { esPrincipal, id, url, motivo }) => {
+    dialog.showMessageBox(win, {
+      type: "warning",
+      title: "Sin conexión",
+      message: "No se pudo abrir RTG Hub.",
+      detail: `Revise su conexión a internet y vuelva a intentarlo.\n\n(${motivo})\n${url}`,
+      buttons: ["Reintentar", "Cerrar"],
+      defaultId: 0,
+      cancelId: 1,
+    }).then(({ response }) => {
+      if (wc.isDestroyed()) return;
+      if (response === 0) wc.loadURL(esPrincipal ? INICIO : (url || INICIO), { userAgent: ua });
+      else if (esPrincipal || !conPestanas) win.close();
+      else accion({ tipo: "cerrar", id });
+    });
+  };
   const cablea = (wc, { esPrincipal, id = null }) => {
     wc.setUserAgent(ua);
     wc.on("did-navigate", () => reevalua());
@@ -396,6 +528,8 @@ function crearVentana() {
     wc.on("did-finish-load", () => aplicaTodas());
 
     if (esPrincipal) {
+      wc.on("did-navigate", (_e, url) => miraSesion(url));   // una carga que falla no pasa por aquí
+      wc.on("did-navigate-in-page", (_e, url, esMarco) => { if (esMarco !== false) miraSesion(url); });
       // Las ventanas que se abren desde la app (window.open de una ruta nuestra con medidas) siguen la regla de
       // capturas; si no, abrir una cotización en ventana aparte se saltaría el negro.
       wc.on("did-create-window", (hija) => {
@@ -412,6 +546,7 @@ function crearVentana() {
         hija.on("moved", guardaHija);
         hija.on("close", guardaHija);
         const protegeHija = (url) => aplica(hija, url);
+        reprotege(hija, () => hija.webContents.getURL());
         protegeHija(hija.webContents.getURL());
         hija.webContents.on("did-navigate", () => reevalua());
         hija.webContents.on("did-navigate-in-page", (_e, url) => protegeHija(url));
@@ -437,7 +572,12 @@ function crearVentana() {
     }
 
     // Un enlace que no es nuestro sale al navegador SOLO si su esquema es http/https/mailto/tel. Cualquier otro se descarta.
-    wc.setWindowOpenHandler(({ url, disposition }) => {
+    wc.setWindowOpenHandler(({ url, disposition, frameName }) => {
+      // 1.7.7: tocaron un aviso. Solo saca la ventana al frente, y solo si lo pide una página nuestra.
+      if (frameName === bandeja.AL_FRENTE) {
+        if (esNuestro(url) && esNuestro(wc.getURL())) muestraVentana(id);
+        return { action: "deny" };
+      }
       if (esNuestro(url)) {
         // 1.7.0: con pestañas, un target=_blank o un Ctrl+clic hacia nuestro sitio abre una PESTAÑA (si cabe).
         if (conPestanas && !plegado && vaAPestana(disposition)) {
@@ -474,29 +614,28 @@ function crearVentana() {
       if (esUrlExterna(url)) shell.openExternal(url);
     });
 
-    // Sin internet: se dice qué pasó y se ofrece reintentar. Con pestañas, solo si es la que se está viendo.
+    // Sin internet: se dice qué pasó y se ofrece reintentar. Con pestañas, primero se reintenta sola (fallaPestana).
     wc.on("did-fail-load", (_e, code, desc, url, esMarcoPrincipal) => {
       if (!esMarcoPrincipal || code === -3) return;   // -3 = navegación cancelada, no es un fallo
-      if (conPestanas && wc !== wcActivo()) return;
-      dialog.showMessageBox(win, {
-        type: "warning",
-        title: "Sin conexión",
-        message: "No se pudo abrir RTG Hub.",
-        detail: `Revise su conexión a internet y vuelva a intentarlo.\n\n(${desc || code})\n${url}`,
-        buttons: ["Reintentar", "Cerrar"],
-        defaultId: 0,
-        cancelId: 1,
-      }).then(({ response }) => {
-        if (wc.isDestroyed()) return;
-        if (response === 0) wc.loadURL(esPrincipal ? INICIO : (url || INICIO), { userAgent: ua });
-        else if (esPrincipal || !conPestanas) win.close();
-        else accion({ tipo: "cerrar", id });
-      });
+      // Escondida no se pregunta: se reintenta sola (al prender la PC la red suele tardar).
+      if (escondida) {
+        setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(esPrincipal ? INICIO : (url || INICIO), { userAgent: ua }); }, 15_000);
+        return;
+      }
+      if (conPestanas) fallaPestana(id, url, desc || code);
+      else preguntaSinConexion(wc, { esPrincipal, id, url, motivo: desc || code });
     });
 
     wc.on("before-input-event", (e, input) => atajos(e, input, wc));
     // Una página con cambios sin guardar no frena una instalación ya aceptada.
-    wc.on("will-prevent-unload", (e) => { if (instalando) e.preventDefault(); });
+    // Al salir del todo se pregunta: sin esto, la página frenaría el cierre sin decir nada.
+    wc.on("will-prevent-unload", (e) => {
+      if (instalando) { e.preventDefault(); return; }
+      if (!saliendo) return;
+      muestraVentana(id);
+      if (dialog.showMessageBoxSync(win, { type: "warning", noLink: true, defaultId: 0, cancelId: 0, ...textos.sinGuardar }) === 1) e.preventDefault();
+      else saliendo = false;
+    });
   };
 
   // Atajos mínimos, ya que no hay menú: recargar y abrir las herramientas para dar soporte. Con pestañas, además los de
@@ -555,9 +694,9 @@ function crearVentana() {
   };
   const pinta = () => {
     if (!conPestanas || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send("pestanas:estado", { ...estado, limite: LIMITE, aviso, plegado: plegado || enLogin(), descanso });
+    win.webContents.send("pestanas:estado", { ...estado, pestanas: estado.pestanas.map((p) => ({ ...p, rotulo: rotulo(p) })), limite: LIMITE, aviso, plegado: plegado || enLogin(), descanso });
     const p = estado.pestanas.find((x) => x.id === estado.activa);
-    win.setTitle(tituloDeLaVentana((p && p.titulo) || "RTG Hub"));
+    win.setTitle(tituloDeLaVentana(p ? rotulo(p).texto : "RTG Hub"));
   };
   const coloca = () => {
     if (!conPestanas || win.isDestroyed()) return;
@@ -586,6 +725,60 @@ function crearVentana() {
   }
   const guardaPronto = () => { clearTimeout(guardado); guardado = setTimeout(guardaPestanas, 1000); };
 
+  // ---- Cargar una pestaña y saber si cargó (1.7.7) ----
+  // Antes una pestaña de fondo que fallaba se callaba y se quedaba en «Cargando…» para siempre, también al tocarla.
+  const cargas = new Map();   // id → { intentos, caida, tope, otra }
+  const cargaDe = (id) => { if (!cargas.has(id)) cargas.set(id, { intentos: 0, caida: 0, tope: null, otra: null }); return cargas.get(id); };
+  const sueltaRelojes = (c) => { clearTimeout(c.tope); clearTimeout(c.otra); c.tope = c.otra = null; };
+  const ponCarga = (id, carga) => { estado = actualiza(estado, id, { carga }); pinta(); };
+  /** Empieza una carga de la app. El tope es solo hasta que el sitio contesta: nunca corta una página que ya se ve ni una descarga. */
+  function vigilaCarga(id, url) {
+    const c = cargaDe(id);
+    sueltaRelojes(c);
+    ponCarga(id, "cargando");
+    c.tope = setTimeout(() => {
+      const v = vistas.get(id);
+      if (!v || v.webContents.isDestroyed()) return;
+      fallaPestana(id, url, "el sitio no contesta");   // antes de parar: al parar, la página avisa de que «terminó»
+      v.webContents.stop();
+    }, TOPE_DE_CARGA_MS);
+  }
+  function recarga(id, url) {
+    const v = vistas.get(id);
+    const p = estado.pestanas.find((x) => x.id === id);
+    if (!v || !p || v.webContents.isDestroyed()) return;
+    // La principal, a INICIO hasta que haya abierto una vez (D-225); después, donde estaba.
+    const destino = p.principal && !cargaDe(id).abrio ? INICIO : (esNuestro(url) ? url : p.url);
+    vigilaCarga(id, destino);
+    v.webContents.loadURL(destino, { userAgent: ua }).catch(() => undefined);
+  }
+  function fallaPestana(id, url, motivo) {
+    const v = vistas.get(id);
+    if (!v || v.webContents.isDestroyed() || win.isDestroyed()) return;
+    const c = cargaDe(id);
+    sueltaRelojes(c);
+    const que = trasFallar({ intentos: c.intentos, activa: id === estado.activa && !escondida });
+    if (que === "reintenta") {
+      c.intentos += 1;
+      ponCarga(id, "cargando");
+      c.otra = setTimeout(() => recarga(id, url), REINTENTO_MS);
+      return;
+    }
+    c.url = url;
+    ponCarga(id, "fallo");
+    if (que === "pregunta") preguntaSinConexion(v.webContents, { esPrincipal: v.webContents === principal, id, url, motivo });
+  }
+  /** Las que no cargaron, otra vez: al volver la red, o al tocar una. Escalonadas. */
+  function reintentaFallidas(ids = estado.pestanas.filter((p) => p.carga === "fallo").map((p) => p.id)) {
+    ids.forEach((id, i) => {
+      const c = cargaDe(id);
+      sueltaRelojes(c);
+      c.intentos = 0;
+      ponCarga(id, "cargando");
+      c.otra = setTimeout(() => recarga(id, c.url), i * 2_000);
+    });
+  }
+
   const creaVista = (p) => {
     const v = new WebContentsView({
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: true },
@@ -597,7 +790,28 @@ function crearVentana() {
     // Solo la principal suena (avisos, timbres). Las demás van en silencio siempre.
     else wc.setAudioMuted(true);
     cablea(wc, { esPrincipal: !!p.principal, id: p.id });
-    wc.on("page-title-updated", (_e, t) => { estado = actualiza(estado, p.id, { titulo: tituloDePestana(t) }); pinta(); });
+    wc.on("did-navigate", () => {
+      const c = cargaDe(p.id);
+      sueltaRelojes(c); c.abrio = true;
+      if (estado.pestanas.some((x) => x.id === p.id && x.carga === "fallo")) ponCarga(p.id, "cargando");   // la abrió «Reintentar» o F5
+    });
+    wc.on("did-stop-loading", () => {
+      const c = cargaDe(p.id);
+      if (c.otra || !estado.pestanas.some((x) => x.id === p.id && x.carga === "cargando")) return;   // falló y espera su reintento
+      sueltaRelojes(c); c.intentos = 0;
+      ponCarga(p.id, null);
+    });
+    // La página se cayó (sin memoria, casi siempre). Se levanta una vez; si se cae otra vez enseguida, se dice.
+    wc.on("render-process-gone", (_e, { reason }) => {
+      if (reason === "clean-exit" || !vistas.has(p.id)) return;
+      const c = cargaDe(p.id), ahora = Date.now();
+      c.intentos = ahora - c.caida < ENTRE_CAIDAS_MS ? 1 : 0;
+      c.caida = ahora;
+      const suya = estado.pestanas.find((x) => x.id === p.id);
+      fallaPestana(p.id, suya ? suya.url : p.url, "la página se cerró sola");
+    });
+    // Sin <title>, Chromium pone la dirección, y en su página de error, nada: se queda el nombre que tenía.
+    wc.on("page-title-updated", (_e, t, explicito) => { if (explicito === false || !String(t || "").trim()) return; estado = actualiza(estado, p.id, { titulo: tituloDePestana(t) }); pinta(); });
     wc.on("page-favicon-updated", (_e, iconos) => {
       const ic = (iconos || []).find((u) => /^https?:/.test(u)) || null;
       estado = actualiza(estado, p.id, { icono: ic }); pinta();
@@ -605,6 +819,7 @@ function crearVentana() {
     const alNavegar = (url) => { const antes = enLogin(); estado = actualiza(estado, p.id, { url }); guardaPronto(); if (enLogin() !== antes) pinta(); };
     wc.on("did-navigate", (_e, url) => alNavegar(url));
     wc.on("did-navigate-in-page", (_e, url, esMarco) => { if (esMarco !== false) alNavegar(url); });
+    vigilaCarga(p.id, p.principal ? INICIO : p.url);
     // La principal SIEMPRE arranca en INICIO: el origen de confianza se aprende solo de una navegación que inicia la app
     // (D-225), nunca de una URL leída de pestanas.json. Ya aprendido, se va a la URL guardada si sigue siendo nuestra.
     if (p.principal && p.url !== INICIO) {
@@ -620,6 +835,8 @@ function crearVentana() {
     const v = vistas.get(id);
     if (!v) return;
     vistas.delete(id);
+    if (cargas.has(id)) { sueltaRelojes(cargas.get(id)); cargas.delete(id); }
+    estado = actualiza(estado, id, { carga: null });
     try { if (win.contentView.children.includes(v)) win.contentView.removeChildView(v); } catch { /* ya no estaba */ }
     try { if (!v.webContents.isDestroyed()) v.webContents.close(); } catch { /* ya cerrada */ }
   };
@@ -654,6 +871,7 @@ function crearVentana() {
         if (!p) return;
         estado = activar(estado, id, Date.now());
         if (!vistas.has(id)) creaVista({ ...p, dormida: false });   // estaba dormida: se vuelve a cargar
+        else if (p.carga === "fallo") reintentaFallidas([id]);   // no se queda rota: tocarla la vuelve a pedir
         break;
       }
       case "mover": estado = mover(estado, Number(a.id), Number(a.destino)); break;
@@ -711,7 +929,7 @@ function crearVentana() {
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.loadFile(path.join(__dirname, "pestanas-barra.html"));
     estado = desdeGuardado(conf, esNuestro, INICIO);
-    // Se carga la principal y la que estaba activa; las demás, al entrar en ellas.
+    // Se carga la principal y la que estaba activa; las demás, solas y de una en una cuando esas terminen (la cola).
     creaVista(estado.pestanas[0]);
     const activa = estado.pestanas.find((p) => p.id === estado.activa);
     if (activa && !activa.principal) creaVista(activa);
@@ -723,17 +941,27 @@ function crearVentana() {
     win.on("restore", coloca);
     win.webContents.on("did-finish-load", pinta);
     win.on("focus", () => { const v = vistas.get(estado.activa); if (v && !v.webContents.isDestroyed()) v.webContents.focus(); });
+    // La cola de las recuperadas. Sin sesión no se mueve: cada una iría a /login y perdería su dirección. Con la ventana
+    // escondida tampoco: nadie las va a ver.
+    const cola = setInterval(() => {
+      if (plegado || descanso || escondida || enLogin() || !cargaDe(estado.pestanas[0].id).abrio) return;
+      const id = siguienteACargar(estado);
+      if (id == null) { if (!estado.pestanas.some((p) => p.porCargar)) clearInterval(cola); return; }
+      if (!cabeOtra(os.freemem() / 1048576)) { estado = dejaEnPausa(estado); pinta(); return; }
+      estado = actualiza(estado, id, { dormida: false, porCargar: false, ultimaVez: Date.now() });
+      creaVista(estado.pestanas.find((p) => p.id === id));
+    }, 2_000);
     // Las pestañas de fondo siguen vivas (1.7.4). Solo si a la PC le falta memoria se duerme (descarga) la más olvidada;
     // ver pestanas.js → aDormir. Se mira cada minuto.
     const sueno = setInterval(() => {
       if (plegado) return;
       const ids = aDormir(estado, Date.now(), os.freemem() / 1048576);
       if (!ids.length) return;
-      // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir.
+      // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir. Ni la que comparte pantalla.
       Promise.all(ids.map((id) => {
         const v = vistas.get(id);
         if (!v || v.webContents.isDestroyed()) return Promise.resolve([id, false]);
-        return v.webContents.executeJavaScript("!!window.__rtgSanarEscucha", true).then((c) => [id, !!c]).catch(() => [id, false]);
+        return v.webContents.executeJavaScript("!!window.__rtgSanarEscucha || !!window.__ifloorPantalla", true).then((c) => [id, !!c]).catch(() => [id, false]);
       })).then((r) => {
         for (const [id, cronometro] of r) {
           if (cronometro || id === estado.activa || !vistas.has(id)) { estado = actualiza(estado, id, { ultimaVez: Date.now() }); continue; }
@@ -750,7 +978,9 @@ function crearVentana() {
     const vigilaDescanso = setInterval(() => {
       if (mirando || win.isDestroyed()) return;
       mirando = true;
-      Promise.all([...vistas.entries()].map(([id, v]) => (v.webContents.isDestroyed()
+      // Una que aún carga, o que se cayó, no contesta hasta terminar: no puede frenar a las demás.
+      const muda = (id, wc) => wc.isDestroyed() || wc.isCrashed() || (wc.isLoadingMainFrame() && estado.pestanas.some((p) => p.id === id && p.carga === "cargando"));
+      Promise.all([...vistas.entries()].map(([id, v]) => (muda(id, v.webContents)
         ? Promise.resolve([id, false])
         : v.webContents.executeJavaScript("!!document.querySelector('[data-bloqueo-del-hub]')", true).then((s) => [id, !!s]).catch(() => [id, false]))))
         .then((r) => {
@@ -773,6 +1003,7 @@ function crearVentana() {
     if (!app.isPackaged) global.__pestanas = () => ({ estado, vistas: [...vistas.keys()], plegado });
     win.on("closed", () => {
       clearInterval(sueno);
+      clearInterval(cola);
       clearInterval(vigilaDescanso);
       for (const id of [...vistas.keys()]) quitaVista(id);
     });
@@ -839,6 +1070,7 @@ function crearVentana() {
   const instalaYa = (version) => {
     if (instalando) return;
     instalando = true;
+    saliendo = true;
     apuntaIntento(version);
     anota(`instalando ${version}`);
     guardaEstado(win);
@@ -869,13 +1101,13 @@ function crearVentana() {
       autoUpdater.autoInstallOnAppQuit = false;
       if (preguntado !== info.version) anota(`${info.version} bloqueada tras fallar; no se pregunta ni se instala al cerrar`);
       preguntado = info.version;
-      avisaBloqueo(info.version);
+      cuandoSeVea(() => avisaBloqueo(info.version));
       return;
     }
     autoUpdater.autoInstallOnAppQuit = true;
     if (instalando || preguntado === info.version || win.isDestroyed()) return;
     preguntado = info.version;
-    dialog.showMessageBox(win, {
+    const pregunta = () => { if (!instalando && !win.isDestroyed()) dialog.showMessageBox(win, {
       type: "info",
       title: "Actualización lista",
       message: `iFloor ${info.version} está lista.`,
@@ -883,7 +1115,8 @@ function crearVentana() {
       buttons: ["Reiniciar para actualizar", "Luego"],
       defaultId: 0,
       cancelId: 1,
-    }).then(({ response }) => { if (response === 0) instalaYa(info.version); else anota(`luego ${info.version}`); });
+    }).then(({ response }) => { if (response === 0) instalaYa(info.version); else anota(`luego ${info.version}`); }); };
+    cuandoSeVea(pregunta);   // escondida no se instala sola: se perdería lo que quedó a medio escribir
   });
   const buscaActualizacion = () => autoUpdater.checkForUpdates().catch(() => undefined);
   setTimeout(buscaActualizacion, 15_000);
@@ -903,9 +1136,9 @@ function crearVentana() {
   // quien escuche (`__rtgSanarEscucha`, lo pone el cronómetro) y en 60 s no contesta, la página
   // está muerta y se recarga sin caché: el cronómetro guarda su estado vivo en cada latido y
   // continúa la misma sesión al volver a montarse.
-  vigilarRed(win, () => principal);
+  vigilarRed(win, () => principal, () => { if (conPestanas) reintentaFallidas(); });
 
-  win.on("close", () => guardaEstado(win));
+  win.on("close", () => { if (vista) guardaEstado(win); });   // si nunca se abrió, no hay tamaño nuevo que recordar
   win.on("resized", () => guardaEstado(win));
   win.on("moved", () => guardaEstado(win));
 }
@@ -914,7 +1147,7 @@ function crearVentana() {
 const RED_CADA_MS = 30_000;
 const ACK_EN_MS = 60_000;
 
-function vigilarRed(win, hub = () => win.webContents) {
+function vigilarRed(win, hub = () => win.webContents, alVolver = () => {}) {
   let enLinea = net.isOnline();
   const mirar = () => {
     if (win.isDestroyed()) return;
@@ -922,7 +1155,7 @@ function vigilarRed(win, hub = () => win.webContents) {
     if (ahora === enLinea) return;
     enLinea = ahora;
     console.log(`[RTG Hub] red: ${ahora ? "vuelve" : "se fue"}`);
-    if (ahora) pedirSanar(hub());
+    if (ahora) { pedirSanar(hub()); alVolver(); }
   };
   const temporizador = setInterval(mirar, RED_CADA_MS);
   // Al despertar la red suele tardar unos segundos en volver: se mira dos veces.
