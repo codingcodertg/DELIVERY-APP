@@ -14,6 +14,8 @@ export const NOMBRE_443 = "443_chat_parte_2.sql";
 export const lee443 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_443), "utf8").replace(/\r\n/g, "\n");
 export const NOMBRE_448 = "448_chat_sin_aviso.sql";
 export const lee448 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_448), "utf8").replace(/\r\n/g, "\n");
+export const NOMBRE_450 = "450_chat_avisos_por_canal.sql";
+export const lee450 = () => readFileSync(join(process.cwd(), "supabase", "migrations", NOMBRE_450), "utf8").replace(/\r\n/g, "\n");
 const STUB = join(process.cwd(), "src", "lib", "chat", "pruebas", "stub-supabase.sql");
 
 const id = (fin: string) => "00000000-0000-4000-8000-" + fin.padStart(12, "0");

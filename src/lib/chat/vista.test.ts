@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Conversacion, FilaDeResumen, Mensaje, Persona, ResumenDeHilo } from "./contrato";
 import {
-  cabenMas, conAlgoNuevo, contadoresConPuntero, contadoresTrasSenal, detalleDePersona, etiquetaDeDia, explicaElNivel, fallaElNombreDeCanal, filtraPersonas,
-  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, NIVELES_DE_AVISOS, nombreDeConversacion, nombreDelNivel, nombreEscritoAMano, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
+  cabenMas, conAlgoNuevo, contadoresConPuntero, contadoresTrasSenal, detalleDePersona, etiquetaDeDia, fallaElNombreDeCanal, filtraPersonas,
+  formaDeCanal, mencionEnCurso, mencionesDelTexto, motivoSinEscribir, nombreDeConversacion, nombreEscritoAMano, numeroDe, ordenaBarra, ponMencion, primeroNuevo,
   renglones, saltos, textoDeError, tieneNuevo, tituloDeLaPestana, troceaCuerpo, ultimaRespuesta,
 } from "./vista";
 
@@ -251,14 +251,6 @@ describe("canales y permisos de pantalla", () => {
     expect(m(null, { archivado_en: null, solo_admin_publica: false })).toBe("no-miembro");
     expect(m(fila("d", { tipo: "directo", miembros: ["yo", "fue"] }), null)).toBe("sin-personas");
     expect(m(fila("d", { tipo: "directo", miembros: ["yo", "ana"] }), null)).toBeNull();
-  });
-  it("cada nivel de avisos se dice en los dos idiomas, y «predeterminado» explica qué es según la conversación", () => {
-    for (const n of NIVELES_DE_AVISOS) {
-      expect(nombreDelNivel(n, (en) => en)).not.toBe(nombreDelNivel(n, t));
-      expect(explicaElNivel(n, "canal", (en) => en)).not.toBe(explicaElNivel(n, "canal", t));
-    }
-    expect(explicaElNivel("predeterminado", "canal", t)).toMatch(/^En los canales.*solo cuando te mencionan/);
-    expect(explicaElNivel("predeterminado", "directo", t)).toMatch(/^En los mensajes directos.*todos los mensajes/);
   });
   it("cada código de error se dice en los dos idiomas", () => {
     // Una base sin la 448 todavía lo contesta: no hay nada que aceptar, así que el texto no puede mandarlo.

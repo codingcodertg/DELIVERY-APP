@@ -5,7 +5,7 @@ import {
   RESULTADOS_POR_PAGINA, SIN_PARTE_2, temaDe,
   type Acceso, type AccionDeConversacion, type AccionDeMensaje, type Adjunto, type AdjuntoParaAdmin, type Ajustes, type Capacidades,
   type CodigoDeError, type Conversacion, type ConversacionParaAdmin, type Enviado, type Envio, type FilaDeResumen, type FuenteDelChat,
-  type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type Persona, type Reaccion, type ResultadoDeBusqueda,
+  type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type MisAvisos, type Persona, type Reaccion, type ResultadoDeBusqueda,
   type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
@@ -298,6 +298,17 @@ export function fuenteDeSupabase(): FuenteDelChat {
     async marcarLeido(conversacionId, hastaSeq) { await listo(cliente().rpc("chat_marcar_leido", { p_conv: conversacionId, p_hasta: hastaSeq })); },
     async marcarNoLeido(conversacionId, desdeSeq) { await listo(cliente().rpc("chat_marcar_no_leido", { p_conv: conversacionId, p_desde: desdeSeq })); },
     async preferencias(conversacionId, cambios) { await listo(cliente().rpc("chat_mis_preferencias", { p_conv: conversacionId, p_cambios: cambios })); },
+
+    async misAvisos() {
+      try {
+        const f = (await listo<MisAvisos[] | null>(cliente().rpc("chat_mis_avisos")))?.[0];
+        return f ? { canales: f.canales, hilos: f.hilos, hilos_en: f.hilos_en ?? {} } : null;
+      } catch (e) {
+        if (e instanceof ErrorDeChat && e.codigo === "no-disponible") return null;   // la función no existe: base sin la 450
+        throw e;
+      }
+    },
+    async cambiarMisAvisos(cambios) { await listo(cliente().rpc("chat_poner_mis_avisos", { p_cambios: cambios })); },
 
     async abrirDirecto(otros) { return (await pide<{ id: string }>(API_CONVERSACION, { accion: "abrir_directo", otros })).id; },
     async crearCanal(datos) { return (await pide<{ id: string }>(API_CONVERSACION, { accion: "crear_canal", ...datos })).id; },

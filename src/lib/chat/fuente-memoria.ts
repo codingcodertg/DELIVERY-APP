@@ -8,6 +8,7 @@ import {
 import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
 import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, OTRO_CHOFER, P, hoyDe, uuid } from "./muestra-de-registros";
 import { shiftDateISO } from "@/lib/utils";
+import { AVISOS_DE_FABRICA } from "./niveles";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
@@ -17,13 +18,13 @@ import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./regi
  * encuentre aquí los mismos «no» que en la de verdad. Al recargar, todo vuelve a la siembra.
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
- * Los parámetros de dirección ?como=admin|ventas|chofer|almacen|contabilidad ?acceso=cerrado ?cierre=falta y ?parte2=falta (como si la 443
- * no estuviera aplicada) se leen aquí y en ningún otro sitio.
+ * Los parámetros de dirección ?como=admin|ventas|chofer|almacen|contabilidad ?acceso=cerrado ?cierre=falta ?parte2=falta (como si la 443
+ * no estuviera aplicada) y ?avisos=falta (lo mismo con la 450) se leen aquí y en ningún otro sitio.
  */
 export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; ahora?: () => number }
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; ahora?: () => number }
 
-type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string };
+type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string; avisos_hilos?: boolean | null };
 type FilaDeMensaje = Mensaje & { versiones: number };
 type FilaDeConversacion = Conversacion & { clave: string | null; miembros: Map<string, FilaDeMiembro> };
 
@@ -106,6 +107,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
     acceso: acceso === "cerrado" ? acceso : undefined,
     cierre: q.get("cierre") === "falta" ? "falta" : undefined,
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
+    avisos: q.get("avisos") === "falta" ? "falta" : undefined,
   };
 }
 
@@ -131,6 +133,9 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
   let nuevos = 0;
   // Parte 2 (443)
   const hayParte2 = opciones.parte2 !== "falta";
+  // La 450: mi valor general de avisos.
+  const hay450 = opciones.avisos !== "falta";
+  const misAvisos = { canales: AVISOS_DE_FABRICA.canales, hilos: AVISOS_DE_FABRICA.hilos };
   let reacciones: Reaccion[] = [];
   const adjuntos: Adjunto[] = [];
   /** El almacén: lo subido, cuelgue o no de un mensaje. */
@@ -460,7 +465,19 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       const f = filaPropia(id);
       if (f && f.leido_hasta >= desde) f.leido_hasta = Math.max(desde - 1, 0);
     },
-    async preferencias(id, cambios) { exigeEscritor(); const f = filaPropia(id); if (f) Object.assign(f, cambios); },
+    async preferencias(id, { avisos_hilos, ...cambios }) {
+      exigeEscritor();
+      const f = filaPropia(id);
+      if (f) Object.assign(f, cambios, hay450 && avisos_hilos !== undefined ? { avisos_hilos } : {});   // sin la 450, la base no conoce ese campo
+    },
+    // chat_mis_avisos y chat_poner_mis_avisos (450)
+    async misAvisos() {
+      conRed();
+      if (!hay450 || !puedeUsar(yo)) return null;
+      const propios = [...conversaciones.values()].flatMap((c) => { const x = c.miembros.get(yo)?.avisos_hilos; return typeof x === "boolean" ? [[c.id, x] as const] : []; });
+      return { ...misAvisos, hilos_en: Object.fromEntries(propios) };
+    },
+    async cambiarMisAvisos(cambios) { exigeEscritor(); if (!hay450) no("no-disponible"); Object.assign(misAvisos, cambios); },
 
     // chat_abrir_directo
     async abrirDirecto(otros) {

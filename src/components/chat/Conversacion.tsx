@@ -5,6 +5,7 @@ import type { Persona } from "@/lib/chat/contrato";
 import { enLineaPrincipal } from "@/lib/chat/hilos";
 import { motivoSinEscribir, textoDeError, type MotivoSinEscribir } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { BotonDeAvisos } from "./AvisosPorCanal";
 import { Esqueleto } from "./BarraLateral";
 import { Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
 import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir";
@@ -91,6 +92,7 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
           {cual && !noExiste && (
             <button type="button" className="chat-barra-nombre" title={nombre} onClick={() => abre("detalles")}><strong>{conSigno}</strong><small>{miembros}</small></button>
           )}
+          {fila && !fila.archivado && <BotonDeAvisos fila={fila} />}
         </EnLaBarra>
       ) : (
         <header className="chat-conv-cabeza">
@@ -99,6 +101,7 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
               <h2 title={nombre}><Signo de={cual} /> <span>{nombre}</span></h2>
               {tema && <p className="chat-conv-tema" title={tema}>{tema}</p>}
               <button type="button" className="chat-conv-miembros" onClick={() => abre("detalles")}><Icono de="personas" /> {miembros}</button>
+              {fila && !fila.archivado && <BotonDeAvisos fila={fila} />}
             </>
           )}
         </header>

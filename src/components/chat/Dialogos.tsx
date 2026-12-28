@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { MAXIMO_EN_UN_GRUPO, type AvisosDeConversacion, type Conversacion, type FilaDeResumen, type Persona } from "@/lib/chat/contrato";
+import { MAXIMO_EN_UN_GRUPO, type Conversacion, type Persona } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
-import { detalleDePersona, explicaElNivel, fallaElNombreDeCanal, formaDeCanal, NIVELES_DE_AVISOS, nombreDelNivel, saltos, type FalloDeNombre, type Salto, type Traduce } from "@/lib/chat/vista";
+import { detalleDePersona, fallaElNombreDeCanal, formaDeCanal, saltos, type FalloDeNombre, type Salto, type Traduce } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { OpcionesDeAvisos } from "./AvisosPorCanal";
 import { Esqueleto } from "./BarraLateral";
 import { Dialogo, Fallo, Foto, Icono, Pregunta, Signo, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
 import { HUECOS } from "./HuecosDeLaParte2";
@@ -249,7 +250,7 @@ export function Detalles({ c }: { c: string }) {
           {fila && !general && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPregunta("salir")}>{t("Leave channel", "Salir del canal")}</button>}
         </div>
       )}
-      {fila && <Avisos fila={fila} />}
+      {fila && !archivado && <><h3 className="chat-rotulo">{t("Notifications", "Notificaciones")}</h3><OpcionesDeAvisos fila={fila} /></>}
       <div className="chat-seccion-cabeza">
         <h3>{t("Members", "Miembros")} · {ids.length}</h3>
         {gobierno && !agregar && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAgregar([])}><Icono de="mas" tam={14} /> {t("Add people", "Agregar personas")}</button>}
@@ -276,35 +277,6 @@ export function Detalles({ c }: { c: string }) {
         })}
       </ul>
     </Dialogo>
-  );
-}
-
-/** Silenciar y qué avisa al teléfono, solo para mí. Se guarda al tocar. */
-function Avisos({ fila }: { fila: FilaDeResumen }) {
-  const { t } = usePrefs();
-  const { chat } = useEntorno();
-  const hay = useCapacidades();
-  const { ocupado, error, corre } = useCorre();
-  const id = useId();
-  const cambia = (cambios: { silenciado?: boolean; avisos?: AvisosDeConversacion }) => void corre(() => chat.hace.preferencias(fila.conversacion_id, cambios));
-  return (
-    <section className="chat-avisos" aria-label={t("Alerts", "Avisos")}>
-      <Casilla marcada={fila.silenciado} onCambia={(silenciado) => cambia({ silenciado })}>
-        {t("Mute", "Silenciar")}
-        <small>{t("It turns gray in your list, without bold or a number unless you're mentioned, and your phone gets no alerts from it.", "Sale atenuada en tu lista, sin negrita ni número salvo que te mencionen, y no llega ningún aviso al teléfono.")}</small>
-      </Casilla>
-      <div className="chat-dato">
-        <label htmlFor={id}>{t("Alerts", "Avisos")}</label>
-        <select id={id} value={fila.avisos} disabled={ocupado} aria-describedby={id + "d"} onChange={(e) => cambia({ avisos: e.target.value as AvisosDeConversacion })}>
-          {NIVELES_DE_AVISOS.map((n) => <option key={n} value={n}>{nombreDelNivel(n, t)}</option>)}
-        </select>
-        <p id={id + "d"} className="chat-nota">
-          {fila.silenciado ? t("While it's muted, your phone gets no alerts. This choice applies again when you unmute it.", "Mientras esté silenciada no llega ningún aviso. Esta opción vuelve a valer cuando dejes de silenciarla.")
-            : <>{explicaElNivel(fila.avisos, fila.tipo, t)}{hay.hilos && fila.avisos !== "nada" && <> {t("You also get alerts for replies in the threads you follow.", "También avisa de las respuestas en los hilos que sigues.")}</>}</>}
-        </p>
-      </div>
-      <Fallo texto={error} />
-    </section>
   );
 }
 
