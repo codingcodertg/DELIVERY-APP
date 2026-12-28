@@ -43,6 +43,11 @@
       "tienda.js",
       "clasica.js",
       "bandeja.js",
+      "pantalla.js",
+      "pantalla-ventanas.js",
+      "pantalla-preload.js",
+      "pantalla-selector.html",
+      "pantalla-aviso.html",
       "certificado.js",
       "build/rtg-hub-codesign.cer"
     ],

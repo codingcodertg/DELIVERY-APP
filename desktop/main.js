@@ -62,6 +62,8 @@ const { esTienda, enlaceTienda, INSTALADOR_MANUAL } = require("./tienda.js");
 const TIENDA = esTienda();
 const clasica = require("./clasica.js");
 const bandeja = require("./bandeja.js");
+const { AGENTE: AGENTE_DE_PANTALLA } = require("./pantalla.js");
+const { instalaPantalla } = require("./pantalla-ventanas.js");
 const { CABECERA, idDeMaquina, salNueva, machineGuidDe } = require("./dispositivo.js");
 const { execFileSync, spawn } = require("node:child_process");
 
@@ -325,7 +327,7 @@ function crearVentana({ oculta = false } = {}) {
 
   // El agente de usuario dice qué es esto, igual que hace la cáscara de Android. `RTGHub/`, no `RDZHub/` (D-225):
   // en `src/` solo se mira para saber que es la app de escritorio y qué versión.
-  const ua = `${win.webContents.getUserAgent()} RTGHub/${app.getVersion()}`;
+  const ua = `${win.webContents.getUserAgent()} RTGHub/${app.getVersion()} ${AGENTE_DE_PANTALLA}`;
 
   let instalando = false;   // D-1085: ver instalaYa, más abajo
   const sesion = win.webContents.session;
@@ -483,6 +485,9 @@ function crearVentana({ oculta = false } = {}) {
     if (esNuestro(detalles.url)) requestHeaders[CABECERA] = idInstalacion;
     callback({ requestHeaders });
   });
+
+  // Compartir pantalla en el chat: siempre con el selector de la app, y con su aviso flotante mientras dure.
+  instalaPantalla({ win, sesion, esNuestro, idioma: app.getLocale() });
 
   // 1.7.0: avisos y notificaciones solo desde UNA pestaña (la principal). Las demás no pueden pedir ni mostrar
   // notificaciones del sistema, y van silenciadas (ver `creaVista`). Sin pestañas no se instala nada aquí.
@@ -859,11 +864,11 @@ function crearVentana({ oculta = false } = {}) {
       if (plegado) return;
       const ids = aDormir(estado, Date.now(), os.freemem() / 1048576);
       if (!ids.length) return;
-      // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir.
+      // Una pestaña con el cronómetro de Time Tracker (`__rtgSanarEscucha`) no se duerme: dejaría de latir. Ni la que comparte pantalla.
       Promise.all(ids.map((id) => {
         const v = vistas.get(id);
         if (!v || v.webContents.isDestroyed()) return Promise.resolve([id, false]);
-        return v.webContents.executeJavaScript("!!window.__rtgSanarEscucha", true).then((c) => [id, !!c]).catch(() => [id, false]);
+        return v.webContents.executeJavaScript("!!window.__rtgSanarEscucha || !!window.__ifloorPantalla", true).then((c) => [id, !!c]).catch(() => [id, false]);
       })).then((r) => {
         for (const [id, cronometro] of r) {
           if (cronometro || id === estado.activa || !vistas.has(id)) { estado = actualiza(estado, id, { ultimaVez: Date.now() }); continue; }
