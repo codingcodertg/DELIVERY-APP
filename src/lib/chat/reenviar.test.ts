@@ -86,6 +86,11 @@ describe("la libreta de orígenes", () => {
 describe("qué se puede reenviar y a dónde", () => {
   it("con texto sí, también el de un bot; de sistema, borrado o solo con archivos, no", () => {
     expect([msj(1), msj(1, { tipo: "bot" })].map(sePuedeReenviar)).toEqual([true, true]);
+    // De iFloor: un aviso de órdenes sí (frase y fichas); un resumen no, porque sus números viven en meta y la copia llevaría solo el saludo.
+    const deIFloor = (bot: unknown) => msj(1, { tipo: "bot", autor_id: null, meta: { bot } });
+    expect([deIFloor({ aviso: "rechazada", n: 2 }), deIFloor({ aviso: "manana", cuentas: {} }), deIFloor({ aviso: "cierre", cuentas: {} })].map(sePuedeReenviar)).toEqual([true, false, false]);
+    // «meta.bot» en un mensaje de una persona no dice nada.
+    expect(sePuedeReenviar(msj(1, { meta: { bot: { aviso: "manana" } } }))).toBe(true);
     expect([msj(1, { tipo: "sistema" }), msj(1, { borrado_en: "2026-12-27T00:00:00Z" }), msj(1, { cuerpo: " \n" })].map(sePuedeReenviar)).toEqual([false, false, false]);
   });
   it("lo más reciente arriba, sin archivadas ni las que no me dejan escribir; buscando, por nombre y sin acentos", () => {

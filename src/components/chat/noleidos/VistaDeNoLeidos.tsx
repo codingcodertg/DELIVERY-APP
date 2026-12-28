@@ -2,6 +2,7 @@
 
 import "./noleidos.css";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { avisoDelBot } from "@/lib/chat/bot";
 import type { FilaDeResumen, Mensaje } from "@/lib/chat/contrato";
 import { cuerpoLlano } from "@/lib/chat/formato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
@@ -12,6 +13,7 @@ import { cuandoCorto, diaDe, horaDe, numeroDe, textoDelNumero } from "@/lib/chat
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { Esqueleto } from "../BarraLateral";
+import { textoQueSeLee } from "../bot/MensajeDelBot";
 import { Icono, Signo, useCapacidades, useEntorno } from "../Comunes";
 import { EnLaBarra } from "../MarcoDelChat";
 
@@ -104,7 +106,8 @@ function Renglon({ m, archivos }: { m: Mensaje; archivos: boolean }) {
   return (
     <button type="button" className="chat-noleido" onClick={() => veMensaje(m.conversacion_id, m.id)}>
       <span className="chat-noleido-quien"><strong>{m.autor_nombre}</strong><small><time dateTime={m.creado_en}>{diaDe(m.creado_en) === hoy ? hora : cuandoCorto(m.creado_en, hoy, lang) + ", " + hora}</time></small>{lleva && <small>{lleva}</small>}</span>
-      {m.cuerpo.trim() && <span className="chat-noleido-texto">{recorte(cuerpoLlano(m), LARGO_DEL_TEXTO)}</span>}
+      {/* Lo de iFloor, con su frase en el idioma de quien lee (como en la conversación). */}
+      {m.cuerpo.trim() && <span className="chat-noleido-texto">{recorte(avisoDelBot(m) ? textoQueSeLee(m, t) : cuerpoLlano(m), LARGO_DEL_TEXTO)}</span>}
     </button>
   );
 }

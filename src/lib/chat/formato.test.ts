@@ -72,7 +72,7 @@ describe("leer: enlaces con texto", () => {
     "[https://banco.example/a](https://otro.example/a)", "[HTTPS://BANCO.EXAMPLE](https://otro.example)", "[banco.example](https://banco.example@otro.example)", "[ban\u{200B}co.example](https://otro.example)",
     "[banco。example](https://otro.example)", "[\u{202E}elpmaxe.ocnab](https://otro.example)", "[10.0.0.1](https://otro.example)", "[banco.example](https://banco.example/otra)", "[banco.example/x.pdf](https://otro.example)",
     // No son nombres de fichero: llevan un signo de dirección.
-    "[banco.example?x.pdf](https://otro.example)", "[banco.example#x.pdf](https://otro.example)", "[banco.example:x.pdf](https://otro.example)", "[banco.example@x.pdf](https://otro.example)", "[banco.example\\x.pdf](https://otro.example)",
+    "[banco.example?x.pdf](https://otro.example)", "[banco.example#x.pdf](https://otro.example)", "[banco.example:x.pdf](https://otro.example)", "[banco.example@x.pdf](https://otro.example)", "[banco.example\\x.pdf](https://otro.example)", "[banco.example/x.pdf](https://otro.example)",
     "[banco.example？x.pdf](https://otro.example)", "[banco.example;x.pdf](https://otro.example)",
     // Con algo que no se ve antes del punto, después, dentro del dominio o en su terminación.
     ...["\u{FE0F}", "\u{34F}", "\u{3164}", "\u{E0100}"].flatMap((x) => ["banco" + x + ".example", "banco." + x + "example", "ban" + x + "co.example", "banco.e" + x + "xample"]).map((s) => "[" + s + "](https://otro.example)"),
