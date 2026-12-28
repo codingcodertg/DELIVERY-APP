@@ -405,7 +405,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       /** La lista dice si el final está a la vista. */
       ponAlFinal(si: boolean) { v.current.alFinal = si; if (si) revisa(); },
       enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[]; formato?: boolean; reenviado_de?: string } = {}) {
-        manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), ...mas });
+        // Fase 3: todo mensaje escrito aquí nace con formato (meta.f). Solo los de antes, y los que no salen de este cuadro, se pintan tal cual.
+        manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), formato: true, ...mas });
       },
       averigua, misHilos, abrirHilo, revisaHilo, reaccionar,
       ponHiloAlFinal(si: boolean) { v.current.hiloAlFinal = si; if (si) revisaHilo(); },

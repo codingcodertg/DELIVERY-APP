@@ -6,10 +6,12 @@ import { leeRegistros, metaDeRegistros, type Registro } from "./registros";
  * `meta` lo manda el navegador y la base no mira su forma: nada de aquí da permisos ni se cree a ciegas. Cada dato es solo una
  * pista de cómo PINTAR el mensaje, y quien lo lee lo vuelve a validar:
  *  · `registros`: órdenes y rutas compartidas (registros.ts). Solo tipo e ids.
- *  · `f: 1`: el mensaje nació con formato (formato.ts). Sin esa marca el texto se pinta tal cual, con sus asteriscos: así no
- *    cambia nada de lo escrito antes, ni lo que publican los bots. Editar un mensaje no toca `meta`: la marca no se gana ni se pierde.
+ *  · `f: 1`: el mensaje nació con formato (formato.ts). La llevan todos los que se escriben en el cuadro del chat desde la fase 3.
+ *    Sin esa marca el texto se pinta tal cual, con sus asteriscos: así no cambia nada de lo escrito antes, ni lo que publican los
+ *    bots. Editar un mensaje no toca `meta`: la marca no se gana ni se pierde.
  *  · `reenviado: { m }`: el id del mensaje del que se copió. Solo el id: de quién era y dónde estaba se lee después, con la sesión
- *    de quien mira, y si no puede leerlo no se le dice.
+ *    de quien mira. Y ni así se cree: cualquiera puede apuntar a un mensaje ajeno y escribir otra cosa, de modo que el nombre del
+ *    autor solo se enseña si quien mira puede leer el original Y su texto es el mismo que el de la copia. Si no, «Reenviado» a secas.
  */
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const objeto = (x: unknown): Record<string, unknown> | null => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
