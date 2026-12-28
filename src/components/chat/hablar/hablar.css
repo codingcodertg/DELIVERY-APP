@@ -1,0 +1,28 @@
+/* «Hablar de esto»: vive en la ficha de Entregas, sin los estilos del chat. Colores de globals.css. */
+.hablar-boton { display: inline-flex; align-items: center; gap: 6px; }
+.hablar-hueco:empty { display: none; }
+.modal.hablar { max-width: 460px; outline: 0; }
+.hablar-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hablar-cabeza h3 { margin: 0; }
+.hablar-para { margin: 8px 0 12px; padding: 0; border: 0; min-width: 0; }
+.hablar-para legend { padding: 0 0 4px; font-weight: 700; }
+.hablar-opcion { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 4px 0; border-bottom: 1px solid var(--row-line); font-weight: 400; font-size: 15px; letter-spacing: normal; text-transform: none; color: var(--text); cursor: pointer; }
+.hablar-opcion input { flex: none; width: 18px; height: 18px; margin: 0; }
+.hablar-opcion span { min-width: 0; overflow-wrap: anywhere; }
+.modal.hablar small { color: var(--ink-soft); font-size: 13px; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.hablar-para > button { margin-top: 8px; }
+.hablar-para input[type="search"], .modal.hablar textarea { width: 100%; }
+.hablar-para input[type="search"] { margin-top: 8px; }
+.hablar-lista { max-height: 220px; margin: 4px 0 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.hablar-lista button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.hablar-lista button:hover { background: var(--card-hover); }
+.hablar-orden { margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow-wrap: anywhere; }
+.hablar-aviso { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--text); font-size: 14px; }
+.modal.hablar textarea { margin-top: 8px; }
+.hablar-pie { display: flex; gap: 8px; margin-top: 12px; }
+.hablar-pie .btn { flex: 1; min-height: 44px; justify-content: center; text-decoration: none; }
+/* Quien planifica rutas ya tiene tres botones en la cabecera: con el cuarto escrito, el número de la orden se partía. */
+.orden-cabecera:has([data-editar-cargas-en-ficha] button) .hablar-boton span { display: none; }
+@media (max-width: 640px) {
+  .hablar-boton span { display: none; }
+}

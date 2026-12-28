@@ -4,12 +4,14 @@ import { memo, useCallback, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
+import { avisoDelBot, esDelBot, masOrdenes } from "@/lib/chat/bot";
 import { leeRegistros, metaDeRegistros, textoVisible } from "@/lib/chat/registros";
 import { horaDe, mencionesDelTexto, textoDeError, troceaCuerpo, ultimaRespuesta } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { CampoConMenciones, largoDe, type Borrador } from "./CuadroDeEscribir";
 import { Dialogo, Fallo, Foto, Icono, Pregunta, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
+import { FotoDelBot, MarcaDeBot, ResumenDelBot, textoQueSeLee } from "./bot/MensajeDelBot";
 import type { Pendiente } from "./estado/reductor";
 import { HUECOS } from "./HuecosDeLaParte2";
 import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
@@ -48,7 +50,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   const reacciono = hay.reacciones && p.soyMiembro && !p.archivada;
   const reacciona = (m: Mensaje, emoji: string) => { hace.reaccionar(m, emoji).catch((e: unknown) => avisa(textoDe(e))); };
   const copia = async (m: Mensaje) => {
-    try { await navigator.clipboard.writeText(textoVisible(m)); avisa(t("Text copied", "Texto copiado")); }
+    try { await navigator.clipboard.writeText(textoQueSeLee(m, t)); avisa(t("Text copied", "Texto copiado")); }
     catch { avisa(t("The text couldn't be copied.", "No se pudo copiar el texto.")); }
   };
   const noLeido = async (m: Mensaje) => {
@@ -68,7 +70,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
     <>
       {hoja && (
         <Dialogo titulo={t("Message actions", "Acciones del mensaje")} onCerrar={() => setHoja(null)} clase="hoja">
-          <p className="chat-hoja-texto">{hoja.cuerpo.slice(0, 140)}</p>
+          <p className="chat-hoja-texto">{(avisoDelBot(hoja) ? textoQueSeLee(hoja, t) : hoja.cuerpo).slice(0, 140)}</p>
           {reacciono && <ReaccionesRapidas m={hoja} enHoja onReaccionar={(e) => { setHoja(null); reacciona(hoja, e); }} onMas={() => { setHoja(null); setEligiendo(hoja); }} />}
           {hay.reacciones && <QuienReacciono m={hoja} />}
           {acciones(hoja).map((a, i) => (
@@ -119,20 +121,22 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
   const pie = hay.hilos && !enHilo && !m.hilo_de ? chat.estado.hilos.get(m.id) : undefined;
   const { AdjuntosDelMensaje } = HUECOS;
   const editado = m.editado_en ? t("(edited)", "(editado)") : null;
-  const texto = textoVisible(m);
+  const delBot = esDelBot(m), aviso = avisoDelBot(m), registros = leeRegistros(m.meta);
+  const texto = textoQueSeLee(m, t);
   return (
     <li data-mensaje={m.id} tabIndex={conTab ? 0 : -1}
       className={"chat-mensaje" + (cabeza ? " cabeza" : "") + (m.menciones.includes(yo) ? " para-mi" : "") + (resaltado ? " resaltado" : "")}
       {...alMantener(dedo.current, () => a.abreHoja(m))}>
-      {cabeza ? <Foto nombre={m.autor_nombre} url={persona?.avatar_url} /> : <time className="chat-mensaje-hora" dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time>}
+      {cabeza ? delBot ? <FotoDelBot /> : <Foto nombre={m.autor_nombre} url={persona?.avatar_url} /> : <time className="chat-mensaje-hora" dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time>}
       <div className="chat-mensaje-cuerpo">
-        {cabeza && <p className="chat-mensaje-autor"><strong>{m.autor_nombre}</strong> <time dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time></p>}
+        {cabeza && <p className="chat-mensaje-autor"><strong>{m.autor_nombre}</strong> {delBot && <MarcaDeBot />} <time dateTime={m.creado_en}>{horaDe(m.creado_en, lang)}</time></p>}
         {hay.hilos && m.hilo_de && (enHilo
           ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
           : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
         {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
-        <TarjetasDelMensaje registros={leeRegistros(m.meta)} />
+        <ResumenDelBot a={aviso} />
+        <TarjetasDelMensaje registros={registros} delBot={delBot} mas={masOrdenes(aviso, registros, t)} />
         {hay.reacciones && <FilaDeReacciones m={m} puedo={a.reacciono} onReaccionar={(e) => a.reacciona(m, e)} onMas={() => a.abreSelector(m)} />}
         {pie && <PieDelHilo h={pie} />}
       </div>

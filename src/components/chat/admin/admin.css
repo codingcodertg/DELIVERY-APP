@@ -20,6 +20,15 @@
 .chat-admin-persona { min-width: 0; overflow-wrap: anywhere; }
 .chat-admin-persona small { display: block; color: var(--ink-soft); font-size: 12px; }
 
+.chat-admin-persona .chat-admin-fallo { color: var(--red-chip-text); }
+.chat-admin-persona strong { font-size: 14px; font-weight: 600; }
+.chat-admin-canales { list-style: none; margin: 8px 0; }
+.chat-admin-canales li { border-bottom: 1px solid var(--row-line); }
+.chat-admin-canales summary { min-height: 44px; padding: 11px 0; line-height: 22px; cursor: pointer; overflow-wrap: anywhere; }
+.chat-admin-canales summary small { color: var(--ink-soft); font-size: 13px; }
+.chat-admin-canales p { padding: 0 0 10px 16px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.chat-admin-canales p b, .chat-admin-atencion b, .chat-admin-nota b { color: var(--text); }
+
 .chat-admin-interruptor { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-admin-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); font-weight: 600; }
 .chat-admin-switch-riel { position: relative; width: 42px; height: 24px; border-radius: 999px; background: var(--gray); transition: background .12s ease; }

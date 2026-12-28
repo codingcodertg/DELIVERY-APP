@@ -10,15 +10,32 @@ import { useRegistros } from "./useRegistros";
 import { fichaDe } from "./vista-de-registros";
 
 /** Las órdenes y rutas de un mensaje, bajo su texto. Una ficha mide lo mismo cargando, a la vista o no disponible: la lista no salta. */
-export function TarjetasDelMensaje({ registros }: { registros: readonly Registro[] }) {
+export function TarjetasDelMensaje({ registros, delBot = false, mas = null }: {
+  registros: readonly Registro[];
+  /** Un aviso de iFloor: lo que no se puede ver se cuenta en un renglón (bot/bot.css esconde su ficha). */
+  delBot?: boolean; mas?: string | null;
+}) {
   const { t } = usePrefs();
   const hay = useRegistros();
   if (!hay || !registros.length) return null;
   return (
-    <div className="chat-fichas" role="group" aria-label={t("Shared orders and routes", "Órdenes y rutas compartidas")}>
-      {registros.map((r) => <Ficha key={claveDeRegistro(r)} r={r} />)}
-    </div>
+    <>
+      <div className={"chat-fichas" + (delBot ? " del-bot" : "")} role="group" aria-label={t("Shared orders and routes", "Órdenes y rutas compartidas")}>
+        {registros.map((r) => <Ficha key={claveDeRegistro(r)} r={r} />)}
+      </div>
+      {delBot && <LasQueNoVeo registros={registros} />}
+      {mas && <p className="chat-fichas-nota">{mas}</p>}
+    </>
   );
+}
+
+function LasQueNoVeo({ registros }: { registros: readonly Registro[] }) {
+  const { t } = usePrefs();
+  const { libreta } = useRegistros()!;
+  const cuenta = () => registros.filter((r) => { const x = libreta.mira(claveDeRegistro(r)); return (x.es === "orden" || x.es === "ruta") && !x.vista.ve; }).length;
+  const n = useSyncExternalStore(libreta.oye, cuenta, cuenta);
+  if (!n) return null;
+  return <p className="chat-fichas-nota">{n === 1 ? t("1 order isn't available to you", "1 orden no está disponible para ti") : t(`${n} orders aren't available to you`, `${n} órdenes no están disponibles para ti`)}</p>;
 }
 
 function Ficha({ r }: { r: Registro }) {
