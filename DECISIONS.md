@@ -55055,6 +55055,79 @@ La sesión, el dueño y la hora de inicio los pone el servidor y viajan en un pa
 ## D-NEXT · La burbuja general también en iFloor Chat (2026-12-27, sin migración)
 El dueño: «el help request para switch todo no está en el chat igual que en las otras apps». Se deshace lo de esconderla en `/home/chat`. En la computadora sale en su sitio y el cuadro de escribir le deja hueco. En el teléfono ese sitio es del cuadro y del teclado: el «?» de la barra abre el mismo menú. «Cambiar usuario» y «Volver» caen en el hub; lo escrito se queda en la pestaña.
 
+## D-NEXT · Chat fase 3 (1A): formato del texto, reenviar, favoritos y secciones, «No leídos»
+
+**Fecha:** 2026-12-28 · **Rama:** chat/fase3-1a · **Sin migración.**
+
+**Qué se decidió.**
+1. **Formato.** El texto de un mensaje sigue siendo texto llano con signos ligeros (`*negrita*`, `_cursiva_`, `~tachado~`,
+   `` `código` ``, `- ` lista, `1. ` numerada, `> ` cita, `[texto](https://…)`). Se pintan SOLO si el mensaje nació con la
+   marca `meta.f = 1`; todo lo que se escribe en el cuadro nace con ella. Lo anterior, lo de iFloor y lo que entra por otro camino
+   se pinta tal cual. Editar no toca `meta`: la marca no se gana ni se pierde. Nunca se arma HTML: el texto pasa a un árbol de datos
+   y de ahí a elementos; solo http(s) es enlace.
+2. **Enlace con texto.** Siempre enseña al lado el dominio real del destino («las medidas (ejemplo.com)»). Además, un rótulo que
+   parece otra dirección se queda literal. La primera barrera es el dominio a la vista; la segunda no pretende conocer todas las variantes.
+3. **Avisos.** El aviso al teléfono y la prueba de aviso llevan el texto sin signos. No cambia a quién se avisa ni cómo se reparte.
+4. **Enter.** En el escritorio Enter envía también dentro de una lista y Mayús+Enter la continúa; en el teléfono Enter continúa y
+   se envía con el botón.
+5. **Reenviar** es una COPIA: el texto y las fichas de órdenes o rutas; ni archivos ni menciones (nadie recibe aviso por un
+   reenvío). `meta.reenviado.m` guarda solo el id del original. «Reenviado de {quién} · {dónde}» se dice ÚNICAMENTE si quien mira
+   puede leer el original y la copia dice lo mismo (texto y fichas); si no, «Reenviado» a secas. `meta` lo escribe el navegador y
+   no se le cree. Primero sale la copia y después la nota. Un aviso de órdenes de iFloor se puede reenviar; un resumen de la
+   tienda no (sus números viven en `meta`).
+6. **Favoritos y secciones.** Usan `destacado` y `seccion`, que ya existían (441). Una sección es solo un nombre puesto en cada
+   conversación: existe mientras tenga alguna. El orden y lo plegado se recuerdan por aparato, en `localStorage`
+   (`ifloor-chat:secciones:v2:<id>`), con huellas y sin nombres; lo de otra persona se borra al entrar. En el teléfono lo que
+   tiene algo nuevo sigue saliendo arriba, en «Sin leer», aunque sea favorita.
+7. **«No leídos»** (`?v=noleidos`). Una lectura corta por conversación (30 mensajes, se enseñan hasta 20), de 15 en 15
+   conversaciones. Mirar no marca nada como leído: solo los botones. Sin sondeos.
+
+**Lo que NO hace.** No reenvía archivos. No hay controles para subir o bajar secciones. El menú de acciones, «Copiar texto», la
+búsqueda y la vista de administrador siguen enseñando el texto con sus signos.
+
+**Comprobado.** tsc, eslint y las pruebas del chat; `next build`; recorrido en navegador sin ventana a 1280 y 390, en español.
+**Sin probar:** base real, tiempo real, aviso en un teléfono de verdad.
+
+## D-NEXT · Chat fase 3 (1B): migración 451 — fijar, guardar para después, buscar con filtros y «Actividad» (sin pantallas)
+
+**Fecha:** 2026-12-28 · **Rama:** chat/fase3-1b (apilada sobre chat/fase3-1a) · **Migración 451: ensayada; se aplica al publicar la 1.711.0.**
+Plan en papel: `docs/PLAN-451-chat-encontrar.md`.
+
+**Qué se decidió.**
+1. Todo es ADITIVO: dos tablas nuevas (`chat_fijados`, `chat_guardados`), funciones nuevas y un índice parcial. No vuelve a crear
+   ninguna función, política ni tabla existente (tampoco las que vigila la 455).
+2. **Fijados:** los lee quien puede leer la conversación; fija y suelta quien puede escribir en ella (en un canal de anuncios,
+   solo el admin). Tope de 50 por conversación. Pasa por la ruta del servidor y manda la señal `fijados`. No deja renglón en
+   `chat_registro`.
+3. **Guardados:** los lee SOLO su dueño, en su propia sesión: ni el servidor ni la vista de administrador. Tope de 500 por persona.
+4. Un mensaje borrado deja de estar fijado y guardado en ese mismo momento (disparador). Si se restaura, no vuelve solo.
+5. **Buscar con filtros** (persona, conversación, fechas, con texto o sin él) en dos pasos, como la búsqueda de la 443: la política
+   tiene la última palabra.
+6. **Actividad** (menciones, respuestas en hilos que sigo, reacciones a lo mío) devuelve solo ids y se pagina por la hora.
+7. El orden no importa: sin la 451 la web contesta «no» a todo lo de aquí y no lo enseña (`chat_parte_3()`).
+
+**Riesgos a mirar en el ensayo.** Crear el disparador y el índice toma candados breves sobre `chat_mensajes` (mientras dura no se
+puede enviar). El plan de la rama «reacciones a lo mío» de `chat_actividad` no está medido. Nada entra en tiempo real.
+
+**Comprobado.** Pruebas de la migración y de RLS en la base local de las pruebas, contrato y las dos fuentes; tsc y eslint.
+**Sin probar:** nada en la base real. Las pantallas van en otra entrega.
+
+## D-NEXT · Pestañas dentro de la web, como en la app de Windows (2026-12-27, sin migración)
+**Pedido por:** el dueño («y pon las pestañas en el web version too») · Hecho por un agente en `feat/pestanas-web`.
+
+**Qué es:** una barra de pestañas arriba, en `/pestanas`. Cada pestaña es la página de siempre, viva, en un iframe del mismo sitio: volver a ella no la recarga ni pierde lo escrito. Se descartó recordar solo la dirección, porque recarga al volver. Las reglas (tope de 6, orden, qué se guarda) son las de `desktop/pestanas.js`, compartidas con Windows.
+
+**Quién (supuesto, por confirmar con el dueño):** solo administradores, solo en computadora, con interruptor por persona en Personalizar, apagado de fábrica. Se guarda en la fila `hub_order` de `user_prefs`. Apagado, la web es la de siempre. Nunca dentro de las apps de Windows y Android.
+
+**Seguridad:** el marco no da datos ni acceso: cada pestaña pasa por el servidor como cualquier página, y `/pestanas` comprueba allí administrador real, sin suplantación e interruptor puesto. No se tocan las cabeceras: nadie de fuera puede enmarcar el sitio. Si una pestaña acaba en el login o cambia la persona, se deja el marco entero: tapa y se va él, una vez, y las pestañas solo dejan de escribir.
+
+**La pestaña tapada** se declara oculta, y lo que ya se paraba en segundo plano se para. Sus canales en vivo siguen abiertos. Las marcas de «ya me recargué» son de cada pestaña, porque los iframes comparten `sessionStorage`.
+
+**Límites:** Ctrl+T, Ctrl+W y Ctrl+Tab son del navegador. No comprobado: Supabase real, clic en un aviso del sistema, compartir pantalla ni imprimir de verdad.
+
+## D-NEXT · Escritorio 1.7.7: pestañas con nombre desde el principio, sin «Cargando…» (2026-12-28, sin migración)
+Las pestañas guardadas nacen con el nombre de su ruta y se cargan de una en una después de la principal. Un fallo se reintenta una vez; la de fondo dice «no cargó» y se recupera al tocarla o al volver la red. Con poca memoria se quedan en pausa. La parte web ya está publicada; el paquete de Windows se sube a la tienda cuando el dueño pruebe la copia.
+
 ## D-NEXT · Time Tracker: la cola sin conexión sabe de quién es cada cosa (2026-12-27, sin migración)
 **Qué pasaba:** la cola es del navegador y sus parches no decían de quién eran. Si entraba otra persona, se mandaban con su sesión, la base no encontraba la fila, eso se leía como «ya no hay fila viva» y el parche se borraba: tiempo perdido.
 **Ahora:** cada parche lleva su dueño y las capturas usan el que ya traían. Solo sale lo de quien tiene la sesión en ese momento. Lo de otra persona espera a que vuelva: no se borra, no estorba y no sale en el aviso de la esquina. Los descartes se cuentan por persona.
