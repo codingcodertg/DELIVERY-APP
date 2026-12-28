@@ -136,11 +136,12 @@ create or replace function public.chat_hub_tiendas()
 $$;
 
 -- La gente que toca a cada canal: los de la tienda (un chofer, por su tienda base) y los admins; en «avisos», gerentes,
--- oficina y admins. Quien es remoto en su ficha de RR. HH. no va a ningún canal de tienda, sea cual sea su papel; quien no
--- tiene tienda, tampoco, hasta que un admin lo ponga a mano (decisión del dueño, 2026-12-27).
+-- oficina y admins. Quien es remoto en su ficha de RR. HH. no va a ningún canal de tienda, salvo un admin, que va en todos;
+-- quien no tiene tienda, tampoco, hasta que un admin lo ponga a mano (decisiones del dueño, 2026-12-27).
 create or replace function public.chat_hub_es_remoto(p_uid uuid)
   returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from recruiting.employee_files f where f.profile_id = p_uid and f.directory_group = 'remote');
+  select exists (select 1 from recruiting.employee_files f join public.profiles x on x.id = f.profile_id
+                  where f.profile_id = p_uid and f.directory_group = 'remote' and x.role is distinct from 'admin');
 $$;
 
 create or replace function public.chat_hub_gente()
@@ -505,4 +506,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('455_chat_avisos_de_ordenes.sql', '48eff41549547eb2b41a4c7cba0a741edf9919ddf8c38ef7b3a0cb4ab16bcd6e') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('455_chat_avisos_de_ordenes.sql', '96215376a1cdfe572f70644208f33357c07193799c729d0470f9589ccada6e2d') on conflict (name) do nothing;

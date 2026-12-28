@@ -109,20 +109,34 @@ describe("455 · correrla y usarla", () => {
     expect(await b.dueno("select 1 from public.chat_canales_hub")).toEqual([]);
   });
 
-  it("remoto en RR. HH.: a ningún canal de tienda, aunque tenga tienda o sea admin, y no sale como pendiente; sí a los avisos por su papel", async () => {
+  it("remoto en RR. HH.: a ningún canal de tienda, aunque tenga tienda, y no sale como pendiente; sí a los avisos por su papel", async () => {
     for (const uid of [P.caro, P.ana, P.admin2]) await b.dueno("insert into recruiting.employee_files (profile_id, directory_group) values ($1, 'remote')", [uid]);
     await b.dueno("insert into recruiting.employee_files (profile_id, directory_group) values ($1, 'sin_tienda')", [P.beto]);   // otro grupo: manda su tienda
     const h = await hub();
-    expect(h.remotos.sort()).toEqual([P.caro, P.ana, P.admin2].sort());
+    expect(h.remotos.sort()).toEqual([P.caro, P.ana].sort());
     expect(h.sin_tienda).toEqual([]);
-    expect(de(h, "tienda:GR").entran.sort()).toEqual([P.admin, P.ventas, P.beto, P.oficina].sort());
-    expect(de(h, "avisos").entran).toContain(P.admin2);
+    expect(de(h, "tienda:GR").entran.sort()).toEqual([P.admin, P.admin2, P.ventas, P.beto, P.oficina].sort());
     await crea();
-    expect(await gente("tienda:GR")).toEqual([P.admin, P.ventas, P.beto, P.oficina].sort());
+    expect(await gente("tienda:GR")).toEqual([P.admin, P.admin2, P.ventas, P.beto, P.oficina].sort());
     // Pasar a remoto después lo saca de su tienda.
     await b.dueno("update recruiting.employee_files set directory_group = 'remote' where profile_id = $1", [P.beto]);
     await crea();
     expect(await gente("tienda:GR")).not.toContain(P.beto);
+  });
+
+  it("un admin remoto entra en todos los canales y sale entre los que entran, no en «Remoto»; si deja de ser admin, le toca la regla", async () => {
+    await b.dueno("insert into recruiting.employee_files (profile_id, directory_group) values ($1, 'remote')", [P.admin2]);
+    const h = await hub();
+    expect([h.remotos, h.sin_tienda]).toEqual([[], [P.caro]]);
+    for (const c of h.canales as Fila[]) expect(c.entran, c.clave).toContain(P.admin2);
+    await crea();
+    for (const c of ["avisos", "tienda:GR", "tienda:Casa Éste"]) expect(await gente(c), c).toContain(P.admin2);
+    await b.dueno("update public.profiles set role = 'sales' where id = $1", [P.admin2]);
+    const luego = await hub();
+    expect(luego.remotos).toEqual([P.admin2]);
+    for (const c of luego.canales as Fila[]) expect(c.salen, c.clave).toContain(P.admin2);
+    await crea();
+    for (const c of ["avisos", "tienda:GR", "tienda:Casa Éste"]) expect(await gente(c), c).not.toContain(P.admin2);
   });
 
   it("quien no tiene tienda queda fuera hasta que el admin lo pone a mano; entonces deja de salir como pendiente y no se le quita", async () => {

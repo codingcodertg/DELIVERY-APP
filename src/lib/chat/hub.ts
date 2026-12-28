@@ -18,7 +18,7 @@ export interface EstadoDelHub {
   bots: BotDelHub[]; canales: CanalDelHub[]; tiendas_sin_gente: string[];
   /** Personas sin tienda en su perfil: fuera hasta que un admin las ponga a mano. */
   sin_tienda: string[];
-  /** Personas remotas según RR. HH.: no van a ningún canal de tienda. */
+  /** Personas remotas según RR. HH., sin los admins (que van en todos): no van a ningún canal de tienda. */
   remotos: string[];
   /** Resume lo que se está viendo. Al aplicar se devuelve: si algo cambió, la base no hace nada. */
   huella: string;
