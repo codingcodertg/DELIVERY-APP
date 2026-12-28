@@ -9,6 +9,8 @@ import { usePrefs } from "@/lib/prefs";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, RUTA_DE_ADMINISTRADOR, type Ajustes, type CambioDeAjustes, type Persona } from "@/lib/chat/contrato";
 import { conPersona, diasValidos, errorEnPalabras, mismaLista, paraElEnsayo, puedeCambiarElGeneral, sinPersona } from "@/lib/chat/entrada";
 import { fuenteDelChat } from "@/lib/chat/fuente";
+import { CanalesYAvisos } from "./CanalesYAvisos";
+import { Interruptor } from "./Interruptor";
 import { useAcceso } from "./useAcceso";
 
 type Bloque = "piloto" | "activo" | "vista_admin" | "roles" | "dias";
@@ -217,6 +219,8 @@ function Formulario() {
         {dice("vista_admin")}
       </section>
 
+      <CanalesYAvisos personas={personas} />
+
       <ProbarAviso />
 
       {/* Parte 2: avisar a todo un canal (@canal) y la limpieza de borrados todavía no existen. Sus ajustes se guardan en
@@ -281,15 +285,5 @@ function ProbarAviso() {
         </span>
       </div>
     </section>
-  );
-}
-
-function Interruptor({ puesto, etiqueta, disabled, onClick }: { puesto: boolean; etiqueta: string; disabled: boolean; onClick: () => void }) {
-  const { t } = usePrefs();
-  return (
-    <button type="button" role="switch" aria-checked={puesto} aria-labelledby={etiqueta} className="chat-admin-switch" disabled={disabled} onClick={onClick}>
-      <span aria-hidden className="chat-admin-switch-riel" />
-      <span aria-hidden>{puesto ? t("On", "Encendido") : t("Off", "Apagado")}</span>
-    </button>
   );
 }

@@ -1,0 +1,11 @@
+/* iFloor Chat · los mensajes que publica iFloor. Colores de globals.css: el oscuro sale solo. */
+.chat-foto.chat-foto-bot { background: var(--accent-soft); color: var(--accent); }
+.chat-marca-bot { align-self: center; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); color: var(--ink-soft); font-size: 10.5px; font-weight: 700; line-height: 16px; }
+.chat-resumen-bot { max-width: 340px; margin: 4px 0; font-size: 14.5px; line-height: 20px; }
+.chat-resumen-bot div { display: flex; justify-content: space-between; gap: 24px; padding: 4px 0; }
+.chat-resumen-bot div + div { border-top: 1px solid var(--row-line); }
+.chat-resumen-bot dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Un aviso puede llevar órdenes que quien mira no abre: van contadas en un renglón, no una caja gris por cada una. */
+.chat-fichas.del-bot .chat-ficha[data-estado="no-disponible"] { display: none; }
+.chat-fichas-nota { color: var(--ink-soft); font-size: 13.5px; line-height: 20px; }
