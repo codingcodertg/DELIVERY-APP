@@ -102,7 +102,7 @@ describe("el botón de vista: «Vista móvil» fuera del marco, «Vista de escri
     expect(pulsar).toContain("enMarco: estaEnUnMarco(window),");
     expect(pulsar).toContain("rutaDelMarco: rutaDelMarcoAbierto(),");
     expect(pulsar).toContain("irArriba(b.destino);");
-    expect(sup).toContain("(window.top ?? window).location.assign(destino);");
+    expect(sup).toContain("ventanaDeArriba(window).location.assign(destino);");
   });
 });
 

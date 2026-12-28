@@ -8,6 +8,7 @@ import { TEMAS, ventanaEnTexto, type IdDeTema, type ModoDelTema } from "@/lib/te
 import { PruebaDeEscritorio } from "@/components/avisos-escritorio/PruebaDeEscritorio";
 import { AvisosEnEsteDispositivo } from "@/components/avisos-web/AvisosEnEsteDispositivo";
 import { AvisosEnLaApp } from "@/components/avisos-web/AvisosEnLaApp";
+import { InterruptorDePestanas } from "@/components/pestanas/InterruptorDePestanas";
 import { EligeLaEntrada } from "@/components/profile/EligeLaEntrada";
 import type { QuienEntra } from "@/lib/entrada-al-app";
 import { usePrefs } from "@/lib/prefs";
@@ -23,11 +24,13 @@ import { OPCIONES_DE_IDIOMA, OPCIONES_DE_TEMA } from "@/lib/personalizar";
  *
  * Cada grupo es un `radiogroup`: se ve cuál está puesto sin tener que adivinarlo por el color.
  */
-export function Personalizador({ onCerrar, yo, modoDelTema, temaSiSeFuerza }: {
+export function Personalizador({ onCerrar, yo, suplantando = false, modoDelTema, temaSiSeFuerza }: {
   /** D-765: dentro de la tarjeta del hub. Con `onCerrar`, el botón de arriba cierra en vez de «Volver al hub». */
   onCerrar?: () => void;
   /** Quién elige: de aquí salen las apps de «Al entrar». Sin él (no se pudo leer el perfil), la sección no sale. */
   yo?: QuienEntra & { id: string };
+  /** Dentro de la cuenta de otra persona no se le cambian las pestañas. */
+  suplantando?: boolean;
   /** Solo para el admin (lo pasa el hub): el interruptor del tema de temporada de la página principal. */
   modoDelTema?: ModoDelTema;
   /** El tema que enseñaría «siempre encendido» hoy (lo calcula el servidor). */
@@ -98,6 +101,7 @@ export function Personalizador({ onCerrar, yo, modoDelTema, temaSiSeFuerza }: {
       <PruebaDeEscritorio />
       <AvisosEnLaApp />
       {yo && <EligeLaEntrada yo={yo} />}
+      {yo && !suplantando && <InterruptorDePestanas yo={yo} />}
       {modoDelTema && <InterruptorDelTema modo={modoDelTema} siSeFuerza={temaSiSeFuerza} />}
     </>
   );

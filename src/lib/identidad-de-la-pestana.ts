@@ -1,4 +1,5 @@
 import { destinoDeLaApp } from "@/lib/boton-general";
+import { esPestana, ventanaDeArriba } from "@/lib/mobile-preview";
 import { quienEs } from "@/lib/practica/fetch-de-practica";
 import { isPublicPath } from "@/lib/route-guard";
 
@@ -12,6 +13,8 @@ import { isPublicPath } from "@/lib/route-guard";
 //   · antes de CADA escritura. Si ya no es la misma, la escritura no sale. Es lo que protege, avise alguien o no;
 //   · cuando el navegador dice que la cookie cambió, cuando otra página avisa de que cargó, y al volver a la pestaña.
 // Si cambió, la página se tapa entera y se recarga: a la portada de su app, o a entrar si ya no hay nadie.
+//
+// Con las pestañas de dentro de la web (`/pestanas`) tapa y se va el marco, una vez. Cada pestaña solo deja de escribir.
 //
 // Por el canal no viaja quién es: solo «compruébalo». Una página pública (entrar, el enlace de un cliente) no es de nadie.
 // ============================================================
@@ -93,12 +96,17 @@ export function vigilaLaIdentidad(clave: string): void {
   };
   let nacio = ahora();
 
+  // El marco de las pestañas enseña la dirección de la de delante: aunque sea pública, él siempre es de alguien.
+  const esElMarco = window.location.pathname === "/pestanas";
+  const enUnaPestana = esPestana(ventanaDeArriba(window));
+  let avisa = () => {};
+
   const vete = () => window.location.replace(aDondeTrasElCambio(ahora(), window.location.pathname, window.location.search));
   /** ¿Sigue bien? Si no, la tapa y la recarga. */
   const comprueba = (): boolean => {
     if (tapada) return false;
     const id = ahora();
-    const que = comparaIdentidad({ nacio, ahora: id, publica: isPublicPath(window.location.pathname) });
+    const que = comparaIdentidad({ nacio, ahora: id, publica: !esElMarco && isPublicPath(window.location.pathname) });
     if (que === "igual") return true;
     if (que === "adopta") {
       nacio = id;
@@ -107,6 +115,7 @@ export function vigilaLaIdentidad(clave: string): void {
       return true;
     }
     tapada = true;
+    if (enUnaPestana) { avisa(); return false; }
     tapa(id !== null, vete);
     // A la vista, un momento para leerlo. Detrás, cada una en el suyo.
     setTimeout(vete, document.hidden ? 200 + Math.random() * 2800 : 1500);
@@ -135,8 +144,9 @@ export function vigilaLaIdentidad(clave: string): void {
   if (typeof BroadcastChannel === "undefined") return;
   const canal = new BroadcastChannel(CANAL);
   canal.onmessage = (e) => { if ((e.data as Mensaje)?.t === "comprueba") comprueba(); };
+  avisa = () => canal.postMessage({ t: "comprueba", de: YO } satisfies Mensaje);
   // Cambiar de usuario, salir y entrar acaban siempre en una carga: con avisar al cargar basta, venga de donde venga.
-  canal.postMessage({ t: "comprueba", de: YO } satisfies Mensaje);
+  avisa();
 }
 
 /** Esta página contesta si tiene algo a medias. */
