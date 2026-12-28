@@ -206,6 +206,7 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(pedidos).toEqual(["rpc security_sign_out_user " + OTRA]);
   });
   it("aprobar un dispositivo no toca los avisos; revocarlo borra los de ese", async () => {
+    f.aparato = { first_user_id: null, last_user_id: null };
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "approved")).toEqual({ ok: true });
     expect(pedidos).toEqual([]);
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "revoked")).toEqual({ ok: true });
@@ -226,15 +227,18 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(await borra()).toEqual({ ok: true });
     expect(borrados()).toEqual(["borra el dispositivo"]);
   });
-  it.each(["Mozilla/5.0 (Windows NT 10.0) RTGHub/2.0", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)"])("revocar algo que no es un Android (%s) no calla los teléfonos de quienes lo usaron", async (user_agent) => {
-    f.aparato = { ...TELEFONO, user_agent }; f.usos = ["p2"];
-    expect(await revoca()).toEqual({ ok: true });
-    expect(borrados()).toEqual(["like %#%.abcd-1234"]);
+  // El agente lo manda el propio aparato: no puede librarlo.
+  it.each([["falso", "Mozilla/5.0 (Windows NT 10.0) RTGHub/2.0"], ["vacío", ""], ["sin guardar", null]])("con el agente %s se quitan igual, al revocar y al borrar", async (_n, user_agent) => {
+    for (const hace of [revoca, borra]) {
+      pedidos.length = 0;
+      f.aparato = { ...TELEFONO, user_agent }; f.usos = ["p3"];
+      expect(await hace()).toEqual({ ok: true });
+      expect(borrados()).toContain(DE_LA_APP);
+    }
   });
-  it("sin agente guardado pudo ser un Android: se quitan", async () => {
-    f.aparato = { ...TELEFONO, user_agent: null }; f.usos = ["p3"];
-    await revoca();
-    expect(borrados()).toContain(DE_LA_APP);
+  it.each([["revocar", revoca], ["borrar", borra]])("%s y que falle el borrado: se hace, y se advierte", async (_n, hace) => {
+    f.aparato = TELEFONO; f.falla = true;
+    expect(await hace()).toMatchObject({ ok: true, message: expect.stringContaining("Done, but") });
   });
   it.each([["revocar", revoca], ["borrar", borra]])("%s sin poder saber quién lo usó: se hace, y se advierte", async (_n, hace) => {
     f.aparato = TELEFONO; f.sinUsos = true;
