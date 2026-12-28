@@ -263,7 +263,7 @@ describe("451 · un mensaje borrado que estaba fijado y guardado", () => {
 // =====================================================================================================================
 describe("451 · buscar con filtros", () => {
   const ids = (fs: Fila[]) => fs.map((f) => f.mensaje_id);
-  it("cada filtro, y todos juntos; p_desde entra y p_hasta no; «meta» viene", async () => {
+  it("cada filtro, y todos juntos; p_desde entra y p_hasta no; «meta» y «tipo» vienen", async () => {
     const m = await envia(P.ana, L.general.conv, "calabaza uno"), n = await envia(P.beto, L.general.conv, "calabaza dos"), o = await envia(P.ana, L.privado.conv, "pepino");
     await aLas(m, "2026-03-01T00:00:00Z"); await aLas(n, "2026-03-02T00:00:00Z"); await aLas(o, "2026-03-03T00:00:00Z");
     await b.dueno("update public.chat_mensajes set meta = '{\"f\":1}' where id = $1", [m]);
@@ -276,8 +276,10 @@ describe("451 · buscar con filtros", () => {
     expect(await de({ desde: "2026-03-01T00:00:00Z", hasta: "2026-03-03T00:00:00Z" })).toEqual([n, m]);
     expect(await de({ desde: "2026-03-02T00:00:00Z", hasta: "2026-04-01T00:00:00Z", autor: P.ana, conv: L.privado.conv, q: "pep" })).toEqual([o]);
     const [f] = await filtra(P.ana, { q: "calabaza uno" });
-    expect(Object.keys(f)).toEqual(["mensaje_id", "conversacion_id", "seq", "autor_id", "autor_nombre", "cuerpo", "creado_en", "hilo_de", "meta"]);
-    expect(f.meta).toEqual({ f: 1 });
+    expect(Object.keys(f)).toEqual(["mensaje_id", "conversacion_id", "seq", "autor_id", "autor_nombre", "cuerpo", "creado_en", "hilo_de", "meta", "tipo"]);
+    expect([f.meta, f.tipo]).toEqual([{ f: 1 }, "normal"]);
+    await b.dueno("update public.chat_mensajes set tipo = 'bot', autor_id = null, autor_nombre = 'iFloor' where id = $1", [n]);
+    expect((await filtra(P.ana, { q: "calabaza dos" })).map((x) => [x.tipo, x.autor_id])).toEqual([["bot", null]]);
   });
   it("sin texto y sin filtros, nada; un texto que no se puede buscar no da nada ni con filtros; paginar no es un filtro", async () => {
     for (const q of [null, "", "   "]) { expect(await filtra(P.ana, { q })).toEqual([]); expect(await filtra(P.ana, { q, antes: 9999 })).toEqual([]); expect((await filtra(P.ana, { q, conv: L.general.conv })).length).toBe(2); }

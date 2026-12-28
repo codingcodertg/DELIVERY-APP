@@ -110,7 +110,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     /** Cuántas respuestas han llegado por conversación: si llega una mientras se piden los pies, se piden otra vez. */
     const pulsos = new Map<string, number>();
     /** Fase 3 (1B). Quien enseña los fijados de una conversación, para releerlos cuando llega su señal. */
-    const oyentesDeFijados = new Set<(c: string) => void>();
+    const oyentesDeFijados = new Set<(c: string, m?: string) => void>();
     const pies = async (c: string, desde: number, hasta = HASTA_EL_FINAL, otraVez = true): Promise<void> => {
       if (!puede("hilos")) return;
       const antes = pulsos.get(c);
@@ -322,12 +322,12 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         for (const f of oyentesDeFijados) f(x.c);
       } else if (x.r) {
         if (mensajeAMano(s(), x.c, x.m)) void leeReacciones([x.m]);   // solo las de ese mensaje
-      } else if (mensajeAMano(s(), x.c, x.m)) {
-        void relee(x.c, x.m);
-      } else if (puede("hilos") && (v.current.abierta === x.c || s().misHilos?.some((h) => h.conversacion_id === x.c))) {
-        void cambioDesconocido(x.c, x.m);
-      } else if (fila && fila.sin_leer > 0) {
-        void resumen();   // pudo borrarse uno que estaba contado sin leer
+      } else {
+        // Editado o borrado. Quien enseña los fijados relee su lista solo si ese mensaje está en ella.
+        for (const f of oyentesDeFijados) f(x.c, x.m);
+        if (mensajeAMano(s(), x.c, x.m)) void relee(x.c, x.m);
+        else if (puede("hilos") && (v.current.abierta === x.c || s().misHilos?.some((h) => h.conversacion_id === x.c))) void cambioDesconocido(x.c, x.m);
+        else if (fila && fila.sin_leer > 0) void resumen();   // pudo borrarse uno que estaba contado sin leer
       }
     };
     const quita = (c: string, id: string) => {
@@ -472,7 +472,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       },
       /** Sin «c», todas. */
       /** Fase 3 (1B). Avisa cuando cambian los fijados de una conversación (la señal «fijados»). Devuelve cómo dejar de oír. */
-      oyeFijados(f: (c: string) => void): () => void { oyentesDeFijados.add(f); return () => { oyentesDeFijados.delete(f); }; },
+      oyeFijados(f: (c: string, m?: string) => void): () => void { oyentesDeFijados.add(f); return () => { oyentesDeFijados.delete(f); }; },
       /** Al reconectar pudo perderse la señal: quien los enseña los vuelve a leer. */
       repasaFijados(c: string) { for (const f of oyentesDeFijados) f(c); },
       todoLeido(c?: string) {

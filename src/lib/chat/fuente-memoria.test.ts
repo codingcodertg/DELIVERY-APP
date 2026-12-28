@@ -729,7 +729,7 @@ describe("1B: buscar con filtros", () => {
     expect(await de({ desde: en(1), hasta: en(2) })).toEqual([id(1)]);
     expect(await de({ texto: "CALAB", autor_id: yo, conversacion_id: g, desde: en(2), hasta: en(3) })).toEqual([id(2)]);
     expect(await de({ texto: "calabaza", autor_id: await por(f, "Carla Muestra") })).toEqual([]);
-    expect((await f.buscarConFiltros({ texto: "calabaza uno" }))[0].meta).toEqual({ f: 1 });
+    expect((await f.buscarConFiltros({ texto: "calabaza uno" }))[0]).toMatchObject({ meta: { f: 1 }, tipo: "normal" });
     for (const nada of [{}, { texto: " " }, { antes: 5 }, { texto: "a", conversacion_id: g }, { texto: "¿?", autor_id: yo }]) expect(await de(nada)).toEqual([]);
     const carla = await por(f, "Carla Muestra"), suyos = await f.buscarConFiltros({ autor_id: carla, limite: 2 });
     expect(suyos.every((r) => r.autor_id === carla)).toBe(true);

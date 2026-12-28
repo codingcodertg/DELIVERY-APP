@@ -195,12 +195,13 @@ begin
      order by m.seq desc
      limit least(greatest(coalesce(p_limite, 30), 1), 100);
 end $$;
--- 2) Lo que se devuelve: SECURITY INVOKER, así que la política tiene la última palabra. Las columnas de chat_buscar, y «meta».
+-- 2) Lo que se devuelve: SECURITY INVOKER, así que la política tiene la última palabra. Las columnas de chat_buscar, «meta» y «tipo»
+--    (con «tipo» la pantalla sabe que un resultado es un aviso de iFloor y lo dice en el idioma de quien lee).
 create or replace function public.chat_buscar_con_filtros(p_texto text default null, p_conv uuid default null, p_autor uuid default null,
     p_desde timestamptz default null, p_hasta timestamptz default null, p_antes bigint default null, p_limite integer default 30)
-  returns table (mensaje_id uuid, conversacion_id uuid, seq bigint, autor_id uuid, autor_nombre text, cuerpo text, creado_en timestamptz, hilo_de uuid, meta jsonb)
+  returns table (mensaje_id uuid, conversacion_id uuid, seq bigint, autor_id uuid, autor_nombre text, cuerpo text, creado_en timestamptz, hilo_de uuid, meta jsonb, tipo text)
   language sql stable security invoker set search_path = '' as $$
-  select m.id, m.conversacion_id, m.seq, m.autor_id, m.autor_nombre, m.cuerpo, m.creado_en, m.hilo_de, m.meta
+  select m.id, m.conversacion_id, m.seq, m.autor_id, m.autor_nombre, m.cuerpo, m.creado_en, m.hilo_de, m.meta, m.tipo
     from public.chat_mensajes m
    where m.id = any (array(select public.chat_candidatos_con_filtros(p_texto, p_conv, p_autor, p_desde, p_hasta, p_antes, p_limite)))
    order by m.seq desc;
@@ -303,4 +304,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('451_chat_encontrar.sql', '80c3de64aec0ea4c8bdf283434e97f4c36fc2df52c6433f2f7ea9d8a77e78658') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('451_chat_encontrar.sql', '374cd503f64853ea6563c3ed68b3a072335c9b40af51a5d3b8b47b062bfdb9c8') on conflict (name) do nothing;

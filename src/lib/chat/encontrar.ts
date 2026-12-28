@@ -76,8 +76,8 @@ export function creaFijados(fuente: Pick<FuenteDelChat, "fijados" | "fijar">, yo
     mira: (c: string): FijadosDe => todas.get(c)?.vista ?? NADA,
     abre(c: string) { const e = de(c); e.abiertas++; if (!e.leyendo) void lee(c, e); },
     cierra(c: string) { const e = de(c); e.abiertas = Math.max(0, e.abiertas - 1); },
-    /** Llegó la señal: solo se lee si se está enseñando (al abrirla se lee siempre). */
-    senal(c: string) { const e = todas.get(c); if (e && e.abiertas > 0) void lee(c, e); },
+    /** Llegó la señal: solo se lee si se está enseñando (al abrirla se lee siempre). Con «m» (ese mensaje se editó o se borró): solo si está fijado. */
+    senal(c: string, m?: string) { const e = todas.get(c); if (e && e.abiertas > 0 && (m === undefined || e.vista.ids.has(m))) void lee(c, e); },
     reintenta(c: string) {
       const e = de(c);
       if (!e.fallo || e.leyendo) return;

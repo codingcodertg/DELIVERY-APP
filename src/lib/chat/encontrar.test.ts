@@ -80,6 +80,18 @@ describe("la libreta de los fijados", () => {
     m.l.abre("a");   // las señales de mientras no se oyeron: se lee otra vez, con lo de antes a la vista
     expect([m.lee.length, m.ve()]).toEqual([4, "2 1"]);
   });
+  it("un mensaje que se edita o se borra: se relee solo si está fijado, y así la ventana enseña su texto de ahora", async () => {
+    const m = monta();
+    m.l.abre("a"); await m.lee[0].da([fijado("1")]);
+    m.l.senal("a", "7");   // no está fijado
+    expect(m.lee).toHaveLength(1);
+    m.l.senal("a", "1");
+    expect(m.lee).toHaveLength(2);
+    await m.lee[1].da([{ ...fijado("1"), mensaje: { ...fijado("1").mensaje!, cuerpo: "corregido" } }]);
+    expect(m.l.mira("a").fijados[0].mensaje?.cuerpo).toBe("corregido");
+    m.l.cierra("a"); m.l.senal("a", "1");
+    expect(m.lee).toHaveLength(2);
+  });
   it("lo mío se ve al instante, y una lectura que empezó antes no lo borra", async () => {
     const m = monta();
     m.l.abre("a"); await m.lee[0].da([fijado("1")]);

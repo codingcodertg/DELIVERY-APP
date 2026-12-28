@@ -5,14 +5,13 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { LETRAS_PARA_BUSCAR, recorteConMarcas } from "@/lib/chat/buscar";
 import { RESULTADOS_POR_PAGINA, type ResultadoDeBusqueda } from "@/lib/chat/contrato";
 import { aFiltros, cuantosFiltros, fallanLasFechas, SIN_FILTROS, type FiltrosElegidos } from "@/lib/chat/filtros";
-import { cuerpoLlano } from "@/lib/chat/formato";
 import { cuandoCorto, horaDe, textoDeError } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { Dialogo, Icono, Signo, useCapacidades, useEntorno } from "../Comunes";
 import type { PropsDeBuscarMensajes } from "../HuecosDeLaParte2";
 import { aLaVista } from "../SelectorDePersonas";
-import { creaBuscador, SIN_BUSCAR } from "./buscador";
+import { creaBuscador, SIN_BUSCAR, textoDelHallazgo } from "./buscador";
 import { Filtros } from "./Filtros";
 
 interface Props extends Omit<PropsDeBuscarMensajes, "onIr"> {
@@ -64,7 +63,7 @@ function Contenido({ consulta, conversacionId, fuente, onIr, enfoca = false }: O
 
   const { filas, fichas, publicos } = chat.estado;
   const hoy = isoInTZ(new Date());
-  const lista = useMemo(() => e.resultados.map((r) => ({ r, trozos: recorteConMarcas("meta" in r ? cuerpoLlano(r) : r.cuerpo, e.de) })), [e.resultados, e.de]);
+  const lista = useMemo(() => e.resultados.map((r) => ({ r, trozos: recorteConMarcas(textoDelHallazgo(r, t), e.de) })), [e.resultados, e.de, t]);
   const cual = Math.min(i, lista.length - 1);
   // Mientras se busca otra cosa, lo que se ve es de antes: Enter no lleva a un sitio que ya no se está buscando.
   const alDia = e.fase !== "buscando" && e.fase !== "corta";

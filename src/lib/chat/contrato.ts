@@ -165,7 +165,7 @@ export type Senal =
   | { t: "cambio"; c: string; m: string; r?: 1 }
   /** Algo de la conversación cambió (nombre, miembros, me agregaron, me quitaron): se vuelve a pedir el resumen. */
   | { t: "conversacion"; c: string }
-  /** Fase 3 · 1B (451). Se fijó o se soltó un mensaje en c: se vuelve a pedir su lista. Al BORRAR uno fijado llega «cambio», no esta. */
+  /** Fase 3 · 1B (451). Se fijó o se soltó un mensaje en c: se vuelve a pedir su lista. Al BORRAR o EDITAR uno fijado llega «cambio», no esta. */
   | { t: "fijados"; c: string };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -375,7 +375,7 @@ export interface FiltrosDeBusqueda {
   limite?: number;
 }
 /** Con «meta», para saber si el texto lleva formato, registros o es reenviado. */
-export interface ResultadoConFiltros extends ResultadoDeBusqueda { meta: Record<string, unknown> }
+export interface ResultadoConFiltros extends ResultadoDeBusqueda { meta: Record<string, unknown>; tipo: Mensaje["tipo"] }
 
 /**
  * chat_actividad(): algo que me toca. mencion: me nombran, o avisan a todo un canal mío. respuesta: en un hilo que sigo (si además

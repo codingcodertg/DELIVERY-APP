@@ -722,7 +722,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
           && Date.parse(m.creado_en) >= desde && Date.parse(m.creado_en) < hasta && (f.antes === undefined || m.seq < f.antes))
         .filter((m) => { const tiene = palabras(m.cuerpo); return quiere.every((q) => tiene.some((x) => x.startsWith(q))); })
         .reverse().slice(0, Math.min(Math.max(f.limite ?? RESULTADOS_POR_PAGINA, 1), 100)).map(copiaDeMensaje)
-        .map((m) => ({ mensaje_id: m.id, conversacion_id: m.conversacion_id, seq: m.seq, autor_id: m.autor_id, autor_nombre: m.autor_nombre, cuerpo: m.cuerpo, creado_en: m.creado_en, hilo_de: m.hilo_de, meta: m.meta }));
+        .map((m) => ({ mensaje_id: m.id, conversacion_id: m.conversacion_id, seq: m.seq, autor_id: m.autor_id, autor_nombre: m.autor_nombre, cuerpo: m.cuerpo, creado_en: m.creado_en, hilo_de: m.hilo_de, meta: m.meta, tipo: m.tipo }));
     },
     // chat_actividad: por la hora en que pasó; los de la misma hora no se parten entre dos páginas
     async actividad(o = {}) {

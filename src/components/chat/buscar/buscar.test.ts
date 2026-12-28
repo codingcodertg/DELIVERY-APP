@@ -8,7 +8,7 @@ import { PrefsConIdioma } from "@/lib/prefs";
 import { ProveedorDelEntorno, type Entorno } from "../Comunes";
 import type { PropsDeBuscarMensajes } from "../HuecosDeLaParte2";
 import { estadoInicial } from "../estado/reductor";
-import { creaBuscador, ESPERA_AL_ESCRIBIR_MS, SIN_BUSCAR, type EstadoDeBusqueda } from "./buscador";
+import { creaBuscador, ESPERA_AL_ESCRIBIR_MS, SIN_BUSCAR, textoDelHallazgo, type EstadoDeBusqueda } from "./buscador";
 import { BuscarMensajes } from "./BuscarMensajes";
 
 const r = (seq: number): ResultadoDeBusqueda => ({ mensaje_id: "m" + seq, conversacion_id: "c", seq, autor_id: "a", autor_nombre: "Ana Prueba", cuerpo: "piso " + seq, creado_en: "2026-12-26T18:00:00Z", hilo_de: null });
@@ -98,7 +98,7 @@ describe("con filtros", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
   const pasa = (ms = ESPERA_AL_ESCRIBIR_MS) => vi.advanceTimersByTimeAsync(ms);
-  const rf = (seq: number): ResultadoConFiltros => ({ ...r(seq), meta: { f: 1 } });
+  const rf = (seq: number): ResultadoConFiltros => ({ ...r(seq), meta: { f: 1 }, tipo: "normal" });
   function monta() {
     let e: EstadoDeBusqueda = SIN_BUSCAR;
     const van: ((l: ResultadoConFiltros[]) => void)[] = [];
@@ -147,6 +147,21 @@ describe("con filtros", () => {
     await vi.waitFor(() => expect(e.fase).toBe("lista"));
     expect(e.resultados[0].cuerpo).toBe("Una calabaza");
     expect(e.resultados.every((x) => x.autor_id === yo && x.conversacion_id === general && "meta" in x)).toBe(true);
+  });
+});
+
+describe("lo que se lee de un resultado", () => {
+  const es = (_en: string, x: string) => x, en = (x: string) => x;
+  const REserva = "El cliente rechazó una entrega · Delivery refused by the customer";
+  const aviso: ResultadoConFiltros = { ...r(1), autor_id: null, autor_nombre: "iFloor", cuerpo: REserva, meta: { bot: { aviso: "rechazada", n: 1 } }, tipo: "bot" };
+  it("un aviso de iFloor sale en el idioma de quien lee, no con su texto de reserva", () => {
+    expect([textoDelHallazgo(aviso, es), textoDelHallazgo(aviso, en)]).toEqual(["El cliente rechazó una entrega", "The customer refused a delivery"]);
+  });
+  it("«meta» lo escribe el navegador: sin el tipo y el autor de iFloor, se lee su texto tal cual; y el resultado de la búsqueda de siempre, también", () => {
+    expect(textoDelHallazgo({ ...aviso, tipo: "normal" }, es)).toBe(REserva);
+    expect(textoDelHallazgo({ ...aviso, autor_id: "a" }, es)).toBe(REserva);
+    expect(textoDelHallazgo({ ...aviso, meta: { bot: { aviso: "otra-cosa" } } }, es)).toBe(REserva);
+    expect(textoDelHallazgo(r(2), es)).toBe("piso 2");
   });
 });
 

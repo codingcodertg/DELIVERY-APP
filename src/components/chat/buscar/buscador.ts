@@ -1,12 +1,22 @@
+import { avisoDelBot, fraseDelBot } from "@/lib/chat/bot";
 import { claveDeBusqueda } from "@/lib/chat/buscar";
 import { ErrorDeChat, type CodigoDeError, type FiltrosDeBusqueda, type ResultadoConFiltros, type ResultadoDeBusqueda } from "@/lib/chat/contrato";
 import type { SoloFiltros } from "@/lib/chat/filtros";
+import { cuerpoLlano } from "@/lib/chat/formato";
+import type { Traduce } from "@/lib/chat/vista";
+
+/** Lo que se lee de un resultado. Un aviso de iFloor, su frase en el idioma de quien lee (su «cuerpo» es un texto de reserva en los dos). */
+export function textoDelHallazgo(r: ResultadoDeBusqueda | ResultadoConFiltros, t: Traduce): string {
+  if (!("meta" in r)) return r.cuerpo;
+  const a = avisoDelBot(r);
+  return a ? fraseDelBot(a, t) : cuerpoLlano(r);
+}
 
 /** Cuándo se pregunta y qué respuesta vale. Sin React: el componente solo pinta lo que esto le dice. */
 export interface EstadoDeBusqueda {
   /** corta: faltan letras. mas: pidiendo otra página. fallo-mas: esa página no llegó (lo de antes sigue ahí). */
   fase: "corta" | "buscando" | "lista" | "fallo" | "mas" | "fallo-mas";
-  /** Los de la búsqueda con filtros traen además «meta». */
+  /** Los de la búsqueda con filtros traen además «meta» y «tipo». */
   resultados: readonly (ResultadoDeBusqueda | ResultadoConFiltros)[];
   /** Lo que se buscó para tener ESTOS resultados: es lo que se resalta. Mientras se busca otra cosa, aún son los de antes. */
   de: string;
