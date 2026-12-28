@@ -1,7 +1,8 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorDeChat, type FuenteDelChat, type ResultadoDeBusqueda } from "@/lib/chat/contrato";
+import { ErrorDeChat, SIN_PARTE_2, type FiltrosDeBusqueda, type FuenteDelChat, type ResultadoConFiltros, type ResultadoDeBusqueda } from "@/lib/chat/contrato";
+import { aFiltros, SIN_FILTROS } from "@/lib/chat/filtros";
 import { fuenteDeMemoria } from "@/lib/chat/fuente-memoria";
 import { PrefsConIdioma } from "@/lib/prefs";
 import { ProveedorDelEntorno, type Entorno } from "../Comunes";
@@ -93,10 +94,66 @@ it("con la fuente del demo: encuentra sin acentos y se resalta lo mismo que enco
   expect(e.resultados.map((x) => x.cuerpo)).toEqual(["La Zanahóriá ya llegó"]);
 });
 
+describe("con filtros", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const pasa = (ms = ESPERA_AL_ESCRIBIR_MS) => vi.advanceTimersByTimeAsync(ms);
+  const rf = (seq: number): ResultadoConFiltros => ({ ...r(seq), meta: { f: 1 } });
+  function monta() {
+    let e: EstadoDeBusqueda = SIN_BUSCAR;
+    const van: ((l: ResultadoConFiltros[]) => void)[] = [];
+    const busca = vi.fn(async (_q: string, _o: { conversacion_id?: string; antes?: number; limite: number }) => [r(1)]);
+    const buscaConFiltros = vi.fn((_f: FiltrosDeBusqueda) => new Promise<ResultadoConFiltros[]>((bien) => van.push(bien)));
+    const b = creaBuscador({ busca, buscaConFiltros, alCambiar: (x) => { e = x; }, porPagina: 2 });
+    return { b, busca, buscaConFiltros, van, e: () => e, ids: () => e.resultados.map((x) => x.seq) };
+  }
+  it("sin texto también se busca; por páginas con el mismo filtro; y al quitarlo vuelve la de siempre", async () => {
+    const m = monta();
+    m.b.escribe("", null, { autor_id: "a" }); await pasa();
+    m.van[0]([rf(9), rf(8)]); await pasa(0);
+    m.b.mas(); m.van[1]([rf(7)]); await pasa(0);
+    expect(m.buscaConFiltros.mock.calls).toEqual([[{ autor_id: "a", limite: 2 }], [{ autor_id: "a", antes: 8, limite: 2 }]]);
+    expect([m.ids(), m.e().hayMas, m.busca.mock.calls.length]).toEqual([[9, 8, 7], false, 0]);
+    m.b.escribe("piso", null, { autor_id: "a" }); await pasa();
+    expect(m.buscaConFiltros.mock.calls[2]).toEqual([{ texto: "piso", autor_id: "a", limite: 2 }]);
+    m.b.escribe("piso", null, null); await pasa();
+    m.van[2]([rf(5)]); await pasa(0);   // la de los filtros llega tarde
+    expect([m.busca.mock.calls, m.ids()]).toEqual([[["piso", { limite: 2 }]], [1]]);
+  });
+  it("cambiar un filtro es otra búsqueda, y la respuesta de la anterior ya no vale; repetir el mismo, no", async () => {
+    const m = monta();
+    m.b.escribe("", null, { autor_id: "a" }); await pasa();
+    m.b.escribe("", null, { autor_id: "b" }); await pasa();
+    m.b.escribe("", null, { autor_id: "b" }); await pasa();
+    expect(m.buscaConFiltros).toHaveBeenCalledTimes(2);
+    m.van[1]([rf(4)]); await pasa(0);
+    m.van[0]([rf(9)]); await pasa(0);
+    expect(m.ids()).toEqual([4]);
+  });
+  it("una letra o solo signos no se pregunta aunque haya filtros; al borrarla, se busca solo por ellos", async () => {
+    const m = monta();
+    for (const s of ["a", "¿?"]) { m.b.escribe(s, null, { autor_id: "a" }); await pasa(); expect(m.e()).toEqual(SIN_BUSCAR); }
+    expect(m.buscaConFiltros).not.toHaveBeenCalled();
+    m.b.escribe("", null, { autor_id: "a" }); await pasa();
+    expect(m.buscaConFiltros).toHaveBeenCalledTimes(1);
+  });
+  it("con la fuente del demo: por conversación y persona, sin texto", async () => {
+    vi.useRealTimers();
+    const f = fuenteDeMemoria({}), yo = (await f.acceso()).yo!, general = (await f.resumen()).find((x) => x.es_general)!.conversacion_id;
+    await f.enviar({ id: crypto.randomUUID(), conversacion_id: general, cuerpo: "Una calabaza" });
+    let e: EstadoDeBusqueda = SIN_BUSCAR;
+    const b = creaBuscador({ busca: (q, o) => f.buscar(q, o), buscaConFiltros: (x) => f.buscarConFiltros(x), alCambiar: (x) => { e = x; }, porPagina: 30, espera: 0 });
+    b.escribe("", null, aFiltros({ ...SIN_FILTROS, de: yo, en: general }));
+    await vi.waitFor(() => expect(e.fase).toBe("lista"));
+    expect(e.resultados[0].cuerpo).toBe("Una calabaza");
+    expect(e.resultados.every((x) => x.autor_id === yo && x.conversacion_id === general && "meta" in x)).toBe(true);
+  });
+});
+
 describe("pintado", () => {
   const props: PropsDeBuscarMensajes = { consulta: "", conversacionId: "c", fuente: {} as FuenteDelChat, onIr: () => {}, onCerrar: () => {} };
-  const pinta = (p: Partial<ComponentProps<typeof BuscarMensajes>> = {}, lang: "es" | "en" = "es") => renderToStaticMarkup(createElement(PrefsConIdioma, { lang } as ComponentProps<typeof PrefsConIdioma>,
-    createElement(ProveedorDelEntorno, { value: { chat: { estado: estadoInicial("yo") } } as Entorno }, createElement(BuscarMensajes, { ...props, ...p }))));
+  const pinta = (p: Partial<ComponentProps<typeof BuscarMensajes>> = {}, lang: "es" | "en" = "es", mas: Partial<Entorno> & { filtros?: boolean } = {}) => renderToStaticMarkup(createElement(PrefsConIdioma, { lang } as ComponentProps<typeof PrefsConIdioma>,
+    createElement(ProveedorDelEntorno, { value: { chat: { estado: { ...estadoInicial("yo"), capacidades: { ...SIN_PARTE_2, buscar: true, filtros: !!mas.filtros } } }, telefono: mas.telefono } as Entorno }, createElement(BuscarMensajes, { ...props, ...p }))));
   it("tarjeta con su diálogo, o panel sin él", () => {
     expect(pinta()).toContain('role="dialog"');
     expect(pinta({ forma: "panel" })).not.toContain('role="dialog"');
@@ -106,5 +163,13 @@ describe("pintado", () => {
   it("sin conversación abierta no se ofrece «solo en esta»; sin la capacidad, nada", () => {
     expect(pinta({ conversacionId: null })).not.toContain("Solo en esta");
     expect(pinta({ hay: false })).toBe("");
+  });
+  it("los filtros, solo con su capacidad; en el teléfono, plegados tras su botón", () => {
+    for (const s of ["chat-filtros", 'type="date"', "<select"]) expect(pinta()).not.toContain(s);
+    const h = pinta({}, "es", { filtros: true });
+    for (const s of [">De<", ">En<", ">Desde<", ">Hasta<", "Solo en esta conversación", "o elige un filtro"]) expect(h).toContain(s);
+    expect(h.match(/type="date"/g)).toHaveLength(2);
+    expect(h).not.toMatch(/Quitar filtros|aria-controls="[^"]*" [^>]*>Filtros|hidden=""/);
+    expect(pinta({}, "es", { filtros: true, telefono: true })).toMatch(/aria-expanded="false"[^>]*>Filtros<[\s\S]*hidden=""/);
   });
 });

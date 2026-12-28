@@ -473,6 +473,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       /** Sin «c», todas. */
       /** Fase 3 (1B). Avisa cuando cambian los fijados de una conversación (la señal «fijados»). Devuelve cómo dejar de oír. */
       oyeFijados(f: (c: string) => void): () => void { oyentesDeFijados.add(f); return () => { oyentesDeFijados.delete(f); }; },
+      /** Al reconectar pudo perderse la señal: quien los enseña los vuelve a leer. */
+      repasaFijados(c: string) { for (const f of oyentesDeFijados) f(c); },
       todoLeido(c?: string) {
         for (const f of s().filas) {
           if (c && f.conversacion_id !== c) continue;
@@ -531,7 +533,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     void hace.personas();
     void hace.averigua();
     void hace.misAvisos();
-    const alDia = () => { void hace.resumen(); void hace.misAvisos(); if (vivos.abierta) void hace.repasa(vivos.abierta); hace.ponAlDiaLosHilos(); };
+    const alDia = () => { void hace.resumen(); void hace.misAvisos(); if (vivos.abierta) { void hace.repasa(vivos.abierta); hace.repasaFijados(vivos.abierta); } hace.ponAlDiaLosHilos(); };
     let conecto = false;
     const deja = hace.escuchar((e) => {
       hace.despacha({ t: "en-vivo", estado: e });

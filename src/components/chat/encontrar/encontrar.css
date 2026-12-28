@@ -1,0 +1,35 @@
+/* iFloor Chat · fijar y guardar para después. Los colores son los de globals.css y los --chat-* del marco (chat.css). */
+.chat-marcas { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.chat-tira-fijados { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 4px 18px; border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 13px; font-weight: 600; text-align: left; }
+.chat-tira-fijados:hover { background: var(--card-hover); color: var(--text); }
+
+/* Un renglón, igual en la ventana de fijados y en la vista «Guardados». */
+.chat-fijados { outline: 0; }
+.chat-marcado { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid var(--row-line); }
+.chat-marcado-cuerpo { flex: 1; min-width: 0; padding: 10px 0; color: var(--text); text-align: left; }
+.chat-marcado-cuerpo small { color: var(--ink-soft); font-size: 12px; }
+button.chat-marcado-cuerpo { padding-left: 18px; }
+button.chat-marcado-cuerpo:hover { background: var(--card-hover); }
+.chat-marcado-donde { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chat-marcado-quien { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; }
+.chat-marcado-quien strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-marcado-quien small { flex: none; }
+.chat-marcado-texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; }
+.chat-marcado-botones { flex: none; display: flex; gap: 6px; padding: 10px 0; }
+.chat-rollo .chat-marcado-botones { padding-right: 18px; }
+
+.chat-guardados-pestanas { flex: none; display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+.chat-guardados-pestanas button { min-height: 40px; padding: 4px 10px; border-bottom: 2px solid transparent; color: var(--ink-soft); font-weight: 600; }
+.chat-guardados-pestanas button:hover { color: var(--text); }
+.chat-guardados-pestanas button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--text); }
+
+@media (max-width: 899px) {
+  .chat-tira-fijados { min-height: 44px; padding-inline: 12px; }
+  .chat-guardados-pestanas { padding-inline: 12px; }
+  .chat-guardados-pestanas button { min-height: 44px; flex: 1; }
+  /* Los botones, debajo: al lado no dejan sitio al texto. */
+  .chat-marcado { flex-direction: column; align-items: stretch; gap: 0; }
+  button.chat-marcado-cuerpo { padding-inline: 12px; }
+  .chat-marcado-botones { padding: 0 0 10px; }
+  .chat-rollo .chat-marcado-botones { padding-inline: 12px; }
+}

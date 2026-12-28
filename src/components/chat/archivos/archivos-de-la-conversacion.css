@@ -1,0 +1,18 @@
+/* iFloor Chat · la ventana «Archivos de…». La ficha y su icono son los de archivos.css. */
+.chat-archivos-caja { max-height: min(560px, 62dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; }
+.chat-archivos-caja ul { display: grid; gap: 6px; padding: 2px; }
+.chat-archivos-caja .chat-archivo { max-width: none; }
+.chat-archivos-caja .chat-anteriores { margin-top: 10px; }
+.chat-archivos-mini { flex: none; width: 40px; height: 40px; border-radius: 6px; overflow: hidden; background: var(--line); cursor: zoom-in; }
+.chat-archivos-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.chat-archivos-acciones { flex: none; display: flex; align-items: center; }
+.chat-archivos-acciones .chat-archivo-bajar { font-size: 13px; }
+.chat-archivos-acciones .chat-archivo-bajar[aria-disabled="true"] { color: var(--gray); cursor: default; }
+
+/* En el teléfono los dos botones bajan a su propio renglón: al lado no dejarían sitio al nombre. */
+@media (max-width: 899px) {
+  .chat-archivos-caja { max-height: 70dvh; }
+  .chat-archivos-caja .chat-archivo { flex-wrap: wrap; row-gap: 0; }
+  .chat-archivos-caja .chat-archivo-datos { flex-basis: calc(100% - 60px); }
+  .chat-archivos-acciones { flex-basis: 100%; justify-content: flex-end; }
+}

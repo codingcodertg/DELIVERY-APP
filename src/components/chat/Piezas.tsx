@@ -96,7 +96,7 @@ const POR_ENVIAR: Borrador = { texto: "", elegidas: [], archivos: [
 ] };
 const hallazgo = (seq: number, conversacion_id: string, cuerpo: string, hilo_de: string | null = null): ResultadoDeBusqueda =>
   ({ mensaje_id: "r" + seq, conversacion_id, seq, autor_id: OTRA, autor_nombre: "Ana Prueba", cuerpo, creado_en: "2026-12-26T17:00:00Z", hilo_de });
-const busca = (resultados: ResultadoDeBusqueda[]) => ({ buscar: async () => resultados }) as Partial<FuenteDelChat> as FuenteDelChat;
+const busca = (resultados: ResultadoDeBusqueda[]) => ({ buscar: async () => resultados, buscarConFiltros: async () => resultados.map((r) => ({ ...r, meta: {} })) }) as Partial<FuenteDelChat> as FuenteDelChat;
 const CON_RESULTADOS = busca([hallazgo(9, "ventas", "La lista de precios nueva ya está."), hallazgo(8, "d1", "¿Me pasas la lista?", "m1"), hallazgo(7, "un-canal-con-un-nombre-largo-que-no-cabe-en-la-barra-lateral", "relleno ".repeat(40) + "la lista final")]);
 const SIN_RESULTADOS = busca([]);
 
