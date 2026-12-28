@@ -57,6 +57,7 @@ begin
     select md5(replace(p.prosrc, chr(13), '')) into v_huella from pg_proc p where p.oid = r.f::regprocedure;
     if v_huella <> r.h then raise exception '455: % ya no es la que habia al escribir esta: hay que revisarla', r.f; end if;
   end loop;
+  if not (select c.relrowsecurity from pg_class c where c.oid = 'public.order_events'::regclass) then raise exception '455: order_events no lleva RLS'; end if;
   -- Sin este sello, quién y cuándo escribió un evento sería lo que dijera el navegador, y chat_bot_es_cierto no valdría.
   if not exists (select 1 from pg_trigger t where t.tgrelid = 'public.order_events'::regclass and t.tgfoid = 'public.order_events_sello_del_servidor()'::regprocedure and t.tgenabled in ('O', 'A')) then
     raise exception '455: order_events no lleva su sello del servidor';
@@ -96,12 +97,12 @@ create table if not exists public.chat_bot_hechos (
   primary key (clave, evento)
 );
 
--- Qué órdenes estaban para qué día, vistas por el servidor. Es la prueba de «no salió en su día»: la nota la puede escribir cualquiera.
+-- Para qué día estaba cada orden, vista por el servidor: una fila cada vez que cambia. Es la prueba de «no salió en su día»: la nota la puede escribir cualquiera.
 create table if not exists public.chat_bot_dias (
   delivery_id uuid not null,                            -- sin clave ajena, para no añadir nada a las órdenes
   dia         date not null,
   visto_en    timestamptz not null,
-  primary key (delivery_id, dia)
+  primary key (delivery_id, visto_en)
 );
 
 alter table public.chat_bot_dias    enable row level security;
@@ -290,26 +291,27 @@ begin
   return v_id;
 end $$;
 
--- Apunta para qué día está cada orden sin entregar, de aquí a tres días. Solo escribe lo que cambió. Lo viejo se quita cuando ya no
--- es su día y nadie ha tocado la orden en cinco días.
+-- Apunta para qué día está cada orden sin entregar. Solo escribe si cambió desde la última vez. Se quita lo que lleva cinco días
+-- superado por otra fecha, y lo de las órdenes terminadas que nadie ha tocado en cinco días.
 create or replace function public.chat_bot_apunta_dias(p_ahora timestamptz)
   returns void language sql security definer set search_path = '' as $$
   insert into public.chat_bot_dias (delivery_id, dia, visto_en)
     select d.id, d.delivery_date, p_ahora from public.deliveries d
-     where d.delivery_date <= (p_ahora at time zone 'America/Chicago')::date + 3 and d.stage not in ('draft', 'canceled', 'delivered') and not coalesce(d.is_training, false)
-       and not exists (select 1 from public.chat_bot_dias x where x.delivery_id = d.id and x.dia = d.delivery_date)
+     where d.delivery_date is not null and d.stage not in ('draft', 'canceled', 'delivered') and not coalesce(d.is_training, false)
+       and d.delivery_date is distinct from (select x.dia from public.chat_bot_dias x where x.delivery_id = d.id order by x.visto_en desc limit 1)
   on conflict do nothing;
   delete from public.chat_bot_dias x
-   where extract(minute from p_ahora) < 5 and x.visto_en < p_ahora - interval '7 days'
-     and not exists (select 1 from public.deliveries d where d.id = x.delivery_id and d.delivery_date = x.dia and d.stage not in ('draft', 'canceled', 'delivered'))
-     and not exists (select 1 from public.order_events e where e.delivery_id = x.delivery_id and e.created_at > p_ahora - interval '5 days');
+   where extract(minute from p_ahora) < 5 and x.visto_en < p_ahora - interval '5 days'
+     and (exists (select 1 from public.chat_bot_dias y where y.delivery_id = x.delivery_id and y.visto_en > x.visto_en and y.visto_en < p_ahora - interval '5 days')
+          or not exists (select 1 from public.deliveries d where d.id = x.delivery_id and d.stage not in ('draft', 'canceled', 'delivered'))
+             and not exists (select 1 from public.order_events e where e.delivery_id = x.delivery_id and e.created_at > p_ahora - interval '5 days'));
 $$;
 
 -- El historial de una orden admite lo que escriba cualquiera con acceso a Entregas: del «kind» y de la nota no se fía nadie. Lo que
 -- sí pone el servidor (order_events_sello_del_servidor) es quién y cuándo, y que un evento de etapa solo entre con la orden en ella.
 --   · anulada: el evento está sellado, y la orden sigue anulada.
 --   · rechazada: no cambia la etapa. Vale si la escribió un chofer, con la orden en el camión, y es el suyo: el asignado o quien la recogió.
---   · cambió de fecha: el servidor la tenía para ese día ANTES de la nota, ahora está para después, y la escribió quien puede reprogramarla.
+--   · cambió de fecha: lo último que vio el servidor ANTES de la nota es que estaba para ese día, ahora está para después, y la escribió quien puede reprogramarla.
 -- Las fechas se comparan como texto: una inventada («2026-99-99») no puede hacer fallar la consulta.
 create or replace function public.chat_bot_es_cierto(e public.order_events, d public.deliveries)
   returns boolean language sql stable security definer set search_path = '' as $$
@@ -324,8 +326,8 @@ create or replace function public.chat_bot_es_cierto(e public.order_events, d pu
            order by x.created_at desc, x.id desc limit 1) u
        where p.id = e.created_by and p.role = 'driver' and u.kind = 'picked_up' and (u.created_by = p.id or p.full_name = d.assigned_driver))
     when 'note' then d.stage not in ('draft', 'canceled')
-      and exists (select 1 from public.chat_bot_dias x where x.delivery_id = e.delivery_id and x.visto_en < e.created_at and d.delivery_date > x.dia
-                     and x.dia <= (e.created_at at time zone 'America/Chicago')::date
+      and exists (select 1 from (select y.dia from public.chat_bot_dias y where y.delivery_id = e.delivery_id and y.visto_en < e.created_at order by y.visto_en desc limit 1) x
+                   where d.delivery_date > x.dia and x.dia <= (e.created_at at time zone 'America/Chicago')::date
                      and x.dia::text = substring(e.note from '^(?:Reprogramada de|Rescheduled from) ([0-9]{4}-[0-9]{2}-[0-9]{2}) '))
       and exists (select 1 from public.profiles p where p.id = e.created_by and (p.role in ('admin', 'logistics', 'manager', 'accounting', 'warehouse')
                      or (p.role = 'sales' and p.id in (d.created_by, d.assigned_sales_rep))))
@@ -503,4 +505,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('455_chat_avisos_de_ordenes.sql', '2418b97cf71b00bed5c6cf246823b9d747c1edc15d72faabac5dc4701c6a0b52') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('455_chat_avisos_de_ordenes.sql', '48eff41549547eb2b41a4c7cba0a741edf9919ddf8c38ef7b3a0cb4ab16bcd6e') on conflict (name) do nothing;

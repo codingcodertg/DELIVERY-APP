@@ -378,9 +378,13 @@ describe("455 · correrla y usarla", () => {
     pasa(await desdeElNavegador(P.gerente, movida, "note", nota("2026-12-29"), martes("08:00")));     // antes de que el servidor la viera
     expect(await corre(martes("09:30"))).toEqual([]);
     expect(await b.uno("select error from public.chat_bots where clave = 'no_salio'")).toEqual({ error: null });
+    // Se adelantó días antes: la nota que llega después ya no puede decir que estaba para el 29.
+    const adelantada = await orden({ dia: "2026-12-29" });
+    await corre(martes("09:31")); await b.dueno("update public.deliveries set delivery_date = '2027-01-04' where id = $1", [adelantada]); await corre(martes("09:32"));
+    pasa(await desdeElNavegador(P.gerente, adelantada, "note", nota("2026-12-29"), martes("09:33")));
     // Con todo en regla: el gerente, o el vendedor de la orden.
     await b.dueno("update public.deliveries set created_by = $1 where id = $2", [P.beto, movida]);
-    expect(await corre(martes("09:35"))).toHaveLength(1);
+    expect(await corre(martes("09:50"))).toHaveLength(1);
     expect((await mensajes()).map((m) => m.meta)).toEqual([{ bot: { aviso: "no_salio", n: 1 }, registros: [{ t: "orden", id: movida }] }]);
   });
 
@@ -405,9 +409,13 @@ describe("455 · correrla y usarla", () => {
     await corre("2026-12-10T09:00:00-06:00");
     await b.dueno("update public.deliveries set delivery_date = '2027-03-01' where id = $1", [o]);
     await evento(o, "note", "2026-12-16T09:00:00-06:00", "algo");
-    const quedan = async (cuando: string) => { await corre(cuando); return (await b.dueno("select delivery_id from public.chat_bot_dias")).map((x) => x.delivery_id); };
-    expect((await quedan("2026-12-18T09:00:00-06:00")).sort()).toEqual([o, sigue].sort());
-    expect(await quedan("2026-12-22T09:00:00-06:00")).toEqual([sigue]);
+    const quedan = async (cuando: string) => { await corre(cuando); return (await b.dueno("select delivery_id || ' ' || dia x from public.chat_bot_dias")).map((x) => x.x).sort(); };
+    const todo = [o + " 2026-12-10", o + " 2027-03-01", sigue + " 2026-12-10"].sort();
+    expect(await quedan("2026-12-18T09:00:00-06:00")).toEqual(todo);
+    expect(await quedan("2026-12-18T10:00:00-06:00")).toEqual(todo);
+    expect(await quedan("2026-12-24T09:00:00-06:00")).toEqual(todo.filter((x) => x !== o + " 2026-12-10"));
+    await b.dueno("update public.deliveries set stage = 'delivered'");
+    expect(await quedan("2026-12-24T10:00:00-06:00")).toEqual([]);
   });
 
   it("tope: diez por minuto en un canal; lo que no cupo no se da por hecho y sale después", async () => {
