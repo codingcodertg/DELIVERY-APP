@@ -33,6 +33,7 @@ import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegre
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { opcionesDeTipo, pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, SUFIJO_IT_CLIENTE, TEXTO_DEL_SUBTIPO, textoDeLosPasos, valorDelTipo } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
+import { tipoQueSeLee } from "@/lib/gestor/tipo-en-el-gestor";
 import { puedeReprogramar } from "@/lib/reprogramar-orden";
 import { PedirAsignacion } from "@/components/PedirAsignacion";
 import { esRolQuePide, puedeDecidirSolicitudes } from "@/lib/solicitud-de-asignacion";
@@ -2374,7 +2375,7 @@ export function OrderModal({
                           ancho y no empujan nada. */}
                   {me.role !== "driver" && (
                     <>
-                      {existing?.order_type && <span className="hdr-chip">{subtipoDelExistente ? t(TEXTO_DEL_SUBTIPO[subtipoDelExistente].en, TEXTO_DEL_SUBTIPO[subtipoDelExistente].es) : existing.order_type}</span>}
+                      {existing?.order_type && <span className="hdr-chip">{subtipoDelExistente === "customer" ? t(TEXTO_DEL_SUBTIPO.customer.en, TEXTO_DEL_SUBTIPO.customer.es) : tipoQueSeLee(existing, settings.order_type_rules, lang)}</span>}
                       {/* Junto a la etapa (D-148): quien abre la orden lo ve antes de leer
                           nada, y sin desplegar los detalles. */}
                       {sinCobrar && (
@@ -2521,7 +2522,7 @@ export function OrderModal({
                         {k === "Store (Sold From)" && sinTiendaQueVende ? (
                           <span className="dv" data-falta-tienda style={{ color: "var(--red)", fontWeight: 600 }}>⚠ {t("Missing — required", "Falta — obligatorio")}</span>
                         ) : (
-                          <span className="dv">{v || "—"}</span>
+                          <span className="dv">{(k === "Order Type" ? tipoQueSeLee(existing, settings.order_type_rules, lang) : v) || "—"}</span>
                         )}
                       </div>
                     ))}

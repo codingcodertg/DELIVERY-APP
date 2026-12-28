@@ -9,7 +9,7 @@ import { PastillaDeZona } from "@/components/ZonaDeLaEntrega";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { isStoreToStore, orderTypeRule } from "@/lib/required";
-import { tipoDeCliente } from "@/lib/sales-reps";
+import { eligeVendedorEnSalesOrder, tipoDeCliente, vendedoresParaLaOrden } from "@/lib/sales-reps";
 import { suggestDeliveryFee } from "@/lib/pricing";
 import { zonaDecidida } from "@/lib/zona-decidida";
 import { bloqueoPorTarifaMinima, ofreceDescuento, textoTarifaMinima } from "@/lib/tarifa-minima";
@@ -101,6 +101,11 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const [guardando, setGuardando] = useState(false);
   const [verMapa, setVerMapa] = useState(false);
   const [mismaFactura, setMismaFactura] = useState(false);
+  // Quien captura la Sales Order de otro elige al vendedor, con la lista de la ficha de siempre; no se rellena solo (dueño, 2026-12-28).
+  const pideVendedor = esSO && eligeVendedorEnSalesOrder(me.role);
+  const [vendedor, setVendedor] = useState("");
+  const vendedores = useMemo(() => vendedoresParaLaOrden(users, f.store, vendedor, tiendas, me.role === "admin"), [users, f.store, vendedor, tiendas, me.role]);
+  const faltaVendedor = pideVendedor && !vendedor;
 
   const tipoCliente = tipoDeCliente(settings.order_types, settings.order_type_rules);
   const tipoIntertienda = (settings.order_types ?? []).find((x) => isStoreToStore(x, settings.order_type_rules) && orderTypeRule(x, settings.order_type_rules).homeIsDestination === true) ?? null;
@@ -160,7 +165,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
 
   // Las filas tal como se van a guardar, y las SO que las guardas de `addDelivery` rechazarían (D-267/D-276): el choque se
   // dice al lado del campo en cuanto se elige la tienda; lo que solo falta, al enviar.
-  const filas = () => filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente: tipoCliente ?? "", tipoIntertienda: tipoIntertienda ?? "" });
+  const filas = () => filasAlGuardar(tipo, f, pestanas, { me: { ...me, store: miTienda }, tiendas, usuarios: users, tipoCliente: tipoCliente ?? "", tipoIntertienda: tipoIntertienda ?? "", vendedor: pideVendedor ? vendedor || null : undefined });
   const problemasSO = problemasDeLasSO(filas().ventas, settings.order_type_rules, tiendas).filter((p) => p.choque || intento);
   const problemaDe = (k: keyof PestanaSO) => problemasSO.find((p) => p.indice === activa && p.campo === k) ?? null;
 
@@ -179,7 +184,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
 
   const guardar = async () => {
     setIntento(true);
-    const falta = todoLoQueFalta(tipo, f, pestanas);
+    const falta = todoLoQueFalta(tipo, f, pestanas, faltaVendedor);
     if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
     if (malasAlGuardar.length) { notify(t(malasAlGuardar.map((x) => x.en).join(" "), malasAlGuardar.map((x) => x.es).join(" "))); return; }
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
@@ -281,6 +286,16 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       <section className="fn-bloque" data-bloque="factura">
         <div className="fn-cab"><span>{esSO ? t("1 · Invoice (the customer)", "1 · Factura (el cliente)") : t("Customer invoice", "Factura del cliente")}</span></div>
         <div className="fn-cuerpo">
+          {pideVendedor && (
+            <div className="fn-g fn-g2" data-vendedor>
+              <Campo label={t("Sales rep", "Vendedor")} req invalido={marca(faltaVendedor)}>
+                <select className={marca(faltaVendedor) ? "invalid" : ""} value={vendedor} onChange={(e) => setVendedor(e.target.value)}>
+                  <option value="">{t("Select sales rep…", "Seleccione vendedor…")}</option>
+                  {vendedores.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                </select>
+              </Campo>
+            </div>
+          )}
           <div className="fn-g fn-g2">
             {fac("invoice_num", esSO ? t("Invoice # (optional for now)", "Factura # (opcional por ahora)") : t("Invoice #", "Factura #"))}
             <div className="field fn-misma">

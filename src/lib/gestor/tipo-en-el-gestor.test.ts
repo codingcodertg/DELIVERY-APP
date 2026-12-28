@@ -41,7 +41,7 @@ describe("ordenar y filtrar por el tipo", () => {
   it.each(["type", "p_type"])("%s: se eligen por separado, y cambiar de idioma no vacía la lista", (clave) => {
     const valor = (lang: "en" | "es") => (k: string, d: Delivery) => valorDelGestor(k, d, de(lang));
     const rotulos = opcionesDeFiltro(filas, (d) => valor("es")(clave, d), etiquetaDelGestor(clave, de("es"))).map((x) => JSON.stringify(x));
-    for (const r of ["Stock", "Orden de venta", "Customer"]) expect(rotulos.some((x) => x.includes(r))).toBe(true);
+    for (const r of ["Stock para tienda", "Orden de venta", "Customer"]) expect(rotulos.some((x) => x.includes(r))).toBe(true);
     expect(rotulos.join()).not.toContain("Intertienda");
     const marcada = opcionesDeFiltro([venta], (d) => valor("en")(clave, d)).map((x) => x.key);
     expect(filtraFilas(filas, { [clave]: new Set(marcada) }, valor("es")).map((d) => d.id)).toEqual(["2"]);
@@ -53,8 +53,8 @@ describe("ordenar y filtrar por el tipo", () => {
 
 describe("la columna del plan", () => {
   const plan = (d: Delivery, es = true) => celdaPropiaDelPlan("pl_clase", d, { reglas: REGLAS, tiendas: [], conocidas: [], es });
-  it("Stock, Orden de venta, y lo que no es Intertienda con su nombre", () => {
-    expect(plan(stock)).toBe("Stock");
+  it("Stock para tienda, Orden de venta, y lo que no es Intertienda con su nombre", () => {
+    expect(plan(stock)).toBe("Stock para tienda");
     expect(plan(venta)).toBe("Orden de venta");
     expect(plan(o({ order_type: "Customer", relay_step: 1 }))).toBe("Orden de venta");
     expect(plan(o({ order_type: "Transfer" }))).toBe("Transfer");

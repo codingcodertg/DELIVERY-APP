@@ -307,7 +307,7 @@ describe("la página del Gestor", () => {
     expect(pagina).toContain("const celdaDeOrdenes = (clave: string, d: Delivery) => columnaDeOrdenes(clave, columnasDeOrdenes)?.cell(d, ctxDeOrdenes);");
     // D-NEXT: son las de Órdenes, con «Tipo» diciendo Stock u Orden de venta en vez de Intertienda.
     expect(pagina).toContain("columnasDeOrdenesEnElGestor(ORDER_COLUMNS, settings.order_type_rules, lang)");
-    expect(pagina).toContain('const clasePastillas = (clave: string) => (columnaDeOrdenes(clave, ORDER_COLUMNS)?.pastillas ? "td-pastillas" : undefined);');
+    expect(pagina).toContain('const clasePastillas = (clave: string) => (clave === "type" || clave === "pl_clase" || columnaDeOrdenes(clave, ORDER_COLUMNS)?.pastillas ? "td-pastillas" : undefined);');
     // Nota D-548: las de Órdenes de estas tablas son ahora las de paradas (`p_stage`, `p_fee`…), por `celdaDeParada`, que
     // las pinta con la celda de Órdenes; las fijas que vienen de Órdenes (el chofer de «Todas»), aquí.
     expect(pagina).toContain("if (c.tablas.includes(TABLA_DE_LAS_ORDENES)) {");

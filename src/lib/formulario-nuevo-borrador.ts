@@ -147,6 +147,7 @@ const TEXTO_DEL_CAMPO: Record<string, Bilingue> = {
   delivery_name: { en: "Dropoff name", es: "Nombre de destino" },
   delivery_address: { en: "Dropoff address", es: "Dirección de destino" },
   delivery_date: { en: "Delivery date", es: "Fecha de entrega" },
+  assigned_sales_rep: { en: "Sales rep", es: "Vendedor" },
   so_num: { en: "SO #", es: "SO #" },
 };
 export const textoDelCampo = (k: string): Bilingue => TEXTO_DEL_CAMPO[k] ?? { en: k, es: k };
@@ -166,8 +167,8 @@ export function faltanEnLaSO(s: PestanaSO): (keyof PestanaSO)[] {
 }
 
 /** Todo lo que falta, con el nombre de la parte: «Factura: Account», «SO2: SO #». Vacío = se puede guardar. */
-export function todoLoQueFalta(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[]): Bilingue[] {
-  const out: Bilingue[] = faltanEnLaFactura(f, tipo).map((k) => ({ en: `Invoice: ${textoDelCampo(k).en}`, es: `Factura: ${textoDelCampo(k).es}` }));
+export function todoLoQueFalta(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[], faltaElVendedor = false): Bilingue[] {
+  const out: Bilingue[] = [...(faltaElVendedor ? ["assigned_sales_rep"] : []), ...faltanEnLaFactura(f, tipo)].map((k) => ({ en: `Invoice: ${textoDelCampo(k).en}`, es: `Factura: ${textoDelCampo(k).es}` }));
   if (tipo === "customer_sales_order") {
     if (!pestanas.length) out.push({ en: "Add at least one sales order (SO1)", es: "Agregue al menos una orden de venta (SO1)" });
     pestanas.forEach((s, i) => faltanEnLaSO(s).forEach((k) => out.push({ en: `SO${i + 1}: ${textoDelCampo(k).en}`, es: `SO${i + 1}: ${textoDelCampo(k).es}` })));
@@ -226,6 +227,8 @@ export type Contexto = {
   tiendas: readonly NamedLocation[];
   tipoCliente: string;      // el tipo de cliente de Ajustes
   tipoIntertienda: string;  // el tipo tienda-a-tienda que recibe (Intertienda) de Ajustes
+  /** El vendedor elegido por quien captura la orden de otro; `null` = aún no lo elige. Sin él, la orden es de quien la crea. */
+  vendedor?: string | null;
 };
 
 const nulo = (v: string) => (lleno(v) ? v.trim() : null);
@@ -251,11 +254,12 @@ export function contactoDeLaSO(tienda: string | null | undefined, c: Pick<Contex
  * Las filas a crear. La factura nace SIN fecha si es una Sales Order (no se puede agendar hasta que lleguen las SO) o si
  * se dejó vacía (fecha pendiente). Cada SO va de su tienda a la tienda del vendedor; cuenta, contacto y destino son
  * AUTOMÁTICOS (cuenta = la tienda del vendedor; contacto y teléfono = el supervisor de almacén de la tienda de recogida,
- * `contactoDeLaSO`), igual que el vendedor: quien está conectado.
+ * `contactoDeLaSO`). El vendedor, de la factura y de sus SO, es quien está conectado o el que eligió la oficina (`vendedor`).
  */
 export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[], c: Contexto): { factura: Partial<Delivery>; ventas: Partial<Delivery>[] } {
   const esSO = tipo === "customer_sales_order";
   const miTienda = (c.me.store ?? "").trim();
+  const vendedor = c.vendedor === undefined ? c.me.id : c.vendedor;
   const factura: Partial<Delivery> = {
     order_type: c.tipoCliente,
     invoice_num: nulo(f.invoice_num),
@@ -275,7 +279,7 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
     // Solo en una Sales Order (sin existencia): una Customer Invoice ya lleva su fecha de verdad.
     tentative_date: esSO ? nulo(f.tentative_date ?? "") : null,
     customer_type: tipoDeClientePorDefecto(f.account),
-    assigned_sales_rep: c.me.id,
+    assigned_sales_rep: vendedor,
   };
   const ventas: Partial<Delivery>[] = esSO
     ? pestanas.map((s, i) => ({
@@ -292,7 +296,7 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
       delivery_name: miTienda || null, delivery_address: direccionDeTienda(miTienda, c.tiendas),
       account: miTienda || null,
       delivery_notes: nulo(s.notes),
-      assigned_sales_rep: c.me.id,
+      assigned_sales_rep: vendedor,
     }))
     : [];
   return { factura, ventas };

@@ -205,11 +205,11 @@ describe("las pantallas", () => {
     // Nota D-573 (2026-10-16): y `celdaDeEtapa` (Almacén pinta la burbuja como selector, con la MISMA pastilla de
     // `pastillaDeEtapa`, que recibe).
     // Nota D-577 (2026-10-18): y `me`, quien mira, para la cámara de «Delivered 📷» (`fotos-en-la-etapa.test.ts`).
-    expect(tabla).toContain("const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };");
+    expect(tabla).toContain("const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor, reglas: settings.order_type_rules };");
     // la columna Etapa (Nota D-NEXT, 2026-12-12: con quién marcó la etapa, `marcadoPor`)
     expect(tabla).toContain("cell: (d, { lang, motivos, recibidas, marcas, celdaDeEtapa, me, marcadoPor }) => { const p = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
     // la cabecera de la fila (la tarjeta del teléfono)
-    expect(tabla).toContain("cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor }) => { const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
+    expect(tabla).toContain("cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor, reglas }) => { const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
     expect(tabla).not.toContain("stageInfo(d.stage)");
   });
 

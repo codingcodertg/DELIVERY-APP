@@ -106,6 +106,12 @@ export function eligeVendedorAlCrear(rol: string | null | undefined): boolean {
 }
 
 /**
+ * En una Customer Sales Order lo elige todo el que NO es ventas (dueño, 2026-12-28): sin esto la orden quedaba a nombre de
+ * quien la capturaba. Más ancho que `eligeVendedorAlCrear` por quien tenga el permiso de crear concedido a mano.
+ */
+export const eligeVendedorEnSalesOrder = (rol: string | null | undefined): boolean => rol !== "sales";
+
+/**
  * El formulario pide «Vendedor» (obligatorio) en una orden **nueva a cliente** de alguien que lo elige. Un
  * movimiento tienda-a-tienda no tiene cliente, así que no tiene vendedor a quien acreditarlo.
  */
