@@ -61,10 +61,11 @@ export function tarjetasDelHub<T extends { key: string }>(modulos: readonly T[],
   return [TARJETA_DEL_MAPA, ...ordenaModulos(modulos, orden)];
 }
 
-/** Lee el orden: primero la base; si no se puede, el navegador. */
-export async function leeOrdenDelHub(supabase: ClienteDePrefs, userId: string, navegador: (clave: string) => string | null): Promise<string[]> {
+/** Lee el orden: primero la base; si no se puede, el navegador. `alLeer` recibe la fila entera (`null` si no hay), para no pedirla dos veces. */
+export async function leeOrdenDelHub(supabase: ClienteDePrefs, userId: string, navegador: (clave: string) => string | null, alLeer?: (fila: unknown) => void): Promise<string[]> {
   try {
     const { data, error } = await supabase.from("user_prefs").select("value").eq("user_id", userId).eq("key", CLAVE_DE_ORDEN_DEL_HUB).maybeSingle();
+    if (!error) alLeer?.(data?.value ?? null);
     // La fila puede existir solo por la app de entrada (`entrada-al-app.ts`): sin `modules` no hay orden en la base.
     if (!error && data && Array.isArray((data.value as { modules?: unknown } | null)?.modules)) return ordenValido(data.value);
   } catch { /* sin red o sin la 214: el navegador */ }

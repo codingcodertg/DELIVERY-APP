@@ -18,6 +18,9 @@ import { veAppsParaInstalar } from "@/lib/hub-apps";
 import { RUTA_PERSONALIZAR } from "@/lib/personalizar";
 import { RUTA_MAPA_DE_LA_EMPRESA, veElMapa } from "@/lib/mapa-de-apps";
 import { guardaOrdenDelHub, leeOrdenDelHub, puedeOrdenarElHub, tarjetasDelHub } from "@/lib/orden-del-hub";
+import { safeToReload } from "@/lib/app-update";
+import { equipoConPestanas } from "@/lib/pestanas-web/guion";
+import { comoEnLaFila } from "@/lib/pestanas-web/preferencia";
 import { colocaColumna } from "@/lib/orden-de-columnas";
 import type { ClienteDePrefs } from "@/lib/user-prefs";
 import type { IdDeTema, ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
@@ -70,11 +73,13 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
   useEffect(() => {
     if (!puedeOrdenarElHub(me)) { setOrdenListo(true); return; }
     let vivo = true;
-    void leeOrdenDelHub(createClient() as unknown as ClienteDePrefs, me.id, (k) => { try { return window.localStorage.getItem(k); } catch { return null; } })
+    void leeOrdenDelHub(createClient() as unknown as ClienteDePrefs, me.id, (k) => { try { return window.localStorage.getItem(k); } catch { return null; } },
+      // Las pestañas de la web van en la misma fila: este navegador se pone como el admin eligió.
+      (fila) => { if (vivo && !suplantando && process.env.NEXT_PUBLIC_LOCAL_MODE !== "true" && equipoConPestanas(window)) comoEnLaFila({ fila, local: localStorage, sesion: sessionStorage, ahora: Date.now(), libre: safeToReload(document), recarga: () => window.location.reload() }); })
       .then((o) => { if (vivo) setOrden(o); })
       .finally(() => { if (vivo) setOrdenListo(true); });
     return () => { vivo = false; };
-  }, [me]);
+  }, [me, suplantando]);
   // La tarjeta del mapa de la empresa entra en la misma lista y se arrastra igual (el admin, 2026-11-05: «Allow me to
   // reorder map as well»); mientras nadie la mueva, sigue primera.
   const tarjetas = tarjetasDelHub(available, orden, veElMapa(me));
@@ -159,7 +164,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
             <div className="modal hub-tarjeta" role="dialog" aria-modal="true" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
               {tarjeta === "perfil"
                 ? <ProfileView id={me.id} nombre={me.full_name} correo={cuenta?.correo ?? null} usuario={cuenta?.usuario ?? null} onCerrar={() => setTarjeta(null)} onPersonalizar={() => setTarjeta("personalizar")} />
-                : <Personalizador onCerrar={() => setTarjeta(null)} yo={me} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} temaSiSeFuerza={temaSiSeFuerza} />}
+                : <Personalizador onCerrar={() => setTarjeta(null)} yo={me} suplantando={suplantando} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} temaSiSeFuerza={temaSiSeFuerza} />}
             </div>
           </div>
         )}

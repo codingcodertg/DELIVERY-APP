@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { botonDeVista, estaEnUnMarco } from "@/lib/mobile-preview";
+import { botonDeVista, estaEnUnMarco, ventanaDeArriba } from "@/lib/mobile-preview";
 import { rutaConSesionDeCorreo } from "@/lib/impersonation";
 import {
   RUTA_DEL_ESTADO, marcaPerdidaDelEstado, suplantacionDelEstado, textosDeSuplantacion, tocaVolverSolo, volverAMiCuenta,
@@ -41,11 +41,11 @@ function rutaDelMarcoAbierto(): string | null {
 
 /**
  * Se navega la pestaña de ARRIBA: desde dentro del marco es la de fuera, que es la que tiene que dejar de ser la vista
- * móvil; fuera de un marco, `window.top` es esta misma.
+ * móvil; fuera de un marco, es esta misma (con pestañas en la web, su pestaña).
  */
 function irArriba(destino: string) {
   try {
-    (window.top ?? window).location.assign(destino);
+    ventanaDeArriba(window).location.assign(destino);
   } catch {
     window.location.assign(destino);
   }

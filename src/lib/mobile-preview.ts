@@ -54,10 +54,32 @@ export function enlaceAVistaMovil(ruta: string, ancho: number = ANCHO_POR_DEFECT
   return `${RUTA_VISTA_MOVIL}?${q.toString()}`;
 }
 
-/** ¿Esta página se está pintando dentro de un marco? Si el navegador no deja mirarlo, sí: es un marco ajeno. */
+/** ¿Es una pestaña de la web (`/pestanas`)? Lo dice su iframe, que solo se deja leer desde el mismo sitio. */
+export function esPestana(w: unknown): boolean {
+  try {
+    return !!(w as { frameElement?: Element | null }).frameElement?.hasAttribute("data-pestana-web");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La ventana que hace de «arriba del todo» para una página: la del navegador o, con pestañas en la web, su pestaña. Desde el
+ * marco de la vista móvil, navegar `window.top` cerraría todas las pestañas.
+ */
+export function ventanaDeArriba(w: Window): Window {
+  let v = w;
+  while (v !== v.top && !esPestana(v)) v = v.parent;
+  return v;
+}
+
+/**
+ * ¿Esta página se está pintando dentro de un marco? Si el navegador no deja mirarlo, sí: es un marco ajeno. Una pestaña de la
+ * web no cuenta: es la app a tamaño normal.
+ */
 export function estaEnUnMarco(w: { self: unknown; top: unknown }): boolean {
   try {
-    return w.self !== w.top;
+    return w.self !== w.top && !esPestana(w);
   } catch {
     return true;
   }

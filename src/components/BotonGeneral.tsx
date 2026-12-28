@@ -13,7 +13,9 @@ import { PrefsConIdioma, usePrefs } from "@/lib/prefs";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ayudaEnLaRuta } from "@/lib/ayuda-flotante";
 import { noCierraOtrosMenus } from "@/components/CapturaDeAyuda";
-import { botonDeVista, enlaceAVistaMovil, esLaVistaMovil } from "@/lib/mobile-preview";
+import { botonDeVista, enlaceAVistaMovil, esLaVistaMovil, estaEnUnMarco, ventanaDeArriba } from "@/lib/mobile-preview";
+import { safeToReload } from "@/lib/app-update";
+import { vuelveDeLaPausa } from "@/lib/pestanas-web/preferencia";
 import { useVistaEscritorio } from "@/lib/vista-escritorio";
 import {
   EVENTO_ABRIR_AYUDA, EVENTO_ABRIR_CHAT, EVENTO_ABRIR_MENU, EVENTO_CHAT_SIN_LEER, EVENTO_ENSENANZA, RUTA_TUTORIALES,
@@ -50,7 +52,7 @@ export function BotonGeneral() {
   const vistaTel = useVistaEscritorio();
   // 21 nov: ¿esta pantalla está dentro del marco de la vista móvil? (se mira en el navegador, tras montar)
   const [enMarcoMovil, setEnMarcoMovil] = useState(false);
-  useEffect(() => { try { setEnMarcoMovil(window.self !== window.top); } catch { setEnMarcoMovil(true); } }, []);
+  useEffect(() => { setEnMarcoMovil(estaEnUnMarco(window)); }, []);
   const [servidor, setServidor] = useState<Servidor>(SIN_SERVIDOR);
   const [sinLeer, setSinLeer] = useState(0);
   const [ensenanza, setEnsenanza] = useState(false);
@@ -76,6 +78,8 @@ export function BotonGeneral() {
           users: Array.isArray(d.users) ? d.users : [],
           stores: Array.isArray(d.stores) ? d.stores : [],
         });
+        // Las pestañas de la web se quedan en pausa dentro de otra cuenta: de vuelta en la suya, el admin regresa a ellas.
+        if (d.adminReal === true) vuelveDeLaPausa({ local: localStorage, sesion: sessionStorage, ahora: Date.now(), libre: safeToReload(document), recarga: () => window.location.reload() });
       })
       .catch(() => { /* sin respuesta: solo Ayuda y Chat, la dirección segura */ });
     return () => { vivo = false; };
@@ -238,7 +242,7 @@ export function BotonGeneral() {
               onClick={() => {
                 cierra();
                 const destino = botonDeVista({ enMarco: true, pathname: pathname || "/", search: window.location.search }).destino;
-                try { (window.top ?? window).location.href = destino; } catch { window.location.href = destino; }
+                try { ventanaDeArriba(window).location.href = destino; } catch { window.location.href = destino; }
               }}>
               <span aria-hidden>🖥️</span> {t("Desktop view", "Vista de escritorio")}
             </button>

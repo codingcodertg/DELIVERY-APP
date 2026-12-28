@@ -22,6 +22,7 @@ import { AtrasDeAndroid } from "@/components/AtrasDeAndroid";
 import { DetectorDeFallas } from "@/components/DetectorDeFallas";
 import { PruebaDeFallas } from "@/components/PruebaDeFallas";
 import { GUION_DE_TEMA } from "@/lib/tema";
+import { GUION_DE_PESTANAS } from "@/lib/pestanas-web/guion";
 import { GUION_DE_HOST_DE_TARJETAS } from "@/lib/tarjetas/host";
 
 // Runs before paint to apply the saved theme immediately (no flash). The
@@ -58,6 +59,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {/* El dominio de las tarjetas NFC marca el <html> antes de pintar: el CSS esconde el marco del hub (burbujas y avisos). */}
         <script dangerouslySetInnerHTML={{ __html: GUION_DE_HOST_DE_TARJETAS }} />
+        {/* Las pestañas de la web: con el interruptor puesto lleva al marco antes de pintar. Apagado, lee una clave y termina. */}
+        <script dangerouslySetInnerHTML={{ __html: GUION_DE_PESTANAS }} />
         {/* `crossOrigin` en los dos, y no por costumbre (D-513): la foto rápida de Ayuda clona la
             página e incrusta las fuentes leyendo las reglas `@font-face` de esta hoja. Una hoja de
             otro dominio cargada SIN crossorigin no deja leer sus reglas, y entonces la foto sale con

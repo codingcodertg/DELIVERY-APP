@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { PrefsProvider } from "@/lib/prefs";
 import { esRutaDeTarjeta } from "@/lib/tarjetas/ruta";
+import { RUTA_PESTANAS } from "@/lib/pestanas-web/estado";
 
 /**
  * Por qué existe este fichero (la tarjeta pública no debe montar ni pedir nada del hub).
@@ -28,9 +29,9 @@ export function PrefsSegunRuta({ children }: { children: ReactNode }) {
   return <PrefsProvider>{children}</PrefsProvider>;
 }
 
-/** Un trozo del chrome del hub (burbujas, avisos, versión): no existe en las rutas de tarjeta. */
+/** Un trozo del chrome del hub (burbujas, avisos, versión): no existe en las rutas de tarjeta ni en el marco de pestañas, que lo lleva dentro. */
 export function SoloEnHub({ children }: { children: ReactNode }) {
   const segmento = useSelectedLayoutSegment();
-  if (esRutaDeTarjeta(segmento)) return null;
+  if (esRutaDeTarjeta(segmento) || "/" + segmento === RUTA_PESTANAS) return null;
   return <>{children}</>;
 }
