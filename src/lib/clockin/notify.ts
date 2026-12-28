@@ -100,20 +100,21 @@ export function notifyText(type: string, lang: Lang, params: P = {}): string {
  * de Android se callaba en cuanto había un navegador apuntado, aunque fuera el de otro aparato.
  */
 export async function empujaASusAparatos(userId: string, subs: Sub[], payload: { title: string; body: string; url?: string; tag?: string }) {
-  let tokens: string[] = [];
+  let filas: { token: string; platform?: string | null }[] = [];
   if (fcmConfigured()) {
     const { url, key } = env();
-    const r = await fetch(`${url}/rest/v1/device_tokens?select=token&user_id=eq.${encodeURIComponent(userId)}`, {
+    const r = await fetch(`${url}/rest/v1/device_tokens?select=token,platform&user_id=eq.${encodeURIComponent(userId)}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       cache: "no-store",
     }).catch(() => null);
-    tokens = r?.ok ? ((await r.json()) as { token: string }[]).map((x) => x.token) : [];
+    filas = r?.ok ? ((await r.json()) as typeof filas) : [];
   }
+  const tokens = filas.map((x) => x.token), marcas = Object.fromEntries(filas.map((x) => [x.token, x.platform]));
   if (await cuentaApagada(userId)) return;
   // La app de Windows no está en ninguna lista: se le emite siempre, y suena si está abierta con su sesión.
   await Promise.all([
     tokens.length || subs.length
-      ? repartePush({ tokens, subs, para: userId, enTodos: await suenaEnTodos(userId, tokens, subs), msg: { ...payload, data: { kind: payload.tag ?? "timetracker", pantalla: pantallaDeTt(payload.url) } }, borraSub: deleteSub })
+      ? repartePush({ tokens, marcas, subs, para: userId, enTodos: await suenaEnTodos(userId, tokens, subs), msg: { ...payload, data: { kind: payload.tag ?? "timetracker", pantalla: pantallaDeTt(payload.url) } }, borraSub: deleteSub })
       : null,
     avisaAlEscritorio(userId, payload),
   ]);

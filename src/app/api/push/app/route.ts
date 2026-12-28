@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { AJUSTES_DE_LA_COOKIE, COOKIE_DE_LA_APP, olvidaTokenDeApp, tokenDeApp } from "@/lib/avisos-web/olvida";
-import { puertaDeAvisos } from "@/lib/avisos-web/puerta";
-import { dispositivoRevocado, guardaTokenDeApp } from "@/lib/avisos-web/servidor";
+import { dispositivoQueSeApunta, puertaDeAvisos } from "@/lib/avisos-web/puerta";
+import { guardaTokenDeApp } from "@/lib/avisos-web/servidor";
 import { sendPush } from "@/lib/fcm";
-import { dispositivoDeLaPeticion } from "@/lib/security/reglas";
 
 // ============================================================
 // Los avisos en la app de Android: a nombre de quién está ESTE teléfono (`public.device_tokens`).
@@ -32,10 +31,10 @@ export async function POST(req: Request) {
   const cuerpo = await elCuerpo(req);
   const token = tokenDeApp(cuerpo?.token);
   if (!token) return NextResponse.json({ error: "token" }, { status: 400 });
+  const d = await dispositivoQueSeApunta(req, p.supabase, () => olvidaTokenDeApp(token));
+  if (!d.ok) return d.response;
   try {
-    const dispositivo = dispositivoDeLaPeticion({ cabecera: req.headers.get("x-rtg-device"), cookie: req.headers.get("cookie") })?.id ?? null;
-    if (await dispositivoRevocado(dispositivo)) return NextResponse.json({ error: "revocado" }, { status: 403 });
-    if (!(await guardaTokenDeApp(p.user.id, token))) return NextResponse.json({ error: "no-guardado" }, { status: 503 });
+    if (!(await guardaTokenDeApp(p.user.id, token, d.id))) return NextResponse.json({ error: "no-guardado" }, { status: 503 });
   } catch {
     return NextResponse.json({ error: "no-guardado" }, { status: 503 });
   }
