@@ -57,6 +57,7 @@ const NO_SON_APPS: Record<string, string> = {
   unsubscribe: "el enlace público de baja de correos",
   privacidad: "la política de privacidad pública que piden las tiendas (Microsoft Store, Google Play): sin cuenta y sin barra",
   privacy: "redirige a /privacidad",
+  pestanas: "el marco de las pestañas de la web: no es una app, y cada página de dentro lleva su propia barra",
 };
 
 /** Una página que solo redirige no pinta nada, así que no necesita barra (p. ej. `/erp` → `/erp/catalog`). */

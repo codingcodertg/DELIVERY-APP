@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { MarcoDePestanas } from "@/components/pestanas/MarcoDePestanas";
 import { SalDelMarco } from "@/components/pestanas/SalDelMarco";
+import { ProfileReadError } from "@/components/ProfileReadError";
 import { COOKIE_RETORNO } from "@/lib/impersonation-cookie";
 import { rutaParaElMarco } from "@/lib/mobile-preview";
 import { INICIO, RUTA_PESTANAS, esPaginaNuestra, puertaDelMarco } from "@/lib/pestanas-web/estado";
 import { leePestanas } from "@/lib/pestanas-web/preferencia";
+import { estadoDeLectura, puedeVerDetalle } from "@/lib/profile-read";
 import { createClient } from "@/lib/supabase/server";
 import type { ClienteDePrefs } from "@/lib/user-prefs";
 
@@ -28,7 +30,10 @@ export default async function PestanasPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=" + encodeURIComponent(RUTA_PESTANAS + "?ir=" + encodeURIComponent(ir)));
-  const { data: perfil } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: perfil, error: errorPerfil } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (estadoDeLectura({ data: perfil, error: errorPerfil }) === "fallo") {
+    return <ProfileReadError error={errorPerfil!} verDetalle={puedeVerDetalle(user)} />;
+  }
   const suplantando = !!(await cookies()).get(COOKIE_RETORNO)?.value;
   const encendidas = perfil?.role === "admin" && !suplantando ? await leePestanas(supabase as unknown as ClienteDePrefs, user.id) : null;
   const puerta = puertaDelMarco({ rol: perfil?.role, suplantando, encendidas });
