@@ -31,19 +31,20 @@ export interface FuenteDelHub {
   cambiaBots(cambios: Partial<Record<ClaveDeBot, boolean>>): Promise<void>;
 }
 
-async function pide<T>(funcion: string, datos?: Record<string, unknown>): Promise<T> {
-  let r: { data: unknown; error: { code?: string; message?: string } | null };
-  try { r = await createClient().rpc(funcion, datos); } catch { throw new ErrorDeChat("sin-conexion"); }
+type Respuesta = { data: unknown; error: { code?: string; message?: string } | null };
+async function pide<T>(llama: (base: ReturnType<typeof createClient>) => PromiseLike<Respuesta>): Promise<T> {
+  let r: Respuesta;
+  try { r = await llama(createClient()); } catch { throw new ErrorDeChat("sin-conexion"); }
   if (r.error) throw new ErrorDeChat(traduceError(r.error).codigo);
   return r.data as T;
 }
 const deSupabase = (): FuenteDelHub => ({
   async estado() {
-    try { return await pide<EstadoDelHub>("chat_admin_hub"); }
+    try { return await pide<EstadoDelHub>((b) => b.rpc("chat_admin_hub")); }
     catch (e) { if ((e as { codigo?: CodigoDeError }).codigo === "no-disponible") return null; throw e; }
   },
-  aplicaCanales: (huella) => pide("chat_admin_hub_canales", { p_huella: huella }),
-  cambiaBots: (cambios) => pide("chat_admin_bots", { p_cambios: cambios }),
+  aplicaCanales: (huella) => pide((b) => b.rpc("chat_admin_hub_canales", { p_huella: huella })),
+  cambiaBots: (cambios) => pide((b) => b.rpc("chat_admin_bots", { p_cambios: cambios })),
 });
 
 let unica: FuenteDelHub | null = null;
