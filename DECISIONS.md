@@ -55128,6 +55128,23 @@ puede enviar). El plan de la rama «reacciones a lo mío» de `chat_actividad` n
 ## D-NEXT · Escritorio 1.7.7: pestañas con nombre desde el principio, sin «Cargando…» (2026-12-28, sin migración)
 Las pestañas guardadas nacen con el nombre de su ruta y se cargan de una en una después de la principal. Un fallo se reintenta una vez; la de fondo dice «no cargó» y se recupera al tocarla o al volver la red. Con poca memoria se quedan en pausa. La parte web ya está publicada; el paquete de Windows se sube a la tienda cuando el dueño pruebe la copia.
 
+## D-NEXT — Notification Center para todos, y las tardanzas al gerente de la tienda (2026-12-28, migraciones 466 y 467)
+
+**Pidió el dueño (2026-12-28):** «que cada quien vea lo suyo» y que los avisos de quien llega tarde «se nos quiten y le caigan a los store manager de cada tienda».
+
+**Cambia:** «el Notification Center es solo del admin» (2026-12-08, PR #1118). Desde hoy lo abren todos; Settings sigue siendo solo del admin.
+
+1. **Cada quien lo suyo.** La base ya daba a cada persona solo sus avisos. El centro quita además los de una app que ya no tiene. Los de Time Tracker, RR. HH. y ayuda se ven siempre: casi ningún gerente tiene la app de Time Tracker.
+2. **Settings.** Quien no es admin no la ve ni la descarga. La 466 cierra también su lectura en la base (la podía leer cualquiera con sesión; cambiarla ya era solo del admin).
+3. **Chofer.** Desde la campana de Entregas el centro se abre encima, sin salir: su GPS y su turno viven en esa pantalla.
+4. **Teléfono limitado.** No se ofrece «Abrir en…» hacia una app que ahí está bloqueada.
+5. **Tardanzas** (`mgr_late`, `mgr_away_overdue`, `mgr_forgot_clockout`): solo al gerente de la tienda del empleado (`lib/clockin/gerentes-de-tienda.ts`). Tienda: la de su ficha de Time Tracker y, sin ella, la del hub. Gerente: rol `manager` del hub en esa tienda o entre sus visibles, o nivel manager de Time Tracker con esa tienda. Varios gerentes: todos. Nunca un admin, alguien de baja ni el propio tarde.
+6. **Sin gerente que lo reciba:** no va a nadie. El admin lo ve en Settings, con el motivo.
+7. **Al publicar** no se repite lo que ese día ya salió a los administradores; solo cuentan sus filas. Si no se puede leer quién es gerente o qué salió ya, el aviso espera a la vuelta siguiente.
+8. **467.** En `clockin.notifications` cada quien lee lo suyo y lo marca leído; ya no puede crear, borrar ni reescribir avisos. Antes, quien llegaba tarde podía crear una fila a su nombre.
+
+**No cambia:** horas extra, nómina por aprobar, salida automática, fuera de la tienda, sin almuerzo y tiempo libre.
+
 ## D-NEXT · Time Tracker: la cola sin conexión sabe de quién es cada cosa (2026-12-27, sin migración)
 **Qué pasaba:** la cola es del navegador y sus parches no decían de quién eran. Si entraba otra persona, se mandaban con su sesión, la base no encontraba la fila, eso se leía como «ya no hay fila viva» y el parche se borraba: tiempo perdido.
 **Ahora:** cada parche lleva su dueño y las capturas usan el que ya traían. Solo sale lo de quien tiene la sesión en ese momento. Lo de otra persona espera a que vuelva: no se borra, no estorba y no sale en el aviso de la esquina. Los descartes se cuentan por persona.
