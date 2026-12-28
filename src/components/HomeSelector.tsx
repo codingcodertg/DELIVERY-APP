@@ -26,8 +26,6 @@ import type { ClienteDePrefs } from "@/lib/user-prefs";
 import type { IdDeTema, ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { FondoDelTema, MarcaDelTema, SaludoDelTema, TarjetaDelTema } from "@/components/hub/AdornosDelTema";
 
-/** El Notification Center es solo del admin (2026-12-08). */
-const veNotificationCenter = (p: Profile) => p.role === "admin";
 
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
@@ -53,7 +51,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [tarjeta]);
-  // Las apps de esta persona, el Notification Center incluido (el admin). La misma lista decide dónde se puede caer al entrar.
+  // Las apps de esta persona, el Notification Center incluido. La misma lista decide dónde se puede caer al entrar.
   const available = appsDelHub(me, soloApps);
   // `suplantando` lo decide el servidor (home/page.tsx) y solo lo miran las herramientas del admin real.
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));
@@ -176,7 +174,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
           <span style={{ flex: 1 }}>{t("Which one do you want to open?", "¿Cuál quieres abrir?")}</span>
           {/* D-NEXT: la campana general del hub, en la fila de «¿Cuál quieres abrir?» (no flotando en una esquina, y sin
               chocar con la cuenta atrás de Navidad). Abre el mismo centro con los avisos de todas las apps, en tarjeta. */}
-          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} esAdmin={veNotificationCenter(me)} /></div>
+          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} /></div>
           {puedeOrdenarElHub(me) && (
             <button type="button" className={ordenando ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"} data-hub-ordenar onClick={() => setOrdenando((v) => !v)}>
               {ordenando ? t("Done", "Listo") : t("↕ Reorder", "↕ Reordenar")}

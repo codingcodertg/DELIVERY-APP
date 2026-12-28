@@ -5,6 +5,7 @@ import { conMarcaDeRevisar, faltaElRegreso, regresoAlCerrar } from "@/lib/clocki
 import { clockinRestHeaders } from "@/lib/clockin/rest";
 import { cronAutorizadoORBoleto } from "@/lib/cron-boleto-base";
 import { autoCloseCutoffMs } from "@/lib/clockin/schedule";
+import { gerentesDelQueLlegaTarde, type AvisoDePuntualidad, type PersonaDelFichaje, type SinDestinatario } from "@/lib/clockin/gerentes-de-tienda";
 import {
   destinatariosPosibles,
   hayTrabajoEnEstaCorrida,
@@ -21,10 +22,10 @@ type Row = Record<string, string | null>;
 function creds() {
   return { url: process.env.NEXT_PUBLIC_SUPABASE_URL!, key: process.env.SUPABASE_SERVICE_ROLE_KEY! };
 }
-/** Las filas, o null si no se pudieron leer. */
-async function lee(path: string): Promise<Row[] | null> {
+/** Las filas, o null si no se pudieron leer. `esquema`: solo para leer del hub (`public`); si no, el del fichaje. */
+async function lee(path: string, esquema?: "public"): Promise<Row[] | null> {
   const { url, key } = creds();
-  const r = await fetch(`${url}/rest/v1/${path}`, { headers: clockinRestHeaders(key), cache: "no-store" });
+  const r = await fetch(`${url}/rest/v1/${path}`, { headers: clockinRestHeaders(key, esquema && { "Accept-Profile": esquema }), cache: "no-store" });
   return r.ok ? await r.json() : null;
 }
 async function q(path: string): Promise<Row[]> {
@@ -88,7 +89,7 @@ export async function GET(req: Request) {
   // registro de avisos ni las suscripciones push, que son lo que pesa. Cada regla de abajo es un subconjunto de lo que
   // `hayTrabajoEnEstaCorrida` deja pasar (ver `lib/clockin/cronPlan.ts`).
   const [emps, shifts, openEntries, leaves] = await Promise.all([
-    q("profiles?select=id,full_name,company_id,language,role&active=eq.true"),
+    q("profiles?select=id,full_name,company_id,language,role,store_id,extra_store_ids&active=eq.true"),
     q(`scheduled_shifts?select=id,employee_id,company_id,start_time,end_time,lunch_start_time&shift_date=eq.${today}`),
     q("time_entries?select=id,employee_id,company_id,clock_in_at,still_working_at&status=eq.open"),
     q(`exceptions?select=employee_id,company_id,expected_return_at&type=eq.leaving_while_clocked_in&returned_at=is.null&expected_return_at=not.is.null`),
@@ -105,6 +106,23 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, fired: 0 });
   }
 
+  // Los avisos de puntualidad van al gerente de la tienda (2026-12-28), y quién es gerente de cuál lo dice el hub. Solo se
+  // lee si hoy hay turnos o ausencias. Si no se puede leer, esos avisos esperan a la vuelta siguiente: no van a nadie más.
+  const conPuntualidad = shifts.length > 0 || leaves.length > 0;
+  const [delHub, sitios] = conPuntualidad
+    ? await Promise.all([lee("profiles?select=id,role,store,visible_stores,left_at", "public"), lee("job_sites?select=id,name")])
+    : [null, null];
+  const nombreDeSitio = new Map((sitios ?? []).map((x) => [x.id!, x.name!]));
+  const hubDe = new Map((delHub ?? []).map((x) => [x.id!, x]));
+  const personas: PersonaDelFichaje[] | null = delHub && sitios && emps.map((e) => {
+    const h = hubDe.get(e.id!);
+    return {
+      id: e.id!, nivel: e.role, storeId: e.store_id ?? null, extraStoreIds: e.extra_store_ids as unknown as string[] | null,
+      rolDelHub: h?.role ?? null, tiendaDelHub: h?.store ?? null, tiendasVisibles: (h?.visible_stores ?? null) as unknown as string[] | null, leftAt: h?.left_at ?? null,
+    };
+  });
+  if (conPuntualidad && !personas) console.error("[tt-cron] no se pudo leer quién es gerente de cada tienda: los avisos de puntualidad esperan");
+
   // Segunda ronda, solo cuando hay algo que hacer. Las suscripciones se piden SOLO de quien puede recibir algo en esta
   // corrida (`destinatariosPosibles`): el resto nunca pasa por `send`.
   const managers = emps.filter((e) => e.role === "manager" || e.role === "owner").map((e) => e.id!);
@@ -112,7 +130,7 @@ export async function GET(req: Request) {
     turnos,
     abiertos: openEntries.map((e) => e.employee_id!),
     ausentes: leaves.map((l) => l.employee_id!),
-    managers,
+    managers: [...managers, ...new Set([...turnos, ...leaves].flatMap((x) => (personas ? gerentesDelQueLlegaTarde(x.employee_id!, personas, nombreDeSitio).gerentes : [])))],
     todos: emps.map((e) => e.id!),
     enVentanaSemanal,
   });
@@ -122,7 +140,7 @@ export async function GET(req: Request) {
     destinatarios.length
       ? q(`push_subscriptions?select=id,employee_id,endpoint,p256dh,auth&employee_id=in.(${destinatarios.join(",")})`)
       : Promise.resolve([] as Row[]),
-    q(`notifications?select=employee_id,type&created_at=gte.${todayStartIso}`),
+    lee(`notifications?select=employee_id,type&created_at=gte.${todayStartIso}`),
     q(`exceptions?select=employee_id,left_at,returned_at&reason=eq.lunch&left_at=gte.${weekStartIso}`),
     // Horas extra de más (matriz 2026-12-07): una vez por persona y SEMANA, así que se mira la semana entera.
     q(`notifications?select=employee_id,type&type=like.mgr_excess_overtime*&created_at=gte.${weekStartIso}`),
@@ -172,11 +190,11 @@ export async function GET(req: Request) {
   for (const [id, lunch] of lunchMinByEmp) {
     workedMin.set(id, Math.max(0, (workedMin.get(id) ?? 0) - lunch));
   }
-  const already = new Set([...sentRaw, ...sentWeekOt].map((n) => `${n.employee_id}|${n.type}`));
+  const already = new Set([...(sentRaw ?? []), ...sentWeekOt].map((n) => `${n.employee_id}|${n.type}`));
 
   let fired = 0;
-  async function send(subs: Sub[], recipientId: string, companyId: string, dedupKey: string, body: string) {
-    await empujaASusAparatos(recipientId, subs, { title: "RTG Clock-In", body, url: "/timetracker", tag: dedupKey });
+  async function send(subs: Sub[], recipientId: string, companyId: string, dedupKey: string, body: string, url = "/timetracker") {
+    await empujaASusAparatos(recipientId, subs, { title: "RTG Clock-In", body, url, tag: dedupKey });
     await record(companyId, recipientId, dedupKey, body);
     already.add(`${recipientId}|${dedupKey}`);
     fired++;
@@ -194,6 +212,25 @@ export async function GET(req: Request) {
       const body = notifyText(msgType, lang(mId), params);
       if (!body) continue;
       await send(subsByEmp.get(mId) ?? [], mId, companyId, dk, body);
+    }
+  }
+
+  // Puntualidad (el dueño, 2026-12-28): solo a los gerentes de la tienda del empleado, nunca a los administradores. Sin
+  // gerente que lo reciba no se manda a nadie: se cuenta aquí y el admin lo ve en Notification Center → Settings.
+  const losRecibian = new Set(emps.filter((e) => e.role === "owner").map((e) => e.id!));
+  const sinGerente = new Map<string, SinDestinatario>();
+  async function avisaAlGerente(companyId: string, msgType: AvisoDePuntualidad, empleadoId: string, dedupSubject: string, params: Record<string, string | number>) {
+    // Sin saber quién es gerente, o qué salió ya hoy, espera a la vuelta siguiente.
+    if (!personas || !sentRaw) return;
+    const destino = gerentesDelQueLlegaTarde(empleadoId, personas, nombreDeSitio);
+    if (destino.motivo) { sinGerente.set(empleadoId, destino.motivo); return; }
+    const dk = `${msgType}:${dedupSubject}`;
+    // Si hoy ya salió a los administradores (antes de publicarse este cambio), no sale otra vez. Solo cuentan SUS filas, y
+    // nunca la de quien llega tarde: una fila a nombre de otro no calla el aviso (hasta la 467 cada quien podía crear la suya).
+    if (sentRaw.some((n) => n.type === dk && n.employee_id !== empleadoId && losRecibian.has(n.employee_id!))) return;
+    for (const g of destino.gerentes) {
+      if (already.has(`${g}|${dk}`)) continue;
+      await send(subsByEmp.get(g) ?? [], g, companyId, dk, notifyText(msgType, lang(g), params), "/home/notificaciones");
     }
   }
 
@@ -218,7 +255,7 @@ export async function GET(req: Request) {
     if (!coveredForShift && !isOpen && nowMin > s + 6 && nowMin <= e) {
       const late = nowMin - s;
       await fireEmp(id, c, "not_clocked_in", `not_clocked_in:${sid}`, { n: late });
-      await alertManagers(c, "mgr_late", `${id}:${sid}`, { name: name(id), n: late });
+      await avisaAlGerente(c, "mgr_late", id, `${id}:${sid}`, { name: name(id), n: late });
     }
     if (isOpen && e - nowMin > 0 && e - nowMin <= 15) {
       await fireEmp(id, c, "shift_ending", `shift_ending:${sid}`, { n: e - nowMin });
@@ -232,7 +269,7 @@ export async function GET(req: Request) {
     }
     if (isOpen && nowMin > e + 30) {
       await fireEmp(id, c, "forgot_clockout", `forgot_clockout:${sid}`);
-      await alertManagers(c, "mgr_forgot_clockout", `${id}:${sid}`, { name: name(id) });
+      await avisaAlGerente(c, "mgr_forgot_clockout", id, `${id}:${sid}`, { name: name(id) });
     }
   }
 
@@ -268,7 +305,7 @@ export async function GET(req: Request) {
       const id = lv.employee_id!;
       const c = lv.company_id!;
       await fireEmp(id, c, "away_overdue", "away_overdue");
-      await alertManagers(c, "mgr_away_overdue", `${id}`, { name: name(id) });
+      await avisaAlGerente(c, "mgr_away_overdue", id, `${id}`, { name: name(id) });
     }
   }
 
@@ -364,5 +401,6 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, fired });
+  if (sinGerente.size) console.warn(`[tt-cron] ${sinGerente.size} avisos de puntualidad sin gerente que los reciba: ${[...sinGerente.values()].join(", ")}`);
+  return NextResponse.json({ ok: true, fired, sinGerente: sinGerente.size });
 }

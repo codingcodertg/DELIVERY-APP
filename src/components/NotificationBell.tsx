@@ -13,6 +13,7 @@ import {
 } from "@/lib/notificaciones-todas";
 import { etiquetaDeApp } from "@/lib/aviso-presentacion";
 import { ListaDeAvisos } from "@/components/ListaDeAvisos";
+import { CentroDeAvisos } from "@/components/CentroDeAvisos";
 import Link from "next/link";
 import { getMyNotifications } from "@/app/timetracker/clock-in/actions/myday";
 import { markReadByIds } from "@/app/timetracker/clock-in/actions/notifications";
@@ -50,8 +51,6 @@ export function marcarRrhhLeidos(ids: string[]): void {
 /** Bell with an unread badge + dropdown of the current user's workflow alerts. */
 export function NotificationBell() {
   const { notifications, markNotifRead, me } = useData();
-  // El Notification Center es solo del admin (el dueño, 2026-12-08): los demás ven el título sin enlace.
-  const esAdmin = me?.role === "admin";
   return (
     <CampanaDeAvisos
       notifications={notifications}
@@ -59,7 +58,7 @@ export function NotificationBell() {
       appActual="entregas"
       cargarRrhh={cargarAvisosRrhh}
       marcaRrhhLeidos={marcarRrhhLeidos}
-      esAdmin={esAdmin}
+      centroEncima={me?.role === "driver"}
     />
   );
 }
@@ -78,9 +77,10 @@ type Vista = "todas" | ClaseDelAviso;
  * «Todas» junta las tres apps (Entregas, Clientes y RRHH) con una etiqueta por aviso y un filtro por app. Lo de RRHH viene
  * de `cargarRrhh`, al abrir el panel. El número rojo sigue siendo solo los importantes de la tabla común.
  */
-export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, appActual = "entregas", cargarRrhh, marcaRrhhLeidos, esAdmin = false }: {
-  /** Solo el admin ve el enlace al Notification Center (el dueño, 2026-12-08). */
-  esAdmin?: boolean;
+export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, appActual = "entregas", cargarRrhh, marcaRrhhLeidos, centroEncima = false }: {
+  /** El centro se abre encima de esta pantalla, sin salir de ella: el chofer, porque su GPS y su turno viven en el marco de
+   *  Entregas y otra página los pararía. Los demás van a su página (todos la tienen: el dueño, 2026-12-28). */
+  centroEncima?: boolean;
   notifications: readonly AppNotification[];
   markNotifRead: (id: string) => unknown;
   /** Marca varios de golpe (Clientes, una sola escritura). Sin él, uno a uno con `markNotifRead`. */
@@ -95,6 +95,7 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
   const { t } = usePrefs();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [centro, setCentro] = useState(false);
   const [vista, setVista] = useState<Vista>("todas");
   const [appFiltro, setAppFiltro] = useState<FiltroDeApp>("todas");
   const [rrhh, setRrhh] = useState<AvisoRrhh[]>([]);
@@ -238,11 +239,15 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
         >
           <div className="notif-head">
             {/* Roberto (help, 2026-12-08): el título ES el enlace al Notification Center (antes, un botón abajo del todo). */}
-            {esAdmin ? (
+            {centroEncima ? (
+              <button type="button" className="notif-head-enlace" data-abre-centro onClick={() => { setOpen(false); setCentro(true); }}>
+                <b>{t("Notification center", "Centro de notificaciones")}</b>
+              </button>
+            ) : (
               <Link href="/home/notificaciones" className="notif-head-enlace" data-abre-centro onClick={() => setOpen(false)}>
                 <b>{t("Notification center", "Centro de notificaciones")}</b>
               </Link>
-            ) : <b>{t("Notifications", "Avisos")}</b>}
+            )}
             {sinLeerAqui > 0 && (
               <button className="notif-clear" onClick={marcaVisibles}>
                 {t("Mark all read", "Marcar todo leído")}
@@ -292,6 +297,10 @@ export function CampanaDeAvisos({ notifications, markNotifRead, markManyRead, ap
           )}
         </div>,
         document.body,
+      )}
+      {centro && (
+        <CentroDeAvisos todos={todos} appActual={appActual} abierta={abierta} onMarcar={marcarLeidos} onCerrar={() => setCentro(false)}
+          onPick={(n) => { if (accionDelAviso(n, appActual).tipo === "ir") setCentro(false); onPick(n); }} />
       )}
     </div>
   );

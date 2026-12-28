@@ -28,7 +28,7 @@ function Cifras({ total, sinLeer }: { total: number; sinLeer: number }) {
  * campana recupera el foco al cerrar. Lo que hace un aviso al pulsarlo lo decide quien lo monta (`onPick`), igual que en
  * la campana.
  */
-export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, onCerrar, enLinea = false, pie }: {
+export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, onCerrar, enLinea = false, pie, seAbre }: {
   /** Todos los avisos que la campana tiene (Entregas, Clientes y RRHH), ya unidos y ordenados. */
   todos: readonly AvisoUnificado[];
   appActual: LugarDeLaCampana;
@@ -42,6 +42,8 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
   enLinea?: boolean;
   /** Texto del pie (cuántos se cargan). Sin él, el de la campana. */
   pie?: string;
+  /** Qué rutas se pueden abrir en este equipo (ver `ListaDeAvisos`). */
+  seAbre?: (href: string) => boolean;
 }) {
   const { t } = usePrefs();
   const [sel, setSel] = useState<SeleccionDelCentro>(SELECCION_INICIAL);
@@ -160,7 +162,7 @@ export function CentroDeAvisos({ todos, appActual, abierta, onPick, onMarcar, on
               <div className="notif-empty">{t("You're all caught up 🎉", "Estás al día 🎉")}</div>
             ) : (
               <ListaDeAvisos visibles={visibles} mostrarApp={sel.app === "todas"} appActual={appActual}
-                abierta={abierta} onPick={onPick} />
+                abierta={abierta} onPick={onPick} seAbre={seAbre} />
             )}
           </div>
 

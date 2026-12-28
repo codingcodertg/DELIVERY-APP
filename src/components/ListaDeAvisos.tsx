@@ -11,7 +11,7 @@ import { categoriaDelAviso, nombreDeCategoria } from "@/lib/centro-de-avisos";
  * aviso de otra app. La usan la campana (`CampanaDeAvisos`) y el centro de avisos (`CentroDeAvisos`), para que los dos
  * pinten y reaccionen igual. Lo que pasa al pulsar lo decide quien la monta (`onPick`).
  */
-export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick }: {
+export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick, seAbre }: {
   visibles: readonly AvisoUnificado[];
   /** Pone la etiqueta de la app en cada aviso (la vista «Todas»). */
   mostrarApp: boolean;
@@ -19,6 +19,8 @@ export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick
   /** La clave del aviso cuya tarjeta está abierta, si hay una. */
   abierta: string | null;
   onPick: (n: AvisoUnificado) => void;
+  /** ¿Se puede abrir esa ruta en este equipo? Sin él, todas. En un teléfono limitado no se ofrece lo que va a rebotar. */
+  seAbre?: (href: string) => boolean;
 }) {
   const { t, lang } = usePrefs();
   return (
@@ -47,7 +49,7 @@ export function ListaDeAvisos({ visibles, mostrarApp, appActual, abierta, onPick
             {expandida && accion.tipo === "tarjeta" && (
               <div className="notif-tarjeta">
                 <div className="notif-time">{new Date(n.created_at).toLocaleString(lang === "es" ? "es" : "en")}</div>
-                {accion.href && accion.app !== appActual && (
+                {accion.href && accion.app !== appActual && (seAbre?.(accion.href) ?? true) && (
                   <a className="notif-abrir" href={accion.href}>
                     {t(`Open in ${etiquetaDeApp(accion.app, t)}`, `Abrir en ${etiquetaDeApp(accion.app, t)}`)}
                   </a>

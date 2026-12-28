@@ -7,6 +7,7 @@ export const PANTALLAS = {
   "tt-en-vivo": "/timetracker/live",
   "tt-horas": "/timetracker/payroll",
   ajustes: "/home/personalizar",
+  avisos: "/home/notificaciones",
   "tt-solicitudes": "/timetracker/team-requests",
 } as const satisfies Record<string, string>;
 export type Pantalla = keyof typeof PANTALLAS;

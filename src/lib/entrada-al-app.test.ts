@@ -250,9 +250,12 @@ describe("solo rutas de una lista cerrada", () => {
       expect(["/entrar", "/login"]).not.toContain(d);
     }
   });
-  it("el Notification Center solo se ofrece al admin", () => {
-    expect(destinoDeEntrada({ role: "admin", module_access: [] }, "notification-center")).toBe("/home/notificaciones");
-    expect(destinoDeEntrada({ role: "sales", module_access: TODOS }, "notification-center")).toBe("/home");
+  it("el Notification Center se ofrece a todos, y solo la tarjeta del admin habla de quién recibe qué (2026-12-28)", () => {
+    for (const role of ["admin", "manager", "sales", "accounting", "logistics", "warehouse", "driver"] as const) {
+      expect(destinoDeEntrada({ role, module_access: ["deliveries"] }, "notification-center"), role).toBe("/home/notificaciones");
+      const tarjeta = appsDelHub({ role, module_access: ["deliveries"] }).find((a) => a.key === "notification-center")!;
+      expect(/who gets what/.test(tarjeta.desc_en), role).toBe(role === "admin");
+    }
   });
   it("tipoDeEntrada no mira nada que no sea la raíz, /home o /entrar", () => {
     expect(tipoDeEntrada("/leads", "", new Headers({ ...DE_FUERA, "user-agent": CHROME }), false)).toBeNull();
