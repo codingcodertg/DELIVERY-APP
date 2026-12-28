@@ -11,9 +11,15 @@ describe("el texto del aviso", () => {
   const canal = { ...base, tipo: "canal" as const, nombre: "ventas" };
   const ids = { url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M } };
 
-  it("nace neutro", () => {
-    expect(DETALLE_DEL_AVISO).toBe("neutro");
-    expect(textoDelAviso(base)).toEqual(textoDelAviso(base, "neutro"));
+  it("enseña el mensaje (el dueño, 2026-12-27)", () => {
+    expect(DETALLE_DEL_AVISO).toBe("texto");
+    expect(textoDelAviso(base)).toEqual({ title: "Ana Prueba", body: "Hola", ...ids });
+  });
+  it("texto: un mensaje de solo archivos lo dice, en el idioma de quien lo recibe", () => {
+    for (const cuerpo of ["", "  \n"]) {
+      expect(textoDelAviso({ ...base, cuerpo })).toMatchObject({ title: "Ana Prueba", body: "Envió un archivo" });
+      expect(textoDelAviso({ ...base, cuerpo, es: false }).body).toBe("Sent a file");
+    }
   });
   it("neutro: directo, grupo y canal privado dicen solo que hay un mensaje, en el idioma de quien lo recibe", () => {
     for (const d of [base, { ...base, tipo: "grupo" as const }, canal]) {
