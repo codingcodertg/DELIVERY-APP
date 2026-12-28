@@ -40,24 +40,30 @@ export async function emiteATemas(para: readonly string[], evento: string, carga
   }
 }
 
+/** Los miembros de AHORA que usan el chat (y `ademas`): ni quien está de baja ni, en el ensayo, quien no está en él. null si no se pudo leer. */
+export async function miembrosQueLoUsan(conversacionId: string, ademas: readonly string[] = []): Promise<string[] | null> {
+  const admin = createAdminClient();
+  const [m, a] = await Promise.all([
+    admin.from("chat_miembros").select("user_id").eq("conversacion_id", conversacionId),
+    admin.from("chat_ajustes").select("activo, piloto").eq("id", 1).maybeSingle(),
+  ]);
+  if (m.error || a.error || !a.data) { console.error("[chat/senal]", m.error?.code ?? a.error?.code ?? "sin ajustes"); return null; }
+  const { activo, piloto } = a.data as { activo: boolean; piloto: string[] };
+  const ids = [...new Set([...(m.data as { user_id: string }[]).map((x) => x.user_id), ...ademas])].filter((x) => activo || piloto.includes(x));
+  if (!ids.length) return [];
+  const p = await admin.from("profiles").select("id").in("id", ids).is("left_at", null);
+  if (p.error) { console.error("[chat/senal]", p.error.code); return null; }
+  return (p.data as { id: string }[]).map((x) => x.id);
+}
+
 /**
  * «Algo de esta conversación cambió», a sus miembros de AHORA (se llama después de escribir) y a `ademas`: quien acaba
  * de salir o a quien quitaron. Solo a quien usa el chat: ni a quien está de baja ni, en el ensayo, a quien no está en él.
  */
 export async function senalaConversacion(conversacionId: string, ademas: readonly string[] = []): Promise<boolean> {
   try {
-    const admin = createAdminClient();
-    const [m, a] = await Promise.all([
-      admin.from("chat_miembros").select("user_id").eq("conversacion_id", conversacionId),
-      admin.from("chat_ajustes").select("activo, piloto").eq("id", 1).maybeSingle(),
-    ]);
-    if (m.error || a.error || !a.data) { console.error("[chat/senal]", m.error?.code ?? a.error?.code ?? "sin ajustes"); return false; }
-    const { activo, piloto } = a.data as { activo: boolean; piloto: string[] };
-    const ids = [...new Set([...(m.data as { user_id: string }[]).map((x) => x.user_id), ...ademas])].filter((x) => activo || piloto.includes(x));
-    if (!ids.length) return true;
-    const p = await admin.from("profiles").select("id").in("id", ids).is("left_at", null);
-    if (p.error) { console.error("[chat/senal]", p.error.code); return false; }
-    return await emiteSenal((p.data as { id: string }[]).map((x) => x.id), { t: "conversacion", c: conversacionId });
+    const ids = await miembrosQueLoUsan(conversacionId, ademas);
+    return ids ? await emiteSenal(ids, { t: "conversacion", c: conversacionId }) : false;
   } catch (e) {
     console.error("[chat/senal]", (e as Error).name);
     return false;

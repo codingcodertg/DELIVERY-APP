@@ -54970,3 +54970,42 @@ conversación, aunque no siga el hilo. Antes salía en la conversación y no avi
 **Lo que esto no hace:** revocar no cierra la sesión del teléfono. Con la regla de dispositivos apagada, y siempre para admin, almacén y choferes, el revocado sigue entrando al hub y al chat. A un teléfono perdido hay que cerrarle además las sesiones a la persona, en Security.
 **Registros de antes:** no llevan id, así que del chat reciben el texto neutro hasta que se abra la app o la web. No se borra ninguno. Vale también para el chat de siempre.
 **Descartado:** una columna nueva en `device_tokens` (migración 459): la marca en `platform` hace lo mismo sin dos caminos en el código.
+
+## D-NEXT · Chat: canales por tienda, avisos-entregas y avisos de órdenes que publica iFloor (2026-12-27)
+**Fecha:** 2026-12-27 · **Pedido por:** el dueño (decisiones 1, 2 y 3 del diseño de los bots) · Migración 455 (aplicada) · Hecho por un agente en `feat/chat-bots-avisos`.
+
+**Cambio:** un canal privado por tienda con su gente ya adentro y otro, avisos-entregas, para gerentes, oficina y administradores. En este iFloor publica
+tres cosas: entrega rechazada, orden anulada y no salió en su día. En el de cada tienda, dos resúmenes de solo números: a las 8:00 y a las 18:00.
+
+**Nace apagado:** aplicar la 455 no crea canales, no mete a nadie y no publica. Un administrador lo enciende en Ajustes del chat, un interruptor por aviso,
+después de ver quién entra a cada canal; si la lista cambió desde que la vio, no se hace nada.
+
+**Reglas:** quien está marcado como remoto en Recursos Humanos no entra a ningún canal de tienda, aunque tenga tienda, salvo los administradores, que van en todos. Quien no tiene
+tienda queda fuera hasta que se le ponga a mano. Lo puesto a mano no se quita. Una tienda sin gente propia no tiene canal.
+
+**Los avisos:** de lunes a sábado, de 8 a 18, hora de McAllen. No suenan ni van a la campana. El texto es neutro y la orden va como ficha: quien no puede
+verla solo ve cuántas no tiene disponibles. Un aviso por hecho, hasta cinco fichas por mensaje, y tope por minuto y por día.
+
+**No se fía del historial:** cualquiera con acceso a Entregas puede escribir en él un rechazo o una nota de «Reprogramada de…» sin que haya pasado. Un
+rechazo cuenta solo si lo escribió el chofer que lleva la orden y estaba en el camión. Un cambio de fecha, solo si el servidor había visto la orden para ese
+día, ahora está para después y lo escribió quien puede reprogramarla. Una anulada, solo si sigue anulada. Una vez por orden, aviso y día.
+
+**Cómo corre:** la base lo decide todo en `chat_bot_trabajo()`, después de contestar el cron de recogidas por GPS (cada 5 minutos). No hay triggers en las órdenes: si falla, la orden no se entera.
+
+**Límite:** dos corridas a la vez no se probaron con dos conexiones reales; el candado está en el código. Contra producción solo se ensayó antes de aplicarla.
+
+## D-NEXT · Chat: preguntarle a iFloor (/orden, /ruta, /hoy, `@iFloor`) y «Hablar de esto» desde una orden (2026-12-27, sin migración)
+**Pedido por:** el dueño (decisiones 4 y 5 del diseño de los bots) · Hecho por un agente en `feat/chat-preguntar`.
+
+**Preguntar:** la pregunta no se envía y la respuesta la ve solo quien preguntó: no es un mensaje, no se guarda y no sale de su pantalla. «Compartir aquí» manda un mensaje normal con la ficha, y cada quien la ve según su permiso. Son órdenes fijas, no inteligencia artificial: lo que no se entiende contesta la ayuda y deja el texto en el cuadro.
+
+**No existe y no puedes verla contestan lo mismo**, en órdenes y en rutas. Sin conexión se dice otra cosa, con «Reintentar».
+
+**/hoy** cuenta lo que quien pregunta puede ver: ventas y choferes, lo suyo; quien tiene tienda, la suya y las de su grupo; los demás, todas. Solo números, y no se comparten.
+
+**«Hablar de esto»:** sale marcado el vendedor (el asignado; si no hay, quien la creó) y se puede cambiar por el chofer, el canal de la tienda u otra persona o canal. Nada se envía hasta escribir y pulsar Enviar. Avisa si se sabe que esa persona no puede abrir la orden.
+
+**Límites:** en el ensayo no se sabe de antemano quién usa el chat; se dice al enviar, sin perder el texto. La orden no enseña si ya se habla de ella: haría falta una migración.
+
+## D-NEXT · Chat: compartir pantalla entre computadoras (2026-12-27, sin migración)
+Pidió el dueño: «al menos quiero compartir pantalla entre las apps de windows o browser». Uno presenta y miran hasta cuatro, vídeo directo (WebRTC), sin voz, cámara ni teléfonos. La señal pasa por `/api/chat/pantalla`, que comprueba la membresía, y sale por el tema privado de cada miembro (441). Relevo de Cloudflare apagado, con tope mensual; si no se puede contar, no se da. El navegador no puede tapar datos: se avisa antes. La app de Windows lo tendrá con la 1.7.7. No comprobado: redes distintas, Supabase real ni relevo.
