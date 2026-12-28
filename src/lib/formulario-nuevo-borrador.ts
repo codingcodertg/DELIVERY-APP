@@ -1,6 +1,6 @@
 import type { Delivery, NamedLocation, Profile } from "./types";
 import { tipoDeClientePorDefecto } from "./customer-type";
-import { WEEKDAY_ALL_DAY_WINDOW } from "./constants";
+import { ordersLikeOfficeManager, WEEKDAY_ALL_DAY_WINDOW } from "./constants";
 
 /**
  * BORRADOR DEL FORMULARIO NUEVO DE ROBERTO (junta del 2026-12-03, migración 377 aplicada; revisado en la junta del
@@ -32,10 +32,37 @@ export const TIPOS_NUEVOS: readonly { valor: TipoNuevo; texto: Bilingue; fichaPr
   { valor: "customer_invoice", texto: { en: "Customer Invoice", es: "Customer Invoice" }, fichaPropia: true },
   { valor: "customer_sales_order", texto: { en: "Customer Sales Order", es: "Customer Sales Order" }, fichaPropia: true },
   { valor: "transfer", texto: { en: "Transfer", es: "Transfer" }, fichaPropia: false },
-  { valor: "intertienda_stock", texto: { en: "Intertienda Stock", es: "Intertienda Stock" }, fichaPropia: false },
+  { valor: "intertienda_stock", texto: { en: "Stock for store", es: "Stock para tienda" }, fichaPropia: false },
   { valor: "supplier", texto: { en: "Supplier", es: "Supplier" }, fichaPropia: false },
   { valor: "other", texto: { en: "Other", es: "Other" }, fichaPropia: false },
 ];
+
+/**
+ * El tipo que ya viene elegido al abrir una orden NUEVA (D-NEXT, 2026-12-28; cambia D-084, que abría en Intertienda): Office
+ * (`accounting`) y Office Manager (`manager`) en Customer Sales Order, y lo pueden cambiar. Los demás eligen, como siempre.
+ */
+export function tipoNuevoAlAbrir(rol: string | null | undefined): TipoNuevo | "" {
+  return ordersLikeOfficeManager(rol) ? "customer_sales_order" : "";
+}
+
+/** Lo que ventas ya no elige en el desplegable (D-NEXT, 2026-12-28). Es solo el desplegable: sus SO se siguen guardando como Intertienda. */
+const TIPOS_FUERA_DE_VENTAS: readonly TipoNuevo[] = ["transfer", "intertienda_stock", "supplier"];
+
+/** Los tipos de la primera pantalla para este rol. */
+export const tiposNuevosPara = (rol: string | null | undefined) =>
+  TIPOS_NUEVOS.filter((x) => rol !== "sales" || !TIPOS_FUERA_DE_VENTAS.includes(x.valor));
+
+/**
+ * Lo mismo en el desplegable de la ficha completa, que lista los tipos de Ajustes. `conserva`: el tipo que la orden tiene
+ * (o tenía al abrirla), que se ofrece siempre para que un borrador viejo se vea y se guarde bien.
+ */
+export function opcionesDeLaFichaPara(
+  rol: string | null | undefined, valores: readonly string[], tipos: readonly string[], tipoIntertienda: string | null, conserva: readonly (string | null | undefined)[],
+): string[] {
+  if (rol !== "sales") return [...valores];
+  const fuera = new Set(TIPOS_FUERA_DE_VENTAS.map((v) => tipoDeLaFichaDeSiempre(v, tipos, tipoIntertienda)));
+  return valores.filter((v) => conserva.includes(v) || !fuera.has(v));
+}
 
 /** La parte FACTURA (Customer Invoice entera, o el primer bloque de Customer Sales Order). */
 export type Factura = {

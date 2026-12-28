@@ -107,6 +107,15 @@ export function seOfreceLaVentana(valor: string, actual?: string | null, solo: b
   return DELIVERY_WINDOW_PRESETS.some((p) => p.value === valor && CLAVES_TODO_EL_DIA.has(p.key));
 }
 
+/**
+ * ¿Sale el cuadro «Franjas de ese día»? (D-NEXT, 2026-12-28; cambia D-657.) No, si la ventana ya es la de todo el día, ni en
+ * una orden que recibe una tienda (Stock para tienda: llega a cualquier hora). El desplegable «Ventana de Entrega» no
+ * depende de esto: desde ahí se cambia, y con otra ventana (o sin ninguna) el cuadro vuelve.
+ */
+export function saleElCuadroDeFranjas(ventana: string | null | undefined, laRecibeUnaTienda: boolean): boolean {
+  return !laRecibeUnaTienda && ventana !== WEEKDAY_ALL_DAY_WINDOW && ventana !== SATURDAY_WINDOW;
+}
+
 /** Las ventanas del selector de la orden: las de la fecha, filtradas por `seOfreceLaVentana`. */
 export function ventanasOfrecidas(iso: string | null | undefined, actual?: string | null, solo: boolean = SOLO_TODO_EL_DIA): WindowPreset[] {
   return ventanasParaLaFecha(iso, actual).filter((p) => seOfreceLaVentana(p.value, actual, solo));

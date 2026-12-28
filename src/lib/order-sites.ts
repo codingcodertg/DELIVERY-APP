@@ -137,12 +137,12 @@ export function aplicaTipo(p: Borrador, tipo: string, c: ContextoDelUsuario): Bo
 }
 
 /**
- * Lo que rellena una orden nueva al abrirla (antes, un efecto del modal). Gerente y contabilidad
- * empiezan en Intertienda; el resto, en Customer; y el origen es la tienda del usuario **salvo que eso
+ * Lo que rellena una orden nueva al abrirla (antes, un efecto del modal). Todos empiezan en Customer (gerente y office
+ * también desde el 2026-12-28, D-NEXT: abren en Customer Sales Order, no en Intertienda como decía D-084); y el origen es la tienda del usuario **salvo que eso
  * la deje yendo a su propio sitio**.
  */
 export function borradorInicial(p: Borrador, c: ContextoDelUsuario): Borrador {
-  const defaultType = (c.rol === "manager" || c.rol === "accounting") && c.tipos.includes("Intertienda") ? "Intertienda" : "Customer";
+  const defaultType = "Customer";
   let next = p;
   if (!p.order_type && c.tipos.includes(defaultType)) next = aplicaTipo(next, defaultType, c);
   if (!next.store && c.miTienda) {
