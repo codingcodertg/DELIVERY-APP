@@ -15,7 +15,7 @@ function seAtiende({ nuestra, gesto, video, ocupado }) {
 }
 
 /**
- * El identificador para que la ventana la capture WINDOWS. `desktopCapturer` da a las ventanas de la propia app uno terminado en
+ * El identificador para que la ventana la capture WINDOWS. `getMediaSourceId()` da a las ventanas de la propia app uno terminado en
  * `:1` y con ese Chromium las pinta por dentro, sin mirar `setContentProtection`: Customers protegida se vería entera (comprobado
  * en Electron 33.4.11). Terminado en `:0` pasa por el sistema y la protección manda.
  */
