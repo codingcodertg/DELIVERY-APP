@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Enviado } from "@/lib/chat/contrato";
-import { metaDeRegistros } from "@/lib/chat/registros";
+import { metaDelEnvio } from "@/lib/chat/meta";
 import { leeEnvio } from "@/lib/chat/reglas";
 import { programaAviso } from "@/lib/chat/servidor/avisos";
 import { puertaDelChat, respuestaDeError } from "@/lib/chat/servidor/puerta";
@@ -22,15 +22,15 @@ interface Fila { mensaje_id: string; mensaje_seq: number | string; enviado_en: s
 export async function POST(req: Request) {
   const p = await puertaDelChat(req, { clave: "chat-enviar", max: 60, lee: leeEnvio });
   if (!p.ok) return p.response;
-  const { conversacion_id, cuerpo, id, menciones = [], hilo_de, tambien_al_canal, adjuntos, registros } = p.datos;
+  const { conversacion_id, cuerpo, id, menciones = [], hilo_de, tambien_al_canal, adjuntos, registros, formato, reenviado_de } = p.datos;
   const yo = p.auth.user.id;
 
   const { data, error } = await p.auth.supabase.rpc("chat_enviar", {
     p_conv: conversacion_id, p_cuerpo: cuerpo, p_id: id, p_menciones: menciones,
     // Parte 2: solo si vienen. Sin ellos la llamada es la misma de siempre, esté o no aplicada la 443.
     ...(hilo_de ? { p_hilo_de: hilo_de } : {}), ...(tambien_al_canal ? { p_tambien_al_canal: true } : {}), ...(adjuntos ? { p_adjuntos: adjuntos } : {}),
-    // Órdenes y rutas compartidas: solo tipo e ids.
-    ...(registros ? { p_meta: metaDeRegistros(registros) } : {}),
+    // Órdenes y rutas compartidas (solo tipo e ids), y las marcas de formato y de reenviado: meta.ts. Sin nada de eso, la llamada de siempre.
+    ...(registros || formato || reenviado_de ? { p_meta: metaDelEnvio({ registros, formato, reenviado_de }) } : {}),
   });
   const fila = (Array.isArray(data) ? data[0] : data) as Fila | null | undefined;
   if (error || !fila) return respuestaDeError("chat/enviar", error);

@@ -35,7 +35,8 @@ export type AvisosDeConversacion = "predeterminado" | NivelDeAvisos;
 /** chat_mis_avisos() (450): mi valor general para los canales y para los hilos, y las conversaciones con su propio valor de hilos. */
 export interface MisAvisos { canales: NivelDeAvisos; hilos: boolean; hilos_en: Readonly<Record<string, boolean>> }
 /** Lo que cambio de una conversación mía. «avisos_hilos» (450): null vuelve al valor general. */
-export type MisPreferencias = Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "oculto">> & { avisos_hilos?: boolean | null };
+/** «destacado»: favorita. «seccion»: el nombre de mi sección para esa conversación (hasta 60 letras); null o vacío la saca de su sección. */
+export type MisPreferencias = Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto">> & { avisos_hilos?: boolean | null };
 
 export interface Conversacion {
   id: string;
@@ -186,6 +187,10 @@ export interface Envio {
   adjuntos?: AdjuntoPorEnviar[];
   /** Órdenes y rutas compartidas. Si no hay texto, el navegador pone en «cuerpo» la frase de `fraseDe` (registros.ts). */
   registros?: Registro[];
+  /** Fase 3. El mensaje nace con formato (meta.f): su texto se pinta con las marcas de formato.ts. Sin esto, tal cual. */
+  formato?: boolean;
+  /** Fase 3. Es copia de ese mensaje (meta.reenviado). Solo el id: de quién era lo lee después quien mira, si puede. */
+  reenviado_de?: string;
 }
 export interface Enviado { id: string; seq: number; creado_en: string }
 export type AccionDeMensaje =

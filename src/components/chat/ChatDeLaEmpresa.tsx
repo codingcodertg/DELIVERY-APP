@@ -18,6 +18,7 @@ import { CrearCanal, Detalles, ExplorarCanales, MensajeNuevo, SaltarA } from "./
 import { useMarco } from "./MarcoDelChat";
 import { etiquetaGenerica } from "./registros/elegidos";
 import { ProveedorDeRegistros } from "./registros/useRegistros";
+import { VistaDeNoLeidos } from "./noleidos/VistaDeNoLeidos";
 import { VistaDeHilos } from "./VistaDeHilos";
 import { borraLoDeOtros, creaGuardado, type Almacen } from "./estado/guardado";
 import { useChat } from "./estado/useChat";
@@ -64,6 +65,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   // Sin hilos en la base, la dirección de uno abre su conversación y nada más.
   const hilo = estado.capacidades?.hilos ? hiloPedido : null;
   const enHilos = !abierta && !!estado.capacidades?.hilos && q.get("v") === "hilos";
+  const enNoLeidos = !abierta && q.get("v") === "noleidos";
   const [ventana, setVentana] = useState<Ventana | null>(null);
   const [dicho, setDicho] = useState<{ texto: string } | null>(null);
   const borradores = useRef(escrito.borradores);
@@ -78,7 +80,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
 
   // ---- La dirección manda: ?c= la conversación, ?m= un mensaje, ?h= el hilo abierto, ?v=hilos la vista «Hilos». Cambia sin
   // recargar y conserva lo demás. ----
-  const pone = useCallback((d: { c?: string | null; m?: string; h?: string | null; v?: "hilos" }, empuja: boolean) => {
+  const pone = useCallback((d: { c?: string | null; m?: string; h?: string | null; v?: "hilos" | "noleidos" }, empuja: boolean) => {
     const p = new URLSearchParams(window.location.search);
     for (const k of ["c", "m", "h", "v"] as const) { const x = d[k]; if (x) p.set(k, x); else p.delete(k); }
     const url = RUTA_DEL_CHAT + (p.toString() ? "?" + p.toString() : "");
@@ -111,9 +113,14 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   }, [abierta, hiloPedido, abre, pone, telefono]);
   const cierraHilo = useCallback(() => { if (telefono && hiloConPaso.current) window.history.back(); else pone({ c: abierta }, false); }, [abierta, pone, telefono]);
   const vistaConPaso = useRef(false);
-  useEffect(() => { if (!abierta && !enHilos) vistaConPaso.current = false; }, [abierta, enHilos]);
+  useEffect(() => { if (!abierta && !enHilos && !enNoLeidos) vistaConPaso.current = false; }, [abierta, enHilos, enNoLeidos]);
   const veHilos = useCallback((si: boolean) => {
     if (si) { if (telefono) vistaConPaso.current = true; pone({ v: "hilos" }, telefono); }
+    else if (telefono && vistaConPaso.current) window.history.back();
+    else pone({}, false);
+  }, [pone, telefono]);
+  const veNoLeidos = useCallback((si: boolean) => {
+    if (si) { if (telefono) vistaConPaso.current = true; pone({ v: "noleidos" }, telefono); }
     else if (telefono && vistaConPaso.current) window.history.back();
     else pone({}, false);
   }, [pone, telefono]);
@@ -157,7 +164,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   }, [dicho]);
   const avisa = useCallback((texto: string) => setDicho({ texto }), []);
 
-  const entorno: Entorno = { chat, yo, soyAdmin: acceso.soy_admin, vistaAdmin: acceso.vista_admin, telefono, nombreDe, nombreDeFila, ve, veMensaje, abreHilo, cierraHilo, veHilos, abre: setVentana, avisa };
+  const entorno: Entorno = { chat, yo, soyAdmin: acceso.soy_admin, vistaAdmin: acceso.vista_admin, telefono, nombreDe, nombreDeFila, ve, veMensaje, abreHilo, cierraHilo, veHilos, veNoLeidos, abre: setVentana, avisa };
   const lee = (k: string) => () => borradores.current.get(k) ?? VACIO;
   const guarda = (k: string) => (b: Borrador) => {
     borradores.current.set(k, b);
@@ -170,11 +177,12 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
       <TarjetaDeAvisosWeb donde="chat" />
       <div className="chat-dos">
-        {(!telefono || (!abierta && !enHilos)) && <BarraLateral abierta={abierta} enHilos={enHilos} />}
+        {(!telefono || (!abierta && !enHilos && !enNoLeidos)) && <BarraLateral abierta={abierta} enHilos={enHilos} enNoLeidos={enNoLeidos} />}
         {abierta
           ? <Conversacion key={abierta} c={abierta} hilo={hilo} borrador={lee(abierta)} onBorrador={guarda(abierta)} borradorDelHilo={lee("h:" + hilo)} onBorradorDelHilo={guarda("h:" + hilo)}
               mensaje={mensaje} alLlegarAlMensaje={alLlegarAlMensaje} />
           : enHilos ? <VistaDeHilos />
+          : enNoLeidos ? <VistaDeNoLeidos />
           : !telefono && <main className="chat-centro"><p>{t("Choose a conversation from the list.", "Elige una conversación de la lista.")}</p><p className="chat-nota">{t("Or press Ctrl+K to go to a channel or person.", "O pulsa Ctrl+K para ir a un canal o persona.")}</p></main>}
       </div>
       {ventana === "saltar" && <SaltarA abierta={abierta} />}

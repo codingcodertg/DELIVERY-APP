@@ -84,12 +84,16 @@ export function leeEnvio(x: unknown): Envio | null {
   const adjuntos = leeAdjuntos(x.adjuntos, x.conversacion_id);
   const registros = validaRegistros(x.registros);
   if (!adjuntos || !registros) return null;
+  // Fase 3: las dos marcas de `meta` (meta.ts). Con otra forma se rechaza el envío entero, como todo lo demás.
+  const { formato = false, reenviado_de = null } = x;
+  if (typeof formato !== "boolean" || (reenviado_de !== null && !esId(reenviado_de))) return null;
   const cuerpo = leeCuerpo(x.cuerpo, adjuntos.length > 0);
   // Lo de la parte 2 solo aparece si viene: un envío de la parte 1 sale de aquí exactamente como antes.
   return cuerpo === null ? null : {
     conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}),
     ...(hilo_de ? { hilo_de } : {}), ...(tambien_al_canal ? { tambien_al_canal } : {}), ...(adjuntos.length ? { adjuntos } : {}),
     ...(registros.length ? { registros } : {}),
+    ...(formato ? { formato } : {}), ...(reenviado_de ? { reenviado_de: reenviado_de.toLowerCase() } : {}),
   };
 }
 

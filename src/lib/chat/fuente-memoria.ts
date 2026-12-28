@@ -11,6 +11,7 @@ import { shiftDateISO } from "@/lib/utils";
 import { AVISOS_DE_FABRICA } from "./niveles";
 import { leePedido, leeSenalDePantalla, type SenalDePantalla } from "./pantalla";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
+import { metaDelEnvio } from "./meta";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
 /**
@@ -435,7 +436,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       if ((!cuerpo && !archivos.length) || cuerpo.length > LARGO_MAXIMO_DE_MENSAJE) no("no-valido");
       // La ruta del servidor mira la forma; la base, que quepa. La clave «origen», que la base quita, aquí no puede llegar.
       const registros = validaRegistros(e.registros);
-      const meta = registros ? metaDeRegistros(registros) : no("no-valido");
+      const meta = registros ? metaDelEnvio({ registros, formato: e.formato, reenviado_de: e.reenviado_de }) : no("no-valido");
       if (new TextEncoder().encode(JSON.stringify(meta)).length > 2000) no("no-valido");
       if (mensajes.filter((m) => m.autor_id === yo && Date.parse(m.creado_en) > ahora() - 60000).length >= 60) no("muy-seguido");
       const ya = mensajes.find((m) => m.id === e.id);

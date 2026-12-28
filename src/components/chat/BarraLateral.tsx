@@ -15,7 +15,7 @@ import type { Dedo } from "./Mensaje";
 export const clicNormal = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** La lista: canales y directos, con lo nuevo en negrita y el número de lo que me toca a mí. */
-export function BarraLateral({ abierta, enHilos = false }: { abierta: string | null; enHilos?: boolean }) {
+export function BarraLateral({ abierta, enHilos = false, enNoLeidos = false }: { abierta: string | null; enHilos?: boolean; /** Fase 3: está abierta la vista «No leídos». */ enNoLeidos?: boolean }) {
   const { t } = usePrefs();
   const { chat, soyAdmin, vistaAdmin, telefono, nombreDeFila, abre } = useEntorno();
   const hay = useCapacidades();

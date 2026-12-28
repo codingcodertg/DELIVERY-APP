@@ -363,7 +363,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         try {
           const r = await fuente.enviar({ conversacion_id: c, cuerpo: p.cuerpo, id: p.id, menciones: p.menciones,
             ...(p.hilo_de ? { hilo_de: p.hilo_de, tambien_al_canal: !!p.tambien_al_canal } : {}), ...(p.adjuntos?.length ? { adjuntos: p.adjuntos } : {}),
-            ...(p.registros?.length ? { registros: p.registros } : {}) });
+            ...(p.registros?.length ? { registros: p.registros } : {}), ...(p.formato ? { formato: true } : {}), ...(p.reenviado_de ? { reenviado_de: p.reenviado_de } : {}) });
           despacha({ t: "confirmado", c, id: r.id, seq: r.seq, creado_en: r.creado_en, autor_nombre: s().personas.get(yo)?.full_name ?? "" });
           if (!v.current.vivo) { v.current.guardado?.quita(r.id); return; }   // salió con el chat ya cerrado
           if (p.adjuntos?.length) void leeAdjuntos([r.id]);
@@ -404,7 +404,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       reintentaMensajes: (c: string) => primera(c),
       /** La lista dice si el final está a la vista. */
       ponAlFinal(si: boolean) { v.current.alFinal = si; if (si) revisa(); },
-      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[] } = {}) {
+      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[]; formato?: boolean; reenviado_de?: string } = {}) {
         manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), ...mas });
       },
       averigua, misHilos, abrirHilo, revisaHilo, reaccionar,

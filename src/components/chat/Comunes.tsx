@@ -30,6 +30,8 @@ export interface Entorno {
   cierraHilo: () => void;
   /** La vista «Hilos» (false: cerrarla). */
   veHilos: (si: boolean) => void;
+  /** Fase 3. La vista «No leídos» (false: cerrarla). */
+  veNoLeidos: (si: boolean) => void;
   abre: (v: Ventana | null) => void;
   avisa: (texto: string) => void;
 }
@@ -61,6 +63,8 @@ const TRAZOS = {
   editar: "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3",
   borrar: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5",
   copiar: "M9 9h10v11H9zM5 15V4h10",
+  reenviar: "M14 5l6 6-6 6M20 11H9a5 5 0 0 0-5 5v3",
+  estrella: "M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z",
   noleido: "M5 6h9M5 11h6M5 16h9M19 6.500h.01",
   enviar: "M4 12l16-7-6 15-3-6z",
   cerrar: "M6 6l12 12M18 6 6 18",
