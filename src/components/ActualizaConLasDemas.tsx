@@ -2,29 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Bar, pill, reloadNow } from "@/components/AppUpdateBanner";
-import { motorActual } from "@/components/chat/pantalla/registro";
 import { markSoftReload, softReloadTried, type VersionInfo } from "@/lib/app-update";
-import { sePierdeAlActualizar, vigila } from "@/lib/atras-android/pagina";
+import { vigila } from "@/lib/atras-android/pagina";
+import { pestanaTapada } from "@/lib/identidad-de-la-pestana";
 import { estaEnUnMarco } from "@/lib/mobile-preview";
+import { pestanaOcupada } from "@/lib/pestana-ocupada";
 import { CANAL_DE_ACTUALIZAR, EVENTO_MIRA_LA_VERSION, avisaALasDemas, esDeOtraPestana, esperaDeEstaPestana, queVersionToca, tocaRecargar } from "@/lib/pestanas-juntas";
 import { usePrefs } from "@/lib/prefs";
 
 const CADA_MS = 3_000;
-const EDITABLE = "input, textarea, select, [contenteditable=true]";
-
-/**
- * Lo mismo que `safeToReload` (ventanas y `data-unsaved`) y lo que ahí no se ve con la pestaña detrás: el campo donde se
- * quedó el cursor, y lo escrito en cualquier otro. Un campo vacío con el cursor no frena si la persona está en otra pestaña:
- * el chat deja siempre el suyo en el cuadro de escribir. Compartir o ver una pantalla tampoco se corta.
- */
-function ocupada(delante: boolean): boolean {
-  if (document.querySelector(".overlay, [data-unsaved]")) return true;
-  const el = document.activeElement;
-  if (el instanceof HTMLElement && el.matches(EDITABLE) && (delante || !!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent)?.trim())) return true;
-  const pantalla = motorActual()?.estado();
-  if (pantalla?.presento || (pantalla?.miro && pantalla.miro.fase !== "termino" && pantalla.miro.fase !== "fallo")) return true;
-  return sePierdeAlActualizar();
-}
 
 /**
  * Alguien pulsó «Actualizar» en otra pestaña: esta se actualiza también, en segundo plano y donde estaba. Va en el layout
@@ -43,7 +29,7 @@ export function ActualizaConLasDemas() {
 
     const delante = () => !document.hidden && (document.hasFocus() || volvio);
     const momento = () => {
-      const d = delante(), o = ocupada(d);
+      const d = delante(), o = pestanaOcupada(d);
       if (o) estuvoOcupada = true;
       return tocaRecargar({ delante: d, ocupada: o, estuvoOcupada, quietaMs: Date.now() - ultimoToque });
     };
@@ -52,7 +38,7 @@ export function ActualizaConLasDemas() {
 
     async function intenta() {
       reloj = null;
-      if (!pendiente || preguntando) return;
+      if (!pendiente || preguntando || pestanaTapada()) return;
       if (!momento()) { setEspera(true); luego(CADA_MS); return; }
       preguntando = true;
       try {

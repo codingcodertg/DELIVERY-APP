@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
+import { otraTieneAlgoSinGuardar } from "@/lib/identidad-de-la-pestana";
 import { MODULE_ACCESS, ROLE_INFO, ROLE_ORDER, TITLE_COLORS, TITLE_COLOR_NAMES, TITLE_MAX, personBadge, roleLabel } from "@/lib/constants";
 import type { ModuleAccessKey } from "@/lib/constants";
 import { ClockinSettings } from "@/components/ClockinSettings";
@@ -641,11 +642,12 @@ export function UserDialog({ user: u, onClose, desdeExpediente = false }: {
               className="btn btn-amber btn-sm"
               disabled={entrando}
               onClick={async () => {
+                const aviso = await otraTieneAlgoSinGuardar() ? t(" Another tab has unsaved work: it will be lost.", " Otra pestaña tiene algo sin guardar: se perderá.") : "";
                 if (!await confirmAction(
                   t(
                     `Sign in as ${u.full_name}? Everything you do will be recorded as done by them, and it is logged.`,
                     `¿Entrar como ${u.full_name}? Todo lo que hagas quedará registrado como hecho por esa persona, y queda en el registro de seguridad.`,
-                  ),
+                  ) + aviso,
                   { confirmLabel: t("Sign in as", "Entrar como") },
                 )) return;
                 setEntrando(true);

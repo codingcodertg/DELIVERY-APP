@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { PrefsSegunRuta, SoloEnHub } from "@/components/HubSegunRuta";
+import { VigilaLaIdentidad } from "@/components/VigilaLaIdentidad";
 import { VersionStamp } from "@/components/VersionStamp";
 import { CierreDiario } from "@/components/CierreDiario";
 import { HelpButton } from "@/components/HelpButton";
@@ -103,6 +104,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div></SoloEnHub>
           {/* «Actualizar» en una pestaña actualiza todas (2026-12-27). Solo pinta la barra en las apps que no tienen la suya, mientras espera. */}
           <SoloEnHub><ActualizaConLasDemas /></SoloEnHub>
+          {/* Si en otra pestaña cambian de usuario o cierran la sesión, esta se tapa y se recarga, y no guarda nada (2026-12-27). */}
+          <SoloEnHub><VigilaLaIdentidad /></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}
           <SoloEnHub><div className="marco-hub" style={{ display: "contents" }}>
