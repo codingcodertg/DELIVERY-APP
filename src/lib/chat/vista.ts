@@ -3,7 +3,7 @@ import { formateadorDeFecha } from "@/lib/formateador";
 import type { Idioma } from "@/lib/idioma";
 import {
   MAXIMO_EN_UN_GRUPO, NOMBRE_DE_CANAL, NOMBRE_DEL_CHAT,
-  type AvisosDeConversacion, type CodigoDeError, type Conversacion, type FilaDeResumen, type Mensaje, type Persona, type ResumenDeHilo, type Senal,
+  type CodigoDeError, type Conversacion, type FilaDeResumen, type Mensaje, type Persona, type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { esRespuestaSoloDeHilo } from "./hilos";
 
@@ -432,29 +432,6 @@ export function motivoSinEscribir(a: {
     if (otros.length && !otros.some((x) => { const p = a.personas.get(x); return p && !p.left_at; })) return "sin-personas";
   }
   return null;
-}
-
-// ---- Silenciar y avisos ---------------------------------------------------------------------------------------------
-
-export const NIVELES_DE_AVISOS: readonly AvisosDeConversacion[] = ["predeterminado", "todo", "menciones", "nada"];
-export function nombreDelNivel(n: AvisosDeConversacion, t: Traduce): string {
-  switch (n) {
-    case "predeterminado": return t("Default", "Predeterminado");
-    case "todo": return t("Every message", "Todos los mensajes");
-    case "menciones": return t("Only mentions", "Solo menciones");
-    case "nada": return t("Nothing", "Nada");
-  }
-}
-/** Qué avisa al teléfono cada nivel en ESTA conversación: lo que hace chat_a_quien_avisar, dicho en palabras. */
-export function explicaElNivel(n: AvisosDeConversacion, tipo: FilaDeResumen["tipo"], t: Traduce): string {
-  switch (n) {
-    case "predeterminado": return tipo === "canal"
-      ? t("In channels, the default only alerts you when someone mentions you. In direct and group messages, it alerts you to every message.", "En los canales, lo predeterminado avisa solo cuando te mencionan. En los mensajes directos y de grupo, avisa de todos los mensajes.")
-      : t("In direct and group messages, the default alerts you to every message. In channels, only when someone mentions you.", "En los mensajes directos y de grupo, lo predeterminado avisa de todos los mensajes. En los canales, solo cuando te mencionan.");
-    case "todo": return t("Your phone alerts you to every message in this conversation.", "El teléfono te avisa de todos los mensajes de esta conversación.");
-    case "menciones": return t("Your phone alerts you only when someone mentions you.", "El teléfono te avisa solo cuando te mencionan.");
-    case "nada": return t("Your phone never alerts you about this conversation, not even when someone mentions you.", "El teléfono no te avisa nunca de esta conversación, tampoco cuando te mencionan.");
-  }
 }
 
 export function textoDeError(codigo: CodigoDeError, t: Traduce): string {

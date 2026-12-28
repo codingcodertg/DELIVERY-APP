@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ErrorDeChat, MENSAJES_POR_PAGINA, SIN_PARTE_2,
-  type AdjuntoPorEnviar, type Capacidades, type CodigoDeError, type FilaDeResumen, type Mensaje, type Senal,
+  type AdjuntoPorEnviar, type Capacidades, type CodigoDeError, type Mensaje, type MisAvisos, type MisPreferencias, type Senal,
 } from "@/lib/chat/contrato";
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cabeLaReaccion } from "@/lib/chat/reacciones";
@@ -290,6 +290,11 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     const personas = async () => { try { despacha({ t: "personas", personas: await fuente.personas() }); } catch { /* se nombran por la firma */ } };
     const publicos = async () => { despacha({ t: "publicos", canales: await fuente.canalesPublicos() }); };
 
+    // ---- Mis avisos: se pinta al tocar y sale en orden (dos toques seguidos no se cruzan); leerlos espera a lo que va saliendo. ----
+    let colaDeAvisos: Promise<unknown> = Promise.resolve();
+    const enOrden = <T,>(f: () => Promise<T>): Promise<T> => { const va = colaDeAvisos.then(f); colaDeAvisos = va.catch(() => undefined); return va; };
+    const misAvisos = () => enOrden(async () => { try { despacha({ t: "mis-avisos", avisos: await fuente.misAvisos() }); } catch { /* se queda lo que hubiera; al reconectar */ } });
+
     // ---- La señal en vivo ----
     const alLlegar = (x: Senal) => {
       const fila = s().filas.find((f) => f.conversacion_id === x.c);
@@ -420,12 +425,20 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         despacha({ t: "raices", raices: new Map(pares.filter((x) => x !== null)) });
       },
       dejaElTramo(c: string) { despacha({ t: "tramo", c, mensajes: null }); },
-      async preferencias(c: string, cambios: Partial<Pick<FilaDeResumen, "avisos" | "silenciado">>) {
+      async preferencias(c: string, cambios: MisPreferencias) {
         const f = s().filas.find((x) => x.conversacion_id === c);
         if (!f) return;
-        const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, f[k as keyof typeof cambios]])) as typeof cambios;
+        const tenia: MisPreferencias = { avisos: f.avisos, silenciado: f.silenciado, destacado: f.destacado, oculto: f.oculto, avisos_hilos: s().misAvisos?.hilos_en[c] ?? null };
+        const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, tenia[k as keyof MisPreferencias]])) as MisPreferencias;
         despacha({ t: "preferencias", c, cambios });
-        try { await fuente.preferencias(c, cambios); } catch (e) { despacha({ t: "preferencias", c, cambios: antes }); throw e; }
+        try { await enOrden(() => fuente.preferencias(c, cambios)); } catch (e) { despacha({ t: "preferencias", c, cambios: antes }); throw e; }
+      },
+      misAvisos,
+      async cambiarMisAvisos(cambios: Partial<Pick<MisAvisos, "canales" | "hilos">>) {
+        const antes = s().misAvisos;
+        if (!antes) return;
+        despacha({ t: "mis-avisos", avisos: { ...antes, ...cambios } });
+        try { await enOrden(() => fuente.cambiarMisAvisos(cambios)); } catch (e) { void misAvisos(); throw e; }
       },
       /** Tras un corte o un rato fuera: también lo de la parte 2. */
       ponAlDiaLosHilos() {
@@ -449,8 +462,10 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         despacha({ t: "no-leido", c, desde: m.seq });
         try { await fuente.marcarNoLeido(c, m.seq); } catch (e) { void resumen(); throw e; }
       },
-      todoLeido() {
+      /** Sin «c», todas. */
+      todoLeido(c?: string) {
         for (const f of s().filas) {
+          if (c && f.conversacion_id !== c) continue;
           if (!f.ultimo_seq || (f.sin_leer === 0 && f.menciones === 0)) continue;
           despacha({ t: "leido", c: f.conversacion_id, hasta: f.ultimo_seq });
           ritmo.visto(f.conversacion_id, f.ultimo_seq);
@@ -500,7 +515,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     void hace.resumen();
     void hace.personas();
     void hace.averigua();
-    const alDia = () => { void hace.resumen(); if (vivos.abierta) void hace.repasa(vivos.abierta); hace.ponAlDiaLosHilos(); };
+    void hace.misAvisos();
+    const alDia = () => { void hace.resumen(); void hace.misAvisos(); if (vivos.abierta) void hace.repasa(vivos.abierta); hace.ponAlDiaLosHilos(); };
     let conecto = false;
     const deja = hace.escuchar((e) => {
       hace.despacha({ t: "en-vivo", estado: e });
