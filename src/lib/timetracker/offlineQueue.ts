@@ -69,6 +69,8 @@ let quien: OfflineOps["quien"] | null = null;
 /** El último que tuvo sesión: si caduca, lo suyo sigue pendiente y hay que seguir diciéndolo. */
 let ultimo: string | null = null;
 async function deQuien(): Promise<string | null> {
+  // Sin red, con el token vencido, preguntar tarda lo que tarden los reintentos: el aviso saldría tarde.
+  if (!navigator.onLine && ultimo) return ultimo;
   try { ultimo = (await quien?.()) ?? ultimo; } catch { /* se queda el último */ }
   return ultimo;
 }
