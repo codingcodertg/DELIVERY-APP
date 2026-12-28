@@ -8,6 +8,7 @@ import { ChatFlotante } from "@/components/ChatFlotante";
 import { BotonGeneral } from "@/components/BotonGeneral";
 import { BarraDeCompartir } from "@/components/chat/pantalla/BarraDeCompartir";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
+import { ActualizaConLasDemas } from "@/components/ActualizaConLasDemas";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
 import { AvisosDeEscritorio } from "@/components/avisos-escritorio/AvisosDeEscritorio";
 import { AvisosWebAlArrancar } from "@/components/avisos-web/AvisosWebAlArrancar";
@@ -100,6 +101,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {/* Tocar un aviso del chat en la app de Android abre su conversación. Fuera de ella no hace nada. */}
           <AbreDesdeAviso />
           </div></SoloEnHub>
+          {/* «Actualizar» en una pestaña actualiza todas (2026-12-27). Solo pinta la barra en las apps que no tienen la suya, mientras espera. */}
+          <SoloEnHub><ActualizaConLasDemas /></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}
           <SoloEnHub><div className="marco-hub" style={{ display: "contents" }}>

@@ -55009,3 +55009,12 @@ día, ahora está para después y lo escribió quien puede reprogramarla. Una an
 
 ## D-NEXT · Chat: compartir pantalla entre computadoras (2026-12-27, sin migración)
 Pidió el dueño: «al menos quiero compartir pantalla entre las apps de windows o browser». Uno presenta y miran hasta cuatro, vídeo directo (WebRTC), sin voz, cámara ni teléfonos. La señal pasa por `/api/chat/pantalla`, que comprueba la membresía, y sale por el tema privado de cada miembro (441). Relevo de Cloudflare apagado, con tope mensual; si no se puede contar, no se da. El navegador no puede tapar datos: se avisa antes. La app de Windows lo tendrá con la 1.7.7. No comprobado: redes distintas, Supabase real ni relevo.
+
+## D-NEXT · «Actualizar» en una pestaña actualiza todas (2026-12-27, sin migración)
+El dueño: «parece que las tabs están independientes cuando debería ser una sola app; le di actualizar a una tab pero el otro aún sigue lo de actualizar». Pulsar el botón avisa a las demás pestañas del mismo navegador o de la app de Windows. Cada una comprueba si está vieja y se recarga en segundo plano, con unos segundos de diferencia y en la misma dirección. Vale también en las apps sin barra de versión (Clientes, ERP, Leads).
+
+**No se recarga** con una ventana abierta, algo escrito, cambios sin guardar o una pantalla compartida o a la vista: espera a que quede libre. Volver a una pestaña tampoco la recarga (regla del 21 dic): se queda la barra y se actualiza al dejarla. Un campo vacío con el cursor no frena a una pestaña de fondo, porque el chat siempre lo tiene.
+
+**La recarga automática no se propaga:** su reparto de 0 a 5 minutos protege la base (D-563). Time Tracker y Recruiting solo se recargan si cambió su propia versión.
+
+**De paso:** el idioma y el tema elegidos en una pestaña se ven en todas.

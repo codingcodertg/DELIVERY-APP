@@ -41,6 +41,11 @@ const tocados = new Set<HTMLElement>();
 /** Listas, casillas y selectores de foto que se han usado. Solo los mira la actualización: «Atrás» no pregunta por ellos. */
 const elegidos = new Set<HTMLElement>();
 let vigilantes = 0;
+/** Desde 2026-12-27 también se vigila en la computadora, donde una página vive días: los campos que ya no están no se guardan. */
+const apunta = (en: Set<HTMLElement>, el: HTMLElement) => {
+  if (en.size >= 40 && !en.has(el)) for (const x of en) if (!x.isConnected) en.delete(x);
+  en.add(el);
+};
 const valorDe = (el: Element): string =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent ?? "";
 const CAMPO = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]), textarea, [contenteditable=true]";
@@ -48,11 +53,11 @@ const CAMPO = "input:not([type=checkbox]):not([type=radio]):not([type=button]):n
 /** Apunta en qué campos se escribe. Hace falta antes de preguntar si algo se pierde. */
 export function vigila(): () => void {
   const entra = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO) && !alEntrar.has(el)) alEntrar.set(el, valorDe(el)); };
-  const escribe = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO)) tocados.add(el); };
-  const firma = (e: Event) => { const el = e.target; if (el instanceof HTMLCanvasElement && !el.closest(MAPAS)) tocados.add(el); };
-  const elige = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches("select, input[type=checkbox], input[type=radio], input[type=range]")) elegidos.add(el); };
+  const escribe = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches(CAMPO)) apunta(tocados, el); };
+  const firma = (e: Event) => { const el = e.target; if (el instanceof HTMLCanvasElement && !el.closest(MAPAS)) apunta(tocados, el); };
+  const elige = (e: Event) => { const el = e.target; if (el instanceof HTMLElement && el.matches("select, input[type=checkbox], input[type=radio], input[type=range]")) apunta(elegidos, el); };
   // Desde que se abre la cámara, no desde que vuelve con la foto: al volver, la app mira enseguida si puede pedir la actualización.
-  const abreFoto = (e: Event) => { const el = e.target; if (el instanceof HTMLInputElement && el.type === "file") elegidos.add(el); };
+  const abreFoto = (e: Event) => { const el = e.target; if (el instanceof HTMLInputElement && el.type === "file") apunta(elegidos, el); };
   const oye = { capture: true, passive: true } as const;
   document.addEventListener("focusin", entra, oye);
   document.addEventListener("input", escribe, oye);
