@@ -26,8 +26,10 @@ function UnBloque({ b, nota }: { b: Bloque; nota: React.ReactNode }) {
 const enLinea = (trozos: readonly EnLinea[]): React.ReactNode[] => trozos.map((x, i) => {
   switch (x.clase) {
     case "texto": return x.texto;
-    // De un enlace con texto, a dónde va se ve al pasar por encima.
-    case "enlace": return <a key={i} href={x.href} title={x.rotulo ? x.href : undefined} target="_blank" rel="noopener noreferrer">{x.texto}</a>;
+    // De un enlace con texto, a dónde va se lee siempre al lado; entero, al pasar por encima. «dir» lo aísla: nada de alrededor le da la vuelta.
+    case "enlace": return (
+      <a key={i} href={x.href} title={x.dominio ? x.href : undefined} target="_blank" rel="noopener noreferrer">{x.texto}{x.dominio && <span className="chat-fmt-dominio" dir="ltr"> ({x.dominio})</span>}</a>
+    );
     case "mencion": return <span key={i} className={"chat-mencion" + (x.yo ? " yo" : "")}>{x.texto}</span>;
     case "codigo": return <code key={i}>{x.texto}</code>;
     case "negrita": return <strong key={i}>{enLinea(x.trozos)}</strong>;

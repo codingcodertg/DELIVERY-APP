@@ -16,8 +16,8 @@ export type MarcaDeRenglon = "lista" | "numerada" | "cita";
 export type Marca = MarcaDeTexto | "codigo" | "enlace" | MarcaDeRenglon;
 export type EnLinea =
   | { clase: "texto"; texto: string }
-  /** «rotulo»: es un [texto](dirección), y lo que se lee no es a dónde va. */
-  | { clase: "enlace"; texto: string; href: string; rotulo?: true }
+  /** «dominio»: es un [texto](dirección). A dónde va de verdad, tal como lo da URL: se enseña siempre junto al texto. */
+  | { clase: "enlace"; texto: string; href: string; dominio?: string }
   | { clase: "mencion"; texto: string; id: string; yo: boolean }
   | { clase: "codigo"; texto: string }
   | { clase: MarcaDeTexto; trozos: EnLinea[] };
@@ -35,9 +35,11 @@ const BLANCO = /\s/;
 
 // ---- Direcciones ----------------------------------------------------------------------------------------------------
 const ENLACE = /\[([^[\]\n]{1,300})\]\((https?:\/\/(?:[^\s()<>"]|\([^\s()<>"]*\))+)\)/iy;
-const PARECE_DIRECCION = /https?:\/\/\S+|(?<![\p{L}\p{N}])(?:(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}|\d{1,3}(?:\.\d{1,3}){3})(?![\p{L}\p{N}])\S*/giu;
-/** «plano.pdf» es un fichero, no un sitio. Ninguna de estas terminaciones es de una dirección. */
-const FICHERO = /^[^/]+\.(?:pdf|xlsx?|docx?|pptx?|csv|txt|png|jpe?g|heic|webp|dwg)$/i;
+const PARECE_DIRECCION = /https?:\/\/\S+|(?<![\p{L}\p{N}])(?:(?:[\p{L}\p{N}\p{M}-]+\.)+\p{L}{2,}|\d{1,3}(?:\.\d{1,3}){3})(?![\p{L}\p{N}])\S*/giu;
+/** «plano.pdf» es un fichero, no un sitio: ninguna de estas terminaciones es de una dirección. Solo con signos de nombre: «banco.example?x.pdf» no lo es. */
+const FICHERO = /^[\p{L}\p{N}\p{M}_.()-]+\.(?:pdf|xlsx?|docx?|pptx?|csv|txt|png|jpe?g|heic|webp|dwg)$/iu;
+/** Lo que no se ve: metido en una dirección, la esconde a la comprobación y no a quien lee. */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 /** Signos que dan la vuelta al texto: lo que se ve no es lo que hay. */
 const DE_VUELTA = /[\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
 
@@ -48,10 +50,10 @@ function lee(texto: string): URL | null {
   } catch { return null; }
 }
 const lugar = (u: URL) => u.host + u.pathname.replace(/\/$/, "") + u.search + u.hash;
-/** El texto visible parece una dirección y no es la del destino. */
+/** El texto visible parece una dirección y no es la del destino. Es la segunda barrera: la primera es enseñar siempre el dominio. */
 function suplanta(rotulo: string, destino: URL): boolean {
   if (DE_VUELTA.test(rotulo)) return true;
-  const limpio = rotulo.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/。/g, ".");
+  const limpio = rotulo.normalize("NFKC").replace(INVISIBLE, "").replace(/。/g, ".");
   return (limpio.match(PARECE_DIRECCION) ?? []).some((x) => {
     const suya = x.replace(/[.,;:!?)»”'"]+$/, "");
     if (FICHERO.test(suya)) return false;
@@ -99,8 +101,8 @@ function atomosDe(s: string, menciones: readonly Mencionada[], yo: string): Atom
     } else if (s[i] === "[") {
       ENLACE.lastIndex = i;
       const m = ENLACE.exec(s), u = m && lee(m[2]);
-      if (!m || !u || !m[1].replace(/[\s\p{Cf}]/gu, "")) continue;
-      fijos.push({ desde: i, hasta: i + m[0].length, trozo: suplanta(m[1], u) ? { clase: "texto", texto: m[0] } : { clase: "enlace", texto: m[1], href: u.href, rotulo: true } });
+      if (!m || !u || !m[1].replace(INVISIBLE, "").trim()) continue;
+      fijos.push({ desde: i, hasta: i + m[0].length, trozo: suplanta(m[1], u) ? { clase: "texto", texto: m[0] } : { clase: "enlace", texto: m[1], href: u.href, dominio: u.hostname } });
       i += m[0].length - 1;
     }
   }
@@ -144,7 +146,7 @@ function analiza(s: string, menciones: readonly Mencionada[] = [], yo = ""): { r
         siguiente++;
         // El signo que cierra se quedó pegado a la dirección («_https://…_»).
         const marca = MARCA_DE[s[a.hasta - 1]];
-        if (a.trozo.clase === "enlace" && !a.trozo.rotulo && marca && abiertas.some((x) => x.marca === marca)) {
+        if (a.trozo.clase === "enlace" && !a.trozo.dominio && marca && abiertas.some((x) => x.marca === marca)) {
           const corta = troceaCuerpo(s.slice(a.desde, a.hasta - 1), [], yo);
           if (corta.length === 1 && corta[0].clase === "enlace") { a.trozo = corta[0]; a.hasta--; }
         }
@@ -219,7 +221,7 @@ export function leeFormato(cuerpo: string, menciones: readonly Mencionada[] = []
 
 export function tieneFormato(cuerpo: string): boolean {
   const { renglones, rangos, atomos } = analiza(cuerpo);
-  return rangos.length > 0 || renglones.some((r) => r.tipo !== "parrafo") || atomos.some(({ trozo: x }) => x.clase === "codigo" || (x.clase === "enlace" && !!x.rotulo));
+  return rangos.length > 0 || renglones.some((r) => r.tipo !== "parrafo") || atomos.some(({ trozo: x }) => x.clase === "codigo" || (x.clase === "enlace" && !!x.dominio));
 }
 
 const llano = (trozos: readonly EnLinea[]): string => trozos.map((x) => ("trozos" in x ? llano(x.trozos) : x.texto)).join("");
@@ -245,7 +247,7 @@ function renglonesDe(texto: string, { desde, hasta }: Seleccion): Seleccion {
 /** Una marca de texto, un código o un [texto](dirección), con lo que ocupa. */
 type Tramo = { marca: Marca; desde: number; hasta: number };
 const tramosDe = (rangos: readonly Rango[], atomos: readonly Atomo[]): Tramo[] => [...rangos, ...atomos.flatMap(({ desde, hasta, trozo: x }): Tramo[] =>
-  (x.clase === "codigo" ? [{ marca: "codigo", desde, hasta }] : x.clase === "enlace" && x.rotulo ? [{ marca: "enlace", desde, hasta }] : []))];
+  (x.clase === "codigo" ? [{ marca: "codigo", desde, hasta }] : x.clase === "enlace" && x.dominio ? [{ marca: "enlace", desde, hasta }] : []))];
 /** Un cursor tiene que estar dentro; una selección puede llevar los signos. */
 const cubre = (r: Seleccion, p: Seleccion): boolean => (p.desde === p.hasta ? p.desde > r.desde && p.hasta < r.hasta : p.desde >= r.desde && p.hasta <= r.hasta);
 

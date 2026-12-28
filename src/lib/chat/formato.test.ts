@@ -71,8 +71,24 @@ describe("leer: enlaces con texto", () => {
     "[https://banco.example](https://otro.example)", "[banco.example](https://otro.example)", "[www.banco.example/entrar](https://otro.example/entrar)", "[entra en banco.example ya](https://otro.example)",
     "[https://banco.example/a](https://otro.example/a)", "[HTTPS://BANCO.EXAMPLE](https://otro.example)", "[banco.example](https://banco.example@otro.example)", "[ban\u{200B}co.example](https://otro.example)",
     "[banco。example](https://otro.example)", "[\u{202E}elpmaxe.ocnab](https://otro.example)", "[10.0.0.1](https://otro.example)", "[banco.example](https://banco.example/otra)", "[banco.example/x.pdf](https://otro.example)",
+    // No son nombres de fichero: llevan un signo de dirección.
+    "[banco.example?x.pdf](https://otro.example)", "[banco.example#x.pdf](https://otro.example)", "[banco.example:x.pdf](https://otro.example)", "[banco.example@x.pdf](https://otro.example)", "[banco.example\\x.pdf](https://otro.example)",
+    "[banco.example？x.pdf](https://otro.example)", "[banco.example;x.pdf](https://otro.example)",
+    // Con algo que no se ve antes del punto, después, dentro del dominio o en su terminación.
+    ...["\u{FE0F}", "\u{34F}", "\u{3164}", "\u{E0100}"].flatMap((x) => ["banco" + x + ".example", "banco." + x + "example", "ban" + x + "co.example", "banco.e" + x + "xample"]).map((s) => "[" + s + "](https://otro.example)"),
+    "[banco\u{338}.example](https://otro.example)",
   ])("se hace pasar por otra dirección, y queda literal sin ningún enlace: «%s»", (s) => { expect(leeFormato(s)).toEqual([{ clase: "parrafo", trozos: [{ clase: "texto", texto: s }] }]); });
+  it("un enlace con texto lleva el dominio de verdad, como lo da URL; uno suelto, no: ya se lee", () => {
+    const dominio = (s: string) => { const b = leeFormato(s)[0], x = "trozos" in b && b.trozos[0]; return x && x.clase === "enlace" ? x.dominio : null; };
+    expect(leeFormato("[las medidas](https://ejemplo.test/a)")).toEqual([{ clase: "parrafo", trozos: [{ clase: "enlace", texto: "las medidas", href: "https://ejemplo.test/a", dominio: "ejemplo.test" }] }]);
+    expect(dominio("[x](https://EJEMPLO.test:8080/a?b#c)")).toBe("ejemplo.test");
+    expect(dominio("[x](https://banco.example@otro.example/banco.example)")).toBe("otro.example");
+    expect(dominio("[x](https://b\u{430}nco.example)")).toMatch(/^xn--[a-z0-9-]+\.example$/);
+    expect(dominio("https://ejemplo.test/a")).toBeUndefined();
+    expect(textoLlano("[las medidas](https://ejemplo.test/a)")).toBe("las medidas");
+  });
   it("un texto que no se ve no tapa a dónde va: sale la dirección", () => {
+    for (const x of ["\u{FE0F}", "\u{34F}", " \u{3164}"]) expect(uno("[" + x + "](https://ejemplo.test/a)")).toBe("[" + x + "](<a https://ejemplo.test/a>https://ejemplo.test/a</a>)");
     expect(uno("[ ](https://ejemplo.test/a)")).toBe("[ ](<a https://ejemplo.test/a>https://ejemplo.test/a</a>)");
   });
 });

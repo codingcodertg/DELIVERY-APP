@@ -159,7 +159,7 @@ describe("el formato de un mensaje", () => {
     createElement(ProveedorDelEntorno, { value: { chat: { estado: { ...estadoInicial("yo"), capacidades: SIN_PARTE_2 }, hace: {} }, yo: "yo", telefono, nombreDe: () => "Ana Prueba" } as unknown as Entorno }, createElement(ProveedorDeRegistros, null, que))));
   const enLista = (x: Mensaje) => pinta(createElement(MensajeEnLista, { m: x, cabeza: true, resaltado: false, conTab: true, a: { acciones: () => [], reacciono: false } as unknown as Acciones }));
   const edita = (x: Mensaje, telefono = false) => pinta(createElement(Edicion, { m: x, candidatos: [], onCerrar: () => {} }), telefono);
-  const CON_FORMATO = '<div class="chat-texto chat-fmt"><p>Hola <strong>a todas</strong></p><ul><li><a href="https://ejemplo.test/a" title="https://ejemplo.test/a" target="_blank" rel="noopener noreferrer">la lista</a></li>'
+  const CON_FORMATO = '<div class="chat-texto chat-fmt"><p>Hola <strong>a todas</strong></p><ul><li><a href="https://ejemplo.test/a" title="https://ejemplo.test/a" target="_blank" rel="noopener noreferrer">la lista<span class="chat-fmt-dominio" dir="ltr"> (ejemplo.test)</span></a></li>'
     + '<li>&lt;b&gt;<span class="chat-mencion">@Ana Prueba</span>&lt;/b&gt;</li></ul><blockquote><code>x</code></blockquote>';
 
   it("con la marca, en elementos; sin ella, exactamente lo que se escribió", () => {
