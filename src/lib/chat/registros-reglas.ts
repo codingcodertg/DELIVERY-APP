@@ -77,6 +77,34 @@ function nombraLaOrden(d: Pick<OrdenQueSeVe, "order_no" | "order_code" | "order_
 export const ordenBreve = (d: OrdenQueSeVe): OrdenBreve =>
   ({ id: d.id, ...nombraLaOrden(d), cliente: limpio(d.account), etapa: d.stage, dia: d.delivery_date, anulada: d.stage === "canceled" });
 
+/** Las etapas que la base le deja leer a bodega: de aprobada en adelante. */
+export const DE_ALMACEN: ReadonlySet<string> = new Set(["approved", "fulfilling", "ready", "picked_up", "delivered"]);
+
+// ---- «/hoy»: cuántas, sin decir cuáles ----
+export type OrdenDeHoy = OrdenQueDecide & Pick<Delivery, "store" | "pickup_name" | "assigned_driver">;
+export const COLUMNAS_DE_HOY = COLUMNAS_QUE_DECIDEN + ", store, pickup_name, assigned_driver";
+/** «alcance»: de qué órdenes habla la cuenta. «porSalir» incluye las que no tienen chofer. */
+export interface MiDia { alcance: "mias" | "tienda" | "todas"; tienda: string | null; total: number; entregadas: number; enCamino: number; porSalir: number; sinChofer: number }
+const CUENTAN_HOY: ReadonlySet<string> = new Set(["pending", "pending_material", "approved", "fulfilling", "ready", "picked_up", "delivered"]);
+
+/** Las tiendas que van con la mía (mismo «group» en Ajustes), o null si no tengo una de las de Ajustes. */
+export function misTiendas(tienda: string | null, a: AjustesDeEntregas): ReadonlySet<string> | null {
+  const limpias = (a.stores ?? []).map((s) => ({ nombre: s.name.trim(), grupo: limpio(s.group) ?? s.name.trim() }));
+  const mia = limpias.find((s) => s.nombre === limpio(tienda));
+  return mia ? new Set(limpias.filter((s) => s.grupo === mia.grupo).map((s) => s.nombre)) : null;
+}
+/** Las de hoy: ventas y choferes, las suyas; quien tiene tienda, las de su tienda (como el resumen de iFloor, 455); los demás, todas las que la base les da. */
+export function cuentaMiDia(yo: Yo, a: AjustesDeEntregas, filas: readonly OrdenDeHoy[]): MiDia {
+  const tiendas = misTiendas(yo.store, a);
+  const alcance = yo.role === "sales" || yo.role === "driver" ? "mias" : tiendas ? "tienda" : "todas";
+  const entra = (d: OrdenDeHoy): boolean => CUENTAN_HOY.has(d.stage) && puedoAbrir(yo, d)
+    && (alcance === "todas" || (alcance === "mias" ? yo.role === "sales" || d.assigned_driver === yo.nombre : !!tiendas?.has(limpio(d.store) ?? limpio(d.pickup_name) ?? "")));
+  const suyas = filas.filter(entra), cuantas = (f: (d: OrdenDeHoy) => boolean) => suyas.filter(f).length;
+  const porSalir = (d: OrdenDeHoy) => d.stage !== "delivered" && d.stage !== "picked_up";
+  return { alcance, tienda: alcance === "tienda" ? limpio(yo.store) : null, total: suyas.length, entregadas: cuantas((d) => d.stage === "delivered"), enCamino: cuantas((d) => d.stage === "picked_up"),
+    porSalir: cuantas(porSalir), sinChofer: cuantas((d) => porSalir(d) && !limpio(d.assigned_driver)) };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Rutas
 // ---------------------------------------------------------------------------------------------------------------------

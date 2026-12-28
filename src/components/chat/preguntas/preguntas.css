@@ -1,0 +1,29 @@
+/* iFloor Chat · lo que contesta iFloor, encima del cuadro de escribir. Colores de globals.css y los --chat-* del marco. */
+.chat-respuesta { display: flex; flex-direction: column; flex: none; min-height: 0; max-height: min(46dvh, 420px); margin: 0 18px 6px; padding: 10px 12px; border: 1px dashed var(--chat-campo); border-radius: 12px; background: var(--paper); font-size: 14.5px; line-height: 1.45; }
+.chat-respuesta > header { flex: none; display: flex; align-items: center; gap: 8px; }
+.chat-respuesta > header p { flex: 1; min-width: 0; }
+.chat-respuesta > header small { margin-left: 4px; color: var(--ink-soft); font-size: 13px; }
+.chat-respuesta .chat-foto-bot { width: 28px; height: 28px; }
+.chat-respuesta-pregunta { flex: none; margin: 4px 0; color: var(--ink-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-respuesta-cuerpo { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.chat-respuesta-lista li { display: flex; align-items: center; gap: 8px; }
+.chat-respuesta-lista .chat-fichas { flex: 0 1 340px; min-width: 0; }
+.chat-respuesta-lista .chat-ficha { flex-basis: 100%; }
+.chat-respuesta-lista .btn { flex: none; white-space: nowrap; }
+.chat-respuesta-ayuda li { padding: 3px 0; }
+.chat-respuesta-ayuda code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-size: 13px; white-space: nowrap; }
+
+/* Los comandos, mientras se escribe la primera palabra. */
+.chat-comandos { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 100%; }
+.chat-comandos button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--text); font-size: 13.5px; }
+.chat-comandos button:hover { border-color: var(--chat-campo); }
+
+@media (max-width: 899px) {
+  .chat-respuesta { margin: 0 10px 6px; }
+  .chat-comandos button { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .chat-respuesta-lista li { flex-direction: column; align-items: stretch; gap: 2px; padding-bottom: 8px; }
+  .chat-respuesta-lista .chat-fichas { flex-basis: auto; }
+  .chat-respuesta-lista .btn { align-self: flex-start; }
+}

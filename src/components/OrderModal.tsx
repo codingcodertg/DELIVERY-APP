@@ -27,6 +27,7 @@ import { FranjasDelDia } from "@/components/FranjasDelDia";
 import { esEnvioDeBorrador, etapaAlEnviar } from "@/lib/enviar-borrador";
 import { DIAS_DE_BORRADOR, esMia } from "@/lib/ordenes-visibles";
 import { ReprogramarOrden } from "@/components/ReprogramarOrden";
+import { HablarDeEsto } from "@/components/chat/hablar/HablarDeEsto";
 import { EditarCargas } from "@/components/EditarCargas";
 import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
@@ -2432,6 +2433,11 @@ export function OrderModal({
           {!editing && existing && puedeReprogramar(me.role, stage, esMia(existing, me)) && (
             <span style={{ flex: "0 0 auto" }} data-reprogramar-en-ficha>
               <ReprogramarOrden pedido={existing} rol={me.role} lang={lang} t={t} reprogramarOrden={reprogramarOrden} notify={notify} />
+            </span>
+          )}
+          {!editing && existing && !teaching && (
+            <span className="hablar-hueco" style={{ flex: "0 0 auto" }}>
+              <HablarDeEsto orden={existing} stores={settings.stores} yo={me.id} />
             </span>
           )}
           {/* «📅 Pedir para hoy» (D-560, 176): ventas, Office y gerente piden que la orden pase a otro día y a un chofer;
