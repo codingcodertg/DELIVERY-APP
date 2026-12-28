@@ -150,7 +150,7 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   const envia = () => {
     if (!puede) return;
     const registros = elegidos.map((x) => x.registro);
-    for (const x of elegidos) etiquetas.set(claveDeRegistro(x.registro), x.etiqueta);
+    for (const x of elegidos) if (!x.generica) etiquetas.set(claveDeRegistro(x.registro), x.etiqueta);
     onEnviar({
       texto: cuerpoQueSale(borrador.texto, registros, lang), registros, menciones: mencionesDelTexto(borrador.texto, borrador.elegidas),
       adjuntos: archivos.flatMap((x) => x.subido ?? []), tambien: !!casilla && tambien,

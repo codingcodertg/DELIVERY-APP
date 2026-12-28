@@ -9,7 +9,8 @@ import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cabeLaReaccion } from "@/lib/chat/reacciones";
 import type { Registro } from "@/lib/chat/registros";
 import { entraEnElGeneral } from "./general";
-import { estadoInicial, mensajeAMano, reductor, type Accion, type EstadoDelChat, type Pendiente } from "./reductor";
+import type { Guardado, PendienteGuardado } from "./guardado";
+import { estadoInicial, mensajeAMano, pendientesDe, reductor, type Accion, type EstadoDelChat, type Pendiente } from "./reductor";
 import { ritmoDeLeido } from "./ritmo";
 
 /**
@@ -42,17 +43,17 @@ function deUnaEnUna(hazla: () => Promise<void>) {
 
 /**
  * «hilo»: el que está abierto en el panel. «tapada»: el panel ocupa la pantalla entera (teléfono), así que lo que llegue a la
- * conversación de debajo no se está viendo.
+ * conversación de debajo no se está viendo. «escrito»: los que no salieron la última vez, y dónde se guardan los de ahora.
  */
-export function useChat(yo: string, abierta: string | null, hilo: string | null = null, tapada = false) {
-  const [estado, setEstado] = useState<EstadoDelChat>(() => estadoInicial(yo));
+export function useChat(yo: string, abierta: string | null, hilo: string | null = null, tapada = false, escrito?: { fallidos: readonly PendienteGuardado[]; guardado: Guardado }) {
+  const [estado, setEstado] = useState<EstadoDelChat>(() => reductor(estadoInicial(yo), { t: "restaurar", fallidos: escrito?.fallidos ?? [] }));
   /** La conversación abierta cuya raya «Nuevos» ya está fijada: hasta entonces no se pinta ni se marca nada. */
   const [marcada, setMarcada] = useState<string | null>(null);
   /** Lo último que envié, mientras se pueda deshacer. */
   const [reciente, setReciente] = useState<{ c: string; id: string; cuerpo: string; menciones: string[]; hilo?: string | null; registros?: Registro[] } | null>(null);
 
   // Lo que las respuestas de la red necesitan leer al llegar, siempre al día (no lo que había al salir la llamada).
-  const v = useRef({ estado, abierta, marcada, alFinal: false, pausada: null as string | null, vivo: true, hilo, tapada, hiloAlFinal: false });
+  const v = useRef({ estado, abierta, marcada, alFinal: false, pausada: null as string | null, vivo: true, hilo, tapada, hiloAlFinal: false, guardado: escrito?.guardado });
   v.current.abierta = abierta;
   v.current.hilo = hilo;
   v.current.tapada = tapada;
@@ -64,6 +65,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       if (!v.current.vivo) return;
       v.current.estado = reductor(v.current.estado, a);
       setEstado(v.current.estado);
+      v.current.guardado?.fallidos(pendientesDe(v.current.estado));
     };
     const ritmo = ritmoDeLeido((c, hasta) => fuente.marcarLeido(c, hasta));
     const enfocada = () => document.visibilityState === "visible" && document.hasFocus();
@@ -363,7 +365,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
             ...(p.hilo_de ? { hilo_de: p.hilo_de, tambien_al_canal: !!p.tambien_al_canal } : {}), ...(p.adjuntos?.length ? { adjuntos: p.adjuntos } : {}),
             ...(p.registros?.length ? { registros: p.registros } : {}) });
           despacha({ t: "confirmado", c, id: r.id, seq: r.seq, creado_en: r.creado_en, autor_nombre: s().personas.get(yo)?.full_name ?? "" });
-          if (!v.current.vivo) return;
+          if (!v.current.vivo) { v.current.guardado?.quita(r.id); return; }   // salió con el chat ya cerrado
           if (p.adjuntos?.length) void leeAdjuntos([r.id]);
           if (p.hilo_de && !s().misHilos?.some((h) => h.raiz_id === p.hilo_de)) void misHilos();   // al responder, lo sigo
           clearTimeout(relojDeDeshacer);

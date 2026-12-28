@@ -54953,6 +54953,13 @@ conversación, aunque no siga el hilo. Antes salía en la conversación y no avi
 **Cambio:** `DETALLE_DEL_AVISO` pasa de «neutro» a «texto»: autor (y #canal) y los primeros 140 caracteres; si solo hay archivos, «Envió un archivo».
 **Qué supone:** el texto se ve en la pantalla bloqueada y pasa por el servicio de avisos de cada teléfono o navegador. Un mensaje borrado antes de que salga el aviso no se manda; el que ya salió no se retira.
 
+## D-NEXT · Chat: lo escrito y sin enviar no se pierde al salir del chat ni al recargar; contraste de las iniciales (2026-12-27, sin migración)
+
+**Qué pasaba:** un mensaje en «No se envió» y un borrador vivían en la memoria de la pantalla: al volver o recargarse la página desaparecían.
+**Ahora:** se guardan en `sessionStorage`, una clave por persona; la pantalla de entrada lo borra todo. El que no salió vuelve con su mismo id, así que reintentar no duplica, y no se reintenta solo.
+**Límites:** al cerrar la pestaña o la app se pierde. No vuelven los archivos de un borrador, la casilla «Enviar también al canal» ni una edición a medias.
+**De paso:** las iniciales llevan un tono de `chat.css` con contraste de más de 5:1, y la franja sin red dice «aparecerán».
+
 ## D-NEXT · Avisos: revocar un dispositivo quita también la app de Android, y los registros de antes reciben el texto neutro (2026-12-27, sin migración)
 
 **Por qué:** el aviso del chat ya enseña el mensaje, y había dos teléfonos que podían enseñárselo a otra persona: el revocado en Security, porque solo se borraba su suscripción web, y el que cambió de manos antes de que el registro lo cambiara de dueño.

@@ -3,12 +3,17 @@ import { claveDeRegistro, fraseDe, metaDeRegistros, textoVisible, TOPE_DE_REGIST
 import type { OrdenBreve } from "@/lib/chat/registros-fuente";
 import type { Traduce } from "@/lib/chat/vista";
 import { fmtDateShort, shiftDateISO } from "@/lib/utils";
+import type { Leido } from "./vista-de-registros";
 
 /**
  * Las órdenes y rutas elegidas en el cuadro de escribir, sin React ni red: qué entra, con qué nombre se ve, qué ofrece el «+» y
  * qué cuerpo sale. La etiqueta es solo para la tira de quien escribe: con el mensaje viaja el registro y nada más.
  */
-export interface RegistroElegido { registro: Registro; etiqueta: string }
+export interface RegistroElegido {
+  registro: Registro; etiqueta: string;
+  /** Volvió de lo guardado, que no lleva nombres: la etiqueta es la neutra hasta que se lea la suya. */
+  generica?: true;
+}
 type Idioma = "en" | "es";
 
 /** Cuántos caben todavía, entre órdenes y rutas. */
@@ -33,6 +38,12 @@ export const etiquetaDeRuta = (chofer: string, dia: string, hoy: string, t: Trad
 /** Al deshacer, si no se sabe con qué nombre se eligió. */
 export const etiquetaGenerica = (r: Registro, hoy: string, t: Traduce, lang: Idioma): string =>
   (r.t === "orden" ? t("Order", "Orden") : t("Route", "Ruta") + " · " + diaEnPalabras(r.dia, hoy, t, lang));
+
+/** La suya, ya leída con la sesión de quien mira. null: aún no llega, falló o no la puede ver. */
+export function etiquetaLeida(x: Leido, hoy: string, t: Traduce, lang: Idioma): string | null {
+  if (x.es === "orden") return x.vista.ve ? etiquetaDeOrden(x.vista.orden.numero, t) : null;
+  return x.es === "ruta" && x.vista.ve ? etiquetaDeRuta(x.vista.resumen.chofer.nombre, x.vista.resumen.dia, hoy, t, lang) : null;
+}
 
 // ---- El menú «+» ----
 export type ClaveDeEntrada = "archivo" | "camara" | "fotos" | "archivos" | "orden" | "ruta";
