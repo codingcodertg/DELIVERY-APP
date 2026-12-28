@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { olvidaTodosLosDe } from "@/lib/avisos-web/olvida";
 import { COOKIE_ENSENANZA, valorDeEnsenanza } from "@/lib/ensenanza-general";
+import { marcaDeLaApp } from "@/lib/avisos-web/estado-de-dispositivos";
 import { endpointDePush } from "@/lib/clockin/endpoint-push";
 import { MARCA_ANDROID } from "@/lib/push-de-avisos";
 import { idDeDispositivoValido } from "@/lib/security/reglas";
@@ -45,19 +46,22 @@ const paraLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 const tabla = () => createAdminClient().schema("clockin").from("push_subscriptions");
 
 /** Pone el token de la app de Android a nombre de `userId`, aunque antes fuera de otra persona (el teléfono cambió de manos). */
-export async function guardaTokenDeApp(userId: string, token: string): Promise<boolean> {
+export async function guardaTokenDeApp(userId: string, token: string, dispositivo: string): Promise<boolean> {
   const { error } = await createAdminClient().from("device_tokens").upsert(
-    { token, user_id: userId, platform: "android", updated_at: new Date().toISOString() }, { onConflict: "token" },
+    { token, user_id: userId, platform: marcaDeLaApp(dispositivo), updated_at: new Date().toISOString() }, { onConflict: "token" },
   );
   if (error) console.error("[avisos-web] no se guardó el teléfono", error.code ?? error.message);
   return !error;
 }
 
-/** ¿El admin revocó este dispositivo en Security? Entonces no vuelve a apuntarse solo. */
-export async function dispositivoRevocado(id: string | null | undefined): Promise<boolean> {
-  if (!idDeDispositivoValido(id)) return false;
-  const { data } = await createAdminClient().from("security_devices").select("status").eq("id", id).maybeSingle();
-  return data?.status === "revoked";
+/** ¿Puede este dispositivo recibir avisos? Solo «vale» si Security lo conoce y no está revocado. Si no se pudo leer, no se sabe. Nunca lanza. */
+export async function estadoParaAvisos(id: string): Promise<"vale" | "revocado" | "no-se-sabe"> {
+  try {
+    const { data, error } = await createAdminClient().from("security_devices").select("status").eq("id", id).maybeSingle();
+    return error || !data ? "no-se-sabe" : data.status === "revoked" ? "revocado" : "vale";
+  } catch {
+    return "no-se-sabe";
+  }
 }
 
 /** Guarda la suscripción a nombre de `userId`, aunque antes fuera de otra persona. Devuelve el id de la fila, o null. */
@@ -106,15 +110,55 @@ export async function borraSusAparatos(userId: string): Promise<boolean> {
   return olvidaTodosLosDe(userId);
 }
 
-/** La de un dispositivo que el admin revocó o borró en Security. */
-export async function borraDelDispositivo(dispositivo: string): Promise<boolean> {
-  if (!idDeDispositivoValido(dispositivo)) return false;
+/**
+ * Las personas que usaron ESE dispositivo, sea lo que sea: su agente lo manda el propio aparato y aquí no decide nada.
+ * `null`: no se pudo saber. Para borrar un dispositivo se pregunta ANTES: sus filas de uso se van con él.
+ */
+export async function personasConLaApp(dispositivo: string): Promise<string[] | null> {
+  if (!idDeDispositivoValido(dispositivo)) return null;
   try {
-    const { error } = await tabla().delete().like("endpoint", "%#%." + paraLike(dispositivo));
-    return !error;
+    const admin = createAdminClient();
+    const [d, u] = await Promise.all([
+      admin.from("security_devices").select("first_user_id, last_user_id").eq("id", dispositivo).maybeSingle(),
+      admin.from("security_device_users").select("user_id").eq("device_id", dispositivo),
+    ]);
+    if (d.error || u.error || !d.data) return null;
+    const fila = d.data as { first_user_id: string | null; last_user_id: string | null };
+    const ids = [fila.first_user_id, fila.last_user_id, ...((u.data ?? []) as { user_id: string }[]).map((x) => x.user_id)];
+    return [...new Set(ids.filter((x): x is string => !!x))];
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Limpieza de un dispositivo que el admin revocó o borró en Security: su suscripción web, su registro de la app de Android, y los
+ * que no dicen en qué dispositivo están de todas las personas que lo usaron, porque alguno puede ser el suyo. Los teléfonos que
+ * siguen valiendo se vuelven a apuntar al abrir la app o volver a ella (`registro.ts`). Que quede una fila no enseña nada: a un
+ * revocado no se le manda (`tratoDeCada`). En modo enseñanza no se tocan los tokens, por lo mismo que en `borraSusAparatos`.
+ * `false`: algo no se pudo quitar.
+ */
+export async function borraDelDispositivo(dispositivo: string, personas?: string[] | null): Promise<boolean> {
+  if (!idDeDispositivoValido(dispositivo)) return false;
+  const web = async () => !(await tabla().delete().like("endpoint", "%#%." + paraLike(dispositivo))).error;
+  const app = async () => {
+    if (valorDeEnsenanza((await cookies()).get(COOKIE_ENSENANZA)?.value)) return true;
+    const tokens = () => createAdminClient().from("device_tokens").delete();
+    const quienes = personas === undefined ? await personasConLaApp(dispositivo) : personas;
+    const suyo = await tokens().eq("platform", marcaDeLaApp(dispositivo));
+    const sinId = quienes?.length ? await tokens().eq("platform", "android").in("user_id", quienes) : null;
+    return !suyo.error && !sinId?.error && quienes !== null;
+  };
+  // Que falle una no deja la otra sin borrar.
+  const hechas = await Promise.all([web, app].map((f) => f().catch(() => false)));
+  return hechas.every(Boolean);
+}
+
+/** La suscripción que presenta un dispositivo revocado. Con sus claves, que solo tiene ese navegador: el endpoint a secas no basta. Nunca lanza. */
+export async function borraLaPresentada(sub: Sub): Promise<void> {
+  try {
+    await tabla().delete().like("endpoint", paraLike(sub.endpoint) + "%").eq("p256dh", sub.p256dh).eq("auth", sub.auth);
+  } catch { /* el envío tampoco le manda */ }
 }
 
 export async function borraPorId(id: string): Promise<void> {

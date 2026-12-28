@@ -7,7 +7,7 @@ import type { OrdenBreve } from "@/lib/chat/registros-fuente";
 import { PrefsConIdioma } from "@/lib/prefs";
 import { ProveedorDelEntorno, type Entorno } from "../Comunes";
 import { CuadroDeEscribir, type Borrador } from "../CuadroDeEscribir";
-import { agrega, alternaMarca, claveDeBusqueda, cuerpoQueSale, cupoDe, diaEnPalabras, entradasDelMas, etiquetaDeOrden, etiquetaDeRuta, etiquetaGenerica, loQueVuelve, quita, type RegistroElegido } from "./elegidos";
+import { agrega, alternaMarca, claveDeBusqueda, cuerpoQueSale, cupoDe, diaEnPalabras, entradasDelMas, etiquetaDeOrden, etiquetaDeRuta, etiquetaGenerica, etiquetaLeida, loQueVuelve, quita, type RegistroElegido } from "./elegidos";
 import { ElegirOrden } from "./ElegirOrden";
 import { ElegirRuta } from "./ElegirRuta";
 
@@ -92,6 +92,14 @@ describe("el cuerpo que sale", () => {
     expect(esSoloRegistros({ cuerpo: solo, meta: metaDeRegistros(uno) })).toBe(true);
     expect(cuerpoQueSale("", uno, "en")).not.toBe(solo);
     expect(cuerpoQueSale("", [], "es")).toBe("");
+  });
+});
+
+describe("lo que volvió de lo guardado", () => {
+  it("toma su nombre al leerse; mientras no llega, si falla o si no la puede ver, se queda el neutro", () => {
+    expect(etiquetaLeida({ es: "orden", vista: { ve: true, orden: breve(1) } }, HOY, es, "es")).toBe("Orden DEMO-1");
+    expect(etiquetaLeida({ es: "ruta", vista: { ve: true, resumen: { chofer: { id: id(1), nombre: "Bruno Ejemplo" }, dia: HOY, paradas: 2 } } }, HOY, es, "es")).toBe("Ruta · Bruno Ejemplo · hoy");
+    for (const x of [{ es: "cargando" }, { es: "fallo" }, { es: "orden", vista: { ve: false } }, { es: "ruta", vista: { ve: false } }] as const) expect(etiquetaLeida(x, HOY, es, "es")).toBeNull();
   });
 });
 

@@ -54952,3 +54952,21 @@ conversación, aunque no siga el hilo. Antes salía en la conversación y no avi
 **Pidió:** el dueño: «en las notificaciones en vez de decir new message que muestre el actual message».
 **Cambio:** `DETALLE_DEL_AVISO` pasa de «neutro» a «texto»: autor (y #canal) y los primeros 140 caracteres; si solo hay archivos, «Envió un archivo».
 **Qué supone:** el texto se ve en la pantalla bloqueada y pasa por el servicio de avisos de cada teléfono o navegador. Un mensaje borrado antes de que salga el aviso no se manda; el que ya salió no se retira.
+
+## D-NEXT · Chat: lo escrito y sin enviar no se pierde al salir del chat ni al recargar; contraste de las iniciales (2026-12-27, sin migración)
+
+**Qué pasaba:** un mensaje en «No se envió» y un borrador vivían en la memoria de la pantalla: al volver o recargarse la página desaparecían.
+**Ahora:** se guardan en `sessionStorage`, una clave por persona; la pantalla de entrada lo borra todo. El que no salió vuelve con su mismo id, así que reintentar no duplica, y no se reintenta solo.
+**Límites:** al cerrar la pestaña o la app se pierde. No vuelven los archivos de un borrador, la casilla «Enviar también al canal» ni una edición a medias.
+**De paso:** las iniciales llevan un tono de `chat.css` con contraste de más de 5:1, y la franja sin red dice «aparecerán».
+
+## D-NEXT · Avisos: revocar un dispositivo quita también la app de Android, y los registros de antes reciben el texto neutro (2026-12-27, sin migración)
+
+**Por qué:** el aviso del chat ya enseña el mensaje, y había dos teléfonos que podían enseñárselo a otra persona: el revocado en Security, porque solo se borraba su suscripción web, y el que cambió de manos antes de que el registro lo cambiara de dueño.
+**Se decide al mandar** (`tratoDeCada`, dentro de `repartePush`, por donde pasan todos los avisos): se lee en Security el dispositivo de cada registro. Revocado: nada, tampoco órdenes. Sin id, o sin fila en Security: las órdenes y rutas salen igual, y el chat sin autor ni mensaje. Con id pero sin poder leerlo, ni al segundo intento: «Tienes un aviso nuevo» para cualquier aviso. Vale para la app de Android, los navegadores y el iPhone. Una fila que sobre no enseña nada: los borrados son limpieza.
+**De dónde sale el id:** los navegadores ya lo llevaban en el `endpoint`; la app de Android lo guarda ahora en `device_tokens.platform` (`android.<id>`). Coste: una lectura por envío, por llave primaria, sin escribir nada.
+**Al revocar** se borran los registros de ese dispositivo y los que no dicen cuál es de quienes lo usaron; esos teléfonos se apuntan solos al abrir la app o volver a ella (si pasaron 15 minutos del último registro). **Para apuntarse** hace falta que Security conozca el dispositivo y no lo tenga revocado; si no se puede comprobar, se reintenta en la siguiente pantalla.
+**Uno revocado ya no se puede borrar de la lista:** esa fila es lo único que lo recuerda. Solo se borra uno pendiente, y uno pendiente ahora también se puede revocar (antes solo se podía aprobar o borrar).
+**Lo que esto no hace:** revocar no cierra la sesión del teléfono. Con la regla de dispositivos apagada, y siempre para admin, almacén y choferes, el revocado sigue entrando al hub y al chat. A un teléfono perdido hay que cerrarle además las sesiones a la persona, en Security.
+**Registros de antes:** no llevan id, así que del chat reciben el texto neutro hasta que se abra la app o la web. No se borra ninguno. Vale también para el chat de siempre.
+**Descartado:** una columna nueva en `device_tokens` (migración 459): la marca en `platform` hace lo mismo sin dos caminos en el código.

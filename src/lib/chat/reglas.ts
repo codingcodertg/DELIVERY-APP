@@ -157,8 +157,8 @@ export function leeAccionDeConversacion(x: unknown): AccionDeConversacion | null
 
 /**
  * Qué se lee en la pantalla bloqueada. «neutro»: que hay un mensaje, sin decir de quién ni qué dice. «texto»: el autor y
- * el principio del mensaje. En «texto» desde el 2026-12-27: lo pidió el dueño, y el teléfono que cambia de manos ya cambia
- * de dueño en device_tokens.
+ * el principio del mensaje. En «texto» desde el 2026-12-27, porque lo pidió el dueño. A un aparato que Security no
+ * conoce le llega `neutro`, y a uno revocado, nada (`avisos-web/estado-de-dispositivos.ts`).
  */
 export type DetalleDelAviso = "neutro" | "texto";
 export const DETALLE_DEL_AVISO: DetalleDelAviso = "texto";
@@ -197,6 +197,7 @@ function visible(d: DatosDelTexto, detalle: DetalleDelAviso): { title: string; b
 export function textoDelAviso(d: DatosDelTexto, detalle: DetalleDelAviso = DETALLE_DEL_AVISO) {
   return {
     ...visible(d, detalle),
+    ...(detalle === "texto" ? { neutro: visible(d, "neutro") } : {}),
     url: urlDeConversacion(d.conversacion_id, d.mensaje_id),
     tag: "chat:" + d.conversacion_id,
     data: { kind: "chat", c: d.conversacion_id, m: d.mensaje_id },

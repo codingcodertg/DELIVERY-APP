@@ -35,6 +35,13 @@ const aqui = () => !DEMO && isNativeApp();
 export function PushRegistrar() {
   const ruta = usePathname();
   useEffect(() => { if (aqui()) void registro.ponAlDia(); }, [ruta]);
+  // Back in the app without a reload: Android can keep the page alive for days.
+  useEffect(() => {
+    if (!aqui()) return;
+    const vuelve = () => { if (document.visibilityState === "visible") void registro.ponAlDia(); };
+    document.addEventListener("visibilitychange", vuelve);
+    return () => document.removeEventListener("visibilitychange", vuelve);
+  }, []);
   return null;
 }
 

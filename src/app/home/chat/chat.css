@@ -6,6 +6,16 @@
   --chat-campo: color-mix(in srgb, var(--ink-soft) 55%, var(--card));
   --chat-barra-suave: color-mix(in srgb, white 12%, transparent);
   --chat-sombra: 0 10px 30px color-mix(in srgb, black 20%, transparent);
+  /* Las iniciales: los siete colores de siempre del hub, oscurecidos lo justo para el blanco de encima (4,5:1 o más en los dos temas). */
+  --chat-foto-0: color-mix(in srgb, var(--accent) 78%, black);
+  --chat-foto-1: color-mix(in srgb, var(--purple) 92%, black);
+  --chat-foto-2: color-mix(in srgb, var(--teal) 86%, black);
+  --chat-foto-3: color-mix(in srgb, var(--amber) 62%, black);
+  --chat-foto-4: color-mix(in srgb, var(--green) 78%, black);
+  --chat-foto-5: color-mix(in srgb, var(--red) 88%, black);
+  --chat-foto-6: color-mix(in srgb, var(--ink) 78%, white);
+  /* Un canal silenciado se ve apagado, pero se lee: el gris solo no llegaba a 4,5:1 sobre el fondo de la lista. */
+  --chat-callada: color-mix(in srgb, var(--gray) 72%, var(--text));
   flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); color: var(--text);
 }
 /* La pantalla ocupa justo lo que queda bajo un aviso de versión nueva, si lo hay; --chat-alto lo pone el teclado del teléfono. */
@@ -37,6 +47,13 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-icono:hover { background: var(--card-hover); color: var(--text); }
 .chat-icono.peligro:hover { color: var(--red-chip-text); }
 .chat-foto { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 8px; color: var(--chat-sobre); font-size: 13px; font-weight: 700; background-size: cover; background-position: center; }
+.chat-foto[data-tono="0"] { background: var(--chat-foto-0); }
+.chat-foto[data-tono="1"] { background: var(--chat-foto-1); }
+.chat-foto[data-tono="2"] { background: var(--chat-foto-2); }
+.chat-foto[data-tono="3"] { background: var(--chat-foto-3); }
+.chat-foto[data-tono="4"] { background: var(--chat-foto-4); }
+.chat-foto[data-tono="5"] { background: var(--chat-foto-5); }
+.chat-foto[data-tono="6"] { background: var(--chat-foto-6); }
 .chat-foto.chica { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
 .chat-signo { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; color: var(--ink-soft); }
 .chat-signo-grupo { border-radius: 6px; background: var(--line); color: var(--text); font-size: 11px; font-weight: 700; }
@@ -81,7 +98,7 @@ body:has(.chat-marco) { display: flex; flex-direction: column; height: var(--cha
 .chat-fila:hover, .chat-lado-explorar:hover { background: var(--line); }
 .chat-fila-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-fila.nueva { color: var(--text); font-weight: 700; }
-.chat-fila.callada { color: var(--gray); }
+.chat-fila.callada { color: var(--chat-callada); }
 .chat-fila-callada { flex: none; display: inline-grid; place-items: center; }
 .chat-fila-hilos { margin-bottom: 12px; }
 .chat-fila-caja { position: relative; }

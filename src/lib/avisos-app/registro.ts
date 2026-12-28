@@ -1,7 +1,9 @@
 /**
  * A nombre de quién está este teléfono (la app de Android). Sin React y con todo por parámetro, para probar el ciclo entero
  * en node. Una instancia por página: el token y el dueño se recuerdan mientras la página viva, y se vuelve a guardar en
- * cada arranque, porque Firebase cambia el token (reinstalación, teléfono nuevo, mucho tiempo sin usarlo).
+ * cada arranque, porque Firebase cambia el token (reinstalación, teléfono nuevo, mucho tiempo sin usarlo). Y cada
+ * `VIGENCIA_MS` al volver a la app o cambiar de pantalla: al revocar un dispositivo en Security se borran los registros de
+ * quienes lo usaron, y un teléfono que sigue valiendo no se entera; Android puede tener la página viva muchos días.
  *
  * Nada de aquí lanza ni enseña un error: la campana de la app funciona igual sin esto.
  */
@@ -10,6 +12,7 @@ export const RUTA_DE_AVISOS_APP = "/api/push/app";
 const RUTA_DEL_OLVIDO = "/api/push/web";
 /** «Aquí hay un teléfono registrado»: sin sesión, el servidor lo olvida una vez y no en cada carga del login. */
 const MARCA = "rtg_avisos_app";
+export const VIGENCIA_MS = 15 * 60_000;
 const LIMITE_MS = 15_000, LIMITE_AL_SALIR_MS = 4000;
 /** La prueba sale unos segundos después: da tiempo a salir de la app y verla como cualquier otro aviso. */
 const LIMITE_DE_LA_PRUEBA_MS = 30_000;
@@ -31,6 +34,7 @@ export interface Entorno {
 export function creaRegistro(e: Entorno) {
   let token: string | null = null;
   let de: string | null = null;
+  let guardado = 0;
   let escucha = false;
   let tocaPedir = false;
   let cola: Promise<void> = Promise.resolve();
@@ -59,17 +63,18 @@ export function creaRegistro(e: Entorno) {
       if (hayMarca() && (await pide(RUTA_DEL_OLVIDO, "DELETE", {}, LIMITE_MS))) marca(false);
       return;
     }
-    if ((escucha && (!token || de === yo)) || !(await e.puede())) return;
+    const alDia = () => de === yo && Date.now() - guardado < VIGENCIA_MS;
+    if ((escucha && (!token || alDia())) || !(await e.puede())) return;
     if (!escucha) {
       const conPermiso = tocaPedir;
       tocaPedir = false;
       escucha = await e.registra((t) => { if (t !== token) { token = t; de = null; } void ponAlDia(); }, conPermiso);
       // El token llega después, por el aviso de Android, y vuelve a pasar por aquí.
     }
-    if (!token || de === yo) return;
+    if (!token || alDia()) return;
     marca(true);
     const enviado = token;
-    if ((await pide(RUTA_DE_AVISOS_APP, "POST", { token: enviado }, LIMITE_MS)) && token === enviado) de = yo;
+    if ((await pide(RUTA_DE_AVISOS_APP, "POST", { token: enviado }, LIMITE_MS)) && token === enviado) { de = yo; guardado = Date.now(); }
   }
 
   /** De uno en uno: dos a la vez escucharían dos veces. */

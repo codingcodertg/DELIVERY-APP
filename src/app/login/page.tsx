@@ -9,6 +9,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { VersionFooter } from "@/components/VersionFooter";
 import { destinoAlEntrar, RUTA_DE_ENTRADA } from "@/lib/auth-redirect";
 import { escribeEnsenanza, leeEnsenanza } from "@/lib/boton-general";
+import { olvidaTodo } from "@/components/chat/estado/guardado-claves";
 import {
   loadAccounts, saveAccounts, upsertAccount, removeAccount, type RememberedAccount,
 } from "@/lib/remembered-accounts";
@@ -34,6 +35,8 @@ export default function LoginPage() {
   // (localStorage) se apaga aquí, o la volvería a poner la siguiente pantalla (un chofer se quedó en práctica así).
   useEffect(() => {
     try { if (leeEnsenanza(localStorage)) escribeEnsenanza(localStorage, false, { doc: document, idioma: lang }); } catch { /* sin almacenamiento */ }
+    // Lo que quedara escrito y sin enviar en el chat es de quien salió: por aquí pasa toda salida.
+    try { olvidaTodo(sessionStorage); } catch { /* sin almacenamiento */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [mode, setMode] = useState<"signin" | "signup">("signin");

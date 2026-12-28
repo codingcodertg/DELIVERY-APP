@@ -28,7 +28,7 @@ beforeEach(() => {
 
 it("solo a quien toca el botón, con el texto y el destino de verdad", async () => {
   expect(await (await pide()).json()).toEqual({ enviados: 3 });
-  expect(manda.mock.calls.map((c) => c.slice(1))).toEqual([[YO, { title: "Persona Uno", body: "Hola", url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M } }]]);
+  expect(manda.mock.calls.map((c) => c.slice(1))).toEqual([[YO, { title: "Persona Uno", body: "Hola", neutro: { title: "iFloor Chat", body: "Mensaje nuevo en iFloor Chat" }, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M } }]]);
   expect(g.filtros).toContain("chat_miembros.user_id=" + YO);
 });
 it("quien no es administrador, o no tiene el chat, no", async () => {
