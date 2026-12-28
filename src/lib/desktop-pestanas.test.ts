@@ -211,3 +211,56 @@ describe("descanso del fichaje (1.7.1)", () => {
     expect(main).toMatch(/plegado \|\| descanso \|\| enLogin\(\) \|\| !input\.control/);
   });
 });
+
+describe("1.7.7: las recuperadas tienen nombre y se cargan solas", () => {
+  const abre = () => P.desdeGuardado({ urls: [INICIO, INICIO + "/chat", "https://rtg-hub.vercel.app/customers?cliente=Ana", "https://rtg-hub.vercel.app/erp"], activa: 1 }, esNuestro, INICIO);
+  type Pest = { id: number; dormida: boolean; porCargar: boolean };
+
+  it("el nombre sale de la ruta, sin nada de lo que lleve la dirección", () => {
+    const e = abre();
+    expect(e.pestanas.map((p: Pest) => P.rotulo(p).texto)).toEqual(["Order & Dispatch", "iFloor Chat", "RTG CUSTOMERS", "RTG Inventory"]);
+    expect(JSON.stringify(e.pestanas.map((p: Pest) => P.rotulo(p)))).not.toMatch(/Ana|https|Cargando…/);
+    for (const u of ["https://rtg-hub.vercel.app/?order=9", "https://rtg-hub.vercel.app/customersx"]) expect(P.nombreDeRuta(u)).toBe("Order & Dispatch");
+    expect(P.nombreDeRuta("roto")).toBe("RTG Hub");
+  });
+
+  it("de una en una, y no mientras otra carga", () => {
+    let e = abre();
+    e = P.activar(e, e.activa, 1);
+    const [principal, , clientes, erp] = e.pestanas;
+    expect(P.siguienteACargar(P.actualiza(e, principal.id, { carga: "cargando" }))).toBeNull();
+    expect(P.siguienteACargar(e)).toBe(clientes.id);
+    e = P.actualiza(e, clientes.id, { dormida: false, porCargar: false, carga: null });
+    expect(P.siguienteACargar(e)).toBe(erp.id);
+    expect(P.siguienteACargar(P.activar(e, erp.id, 2))).toBeNull();
+  });
+
+  it("con poca memoria se quedan en pausa, con su nombre, y no vuelven a la cola", () => {
+    expect([P.MEMORIA_PARA_CARGAR_MB - 1, P.MEMORIA_PARA_CARGAR_MB, undefined, NaN].map(P.cabeOtra)).toEqual([false, true, true, true]);
+    const e = P.dejaEnPausa(abre());
+    expect(P.siguienteACargar(e)).toBeNull();
+    expect(P.rotulo(e.pestanas[2])).toEqual({ texto: "RTG CUSTOMERS", pista: "RTG CUSTOMERS (en pausa: se carga al abrirla)" });
+  });
+
+  it("dormida por falta de memoria: no la despierta la cola", () => {
+    let e = P.nueva(P.crear(INICIO), INICIO + "/chat", { activar: false }).estado;
+    e = P.actualiza(e, e.pestanas[1].id, { dormida: true });
+    expect(P.siguienteACargar(e)).toBeNull();
+  });
+
+  it("un reintento solo; luego se pregunta si se está viendo, o lo dice la pestaña", () => {
+    expect(P.trasFallar({ intentos: 0, activa: true })).toBe("reintenta");
+    expect(P.trasFallar({ intentos: 0, activa: false })).toBe("reintenta");
+    expect(P.trasFallar({ intentos: 1, activa: true })).toBe("pregunta");
+    expect(P.trasFallar({ intentos: 1, activa: false })).toBe("fallo");
+    expect(P.rotulo({ url: INICIO + "/chat", titulo: "", carga: "fallo" }).texto).toBe("iFloor Chat · no cargó");
+  });
+
+  it("main.js: la cola espera a la principal y a que haya sesión, y al volver la red se reintentan las que fallaron", () => {
+    const main = readFileSync("desktop/main.js", "utf8");
+    expect(main).toContain("if (plegado || descanso || escondida || enLogin() || !cargaDe(estado.pestanas[0].id).abrio) return;");
+    expect(main).toContain("if (!cabeOtra(os.freemem() / 1048576)) {");
+    expect(main).toContain("() => { if (conPestanas) reintentaFallidas(); }");
+    expect(readFileSync("desktop/pestanas-barra.html", "utf8")).not.toContain("Cargando…");
+  });
+});

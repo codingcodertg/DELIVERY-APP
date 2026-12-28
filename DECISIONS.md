@@ -54924,3 +54924,12 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Capturas:** Electron 33 quita la protección contra capturas al mostrar una ventana escondida (electron#45844, arreglado desde la 34). Ahora se muestra transparente, se protege otra vez y entonces se ve; también se repone al restaurar o maximizar, y en las ventanas aparte. Medido leyendo la protección en Windows con una ventana fuera de la pantalla.
 **No cambia:** el cierre de las 20:00. Sin sesión no hay avisos.
 **No comprobado:** en Windows con la app instalada: el icono, los avisos reales, el arranque escondido y la actualización. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, con el icono y los diálogos simulados.
+
+## D-NEXT · App de Windows 1.7.7: las pestañas recuperadas tienen nombre y se cargan solas (2026-12-27, sin migración)
+El dueño: «muchas veces queda una tab y dice cargando en vez de que ya quede ahí». Al abrir la app, las pestañas guardadas nacían en pausa y sin título, y la barra ponía «Cargando…» hasta tocarlas. Además, una pestaña de fondo que fallaba se callaba, y tocarla no la volvía a pedir.
+
+**Ahora:** enseñan su nombre desde el principio, sacado de la ruta con una lista cerrada (no se guarda ningún título: podría llevar un cliente o una orden). Cuando la principal y la activa terminan, las demás se cargan de una en una. Con menos de 1,5 GB libres se quedan en pausa, con su nombre. Sin sesión o con la ventana escondida, la cola espera.
+
+**Si una falla, se cae o el sitio no contesta en 45 s,** se reintenta sola una vez. Después, la que se está viendo pregunta, y la de fondo dice «no cargó» y vuelve al tocarla o al volver la red. El tope nunca corta una página ya abierta ni una descarga.
+
+**No comprobado:** la app instalada ni el sitio real. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, contra un servidor de prueba.
