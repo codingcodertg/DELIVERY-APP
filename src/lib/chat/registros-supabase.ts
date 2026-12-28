@@ -6,10 +6,10 @@ import { ErrorDeChat } from "./contrato";
 import { claveDeRuta } from "./registros";
 import type { ChoferBreve, FuenteDeRegistros, OrdenBreve, OrdenVista, ResumenDeRutaVista } from "./registros-fuente";
 import {
-  COLUMNAS_DE_LA_LINEA, COLUMNAS_DE_LA_ORDEN, COLUMNAS_PRIVADAS_DE_LA_LINEA, COLUMNAS_QUE_DECIDEN, COLUMNAS_QUE_DECIDEN_LA_RUTA,
+  COLUMNAS_DE_HOY, COLUMNAS_DE_LA_LINEA, COLUMNAS_DE_LA_ORDEN, COLUMNAS_PRIVADAS_DE_LA_LINEA, COLUMNAS_QUE_DECIDEN, COLUMNAS_QUE_DECIDEN_LA_RUTA,
   OPCIONALES_DE_LA_LINEA, OPCIONALES_DE_LA_ORDEN, OPCIONALES_PRIVADAS_DE_LA_LINEA,
-  cuantasParadas, decideLaRuta, esEntreTiendas, filtroDeLasQueAbro, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer,
-  type AjustesDeEntregas, type LineaDeRuta, type OrdenDeRutaQueDecide, type OrdenQueDecide, type OrdenQueSeVe, type Yo,
+  cuantasParadas, cuentaMiDia, decideLaRuta, esEntreTiendas, filtroDeLasQueAbro, ordenBreve, paradasDeLaRuta, puedoAbrir, veoAlChofer,
+  type AjustesDeEntregas, type LineaDeRuta, type OrdenDeHoy, type OrdenDeRutaQueDecide, type OrdenQueDecide, type OrdenQueSeVe, type Yo,
 } from "./registros-reglas";
 
 /**
@@ -153,6 +153,19 @@ export function registrosDeSupabase(): FuenteDeRegistros {
 
   return {
     ordenes, buscaOrdenes, choferes,
+    async miDia(dia) {
+      const yo = await quienMira(), a = yo && (await ajustes(yo));
+      if (!yo || !a) return null;
+      const acota = filtroDeLasQueAbro(yo), leidas: OrdenDeHoy[] = [];
+      for (let desde = 0; ; desde += FILAS_POR_PAGINA) {
+        let q = deliveries(COLUMNAS_DE_HOY).eq("delivery_date", dia);
+        if (acota) q = q.or(acota);
+        const f = await filas<OrdenDeHoy>(q.order("id").range(desde, desde + FILAS_POR_PAGINA - 1));
+        if (!f) throw new ErrorDeChat("sin-conexion");
+        leidas.push(...f);
+        if (f.length < FILAS_POR_PAGINA) return cuentaMiDia(yo, a, leidas);
+      }
+    },
     async rutas(refs) {
       const res = new Map<string, ResumenDeRutaVista>(refs.map((r) => [claveDeRuta(r.chofer, r.dia), { ve: false }]));
       const todo = await decide(refs);

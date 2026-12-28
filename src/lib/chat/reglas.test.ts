@@ -11,9 +11,23 @@ describe("el texto del aviso", () => {
   const canal = { ...base, tipo: "canal" as const, nombre: "ventas" };
   const ids = { url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M } };
 
-  it("nace neutro", () => {
-    expect(DETALLE_DEL_AVISO).toBe("neutro");
-    expect(textoDelAviso(base)).toEqual(textoDelAviso(base, "neutro"));
+  const neutro = { title: "iFloor Chat", body: "Mensaje nuevo en iFloor Chat" };
+  it("enseña el mensaje (el dueño, 2026-12-27)", () => {
+    expect(DETALLE_DEL_AVISO).toBe("texto");
+    expect(textoDelAviso(base)).toEqual({ title: "Ana Prueba", body: "Hola", neutro, ...ids });
+  });
+  it("texto: lleva al lado el neutro de siempre, sin una palabra del mensaje, para los teléfonos de antes", () => {
+    for (const d of [base, canal, { ...canal, privado: false }, { ...base, es: false }]) {
+      const { title, body } = textoDelAviso(d, "neutro");
+      expect(textoDelAviso(d, "texto").neutro).toEqual({ title, body });
+      expect(textoDelAviso(d, "neutro")).not.toHaveProperty("neutro");
+    }
+  });
+  it("texto: un mensaje de solo archivos lo dice, en el idioma de quien lo recibe", () => {
+    for (const cuerpo of ["", "  \n"]) {
+      expect(textoDelAviso({ ...base, cuerpo })).toMatchObject({ title: "Ana Prueba", body: "Envió un archivo" });
+      expect(textoDelAviso({ ...base, cuerpo, es: false }).body).toBe("Sent a file");
+    }
   });
   it("neutro: directo, grupo y canal privado dicen solo que hay un mensaje, en el idioma de quien lo recibe", () => {
     for (const d of [base, { ...base, tipo: "grupo" as const }, canal]) {
@@ -36,7 +50,7 @@ describe("el texto del aviso", () => {
     }
   });
   it("texto: quién y el principio; en un canal, además #canal; un grupo no lleva nombre", () => {
-    expect(textoDelAviso(base, "texto")).toEqual({ title: "Ana Prueba", body: "Hola", ...ids });
+    expect(textoDelAviso(base, "texto")).toEqual({ title: "Ana Prueba", body: "Hola", neutro, ...ids });
     expect(textoDelAviso(canal, "texto").title).toBe("Ana Prueba · #ventas");
     expect(textoDelAviso({ ...base, tipo: "grupo" }, "texto").title).toBe("Ana Prueba");
   });

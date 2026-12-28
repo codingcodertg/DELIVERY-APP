@@ -151,6 +151,25 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Lo que se elige en otra pestaña se ve en todas (2026-12-27). Se lee lo que hay guardado ahora, no lo que trae el aviso: así dos
+  // cambios a la vez acaban iguales. Volver a guardar lo mismo no avisa a nadie, y a la base solo escribe quien eligió.
+  useEffect(() => {
+    const alCambiar = (e: StorageEvent) => {
+      if (e.key !== KEY) return;
+      try {
+        const crudo = localStorage.getItem(KEY);
+        const l = idiomaDeRtgPrefs(crudo);
+        const tema = preferenciaDeTemaGuardada(crudo, { sistemaOscuro: sistemaOscuro() });
+        if (l) { setLangState(l); copiaLocal(l); }
+        if (tema) setThemeElegido(tema);
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("storage", alCambiar);
+    return () => window.removeEventListener("storage", alCambiar);
+  }, []);
+
   // Apply + persist whenever they change. Se guarda el tema que se pinta, que con elección es lo elegido y
   // sin ella el de siempre (claro; oscuro en el escritorio, D-080). Desde D-530 es siempre claro u oscuro:
   // `system` ya no se escribe nunca. (Hasta D-530 se guardaba `themeElegido ?? theme`, porque lo elegido

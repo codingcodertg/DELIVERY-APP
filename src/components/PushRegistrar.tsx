@@ -35,6 +35,13 @@ const aqui = () => !DEMO && isNativeApp();
 export function PushRegistrar() {
   const ruta = usePathname();
   useEffect(() => { if (aqui()) void registro.ponAlDia(); }, [ruta]);
+  // Back in the app without a reload: Android can keep the page alive for days.
+  useEffect(() => {
+    if (!aqui()) return;
+    const vuelve = () => { if (document.visibilityState === "visible") void registro.ponAlDia(); };
+    document.addEventListener("visibilitychange", vuelve);
+    return () => document.removeEventListener("visibilitychange", vuelve);
+  }, []);
   return null;
 }
 
@@ -47,6 +54,10 @@ export function PidePermisoDeAvisos() {
   }, []);
   return null;
 }
+
+/** Personalizar: ask (if Android still lets us) and send a test to this phone only. */
+export const pideYRegistra = async (): Promise<void> => { await registro.entraDondeSePide(); registro.saleDeDondeSePide(); };
+export const pruebaEnEsteTelefono = () => registro.prueba();
 
 /** For the sign-out that does not go through `/auth/signout`. Never throws and never waits for long. */
 export async function olvidaEsteTelefonoAlSalir(): Promise<void> {

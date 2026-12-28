@@ -227,6 +227,28 @@ describe("leído hasta", () => {
   });
 });
 
+describe("mis avisos (450)", () => {
+  it("el valor general, y los hilos de una conversación hasta que vuelven al general", async () => {
+    const f = nueva();
+    const v = await canal(f, "ventas");
+    expect(await f.misAvisos()).toEqual({ canales: "menciones", hilos: true, hilos_en: {} });
+    await f.cambiarMisAvisos({ canales: "nada" });
+    await f.preferencias(v.conversacion_id, { avisos: "todo", avisos_hilos: false });
+    expect(await f.misAvisos()).toEqual({ canales: "nada", hilos: true, hilos_en: { [v.conversacion_id]: false } });
+    expect((await canal(f, "ventas")).avisos).toBe("todo");
+    await f.preferencias(v.conversacion_id, { avisos_hilos: null });
+    expect((await f.misAvisos())!.hilos_en).toEqual({});
+  });
+  it("sin la 450: null, y el nivel de cada canal se sigue guardando", async () => {
+    const f = nueva({ avisos: "falta" });
+    const v = await canal(f, "ventas");
+    expect(await f.misAvisos()).toBeNull();
+    await dice(f.cambiarMisAvisos({ hilos: false }), "no-disponible");
+    await f.preferencias(v.conversacion_id, { avisos: "nada" });
+    expect((await canal(f, "ventas")).avisos).toBe("nada");
+  });
+});
+
 describe("directos y canales", () => {
   it("un directo no se duplica, sea cual sea el orden; de 2 a 9 personas, todas activas", async () => {
     const f = nueva();

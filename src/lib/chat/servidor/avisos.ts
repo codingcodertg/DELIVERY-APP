@@ -15,6 +15,14 @@ export const ESPERA_ANTES_DE_AVISAR_MS = 8000;
 /** El chat no tiene barrido que lo recoja después: si no llegó a ningún aparato por un fallo rápido (red o 5xx) y ninguno pudo recibirlo, se intenta otra vez, una sola. */
 export const ESPERA_ANTES_DE_REINTENTAR_MS = 1500;
 
+/** El envío de un aviso del chat a una persona, con su único segundo intento. */
+export async function mandaElAviso(admin: ReturnType<typeof createAdminClient>, uid: string, aviso: ReturnType<typeof textoDelAviso>) {
+  const uno = await enviaAPersona(admin, uid, aviso);
+  if (uno.enviados || uno.dudosos || !uno.temporales) return uno;
+  await new Promise((ok) => setTimeout(ok, ESPERA_ANTES_DE_REINTENTAR_MS));
+  return enviaAPersona(admin, uid, aviso);
+}
+
 export interface AvisoPendiente {
   conversacion_id: string; mensaje_id: string; seq: number;
   /** Una respuesta de hilo: el mensaje que lo abre, y si además salió en la línea principal. */
@@ -62,10 +70,7 @@ export async function avisaSiNoLoVio(p: AvisoPendiente, detalle: DetalleDelAviso
         conversacion_id: p.conversacion_id, mensaje_id: p.mensaje_id, autor: msg.autor_nombre, cuerpo: msg.cuerpo,
         tipo: conv.tipo, nombre: conv.nombre, privado: conv.privado, es: enEspanol.has(uid),
       }, detalle);
-      const uno = await enviaAPersona(admin, uid, aviso);
-      if (uno.enviados || uno.dudosos || !uno.temporales) return;
-      await new Promise((ok) => setTimeout(ok, ESPERA_ANTES_DE_REINTENTAR_MS));
-      await enviaAPersona(admin, uid, aviso);
+      await mandaElAviso(admin, uid, aviso);
     }));
     const fallos = r.filter((x) => x.status === "rejected").length;
     if (fallos) console.error("[chat/aviso] sin enviar:", fallos);

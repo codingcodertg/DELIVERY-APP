@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { PrefsSegunRuta, SoloEnHub } from "@/components/HubSegunRuta";
+import { VigilaLaIdentidad } from "@/components/VigilaLaIdentidad";
 import { VersionStamp } from "@/components/VersionStamp";
 import { CierreDiario } from "@/components/CierreDiario";
 import { HelpButton } from "@/components/HelpButton";
 import { ChatFlotante } from "@/components/ChatFlotante";
 import { BotonGeneral } from "@/components/BotonGeneral";
+import { BarraDeCompartir } from "@/components/chat/pantalla/BarraDeCompartir";
 import { FichajeDelHub } from "@/components/FichajeDelHub";
+import { ActualizaConLasDemas } from "@/components/ActualizaConLasDemas";
 import { AvisoDeEnsenanza } from "@/components/AvisoDeEnsenanza";
 import { AvisosDeEscritorio } from "@/components/avisos-escritorio/AvisosDeEscritorio";
 import { AvisosWebAlArrancar } from "@/components/avisos-web/AvisosWebAlArrancar";
@@ -99,6 +102,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {/* Tocar un aviso del chat en la app de Android abre su conversación. Fuera de ella no hace nada. */}
           <AbreDesdeAviso />
           </div></SoloEnHub>
+          {/* «Actualizar» en una pestaña actualiza todas (2026-12-27). Solo pinta la barra en las apps que no tienen la suya, mientras espera. */}
+          <SoloEnHub><ActualizaConLasDemas /></SoloEnHub>
+          {/* Si en otra pestaña cambian de usuario o cierran la sesión, esta se tapa y se recarga, y no guarda nada (2026-12-27). */}
+          <SoloEnHub><VigilaLaIdentidad /></SoloEnHub>
           <SoloEnHub><AvisoDeEnsenanza /></SoloEnHub>
           {children}
           <SoloEnHub><div className="marco-hub" style={{ display: "contents" }}>
@@ -127,6 +134,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BotonGeneral />
           {/* Fichar desde el hub (2026-11-25): solo en la app de escritorio, con el interruptor de la persona. Encima de la burbuja de Ayuda. */}
           <FichajeDelHub />
+          {/* «Estás compartiendo tu pantalla» (chat): en todas las apps mientras dure. Sin compartir no pinta nada. */}
+          <BarraDeCompartir />
           </div></SoloEnHub>
         </PrefsSegunRuta>
         {/* Una sola vez, aquí: es el único layout por el que pasan las cinco apps y el hub. */}

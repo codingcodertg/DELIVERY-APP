@@ -12,6 +12,8 @@
  *  · En las listas para elegir (`buscaOrdenes`, `choferes`) cualquier lectura fallida lanza lo mismo: una lista vacía mentiría.
  */
 
+import type { MiDia } from "./registros-reglas";
+
 /** Una orden, lo justo para una ficha. */
 export interface OrdenBreve {
   id: string;
@@ -75,6 +77,8 @@ export interface FuenteDeRegistros {
   choferes(): Promise<ChoferBreve[]>;
   /** Por lote. Llave: claveDeRuta(chofer, dia). */
   rutas(refs: readonly { chofer: string; dia: string }[]): Promise<Map<string, ResumenDeRutaVista>>;
+  /** Cuántas entregas hay ese día, de las que me tocan. null: no se pudo decidir. Una lectura fallida lanza: un cero mentiría. */
+  miDia(dia: string): Promise<MiDia | null>;
   /** Entera, como está AHORA. */
   ruta(chofer: string, dia: string): Promise<RutaVista>;
 }

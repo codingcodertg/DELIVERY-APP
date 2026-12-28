@@ -62,6 +62,9 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_cierre_del_chat_viejo", // iFloor Chat: ¿está aplicado el cierre del chat de siempre en sesiones ajenas?; solo lee.
   "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
   "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
+  "chat_admin_hub", // 455: los canales que lleva el hub y quién entraría; solo lee.
+  "chat_mis_avisos", // 450: mis propios avisos del chat; solo lee.
+  "chat_admin_real", // 441: ¿soy admin de verdad?; solo lee.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
@@ -95,6 +98,7 @@ export const RPC_QUE_SOLO_LEEN = [
 
 /** Las que escriben: se cortan. Están nombradas solo para que la prueba sepa que alguien las miró. */
 export const RPC_QUE_ESCRIBEN = [
+  "chat_admin_hub_canales", "chat_admin_bots", "chat_bot_trabajo", // 455: crear los canales y encender los avisos es configurar; la última, solo service_role.
   "chat_admin_ajustes", // 441: encender el chat o cambiar la lista del ensayo es configurar, no conversar: en práctica se corta.
   "guardar_mi_handoff", // 439: la persona deja o corrige su propio handoff del día.
   "borrar_mi_captura_reciente", // 383: el empleado borra su captura recién tomada (aviso del escritorio); queda en audit.
@@ -167,7 +171,7 @@ export const TABLAS_QUE_SIGUEN = [
 /** Las funciones que escriben y SÍ siguen, por lo mismo: el chat (441) escribe solo por funciones. */
 export const RPC_QUE_SIGUEN = [
   "chat_aceptar_aviso", "chat_enviar", "chat_editar", "chat_borrar", "chat_abrir_directo", "chat_crear_canal", "chat_editar_canal",
-  "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias",
+  "chat_miembros_de_canal", "chat_unirse", "chat_salir", "chat_marcar_leido", "chat_marcar_no_leido", "chat_mis_preferencias", "chat_poner_mis_avisos",
   "chat_marcar_hilo_leido", "chat_seguir_hilo", "chat_reaccionar", // 443: lo mismo, en los hilos y las reacciones.
   "chat_archivo_nuevo", "chat_archivo_revisado", // 443: subir un archivo a una conversación, y su revisión en el servidor.
   "chat_admin_abrir", "chat_admin_abrir_archivo", // la vista de administrador deja su rastro, que no se puede perder.
@@ -233,6 +237,7 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
   "/api/invite", "/api/reset-password", "/api/delete-user", "/api/user-identity", "/api/profile/password",
   "/api/route-plan/publish", "/api/customers/aviso-solicitud",
   "/api/salud-sistema/alerta", // bot de salud: manda el correo de alerta al dueño (solo con el secreto del bot).
+  "/api/chat/pantalla", // compartir pantalla: enseñaría la práctica a gente de verdad.
   "/api/tarjetas/foto", // 331: sube la foto de la tarjeta de presentación y la guarda en la base.
 ] as const;
 
@@ -240,6 +245,7 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
 export const RUTAS_CON_EFECTO_QUE_SIGUEN: Record<string, string> = {
   "/api/chat/send": "hablar con la gente no es practicar con los datos",
   "/api/chat/enviar": "lo mismo, en iFloor Chat",
+  "/api/chat/probar-aviso": "un administrador se manda un aviso a sí mismo; no cambia ningún dato",
   "/api/chat/mensaje": "editar o borrar un mensaje propio",
   "/api/chat/archivo": "subir y ver los archivos de una conversación",
   "/api/chat/conversacion": "abrir un directo, y los canales y sus miembros",

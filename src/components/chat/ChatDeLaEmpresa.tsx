@@ -6,16 +6,20 @@ import { useSearchParams } from "next/navigation";
 import { NOMBRE_DEL_CHAT, RUTA_DEL_CHAT, RUTA_DE_AJUSTES, type Acceso, type FilaDeResumen } from "@/lib/chat/contrato";
 import { nombreDeConversacion, nombreDePersona, tituloDeLaPestana } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { todayISO } from "@/lib/utils";
 import { TarjetaDeAvisosWeb } from "@/components/avisos-web/TarjetaDeAvisosWeb";
 import { useAcceso } from "./admin/useAcceso";
+import { MisNotificaciones } from "./AvisosPorCanal";
 import { BarraLateral, Esqueleto } from "./BarraLateral";
 import { ProveedorDelEntorno, useTelefono, type Entorno, type Ventana } from "./Comunes";
 import { Conversacion } from "./Conversacion";
 import type { Borrador } from "./CuadroDeEscribir";
 import { CrearCanal, Detalles, ExplorarCanales, MensajeNuevo, SaltarA } from "./Dialogos";
 import { useMarco } from "./MarcoDelChat";
+import { etiquetaGenerica } from "./registros/elegidos";
 import { ProveedorDeRegistros } from "./registros/useRegistros";
 import { VistaDeHilos } from "./VistaDeHilos";
+import { borraLoDeOtros, creaGuardado, type Almacen } from "./estado/guardado";
 import { useChat } from "./estado/useChat";
 
 /** La puerta: pregunta UNA vez si puedo usar el chat. Mientras no, no se monta nada más ni se pide nada. */
@@ -37,22 +41,39 @@ export function ChatDeLaEmpresa() {
 }
 
 const VACIO: Borrador = { texto: "", elegidas: [] };
+/** El de la pestaña. null si el navegador no lo deja usar. */
+const almacen = (): Almacen | null => { try { return window.sessionStorage; } catch { return null; } };
 
 function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const q = useSearchParams();
   const abierta = q.get("c");
   const mensaje = q.get("m");
   const hiloPedido = abierta ? q.get("h") : null;
   const telefono = useTelefono();
-  const chat = useChat(yo, abierta, hiloPedido, telefono && !!hiloPedido);
+  // Lo que quedó escrito al salir del chat o al recargarse la página. Se lee antes de pintar: el cuadro toma su borrador al montarse.
+  const [escrito] = useState(() => {
+    const guardado = creaGuardado(almacen(), yo), { borradores, fallidos } = guardado.lee();
+    const deVuelta = new Map<string, Borrador>([...borradores].map(([k, b]) => [k, {
+      texto: b.texto, elegidas: b.elegidas, ...(b.registros ? { registros: b.registros.map((registro) => ({ registro, etiqueta: etiquetaGenerica(registro, todayISO(), t, lang), generica: true as const })) } : {}),
+    }]));
+    return { guardado, fallidos, borradores: deVuelta };
+  });
+  const chat = useChat(yo, abierta, hiloPedido, telefono && !!hiloPedido, escrito);
   const { estado } = chat;
   // Sin hilos en la base, la dirección de uno abre su conversación y nada más.
   const hilo = estado.capacidades?.hilos ? hiloPedido : null;
   const enHilos = !abierta && !!estado.capacidades?.hilos && q.get("v") === "hilos";
   const [ventana, setVentana] = useState<Ventana | null>(null);
   const [dicho, setDicho] = useState<{ texto: string } | null>(null);
-  const borradores = useRef(new Map<string, Borrador>());
+  const borradores = useRef(escrito.borradores);
+  useEffect(() => {
+    const { guardado } = escrito;
+    borraLoDeOtros(almacen(), yo);
+    guardado.sigue();
+    window.addEventListener("pagehide", guardado.vacia);   // una recarga no pasa por la limpieza de React
+    return () => { window.removeEventListener("pagehide", guardado.vacia); guardado.para(); };
+  }, [escrito, yo]);
   const { ponSaltar } = useMarco();
 
   // ---- La dirección manda: ?c= la conversación, ?m= un mensaje, ?h= el hilo abierto, ?v=hilos la vista «Hilos». Cambia sin
@@ -138,11 +159,14 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
 
   const entorno: Entorno = { chat, yo, soyAdmin: acceso.soy_admin, vistaAdmin: acceso.vista_admin, telefono, nombreDe, nombreDeFila, ve, veMensaje, abreHilo, cierraHilo, veHilos, abre: setVentana, avisa };
   const lee = (k: string) => () => borradores.current.get(k) ?? VACIO;
-  const guarda = (k: string) => (b: Borrador) => { borradores.current.set(k, b); };
+  const guarda = (k: string) => (b: Borrador) => {
+    borradores.current.set(k, b);
+    escrito.guardado.borrador(k, { texto: b.texto, elegidas: b.elegidas, registros: b.registros?.map((x) => x.registro) });
+  };
   return (
     <ProveedorDelEntorno value={entorno}>
     <ProveedorDeRegistros>
-      {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos saldrán cuando vuelva.")}</p>}
+      {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos aparecerán cuando vuelva.")}</p>}
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
       <TarjetaDeAvisosWeb donde="chat" />
       <div className="chat-dos">
@@ -158,6 +182,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
       {ventana === "mensaje" && <MensajeNuevo />}
       {ventana === "explorar" && <ExplorarCanales />}
       {ventana === "detalles" && abierta && <Detalles c={abierta} />}
+      {ventana === "avisos" && <MisNotificaciones />}
     </ProveedorDeRegistros>
     </ProveedorDelEntorno>
   );

@@ -1,5 +1,5 @@
 import type {
-  Adjunto, AdjuntoPorEnviar, Capacidades, CodigoDeError, Conversacion, FilaDeResumen, Mensaje, MiHilo, Persona, Reaccion, ResumenDeHilo, Senal,
+  Adjunto, AdjuntoPorEnviar, Capacidades, CodigoDeError, Conversacion, FilaDeResumen, Mensaje, MiHilo, MisAvisos, MisPreferencias, Persona, Reaccion, ResumenDeHilo, Senal,
 } from "@/lib/chat/contrato";
 import { conHiloLeido, enLineaPrincipal, esRespuestaSoloDeHilo, hiloNuevo, miHiloTrasRespuesta, ordenaHilos, resumeHilo, trasRespuesta } from "@/lib/chat/hilos";
 import { alternaReaccion } from "@/lib/chat/reacciones";
@@ -63,6 +63,9 @@ export interface EstadoDelChat {
   quitados: ReadonlySet<string>;
   enVivo: "esperando" | "conectado" | "sin-conexion";
 
+  /** Mis valores generales de avisos. undefined: no se saben (aún no llegan, o fallaron); null: la base no los tiene (sin la 450). */
+  misAvisos: MisAvisos | null | undefined;
+
   // ---- Parte 2 ----
   /** null: todavía no se sabe. Hasta que conste, no se enseña nada de la parte 2. */
   capacidades: Capacidades | null;
@@ -104,7 +107,8 @@ export type Accion =
   | { t: "descartar"; c: string; id: string }
   | { t: "leido"; c: string; hasta: number }
   | { t: "no-leido"; c: string; desde: number }
-  | { t: "preferencias"; c: string; cambios: Partial<Pick<FilaDeResumen, "avisos" | "silenciado">> }
+  | { t: "preferencias"; c: string; cambios: MisPreferencias }
+  | { t: "mis-avisos"; avisos: MisAvisos | null }
   // Parte 2
   | { t: "capacidades"; hay: Capacidades }
   | { t: "hilos"; c: string; desde: number; hasta: number; hilos: readonly ResumenDeHilo[] }
@@ -120,11 +124,13 @@ export type Accion =
   | { t: "reacciones"; ids: readonly string[]; reacciones: readonly Reaccion[] }
   | { t: "reaccion"; reaccion: Reaccion }
   | { t: "adjuntos"; ids: readonly string[]; adjuntos: readonly Adjunto[] }
-  | { t: "tramo"; c: string; mensajes: readonly Mensaje[] | null };
+  | { t: "tramo"; c: string; mensajes: readonly Mensaje[] | null }
+  /** Los que no salieron la última vez que estuve en el chat (estado/guardado.ts). */
+  | { t: "restaurar"; fallidos: readonly Omit<Pendiente, "estado">[] };
 
 export const estadoInicial = (yo: string): EstadoDelChat => ({
   yo, filas: [], resumen: "cargando", personas: new Map(), fichas: new Map(), miembros: new Map(), publicos: null, hileras: new Map(),
-  quitados: new Set(), enVivo: "esperando",
+  quitados: new Set(), enVivo: "esperando", misAvisos: undefined,
   capacidades: null, hilos: new Map(), misHilos: null, misHilosFallo: false, abiertos: new Map(), raices: new Map(), reacciones: new Map(), adjuntos: new Map(),
   tramos: new Map(), mencionadoHasta: 0,
 });
@@ -187,6 +193,8 @@ const enPendientes = (s: EstadoDelChat, c: string, id: string, f: (p: Pendiente)
   const hilo = [...s.abiertos.values()].find((h) => h.pendientes.some((p) => p.id === id));
   return hilo ? enHiloAbierto(s, hilo.raiz_id, (h) => ({ ...h, pendientes: cambia(h.pendientes) })) : enHilera(s, c, (h) => ({ ...h, pendientes: cambia(h.pendientes) }));
 };
+/** Todos los míos que van saliendo o no salieron: es lo que se guarda por si se sale del chat o se recarga la página. */
+export const pendientesDe = (s: EstadoDelChat): Pendiente[] => [...s.hileras.values(), ...s.abiertos.values()].flatMap((h) => h.pendientes);
 /** Reparte por mensaje lo que llegó de «ids»: el que no trae nada se queda sin nada. */
 function porMensaje<T extends { mensaje_id: string }>(tengo: ReadonlyMap<string, readonly T[]>, ids: readonly string[], llegan: readonly T[]): ReadonlyMap<string, readonly T[]> {
   const m = new Map(tengo);
@@ -311,7 +319,9 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
         s = conRespuesta(s, { c: a.c, h: raiz, s: a.seq, a: s.yo }, { cuando: a.creado_en, mirando: true });
         if (!p.tambien_al_canal) return s;
       }
-      const dentro = enHilera(s, a.c, (h) => ({ ...h, pendientes: h.pendientes.filter((x) => x.id !== a.id), mensajes: junta(h.mensajes, [m], s.quitados) }));
+      // Uno restaurado pudo llegar hace mucho: si va antes de lo cargado, saldrá con su página (ponerlo aquí se saltaría las de en medio).
+      const deAntes = (h: Hilera) => h.hayMas && !!h.mensajes.length && a.seq < h.mensajes[0].seq;
+      const dentro = enHilera(s, a.c, (h) => ({ ...h, pendientes: h.pendientes.filter((x) => x.id !== a.id), mensajes: deAntes(h) ? h.mensajes : junta(h.mensajes, [m], s.quitados) }));
       return enFila(dentro, a.c, (f) => (a.seq > (f.ultimo_seq ?? 0) ? { ...f, ultimo_seq: a.seq, ultimo_en: a.creado_en, oculto: false } : f));
     }
     case "fallido": return enPendientes(s, a.c, a.id, (p) => ({ ...p, estado: "fallo", codigo: a.codigo }));
@@ -325,7 +335,14 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
       const s2 = enFila(s, a.c, (f) => contadoresConPuntero(f, hasta, s.hileras.get(a.c)?.mensajes ?? [], s.yo));
       return enHilera(s2, a.c, (h) => ({ ...h, raya: hasta }));
     }
-    case "preferencias": return enFila(s, a.c, (f) => ({ ...f, ...a.cambios }));
+    case "preferencias": {
+      const { avisos_hilos, ...cambios } = a.cambios;
+      const tras = enFila(s, a.c, (f) => ({ ...f, ...cambios }));
+      if (avisos_hilos === undefined || !s.misAvisos) return tras;
+      const { [a.c]: _antes, ...resto } = s.misAvisos.hilos_en;
+      return { ...tras, misAvisos: { ...s.misAvisos, hilos_en: avisos_hilos === null ? resto : { ...resto, [a.c]: avisos_hilos } } };
+    }
+    case "mis-avisos": return { ...s, misAvisos: a.avisos };
 
     // ---- Parte 2 ----
     case "capacidades": return { ...s, capacidades: a.hay };
@@ -368,5 +385,13 @@ export function reductor(s: EstadoDelChat, a: Accion): EstadoDelChat {
     case "reaccion": return { ...s, reacciones: con(s.reacciones, a.reaccion.mensaje_id, alternaReaccion(s.reacciones.get(a.reaccion.mensaje_id) ?? [], a.reaccion)) };
     case "adjuntos": return { ...s, adjuntos: porMensaje(s.adjuntos, a.ids, [...a.adjuntos].sort((x, y) => x.orden - y.orden)) };
     case "tramo": return { ...s, tramos: a.mensajes ? con(s.tramos, a.c, a.mensajes) : sinLasDe(s.tramos, (_, c) => c === a.c) };
+    case "restaurar": return a.fallidos.reduce<EstadoDelChat>((x, f) => {
+      if (mensajeAMano(x, f.conversacion_id, f.id) || pendientesDe(x).some((p) => p.id === f.id)) return x;
+      const c = f.conversacion_id, p: Pendiente = { ...f, estado: "fallo" };
+      if (!f.hilo_de) return enHilera(x, c, (h) => ({ ...h, pendientes: [...h.pendientes, p] }));
+      // Una respuesta espera a que se abra su hilo, igual que las que deja «hilo-cerrar»: nunca sale en la línea principal.
+      const h: HiloAbierto = x.abiertos.get(f.hilo_de) ?? { raiz_id: f.hilo_de, c, raiz: null, respuestas: [], pendientes: [], carga: "cargando", codigo: null, raya: null };
+      return { ...x, abiertos: con(x.abiertos, f.hilo_de, { ...h, pendientes: [...h.pendientes, p] }) };
+    }, s);
   }
 }

@@ -157,11 +157,11 @@ export function leeAccionDeConversacion(x: unknown): AccionDeConversacion | null
 
 /**
  * Qué se lee en la pantalla bloqueada. «neutro»: que hay un mensaje, sin decir de quién ni qué dice. «texto»: el autor y
- * el principio del mensaje. NO se pone en «texto» hasta que pasen LAS DOS cosas: que el dueño lo decida, y que
- * device_tokens esté arreglado (un teléfono que cambió de manos puede seguir registrado a nombre de la persona anterior).
+ * el principio del mensaje. En «texto» desde el 2026-12-27, porque lo pidió el dueño. A un aparato que Security no
+ * conoce le llega `neutro`, y a uno revocado, nada (`avisos-web/estado-de-dispositivos.ts`).
  */
 export type DetalleDelAviso = "neutro" | "texto";
-export const DETALLE_DEL_AVISO: DetalleDelAviso = "neutro";
+export const DETALLE_DEL_AVISO: DetalleDelAviso = "texto";
 export const LARGO_DEL_AVISO = 140;
 
 export interface DatosDelTexto {
@@ -181,8 +181,9 @@ export interface DatosDelTexto {
 
 function visible(d: DatosDelTexto, detalle: DetalleDelAviso): { title: string; body: string } {
   const canal = d.tipo === "canal" && d.nombre ? "#" + d.nombre : null;
-  if (detalle === "texto" && d.autor && d.cuerpo) {
-    const letras = [...d.cuerpo.replace(/\s+/g, " ").trim()];
+  if (detalle === "texto" && d.autor && d.cuerpo != null) {
+    // Sin texto solo pueden ser archivos: lo demás siempre lleva su frase.
+    const letras = [...(d.cuerpo.replace(/\s+/g, " ").trim() || (d.es ? "Envió un archivo" : "Sent a file"))];
     return {
       title: d.autor + (canal ? " · " + canal : ""),
       body: letras.length > LARGO_DEL_AVISO ? letras.slice(0, LARGO_DEL_AVISO - 1).join("").trimEnd() + "…" : letras.join(""),
@@ -196,6 +197,7 @@ function visible(d: DatosDelTexto, detalle: DetalleDelAviso): { title: string; b
 export function textoDelAviso(d: DatosDelTexto, detalle: DetalleDelAviso = DETALLE_DEL_AVISO) {
   return {
     ...visible(d, detalle),
+    ...(detalle === "texto" ? { neutro: visible(d, "neutro") } : {}),
     url: urlDeConversacion(d.conversacion_id, d.mensaje_id),
     tag: "chat:" + d.conversacion_id,
     data: { kind: "chat", c: d.conversacion_id, m: d.mensaje_id },

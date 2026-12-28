@@ -54866,6 +54866,17 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Consecuencia:** el chat ya no le dice a cada persona que los administradores pueden leerlo. Los tres textos de canales privados (`Dialogos.tsx`) ya no dicen que solo los leen sus miembros, porque no es exacto: dicen que se entra por invitación.
 **Orden:** primero la 448 y luego la web. Con la web anterior y la 448, la pantalla de entrada deja de salir. Al revés, quien no tenga su fila no puede escribir hasta que se aplique: ve «El chat se está actualizando», el mensaje se queda con «Reintentar» y entra en cuanto esté.
 
+## D-NEXT · Avisos en Android: el canal, la prueba desde la app y lo que suena, al momento (2026-12-27, migración 449 sin aplicar, sin APK nueva)
+
+**El canal:** el servidor manda al canal `assignments` y ninguna APK lo creaba, así que Android usaba uno genérico, que no asoma en la pantalla. Lo crea la página al registrar el teléfono, con importancia alta. Si la persona lo cambia en los ajustes, manda lo suyo.
+**Con la app delante,** Android no enseña los avisos: se los da a la página, que ahora los enseña arriba y los hace sonar. No sale el de la conversación que se está viendo, ni dentro de otra cuenta.
+**Personalizar en la app:** si están permitidas, bloqueadas o sin sonido, un botón a los ajustes del teléfono y «Mándame una prueba» (solo a ese teléfono, a los 5 segundos, para poder salir de la app).
+**Ajustes del chat → «Probar el aviso del chat»:** un administrador se manda a sí mismo el aviso de su último mensaje, con el envío de verdad. No escribe nada ni recibe a quién avisar.
+**Navegador:** Personalizar dice si estaban encendidas y el permiso ya no está. La insignia de Android es una silueta propia: con el icono opaco salía un cuadro liso.
+**449:** el trigger que despierta al servidor también mira el Notification Center; lo que suena por él esperaba hasta 2 minutos. No cambia qué suena.
+**Pide APK nueva:** icono pequeño propio, canal por defecto en el manifiesto, y saber si están bloqueadas por debajo de Android 13.
+**No comprobado:** nada de esto en un teléfono de verdad. La aplicación nativa se simuló en Chromium; la 449, en PGlite.
+
 ## D-NEXT · Tocar cualquier aviso abre su pantalla, y a quien prueba el chat le suena todo (2026-12-27, sin migración ni APK nueva)
 
 **Qué pasaba:** en la app de Android solo el aviso del chat abría algo; los de la campana dejaban la app donde estaba. En un iPhone, el sistema puede traer la app al frente sin llevarla a la pantalla (WebKit 263687 y 268797, abiertos).
@@ -54933,3 +54944,113 @@ El dueño: «muchas veces queda una tab y dice cargando en vez de que ya quede a
 **Si una falla, se cae o el sitio no contesta en 45 s,** se reintenta sola una vez. Después, la que se está viendo pregunta, y la de fondo dice «no cargó» y vuelve al tocarla o al volver la red. El tope nunca corta una página ya abierta ni una descarga.
 
 **No comprobado:** la app instalada ni el sitio real. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, contra un servidor de prueba.
+
+---
+
+## D-NEXT · Chat: cada quien elige sus avisos, en general y canal por canal (2026-12-27)
+**Fecha:** 2026-12-27 · **Pedido por:** el dueño · Migración 450 (escrita; se aplica aparte) · Hecho por un agente en `feat/chat-avisos-por-canal`.
+
+**Cambio:** en cada canal o grupo se elige Todos los mensajes, Solo menciones o Nada; aparte, las respuestas de los hilos que se siguen, y Silenciar.
+Se llega por la campana de la conversación, por el menú de su fila (clic derecho, tres puntos o mantener pulsada) y por los detalles. «Mis
+notificaciones» guarda el valor general para todos los canales y enseña las conversaciones que avisan distinto. Un directo de dos solo se silencia.
+
+**Razón:** pidió elegir las notificaciones por canal (menciones, hilos, todos los mensajes o ninguna), como lo tiene Slack. La opción por canal ya
+existía, escondida en los detalles, y no había valor general ni control de los hilos.
+
+**Reglas:** manda lo elegido en la conversación; si no hay, el valor general; de fábrica, menciones e hilos en los canales y todo en los directos.
+Elegir lo mismo que el general no deja un valor propio. Los avisos no cambian lo que falta por leer: con Nada la conversación sigue en negrita;
+solo Silenciar la atenúa. Quién suena lo decide la base, una vez por persona, para todos los aparatos.
+
+**Cambia al aplicar la 450, aunque nadie elija nada:** una respuesta de hilo enviada «también al canal» avisa a quien recibe todos los mensajes de esa
+conversación, aunque no siga el hilo. Antes salía en la conversación y no avisaba.
+
+**Sin la 450:** se elige el nivel de cada canal y se silencia; no se ofrecen el valor general ni la casilla de los hilos.
+
+**Se deja propuesto, sin hacer:** pausar, horario, silenciar un rato, palabras clave y un ajuste distinto en el teléfono.
+
+## D-NEXT · Chat: la notificación enseña quién escribe y el mensaje (2026-12-27, sin migración)
+
+**Pidió:** el dueño: «en las notificaciones en vez de decir new message que muestre el actual message».
+**Cambio:** `DETALLE_DEL_AVISO` pasa de «neutro» a «texto»: autor (y #canal) y los primeros 140 caracteres; si solo hay archivos, «Envió un archivo».
+**Qué supone:** el texto se ve en la pantalla bloqueada y pasa por el servicio de avisos de cada teléfono o navegador. Un mensaje borrado antes de que salga el aviso no se manda; el que ya salió no se retira.
+
+## D-NEXT · Chat: lo escrito y sin enviar no se pierde al salir del chat ni al recargar; contraste de las iniciales (2026-12-27, sin migración)
+
+**Qué pasaba:** un mensaje en «No se envió» y un borrador vivían en la memoria de la pantalla: al volver o recargarse la página desaparecían.
+**Ahora:** se guardan en `sessionStorage`, una clave por persona; la pantalla de entrada lo borra todo. El que no salió vuelve con su mismo id, así que reintentar no duplica, y no se reintenta solo.
+**Límites:** al cerrar la pestaña o la app se pierde. No vuelven los archivos de un borrador, la casilla «Enviar también al canal» ni una edición a medias.
+**De paso:** las iniciales llevan un tono de `chat.css` con contraste de más de 5:1, y la franja sin red dice «aparecerán».
+
+## D-NEXT · Avisos: revocar un dispositivo quita también la app de Android, y los registros de antes reciben el texto neutro (2026-12-27, sin migración)
+
+**Por qué:** el aviso del chat ya enseña el mensaje, y había dos teléfonos que podían enseñárselo a otra persona: el revocado en Security, porque solo se borraba su suscripción web, y el que cambió de manos antes de que el registro lo cambiara de dueño.
+**Se decide al mandar** (`tratoDeCada`, dentro de `repartePush`, por donde pasan todos los avisos): se lee en Security el dispositivo de cada registro. Revocado: nada, tampoco órdenes. Sin id, o sin fila en Security: las órdenes y rutas salen igual, y el chat sin autor ni mensaje. Con id pero sin poder leerlo, ni al segundo intento: «Tienes un aviso nuevo» para cualquier aviso. Vale para la app de Android, los navegadores y el iPhone. Una fila que sobre no enseña nada: los borrados son limpieza.
+**De dónde sale el id:** los navegadores ya lo llevaban en el `endpoint`; la app de Android lo guarda ahora en `device_tokens.platform` (`android.<id>`). Coste: una lectura por envío, por llave primaria, sin escribir nada.
+**Al revocar** se borran los registros de ese dispositivo y los que no dicen cuál es de quienes lo usaron; esos teléfonos se apuntan solos al abrir la app o volver a ella (si pasaron 15 minutos del último registro). **Para apuntarse** hace falta que Security conozca el dispositivo y no lo tenga revocado; si no se puede comprobar, se reintenta en la siguiente pantalla.
+**Uno revocado ya no se puede borrar de la lista:** esa fila es lo único que lo recuerda. Solo se borra uno pendiente, y uno pendiente ahora también se puede revocar (antes solo se podía aprobar o borrar).
+**Lo que esto no hace:** revocar no cierra la sesión del teléfono. Con la regla de dispositivos apagada, y siempre para admin, almacén y choferes, el revocado sigue entrando al hub y al chat. A un teléfono perdido hay que cerrarle además las sesiones a la persona, en Security.
+**Registros de antes:** no llevan id, así que del chat reciben el texto neutro hasta que se abra la app o la web. No se borra ninguno. Vale también para el chat de siempre.
+**Descartado:** una columna nueva en `device_tokens` (migración 459): la marca en `platform` hace lo mismo sin dos caminos en el código.
+
+## D-NEXT · Chat: canales por tienda, avisos-entregas y avisos de órdenes que publica iFloor (2026-12-27)
+**Fecha:** 2026-12-27 · **Pedido por:** el dueño (decisiones 1, 2 y 3 del diseño de los bots) · Migración 455 (aplicada) · Hecho por un agente en `feat/chat-bots-avisos`.
+
+**Cambio:** un canal privado por tienda con su gente ya adentro y otro, avisos-entregas, para gerentes, oficina y administradores. En este iFloor publica
+tres cosas: entrega rechazada, orden anulada y no salió en su día. En el de cada tienda, dos resúmenes de solo números: a las 8:00 y a las 18:00.
+
+**Nace apagado:** aplicar la 455 no crea canales, no mete a nadie y no publica. Un administrador lo enciende en Ajustes del chat, un interruptor por aviso,
+después de ver quién entra a cada canal; si la lista cambió desde que la vio, no se hace nada.
+
+**Reglas:** quien está marcado como remoto en Recursos Humanos no entra a ningún canal de tienda, aunque tenga tienda, salvo los administradores, que van en todos. Quien no tiene
+tienda queda fuera hasta que se le ponga a mano. Lo puesto a mano no se quita. Una tienda sin gente propia no tiene canal.
+
+**Los avisos:** de lunes a sábado, de 8 a 18, hora de McAllen. No suenan ni van a la campana. El texto es neutro y la orden va como ficha: quien no puede
+verla solo ve cuántas no tiene disponibles. Un aviso por hecho, hasta cinco fichas por mensaje, y tope por minuto y por día.
+
+**No se fía del historial:** cualquiera con acceso a Entregas puede escribir en él un rechazo o una nota de «Reprogramada de…» sin que haya pasado. Un
+rechazo cuenta solo si lo escribió el chofer que lleva la orden y estaba en el camión. Un cambio de fecha, solo si el servidor había visto la orden para ese
+día, ahora está para después y lo escribió quien puede reprogramarla. Una anulada, solo si sigue anulada. Una vez por orden, aviso y día.
+
+**Cómo corre:** la base lo decide todo en `chat_bot_trabajo()`, después de contestar el cron de recogidas por GPS (cada 5 minutos). No hay triggers en las órdenes: si falla, la orden no se entera.
+
+**Límite:** dos corridas a la vez no se probaron con dos conexiones reales; el candado está en el código. Contra producción solo se ensayó antes de aplicarla.
+
+## D-NEXT · Chat: preguntarle a iFloor (/orden, /ruta, /hoy, `@iFloor`) y «Hablar de esto» desde una orden (2026-12-27, sin migración)
+**Pedido por:** el dueño (decisiones 4 y 5 del diseño de los bots) · Hecho por un agente en `feat/chat-preguntar`.
+
+**Preguntar:** la pregunta no se envía y la respuesta la ve solo quien preguntó: no es un mensaje, no se guarda y no sale de su pantalla. «Compartir aquí» manda un mensaje normal con la ficha, y cada quien la ve según su permiso. Son órdenes fijas, no inteligencia artificial: lo que no se entiende contesta la ayuda y deja el texto en el cuadro.
+
+**No existe y no puedes verla contestan lo mismo**, en órdenes y en rutas. Sin conexión se dice otra cosa, con «Reintentar».
+
+**/hoy** cuenta lo que quien pregunta puede ver: ventas y choferes, lo suyo; quien tiene tienda, la suya y las de su grupo; los demás, todas. Solo números, y no se comparten.
+
+**«Hablar de esto»:** sale marcado el vendedor (el asignado; si no hay, quien la creó) y se puede cambiar por el chofer, el canal de la tienda u otra persona o canal. Nada se envía hasta escribir y pulsar Enviar. Avisa si se sabe que esa persona no puede abrir la orden.
+
+**Límites:** en el ensayo no se sabe de antemano quién usa el chat; se dice al enviar, sin perder el texto. La orden no enseña si ya se habla de ella: haría falta una migración.
+
+## D-NEXT · Chat: compartir pantalla entre computadoras (2026-12-27, sin migración)
+Pidió el dueño: «al menos quiero compartir pantalla entre las apps de windows o browser». Uno presenta y miran hasta cuatro, vídeo directo (WebRTC), sin voz, cámara ni teléfonos. La señal pasa por `/api/chat/pantalla`, que comprueba la membresía, y sale por el tema privado de cada miembro (441). Relevo de Cloudflare apagado, con tope mensual; si no se puede contar, no se da. El navegador no puede tapar datos: se avisa antes. La app de Windows lo tendrá con la 1.7.7. No comprobado: redes distintas, Supabase real ni relevo.
+
+## D-NEXT · «Actualizar» en una pestaña actualiza todas (2026-12-27, sin migración)
+El dueño: «parece que las tabs están independientes cuando debería ser una sola app; le di actualizar a una tab pero el otro aún sigue lo de actualizar». Pulsar el botón avisa a las demás pestañas del mismo navegador o de la app de Windows. Cada una comprueba si está vieja y se recarga en segundo plano, con unos segundos de diferencia y en la misma dirección. Vale también en las apps sin barra de versión (Clientes, ERP, Leads).
+
+**No se recarga** con una ventana abierta, algo escrito, cambios sin guardar o una pantalla compartida o a la vista: espera a que quede libre. Volver a una pestaña tampoco la recarga (regla del 21 dic): se queda la barra y se actualiza al dejarla. Un campo vacío con el cursor no frena a una pestaña de fondo, porque el chat siempre lo tiene.
+
+**La recarga automática no se propaga:** su reparto de 0 a 5 minutos protege la base (D-563). Time Tracker y Recruiting solo se recargan si cambió su propia versión.
+
+**De paso:** el idioma y el tema elegidos en una pestaña se ven en todas.
+
+## D-NEXT · Todas las pestañas son de la misma persona (2026-12-27, sin migración)
+La sesión es común a todo el navegador. Al cambiar de usuario (entrar, saltar o volver) en una pestaña, las demás se quedaban con la pantalla de antes y la sesión nueva: lo que se guardara ahí salía a nombre de otra persona. Al cerrar sesión, también a las 8 PM o en todos los dispositivos, seguían enseñando los datos.
+
+**Ahora** cada página recuerda de quién era la sesión al cargar y la compara con la cookie antes de cada escritura. Si cambió, no se envía. Además la pestaña se tapa entera con un aviso y se recarga: a la portada de su app, o a entrar si no hay sesión. Se mira también cuando el navegador avisa del cambio, cuando otra pestaña carga y al volver a ella. No hay reloj ni peticiones a la base, y entre pestañas no viaja quién es.
+
+**Lo que estaba a medio escribir se pierde:** guardarlo sería guardarlo a nombre de otro. Antes de entrar como alguien o saltar, la pregunta dice si otra pestaña tiene algo sin guardar. «Volver» no pregunta.
+
+**Al entrar otra vez,** las pestañas que esperaban en la pantalla de entrar entran también, cada una donde estaba.
+
+## D-NEXT · Chat: compartir pantalla, turno y relevo firmados por el servidor (2026-12-27, sin migración)
+La sesión, el dueño y la hora de inicio los pone el servidor y viajan en un pase firmado que se renueva en cada latido; antes los mandaba el navegador y un miembro podía quitarle el sitio a quien presenta. El relevo, solo con alguien compartiendo ahora y con tope por persona (6 por hora y una décima parte del mes). La firma se deriva de la llave de servicio. Límite: un miembro puede fingir que comparte, a la vista de los demás y hasta su tope. No comprobado: el relevo de verdad.
+
+## D-NEXT · La burbuja general también en iFloor Chat (2026-12-27, sin migración)
+El dueño: «el help request para switch todo no está en el chat igual que en las otras apps». Se deshace lo de esconderla en `/home/chat`. En la computadora sale en su sitio y el cuadro de escribir le deja hueco. En el teléfono ese sitio es del cuadro y del teclado: el «?» de la barra abre el mismo menú. «Cambiar usuario» y «Volver» caen en el hub; lo escrito se queda en la pestaña.

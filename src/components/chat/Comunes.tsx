@@ -3,14 +3,15 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SIN_PARTE_2, type Capacidades, type Conversacion, type FilaDeResumen } from "@/lib/chat/contrato";
 import { usePrefs } from "@/lib/prefs";
-import { avatarColor, initials } from "@/lib/utils";
+import { initials } from "@/lib/utils";
 import { textoDeError } from "@/lib/chat/vista";
 import { codigoDe, type Chat } from "./estado/useChat";
+import { tonoDe } from "./tono";
 
 /** Lo pequeño que comparten todas las piezas del chat: el entorno, los iconos, la foto, el diálogo y el menú. */
 
 // ---- El entorno -----------------------------------------------------------------------------------------------------
-export type Ventana = "saltar" | "crear" | "mensaje" | "explorar" | "detalles";
+export type Ventana = "saltar" | "crear" | "mensaje" | "explorar" | "detalles" | "avisos";
 export interface Entorno {
   chat: Chat;
   yo: string;
@@ -66,6 +67,9 @@ const TRAZOS = {
   abajo: "M12 5v14M6 13l6 6 6-6",
   hilo: "M5 5h14v10h-8l-4 4v-4H5zM9 9h6M9 12h4",
   carita: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9 10h.01M15 10h.01M8.5 14c1 1.300 2.200 2 3.500 2s2.500-.7 3.500-2",
+  campana: "M7.500 9a4.500 4.500 0 0 1 9 0c0 4 1.500 5.500 2 7h-13c.5-1.500 2-3 2-7M10.500 19h3M3.500 9.500a8 8 0 0 1 2-5M20.500 9.500a8 8 0 0 0-2-5",
+  timbre: "M7.500 9a4.500 4.500 0 0 1 9 0c0 4 1.500 5.500 2 7h-13c.5-1.500 2-3 2-7M10.500 19h3",
+  arroba: "M15.500 12a3.500 3.500 0 1 0-7 0 3.500 3.500 0 0 0 7 0zM15.500 8.500V13a2.250 2.250 0 0 0 4.500 0v-1a8 8 0 1 0-3 6.200",
   callada: "M9.500 5.500A4.500 4.500 0 0 1 16.500 9c0 2.500.6 4.200 1.500 5.500M7.500 9c0 4-1.500 5.500-2 7h11M10.500 19h3M4 4l16 16",
 } as const;
 export function Icono({ de, tam = 18 }: { de: keyof typeof TRAZOS; tam?: number }) {
@@ -75,11 +79,11 @@ export function Icono({ de, tam = 18 }: { de: keyof typeof TRAZOS; tam?: number 
   );
 }
 
-/** La foto de una persona, o sus iniciales sobre su color de siempre. Decorativa: el nombre va escrito al lado. */
+/** La foto de una persona, o sus iniciales sobre su color de siempre (el tono lo pinta chat.css). Decorativa: el nombre va escrito al lado. */
 export function Foto({ nombre, url, clase = "" }: { nombre: string; url?: string | null; clase?: string }) {
   const foto = url && /^https?:\/\//.test(url) ? url : null;
   return (
-    <span aria-hidden className={"chat-foto " + clase} style={foto ? { backgroundImage: `url(${JSON.stringify(foto)})` } : { background: avatarColor(nombre) }}>
+    <span aria-hidden className={"chat-foto " + clase} style={foto ? { backgroundImage: `url(${JSON.stringify(foto)})` } : undefined} data-tono={foto ? undefined : tonoDe(nombre)}>
       {foto ? null : initials(nombre)}
     </span>
   );

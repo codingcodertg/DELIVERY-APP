@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePrefs } from "@/lib/prefs";
 import { APP_VERSIONS, type AppKey } from "@/lib/app-versions";
+import { EVENTO_MIRA_LA_VERSION, avisaALasDemas } from "@/lib/pestanas-juntas";
 import {
   APK_DOWNLOAD_URL,
   installedApkVersion,
@@ -110,10 +111,14 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
     // Con la pestaña oculta no se pregunta: al volver, `onBack` ya pregunta.
     const id = setInterval(() => { if (document.hidden) return; void check(); }, POLL_MS);
     const onBack = () => { if (!document.hidden) void check(); };
+    // Otra pestaña pulsó «Actualizar»: se pregunta aunque esta esté oculta, para que la barra ya esté al volver.
+    const onAsked = () => void check();
+    window.addEventListener(EVENTO_MIRA_LA_VERSION, onAsked);
     window.addEventListener("focus", onBack);
     document.addEventListener("visibilitychange", onBack);
     return () => {
       clearInterval(id);
+      window.removeEventListener(EVENTO_MIRA_LA_VERSION, onAsked);
       window.removeEventListener("focus", onBack);
       document.removeEventListener("visibilitychange", onBack);
     };
@@ -206,7 +211,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
           ✨ {t("A new version is available", "Hay una versión nueva")}
         </span>
         <button
-          onClick={reloadNow}
+          onClick={() => { avisaALasDemas(); reloadNow(); }}
           title={t(`Version ${served ?? ""} — you're on ${APP_VERSIONS[app]}`, `Versión ${served ?? ""} — estás en la ${APP_VERSIONS[app]}`)}
           style={{ ...pill, border: "none", cursor: "pointer" }}
         >
@@ -227,19 +232,20 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
  * igual. Quien tenga algo que dejar grabado antes del salto —el cronómetro de Time Tracker, que
  * manda su último latido y deja la marca de reanudación— escucha este evento. Nadie puede cancelarlo.
  */
-function reloadNow() {
+export function reloadNow() {
   window.dispatchEvent(new Event("rtg:before-reload"));
   window.location.reload();
 }
 
-const pill: React.CSSProperties = {
+export const pill: React.CSSProperties = {
   background: "rgba(255,255,255,.22)", color: "#fff", textDecoration: "none",
   padding: "3px 12px", borderRadius: 7, fontWeight: 700, fontSize: 13.5,
 };
 
-function Bar({ children }: { children: React.ReactNode }) {
+export function Bar({ children }: { children: React.ReactNode }) {
   return (
     <div
+      data-barra-de-version
       style={{
         display: "flex", alignItems: "center", justifyContent: "center",
         gap: 12, flexWrap: "wrap", padding: "4px 14px",

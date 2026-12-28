@@ -7,10 +7,11 @@ const web = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }
 vi.mock("@/lib/web-push-envio", () => web);
 
 import { barreAvisos, empujaAviso, enviaAPersona, rutaDelAviso } from "@/lib/push-de-avisos-servidor";
+import { AVISO_GENERICO } from "@/lib/avisos-web/estado-de-dispositivos";
 import { repartePush } from "@/lib/reparte-push";
 
 /** Una base de mentira con lo justo: una fila de aviso, el reclamo de `pushed_at`, perfiles y registros de push. */
-function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumna?: boolean; kind?: string; creador?: string; rolCreador?: string; fila?: { delivery_id?: string | null; link?: string }; sinEnlace?: boolean; falla?: Record<string, boolean>; sueltas?: string[] }) {
+function base(opts: { lang?: string; tokens?: string[]; marcas?: Record<string, string>; subs?: number; sinColumna?: boolean; kind?: string; creador?: string; rolCreador?: string; fila?: { delivery_id?: string | null; link?: string }; sinEnlace?: boolean; falla?: Record<string, boolean>; sueltas?: string[] }) {
   const roto = { data: null, error: { code: "XX000", message: "sin conexión" } };
   const fila = { id: "n1", user_id: "u1", message: "Your order #12 was canceled", message_es: null, kind: opts.kind ?? "canceled", delivery_id: "d1", created_at: new Date().toISOString(), pushed_at: null as string | null, created_by: opts.creador ?? null, link: null as string | null, ...opts.fila };
   const q = (tabla: string) => {
@@ -43,7 +44,7 @@ function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumn
           return res({ data: null, error: null });
         }
         if (tabla === "notifications") return res({ data: fila.pushed_at ? [] : [{ id: fila.id }], error: null });
-        return res(tabla === "device_tokens" ? { data: (opts.tokens ?? []).map((token) => ({ token })), error: null }
+        return res(tabla === "device_tokens" ? { data: (opts.tokens ?? []).map((token) => ({ token, platform: opts.marcas?.[token] })), error: null }
           : tabla === "push_subscriptions" ? { data: Array.from({ length: opts.subs ?? 0 }, (_, i) => ({ id: "s" + i, endpoint: "e", p256dh: "p", auth: "a" })), error: null }
           : { data: [], error: null });
       },
@@ -229,6 +230,82 @@ describe("un fallo que pasa no pierde el aviso", () => {
     expect(errores.mock.calls).toEqual([[`[push] no se pudieron leer los ${cuales}: XX000`]]);
     expect((await empujaAviso(b(), "n1")).enviados).toBe(1);
     expect(sueltas).toEqual([]);
+  });
+  describe("en cada envío se mira de qué dispositivo es cada registro", () => {
+    const msg = { title: "Persona Uno", body: "Lo privado", neutro: { title: "iFloor Chat", body: "Mensaje nuevo" }, data: { kind: "chat" } };
+    const orden = { title: "RTG Hub", body: "Orden 12" };
+    const ID = { bueno: "aaaa-1111", pendiente: "bbbb-2222", revocado: "cccc-3333", borrado: "dddd-4444" };
+    const ESTADOS: Record<string, string> = { [ID.bueno]: "approved", [ID.pendiente]: "pending", [ID.revocado]: "revoked" };
+    let lee: string[], cae: number;
+    beforeEach(() => {
+      lee = []; cae = 0;
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://base.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "llave-falsa");
+      vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+        if (!u.includes("/security_devices?")) return new Response(null, { status: 500 });
+        lee.push(u.replace("http://base.test/rest/v1/", ""));
+        if (cae-- > 0) throw new TypeError("fetch failed");
+        return Response.json(/in\.\((.*)\)/.exec(u)![1].split(",").filter((id) => ESTADOS[id]).map((id) => ({ id, status: ESTADOS[id] })));
+      }));
+      return () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); };
+    });
+    const APARATOS: [string, (marca: string) => { tokens: string[]; marcas?: Record<string, string>; subs: { id: string; endpoint: string; p256dh: string; auth: string }[] }][] = [
+      ["la app de Android", (m) => ({ tokens: ["t"], marcas: { t: "android" + m }, subs: [] })],
+      ["el navegador de una computadora", (m) => ({ tokens: [], subs: [{ id: "s", endpoint: "https://fcm.googleapis.com/x#web" + m, p256dh: "p", auth: "a" }] })],
+      ["el navegador de un Android", (m) => ({ tokens: [], subs: [{ id: "s", endpoint: "https://fcm.googleapis.com/x#android" + m, p256dh: "p", auth: "a" }] })],
+      ["un iPhone", (m) => ({ tokens: [], subs: [{ id: "s", endpoint: "https://web.push.apple.com/x#web" + m, p256dh: "p", auth: "a" }] })],
+    ];
+    const recibio = () => [...fcm.sendPush.mock.calls.map((c) => c[1]!.body), ...web.sendToSub.mock.calls.map((c) => c[1].body)];
+    describe.each(APARATOS)("%s", (_a, aparato) => {
+      it.each([
+        ["aprobado", "." + ID.bueno, ["Lo privado"], ["Orden 12"]],
+        ["pendiente", "." + ID.pendiente, ["Lo privado"], ["Orden 12"]],
+        ["revocado, aunque su fila siga ahí", "." + ID.revocado, [], []],
+        ["borrado de Security", "." + ID.borrado, ["Mensaje nuevo"], ["Orden 12"]],
+        ["sin id, de los de antes", "", ["Mensaje nuevo"], ["Orden 12"]],
+      ])("%s", async (_n, marca, delChat, deUnaOrden) => {
+        await repartePush({ ...aparato(marca), msg });
+        expect(recibio()).toEqual(delChat);
+        fcm.sendPush.mockClear(); web.sendToSub.mockClear();
+        await repartePush({ ...aparato(marca), msg: orden });
+        expect(recibio()).toEqual(deUnaOrden);
+        // Una lectura por envío, y ninguna sin ids.
+        expect(lee).toEqual(marca ? Array(2).fill("security_devices?select=id,status&id=in.(" + marca.slice(1) + ")") : []);
+      });
+      it("si no se puede leer el estado, se reintenta una vez; si sigue sin poderse, el genérico para cualquier aviso", async () => {
+        cae = 1;
+        await repartePush({ ...aparato("." + ID.bueno), msg });
+        expect([recibio(), lee.length]).toEqual([["Lo privado"], 2]);
+        cae = 9; lee = []; fcm.sendPush.mockClear(); web.sendToSub.mockClear();
+        await repartePush({ ...aparato("." + ID.bueno), msg });
+        await repartePush({ ...aparato("." + ID.bueno), msg: orden });
+        expect([recibio(), lee.length]).toEqual([[AVISO_GENERICO.body, AVISO_GENERICO.body], 4]);
+        // El que no lleva id no depende de esa lectura.
+        fcm.sendPush.mockClear(); web.sendToSub.mockClear();
+        await repartePush({ ...aparato(""), msg: orden });
+        expect(recibio()).toEqual(["Orden 12"]);
+      });
+      it("lo revocan justo mientras se apunta: la fila se queda, y no recibe nada", async () => {
+        const fila = aparato(".eeee-5555");
+        ESTADOS["eeee-5555"] = "approved";
+        await repartePush({ ...fila, msg: orden });
+        ESTADOS["eeee-5555"] = "revoked";
+        expect(await repartePush({ ...fila, msg: orden })).toEqual({ canal: null, enviados: 0 });
+        expect(recibio()).toEqual(["Orden 12"]);
+      });
+    });
+    it("una persona con varios: a cada uno lo suyo, con una sola lectura, y los muertos de los dos grupos se borran", async () => {
+      fcm.sendPush.mockResolvedValueOnce({ sent: 0, dead: ["bueno"] }).mockResolvedValueOnce({ sent: 0, dead: [] });
+      const borraTokens = vi.fn(async () => null);
+      expect(await repartePush({ tokens: ["bueno", "viejo", "perdido"], marcas: { viejo: "android", bueno: "android." + ID.bueno, perdido: "android." + ID.revocado }, subs: [], msg, borraTokens }))
+        .toEqual({ canal: "fcm", enviados: 0, temporales: 1 });
+      expect(fcm.sendPush.mock.calls.map((c) => [c[0], c[1]!.body])).toEqual([[["bueno"], "Lo privado"], [["viejo"], "Mensaje nuevo"]]);
+      expect(borraTokens).toHaveBeenCalledWith(["bueno"]);
+      expect(lee).toHaveLength(1);
+    });
+    it("enviaAPersona lee la marca de cada token", async () => {
+      await enviaAPersona(base({ tokens: ["a", "b", "c"], marcas: { a: "android." + ID.bueno, b: "android." + ID.revocado, c: "android" } }), "u1", msg);
+      expect(fcm.sendPush.mock.calls.map((c) => [c[0], c[1]!.body])).toEqual([[["a"], "Lo privado"], [["c"], "Mensaje nuevo"]]);
+    });
   });
   it("lanza solo si además no llegó a ninguno: por la otra no había nada, o tampoco salió", async () => {
     const m = { title: "t", body: "b" };

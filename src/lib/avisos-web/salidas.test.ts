@@ -7,16 +7,31 @@ import { NextRequest } from "next/server";
  * suscripción de este navegador, y a una cuenta apagada no se le manda nada aunque quede una fila.
  */
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ galletas: new Map<string, string>(), refreshFalla: false, usuario: "11111111-2222-4333-8444-000000000001" as string | null, rol: "admin", rpcFalla: false, pedidos: [] as string[], falla: false }));
+const f = vi.hoisted(() => ({ galletas: new Map<string, string>(), refreshFalla: false, usuario: "11111111-2222-4333-8444-000000000001" as string | null, rol: "admin", rpcFalla: false, pedidos: [] as string[], falla: false,
+  // Quién usó el dispositivo, según Security.
+  aparato: null as Record<string, string | null> | null, usos: [] as string[], sinUsos: false }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ schema: () => ({ from: () => ({ delete: () => ({
-  like: async (_c: string, v: string) => { f.pedidos.push("like " + v); return { error: f.falla ? { message: "x" } : null }; } }) }) }) }) }));
+  like: async (_c: string, v: string) => { f.pedidos.push("like " + v); return { error: f.falla ? { message: "x" } : null }; } }) }) }),
+  from: (tabla: string) => ({
+    delete: () => ({ eq: (c: string, v: string) => {
+      const va = (mas: string) => { f.pedidos.push(`borra ${tabla} ${c}=${v}${mas}`); return Promise.resolve({ error: f.falla ? { message: "x" } : null }); };
+      return { in: (c2: string, v2: string[]) => va(` ${c2} ${v2.join(",")}`), then: (ok: (r: unknown) => unknown, mal: (e: unknown) => unknown) => va("").then(ok, mal) };
+    } }),
+    select: () => ({ eq: (_c: string, id: string) => {
+      const r = tabla === "security_devices" ? { data: f.aparato, error: null } : { data: f.usos.map((user_id) => ({ user_id })), error: f.sinUsos ? { message: "x" } : null };
+      f.pedidos.push(`lee ${tabla} ${id}`);
+      return Object.assign(Promise.resolve(r), { maybeSingle: async () => r });
+    } }),
+  }) }) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({
   get: (n: string) => (f.galletas.has(n) ? { value: f.galletas.get(n)! } : undefined),
   delete: (c: string | { name: string }) => { f.galletas.delete(typeof c === "string" ? c : c.name); }, set: () => {}, getAll: () => [] }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   rpc: async (n: string, a: { p_user: string }) => { f.pedidos.push("rpc " + n + " " + a.p_user); return f.rpcFalla ? { data: null, error: { message: "no" } } : { data: 3, error: null }; },
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: f.rol } }) }) }), update: () => ({ eq: () => ({ select: async () => ({ data: [{ id: "d" }], error: null }) }) }) }),
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: f.rol } }) }) }), update: () => ({ eq: () => ({ select: async () => ({ data: [{ id: "d" }], error: null }) }) }),
+    // Como en la base: borrar el dispositivo se lleva sus filas de uso.
+    delete: () => ({ eq: () => ({ eq: (c: string, v: string) => ({ select: async () => { expect([c, v]).toEqual(["status", "pending"]); f.pedidos.push("borra el dispositivo"); if (!f.aparato || f.aparato.status === "revoked") return { data: [], error: null }; f.aparato = null; f.usos = []; return { data: [{ id: "d" }], error: null }; } }) }) }) }),
   auth: {
   signOut: async () => { f.pedidos.push("signOut"); return { error: null }; }, getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: f.usuario ? { id: f.usuario } : null } }),
   refreshSession: async () => ({ data: { session: null }, error: f.refreshFalla ? { message: "caducado" } : null }) } }) }));
@@ -32,7 +47,7 @@ import { GET as volverSolo } from "@/app/api/impersonate/auto-return/route";
 import { POST as saltar } from "@/app/api/impersonate/switch/route";
 import { olvidaTodosMisAparatos } from "@/lib/avisos-web/acciones";
 import { COOKIE_DE_LA_APP, COOKIE_DEL_DISPOSITIVO, cuentaApagada } from "@/lib/avisos-web/olvida";
-import { cambiaEstadoDeDispositivo, cierraSesionesDe } from "@/app/security/actions";
+import { borraDispositivo, cambiaEstadoDeDispositivo, cierraSesionesDe } from "@/app/security/actions";
 import { COOKIE_ENSENANZA } from "@/lib/ensenanza-general";
 import { COOKIE_RETORNO, empaquetar } from "@/lib/impersonation-cookie";
 import { enviaAPersona } from "@/lib/push-de-avisos-servidor";
@@ -47,6 +62,7 @@ beforeEach(() => {
   pedidos.length = 0;
   cuenta = { status: 200, body: {} };
   f.refreshFalla = f.rpcFalla = f.falla = false;
+  f.aparato = null; f.usos = []; f.sinUsos = false;
   f.rol = "admin";
   f.usuario = "11111111-2222-4333-8444-000000000001";
   f.galletas.clear();
@@ -193,10 +209,56 @@ describe("Security: la revocación primero, y los avisos nunca la deciden", () =
     expect(pedidos).toEqual(["rpc security_sign_out_user " + OTRA]);
   });
   it("aprobar un dispositivo no toca los avisos; revocarlo borra los de ese", async () => {
+    f.aparato = { first_user_id: null, last_user_id: null };
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "approved")).toEqual({ ok: true });
     expect(pedidos).toEqual([]);
     expect(await cambiaEstadoDeDispositivo("abcd-1234", "revoked")).toEqual({ ok: true });
-    expect(pedidos).toEqual(["like %#%.abcd-1234"]);
+    expect(borrados()).toEqual(["like %#%.abcd-1234", EL_SUYO]);
+  });
+  const borrados = () => pedidos.filter((p) => !p.startsWith("lee "));
+  const TELEFONO = { user_agent: "Mozilla/5.0 (Linux; Android 15; wv) RDZDeliveries", first_user_id: "p1", last_user_id: "p2" };
+  const EL_SUYO = "borra device_tokens platform=android.abcd-1234", DE_LA_APP = "borra device_tokens platform=android user_id p1,p2,p3";
+  const revoca = () => cambiaEstadoDeDispositivo("abcd-1234", "revoked");
+  const borra = () => borraDispositivo("abcd-1234");
+  it.each([["revocar", revoca], ["borrar", borra]])("%s un teléfono Android quita su registro, y los que no dicen de qué dispositivo son de quienes lo usaron; los otros teléfonos de ellos se quedan", async (_n, hace) => {
+    f.aparato = TELEFONO; f.usos = ["p2", "p3"];
+    expect(await hace()).toEqual({ ok: true });
+    expect(borrados().filter((p) => p !== "borra el dispositivo").sort()).toEqual([EL_SUYO, DE_LA_APP, "like %#%.abcd-1234"].sort());
+  });
+  it("uno revocado no se borra: su fila es lo que impide que vuelva; se dice, y no se quita nada a nadie", async () => {
+    f.aparato = { ...TELEFONO, status: "revoked" }; f.usos = ["p2"];
+    expect(await borra()).toMatchObject({ ok: false, message: expect.stringContaining("Only a pending device") });
+    expect(borrados()).toEqual(["borra el dispositivo"]);
+    expect(f.aparato).not.toBeNull();
+  });
+  it("en la lista se revoca también uno pendiente, y solo uno pendiente se borra", () => {
+    const s = readFileSync("src/app/security/PanelDeSeguridad.tsx", "utf8");
+    expect(s).toMatch(/d\.status !== "revoked" && \(\s*<button[^>]*data-accion="revocar"/);
+    expect(s).toMatch(/d\.status === "pending" && \(\s*<button[^>]*data-accion="borrar"/);
+  });
+  // El agente lo manda el propio aparato: no puede librarlo.
+  it.each([["falso", "Mozilla/5.0 (Windows NT 10.0) RTGHub/2.0"], ["vacío", ""], ["sin guardar", null]])("con el agente %s se quitan igual, al revocar y al borrar", async (_n, user_agent) => {
+    for (const hace of [revoca, borra]) {
+      pedidos.length = 0;
+      f.aparato = { ...TELEFONO, user_agent }; f.usos = ["p3"];
+      expect(await hace()).toEqual({ ok: true });
+      expect(borrados()).toContain(DE_LA_APP);
+    }
+  });
+  it.each([["revocar", revoca], ["borrar", borra]])("%s y que falle el borrado: se hace, y se advierte", async (_n, hace) => {
+    f.aparato = TELEFONO; f.falla = true;
+    expect(await hace()).toMatchObject({ ok: true, message: expect.stringContaining("Done, but") });
+  });
+  it.each([["revocar", revoca], ["borrar", borra]])("%s sin poder saber quién lo usó: se hace, y se advierte", async (_n, hace) => {
+    f.aparato = TELEFONO; f.sinUsos = true;
+    expect(await hace()).toMatchObject({ ok: true, message: expect.stringContaining("Done, but") });
+    expect(borrados()).toContain("like %#%.abcd-1234");
+  });
+  it("en modo enseñanza, revocar no borra los tokens de verdad", async () => {
+    f.galletas.set(COOKIE_ENSENANZA, "es");
+    f.aparato = TELEFONO; f.usos = ["p2"];
+    await revoca();
+    expect(pedidos.filter((p) => p.includes("device_tokens"))).toEqual([]);
   });
   it("cerrar sesión en la computadora no toca la app de Android", async () => {
     await salir(pide("/auth/signout"));
@@ -211,7 +273,7 @@ describe("a una cuenta apagada no se le manda nada, aunque quede una fila", () =
   it("nadie manda un push sin pasar por ahí", () => {
     const archivos = (readdirSync("src", { recursive: true }) as string[]).map((r) => "src/" + r.replaceAll("\\", "/")).filter((r) => /\.tsx?$/.test(r) && !r.includes(".test."));
     const con = (re: RegExp) => archivos.filter((r) => re.test(readFileSync(r, "utf8"))).sort();
-    expect(con(/import \{[^}]*\bsendPush\b[^}]*\} from "@\/lib\/fcm"/)).toEqual(["src/lib/reparte-push.ts"]);
+    expect(con(/import \{[^}]*\bsendPush\b[^}]*\} from "@\/lib\/fcm"/)).toEqual(["src/app/api/push/app/route.ts", "src/lib/reparte-push.ts"]);
     // «Mándame una prueba» va solo al propio navegador, con la sesión viva.
     expect(con(/import \{[^}]*\bsendToSub\b[^}]*\} from "@\/lib\/web-push-envio"/)).toEqual(["src/app/api/push/web/route.ts", "src/lib/reparte-push.ts"]);
     expect(con(/\brepartePush\(/)).toEqual(["src/lib/clockin/notify.ts", "src/lib/push-de-avisos-servidor.ts", "src/lib/reparte-push.ts"]);

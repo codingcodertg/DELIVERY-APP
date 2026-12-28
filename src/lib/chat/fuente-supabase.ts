@@ -5,10 +5,11 @@ import {
   RESULTADOS_POR_PAGINA, SIN_PARTE_2, temaDe,
   type Acceso, type AccionDeConversacion, type AccionDeMensaje, type Adjunto, type AdjuntoParaAdmin, type Ajustes, type Capacidades,
   type CodigoDeError, type Conversacion, type ConversacionParaAdmin, type Enviado, type Envio, type FilaDeResumen, type FuenteDelChat,
-  type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type Persona, type Reaccion, type ResultadoDeBusqueda,
+  type Mensaje, type MensajeParaAdmin, type Miembro, type MiHilo, type MisAvisos, type Persona, type Reaccion, type ResultadoDeBusqueda,
   type ResumenDeHilo, type Senal,
 } from "./contrato";
 import { API_ARCHIVO, API_REVISAR_ARCHIVO, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
+import { API_PANTALLA, EVENTO_DE_PANTALLA, leeSenalDePantalla, type PedidoDePantalla, type RespuestaDePantalla, type SenalDePantalla } from "./pantalla";
 import { TEXTO_DEL_ERROR, codigoDelAlmacen, traduceError } from "./servidor/errores";
 
 /**
@@ -57,12 +58,13 @@ function codigoDeLaRespuesta(estado: number, cuerpo: unknown): CodigoDeError {
 
 type PedidoDeArchivo = { conversacion_id: string; tipo: string; tamano: number } | { ruta: string };
 /** `cuerpo` null: solo se lee (GET). */
-async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | null, limite = LIMITE_MS): Promise<T> {
+async function pide<T>(ruta: string, cuerpo: Envio | AccionDeMensaje | AccionDeConversacion | PedidoDeArchivo | PedidoDePantalla | null, limite = LIMITE_MS): Promise<T> {
   let r: Response, datos: unknown;
   try {
     r = await fetch(ruta, {
       ...(cuerpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) } : { cache: "no-store" as const }),
       signal: AbortSignal.timeout?.(limite),
+      ...(cuerpo && "accion" in cuerpo && cuerpo.accion === "cierra" ? { keepalive: true } : {}), // sale también si la página se está cerrando
     });
     datos = await r.json().catch(() => null);
   } catch { throw new ErrorDeChat("sin-conexion"); }
@@ -196,7 +198,7 @@ export function fuenteDeSupabase(): FuenteDelChat {
 
   // --- La señal: un solo canal por pestaña, con todos los que escuchan.
   type Estado = "conectado" | "sin-conexion";
-  type Oyente = { alLlegar: (s: Senal) => void; alEstado?: (e: Estado) => void };
+  type Oyente = { alLlegar?: (s: Senal) => void; alEstado?: (e: Estado) => void; alPantalla?: (s: SenalDePantalla) => void };
   const oyentes = new Set<Oyente>();
   let canal: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
   let estado: Estado | null = null;
@@ -219,7 +221,11 @@ export function fuenteDeSupabase(): FuenteDelChat {
       canal = sb.channel(temaDe(a.yo), { config: { private: true } })
         .on("broadcast", { event: EVENTO_DE_SENAL }, (m: { payload?: unknown }) => {
           const s = mia === vuelta ? leeSenal(m.payload) : null;
-          if (s) for (const o of [...oyentes]) o.alLlegar(s);
+          if (s) for (const o of [...oyentes]) o.alLlegar?.(s);
+        })
+        .on("broadcast", { event: EVENTO_DE_PANTALLA }, (m: { payload?: unknown }) => {
+          const s = mia === vuelta ? leeSenalDePantalla(m.payload) : null;
+          if (s) for (const o of [...oyentes]) o.alPantalla?.(s);
         });
       canal.subscribe((st) => {
         if (mia !== vuelta) return;
@@ -243,6 +249,13 @@ export function fuenteDeSupabase(): FuenteDelChat {
     const c = canal;
     canal = null;
     if (c) cierre = cliente().removeChannel(c).catch(() => undefined);
+  };
+
+  const oye = (o: Oyente): (() => void) => {
+    oyentes.add(o);
+    if (oyentes.size === 1) void abre();
+    else if (estado) { const e = estado; queueMicrotask(() => { if (oyentes.has(o)) o.alEstado?.(e); }); } // llegó con el canal ya abierto
+    return () => { if (oyentes.delete(o) && oyentes.size === 0) cierra(); };
   };
 
   return {
@@ -298,6 +311,17 @@ export function fuenteDeSupabase(): FuenteDelChat {
     async marcarLeido(conversacionId, hastaSeq) { await listo(cliente().rpc("chat_marcar_leido", { p_conv: conversacionId, p_hasta: hastaSeq })); },
     async marcarNoLeido(conversacionId, desdeSeq) { await listo(cliente().rpc("chat_marcar_no_leido", { p_conv: conversacionId, p_desde: desdeSeq })); },
     async preferencias(conversacionId, cambios) { await listo(cliente().rpc("chat_mis_preferencias", { p_conv: conversacionId, p_cambios: cambios })); },
+
+    async misAvisos() {
+      try {
+        const f = (await listo<MisAvisos[] | null>(cliente().rpc("chat_mis_avisos")))?.[0];
+        return f ? { canales: f.canales, hilos: f.hilos, hilos_en: f.hilos_en ?? {} } : null;
+      } catch (e) {
+        if (e instanceof ErrorDeChat && e.codigo === "no-disponible") return null;   // la función no existe: base sin la 450
+        throw e;
+      }
+    },
+    async cambiarMisAvisos(cambios) { await listo(cliente().rpc("chat_poner_mis_avisos", { p_cambios: cambios })); },
 
     async abrirDirecto(otros) { return (await pide<{ id: string }>(API_CONVERSACION, { accion: "abrir_directo", otros })).id; },
     async crearCanal(datos) { return (await pide<{ id: string }>(API_CONVERSACION, { accion: "crear_canal", ...datos })).id; },
@@ -377,12 +401,11 @@ export function fuenteDeSupabase(): FuenteDelChat {
       return [...(antes ?? []).reverse(), ...(despues ?? [])].map(conSeq);
     },
 
-    escuchar(alLlegar, alEstado) {
-      const o: Oyente = { alLlegar, alEstado };
-      oyentes.add(o);
-      if (oyentes.size === 1) void abre();
-      else if (estado) { const e = estado; queueMicrotask(() => { if (oyentes.has(o)) alEstado?.(e); }); } // llegó con el canal ya abierto
-      return () => { if (oyentes.delete(o) && oyentes.size === 0) cierra(); };
+    escuchar: (alLlegar, alEstado) => oye({ alLlegar, alEstado }),
+
+    pantalla: {
+      manda: (p) => pide<RespuestaDePantalla>(API_PANTALLA, p),
+      escucha: (alPantalla) => oye({ alPantalla }),
     },
 
     admin: {

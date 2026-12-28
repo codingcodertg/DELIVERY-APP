@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
-import { creaRegistro } from "@/lib/avisos-app/registro";
+import { creaRegistro, VIGENCIA_MS } from "@/lib/avisos-app/registro";
 import { registerForPush } from "@/lib/native-bridge";
 
 /**
@@ -47,6 +47,16 @@ describe("el teléfono queda a nombre de quien está dentro", () => {
     for (let i = 0; i < 3; i++) { await r.ponAlDia(); await quieto(); }
     expect(pedidos).toEqual([POST("tok-1")]);
     expect([t.registros, t.oidos.length]).toEqual([1, 1]);
+  });
+  it("sin recargar, pasado un rato se vuelve a guardar: Security pudo borrar el registro", async () => {
+    telefono("granted"); const r = pagina(), reloj = vi.spyOn(Date, "now").mockReturnValue(1e12);
+    try {
+      await r.ponAlDia(); await quieto();
+      reloj.mockReturnValue(1e12 + VIGENCIA_MS - 1); await r.ponAlDia();
+      expect(pedidos).toEqual([POST("tok-1")]);
+      reloj.mockReturnValue(1e12 + VIGENCIA_MS); await r.ponAlDia(); await r.ponAlDia();
+      expect(pedidos).toEqual([POST("tok-1"), POST("tok-1")]);
+    } finally { reloj.mockRestore(); }
   });
   it("sale una persona y entra otra sin recargar: pasa a la segunda", async () => {
     telefono("granted"); const r = pagina();

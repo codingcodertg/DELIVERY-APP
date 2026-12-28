@@ -192,7 +192,7 @@ describe("el aspecto: naranja con tokens, el rojo encima, del alto de un dedo y 
   it("el hueco de abajo no crece con la suplantación (el chip va en la barra de arriba)", () => {
     expect(css).not.toContain(":root:has(.fab-general-caja.suplantando)");
     expect(css).toContain(":root { --hueco-de-ayuda: 80px; }");
-    expect(burbuja).toContain('className={"fab-general-caja no-print" + (viendo ? " viendo-como" : "")}');
+    expect(burbuja).toContain('className={"fab-general-caja no-print" + (viendo ? " viendo-como" : dentroDelChat ? " en-chat" : "")}');
   });
 });
 

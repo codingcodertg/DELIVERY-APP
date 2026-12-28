@@ -6,7 +6,7 @@ import { ChatCerrado, ChatSinComprobar, EntradaRapida } from "@/components/chat/
 import { PrefsConIdioma } from "@/lib/prefs";
 import { accessibleModules, canReachHub, HUB_TOOLS, herramientasDelLanzador, landingRoute, ROLE_ORDER } from "@/lib/constants";
 import { alcanceDe, otrasApps } from "@/lib/mapa-de-apps";
-import { EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER, sinBotonGeneral } from "@/lib/boton-general";
+import { EVENTO_ABRIR_CHAT, EVENTO_CHAT_SIN_LEER } from "@/lib/boton-general";
 import { ayudaEnLaRuta } from "@/lib/ayuda-flotante";
 import { ACCESO_CERRADO, ErrorDeChat, RUTA_DEL_CHAT, type Acceso, type ConversacionParaAdmin, type FilaDeResumen, type MensajeParaAdmin } from "./contrato";
 import {
@@ -59,11 +59,9 @@ describe("qué enseña la burbuja", () => {
     ["un texto", { data: "false", error: null }],
   ])("no se sabe: %s", (_caso, r) => expect(modoDeLaEntrada(r)).toBe("sin-saber"));
 
-  it("en el chat y debajo no hay burbuja; la Ayuda sigue escuchando ahí; dentro de otra persona el botón sale siempre", () => {
-    for (const r of ["/home/chat", "/home/chat/ajustes", "/home/chat/administrador"]) {
-      expect([r, enElChat(r), sinBotonGeneral(r, false), sinBotonGeneral(r, true), ayudaEnLaRuta(r)]).toEqual([r, true, true, false, true]);
-    }
-    for (const r of ["/home", "/home/chatarra", "/", "/recruiting", null]) expect([r, enElChat(r), sinBotonGeneral(r, false)]).toEqual([r, false, false]);
+  it("qué es la pantalla del chat: ella y lo de debajo; ahí la Ayuda también sale", () => {
+    for (const r of ["/home/chat", "/home/chat/ajustes", "/home/chat/administrador"]) expect([r, enElChat(r), ayudaEnLaRuta(r)]).toEqual([r, true, true]);
+    for (const r of ["/home", "/home/chatarra", "/", "/recruiting", null]) expect([r, enElChat(r)]).toEqual([r, false]);
   });
 
   it("el número: directos, todo lo nuevo; canales, solo menciones; archivadas, nada", () => {

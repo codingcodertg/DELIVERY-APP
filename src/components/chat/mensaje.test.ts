@@ -26,6 +26,11 @@ describe("el clic de soltar tras mantener pulsado", () => {
     tragaElClic(w as Window);
     expect([manda(w, "click"), manda(w, "click")]).toEqual([TRAGADO, PASA]);
   });
+  it("tampoco pasa el «mousedown» de antes, que cerraría la hoja recién abierta por el velo; el del toque siguiente, sí", () => {
+    const w = new EventTarget();
+    tragaElClic(w as Window);
+    expect([manda(w, "mousedown"), manda(w, "click"), manda(w, "mousedown")]).toEqual([TRAGADO, TRAGADO, PASA]);
+  });
   it("si no llegó ninguno, el toque siguiente funciona normal", () => {
     const w = new EventTarget();
     tragaElClic(w as Window);
@@ -38,8 +43,8 @@ describe("el clic de soltar tras mantener pulsado", () => {
     };
     const pon = vi.spyOn(w, "addEventListener");
     tragaElClic(w as unknown as Window);
-    expect([...puestas]).toEqual(["clicktrue", "pointerdowntrue"]);
-    (pon.mock.calls[0][1] as (e: Event) => void)(new Event("click"));
+    expect([...puestas]).toEqual(["mousedowntrue", "clicktrue", "pointerdowntrue"]);
+    (pon.mock.calls[1][1] as (e: Event) => void)(new Event("click"));
     expect(puestas.size).toBe(0);
   });
 

@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type AdjuntoPorEnviar, type Persona } from "@/lib/chat/contrato";
-import { claveDeRegistro, type Registro } from "@/lib/chat/registros";
+import { leePregunta, sugerencias } from "@/lib/chat/preguntas";
+import { claveDeRegistro, fraseDe, type Registro } from "@/lib/chat/registros";
 import { detalleDePersona, mencionesDelTexto } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { todayISO } from "@/lib/utils";
 import { Foto, Icono, useCapacidades, useEntorno, useTextoDeError } from "./Comunes";
 import { alElegir, alEscribir, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo } from "./estado/campo";
 import { HUECOS, type ArchivoPorEnviar, type CambiaArchivos } from "./HuecosDeLaParte2";
+import { RespuestaDeIFloor, type PreguntaHecha } from "./preguntas/RespuestaDeIFloor";
 import { agrega, cuerpoQueSale, etiquetaGenerica, loQueVuelve, quita, type RegistroElegido } from "./registros/elegidos";
 import { ElegirOrden } from "./registros/ElegirOrden";
 import { ElegirRuta } from "./registros/ElegirRuta";
@@ -130,6 +132,8 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   // El borrador guarda también lo que subía o falló al irse a otra conversación: al volver, el botón de adjuntar sigue subiendo.
   const [borrador, setBorrador] = useState<Borrador>(inicial);
   const [tambien, setTambien] = useState(false);
+  // Lo que se le preguntó a iFloor (/orden, /ruta, /hoy, @iFloor): no se envía, y se contesta solo aquí.
+  const [hecha, setHecha] = useState<PreguntaHecha | null>(null);
   const ultimo = useRef(borrador);
   const cambia = (b: Borrador) => { ultimo.current = b; setBorrador(b); onCambia(b); };
   const cambiaArchivos: CambiaArchivos = (f) => cambia({ ...ultimo.current, archivos: f(ultimo.current.archivos ?? []) });
@@ -147,10 +151,17 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   const sobra = largo - LARGO_MAXIMO_DE_MENSAJE;
   const hayAlgo = largo > 0 || archivos.length > 0 || elegidos.length > 0;
   const puede = hayAlgo && sobra <= 0 && archivos.every((x) => x.estado === "listo");
-  const envia = () => {
+  const envia = (comoMensaje = false) => {
     if (!puede) return;
+    const p = comoMensaje ? null : leePregunta(borrador.texto);
+    if (p) {
+      setHecha((x) => ({ p, texto: borrador.texto.trim(), n: (x?.n ?? 0) + 1 }));
+      if (p.es !== "ayuda") cambia({ ...ultimo.current, texto: "", elegidas: [] });   // lo que no entiende se queda escrito
+      return;
+    }
+    setHecha(null);
     const registros = elegidos.map((x) => x.registro);
-    for (const x of elegidos) etiquetas.set(claveDeRegistro(x.registro), x.etiqueta);
+    for (const x of elegidos) if (!x.generica) etiquetas.set(claveDeRegistro(x.registro), x.etiqueta);
     onEnviar({
       texto: cuerpoQueSale(borrador.texto, registros, lang), registros, menciones: mencionesDelTexto(borrador.texto, borrador.elegidas),
       adjuntos: archivos.flatMap((x) => x.subido ?? []), tambien: !!casilla && tambien,
@@ -158,15 +169,21 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
     cambia({ texto: "", elegidas: [] });
     setTambien(false);
   };
+  const ofrece = sugerencias(borrador.texto, lang);
   const { TiraDeArchivos } = HUECOS;
   return (
     <>
+    {hecha && <RespuestaDeIFloor key={hecha.n} hecha={hecha} onCerrar={() => { setHecha(null); if (!telefono) alCampo(); }} onComoMensaje={() => envia(true)}
+      onCompartir={(r) => onEnviar({ texto: fraseDe([r], lang), registros: [r], menciones: [], adjuntos: [], tambien: false })} />}
     <form ref={form} className="chat-cuadro" data-unsaved={hayAlgo ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
       <div className="chat-cuadro-caja">
         {hay.archivos && archivos.length > 0 && <div className="chat-cuadro-tira"><TiraDeArchivos hay={hay.archivos} archivos={archivos} onCambia={cambiaArchivos} /></div>}
         {elegidos.length > 0 && <div className="chat-cuadro-tira"><TiraDeRegistros elegidos={elegidos} onQuita={(clave) => { cambia({ ...ultimo.current, registros: quita(ultimo.current.registros ?? [], clave) }); if (!telefono) alCampo(); }} /></div>}
+        {ofrece.length > 0 && <div className="chat-comandos" role="group" aria-label={t("Ask iFloor", "Preguntar a iFloor")}>{ofrece.map((x) => (
+          <button key={x} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { cambia({ ...ultimo.current, texto: x + " " }); alCampo(); }}>{x}</button>
+        ))}</div>}
         <MasDelCuadro c={c} archivos={archivos} onArchivos={cambiaArchivos} elegidos={elegidos} onElegir={setEligiendo} />
-        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...ultimo.current, texto: b.texto, elegidas: b.elegidas })} candidatos={candidatos} onIntro={envia} onEditarUltimo={onEditarUltimo} enfoca={!telefono && !editando} etiqueta={etiqueta} />
+        <CampoConMenciones borrador={borrador} onCambia={(b) => cambia({ ...ultimo.current, texto: b.texto, elegidas: b.elegidas })} candidatos={candidatos} onIntro={() => envia()} onEditarUltimo={onEditarUltimo} enfoca={!telefono && !editando} etiqueta={etiqueta} />
         <button type="submit" className="chat-enviar" disabled={!puede} aria-label={t("Send", "Enviar")} title={t("Send", "Enviar")}
           onMouseDown={(e) => e.preventDefault() /* el campo no pierde el foco: en el teléfono no se cierra el teclado */}><Icono de="enviar" /></button>
       </div>

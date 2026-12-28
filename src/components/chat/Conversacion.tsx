@@ -5,6 +5,7 @@ import type { Persona } from "@/lib/chat/contrato";
 import { enLineaPrincipal } from "@/lib/chat/hilos";
 import { motivoSinEscribir, textoDeError, type MotivoSinEscribir } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
+import { BotonDeAvisos } from "./AvisosPorCanal";
 import { Esqueleto } from "./BarraLateral";
 import { Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
 import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir";
@@ -12,6 +13,7 @@ import { ListaDeMensajes } from "./ListaDeMensajes";
 import type { Hilera } from "./estado/reductor";
 import { EnLaBarra } from "./MarcoDelChat";
 import { useAcciones } from "./Mensaje";
+import { BotonDeCompartir, PantallaEnLaConversacion } from "./pantalla/PantallaEnLaConversacion";
 import { PanelDelHilo } from "./PanelDelHilo";
 
 const TRAMO: Omit<Hilera, "mensajes"> = { pendientes: [], carga: "lista", codigo: null, hayMas: false, antiguos: "quieto", raya: null, alDia: 0 };
@@ -91,6 +93,7 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
           {cual && !noExiste && (
             <button type="button" className="chat-barra-nombre" title={nombre} onClick={() => abre("detalles")}><strong>{conSigno}</strong><small>{miembros}</small></button>
           )}
+          {fila && !fila.archivado && <BotonDeAvisos fila={fila} />}
         </EnLaBarra>
       ) : (
         <header className="chat-conv-cabeza">
@@ -98,12 +101,15 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
             <>
               <h2 title={nombre}><Signo de={cual} /> <span>{nombre}</span></h2>
               {tema && <p className="chat-conv-tema" title={tema}>{tema}</p>}
+              {fila && motivo === null && <BotonDeCompartir c={c} donde={conSigno} />}
               <button type="button" className="chat-conv-miembros" onClick={() => abre("detalles")}><Icono de="personas" /> {miembros}</button>
+              {fila && !fila.archivado && <BotonDeAvisos fila={fila} />}
             </>
           )}
         </header>
       )}
 
+      {fila && !noExiste && <PantallaEnLaConversacion c={c} />}
       {noExiste ? (
         <div className="chat-centro">
           <p>{t("This conversation doesn't exist or you don't have access to it.", "Esta conversación no existe o no tienes acceso a ella.")}</p>
