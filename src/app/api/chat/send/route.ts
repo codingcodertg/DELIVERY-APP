@@ -51,7 +51,7 @@ export async function POST(req: Request) {
   let push: { sent: number } | null = null;
   if (llevaPush(yo.role)) {
     // El mensaje ya está guardado: si el push falla, no se le dice a quien escribe que no se mandó.
-    const r = await enviaAPersona(admin, to, { title: "RTG Hub", body: aviso, url: "/", tag: "chat-" + auth.user.id, data: { kind: KIND_CHAT, from: auth.user.id } })
+    const r = await enviaAPersona(admin, to, { title: "RTG Hub", body: aviso, neutro: { title: "RTG Hub", body: "💬 New message · Mensaje nuevo" }, url: "/", tag: "chat-" + auth.user.id, data: { kind: KIND_CHAT, from: auth.user.id } })
       .catch(() => ({ enviados: 0 }));
     push = { sent: r.enviados };
   }

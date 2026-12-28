@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { borraDelDispositivo, borraSusAparatos } from "@/lib/avisos-web/servidor";
+import { borraDelDispositivo, borraSusAparatos, personasConLaApp } from "@/lib/avisos-web/servidor";
 import type { EstadoDeDispositivo, TipoDeDispositivo } from "@/lib/security/reglas";
 
 /**
@@ -78,10 +78,11 @@ export async function renombraDispositivo(id: string, label: string, kind: TipoD
 export async function borraDispositivo(id: string): Promise<R> {
   const a = await admin();
   if (!a.ok) return a;
+  const personas = await personasConLaApp(id);
   const { error, data } = await a.supabase.from("security_devices").delete().eq("id", id).neq("status", "approved").select("id");
   if (error) return { ok: false, message: error.message };
   revalidatePath("/security");
-  return { ok: true, ...(data?.length ? conAviso(await borraDelDispositivo(id)) : {}) };
+  return { ok: true, ...(data?.length ? conAviso(await borraDelDispositivo(id, personas)) : {}) };
 }
 
 /**

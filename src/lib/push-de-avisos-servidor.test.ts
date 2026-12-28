@@ -6,11 +6,11 @@ vi.mock("@/lib/fcm", () => fcm);
 const web = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }, _p: { body: string; url?: string }): Promise<{ ok: boolean; gone: boolean; temporal?: boolean; dudoso?: boolean }> => ({ ok: true, gone: false })), webListo: vi.fn(() => true) }));
 vi.mock("@/lib/web-push-envio", () => web);
 
-import { barreAvisos, empujaAviso, enviaAPersona, rutaDelAviso } from "@/lib/push-de-avisos-servidor";
+import { barreAvisos, empujaAviso, enviaAPersona, REGISTRO_DE_FIAR_DESDE, rutaDelAviso } from "@/lib/push-de-avisos-servidor";
 import { repartePush } from "@/lib/reparte-push";
 
 /** Una base de mentira con lo justo: una fila de aviso, el reclamo de `pushed_at`, perfiles y registros de push. */
-function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumna?: boolean; kind?: string; creador?: string; rolCreador?: string; fila?: { delivery_id?: string | null; link?: string }; sinEnlace?: boolean; falla?: Record<string, boolean>; sueltas?: string[] }) {
+function base(opts: { lang?: string; tokens?: string[]; fechas?: Record<string, string>; subs?: number; sinColumna?: boolean; kind?: string; creador?: string; rolCreador?: string; fila?: { delivery_id?: string | null; link?: string }; sinEnlace?: boolean; falla?: Record<string, boolean>; sueltas?: string[] }) {
   const roto = { data: null, error: { code: "XX000", message: "sin conexión" } };
   const fila = { id: "n1", user_id: "u1", message: "Your order #12 was canceled", message_es: null, kind: opts.kind ?? "canceled", delivery_id: "d1", created_at: new Date().toISOString(), pushed_at: null as string | null, created_by: opts.creador ?? null, link: null as string | null, ...opts.fila };
   const q = (tabla: string) => {
@@ -43,7 +43,7 @@ function base(opts: { lang?: string; tokens?: string[]; subs?: number; sinColumn
           return res({ data: null, error: null });
         }
         if (tabla === "notifications") return res({ data: fila.pushed_at ? [] : [{ id: fila.id }], error: null });
-        return res(tabla === "device_tokens" ? { data: (opts.tokens ?? []).map((token) => ({ token })), error: null }
+        return res(tabla === "device_tokens" ? { data: (opts.tokens ?? []).map((token) => ({ token, updated_at: opts.fechas?.[token] })), error: null }
           : tabla === "push_subscriptions" ? { data: Array.from({ length: opts.subs ?? 0 }, (_, i) => ({ id: "s" + i, endpoint: "e", p256dh: "p", auth: "a" })), error: null }
           : { data: [], error: null });
       },
@@ -229,6 +229,32 @@ describe("un fallo que pasa no pierde el aviso", () => {
     expect(errores.mock.calls).toEqual([[`[push] no se pudieron leer los ${cuales}: XX000`]]);
     expect((await empujaAviso(b(), "n1")).enviados).toBe(1);
     expect(sueltas).toEqual([]);
+  });
+  describe("un teléfono registrado antes de que la ruta lo cambiara de dueño", () => {
+    const msg = { title: "Persona Uno", body: "Lo privado", neutro: { title: "iFloor Chat", body: "Mensaje nuevo" }, data: { kind: "chat" } };
+    const ANTES = new Date(REGISTRO_DE_FIAR_DESDE - 1).toISOString(), DESDE = new Date(REGISTRO_DE_FIAR_DESDE).toISOString();
+    const salio = () => fcm.sendPush.mock.calls.map((c) => c as unknown as [string[], { title: string; body: string; data: unknown }]).map(([t, m]) => [t, m.body, m.data]);
+    it("recibe el texto neutro, y el de después el entero, una vez cada uno", async () => {
+      const fechas = { viejo: ANTES, nuevo: DESDE };
+      expect(await enviaAPersona(base({ tokens: ["viejo", "nuevo"], fechas }), "u1", msg)).toEqual({ canal: "fcm", enviados: 2 });
+      expect(salio()).toEqual([[["nuevo"], "Lo privado", msg.data], [["viejo"], "Mensaje nuevo", msg.data]]);
+    });
+    it("sin fecha, o con una que no se lee: neutro", async () => {
+      await enviaAPersona(base({ tokens: ["a", "b"], fechas: { b: "ayer" } }), "u1", msg);
+      expect(salio()).toEqual([[["a", "b"], "Mensaje nuevo", msg.data]]);
+    });
+    it("un aviso sin texto neutro llega como siempre, y el navegador recibe el entero", async () => {
+      await enviaAPersona(base({ tokens: ["viejo"], fechas: { viejo: ANTES } }), "u1", { title: "t", body: "b" });
+      expect(salio()).toEqual([[["viejo"], "b", undefined]]);
+      await enviaAPersona(base({ subs: 1 }), "u1", msg);
+      expect((web.sendToSub.mock.calls.at(-1) as unknown[])[1]).toMatchObject({ body: "Lo privado" });
+    });
+    it("los muertos de los dos grupos se borran, y lo que falló se cuenta entero", async () => {
+      fcm.sendPush.mockResolvedValueOnce({ sent: 0, dead: ["nuevo"] }).mockResolvedValueOnce({ sent: 0, dead: [] });
+      const borraTokens = vi.fn(async () => null);
+      expect(await repartePush({ tokens: ["viejo", "nuevo"], deAntes: ["viejo"], subs: [], msg, borraTokens })).toEqual({ canal: "fcm", enviados: 0, temporales: 1 });
+      expect(borraTokens).toHaveBeenCalledWith(["nuevo"]);
+    });
   });
   it("lanza solo si además no llegó a ninguno: por la otra no había nada, o tampoco salió", async () => {
     const m = { title: "t", body: "b" };

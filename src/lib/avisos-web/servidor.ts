@@ -106,15 +106,47 @@ export async function borraSusAparatos(userId: string): Promise<boolean> {
   return olvidaTodosLosDe(userId);
 }
 
-/** La de un dispositivo que el admin revocó o borró en Security. */
-export async function borraDelDispositivo(dispositivo: string): Promise<boolean> {
-  if (!idDeDispositivoValido(dispositivo)) return false;
+/**
+ * Las personas que usaron ESE dispositivo, si pudo tener la app de Android: con otro agente (la app de Windows, un iPhone) no hay
+ * token que quitar, y revocar una computadora compartida no puede callar los teléfonos de quienes la usan. `null`: no se pudo saber.
+ * Para borrar un dispositivo se pregunta ANTES: sus filas de uso se van con él.
+ */
+export async function personasConLaApp(dispositivo: string): Promise<string[] | null> {
+  if (!idDeDispositivoValido(dispositivo)) return null;
   try {
-    const { error } = await tabla().delete().like("endpoint", "%#%." + paraLike(dispositivo));
-    return !error;
+    const admin = createAdminClient();
+    const [d, u] = await Promise.all([
+      admin.from("security_devices").select("user_agent, first_user_id, last_user_id").eq("id", dispositivo).maybeSingle(),
+      admin.from("security_device_users").select("user_id").eq("device_id", dispositivo),
+    ]);
+    if (d.error || u.error) return null;
+    const fila = d.data as { user_agent: string | null; first_user_id: string | null; last_user_id: string | null } | null;
+    if (fila?.user_agent && !/Android/i.test(fila.user_agent)) return [];
+    const ids = [fila?.first_user_id, fila?.last_user_id, ...((u.data ?? []) as { user_id: string }[]).map((x) => x.user_id)];
+    return [...new Set(ids.filter((x): x is string => !!x))];
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Los avisos de un dispositivo que el admin revocó o borró en Security: su suscripción web y la app de Android. De un token no se
+ * sabe en qué dispositivo está, así que se quitan los de todas las personas que lo usaron: los teléfonos que siguen valiendo se
+ * vuelven a apuntar al abrir la app, y el revocado no puede (`/api/push/app` lo rechaza). En modo enseñanza no se tocan los
+ * tokens, por lo mismo que en `borraSusAparatos`. `false`: algo no se pudo quitar.
+ */
+export async function borraDelDispositivo(dispositivo: string, personas?: string[] | null): Promise<boolean> {
+  if (!idDeDispositivoValido(dispositivo)) return false;
+  const web = async () => !(await tabla().delete().like("endpoint", "%#%." + paraLike(dispositivo))).error;
+  const app = async () => {
+    if (valorDeEnsenanza((await cookies()).get(COOKIE_ENSENANZA)?.value)) return true;
+    const quienes = personas === undefined ? await personasConLaApp(dispositivo) : personas;
+    if (!quienes?.length) return quienes !== null;
+    return !(await createAdminClient().from("device_tokens").delete().in("user_id", quienes)).error;
+  };
+  // Que falle una no deja la otra sin borrar.
+  const hechas = await Promise.all([web, app].map((f) => f().catch(() => false)));
+  return hechas.every(Boolean);
 }
 
 export async function borraPorId(id: string): Promise<void> {

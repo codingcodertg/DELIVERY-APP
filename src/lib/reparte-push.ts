@@ -3,7 +3,9 @@ import { destinosDelPush } from "@/lib/push-de-avisos";
 import { sendToSub, webListo, type Sub } from "@/lib/web-push-envio";
 
 /** Lo que se manda. `data` es para la app de Android; `url` (una ruta del hub) y `tag`, para la web. */
-export interface Mensaje { title: string; body: string; data?: Record<string, string>; url?: string; tag?: string }
+export interface Mensaje { title: string; body: string; data?: Record<string, string>; url?: string; tag?: string;
+  /** Lo que se enseña en su lugar en un teléfono que no se sabe si sigue siendo de la persona (`deAntes`). */
+  neutro?: { title: string; body: string } }
 
 /** Lo que se lee en una pantalla bloqueada: un renglón o dos, no el mensaje entero. */
 const LARGO_EN_LA_WEB = 180;
@@ -32,6 +34,8 @@ const FCM_RAPIDO_MS = 1000;
  */
 export async function repartePush(a: {
   tokens: string[];
+  /** De esos, los registrados antes de `REGISTRO_DE_FIAR_DESDE`: reciben `msg.neutro`, si el aviso lo trae. */
+  deAntes?: string[];
   subs: Sub[];
   msg: Mensaje;
   /** Id de la persona. Va cifrado en el aviso web (`avisos-web/destino-guardado.ts`). */
@@ -56,15 +60,21 @@ export async function repartePush(a: {
     }));
     return r.filter(Boolean).length;
   };
-  const porLaApp = async (tokens: string[]) => {
+  const aLosTelefonos = async (tokens: string[], { title, body }: { title: string; body: string }) => {
+    if (!tokens.length) return { sent: 0, dead: [] as string[] };
     const empezo = Date.now();
-    const r = await sendPush(tokens, { title: msg.title, body: msg.body, data: msg.data }).catch(() => ({ sent: 0, dead: [] as string[] }));
+    const r = await sendPush(tokens, { title, body, data: msg.data }).catch(() => ({ sent: 0, dead: [] as string[] }));
     const sinConfirmar = Math.max(0, tokens.length - r.sent - r.dead.length);
     const tardo = Date.now() - empezo;
     // Igual que en la web: solo lo que falló rápido se reintenta. Entre medias no se repite (atascaría el barrido) ni es dudoso.
     if (tardo < FCM_RAPIDO_MS) temporales += sinConfirmar;
     else if (tardo >= FCM_LENTO_MS) dudosos += sinConfirmar;
     return r;
+  };
+  const porLaApp = async (tokens: string[]) => {
+    const neutro = msg.neutro, viejo = (t: string) => !!neutro && !!a.deAntes?.includes(t);
+    const [r, v] = await Promise.all([aLosTelefonos(tokens.filter((t) => !viejo(t)), msg), aLosTelefonos(tokens.filter(viejo), neutro ?? msg)]);
+    return { sent: r.sent + v.sent, dead: [...r.dead, ...v.dead] };
   };
   const [fcm, web] = await Promise.all([d.tokens.length ? porLaApp(d.tokens) : { sent: 0, dead: [] as string[] }, porWeb(d.subs)]);
   if (fcm.dead.length) await borra(() => a.borraTokens?.(fcm.dead));

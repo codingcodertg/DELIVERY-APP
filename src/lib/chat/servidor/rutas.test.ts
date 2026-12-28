@@ -205,7 +205,7 @@ describe("el aviso al teléfono", () => {
   it("espera, y va exactamente a quien dijo la base; nada se escribe en la campana", async () => {
     expect(await corre()).toEqual([ANA, LUIS]);
     expect(push.enviaAPersona.mock.calls[0][2]).toEqual({
-      title: "Persona Uno · #ventas", body: TEXTO, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
+      title: "Persona Uno · #ventas", body: TEXTO, neutro: expect.not.objectContaining({ body: TEXTO }), url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
     });
     expect(g.consultas.filter((c) => c.op !== "select" || c.tabla === "notifications")).toEqual([]);
     expect(g.rpc.filter((x) => x.quien === "servicio")).toEqual([{ quien: "servicio", fn: "chat_a_quien_avisar", args: { p_mensaje: M } }]);
@@ -262,7 +262,7 @@ describe("el aviso al teléfono", () => {
       g.tablas.chat_conversaciones = { tipo: "directo", nombre: null, privado: true };
       await corre(hilo);
       expect(push.enviaAPersona.mock.calls[0][2]).toEqual({
-        title: "Persona Uno", body: TEXTO, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
+        title: "Persona Uno", body: TEXTO, neutro: { title: "iFloor Chat", body: "Mensaje nuevo en iFloor Chat" }, url: `/home/chat?c=${C}&m=${M}`, tag: "chat:" + C, data: { kind: "chat", c: C, m: M },
       });
     });
     it("cuenta el puntero del hilo: haber leído más abajo en el canal no es haberla leído", async () => {

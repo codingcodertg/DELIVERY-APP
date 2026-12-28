@@ -54952,3 +54952,10 @@ conversación, aunque no siga el hilo. Antes salía en la conversación y no avi
 **Pidió:** el dueño: «en las notificaciones en vez de decir new message que muestre el actual message».
 **Cambio:** `DETALLE_DEL_AVISO` pasa de «neutro» a «texto»: autor (y #canal) y los primeros 140 caracteres; si solo hay archivos, «Envió un archivo».
 **Qué supone:** el texto se ve en la pantalla bloqueada y pasa por el servicio de avisos de cada teléfono o navegador. Un mensaje borrado antes de que salga el aviso no se manda; el que ya salió no se retira.
+
+## D-NEXT · Avisos: revocar un dispositivo quita también la app de Android, y los registros de antes reciben el texto neutro (2026-12-27, sin migración)
+
+**Por qué:** el aviso del chat ya enseña el mensaje, y había dos teléfonos que podían enseñárselo a otra persona: el revocado en Security, porque solo se borraba su suscripción web, y el que cambió de manos antes de que el registro lo cambiara de dueño.
+**Revocar o borrar un dispositivo:** se borran los `device_tokens` de todos los que lo usaron, si pudo tener la app de Android (una computadora o un iPhone no los tocan). Coste: otro teléfono Android de esas personas no recibe avisos hasta que se cierre y se vuelva a abrir la app. El revocado no puede volver a apuntarse.
+**Registros anteriores a la 445** (2026-12-27 03:13 UTC): reciben el aviso neutro del chat, sin autor ni mensaje, hasta que se abra la app. No se borra ninguno. Vale también para el chat de siempre.
+**Descartado:** guardar el id del dispositivo en `device_tokens` (migración 459). Solo evitaría ese coste, y las filas que ya existen seguirían sin él.
