@@ -7,6 +7,7 @@ import { motivoSinEscribir, textoDeError, type MotivoSinEscribir } from "@/lib/c
 import { usePrefs } from "@/lib/prefs";
 import { BotonDeAvisos } from "./AvisosPorCanal";
 import { Esqueleto } from "./BarraLateral";
+import { TiraDeFijados } from "./encontrar/Fijados";
 import { Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
 import { CuadroDeEscribir, useDeshacer, type Borrador } from "./CuadroDeEscribir";
 import { ListaDeMensajes } from "./ListaDeMensajes";
@@ -109,6 +110,7 @@ export function Conversacion({ c, hilo = null, borrador, onBorrador, borradorDel
         </header>
       )}
 
+      {cual && !noExiste && <TiraDeFijados c={c} />}
       {fila && !noExiste && <PantallaEnLaConversacion c={c} />}
       {noExiste ? (
         <div className="chat-centro">

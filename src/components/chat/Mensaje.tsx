@@ -17,6 +17,7 @@ import type { Pendiente } from "./estado/reductor";
 import { TextoConFormato } from "./formato/TextoConFormato";
 import { HUECOS } from "./HuecosDeLaParte2";
 import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
+import { MarcasDeEncontrar, useAccionesDeEncontrar } from "./encontrar/acciones";
 import { DeDondeViene } from "./reenviar/DeDondeViene";
 import { Reenviar, sePuedeReenviar } from "./reenviar/Reenviar";
 import { TarjetasDelMensaje } from "./registros/TarjetasDelMensaje";
@@ -50,6 +51,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   const [hoja, setHoja] = useState<Mensaje | null>(null);
   const [borrando, setBorrando] = useState<Mensaje | null>(null);
   const [eligiendo, setEligiendo] = useState<Mensaje | null>(null);
+  const deEncontrar = useAccionesDeEncontrar(c, p);   // fase 3 (1B): fijar y guardar para después
   const [reenviando, setReenviando] = useState<Mensaje | null>(null);
 
   const reacciono = hay.reacciones && p.soyMiembro && !p.archivada;
@@ -67,6 +69,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
       ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
       ...(textoVisible(m) ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
       ...(sePuedeReenviar(m) ? [{ clave: "reenviar", icono: "reenviar" as const, texto: t("Forward", "Reenviar"), hace: () => setReenviando(m) }] : []),
+      ...deEncontrar(m),
       ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
       ...(puedoEditar(m, yo, p) ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
       ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
@@ -140,6 +143,7 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
         {hay.hilos && m.hilo_de && (enHilo
           ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
           : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
+        <MarcasDeEncontrar m={m} />
         <DeDondeViene m={m} />
         {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} formato={conFormato(m.meta)} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}

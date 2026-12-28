@@ -9,7 +9,7 @@ import { conAlgoNuevo, cuandoCorto, numeroDe, textoDelNumero, tieneNuevo } from 
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
 import { MenuDeFila, SenalDeAvisos, alPedirMenu, type Punto } from "./AvisosPorCanal";
-import { Icono, Menu, Signo, useCapacidades, useEntorno } from "./Comunes";
+import { Icono, Menu, Signo, useCapacidades, useEntorno, type VistaDeEncontrar } from "./Comunes";
 import type { Dedo } from "./Mensaje";
 import { CabeceraDeSeccion, VentanaDeSecciones, type VentanaDeSeccion } from "./secciones/Secciones";
 import { useSecciones } from "./secciones/useSecciones";
@@ -17,14 +17,14 @@ import { useSecciones } from "./secciones/useSecciones";
 /** Un clic normal cambia de conversación aquí; con Ctrl, rueda, etc., el navegador abre la dirección como siempre. */
 export const clicNormal = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-interface Donde { abierta: string | null; enHilos?: boolean; /** Fase 3: está abierta la vista «No leídos». */ enNoLeidos?: boolean; /** false: no toca lo guardado en el aparato (la página de piezas). */ recuerda?: boolean }
+interface Donde { abierta: string | null; enHilos?: boolean; /** Fase 3: está abierta la vista «No leídos». */ enNoLeidos?: boolean; /** Fase 3 (1B): está abierta «Guardados» o «Actividad». */ enVista?: VistaDeEncontrar | null; /** false: no toca lo guardado en el aparato (la página de piezas). */ recuerda?: boolean }
 /** La lista: favoritos, mis secciones, canales y directos, con lo nuevo en negrita y el número de lo que me toca a mí. */
 export function BarraLateral(donde: Donde) {
   const { yo } = useEntorno();
   return <Barra key={yo} {...donde} />;   // lo del aparato es de cada persona
 }
 
-function Barra({ abierta, enHilos = false, enNoLeidos = false, recuerda = true }: Donde) {
+function Barra({ abierta, enHilos = false, enNoLeidos = false, enVista = null, recuerda = true }: Donde) {
   const { t } = usePrefs();
   const { chat, yo, soyAdmin, vistaAdmin, telefono, nombreDeFila, abre } = useEntorno();
   const hay = useCapacidades();
@@ -64,6 +64,8 @@ function Barra({ abierta, enHilos = false, enNoLeidos = false, recuerda = true }
           <>
             {hay.hilos && <FilaDeHilos aqui={enHilos} />}
             <FilaDeNoLeidos aqui={enNoLeidos} />
+            {hay.actividad && <FilaDeVista v="actividad" aqui={enVista === "actividad"} />}
+            {hay.guardar && <FilaDeVista v="guardados" aqui={enVista === "guardados"} />}
             {sinLeer.length > 0 && <Seccion titulo={t("Unread", "Sin leer")}><ul>{sinLeer.map(fila)}</ul></Seccion>}
             {favoritos.length > 0 && <Seccion titulo={<><Icono de="estrella" tam={14} /> {t("Favorites", "Favoritos")}</>}><ul>{favoritos.map(fila)}</ul></Seccion>}
             {secciones.map((s, i) => (
@@ -113,6 +115,19 @@ function FilaDeHilos({ aqui }: { aqui: boolean }) {
       <span className="chat-signo"><Icono de="hilo" tam={16} /></span>
       <span className="chat-fila-nombre">{t("Threads", "Hilos")}</span>
       {n > 0 && <span className="chat-num"><span aria-hidden>{textoDelNumero(n)}</span><span className="chat-oculto">{t(`${n} with new replies`, `${n} con respuestas nuevas`)}</span></span>}
+    </a>
+  );
+}
+
+/** Fase 3 (1B). «Actividad» y «Guardados»: sin número, no se cuenta nada hasta abrirlas. */
+function FilaDeVista({ v, aqui }: { v: VistaDeEncontrar; aqui: boolean }) {
+  const { t } = usePrefs();
+  const { veVista } = useEntorno();
+  return (
+    <a href={RUTA_DEL_CHAT + "?v=" + v} className={"chat-fila chat-fila-" + v} aria-current={aqui ? "page" : undefined}
+      onClick={(e) => { if (clicNormal(e)) { e.preventDefault(); veVista(v); } }}>
+      <span className="chat-signo"><Icono de={v === "actividad" ? "arroba" : "marcador"} tam={16} /></span>
+      <span className="chat-fila-nombre">{v === "actividad" ? t("Activity", "Actividad") : t("Saved", "Guardados")}</span>
     </a>
   );
 }

@@ -171,7 +171,7 @@ function Caja({ titulo, estado, lista = false, reciente = false, soyAdmin = true
   const entorno = useMemo<Entorno>(() => ({
     chat: { estado: fijo, hilera: fijo.hileras.get("ventas") ?? null, marcada: true, reciente: reciente ? { c: "ventas", id: "m2", cuerpo: "Gracias.", menciones: [] } : null, hace: NADA } satisfies Chat,
     // La lista cambia con el ancho; la conversación va siempre como en la computadora: la barra de arriba es una sola.
-    yo: YO, soyAdmin, vistaAdmin: soyAdmin, telefono: lista && telefono, ve: () => {}, veMensaje: () => {}, abreHilo: () => {}, cierraHilo: () => {}, veHilos: () => {}, veNoLeidos: () => {}, abre: () => {}, avisa: () => {},
+    yo: YO, soyAdmin, vistaAdmin: soyAdmin, telefono: lista && telefono, ve: () => {}, veMensaje: () => {}, abreHilo: () => {}, cierraHilo: () => {}, veHilos: () => {}, veNoLeidos: () => {}, veVista: () => {}, abre: () => {}, avisa: () => {},
     nombreDe: (id) => nombreDePersona(id, fijo.personas, new Map(), t), nombreDeFila: (f) => nombreDeConversacion(f, YO, fijo.personas, new Map(), t),
   }), [fijo, reciente, soyAdmin, lista, telefono, t]);
   return (
