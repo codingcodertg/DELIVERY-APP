@@ -618,11 +618,11 @@ export function Cronometro({ visible = true }: { visible?: boolean }) {
         // estaba mal era devolver `"queued"` y callar, porque una cola se vacía sola cuando lo
         // que falló es la red y NO se vacía sola cuando lo que falló es la sesión. Se encola y
         // se dice, que son dos cosas distintas.
-        if (isAuthDenied(e)) { queueSession(id, patch); return "auth"; }
+        if (isAuthDenied(e)) { queueSession(id, patch, me.id); return "auth"; }
         await new Promise((r) => setTimeout(r, 500 * (i + 1)));
       }
     }
-    queueSession(id, patch);
+    queueSession(id, patch, me.id);
     return "queued";
   }
 

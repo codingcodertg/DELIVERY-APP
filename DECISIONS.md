@@ -55033,3 +55033,11 @@ La sesión, el dueño y la hora de inicio los pone el servidor y viajan en un pa
 
 ## D-NEXT · La burbuja general también en iFloor Chat (2026-12-27, sin migración)
 El dueño: «el help request para switch todo no está en el chat igual que en las otras apps». Se deshace lo de esconderla en `/home/chat`. En la computadora sale en su sitio y el cuadro de escribir le deja hueco. En el teléfono ese sitio es del cuadro y del teclado: el «?» de la barra abre el mismo menú. «Cambiar usuario» y «Volver» caen en el hub; lo escrito se queda en la pestaña.
+
+## D-NEXT · Time Tracker: la cola sin conexión sabe de quién es cada cosa (2026-12-27, sin migración)
+**Qué pasaba:** la cola es del navegador y sus parches no decían de quién eran. Si entraba otra persona, se mandaban con su sesión, la base no encontraba la fila, eso se leía como «ya no hay fila viva» y el parche se borraba: tiempo perdido.
+**Ahora:** cada parche lleva su dueño y las capturas usan el que ya traían. Solo sale lo de quien tiene la sesión en ese momento. Lo de otra persona espera a que vuelva: no se borra, no estorba y no sale en el aviso de la esquina. Los descartes se cuentan por persona.
+**Los parches de antes, sin dueño:** se pregunta a la base de quién es la fila. Si es de quien está dentro, sale; si no se ve, espera sin atribuírselo a nadie.
+**También:** guardar el resultado de un envío podía borrar un parche llegado mientras tanto; ahora se relee la cola.
+**Límite:** si la jornada se cierra en la base antes de que vuelva su dueño, su parche se descarta y se le cuenta, como ya pasaba (D-241).
+**No comprobado:** con la base real ni con un cambio de usuario real.
