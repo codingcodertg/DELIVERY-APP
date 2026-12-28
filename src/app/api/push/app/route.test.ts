@@ -125,6 +125,8 @@ describe("POST /api/push/app", () => {
     g.estados = ["revoked"]; g.limpiaFalla = falla;
     expect((await post()).status).toBe(403);
     expect(g.limpio.sort()).toEqual(["app platform=android.abcd-1234", "web %#%.abcd-1234"]);
+    // Y el que presenta, que puede ser una fila de antes, sin id.
+    expect(g.borradas).toEqual([FILA(TOKEN)]);
     expect(g.tabla.size).toBe(0);
   });
   it.each(MALOS)("un token que no lo es (%#): 400", async (token) => {

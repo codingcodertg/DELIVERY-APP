@@ -32,7 +32,7 @@ export async function puertaDeAvisos(req: Request, clave: string) {
  * y no se espera al latido (`/api/security/seen`), y todo lo que no se puede comprobar cierra. Es la primera puerta, no la que
  * protege: si lo revocan un instante después, el envío lo mira otra vez (`tratoDeCada`), y por eso no se deshace lo guardado.
  */
-export async function dispositivoQueSeApunta(req: Request, supabase: Extract<Awaited<ReturnType<typeof requireUser>>, { ok: true }>["supabase"]) {
+export async function dispositivoQueSeApunta(req: Request, supabase: Extract<Awaited<ReturnType<typeof requireUser>>, { ok: true }>["supabase"], olvidaLoQuePresenta: () => Promise<unknown>) {
   const no = (error: string, status: number) => ({ ok: false as const, response: NextResponse.json({ error }, { status }) });
   const d = dispositivoDeLaPeticion({ cabecera: req.headers.get("x-rtg-device"), cookie: req.headers.get("cookie") });
   if (!d) return no("sin-dispositivo", 400);
@@ -46,6 +46,7 @@ export async function dispositivoQueSeApunta(req: Request, supabase: Extract<Awa
   const estado = await estadoParaAvisos(d.id);
   if (estado === "vale") return { ok: true as const, id: d.id };
   // Lo que le quedara apuntado, fuera. Si no se puede, no pasa nada: el envío tampoco le manda.
-  if (estado === "revocado") await borraDelDispositivo(d.id, []);
+  // Lo que presenta va aparte: una fila de antes no dice en qué dispositivo está.
+  if (estado === "revocado") await Promise.all([borraDelDispositivo(d.id, []), olvidaLoQuePresenta()]);
   return estado === "revocado" ? no("revocado", 403) : no("sin-comprobar", 503);
 }

@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const cuerpo = await elCuerpo(req);
   const token = tokenDeApp(cuerpo?.token);
   if (!token) return NextResponse.json({ error: "token" }, { status: 400 });
-  const d = await dispositivoQueSeApunta(req, p.supabase);
+  const d = await dispositivoQueSeApunta(req, p.supabase, () => olvidaTokenDeApp(token));
   if (!d.ok) return d.response;
   try {
     if (!(await guardaTokenDeApp(p.user.id, token, d.id))) return NextResponse.json({ error: "no-guardado" }, { status: 503 });

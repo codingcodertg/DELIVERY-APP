@@ -5,7 +5,7 @@ import { limita, respuesta429 } from "@/lib/rate-limit";
 import { sendToSub, webListo } from "@/lib/web-push-envio";
 import { AJUSTES_DE_LA_COOKIE, COOKIE_DEL_DISPOSITIVO, olvidaEsteNavegador } from "@/lib/avisos-web/olvida";
 import { dispositivoQueSeApunta, puertaDeAvisos } from "@/lib/avisos-web/puerta";
-import { borraPorId, guardaSuscripcion, suscripcionValida } from "@/lib/avisos-web/servidor";
+import { borraLaPresentada, borraPorId, guardaSuscripcion, suscripcionValida } from "@/lib/avisos-web/servidor";
 
 // ============================================================
 // Los avisos en ESTE navegador (iPhone con el icono en la pantalla de inicio, computadora, Android sin la app).
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   if (!sub) return NextResponse.json({ error: "suscripcion" }, { status: 400 });
 
   // El id de este dispositivo en Security (el mismo que mira la puerta de dispositivo): revocado o sin comprobar, no se apunta.
-  const d = await dispositivoQueSeApunta(req, p.supabase);
+  const d = await dispositivoQueSeApunta(req, p.supabase, () => borraLaPresentada(sub));
   if (!d.ok) return d.response;
   const id = await guardaSuscripcion(p.user.id, sub, req.headers.get("user-agent"), d.id);
   if (!id) return NextResponse.json({ error: "no-guardada" }, { status: 503 });

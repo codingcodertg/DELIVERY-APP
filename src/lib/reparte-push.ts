@@ -1,5 +1,5 @@
 import { fcmConfigured, sendPush } from "@/lib/fcm";
-import { idDeLaMarca, tratoDeCada } from "@/lib/avisos-web/estado-de-dispositivos";
+import { AVISO_GENERICO, idDeLaMarca, tratoDeCada } from "@/lib/avisos-web/estado-de-dispositivos";
 import { destinosDelPush } from "@/lib/push-de-avisos";
 import { sendToSub, webListo, type Sub } from "@/lib/web-push-envio";
 
@@ -47,10 +47,14 @@ export async function repartePush(a: {
   borraSub?: (id: string) => PromiseLike<unknown>;
 }): Promise<{ canal: "fcm" | "web" | "fcm+web" | null; enviados: number; temporales?: number; dudosos?: number }> {
   const { msg } = a;
-  // A un dispositivo revocado, nada. Al que no se conoce, sin el texto privado.
+  // A un dispositivo revocado, nada. Al que no se conoce, sin el texto privado. Se mira aquí y no al apuntarse: si lo revocan
+  // justo mientras se apunta, la fila se queda, pero no recibe nada.
   const idDelToken = (t: string) => idDeLaMarca(a.marcas?.[t]), idDelNavegador = (s: Sub) => idDeLaMarca(s.endpoint.split("#")[1]);
   const trato = await tratoDeCada([...a.tokens.map(idDelToken), ...a.subs.map(idDelNavegador)]);
-  const loQueLee = (id: string | null) => (msg.neutro && trato(id) !== "entero" ? msg.neutro : msg);
+  const loQueLee = (id: string | null): { title: string; body: string } => {
+    const como = trato(id);
+    return como === "generico" ? AVISO_GENERICO : como === "neutro" ? msg.neutro ?? msg : msg;
+  };
   const d = destinosDelPush({ tokens: a.tokens.filter((t) => trato(idDelToken(t)) !== "nada"), subs: a.subs.filter((s) => trato(idDelNavegador(s)) !== "nada"), fcmListo: fcmConfigured(), webListo: webListo(), enTodos: a.enTodos });
   let temporales = 0, dudosos = 0;
   const borra = async (f: () => PromiseLike<unknown> | undefined) => { try { await f(); } catch { console.error("[push] no se pudo borrar un registro muerto"); } };
@@ -67,7 +71,6 @@ export async function repartePush(a: {
     return r.filter(Boolean).length;
   };
   const aLosTelefonos = async (tokens: string[], { title, body }: { title: string; body: string }) => {
-    if (!tokens.length) return { sent: 0, dead: [] as string[] };
     const empezo = Date.now();
     const r = await sendPush(tokens, { title, body, data: msg.data }).catch(() => ({ sent: 0, dead: [] as string[] }));
     const sinConfirmar = Math.max(0, tokens.length - r.sent - r.dead.length);
@@ -78,9 +81,9 @@ export async function repartePush(a: {
     return r;
   };
   const porLaApp = async (tokens: string[]) => {
-    const entero = (t: string) => loQueLee(idDelToken(t)) === msg;
-    const [r, v] = await Promise.all([aLosTelefonos(tokens.filter(entero), msg), aLosTelefonos(tokens.filter((t) => !entero(t)), msg.neutro ?? msg)]);
-    return { sent: r.sent + v.sent, dead: [...r.dead, ...v.dead] };
+    const textos = [...new Set(tokens.map((t) => loQueLee(idDelToken(t))))];
+    const r = await Promise.all(textos.map((texto) => aLosTelefonos(tokens.filter((t) => loQueLee(idDelToken(t)) === texto), texto)));
+    return { sent: r.reduce((n, x) => n + x.sent, 0), dead: r.flatMap((x) => x.dead) };
   };
   const [fcm, web] = await Promise.all([d.tokens.length ? porLaApp(d.tokens) : { sent: 0, dead: [] as string[] }, porWeb(d.subs)]);
   if (fcm.dead.length) await borra(() => a.borraTokens?.(fcm.dead));

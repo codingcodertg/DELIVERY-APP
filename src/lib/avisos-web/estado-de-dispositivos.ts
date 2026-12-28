@@ -17,30 +17,37 @@ export function idDeLaMarca(marca: string | null | undefined): string | null {
 
 /**
  *  · entero: Security lo conoce y no está revocado.
- *  · neutro: sin id, sin fila en Security, o no se pudo leer. El aviso sale, pero sin su texto privado: un teléfono bueno no se
- *    queda sin sus órdenes y rutas por esto.
+ *  · neutro: el registro no lleva id, o Security no tiene ese dispositivo. El chat sale sin su texto; las órdenes y rutas, como
+ *    siempre: un teléfono bueno de los de antes no se queda sin ellas.
+ *  · generico: lleva id y no se pudo leer su estado. Podría estar revocado: sale `AVISO_GENERICO`, sea del tipo que sea.
  *  · nada: revocado.
  */
-export type Trato = "entero" | "neutro" | "nada";
+export type Trato = "entero" | "neutro" | "generico" | "nada";
+export const AVISO_GENERICO = { title: "iFloor", body: "You have a new notification · Tienes un aviso nuevo" };
 
-/** Una lectura por envío, por la llave primaria, y ninguna si no hay ids. Nunca lanza. */
+const LIMITE_MS = 1500;
+async function leeEstados(ids: string[]): Promise<Map<string, string> | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !llave) return null;
+  try {
+    const r = await fetch(`${url}/rest/v1/security_devices?select=id,status&id=in.(${ids.join(",")})`, {
+      headers: { apikey: llave, Authorization: `Bearer ${llave}` }, cache: "no-store", signal: AbortSignal.timeout(LIMITE_MS),
+    });
+    return r.ok ? new Map(((await r.json()) as { id: string; status: string }[]).map((d) => [d.id, d.status])) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Una lectura por envío, por la llave primaria (dos si la primera falla), y ninguna si no hay ids. Nunca lanza. */
 export async function tratoDeCada(ids: (string | null)[]): Promise<(id: string | null) => Trato> {
   const buenos = [...new Set(ids.filter((x): x is string => !!x))];
-  const estados = new Map<string, string>();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (buenos.length && url && llave) {
-    try {
-      const r = await fetch(`${url}/rest/v1/security_devices?select=id,status&id=in.(${buenos.join(",")})`, {
-        headers: { apikey: llave, Authorization: `Bearer ${llave}` }, cache: "no-store", signal: AbortSignal.timeout(3000),
-      });
-      if (r.ok) for (const d of (await r.json()) as { id: string; status: string }[]) estados.set(d.id, d.status);
-      else console.error("[push] no se pudo leer el estado de los dispositivos:", r.status);
-    } catch (e) {
-      console.error("[push] no se pudo leer el estado de los dispositivos:", (e as Error).name);
-    }
-  }
+  const estados = buenos.length ? (await leeEstados(buenos)) ?? (await leeEstados(buenos)) : new Map<string, string>();
+  if (!estados) console.error("[push] no se pudo leer el estado de los dispositivos: sale el aviso genérico");
   return (id) => {
-    const s = id ? estados.get(id) : undefined;
+    if (!id) return "neutro";
+    if (!estados) return "generico";
+    const s = estados.get(id);
     return s === "revoked" ? "nada" : s === "approved" || s === "pending" ? "entero" : "neutro";
   };
 }

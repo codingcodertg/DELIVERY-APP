@@ -154,6 +154,13 @@ export async function borraDelDispositivo(dispositivo: string, personas?: string
   return hechas.every(Boolean);
 }
 
+/** La suscripción que presenta un dispositivo revocado. Con sus claves, que solo tiene ese navegador: el endpoint a secas no basta. Nunca lanza. */
+export async function borraLaPresentada(sub: Sub): Promise<void> {
+  try {
+    await tabla().delete().like("endpoint", paraLike(sub.endpoint) + "%").eq("p256dh", sub.p256dh).eq("auth", sub.auth);
+  } catch { /* el envío tampoco le manda */ }
+}
+
 export async function borraPorId(id: string): Promise<void> {
   await tabla().delete().eq("id", id);
 }

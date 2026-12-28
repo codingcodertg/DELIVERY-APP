@@ -79,7 +79,10 @@ describe("POST /api/push/web", () => {
   it("revocado: 403, y se borra la suscripción que ya tenía", async () => {
     g.estados = ["revoked"];
     expect((await POST(pide(SUB))).status).toBe(403);
-    expect(g.escrito).toEqual([{ op: "delete", eq: [["endpoint", "%#%.abcd-1234"]] }]);
+    // La de este dispositivo, y la que presenta (una de antes no lleva id), solo con sus claves.
+    expect(g.escrito).toHaveLength(2);
+    expect(g.escrito).toEqual(expect.arrayContaining([{ op: "delete", eq: [["endpoint", "%#%.abcd-1234"]] },
+      { op: "delete", eq: [["endpoint", SUB.endpoint + "%"], ["p256dh", SUB.p256dh], ["auth", SUB.auth]] }]));
   });
   it("una dirección que no es de un servicio de push: 400", async () => {
     expect((await POST(pide({ ...SUB, endpoint: "https://evil.com/x" }))).status).toBe(400);

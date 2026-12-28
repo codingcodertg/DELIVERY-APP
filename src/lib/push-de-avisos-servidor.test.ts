@@ -7,6 +7,7 @@ const web = vi.hoisted(() => ({ sendToSub: vi.fn(async (_s: { endpoint: string }
 vi.mock("@/lib/web-push-envio", () => web);
 
 import { barreAvisos, empujaAviso, enviaAPersona, rutaDelAviso } from "@/lib/push-de-avisos-servidor";
+import { AVISO_GENERICO } from "@/lib/avisos-web/estado-de-dispositivos";
 import { repartePush } from "@/lib/reparte-push";
 
 /** Una base de mentira con lo justo: una fila de aviso, el reclamo de `pushed_at`, perfiles y registros de push. */
@@ -235,14 +236,14 @@ describe("un fallo que pasa no pierde el aviso", () => {
     const orden = { title: "RTG Hub", body: "Orden 12" };
     const ID = { bueno: "aaaa-1111", pendiente: "bbbb-2222", revocado: "cccc-3333", borrado: "dddd-4444" };
     const ESTADOS: Record<string, string> = { [ID.bueno]: "approved", [ID.pendiente]: "pending", [ID.revocado]: "revoked" };
-    let lee: string[], cae: boolean;
+    let lee: string[], cae: number;
     beforeEach(() => {
-      lee = []; cae = false;
+      lee = []; cae = 0;
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://base.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "llave-falsa");
       vi.stubGlobal("fetch", vi.fn(async (u: string) => {
         if (!u.includes("/security_devices?")) return new Response(null, { status: 500 });
         lee.push(u.replace("http://base.test/rest/v1/", ""));
-        if (cae) throw new TypeError("fetch failed");
+        if (cae-- > 0) throw new TypeError("fetch failed");
         return Response.json(/in\.\((.*)\)/.exec(u)![1].split(",").filter((id) => ESTADOS[id]).map((id) => ({ id, status: ESTADOS[id] })));
       }));
       return () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); };
@@ -270,17 +271,32 @@ describe("un fallo que pasa no pierde el aviso", () => {
         // Una lectura por envío, y ninguna sin ids.
         expect(lee).toEqual(marca ? Array(2).fill("security_devices?select=id,status&id=in.(" + marca.slice(1) + ")") : []);
       });
-      it("si no se puede leer el estado: la orden sale, y del chat solo que hay un mensaje", async () => {
-        cae = true;
+      it("si no se puede leer el estado, se reintenta una vez; si sigue sin poderse, el genérico para cualquier aviso", async () => {
+        cae = 1;
+        await repartePush({ ...aparato("." + ID.bueno), msg });
+        expect([recibio(), lee.length]).toEqual([["Lo privado"], 2]);
+        cae = 9; lee = []; fcm.sendPush.mockClear(); web.sendToSub.mockClear();
         await repartePush({ ...aparato("." + ID.bueno), msg });
         await repartePush({ ...aparato("." + ID.bueno), msg: orden });
-        expect(recibio()).toEqual(["Mensaje nuevo", "Orden 12"]);
+        expect([recibio(), lee.length]).toEqual([[AVISO_GENERICO.body, AVISO_GENERICO.body], 4]);
+        // El que no lleva id no depende de esa lectura.
+        fcm.sendPush.mockClear(); web.sendToSub.mockClear();
+        await repartePush({ ...aparato(""), msg: orden });
+        expect(recibio()).toEqual(["Orden 12"]);
+      });
+      it("lo revocan justo mientras se apunta: la fila se queda, y no recibe nada", async () => {
+        const fila = aparato(".eeee-5555");
+        ESTADOS["eeee-5555"] = "approved";
+        await repartePush({ ...fila, msg: orden });
+        ESTADOS["eeee-5555"] = "revoked";
+        expect(await repartePush({ ...fila, msg: orden })).toEqual({ canal: null, enviados: 0 });
+        expect(recibio()).toEqual(["Orden 12"]);
       });
     });
     it("una persona con varios: a cada uno lo suyo, con una sola lectura, y los muertos de los dos grupos se borran", async () => {
       fcm.sendPush.mockResolvedValueOnce({ sent: 0, dead: ["bueno"] }).mockResolvedValueOnce({ sent: 0, dead: [] });
       const borraTokens = vi.fn(async () => null);
-      expect(await repartePush({ tokens: ["viejo", "bueno", "perdido"], marcas: { viejo: "android", bueno: "android." + ID.bueno, perdido: "android." + ID.revocado }, subs: [], msg, borraTokens }))
+      expect(await repartePush({ tokens: ["bueno", "viejo", "perdido"], marcas: { viejo: "android", bueno: "android." + ID.bueno, perdido: "android." + ID.revocado }, subs: [], msg, borraTokens }))
         .toEqual({ canal: "fcm", enviados: 0, temporales: 1 });
       expect(fcm.sendPush.mock.calls.map((c) => [c[0], c[1]!.body])).toEqual([[["bueno"], "Lo privado"], [["viejo"], "Mensaje nuevo"]]);
       expect(borraTokens).toHaveBeenCalledWith(["bueno"]);
