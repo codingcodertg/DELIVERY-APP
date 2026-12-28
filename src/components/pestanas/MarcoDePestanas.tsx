@@ -5,6 +5,7 @@ import { safeToReload } from "@/lib/app-update";
 import { leeDestino, tomaDestino } from "@/lib/avisos-web/destino-guardado";
 import { oyeLosToques } from "@/lib/avisos-web/dispositivo";
 import { ConfirmProvider, useConfirm } from "@/lib/confirm";
+import { pestanaTapada } from "@/lib/identidad-de-la-pestana";
 import {
   CLAVE_AQUI, CLAVE_VIVO, INICIO, LIMITE, activar, actualiza, alAbrir, cerrar, claveDeLista, mover, nombreDePestana, nueva,
   paraGuardar, queHaceElEnlace, sacaDelMarco, type Estado,
@@ -20,6 +21,10 @@ const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true";
 type Carga = "cargando" | "lista" | "fallo";
 /** Lo que se sabe de la página de una pestaña y no hace falta pintar. */
 interface Hoja { src: string; marco: HTMLIFrameElement | null; doc: Document | null; foco: HTMLElement | null; escritos: Set<HTMLInputElement | HTMLTextAreaElement> }
+
+/** ¿El campo donde se quedó el cursor tiene algo escrito? */
+const conTexto = (el: HTMLElement | null): boolean =>
+  !!el?.isConnected && !!(/^(INPUT|TEXTAREA)$/.test(el.tagName) ? (el as HTMLInputElement).value : el.isContentEditable ? el.textContent : "")?.trim();
 
 export function MarcoDePestanas(p: { yo: string; ir: string }) {
   return <ConfirmProvider><Marco {...p} /></ConfirmProvider>;
@@ -75,13 +80,6 @@ function Marco({ yo, ir }: { yo: string; ir: string }) {
     return true;
   }, [cambia, t]);
 
-  /** Quién está dentro ahora. Si ya no es quien abrió el marco (Cambiar usuario), las demás pestañas serían de otra persona. */
-  const compruebaQuien = useCallback(async (destino: string) => {
-    if (DEMO) return;
-    const { data, error } = await createClient().auth.getSession();
-    if (!error && data.session && data.session.user.id !== yo) sal(destino);
-  }, [yo, sal]);
-
   /** Engancha una página recién cargada: sus enlaces, lo que se escribe en ella, imprimir y el botón Atrás. */
   const cablea = useCallback((id: number, h: Hoja, win: Window) => {
     h.doc = win.document;
@@ -129,16 +127,17 @@ function Marco({ yo, ir }: { yo: string; ir: string }) {
   /** Mira dónde está una pestaña. Un iframe con la página de error del navegador no se deja leer: eso es «no cargó». */
   const mira = useCallback((id: number, h: Hoja, alCargar: boolean) => {
     const win = h.marco?.contentWindow;
-    if (!win || yendose.current) return;
+    // Si cambió la persona, `VigilaLaIdentidad` ya tapó esta ventana entera y se va: nadie más decide a dónde.
+    if (!win || yendose.current || pestanaTapada()) return;
     let aqui: Location;
     try { aqui = win.location; void aqui.pathname; } catch { if (alCargar) carga(id, "fallo"); return; }
     if (aqui.origin !== window.location.origin) return;
     if (sacaDelMarco(aqui.pathname)) { sal(aqui.pathname + aqui.search); return; }
     if (win.document !== h.doc) cablea(id, h, win);
-    if (alCargar) { carga(id, "lista"); void compruebaQuien(aqui.pathname + aqui.search); }
+    if (alCargar) carga(id, "lista");
     const url = aqui.href;
     if (ahora.current?.pestanas.find((x) => x.id === id)?.url !== url) cambia((x) => actualiza(x, id, { url }));
-  }, [cablea, cambia, carga, compruebaQuien, sal]);
+  }, [cablea, cambia, carga, sal]);
 
   /** La dirección de la ventana es la de la pestaña de delante. */
   const ponDireccion = useCallback(() => {
@@ -167,7 +166,10 @@ function Marco({ yo, ir }: { yo: string; ir: string }) {
 
   // El teclado va a la pestaña de delante al cambiar, al campo donde estaba.
   const idActiva = e?.activa;
-  useEffect(() => { 
+  useEffect(() => {
+    // Una tapada no conserva el foco, y es por lo que `pestanaOcupada` sabe que ahí se escribía: se le deja dicho, o
+    // «Actualizar» en otra pestaña la recargaría con una búsqueda a medias.
+    for (const [id, x] of hojas.current) x.doc?.documentElement.toggleAttribute("data-unsaved", id !== idActiva && conTexto(x.foco));
     const h = idActiva == null ? null : hojas.current.get(idActiva);
     if (!h) return;
     h.marco?.contentWindow?.focus();
@@ -211,7 +213,7 @@ function Marco({ yo, ir }: { yo: string; ir: string }) {
   const aMedias = (id: number): boolean => {
     const h = hojas.current.get(id);
     if (!h?.doc) return false;
-    return [...h.escritos].some((x) => x.isConnected && x.value !== "") || !!h.doc.querySelector("[data-unsaved]") || (!!h.doc.querySelector(".overlay") && !safeToReload(h.doc));
+    return [...h.escritos].some((x) => x.isConnected && x.value !== "") || !!h.doc.querySelector("[data-unsaved]:not(html)") || (!!h.doc.querySelector(".overlay") && !safeToReload(h.doc));
   };
   const cierra = async (id: number) => {
     if (aMedias(id) && !(await confirma(
