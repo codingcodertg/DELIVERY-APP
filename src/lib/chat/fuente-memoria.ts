@@ -9,6 +9,7 @@ import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
 import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, OTRO_CHOFER, P, hoyDe, uuid } from "./muestra-de-registros";
 import { shiftDateISO } from "@/lib/utils";
 import { AVISOS_DE_FABRICA } from "./niveles";
+import { leePedido, leeSenalDePantalla, type SenalDePantalla } from "./pantalla";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
@@ -111,6 +112,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
   };
 }
 
+const CANAL_DE_PANTALLA = "demo-chat-pantalla";
 const no = (codigo: CodigoDeError, mensaje?: string): never => { throw new ErrorDeChat(codigo, mensaje); };
 const limpio = (s: string | null | undefined) => (s ?? "").trim() || null;
 const cuerpoLimpio = (s: string) => s.replace(/\r\n/g, "\n").trim();
@@ -648,6 +650,34 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
         oyentes.delete(oye);
         if (enVentana) { window.removeEventListener("online", dice); window.removeEventListener("offline", dice); }
       };
+    },
+
+    /** Entre pestañas del mismo navegador: el demo no tiene servidor. Mismas reglas que `/api/chat/pantalla`, y sin relevo. */
+    pantalla: {
+      async manda(pedido) {
+        exigeEscritor();
+        const x = leePedido(pedido) ?? no("no-valido");
+        const c = conversaciones.get(x.c);
+        if (!c?.miembros.has(yo) || (c.archivado_en && x.accion !== "cierra")) no("sin-permiso");
+        const miembros = [...c!.miembros.keys()].filter(puedeUsar);
+        if (x.accion === "relevo") return { iceServers: null };
+        if (x.accion === "latido" && c!.solo_admin_publica && !esAdmin(yo)) no("sin-permiso");
+        if (x.accion === "senal" && !miembros.includes(x.para)) no("sin-permiso");
+        const s: SenalDePantalla = x.accion === "latido" ? { t: "abierta", c: x.c, s: x.s, q: yo, p: x.p, d: x.d }
+          : x.accion === "cierra" ? { t: "cerrada", c: x.c, s: x.s, q: yo } : { t: "para-ti", c: x.c, s: x.s, q: yo, de: x.de, a: x.a, dato: x.dato };
+        const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
+        canal.postMessage({ para: x.accion === "senal" ? [x.para] : miembros, s });
+        canal.close();
+        return x.accion === "latido" ? { miembros } : {};
+      },
+      escucha(alLlegar) {
+        const canal = new BroadcastChannel(CANAL_DE_PANTALLA);
+        canal.onmessage = (e: MessageEvent<{ para?: string[]; s?: unknown }>) => {
+          const s = e.data?.para?.includes(yo) ? leeSenalDePantalla(e.data.s) : null;
+          if (s) alLlegar(s);
+        };
+        return () => canal.close();
+      },
     },
 
     admin: {

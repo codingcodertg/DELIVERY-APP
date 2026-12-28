@@ -1,3 +1,4 @@
+import type { FuenteDeLaPantalla } from "./pantalla";
 import type { Registro } from "./registros";
 
 /**
@@ -354,7 +355,7 @@ export class ErrorDeChat extends Error {
 // (el demo NEXT_PUBLIC_LOCAL_MODE y las pruebas). Cambiar de una a otra no toca ningún componente.
 // Todo lo que falla lanza ErrorDeChat, salvo «acceso()», que NUNCA lanza.
 // ---------------------------------------------------------------------------------------------------------------------
-export interface FuenteDelChat extends FuenteDeLaParte2 {
+export interface FuenteDelChat extends FuenteDeLaParte2, FuenteDeLaPantalla {
   /** Quién soy para el chat. Nunca lanza: ante cualquier fallo, ACCESO_CERRADO. Se llama UNA vez por carga. */
   acceso(): Promise<Acceso & { yo: string | null }>;
 

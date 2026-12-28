@@ -1,0 +1,30 @@
+/* Compartir pantalla. Los colores son los de globals.css: el oscuro sale solo. */
+.pantalla-aviso { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--text); }
+.pantalla-aviso > svg { flex: none; }
+.pantalla-aviso p { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.pantalla-aviso p strong { font-weight: 600; }
+.pantalla-aviso .btn { flex: none; }
+.chat-conv-cabeza .chat-icono:disabled { color: var(--gray); cursor: not-allowed; }
+/* Con la pantalla de otro a la vista, los mensajes y el cuadro siguen debajo. */
+.pantalla-visor { flex: 0 1 62%; min-height: 160px; display: flex; flex-direction: column; background: var(--ink); color: white; border-bottom: 1px solid var(--line); }
+.pantalla-visor header { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
+.pantalla-visor header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.pantalla-visor header .btn { flex: none; color: white; border-color: color-mix(in srgb, white 45%, transparent); background: transparent; }
+.pantalla-visor header .btn:hover { background: color-mix(in srgb, white 14%, transparent); }
+.pantalla-visor :is(button, video):focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.pantalla-video { flex: 1; min-height: 0; position: relative; background: black; }
+.pantalla-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.pantalla-video p { position: absolute; inset: 0; display: grid; place-content: center; padding: 16px; text-align: center; background: color-mix(in srgb, black 60%, transparent); }
+
+/* Su sitio es suyo: ni tapa el cuadro de escribir del chat ni el final de otra pantalla. */
+body:has(.pantalla-barra.compartiendo) { box-sizing: border-box; padding-bottom: 84px; }
+.pantalla-barra { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 10005; display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 12px; background: #152238; color: white; box-shadow: 0 10px 30px rgb(0 0 0 / .35); font: 14px/1.35 Inter, system-ui, sans-serif; }
+.pantalla-barra.compartiendo { padding-right: 8px; }
+.pantalla-barra p { margin: 0; min-width: 0; }
+.pantalla-barra p > * { display: block; }
+.pantalla-barra span { opacity: .85; font-size: 13px; }
+.pantalla-barra em { font-style: normal; font-weight: 600; color: #ffcf7a; }
+.pantalla-punto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ff6b6b; opacity: 1; }
+.pantalla-barra button { flex: none; min-height: 38px; padding: 6px 14px; border: 0; border-radius: 8px; background: #c93636; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.pantalla-barra button:hover { background: #b02c2c; }
+.pantalla-barra button:focus-visible { outline: 2px solid white; outline-offset: 2px; }

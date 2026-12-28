@@ -63,6 +63,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_parte_2", "chat_hilos_de", "chat_mis_hilos", "chat_buscar", "chat_admin_adjuntos", // 443: hilos, archivos y búsqueda; solo leen.
   "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
   "chat_mis_avisos", // 450: mis propios avisos del chat; solo lee.
+  "chat_admin_real", // 441: ¿soy admin de verdad?; solo lee.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
   "business_card_public", "business_card_by_token", // tarjetas de presentación (331): la tarjeta pública y el editor por enlace; solo leen.
   "cupo_de_dias", // 362: el cupo de entregas por día (calendario de choferes); stable, solo lee.
@@ -234,6 +235,7 @@ export const RUTAS_QUE_NO_SE_PRACTICAN = [
   "/api/invite", "/api/reset-password", "/api/delete-user", "/api/user-identity", "/api/profile/password",
   "/api/route-plan/publish", "/api/customers/aviso-solicitud",
   "/api/salud-sistema/alerta", // bot de salud: manda el correo de alerta al dueño (solo con el secreto del bot).
+  "/api/chat/pantalla", // compartir pantalla: enseñaría la práctica a gente de verdad.
   "/api/tarjetas/foto", // 331: sube la foto de la tarjeta de presentación y la guarda en la base.
 ] as const;
 

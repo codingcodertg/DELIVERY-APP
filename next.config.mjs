@@ -49,7 +49,8 @@ const nextConfig = {
   //    inline (el tema), usamos Google Maps y el realtime (wss) de Supabase, y un CSP enforced mal
   //    puesto tumba el Hub a las 7am. Cuando el log de violaciones salga limpio, se pasa a enforced.
   //  - Cámara y GPS se usan (fichaje, fotos de entrega), así que el Permissions-Policy los PERMITE
-  //    a sí mismo; lo que no se usa (micrófono, pagos, USB...) va cerrado.
+  //    a sí mismo; lo que no se usa (micrófono, pagos, USB...) va cerrado. `display-capture` es compartir pantalla en el chat:
+  //    solo este sitio, nunca un marco de otro.
   //  - HSTS SIN `preload`: el dominio es *.vercel.app, que no se puede meter en la lista de precarga.
   //  - COOP `same-origin-allow-popups`: el login de Outlook/Microsoft es por REDIRECCIÓN (no popup),
   //    así que `same` estricto también valdría; se deja `allow-popups` para no romper ventanas que el
@@ -126,7 +127,7 @@ const nextConfig = {
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
-      { key: "Permissions-Policy", value: "geolocation=(self), camera=(self), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(self)" },
+      { key: "Permissions-Policy", value: "geolocation=(self), camera=(self), microphone=(), display-capture=(self), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(self)" },
       { key: "X-DNS-Prefetch-Control", value: "on" },
     ];
     return [
