@@ -42,7 +42,7 @@ export function AttentionPanel({ deliveries, onOpen }: { deliveries: Delivery[];
   // Missing proof is only a fault when proof was asked for. With both
   // switches off it is exactly what the settings say should happen.
   const proofRequired = settings.require_pod === true || settings.pod_signature_enabled === true;
-  const items = useMemo(() => attentionItems(deliveries, undefined, proofRequired), [deliveries, proofRequired]);
+  const items = useMemo(() => attentionItems(deliveries, undefined, proofRequired, settings.order_type_rules), [deliveries, proofRequired, settings.order_type_rules]);
 
   const label: Record<AttentionKind, { title: string; why: string }> = {
     overdue_unassigned: {

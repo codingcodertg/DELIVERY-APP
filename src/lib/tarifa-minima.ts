@@ -52,6 +52,15 @@ export function cobraTarifa(tipo: string | null | undefined, reglas?: OrderTypeR
   return (orderTypeRule(tipo, reglas).docRef ?? "invoice") === "invoice";
 }
 
+/**
+ * ¿Este tipo NO lleva costo de entrega? (dueño, 2026-12-28: «when they do stock for store or transfer we don't need a delivery
+ * fee»). Son los movimientos entre tiendas (`storeToStore`): ni se pide, ni se pinta, ni sale la 🚩 «SIN TARIFA» (cambia D-148
+ * para estos dos). Un tipo sin regla o sin configurar sigue como antes.
+ */
+export function sinCostoDeEntrega(tipo: string | null | undefined, reglas?: OrderTypeRules): boolean {
+  return !!reglas && !!(tipo ?? "").trim() && orderTypeRule(tipo, reglas).storeToStore === true;
+}
+
 export interface BloqueoTarifaMinima { tienda: string; minimo: number }
 
 /**

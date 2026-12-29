@@ -13,7 +13,7 @@ import { estaDadoDeBaja } from "@/lib/baja";
 import { perfilSugerido, tiendaCanonica, type ClaveDePerfil } from "@/lib/altas/perfiles-por-rol";
 import { esCorreoDeLaEmpresa, planDeAlta, type EstadoActual, type PlanDeAlta, type Relevo } from "@/lib/altas/plan-de-alta";
 import { provisiona, type BaseDeAlta, type ResultadoDeAlta } from "@/lib/altas/provisiona";
-import { filaDeAppsPorUsuario, type FilaAppsPorUsuario } from "@/lib/altas/apps-por-usuario";
+import { filaDeAppsPorUsuario, marcasDeCuenta, type AccesoDeLaCuenta, type FilaAppsPorUsuario } from "@/lib/altas/apps-por-usuario";
 
 /**
  * Alta en un clic (rama alta-un-clic). Tres acciones de servidor para el admin DEL HUB (la misma puerta que /api/invite:
@@ -194,7 +194,7 @@ export async function aplicaAlta(fileId: string, op: OpcionesDelCliente, cuenta?
   });
 }
 
-/** La tabla de Roberto: una fila por usuario activo, sus apps y dónde se aparta de su perfil de puesto. */
+/** La tabla de Roberto: una fila por cuenta que puede entrar (activas, y con baja si siguen abiertas), sus apps y dónde se aparta de su perfil de puesto. */
 export async function appsPorUsuario(): Promise<{ ok: true; filas: FilaAppsPorUsuario[] } | { ok: false; message: string }> {
   const yo = await soloAdminDelHub();
   if (!yo.ok) return yo;
@@ -204,9 +204,21 @@ export async function appsPorUsuario(): Promise<{ ok: true; filas: FilaAppsPorUs
   ]);
   if (error) return { ok: false, message: error.message };
   const porPerfil = new Map((fichas ?? []).filter((f) => f.profile_id).map((f) => [f.profile_id as string, f]));
-  const filas = (perfiles ?? []).filter((p) => !estaDadoDeBaja(p.left_at as string | null)).map((p) => {
+  // Auth: si no contesta, la tabla sale igual que antes (sin las marcas).
+  const cuentas = new Map<string, AccesoDeLaCuenta>();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error: alLeer } = await yo.admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (alLeer) break;
+    for (const u of data.users) cuentas.set(u.id, { last_sign_in_at: u.last_sign_in_at ?? null, banned_until: (u as { banned_until?: string | null }).banned_until ?? null });
+    if (data.users.length < 200) break;
+  }
+  const filas = (perfiles ?? []).flatMap((p) => {
+    const baja = p.left_at as string | null;
+    const m = marcasDeCuenta(estaDadoDeBaja(baja) ? baja : null, cuentas.get(p.id as string));
+    if (!m.sale) return [];
     const f = porPerfil.get(p.id as string);
-    return filaDeAppsPorUsuario(p as Parameters<typeof filaDeAppsPorUsuario>[0], (f?.job_title as string | null) ?? null, (f?.id as string | null) ?? null);
+    const fila = filaDeAppsPorUsuario(p as Parameters<typeof filaDeAppsPorUsuario>[0], (f?.job_title as string | null) ?? null, (f?.id as string | null) ?? null);
+    return [{ ...fila, bajaAbierta: m.bajaAbierta, nuncaEntro: m.nuncaEntro }];
   });
   return { ok: true, filas };
 }

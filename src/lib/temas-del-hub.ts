@@ -3,7 +3,7 @@
  * filas ni nada. Se encienden por fechas (huso del negocio, `ahoraDelNegocio`) y el admin tiene un interruptor de tres
  * posiciones: auto (por fechas), forzar encendido, apagado. Nadie lo apaga para sí mismo.
  *
- * Registro pequeño a propósito: Navidad (1–25 dic) y Año Nuevo (1–5 ene), los dos «fiesta». Un tema más se añade aquí
+ * Registro pequeño a propósito: Navidad (1–25 dic) y Año Nuevo (26 dic – 5 ene, con cuenta regresiva hasta el 1), los dos «fiesta». Un tema más se añade aquí
  * con su ventana de fechas, y sus piezas en `components/hub/AdornosDelTema.tsx`. */
 
 export type ModoDelTema = "auto" | "on" | "off";
@@ -13,7 +13,7 @@ export type IdDeTema = "navidad" | "ano-nuevo";
 
 export type Tema = {
   id: IdDeTema;
-  /** Ventana (inclusive) por mes y día, en el huso del negocio. */
+  /** Ventana (inclusive) por mes y día, en el huso del negocio. Puede cruzar el fin de año (desde > hasta). */
   desde: { mes: number; dia: number };
   hasta: { mes: number; dia: number };
   es: string;
@@ -23,14 +23,14 @@ export type Tema = {
 
 export const TEMAS: readonly Tema[] = [
   { id: "navidad", desde: { mes: 12, dia: 1 }, hasta: { mes: 12, dia: 25 }, es: "Navidad", en: "Christmas", emoji: "🎄" },
-  { id: "ano-nuevo", desde: { mes: 1, dia: 1 }, hasta: { mes: 1, dia: 5 }, es: "Año Nuevo", en: "New Year", emoji: "🎉" },
+  { id: "ano-nuevo", desde: { mes: 12, dia: 26 }, hasta: { mes: 1, dia: 5 }, es: "Año Nuevo", en: "New Year", emoji: "🎉" },
 ];
 
 /** Lo que el hub necesita para pintarse: qué tema y su dato. Navidad, cuántos días faltan (0 = es el día); Año Nuevo, el
- *  año que empieza. */
+ *  año que empieza y cuántos días faltan (0 = ya empezó). */
 export type TemaActivo =
   | { id: "navidad"; diasQueFaltan: number; anio?: undefined }
-  | { id: "ano-nuevo"; anio: number; diasQueFaltan?: undefined };
+  | { id: "ano-nuevo"; anio: number; diasQueFaltan: number };
 
 export function esModoDelTema(v: unknown): v is ModoDelTema {
   return typeof v === "string" && (MODOS_DEL_TEMA as readonly string[]).includes(v);
@@ -49,7 +49,10 @@ export function temaPorFecha(fecha: string): Tema | null {
   const p = partes(fecha);
   if (!p) return null;
   const hoy = clave(p.mes, p.dia);
-  return TEMAS.find((t) => hoy >= clave(t.desde.mes, t.desde.dia) && hoy <= clave(t.hasta.mes, t.hasta.dia)) ?? null;
+  return TEMAS.find((t) => {
+    const a = clave(t.desde.mes, t.desde.dia), b = clave(t.hasta.mes, t.hasta.dia);
+    return a <= b ? hoy >= a && hoy <= b : hoy >= a || hoy <= b;
+  }) ?? null;
 }
 
 /** Días hasta el 25 de diciembre desde `fecha` (yyyy-mm-dd); 0 el mismo día. Si ya pasó, hasta el del año siguiente. */
@@ -68,6 +71,32 @@ export function anioNuevo(fecha: string): number {
   if (!p) return 0;
   const { hasta } = TEMAS.find((t) => t.id === "ano-nuevo")!;
   return clave(p.mes, p.dia) <= clave(hasta.mes, hasta.dia) ? p.anio : p.anio + 1;
+}
+
+/** Días hasta el 1 de enero que se celebra; 0 desde ese día hasta que cierra la ventana. */
+export function diasHastaAnioNuevo(fecha: string): number {
+  const p = partes(fecha);
+  if (!p) return 0;
+  return Math.max(0, Math.round((Date.UTC(anioNuevo(fecha), 0, 1) - Date.UTC(p.anio, p.mes - 1, p.dia)) / 86_400_000));
+}
+
+/** La cuenta en vivo hacia el 1 de enero de `anio` a medianoche de Texas (en enero siempre es UTC-6). Con más de un día se cuentan
+ *  días; en las últimas 24 horas (el 31 entero), horas, minutos y segundos. `caida`: por dónde va la bola, 0 arriba y 1 abajo:
+ *  baja despacio todo el día hasta 0,6 y el resto en el último minuto, como la de Times Square. */
+export function cuentaDelAnio(anio: number, ahoraMs: number) {
+  const DIA = 86_400_000, MIN = 60_000;
+  const falta = Date.UTC(anio, 0, 1, 6) - ahoraMs;
+  const s = Math.max(0, Math.ceil(falta / 1000));
+  const caida = falta <= 0 ? 1 : falta >= DIA ? 0 : falta > MIN ? 0.6 * (1 - (falta - MIN) / (DIA - MIN)) : 0.6 + 0.4 * (1 - falta / MIN);
+  return {
+    llego: falta <= 0,
+    enVivo: falta > 0 && falta <= DIA,
+    /** La bola se queda encendida abajo la primera hora del año. */
+    conBola: falta <= DIA && falta > -3_600_000,
+    dias: Math.max(0, Math.ceil(falta / DIA)),
+    horas: Math.floor(s / 3600), minutos: Math.floor(s / 60) % 60, segundos: s % 60,
+    caida,
+  };
 }
 
 /** Qué enseña «siempre encendido»: el tema de hoy o, si no toca ninguno, el próximo que empieza (dando la vuelta al año). */
@@ -98,7 +127,7 @@ export function temaActivo(fecha: string, modo: ModoDelTema = "auto"): TemaActiv
   if (modo === "off") return null;
   const tema = modo === "on" ? temaForzado(fecha) : temaPorFecha(fecha);
   if (!tema) return null;
-  return tema.id === "navidad" ? { id: "navidad", diasQueFaltan: diasHastaNavidad(fecha) } : { id: "ano-nuevo", anio: anioNuevo(fecha) };
+  return tema.id === "navidad" ? { id: "navidad", diasQueFaltan: diasHastaNavidad(fecha) } : { id: "ano-nuevo", anio: anioNuevo(fecha), diasQueFaltan: diasHastaAnioNuevo(fecha) };
 }
 
 /** Dónde se guarda el interruptor: una fila propia en `timetracker.settings` (la tabla de ajustes con `data jsonb` que

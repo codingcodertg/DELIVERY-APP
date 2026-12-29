@@ -42,8 +42,8 @@ export const STAGES: StageInfo[] = [
   { key: "draft",      label: "Draft",          color: "#6b7686", group: "sales" },
   // 392 (2026-12-10): la factura de una Customer Sales Order guardada espera aquí a que se entreguen sus SO (las
   // Intertiendas ligadas); no se programa antes y pasa sola a Programmed. «PEND MAT» frente a «PEND APPR» para no confundirlas.
-  { key: "pending_material", label: "Pending Material", short: "PEND MAT", color: "#c2185b", group: "sales" },
-  { key: "pending",    label: "Pending Approval", short: "PEND APPR", color: "#e9a13b", group: "approval" },
+  { key: "pending_material", label: "Pending Material", short: "Pend Mat", color: "#c2185b", group: "sales" },
+  { key: "pending",    label: "Pending Approval", short: "Pend Appr", color: "#e9a13b", group: "approval" },
   { key: "rejected",   label: "Rejected",       color: "#d64545", group: "approval" },
   { key: "approved",   label: "Programmed",     color: "#2456c9", group: "warehouse" },
   { key: "fulfilling", label: "Preparing",      color: "#7c4dbc", group: "warehouse" },

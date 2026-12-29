@@ -22,8 +22,8 @@ describe("Pending Material (392): nombres", () => {
     expect(STAGES.map((s) => s.key)).toContain("pending_material");
     expect(stageLabel("pending_material", "en")).toBe("Pending Material");
     expect(stageLabel("pending", "en")).toBe("Pending Approval");
-    expect(stageShort("pending_material", "en")).toBe("PEND MAT");
-    expect(stageShort("pending", "en")).toBe("PEND APPR");
+    expect(stageShort("pending_material", "en")).toBe("Pend Mat");
+    expect(stageShort("pending", "en")).toBe("Pend Appr");
     expect(stageLabel("pending_material", "es")).toBe("Pendiente de material");
     expect(stageLabel("pending", "es")).toBe("Pendiente de aprobación");
     expect(stageShort("approved", "en")).toBe("Programmed");

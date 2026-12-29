@@ -30,8 +30,8 @@ describe("el gate de la tarifa es propio, no el de ventas ni el de almacén", ()
     expect(ficha).toContain('on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable}');
   });
   it("y los botones de Lista y Descuento, del mismo: teclear la tarifa a ciegas es peor", () => {
-    expect(plano(ficha)).toContain("{tarifaEditable && (d.delivery_address || \"\").trim() && (");
-    const tarjeta = ficha.slice(ficha.indexOf("{tarifaEditable && (d.delivery_address"), ficha.indexOf("Calculate the route below"));
+    expect(plano(ficha)).toContain("{tarifaEditable && !sinCosto && (d.delivery_address || \"\").trim() && (");
+    const tarjeta = ficha.slice(ficha.indexOf("{tarifaEditable && !sinCosto && (d.delivery_address"), ficha.indexOf("Calculate the route below"));
     // D-450: los dos botones son ahora el componente `BotonesDeTarifa` (el mismo en los tres sitios), y lo que se
     // fija es que la tarjeta lo pinta y que escribe la tarifa de la ficha.
     expect(tarjeta).toContain('<BotonesDeTarifa tarifa={d.delivery_fee}');
@@ -51,7 +51,7 @@ describe("no se abre de rebote ningún otro campo de ventas", () => {
     expect((ficha.match(/disabled=\{!salesFields\}/g) ?? []).length).toBe(20);
     // 392: la Fecha de Entrega también se cierra en Pending Material (`|| sinMaterial`); la ventana no.
     expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente\}/g) ?? []).length).toBe(1);
-    expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente \|\| sinMaterial\}/g) ?? []).length).toBe(1);
+    expect((ficha.match(/disabled=\{!salesFields \|\| sinMaterial\}/g) ?? []).length).toBe(1);
     expect((ficha.match(/disabled=\{!tarifaEditable\}/g) ?? []).length).toBe(1);
   });
   it("los campos que son de ventas y NO de la tarifa siguen cerrados para almacén", () => {

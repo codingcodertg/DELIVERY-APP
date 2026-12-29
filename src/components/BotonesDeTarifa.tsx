@@ -3,19 +3,13 @@
 import { fmtMoney } from "@/lib/utils";
 
 /**
- * La tarifa sugerida, como botón que la pone, y la casilla «Discounted delivery fee» (v4, dueño 2026-12-03).
+ * La tarifa sugerida, como botones que la ponen: «Lista» y «Descuento». Un solo componente para el alta, la tarjeta de zona y
+ * el diálogo de «Comenzar preparación» (D-450): el día que cambie cómo se ofrece un precio, cambia en todos o en ninguno.
  *
- * Vivía escrita dos veces en la ficha —el alta paso a paso y la tarjeta de zona— y el diálogo de «Comenzar
- * preparación» (D-450) la necesita otra vez. Un solo componente para los tres: el día que cambie cómo se
- * ofrece un precio, cambia en todos o en ninguno.
- *
- * Antes eran dos botones, Lista y Descuento (D-303, D-317). Desde la tabla v4 el descuento solo vale cuando el vendedor
- * lo ELIGE en la orden, y la elección se guarda (`deliveries.fee_discounted`, migración 374): la casilla. El botón pone
- * el precio de la fila elegida; pulsarlo cuando ya está puesto lo quita (vuelve a vacío). La casilla solo se pinta si
- * hay precio de descuento que ofrecer (`discount` null = escondida, D-546) y quien llama deja cambiarla (`alDescontar`).
- *
- * Al marcar o desmarcar, la tarifa se cambia a la de la otra fila solo si estaba vacía o era la sugerencia de la fila
- * anterior: un precio tecleado a mano no se pisa.
+ * Los dos botones vuelven (Roberto, 2026-12-28, «wasn't this a bubble before?»); desde la tabla v4 el segundo era una casilla.
+ * Lo guardado no cambia: `deliveries.fee_discounted` (migración 374) dice si se eligió el descuento. Pulsar el que ya está puesto
+ * lo quita (vuelve a vacío). «Descuento» solo se pinta si hay precio que ofrecer (`discount` null = escondido, D-546) y quien
+ * llama deja cambiarlo (`alDescontar`); sin eso se ofrece solo el precio de la fila ya elegida.
  */
 export function BotonesDeTarifa({ tarifa, list, discount, descontada = false, alDescontar, elegir, t }: {
   tarifa: number | null | undefined;
@@ -23,35 +17,33 @@ export function BotonesDeTarifa({ tarifa, list, discount, descontada = false, al
   discount: number | null | undefined;
   /** La orden lleva la tarifa con descuento (`fee_discounted`). */
   descontada?: boolean;
-  /** Sin esto la casilla no se pinta (el diálogo de comenzar solo lee la elección de ventas). */
+  /** Sin esto no se elige entre los dos (el diálogo de comenzar solo lee la elección de ventas). */
   alDescontar?: (v: boolean) => void;
   elegir: (v: number | null) => void;
   t: (en: string, es: string) => string;
 }) {
   if (list == null && discount == null) return null;
   const conDescuento = descontada && discount != null;
-  const sugerida = conDescuento ? discount : list;
-  const cambia = (v: boolean) => {
-    alDescontar?.(v);
-    const antes = v ? list : discount;
-    const ahora = v ? discount : list;
-    if (ahora != null && (tarifa == null || tarifa === antes)) elegir(ahora);
+  const eligeEntreDos = !!alDescontar && discount != null;
+  const boton = (precio: number, esDescuento: boolean, campo: string) => {
+    const puesto = tarifa === precio && (!eligeEntreDos || descontada === esDescuento);
+    return (
+      <button type="button" data-campo={campo} aria-pressed={puesto} className={"btn btn-sm " + (puesto ? "btn-primary" : "btn-ghost")}
+        onClick={() => { if (eligeEntreDos) alDescontar?.(puesto ? false : esDescuento); elegir(puesto ? null : precio); }}>
+        {puesto ? "✓ " : ""}{esDescuento ? t("Discounted", "Con descuento") : t("List", "Lista")} {fmtMoney(precio)}
+      </button>
+    );
   };
+  const sola = conDescuento ? discount : list;
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
       <span className="hint" style={{ margin: 0 }}>{t("Suggested fee:", "Tarifa sugerida:")}</span>
-      {sugerida != null && (
-        <button type="button" data-campo="tarifa-sugerida" className={"btn btn-sm " + (tarifa === sugerida ? "btn-primary" : "btn-ghost")} onClick={() => elegir(tarifa === sugerida ? null : sugerida)}>
-          {tarifa === sugerida ? "✓ " : ""}{conDescuento ? t("Discounted", "Con descuento") : t("List", "Lista")} {fmtMoney(sugerida)}
-        </button>
-      )}
-      {alDescontar && discount != null && (
-        <label className="hint" style={{ margin: 0, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", textTransform: "none", letterSpacing: "normal", fontSize: 13, whiteSpace: "nowrap" }}>
-          <input type="checkbox" data-campo="tarifa-con-descuento" style={{ width: "auto", minWidth: 0, height: "auto", margin: 0, padding: 0, flex: "none" }} checked={descontada} onChange={(e) => cambia(e.target.checked)} />
-          {t("Discounted delivery fee", "Tarifa con descuento")}
-          {!descontada && <span style={{ opacity: 0.75 }}>({fmtMoney(discount)})</span>}
-        </label>
-      )}
+      {eligeEntreDos ? (
+        <>
+          {list != null && boton(list, false, "tarifa-sugerida")}
+          {boton(discount, true, "tarifa-con-descuento")}
+        </>
+      ) : sola != null && boton(sola, conDescuento, "tarifa-sugerida")}
     </div>
   );
 }

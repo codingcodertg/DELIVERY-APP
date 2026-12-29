@@ -1,6 +1,8 @@
 import type { Delivery } from "@/lib/types";
 import { esDevolucion } from "@/lib/devolucion-etiqueta";
 import { todayISO } from "@/lib/utils";
+import { sinCostoDeEntrega } from "@/lib/tarifa-minima";
+import type { OrderTypeRules } from "@/lib/required";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
 
 // ============================================================
@@ -118,10 +120,11 @@ const BILLABLE: Delivery["stage"][] = ["pending", "approved", "fulfilling", "rea
  * quiere verlo. Aquí no se decide si cobrar o no —eso es negocio— solo se dice en voz
  * alta que **no se cobró**, y confirmarlo lo calla.
  */
-export function noFeeCharged(deliveries: Delivery[]): Delivery[] {
+export function noFeeCharged(deliveries: Delivery[], reglas?: OrderTypeRules): Delivery[] {
   return deliveries.filter((d) =>
     // Una devolución (440) no es una venta y nunca lleva tarifa: la única excepción a D-148.
-    BILLABLE.includes(d.stage) && !esDevolucion(d) &&
+    // Y desde el 2026-12-28 tampoco el stock para tienda ni un Transfer: no llevan costo de entrega (dueño).
+    BILLABLE.includes(d.stage) && !esDevolucion(d) && !sinCostoDeEntrega(d.order_type, reglas) &&
     (d.delivery_fee == null || Number(d.delivery_fee) === 0));
 }
 
@@ -137,10 +140,11 @@ export function attentionItems(
   deliveries: Delivery[],
   today: string = todayISO(),
   proofRequired = false,
+  reglas?: OrderTypeRules,
 ): AttentionItem[] {
   return [
     ...overdueUnassigned(deliveries, today).map((delivery) => ({ kind: "overdue_unassigned" as const, delivery })),
-    ...noFeeCharged(deliveries).map((delivery) => ({ kind: "no_fee" as const, delivery })),
+    ...noFeeCharged(deliveries, reglas).map((delivery) => ({ kind: "no_fee" as const, delivery })),
     ...missingPin(deliveries).map((delivery) => ({ kind: "no_pin" as const, delivery })),
     ...(proofRequired
       ? deliveredWithoutProof(deliveries).map((delivery) => ({ kind: "no_proof" as const, delivery }))

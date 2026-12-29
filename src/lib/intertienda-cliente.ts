@@ -73,6 +73,17 @@ export const TEXTO_DEL_SUBTIPO: Record<SubtipoDeIntertienda, Bilingue> = {
   customer: { en: "Intertienda Customer", es: "Intertienda Customer" },
 };
 
+/**
+ * ¿La ficha esconde «SO #»? (dueño, 2026-12-28): el stock para tienda no sale de una orden de venta. No se esconde en la SO de una
+ * factura (`sales_order_of`) ni en una orden que ya tiene su número guardado: ese se sigue viendo y corrigiendo.
+ */
+export function sinNumeroDeSO(
+  valorTipo: string | null | undefined, tipoIntertienda: string | null,
+  guardada?: { so_num?: string | null; sales_order_of?: string | null } | null,
+): boolean {
+  return !!tipoIntertienda && valorTipo === tipoIntertienda && !guardada?.sales_order_of && !(guardada?.so_num ?? "").trim();
+}
+
 /** "customer" si es un paso de Intertienda Customer o una orden que va a pasar por la tienda que vende; "stock" si es una orden tienda-a-tienda cuyo destino es la tienda que la pide (regla `storeToStore` y `homeIsDestination`) y no es un paso de relevo de cliente; `null` en lo demás. */
 export function subtipoDeIntertienda(d: Delivery, reglas: OrderTypeRules | undefined, tiendas: readonly NamedLocation[]): SubtipoDeIntertienda | null {
   if (esIntertiendaCliente(d) || pasaPorLaTiendaQueVende(d, reglas, tiendas) !== null) return "customer";

@@ -72,7 +72,7 @@ describe("la celda: builder, intertienda o mostrador; y la ciudad de la tienda d
     const d = (order_type: string, account: string) => ({ order_type, account, customer_type: null, pickup_name: "Tienda Norte", store: null });
     expect(celdaPropiaDelPlan("pl_clase", d("Customer", "Constructora X"), ctx())).toBe("Builder");
     expect(celdaPropiaDelPlan("pl_clase", d("Customer", "Venta al mostrador"), ctx())).toBe("Venta al mostrador");
-    expect(celdaPropiaDelPlan("pl_clase", d("Customer", "Venta al mostrador"), ctx(false))).toBe("Counter sale");
+    expect(celdaPropiaDelPlan("pl_clase", d("Customer", "Venta al mostrador"), ctx(false))).toBe("Walk-in");
     expect(celdaPropiaDelPlan("pl_clase", d("Intertienda", ""), ctx())).toBe("Stock para tienda");
     expect(celdaPropiaDelPlan("pl_clase", d("", ""), ctx())).toBe("—");
   });

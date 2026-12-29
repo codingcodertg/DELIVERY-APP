@@ -27,6 +27,7 @@ import { etapaDeLaFacturaAlGuardar, PEND_MAT } from "@/lib/pendiente-de-material
 import { motivosDeAprobacion, reglasDeAprobacion } from "@/lib/aprobacion-por-hora-y-cupo";
 import { consultaDelCupo } from "@/lib/franjas-del-dia";
 import { etapaDelFormularioNuevo } from "@/lib/etapa-del-formulario-nuevo";
+import { aprobacionAlGuardar, aprobacionDeLaSOAlCrear } from "@/lib/aprueba-la-oficina";
 import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
 import { pareceSalesOrder, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import {
@@ -156,7 +157,12 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const so = pestanas[activa] ?? pestanaVacia();
   const faltaSO = new Set(faltanEnLaSO(so));
   const reqSO = new Set<string>(OBLIGATORIOS_DE_LA_SO);
-  const marca = (falta: boolean) => intento && falta;
+  // Lo obligatorio que falta sale en rojo desde el principio, como en la ficha de siempre (Roberto, 2026-12-28).
+  const marca = (falta: boolean) => falta;
+  const faltantes = todoLoQueFalta(tipo, f, pestanas, faltaVendedor);
+  const [faltanAbierto, setFaltanAbierto] = useState(false);
+  /** El mínimo se dice debajo del costo y solo con un número por debajo, o al intentar enviar: vacío ya va en rojo. */
+  const avisaMinimo = bajoMinimo && (f.delivery_fee !== "" || intento) ? textoTarifaMinima(bajoMinimo) : null;
   // Junta 2026-12-16 (Robert): una Sales Order no va en un campo de factura (la de la factura y la de cada SO).
   const soQueCoincide = (inv: string) => pestanas.find((p) => pareceSalesOrder(inv, p.so_num))?.so_num ?? null;
   const malF = problemaDeNumeroDeFactura(f.invoice_num, { soDeLaOrden: soQueCoincide(f.invoice_num) });
@@ -185,7 +191,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const guardar = async () => {
     setIntento(true);
     const falta = todoLoQueFalta(tipo, f, pestanas, faltaVendedor);
-    if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    if (falta.length) { setFaltanAbierto(true); notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
     if (malasAlGuardar.length) { notify(t(malasAlGuardar.map((x) => x.en).join(" "), malasAlGuardar.map((x) => x.es).join(" "))); return; }
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
@@ -203,7 +209,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           if (nueva && tentativa) await updateDelivery(nueva.id, { tentative_date: tentativa }, { quiet: true });
           return nueva;
         },
-        crearSO: (v, de, alFallar) => addDelivery({ ...v, stage: "pending", sales_order_of: de.id }, { motivo: "SO" + v.sales_order_tab + " de #" + (de.order_code ?? de.order_no), alFallar }),
+        crearSO: (v, de, alFallar) => addDelivery({ ...v, ...aprobacionDeLaSOAlCrear(me, v, de.id, settings.accounts, new Date().toISOString()), sales_order_of: de.id }, { motivo: "SO" + v.sales_order_tab + " of #" + (de.order_code ?? de.order_no), alFallar }),
         borrar: deleteDelivery,
       });
       if (alta.tipo === "rechazada") { setActiva(alta.problemas[0].indice); notify(avisoDeProblemas(alta.problemas, idioma), { ms: MS_PARA_LEER }); return; }
@@ -218,15 +224,16 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       const avisa = (antes: Delivery | null, despues: Delivery) =>
         void pushNotifs(avisosAlGuardarOrden({ antes, despues, descuento: sugerida.discount, users, actorId: me.id, tiendas: settings.stores }));
       for (const fila of filasSO) avisa(null, fila);
-      // Cada SO va a aprobación («Pending Approval»). La factura de una Sales Order ya no se queda en borrador: entra en
+      // Cada SO va a aprobación («Pending Approval»), o nace aprobada si la hizo la oficina completa (`aprueba-la-oficina`). La factura de una Sales Order ya no se queda en borrador: entra en
       // Pending Material (392) y espera sus SO; pasa sola a Programmed cuando se entregan. Sin SO (Customer Invoice), como antes.
       const n = madre.order_code ?? madre.order_no;
       if (etapaDeLaFacturaAlGuardar(filasSO.length > 0, etapaDeLaFacturaAlCrear(f)) === PEND_MAT) {
         const ok = await setStage(madre.id, PEND_MAT, undefined, undefined, undefined, { alFallar });
         if (ok === false) { notify(conSuMotivo(t("Order #" + n + " was saved as a draft but could not be put in Pending Material.", "La orden #" + n + " se guardó como borrador pero no se pudo poner en Pendiente de material."), motivo, idioma), { ms: MS_PARA_LEER }); onClose(); return; }
         avisa(madre, { ...madre, stage: PEND_MAT });
-        notify(t("Order #" + n + " saved: Pending Material until its " + filasSO.length + " sales order(s) arrive. The sales orders went for approval.",
-          "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + filasSO.length + " orden(es) de venta. Las órdenes de venta se enviaron a aprobación."));
+        const porAprobar = filasSO.filter((x) => x.stage !== "approved").length;
+        notify(t("Order #" + n + " saved: Pending Material until its " + filasSO.length + " sales order(s) arrive. " + (porAprobar ? porAprobar + " of them went for approval." : "They are already approved."),
+          "Orden #" + n + " guardada: Pendiente de material hasta que lleguen sus " + filasSO.length + " orden(es) de venta. " + (porAprobar ? porAprobar + " fueron a aprobación." : "Ya están aprobadas.")));
       } else if (etapaDeLaFacturaAlCrear(f) === "pending") {
         // Customer Invoice: la MISMA regla que «Crear» en la ficha de siempre (tienda que aprueba sola, cuenta marcada,
         // hora de corte y cupo). Antes iba siempre a Pending Approval (bug 12–15 dic).
@@ -249,6 +256,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       <input className={marca(faltaF.has(k)) || (k === "invoice_num" && !!malF) ? "invalid" : ""} type={type} value={f[k]} min={type === "date" ? minFechaDeEntrega() : undefined} max={type === "date" ? maxFechaDeEntrega() : undefined}
         inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setFac(k, e.target.value)} />
       {k === "invoice_num" && malF && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malF.en, malF.es)}</div>}
+      {k === "delivery_fee" && avisaMinimo && <div className="hint" data-tarifa-minima style={{ color: "var(--red)" }}>{t(avisaMinimo.en, avisaMinimo.es)}</div>}
     </Campo>
   );
   const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean, nota?: React.ReactNode) => (
@@ -351,7 +359,6 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
                 : <div className="hint">{t("Go back to the first screen to calculate the route and price it by miles.", "Vuelva a la primera pantalla para calcular la ruta y cotizar por millas.")}</div>}
             </div>
           )}
-          {bajoMinimo && <div className="hint" style={{ color: "var(--red)" }}>{t(textoTarifaMinima(bajoMinimo).en, textoTarifaMinima(bajoMinimo).es)}</div>}
           <div className="fn-g fn-g2">
             {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
             {fac("pickup_address", t("Pickup Address", "Dirección de recolección"))}
@@ -408,6 +415,16 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           {t("3 · When all sales orders arrive at the store, the invoice # becomes required and you choose the customer's delivery date and window (in the saved order).",
             "3 · Cuando lleguen a la tienda todas las órdenes de venta, la factura # pasa a ser obligatoria y se elige la fecha y ventana de entrega al cliente (en la orden guardada).")}
         </div>
+      )}
+
+      {/* Lo que falta, abajo y plegado, como en la ficha de siempre; se abre solo cuando para el envío (dueño, 2026-12-28). */}
+      {faltantes.length > 0 && (
+        <details className="card" data-faltan open={faltanAbierto} onToggle={(e) => setFaltanAbierto(e.currentTarget.open)} style={{ marginTop: 10, marginBottom: 0, background: "var(--red-tint)", borderColor: "var(--red)" }}>
+          <summary style={{ cursor: "pointer", color: "var(--red)", fontWeight: 700 }}>{t("Still missing", "Faltan")} ({faltantes.length})</summary>
+          <ul style={{ margin: "6px 0 0 18px", fontSize: 12.5, lineHeight: 1.5 }}>
+            {faltantes.map((x) => <li key={x.en}>{t(x.en, x.es)}</li>)}
+          </ul>
+        </details>
       )}
 
       <div className="fn-acciones">
@@ -485,6 +502,10 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
     // La factura que esperaba en borrador (las de antes de la 392) se envía a aprobación ahora que tiene número. Una en
     // Pending Material ya pasó sola a Programmed al llegar el material: aquí solo se agenda.
     const enviada = ok && (factura.stage === "draft" || factura.stage === "rejected") ? await setStage(factura.id, "pending") : ok;
+    // Si volvió a Pending Approval al llegar el material y la hizo la oficina, agendarla aquí la completa: queda aprobada.
+    const extra = ok ? aprobacionAlGuardar({ yo: me, rolDelCreador: users.find((u) => u.id === factura.created_by)?.role, antes: factura, cuentas: settings.accounts, reglas: settings.order_type_rules, tiendas: settings.stores,
+      guardado: { invoice_num: v.invoice_num.trim(), delivery_windows: v.delivery_windows, delivery_date: v.delivery_date } }) : null;
+    if (extra) await setStage(factura.id, "approved", undefined, extra);
     setGuardando(false);
     // Igual que la ficha de siempre: al agendar (recibe fecha) o al enviar el borrador, la misma función de avisos.
     if (ok && enviada !== false) {

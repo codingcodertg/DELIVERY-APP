@@ -55177,3 +55177,26 @@ El dueño: «quiero que al admin lo dejes aprobar y entregar y todo sin necesida
 ## D-NEXT · «Stock for store» pasa a «For stock from store» en inglés (2026-12-28, sin migración)
 
 Pedido del dueño. Solo el texto en inglés, en todos los sitios donde sale; en español sigue «Stock para tienda». Se guarda, se filtra y se exporta `Intertienda`, como antes.
+
+## D-NEXT · Formulario de orden: stock y Transfer más cortos, «Walk-in», y lo que falta a la vista (2026-12-28, sin migración)
+
+- «For stock from store» no pide SO #. Ni ella ni Transfer llevan costo de entrega: sin campo, sin sugerencia y sin la marca NO FEE (cambia D-148 para esos dos tipos).
+- Se quita la casilla «Pending date»: la fecha vacía ya es «se agenda después», y la pantalla lo dice.
+- «Counter sale» se lee «Walk-in» en inglés. Se guarda igual que antes.
+- Formulario nuevo: lo obligatorio vacío sale en rojo desde el principio, y al final está «Still missing (N)», cerrada; se abre sola si para el envío. Lista y Descuento vuelven a ser dos botones. «Pend Mat» y «Pend Appr» ya no van en mayúsculas.
+
+## D-NEXT · Lo que hace la oficina completo no espera su propia aprobación (2026-12-28, sin migración)
+
+Ayuda: «Office doesn't need approval, they are the approvers». Una SO creada por Office, Office Manager o admin nace aprobada si lleva PO # y fecha de llegada; si no, queda aprobada al guardar la edición que la completa. Siguen esperando la cuenta marcada «siempre con aprobación», todo lo de ventas y la orden que ya estuvo aprobada y alguien regresó.
+
+## D-NEXT · Leads: los números de los chips siguen los filtros (2026-12-28)
+
+Cada chip cuenta lo que quedaría con él y los demás filtros puestos. Una sola función (`leads/contadores.ts`), con las mismas reglas que la lista. Lo archivado ya no cuenta en ninguno.
+
+## D-NEXT · Usuarios × apps enseña también las cuentas con baja que siguen abiertas (2026-12-28)
+
+La tabla escondía a quien tiene fecha de baja aunque su cuenta siguiera entrando, y una persona con dos cuentas parecía no tener apps que usaba a diario. Ahora sale con «⚠ left», y la cuenta que nadie ha usado, con «(never used)». Si Auth no contesta, la tabla sale como antes. No cierra ni cambia ninguna cuenta.
+
+## D-NEXT · Año Nuevo: cuenta regresiva y la bola (2026-12-28)
+
+El tema corre del 26 de diciembre al 5 de enero (antes, 1–5 de enero). Hasta el 30 cuenta días; el 31, horas, minutos y segundos en vivo, con la bola bajando por su asta: despacio todo el día y el último tramo en el último minuto. A medianoche de Texas cambia sola a «Happy New Year» sin recargar. Antes de esa hora el saludo es «Happy holidays».

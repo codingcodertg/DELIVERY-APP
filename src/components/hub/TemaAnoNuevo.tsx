@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { cuentaDelAnio } from "@/lib/temas-del-hub";
 
-/* Año Nuevo en el hub (1–5 ene, «fiesta»): fuegos artificiales, confeti dorado y plateado, banderines y gorrito. Como en
+/* Año Nuevo en el hub (26 dic – 5 ene, «fiesta»): fuegos artificiales, confeti dorado y plateado, banderines y gorrito. Como en
  * Navidad, TODO es encima: absoluto/fijo, pointer-events: none, sin ocupar sitio en el flujo. Sin sonido. */
 
 const FUEGOS = [
@@ -157,18 +158,105 @@ export function GorritoDelHub() {
   );
 }
 
-/** 4 · El año que empieza, en la esquina de la tarjeta (el sitio de la cuenta regresiva). */
-export function AnioDelHub({ anio, t }: { anio: number; t: (en: string, es: string) => string }) {
+type T = (en: string, es: string) => string;
+const dos = (n: number) => String(n).padStart(2, "0");
+
+/** La cuenta al segundo. Hasta que monta es null: se pinta lo que dijo el servidor. A medianoche cambia sola, sin recargar. */
+function useCuentaDelAnio(anio: number) {
+  const [cuenta, setCuenta] = useState<ReturnType<typeof cuentaDelAnio> | null>(null);
+  useEffect(() => {
+    let reloj = 0;
+    const late = () => {
+      const ahora = Date.now();
+      setCuenta(cuentaDelAnio(anio, ahora));
+      window.clearTimeout(reloj);
+      if (!document.hidden) reloj = window.setTimeout(late, 1000 - (ahora % 1000) + 5);
+    };
+    late();
+    document.addEventListener("visibilitychange", late);
+    return () => { window.clearTimeout(reloj); document.removeEventListener("visibilitychange", late); };
+  }, [anio]);
+  return cuenta;
+}
+
+/** 4 · En la esquina de la tarjeta (dueño, 2026-12-28): los días que faltan; el 31, horas, minutos y segundos en vivo; desde el 1
+ *  de enero, el año. Y ese último día, la bola. */
+export function AnioDelHub({ anio, faltan, t }: { anio: number; faltan: number; t: T }) {
+  const c = useCuentaDelAnio(anio);
+  const dias = c ? c.dias : faltan;
+  if (c?.enVivo) return (
+    <>
+      <div className="tema-anio es-reloj" data-tema-anio={anio} data-tema-reloj role="img" aria-label={t(`Countdown to ${anio}`, `Cuenta regresiva para ${anio}`)}>
+        {([[c.horas, "hr", "h"], [c.minutos, "min", "m"], [c.segundos, t("sec", "seg"), "s"]] as const).map(([n, largo, corto]) => (
+          <i key={corto}><b>{dos(n)}</b><span className="tema-reloj-largo">{largo}</span><span className="tema-reloj-corto">{corto}</span></i>
+        ))}
+      </div>
+      <BolaDelHub anio={anio} caida={c.caida} llego={false} />
+    </>
+  );
+  if (dias > 0) return (
+    <div className="tema-anio" data-tema-anio={anio} data-tema-faltan={dias}>
+      <b>{dias}</b>
+      <span>{dias === 1 ? t(`day to ${anio}`, `día para ${anio}`) : t(`days to ${anio}`, `días para ${anio}`)}</span>
+    </div>
+  );
   return (
-    <div className="tema-anio" data-tema-anio={anio}>
-      <b>{anio}</b>
-      <span>{t("New Year", "Año Nuevo")}</span>
+    <>
+      <div className="tema-anio es-anio" data-tema-anio={anio}>
+        <b>{anio}</b>
+        <span>{t("New Year", "Año Nuevo")}</span>
+      </div>
+      {c?.conBola && <BolaDelHub anio={anio} caida={1} llego />}
+    </>
+  );
+}
+
+/** La bola de Times Square, en su asta. En la computadora, a la derecha de la tarjeta; en el teléfono, pequeña, en el hueco de los
+ *  fuegos dibujados. */
+function BolaDelHub({ anio, caida, llego }: { anio: number; caida: number; llego: boolean }) {
+  const R = 46, filas = [-0.8, -0.45, 0, 0.45, 0.8];
+  return (
+    <div className={"tema-bola" + (llego ? " llego" : "")} style={{ "--caida": caida.toFixed(4) } as CSSProperties} data-tema-bola aria-hidden>
+      <div className="tema-bola-asta" />
+      <svg className="tema-bola-esfera" viewBox="-60 -60 120 120">
+        <defs>
+          <radialGradient id="tema-bola-luz" cx="35%" cy="30%" r="80%">
+            <stop offset="0" stopColor="#fffbe8" /><stop offset=".35" stopColor="#ffd76a" /><stop offset=".75" stopColor="#c99a2e" /><stop offset="1" stopColor="#7d5a12" />
+          </radialGradient>
+          <clipPath id="tema-bola-corte"><circle r={R} /></clipPath>
+        </defs>
+        <circle r={R} fill="url(#tema-bola-luz)" />
+        <g clipPath="url(#tema-bola-corte)" stroke="#fff6d8" strokeOpacity=".55" strokeWidth="1" fill="none">
+          {filas.map((f) => <path key={f} d={`M${-R} ${f * R} Q0 ${f * R + 9} ${R} ${f * R}`} />)}
+          {[0, 14, 27, 38].map((rx) => <ellipse key={rx} rx={rx} ry={R} />)}
+        </g>
+        {[[-20, -22], [12, -30], [28, -4], [-32, 6], [2, 2], [-10, 26], [20, 24]].map(([x, y], i) => (
+          <path key={i} className="tema-bola-destello" style={{ animationDelay: `${i * 0.45}s` }} fill="#fff"
+            d={`M${x} ${y - 7} L${x + 1.6} ${y - 1.6} L${x + 7} ${y} L${x + 1.6} ${y + 1.6} L${x} ${y + 7} L${x - 1.6} ${y + 1.6} L${x - 7} ${y} L${x - 1.6} ${y - 1.6} Z`} />
+        ))}
+      </svg>
+      <div className="tema-bola-letrero">{anio}</div>
     </div>
   );
 }
 
+/** El saludo: «Felices fiestas» hasta medianoche del 31; después, «Feliz Año Nuevo». Con un nombre largo la letra se encoge lo justo
+ *  (--largo) en vez de cortarse. */
+export function SaludoDeAnioNuevo({ anio, faltan, nombre: n, t }: { anio: number; faltan: number; nombre: string; t: T }) {
+  const c = useCuentaDelAnio(anio);
+  const antes = c ? !c.llego : faltan > 0;
+  const texto = antes ? (n ? t(`Happy holidays, ${n}!`, `¡Felices fiestas, ${n}!`) : t("Happy holidays!", "¡Felices fiestas!"))
+    : n ? t(`Happy New Year, ${n}!`, `¡Feliz Año Nuevo, ${n}!`) : t("Happy New Year!", "¡Feliz Año Nuevo!");
+  return (
+    <>
+      <span className={"tema-saludo" + (c?.enVivo ? " con-reloj" : "")} data-tema-saludo style={{ "--largo": texto.length } as CSSProperties}>{texto}</span>
+      {!c?.conBola && <FueguitosDelHub />}
+    </>
+  );
+}
+
 /** 5 · Dos fuegos dibujados en el hueco a la derecha de los enlaces. Solo en el teléfono, donde la tarjeta tapa el fondo. */
-export function FueguitosDelHub() {
+function FueguitosDelHub() {
   const fuego = (x: number, y: number, r: number, color: string, clase: string) => (
     <g transform={`translate(${x} ${y})`}>
       <g className={clase} stroke={color} strokeWidth="2" strokeLinecap="round">

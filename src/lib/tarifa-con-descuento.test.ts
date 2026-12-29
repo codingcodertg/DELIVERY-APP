@@ -7,15 +7,16 @@ import { COLUMNAS_DE_DELIVERY } from "@/lib/columnas-de-la-lista";
 // guarda en deliveries.fee_discounted (migración 374).
 const lee = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\s+/g, " ");
 
-describe("casilla de tarifa con descuento", () => {
+describe("botón de tarifa con descuento", () => {
   const comp = lee("src/components/BotonesDeTarifa.tsx");
   const modal = lee("src/components/OrderModal.tsx");
-  it("la casilla existe y solo se pinta con precio de descuento y quien la deja cambiar", () => {
-    expect(comp).toContain('type="checkbox" data-campo="tarifa-con-descuento"');
-    expect(comp).toContain("{alDescontar && discount != null && (");
+  it("los dos botones salen solo con precio de descuento y quien deja cambiarlo (sin casilla, Roberto 2026-12-28)", () => {
+    expect(comp).not.toContain('type="checkbox"');
+    expect(comp).toContain("const eligeEntreDos = !!alDescontar && discount != null;");
+    expect(comp).toContain('{boton(discount, true, "tarifa-con-descuento")}');
   });
-  it("un precio tecleado no se pisa al marcar o desmarcar", () => {
-    expect(comp).toContain("if (ahora != null && (tarifa == null || tarifa === antes)) elegir(ahora);");
+  it("pulsar uno guarda la elección y pone su precio; pulsar el puesto lo quita", () => {
+    expect(comp).toContain("if (eligeEntreDos) alDescontar?.(puesto ? false : esDescuento); elegir(puesto ? null : precio);");
   });
   it("la ficha guarda la elección en las dos entradas", () => {
     expect(modal.split('descontada={!!d.fee_discounted} alDescontar={(v) => set("fee_discounted", v)}').length - 1).toBe(2);
