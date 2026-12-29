@@ -5,7 +5,7 @@
 --
 -- La única guarda que paraba a un admin por un dato que falta al aprobar, avanzar o entregar es `guard_factura_obligatoria`
 -- (INVOICE_REQUIRED). Aquí se vuelve a crear desde su definición VIVA (leída de producción el 2026-12-28) con UNA línea más, la
--- marcada «-- 469». Los demás roles, igual. Es el rol de la sesión: con «Cambiar usuario» manda la persona en la que se entró.
+-- marcada «-- 469», justo antes del rechazo: lo que hoy pasa sigue el mismo camino. Los demás roles, igual. Es el rol de la sesión: con «Cambiar usuario» manda la persona en la que se entró.
 --
 -- No se tocan: guard_delivery_stage (motivo al anular), guard_relevo, guard_factura_espera_so, guard_pendiente_material (material
 -- que no ha llegado; su SO_INVOICE solo habla de poner fecha) ni guard_factura_no_es_so (un dato equivocado, no uno que falta).
@@ -24,7 +24,6 @@ declare
   doc   text;
 begin
   if auth.uid() is null then return NEW; end if;
-  if public.current_user_role() = 'admin' then return NEW; end if; -- 469: al admin no lo para la factura que falte
 
   -- Borrador, rechazada y anulada todavia no necesitan la factura, o ya da igual.
   if coalesce(NEW.stage, 'draft') in ('draft','rejected','canceled') then return NEW; end if;
@@ -48,6 +47,7 @@ begin
   if regla is null or jsonb_typeof(regla) <> 'object' then return NEW; end if;
   doc := coalesce(regla ->> 'docRef', 'invoice');
   if doc = 'invoice' then
+    if public.current_user_role() = 'admin' then return NEW; end if; -- 469: al admin no lo para la factura que falte
     raise exception 'INVOICE_REQUIRED: a % order needs its Invoice # outside draft', btrim(NEW.order_type);
   end if;
   return NEW;
@@ -67,4 +67,4 @@ begin
 end $chk$;
 
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('469_admin_sin_bloqueos.sql', 'd4e645d784eedb2a58657b252df34707fbcde824b7c62bc6ea79ca84d08bf17b') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('469_admin_sin_bloqueos.sql', '8948292632d5a17f506fd3507d375fe7695cf65cd17fd8a410a9270a8ffa26c8') on conflict (name) do nothing;

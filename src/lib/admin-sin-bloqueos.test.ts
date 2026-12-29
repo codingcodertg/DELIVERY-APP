@@ -94,7 +94,9 @@ describe("quien la usa", () => {
   it("la 469 parte de la regla viva y solo añade la salida del admin", () => {
     const sql = leer("supabase/migrations/469_admin_sin_bloqueos.sql");
     expect(sql).toContain("if public.current_user_role() = 'admin' then return NEW; end if; -- 469");
-    expect(sql).toContain("INVOICE_REQUIRED");
+    // Justo antes del rechazo: quien no es admin recorre exactamente lo de antes.
+    expect(sql.indexOf("-- 469: al admin")).toBeLessThan(sql.indexOf("raise exception 'INVOICE_REQUIRED"));
+    expect(sql.indexOf("-- 469: al admin")).toBeGreaterThan(sql.indexOf("if doc = 'invoice' then"));
     expect(sql.split("-- @ledger-below").length).toBe(2);
     expect(sql).not.toMatch(/alter\s+(role|database)/i);
   });
