@@ -156,7 +156,12 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const so = pestanas[activa] ?? pestanaVacia();
   const faltaSO = new Set(faltanEnLaSO(so));
   const reqSO = new Set<string>(OBLIGATORIOS_DE_LA_SO);
-  const marca = (falta: boolean) => intento && falta;
+  // Lo obligatorio que falta sale en rojo desde el principio, como en la ficha de siempre (Roberto, 2026-12-28).
+  const marca = (falta: boolean) => falta;
+  const faltantes = todoLoQueFalta(tipo, f, pestanas, faltaVendedor);
+  const [faltanAbierto, setFaltanAbierto] = useState(false);
+  /** El mínimo se dice debajo del costo y solo con un número por debajo, o al intentar enviar: vacío ya va en rojo. */
+  const avisaMinimo = bajoMinimo && (f.delivery_fee !== "" || intento) ? textoTarifaMinima(bajoMinimo) : null;
   // Junta 2026-12-16 (Robert): una Sales Order no va en un campo de factura (la de la factura y la de cada SO).
   const soQueCoincide = (inv: string) => pestanas.find((p) => pareceSalesOrder(inv, p.so_num))?.so_num ?? null;
   const malF = problemaDeNumeroDeFactura(f.invoice_num, { soDeLaOrden: soQueCoincide(f.invoice_num) });
@@ -185,7 +190,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const guardar = async () => {
     setIntento(true);
     const falta = todoLoQueFalta(tipo, f, pestanas, faltaVendedor);
-    if (falta.length) { notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
+    if (falta.length) { setFaltanAbierto(true); notify(t("Missing: " + falta.map((x) => x.en).join(", "), "Falta: " + falta.map((x) => x.es).join(", "))); return; }
     if (malasAlGuardar.length) { notify(t(malasAlGuardar.map((x) => x.en).join(" "), malasAlGuardar.map((x) => x.es).join(" "))); return; }
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return; }
     if (!tipoCliente || (esSO && !tipoIntertienda)) { notify(t("Settings has no customer / Intertienda order type.", "Ajustes no tiene el tipo de cliente / Intertienda.")); return; }
@@ -249,6 +254,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       <input className={marca(faltaF.has(k)) || (k === "invoice_num" && !!malF) ? "invalid" : ""} type={type} value={f[k]} min={type === "date" ? minFechaDeEntrega() : undefined} max={type === "date" ? maxFechaDeEntrega() : undefined}
         inputMode={type === "number" ? "decimal" : undefined} onChange={(e) => setFac(k, e.target.value)} />
       {k === "invoice_num" && malF && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malF.en, malF.es)}</div>}
+      {k === "delivery_fee" && avisaMinimo && <div className="hint" data-tarifa-minima style={{ color: "var(--red)" }}>{t(avisaMinimo.en, avisaMinimo.es)}</div>}
     </Campo>
   );
   const lista = (label: string, val: string, on: (v: string) => void, req: boolean, invalido: boolean, nota?: React.ReactNode) => (
@@ -351,7 +357,6 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
                 : <div className="hint">{t("Go back to the first screen to calculate the route and price it by miles.", "Vuelva a la primera pantalla para calcular la ruta y cotizar por millas.")}</div>}
             </div>
           )}
-          {bajoMinimo && <div className="hint" style={{ color: "var(--red)" }}>{t(textoTarifaMinima(bajoMinimo).en, textoTarifaMinima(bajoMinimo).es)}</div>}
           <div className="fn-g fn-g2">
             {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
             {fac("pickup_address", t("Pickup Address", "Dirección de recolección"))}
@@ -408,6 +413,16 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           {t("3 · When all sales orders arrive at the store, the invoice # becomes required and you choose the customer's delivery date and window (in the saved order).",
             "3 · Cuando lleguen a la tienda todas las órdenes de venta, la factura # pasa a ser obligatoria y se elige la fecha y ventana de entrega al cliente (en la orden guardada).")}
         </div>
+      )}
+
+      {/* Lo que falta, abajo y plegado, como en la ficha de siempre; se abre solo cuando para el envío (dueño, 2026-12-28). */}
+      {faltantes.length > 0 && (
+        <details className="card" data-faltan open={faltanAbierto} onToggle={(e) => setFaltanAbierto(e.currentTarget.open)} style={{ marginTop: 10, marginBottom: 0, background: "var(--red-tint)", borderColor: "var(--red)" }}>
+          <summary style={{ cursor: "pointer", color: "var(--red)", fontWeight: 700 }}>{t("Still missing", "Faltan")} ({faltantes.length})</summary>
+          <ul style={{ margin: "6px 0 0 18px", fontSize: 12.5, lineHeight: 1.5 }}>
+            {faltantes.map((x) => <li key={x.en}>{t(x.en, x.es)}</li>)}
+          </ul>
+        </details>
       )}
 
       <div className="fn-acciones">

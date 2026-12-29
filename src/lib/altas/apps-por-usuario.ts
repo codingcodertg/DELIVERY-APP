@@ -19,6 +19,24 @@ export interface FilaAppsPorUsuario {
   apps: Record<string, string | null>;
   faltan: string[];
   sobran: string[];
+  /** Tiene fecha de baja pero la cuenta sigue abierta y puede entrar. */
+  bajaAbierta?: string | null;
+  /** La cuenta nunca se ha usado. */
+  nuncaEntro?: boolean;
+}
+
+/** Lo que dice Auth de la cuenta. */
+export interface AccesoDeLaCuenta { last_sign_in_at?: string | null; banned_until?: string | null }
+
+/**
+ * ¿Sale esta persona en la tabla? (dueño, 2026-12-28: una persona salía sin dos apps que sí usaba: entraba con su cuenta vieja, con
+ * fecha de baja, y la tabla solo enseñaba la nueva). Las activas, siempre; con baja, solo si la cuenta sigue abierta. Si no se pudo
+ * leer Auth (`acceso` undefined), una con baja se queda fuera, como antes.
+ */
+export function marcasDeCuenta(baja: string | null, acceso: AccesoDeLaCuenta | undefined, ahora = Date.now()): { sale: boolean; bajaAbierta: string | null; nuncaEntro: boolean } {
+  const cerrada = !!acceso?.banned_until && Date.parse(acceso.banned_until) > ahora;
+  const abierta = !!baja && !!acceso && !cerrada;
+  return { sale: !baja || abierta, bajaAbierta: abierta ? baja!.slice(0, 10) : null, nuncaEntro: !!acceso && !acceso.last_sign_in_at };
 }
 
 export const APPS_DE_LA_TABLA: readonly ModuleAccessKey[] = MODULE_ACCESS.map((m) => m.key);

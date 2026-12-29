@@ -2469,7 +2469,7 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .auth-card h1 .tema-saludo { right: 0; font-size: min(24px, 5.6vw); }
 }
 @media (prefers-reduced-motion: reduce) { .tema-bombilla { animation: none; } }
-/* ---------- Tema de temporada del hub: Año Nuevo (1–5 ene) ----------
+/* ---------- Tema de temporada del hub: Año Nuevo (26 dic – 5 ene) ----------
    Lo mismo que Navidad: todo encima y sin mover nada. El canvas va SIN z-index y antes que la tarjeta: queda detrás. */
 [data-tema="ano-nuevo"] { --oro-letra: #855d00; }
 :root[data-theme="dark"] [data-tema="ano-nuevo"] { --oro-letra: #f3d27c; }
@@ -2484,6 +2484,26 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .tema-anio b { font-size: 22px; color: #ffd76a; font-variant-numeric: tabular-nums; }
 .tema-anio span { font-size: 10.5px; color: #f3e2bb; }
 .tema-fueguitos { display: none; }
+/* El 31: reloj en vivo (hr/min/seg) y la bola. Cada unidad con ancho fijo para que no baile al cambiar el segundo. */
+.tema-anio.es-reloj { flex-direction: row; gap: 4px; width: 112px; }
+.tema-anio.es-reloj i { display: flex; flex-direction: column; align-items: center; width: 30px; font-style: normal; }
+.tema-anio.es-reloj b { font-size: 20px; }
+.tema-reloj-corto { display: none; }
+[data-tema="ano-nuevo"] h1 .tema-saludo.con-reloj { right: 104px; font-size: clamp(13px, calc(310px / (var(--largo) * .56)), 24px); }
+.tema-bola { --alto: 74vh; --bola: 104px; position: fixed; left: calc(75vw + 120px); top: 9vh; height: var(--alto); width: 0; pointer-events: none; }
+.tema-bola-asta { position: absolute; left: -2px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: linear-gradient(90deg, #8d9cb8, #e6ebf5, #8d9cb8); }
+.tema-bola-esfera { position: absolute; left: calc(var(--bola) / -2); top: 0; width: var(--bola); height: var(--bola); transform: translateY(calc((var(--alto) - var(--bola)) * var(--caida))); transition: transform 1s linear; filter: drop-shadow(0 0 14px rgba(255, 215, 106, .65)); }
+.tema-bola-letrero { position: absolute; top: 100%; left: 0; transform: translateX(-50%); padding: 2px 14px; border-radius: 8px; border: 1px solid #d9b65c; background: #16213a; color: #8d9cb8; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tema-bola.llego .tema-bola-letrero { color: #ffd76a; box-shadow: 0 0 22px rgba(255, 215, 106, .7); }
+.tema-bola-destello { transform-box: fill-box; transform-origin: center; animation: tema-destello 3.2s ease-in-out infinite; }
+@keyframes tema-destello { 0%, 100% { opacity: .15; transform: scale(.5); } 50% { opacity: .95; transform: scale(1); } }
+@media (max-width: 860px) {
+  .tema-bola { --alto: 66px; --bola: 30px; position: absolute; left: auto; right: 44px; top: 62px; }
+  .tema-bola-asta { left: -1px; width: 2px; }
+  .tema-bola-esfera { filter: drop-shadow(0 0 5px rgba(217, 165, 46, .7)); }
+  .tema-bola-letrero { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tema-bola-destello { animation: none; opacity: .6; } }
 [data-tema="ano-nuevo"] .module-pick-card::after { position: absolute; top: 6px; right: 8px; font-size: 16px; line-height: 1; pointer-events: none; content: "🎉"; }
 [data-tema="ano-nuevo"] .module-pick-card:nth-child(5n+2)::after { content: "✨"; }
 [data-tema="ano-nuevo"] .module-pick-card:nth-child(5n+3)::after { content: "🎈"; }
@@ -2493,6 +2513,12 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .tema-anio { flex-direction: row; width: auto; min-height: 0; top: 26px; right: 14px; padding: 2px 10px; border-radius: 999px; }
   .tema-anio b { font-size: 14px; }
   .tema-anio span { display: none; }
+  .tema-anio[data-tema-faltan] span { display: inline; font-size: 11px; }
+  .tema-anio[data-tema-faltan] { gap: 4px; }
+  .tema-anio.es-reloj { width: auto; gap: 5px; }
+  .tema-anio.es-reloj i { flex-direction: row; align-items: baseline; width: auto; }
+  .tema-anio.es-reloj .tema-reloj-corto { display: inline; font-size: 11px; }
+  [data-tema="ano-nuevo"] h1 .tema-saludo.con-reloj { right: 0; }
   [data-tema="ano-nuevo"] h1 .tema-saludo { font-size: clamp(13px, calc((100vw - 100px) / (var(--largo) * .56)), min(24px, 5.6vw)); }
   .tema-fueguitos { display: block; position: absolute; right: -8px; top: calc(100% + 2px); width: 76px; height: 70px; pointer-events: none; }
   .tema-fueguito { animation: tema-fueguito 3.6s ease-in-out infinite alternate; }

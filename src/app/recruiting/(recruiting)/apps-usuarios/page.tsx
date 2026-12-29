@@ -37,7 +37,8 @@ export default function AppsPorUsuarioPage() {
 
   const columnas: ColumnaEstandar<FilaAppsPorUsuario>[] = useMemo(() => [
     { key: "nombre", en: "Person", es: "Persona", ancho: 190, fija: true, valor: (f) => f.nombre,
-      celda: (f) => { const p = perfilPorClave(f.perfil); return <span><b>{f.nombre}</b>{p && <span className="hint"> · {lang === "es" ? p.nombre_es : p.nombre_en}</span>}</span>; } },
+      celda: (f) => { const p = perfilPorClave(f.perfil); return <span title={f.bajaAbierta ? t(`Leave date ${f.bajaAbierta}, but this account can still sign in`, `Fecha de baja ${f.bajaAbierta}, pero esta cuenta todavía puede entrar`) : f.nuncaEntro ? t("This account has never been used", "Esta cuenta nunca se ha usado") : undefined}>
+        {f.bajaAbierta && <span className="desvio" data-baja-abierta>⚠ {t("left", "baja")} </span>}{f.nuncaEntro && <span className="hint" data-nunca-entro>({t("never used", "sin usar")}) </span>}<b>{f.nombre}</b>{p && <span className="hint"> · {lang === "es" ? p.nombre_es : p.nombre_en}</span>}</span>; } },
     { key: "role", en: "Role", es: "Rol", ancho: 110, valor: (f) => f.role, etiqueta: (v) => roleLabel(String(v) as UserRole, lang), celda: (f) => roleLabel(f.role as UserRole, lang) },
     { key: "store", en: "Store", es: "Tienda", ancho: 130, valor: (f) => f.store },
     { key: "puesto", en: "Title", es: "Puesto", ancho: 160, valor: (f) => f.puesto },

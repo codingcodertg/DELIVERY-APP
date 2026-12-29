@@ -39,11 +39,19 @@ describe("cada tema del hub enseña solo lo suyo", () => {
     expect(html).toContain('data-tema-anio="2028"');
     expect(pinta(temaActivo("2028-01-02"), true)).toContain("¡Feliz Año Nuevo, Ana!");
   });
+  it("antes del 1 de enero: cuenta regresiva y «Felices fiestas»", () => {
+    const html = pinta(temaActivo("2026-12-29"));
+    expect(html).toContain('data-tema-faltan="3"');
+    expect(html).toContain("days to 2027");
+    expect(html).toContain("Happy holidays, Ana!");
+    expect(html).not.toContain("Happy New Year");
+    expect(pinta(temaActivo("2026-12-31"), true)).toContain("día para 2027");
+  });
   it("sin nombre, el saludo no deja una coma suelta", () => {
     expect(pinta(temaActivo("2027-01-01"), false, "")).toContain("Happy New Year!");
   });
   it("sin tema, ninguno", () => {
-    const html = pinta(temaActivo("2026-12-28"));
+    const html = pinta(temaActivo("2026-11-28"));
     for (const x of [...DE_NAVIDAD, ...DE_ANO_NUEVO]) expect(html).not.toContain(x);
   });
 });
