@@ -69,7 +69,7 @@ export function esIntertiendaCliente(d: Pick<Delivery, "relay_step" | "store" | 
 export type SubtipoDeIntertienda = "stock" | "customer";
 export const TEXTO_DEL_SUBTIPO: Record<SubtipoDeIntertienda, Bilingue> = {
   // D-NEXT (2026-12-28): antes «Intertienda Stock». Solo el texto; lo guardado sigue siendo el tipo Intertienda.
-  stock: { en: "Stock for store", es: "Stock para tienda" },
+  stock: { en: "For stock from store", es: "Stock para tienda" },
   customer: { en: "Intertienda Customer", es: "Intertienda Customer" },
 };
 
