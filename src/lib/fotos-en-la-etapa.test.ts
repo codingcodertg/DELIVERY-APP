@@ -97,7 +97,7 @@ describe("la pastilla de etapa lleva la cámara dentro", () => {
     expect(tabla).toContain('style={{ background: p.color, color: "#fff" }}><TextoDeEtapa p={p} /></span>');   // Órdenes
     expect(tabla).toContain("const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));");
     expect((tabla.match(/<TextoDeEtapa p=\{s\} \/><\/span>/g) ?? []).length).toBe(2);                    // tarjeta del chofer y pila del teléfono
-    expect(tabla).toContain("accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };");
+    expect(tabla).toContain("accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor, reglas: settings.order_type_rules };");
 
     const burbuja = plano(leer("src/components/EtapaEnLaFila.tsx"));                                                     // Almacén (D-573)
     expect(burbuja).toContain('<TextoDeEtapa p={pastilla} />');

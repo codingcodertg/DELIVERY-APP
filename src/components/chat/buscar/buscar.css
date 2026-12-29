@@ -19,3 +19,15 @@
 .chat-hallazgo-texto { color: var(--text); font-size: 14px; }
 .chat-hallazgos mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--amber) 45%, var(--card)); color: var(--text); font-weight: 600; }
 .chat-buscar-mas { align-self: center; margin-top: 10px; }
+
+/* ---- Los filtros: un renglón; en el teléfono, dos por renglón y plegados tras su botón ---- */
+.chat-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 13px; }
+.chat-filtros-campos { order: -1; flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, 124px); gap: 8px; }
+.chat-filtros-campos[hidden] { display: none; }
+.chat-filtros-campos > div { min-width: 0; }
+.chat-filtros-campos select, .chat-filtros-campos input { min-width: 0; height: 36px; padding: 4px 6px; font-size: 13px; }
+@media (max-width: 899px) {
+  .chat-filtros-campos { order: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-filtros-campos select, .chat-filtros-campos input { height: 44px; font-size: 16px; }
+  .chat-filtros .chat-enlace, .chat-filtros .btn { min-height: 44px; }
+}

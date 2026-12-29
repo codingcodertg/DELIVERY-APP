@@ -1087,8 +1087,16 @@ export function DataProvider({ children, me, tiendas = SIN_TIENDAS }: { children
   const capacitacion = useCapacitacion();
   useEffect(() => {
     if (capacitacion.activa) return;
-    initOfflineQueue({ updateLiveSession, uploadScreenshot });
-  }, [capacitacion.activa, updateLiveSession, uploadScreenshot]);
+    initOfflineQueue({
+      updateLiveSession, uploadScreenshot,
+      quien: async () => (await supabase.auth.getSession()).data.session?.user.id ?? null,
+      duenoDeLaSesion: async (id) => {
+        const { data, error } = await supabase.from("sessions").select("employee_uid").eq("id", id).maybeSingle();
+        if (error) throw error;
+        return (data?.employee_uid as string | undefined) ?? null;
+      },
+    });
+  }, [capacitacion.activa, updateLiveSession, uploadScreenshot, supabase]);
 
   const real: DataState = useMemo(() => ({
     ready, me, tiendas, settings, projects, myAssignments: assignments, mySessions: sessions, ensureSessionsSince, myPayrolls: payrolls,

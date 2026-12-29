@@ -204,6 +204,12 @@ describe("@ al escribir", () => {
     const elegidas = [{ id: "ana", nombre: "Ana Prueba" }, { id: "beto", nombre: "Beto Ánimas" }];
     expect(mencionesDelTexto(r.texto, elegidas)).toEqual(["ana"]);
     expect(mencionesDelTexto("nada", elegidas)).toEqual([]);
+    // Con formato: la cursiva pegada al nombre no lo esconde, y un guion bajo dentro de una palabra no es cursiva.
+    for (const e of elegidas.slice(0, 1)) {
+      expect(mencionesDelTexto("_@" + e.nombre + "_ mira esto", [e])).toEqual([e.id]);
+      expect(mencionesDelTexto("*@" + e.nombre + "* y _hola @" + e.nombre + "_", [e])).toEqual([e.id]);
+      expect(mencionesDelTexto("correo_@" + e.nombre, [e])).toEqual([]);
+    }
   });
   it("dos personas con el mismo nombre: van tantas como veces esté escrito, la última elegida primero", () => {
     const dos = [{ id: "ana", nombre: "Ana Prueba" }, { id: "ana2", nombre: "Ana Prueba" }];

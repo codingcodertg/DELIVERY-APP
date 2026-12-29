@@ -2667,8 +2667,8 @@ export default function RoutesPage() {
    *  Órdenes. La ciudad se lee con las mismas tiendas y ciudades conocidas que el resto del Gestor. */
   const celdaDelPlan = (clave: string, d: Delivery) =>
     celdaPropiaDelPlan(clave, d, { reglas: settings.order_type_rules, tiendas: settings.stores ?? [], conocidas: ciudadesQueSeConocen, es: lang === "es" }) ?? celdaDeOrdenes(clave, d);
-  /** Las pastillas (la etapa, «Tarde») bajan de línea en vez de cortarse, como en Órdenes (D-364). */
-  const clasePastillas = (clave: string) => (columnaDeOrdenes(clave, ORDER_COLUMNS)?.pastillas ? "td-pastillas" : undefined);
+  /** Las pastillas (la etapa, «Tarde») y el tipo («Stock para tienda») bajan de línea en vez de cortarse, como en Órdenes (D-364). */
+  const clasePastillas = (clave: string) => (clave === "type" || clave === "pl_clase" || columnaDeOrdenes(clave, ORDER_COLUMNS)?.pastillas ? "td-pastillas" : undefined);
   /**
    * La celda de una columna de PARADAS (`p_*`) para la orden `d`: UNA función para todas las tablas que las pintan —las
    * filas P, D y ya hechas de la tabla de paradas de cada chofer, y «Sin asignar» y «Todas» desde D-548—. Hasta aquí había

@@ -204,6 +204,7 @@ export function Detalles({ c }: { c: string }) {
   const [editando, setEditando] = useState(false);
   const [agregar, setAgregar] = useState<Persona[] | null>(null);
   const [pregunta, setPregunta] = useState<"salir" | "archivar" | { quitar: string } | null>(null);
+  const hay = useCapacidades();
   const { estado, hace } = chat;
   const fila = estado.filas.find((f) => f.conversacion_id === c);
   const ficha = estado.fichas.get(c) ?? null;
@@ -250,6 +251,13 @@ export function Detalles({ c }: { c: string }) {
           {fila && !general && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPregunta("salir")}>{t("Leave channel", "Salir del canal")}</button>}
         </div>
       )}
+      {(hay.fijar || hay.archivosDeConversacion) && (
+        <div className="chat-detalles-botones">
+          {hay.fijar && <button type="button" className="btn btn-ghost btn-sm" onClick={() => abre("fijados")}><Icono de="chincheta" tam={16} /> {t("Pinned messages", "Mensajes fijados")}</button>}
+          {hay.archivosDeConversacion && <button type="button" className="btn btn-ghost btn-sm" onClick={() => abre("archivos")}><Icono de="archivo" tam={16} /> {t("Files", "Archivos")}</button>}
+        </div>
+      )}
+      {fila && !archivado && <Casilla marcada={fila.destacado} onCambia={(destacado) => void corre(() => hace.preferencias(c, { destacado }))}>{t("Favorite: at the top of your list", "Favorita: arriba en tu lista")}</Casilla>}
       {fila && !archivado && <><h3 className="chat-rotulo">{t("Notifications", "Notificaciones")}</h3><OpcionesDeAvisos fila={fila} /></>}
       <div className="chat-seccion-cabeza">
         <h3>{t("Members", "Miembros")} · {ids.length}</h3>

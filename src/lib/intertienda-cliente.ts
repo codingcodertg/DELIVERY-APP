@@ -68,7 +68,8 @@ export function esIntertiendaCliente(d: Pick<Delivery, "relay_step" | "store" | 
 
 export type SubtipoDeIntertienda = "stock" | "customer";
 export const TEXTO_DEL_SUBTIPO: Record<SubtipoDeIntertienda, Bilingue> = {
-  stock: { en: "Intertienda Stock", es: "Intertienda Stock" },
+  // D-NEXT (2026-12-28): antes «Intertienda Stock». Solo el texto; lo guardado sigue siendo el tipo Intertienda.
+  stock: { en: "Stock for store", es: "Stock para tienda" },
   customer: { en: "Intertienda Customer", es: "Intertienda Customer" },
 };
 
@@ -153,7 +154,7 @@ export type OpcionDeTipo = { value: string; label: string };
 
 /**
  * Las entradas del desplegable «Tipo de orden»: el tipo tienda-a-tienda cuyo destino es la tienda que pide (`intertienda`)
- * se parte en «Intertienda · Stock» (su valor de siempre) e «Intertienda · Customer» (valor virtual); si no hay
+ * se parte en «Stock para tienda» (su valor de siempre) e «Intertienda · Customer» (valor virtual); si no hay
  * tipo de cliente o no hay ese tipo, la lista queda igual.
  */
 /**
@@ -176,7 +177,7 @@ export function opcionesDeTipo(tipos: readonly string[], intertienda: string | n
   for (const t of tipos) {
     if (intertienda && tipoCliente && t === intertienda) {
       const r = rotuloDelTipo(t, lang);
-      out.push({ value: t, label: `${r} · Stock` }, { value: t + SUFIJO_IT_CLIENTE, label: `${r} · Customer` });
+      out.push({ value: t, label: TEXTO_DEL_SUBTIPO.stock[lang] }, { value: t + SUFIJO_IT_CLIENTE, label: `${r} · Customer` });
     } else out.push({ value: t, label: rotuloDelTipo(t, lang) });
   }
   return out;

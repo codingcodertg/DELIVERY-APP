@@ -45,6 +45,8 @@ const numeroEscrito = (txt: string): number | null => {
 };
 import { gruposPorTienda } from "@/lib/documento-pendiente";
 import type { VistaDeTabla } from "@/lib/filtros-guardados";
+import { etiquetaDelFiltroDeTipo, tipoQueSeLee } from "@/lib/gestor/tipo-en-el-gestor";
+import type { OrderTypeRules } from "@/lib/required";
 import { etiquetaDePrioridad, prioridadDe, seDestaca, valorDePrioridad } from "@/lib/prioridad";
 import { DocumentoPendiente } from "@/components/DocumentoPendiente";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo } from "@/components/RelevoDeLaOrden";
@@ -64,6 +66,8 @@ type Ctx = {
   byInvoice?: boolean;
   /** Los motivos de anulación vigentes, para traducir la clave que guarda la orden (122). */
   motivos?: CancelReason[];
+  /** Las reglas de tipo de Ajustes: con ellas se sabe qué Intertienda es de stock (`tipoQueSeLee`). */
+  reglas?: OrderTypeRules;
   /** Las entregadas que recibió almacén (D-409): su pastilla dice «Received» y no «Delivered». */
   recibidas?: ReadonlySet<string>;
   /** Quien mira (D-577): la pastilla de una entregada con fotos lleva «📷» solo si esta persona puede ver las fotos. */
@@ -143,7 +147,7 @@ export const ORDER_COLUMNS: OrderColumn[] = [
       }
       return p === "low" ? <span data-prioridad={p} style={{ color: "var(--gray)", fontSize: 12 }}>{texto}</span> : null;
     } },
-  { key: "type", en: "Type", es: "Tipo", value: (d) => d.order_type, cell: (d) => d.order_type || "—" },
+  { key: "type", en: "Type", es: "Tipo", value: (d) => d.order_type, cell: (d, { reglas, lang }) => <span style={{ display: "block", whiteSpace: "normal", lineHeight: 1.2 }}>{tipoQueSeLee(d, reglas, lang) || "—"}</span> },
   { key: "store", en: "Store", es: "Tienda", value: (d) => d.store, cell: (d) => d.store || "—" },
   // Ayuda de Roberto (11 nov, «Add Pick up column»): DÓNDE se recoge la orden (`pickup_name`: la tienda o el punto de
   // recogida; en un relevo, el tramo b recoge donde dejó el a). Sin `pickup_name`, la tienda de la orden.
@@ -246,7 +250,7 @@ const ID_COLUMN: OrderColumn = {
   en: "ID",
   es: "ID",
   value: (d, { byInvoice }) => (byInvoice ? (numeroDeLaOrden(d).tipo !== "id" ? nombreDeLaOrden(d) : orderLabel(d)) : orderLabel(d)),
-  cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor }) => {
+  cell: (d, { lang, byInvoice, recibidas, marcas, accion, me, marcadoPor, reglas }) => {
     const s = pastillaDeEtapa(d, recibidas, lang, me, marcadoPor?.(d));
     // En línea con la factura (D-572): el toque no abre la orden. Antes iba debajo del ID y la fila crecía una línea.
     const accionFila = accion?.(d) ?? null;
@@ -306,7 +310,7 @@ const ID_COLUMN: OrderColumn = {
               <DocumentoPendiente d={d} vacio={invoice || poSinFactura ? null : "—"} />
             </span>
 
-            <span className="drv-l"><span className="row-type">{d.order_type || "—"}</span></span>
+            <span className="drv-l"><span className="row-type">{tipoQueSeLee(d, reglas, lang) || "—"}</span></span>
             <span className="drv-r">
               {d.delivery_date ? (
                 <span className={"row-date" + (late ? " late" : "")} title={fmtDate(d.delivery_date)}>
@@ -351,7 +355,7 @@ const ID_COLUMN: OrderColumn = {
                 {tag && <span className="store-tag" title={d.store ?? undefined}>{tag}</span>}
               </span>
               <span className="row-badge-line">
-                <span className="row-type">{d.order_type || "—"}</span>
+                <span className="row-type">{tipoQueSeLee(d, reglas, lang) || "—"}</span>
               </span>
             </span>
           </>
@@ -602,7 +606,7 @@ export function OrdersTable({
   const recibidas = useMemo(() => idsRecibidasPorAlmacen(events), [events]);
   const marcas = useMemo(() => marcasDeParadas(events, todayISO()), [events]);
   const marcadoPor = useMarcadoPor();
-  const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor };
+  const ctx: Ctx = { lang, t, byInvoice, motivos: motivosDeAnulacion(settings), recibidas, marcas, accion: accionDeFila, celdaDeEtapa, me, nombreDe, marcadoPor, reglas: settings.order_type_rules };
   const [vistaPropia, setVistaPropia] = useState<VistaDeTabla>({ filtros: {}, orden: null });
   // Llevada por la página si la pasa (D-440); si no, la de dentro.
   const vistaQueManda = vista && onVista ? vista : vistaPropia;
@@ -743,7 +747,7 @@ export function OrdersTable({
   const padTop = itemsVirt.length ? itemsVirt[0].start : 0;
   const padBottom = itemsVirt.length ? virt.getTotalSize() - itemsVirt[itemsVirt.length - 1].end : 0;
 
-  const optionsFor = (col: OrderColumn) => opcionesDeFiltro(applyFilters(rows, col.key), (d) => col.value(d, ctx), col.filterLabel);
+  const optionsFor = (col: OrderColumn) => opcionesDeFiltro(applyFilters(rows, col.key), (d) => col.value(d, ctx), col.key === "type" ? (v) => etiquetaDelFiltroDeTipo(v, rows, ctx.reglas, lang) : col.filterLabel);
   // D-744: las opciones del menú abierto, una vez por (filas, filtros, columna), no en cada render mientras está abierto.
   const opcionesDelMenu = useMemo(
     () => { const col = openFilter ? cols.find((c) => c.key === openFilter) : undefined; return col ? optionsFor(col) : []; },

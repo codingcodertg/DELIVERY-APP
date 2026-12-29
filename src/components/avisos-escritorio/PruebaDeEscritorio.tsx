@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { pintaAviso } from "@/components/avisos-escritorio/AvisosDeEscritorio";
-import { esIFloorDeEscritorio } from "@/lib/avisos-escritorio/oyente";
+import { conBandeja, esIFloorDeEscritorio } from "@/lib/avisos-escritorio/oyente";
 import { usePrefs } from "@/lib/prefs";
 
 /** Lo que tarda en salir la prueba: da tiempo a minimizar iFloor. */
@@ -28,7 +28,9 @@ export function PruebaDeEscritorio() {
     <div className="card" data-personalizar="avisos-escritorio">
       <h2>{t("Notifications on this computer", "Notificaciones en esta computadora")}</h2>
       <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
-        {t("They come out while iFloor is open or minimized. If you close it, they don't.", "Salen mientras iFloor esté abierto o minimizado. Si lo cierras, no.")}
+        {conBandeja(navigator.userAgent)
+          ? t("They come out even with the window closed, while iFloor's icon is next to the clock.", "Salen también con la ventana cerrada, mientras el icono de iFloor esté junto al reloj.")
+          : t("They come out while iFloor is open or minimized. If you close it, they don't.", "Salen mientras iFloor esté abierto o minimizado. Si lo cierras, no.")}
       </p>
       <button type="button" className="btn btn-ghost" onClick={prueba}>{t("Send me a test", "Mándame una prueba")}</button>
       {dicho && <p className="hint" role="status">{dicho}</p>}

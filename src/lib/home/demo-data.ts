@@ -1,5 +1,7 @@
 import { MODULE_ACCESS } from "@/lib/constants";
 import { DEMO_USERS } from "@/lib/demo-data";
+import { coberturaDeTardanzas, type CoberturaDeTardanzas } from "@/lib/clockin/gerentes-de-tienda";
+import type { AvisoRrhh } from "@/lib/notificaciones-todas";
 import type { MensajeDeAyuda } from "@/lib/help-thread";
 import type { SolicitudDeAyuda } from "@/lib/help-requests";
 import type { PersonaDirectorio } from "@/lib/phone-book";
@@ -23,6 +25,31 @@ export const PERFIL_DEMO: Profile = {
   recruiting_role: "admin",
   erp_role: "admin",
 };
+
+/** `?como=u-mgr` en el demo: el hub y el Notification Center como los ve esa persona. Sin él (o si no existe), null. */
+export function personaDelDemo(como: unknown): Profile | null {
+  return typeof como === "string" ? usuariosDemoDelHub(DEMO_USERS).find((u) => u.id === como) ?? null : null;
+}
+
+/** Los avisos de fichaje de esa persona en el demo: al gerente, quién llega tarde en su tienda; a los demás, los suyos. */
+export function fichajeDelDemo(p: Profile, ahora: Date): AvisoRrhh[] {
+  const a = (id: string, type: string, messageEn: string, message: string, h: number): AvisoRrhh => ({ id: `demo-${id}`, type, message, messageEn, read: h > 5, created_at: haceHoras(ahora, h) });
+  if (p.role === "admin") return [];
+  if (p.role !== "manager") return [a("turno", "shift_reminder", "Your shift starts in 30 min.", "Tu turno empieza en 30 min.", 4)];
+  return [
+    a("tarde-1", "mgr_late:u-sales:demo", "Sam Sales is 9 min late (hasn't clocked in).", "Sam Sales llegó 9 min tarde (sin marcar entrada).", 1),
+    a("tarde-2", "mgr_late:u-wh:demo", "Wade Warehouse is 12 min late (hasn't clocked in).", "Wade Warehouse llegó 12 min tarde (sin marcar entrada).", 26),
+  ];
+}
+
+/** Las tiendas y los gerentes del demo, para el cuadro de Settings. Una tienda sin gerente y una persona sin tienda, a propósito. */
+export function coberturaDemo(): CoberturaDeTardanzas {
+  const p = (id: string, nombre: string, rolDelHub: string, tiendaDelHub: string | null) =>
+    ({ id, nombre, nivel: "employee", storeId: null, extraStoreIds: null, rolDelHub, tiendaDelHub, tiendasVisibles: null, leftAt: null });
+  const personas = [p("d1", "Maria Manager", "manager", "RDZ Pharr"), p("d2", "Carla Mena", "manager", "RDZ McAllen"), p("d3", "Sam Sales", "sales", "RDZ Pharr"),
+    p("d4", "Elena Rios", "sales", "RDZ Edinburg"), p("d5", "Sofia Ventas", "sales", null)];
+  return coberturaDeTardanzas({ personas, sitios: new Map([["s1", "Pharr"], ["s2", "McAllen"], ["s3", "Edinburg"]]), conTurno: new Set(personas.map((x) => x.id)) });
+}
 
 /** Con qué entra el admin del demo, lo que enseña «Mi perfil». */
 export const CUENTA_DEMO = { correo: "admin@demo.example", usuario: "admin.demo" };

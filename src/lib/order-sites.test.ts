@@ -44,10 +44,16 @@ const MALA = {
 const BUENA = { ...MALA, delivery_name: SUR.name, delivery_address: SUR.address, contact: SUR.name } as Delivery;
 
 describe("la orden nueva, tal como la abre cada rol", () => {
-  it("el gerente abre una Intertienda con su tienda SOLO recibiendo, y la que vende por elegir", () => {
+  it("el gerente abre una orden de cliente desde su tienda, como ventas (2026-12-28; antes, Intertienda)", () => {
+    const d = borradorInicial({}, GERENTE);
+    expect([d.order_type, d.store]).toEqual(["Customer", NORTE.name]);
+    expect(choques(d)).toEqual([]);
+  });
+
+  it("y si elige Intertienda, su tienda SOLO recibe, y la que vende está por elegir", () => {
     // Cambió dos veces: D-302 puso su tienda vendiendo y recibiendo, y D-312 la deja solo recibiendo,
     // porque «Vendido desde» decía la tienda que pedía el material y no la que lo mandaba.
-    const d = borradorInicial({}, GERENTE);
+    const d = aplicaTipo(borradorInicial({}, GERENTE), "Intertienda", GERENTE);
     expect(d.order_type).toBe("Intertienda");
     expect(d.delivery_name).toBe(NORTE.name);
     expect(d.store || "").toBe("");

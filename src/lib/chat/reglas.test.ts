@@ -154,6 +154,10 @@ describe("la entrada", () => {
   });
   it.each(["", " ", "a", "7", "#", "ok", "👍 ", " 👍", "👍a", "👍👎", "<b>", "🇲", "👩‍", "😀".repeat(33), "👨" + "‍👨".repeat(20), null, undefined, 7, ["👍"]])(
     "reaccionar rechaza %j", (emoji) => expect(leeAccionDeMensaje({ accion: "reaccionar", id: M, emoji })).toBeNull());
+  it("fijar: sí o no, claro, y solo con sus claves", () => {
+    for (const fijar of [true, false]) expect(leeAccionDeMensaje({ accion: "fijar", id: M, fijar, c: C })).toEqual({ accion: "fijar", id: M, fijar });
+    for (const mal of [{}, { fijar: "true" }, { fijar: 1 }, { fijar: null }, { fijar: true, id: "x" }]) expect(leeAccionDeMensaje({ accion: "fijar", id: M, ...mal })).toBeNull();
+  });
   it("reaccionar pide un mensaje", () => expect(leeAccionDeMensaje({ accion: "reaccionar", id: "x", emoji: "👍" })).toBeNull());
   it("abrir un directo: de 1 a 8 personas más", () => {
     const abre = (n: number) => leeAccionDeConversacion({ accion: "abrir_directo", otros: Array.from({ length: n }, (_, i) => id(i)) }) !== null;

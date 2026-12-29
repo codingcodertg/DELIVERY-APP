@@ -32,9 +32,9 @@ const TIENDAS: NamedLocation[] = [{ name: "Tienda Norte", address: "100 Norte Av
 const quien = (rol: string, ahora: Date): ContextoDelUsuario => ({ rol, miTienda: "Tienda Norte", tipos: ["Customer", "Intertienda"], tiendas: TIENDAS, reglas: REGLAS, ahora });
 
 describe("en el formulario", () => {
-  it("la Intertienda que abre office por la tarde nace para mañana; por la mañana, para hoy", () => {
-    expect(borradorInicial({}, quien("manager", EN_TEXAS("15:00"))).delivery_date).toBe("2026-11-04");
-    expect(borradorInicial({}, quien("manager", EN_TEXAS("09:00"))).delivery_date).toBe("2026-11-03");
+  it("office ya no abre en Intertienda (2026-12-28): la fecha se la pone la ficha al abrir", () => {
+    expect(borradorInicial({}, quien("manager", EN_TEXAS("15:00"))).delivery_date).toBeUndefined();
+    expect(aplicaTipo({}, "Intertienda", quien("manager", EN_TEXAS("09:00"))).delivery_date).toBe("2026-11-03");
   });
   it("al cambiar a Intertienda también; a Customer no; y una fecha ya puesta no se pisa", () => {
     expect(aplicaTipo({}, "Intertienda", quien("sales", EN_TEXAS("15:00"))).delivery_date).toBe("2026-11-04");

@@ -244,6 +244,16 @@ describe("el aviso al teléfono", () => {
     await p;
     expect(salieron()[0]).toMatchObject({ title: "Persona Uno · #ventas", body: TEXTO });
   });
+  it("de un mensaje que nació con formato, sin sus marcas; de uno de antes o de un bot, tal cual", async () => {
+    const cuerpo = "*Hola* a todos\n- [la lista](https://ejemplo.test/a)\n- 2*3*4";
+    for (const [meta, body] of [[{ f: 1 }, "Hola a todos • la lista • 2*3*4"], [{}, cuerpo.replace(/\n/g, " ")], [null, cuerpo.replace(/\n/g, " ")]] as const) {
+      push.enviaAPersona.mockClear(); g.despues = []; g.consultas = [];
+      g.tablas.chat_mensajes = { autor_nombre: "Persona Uno", cuerpo, meta, borrado_en: null };
+      expect(await corre()).toEqual([ANA, LUIS]);
+      expect(salieron().map((m) => m.body)).toEqual([body, body]);
+      expect(g.consultas.find((c) => c.quien === "servicio" && c.tabla === "chat_mensajes")?.columnas).toBe("autor_nombre, cuerpo, meta, borrado_en");
+    }
+  });
   it("solo a quien está en la lista, aunque haya más miembros sin leer", async () => { g.avisar = { data: [LUIS], error: null }; expect(await corre()).toEqual([LUIS]); });
   it.each([["vacía", { data: [], error: null }], ["que no se pudo leer", { data: null, error: { code: "42883", message: "" } }]])("con la lista %s, nadie", async (_n, lista) => {
     g.avisar = lista as Respuesta;
@@ -343,6 +353,21 @@ describe("mensaje", () => {
   it("reaccionar con una palabra: 400 sin tocar la base", async () => {
     expect((await mensaje(pide({ accion: "reaccionar", id: M, emoji: "hola" }))).status).toBe(400);
     expect(g.rpc).toEqual([]);
+  });
+  it.each([true, false])("fijar (%s): con la sesión, señala la lista de la conversación y no avisa al teléfono", async (fijar) => {
+    const r = await mensaje(pide({ accion: "fijar", id: M, fijar }));
+    expect([r.status, await r.json()]).toEqual([200, { ok: true }]);
+    expect(g.rpc).toEqual([{ quien: "sesion", fn: "chat_fijar", args: { p_mensaje: M, p_fijar: fijar } }]);
+    expect(senales()[0].map((m) => [m.topic, m.payload])).toEqual([YO, ANA].map((u) => ["chat:u:" + u, { t: "fijados", c: C }]));
+    expect(g.despues).toEqual([]);
+  });
+  it.each([
+    ["42501", "chat: aqui solo escribe el admin", 403, "sin-permiso"], ["22023", "chat: demasiados mensajes fijados", 400, "no-valido"], ["PGRST202", "sin la 451", 404, "no-disponible"],
+  ])("fijar, y la base dice %s «%s»: %i %s, sin señal", async (code, message, estado, codigo) => {
+    g.respuesta = { data: null, error: { code, message } };
+    const r = await mensaje(pide({ accion: "fijar", id: M, fijar: true }));
+    expect([r.status, (await r.json()).codigo]).toEqual([estado, codigo]);
+    expect(red).not.toHaveBeenCalled();
   });
   it("si la base no devuelve a nadie, no se señala", async () => {
     g.respuesta = { data: [], error: null };

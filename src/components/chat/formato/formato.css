@@ -1,0 +1,30 @@
+/* iFloor Chat · el formato del texto. Los colores son los de globals.css y los --chat-* del marco (chat.css): el oscuro sale solo. */
+
+/* ---- En un mensaje ---- */
+.chat-texto code { padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+/* El dominio de un enlace con texto: apagado, pero entero y a la vista. */
+.chat-texto .chat-fmt-dominio { color: var(--ink-soft); font-size: .88em; }
+.chat-fmt > * + * { margin-top: 4px; }
+/* Dos clases: el marco le quita la viñeta a todas las listas del chat. */
+.chat-texto.chat-fmt :is(ul, ol) { margin-block: 0; padding-left: 26px; }
+.chat-texto.chat-fmt > * + :is(ul, ol) { margin-top: 4px; }
+.chat-texto.chat-fmt ul { list-style: disc; }
+.chat-texto.chat-fmt ol { list-style: decimal; }
+.chat-fmt blockquote { margin-inline: 0; margin-bottom: 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--ink-soft); }
+.chat-fmt > blockquote:first-child { margin-top: 0; }
+
+/* ---- La barra: su propio renglón, lo primero del cuadro ---- */
+.chat-fmt-barra { order: -1; flex: 0 0 100%; min-width: 0; display: flex; gap: 2px; }
+.chat-fmt-barra button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 6px; color: var(--ink-soft); }
+.chat-fmt-barra button:hover, .chat-fmt-aa:hover { background: var(--card-hover); color: var(--text); }
+.chat-fmt-barra button[aria-pressed="true"], .chat-fmt-aa[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+.chat-fmt-barra [data-marca="lista"] { margin-left: 8px; }
+.chat-mensaje.editando .chat-fmt-barra { margin-bottom: 4px; }
+.chat-fmt-aa { flex: none; width: 44px; height: 44px; border-radius: 8px; color: var(--ink-soft); font-size: 16px; font-weight: 600; }
+
+/* Para el dedo: los ocho a lo ancho en un renglón, de 44 de alto. */
+@media (max-width: 899px) {
+  .chat-fmt-barra { gap: 0; }
+  .chat-fmt-barra button { flex: 1 1 0; min-width: 0; max-width: 56px; height: 44px; }
+  .chat-fmt-barra [data-marca="lista"] { margin-left: 0; }
+}

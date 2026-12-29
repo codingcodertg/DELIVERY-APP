@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { ROLE_ORDER } from "./constants";
-import { borradorInicial, type ContextoDelUsuario } from "./order-sites";
+import { aplicaTipo, borradorInicial, type ContextoDelUsuario } from "./order-sites";
 import { isStoreToStore } from "./required";
 import { DEMO_USERS, demoSettings } from "./demo-data";
 import { eligeVendedorAlCrear, ofrecePasarACliente, pideVendedor, tipoDeCliente, vendedoresParaLaOrden } from "./sales-reps";
@@ -35,16 +35,18 @@ describe("quién elige el vendedor al crear", () => {
 });
 
 describe("el hueco de «Vendedor» en una orden nueva de office", () => {
-  it("office abre en Intertienda (D-084) y ahí no se pide vendedor, pero se ofrece el atajo", () => {
-    const d = borradorInicial({}, ctx("accounting", "McAllen"));
+  it("office abre en una orden de cliente (2026-12-28); si elige Intertienda no se pide vendedor, pero se ofrece el atajo", () => {
+    const inicio = borradorInicial({}, ctx("accounting", "McAllen"));
+    expect(inicio.order_type).toBe("Customer");
+    const d = aplicaTipo(inicio, "Intertienda", ctx("accounting", "McAllen"));
     expect(d.order_type).toBe("Intertienda");
     const tat = isStoreToStore(d.order_type, REGLAS);
     expect(pideVendedor("accounting", true, tat)).toBe(false);
     expect(ofrecePasarACliente("accounting", true, tat)).toBe(true);
   });
 
-  it("office sin tienda, igual: abre en Intertienda y tiene el atajo", () => {
-    const d = borradorInicial({}, ctx("accounting", null));
+  it("office sin tienda, igual: al elegir Intertienda tiene el atajo", () => {
+    const d = aplicaTipo(borradorInicial({}, ctx("accounting", null)), "Intertienda", ctx("accounting", null));
     expect(d.order_type).toBe("Intertienda");
     expect(ofrecePasarACliente("accounting", true, isStoreToStore(d.order_type, REGLAS))).toBe(true);
   });

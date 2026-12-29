@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Adjunto, FilaDeResumen, Mensaje, MiHilo, Reaccion, ResumenDeHilo, Senal } from "@/lib/chat/contrato";
+import { SIN_PARTE_2, type Adjunto, type FilaDeResumen, type Mensaje, type MiHilo, type Reaccion, type ResumenDeHilo, type Senal } from "@/lib/chat/contrato";
 import { estadoInicial, pendientesDe, reductor, type Accion, type EstadoDelChat } from "./reductor";
 
 const fila = (id: string, mas: Partial<FilaDeResumen> = {}): FilaDeResumen => ({
@@ -154,7 +154,7 @@ describe("parte 2: hilos", () => {
 
   it("mientras no se sabe qué hay, no hay nada; después, lo que diga la base", () => {
     expect(BASE.capacidades).toBeNull();
-    const hay = { hilos: true, reacciones: false, archivos: false, buscar: true };
+    const hay = { ...SIN_PARTE_2, hilos: true, buscar: true };
     expect(tras(BASE, { t: "capacidades", hay }).capacidades).toEqual(hay);
   });
   it("una respuesta sube el pie y no cuenta en el canal ni pone raya; con k, sí cuenta", () => {

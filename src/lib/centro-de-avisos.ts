@@ -2,6 +2,7 @@ import type { AvisoUnificado } from "@/lib/notificaciones-todas";
 import { esAvisoDeCliente } from "@/lib/customers/avisos-de-solicitud";
 import { KIND_SOLICITUD_CLIENTE_GERENTE, KIND_SOLICITUD_RESPONDIDA_GERENTE } from "@/lib/avisos-matriz";
 import { claseDelAviso, type ClaseDelAviso } from "@/lib/clase-del-aviso";
+import { normalizeModules } from "@/lib/constants";
 
 // ============================================================
 // El centro de avisos (pantalla completa, desde la campana): agrupa los avisos por app y por tipo, con sus cuentas.
@@ -159,6 +160,34 @@ export function categoriaDelAviso(n: AvisoUnificado): CategoriaDelCentro {
   if (KINDS_DE_RRHH.has(k)) return "rrhh";
   if (esAvisoDeCliente(k) || k === KIND_SOLICITUD_CLIENTE_GERENTE || k === KIND_SOLICITUD_RESPONDIDA_GERENTE) return "clientes";
   return "entregas";
+}
+
+/**
+ * Lo que el centro enseña a cada quien: sus avisos (la base ya no da otros), de las apps que tiene (Roberto, 2026-12-28: «only
+ * on what their user can see»). Solo se quita lo que es claramente de una app que ya no tiene: una orden sin Entregas, un
+ * cliente sin Clientes, una merma sin Almacén. Lo suyo de Time Tracker y RR. HH., la ayuda y lo que no se conoce, siempre: un
+ * gerente recibe los avisos de tardanza de su tienda aunque no tenga la app de Time Tracker.
+ */
+export function avisosDeSusApps(avisos: readonly AvisoUnificado[], yo: { role: string; module_access?: string[] | null }): AvisoUnificado[] {
+  if (yo.role === "admin") return [...avisos];
+  const mias = new Set(normalizeModules(yo.module_access));
+  return avisos.filter((n) => {
+    if (!n.base) return true;
+    switch (categoriaDelAviso(n)) {
+      case "entregas": return mias.has("deliveries") || !n.base.delivery_id;
+      case "clientes": return mias.has("customers");
+      case "ventas": return mias.has("leads") || mias.has("estimator");
+      case "almacen": return mias.has("warehouse_ops") || !n.base.kind.startsWith("scrap_");
+      default: return true;
+    }
+  });
+}
+
+/** ¿Se puede abrir esta ruta en un equipo limitado a `soloApps` (D-811/D-816)? `null` = sin límite. */
+export function seAbreAqui(href: string, soloApps: readonly string[] | null): boolean {
+  if (soloApps === null) return true;
+  const ruta = href.split(/[?#]/)[0];
+  return ["home", ...soloApps].some((k) => ruta === `/${k}` || ruta.startsWith(`/${k}/`));
 }
 
 /** El tipo sin su sufijo: «mgr_late:20848eee…:7» → «mgr_late». Así se agrupan en uno, en vez de un renglón por aviso. */

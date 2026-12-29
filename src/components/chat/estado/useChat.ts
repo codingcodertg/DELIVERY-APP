@@ -109,6 +109,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     });
     /** Cuántas respuestas han llegado por conversación: si llega una mientras se piden los pies, se piden otra vez. */
     const pulsos = new Map<string, number>();
+    /** Fase 3 (1B). Quien enseña los fijados de una conversación, para releerlos cuando llega su señal. */
+    const oyentesDeFijados = new Set<(c: string, m?: string) => void>();
     const pies = async (c: string, desde: number, hasta = HASTA_EL_FINAL, otraVez = true): Promise<void> => {
       if (!puede("hilos")) return;
       const antes = pulsos.get(c);
@@ -315,14 +317,17 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
           if (puedeSerMio(x)) void misHilos();
           revisa();
         }
+      } else if (x.t === "fijados") {
+        // Fase 3 (1B): cambió lo fijado de esa conversación. Aquí no se guarda: se avisa a quien lo esté enseñando.
+        for (const f of oyentesDeFijados) f(x.c);
       } else if (x.r) {
         if (mensajeAMano(s(), x.c, x.m)) void leeReacciones([x.m]);   // solo las de ese mensaje
-      } else if (mensajeAMano(s(), x.c, x.m)) {
-        void relee(x.c, x.m);
-      } else if (puede("hilos") && (v.current.abierta === x.c || s().misHilos?.some((h) => h.conversacion_id === x.c))) {
-        void cambioDesconocido(x.c, x.m);
-      } else if (fila && fila.sin_leer > 0) {
-        void resumen();   // pudo borrarse uno que estaba contado sin leer
+      } else {
+        // Editado o borrado. Quien enseña los fijados relee su lista solo si ese mensaje está en ella.
+        for (const f of oyentesDeFijados) f(x.c, x.m);
+        if (mensajeAMano(s(), x.c, x.m)) void relee(x.c, x.m);
+        else if (puede("hilos") && (v.current.abierta === x.c || s().misHilos?.some((h) => h.conversacion_id === x.c))) void cambioDesconocido(x.c, x.m);
+        else if (fila && fila.sin_leer > 0) void resumen();   // pudo borrarse uno que estaba contado sin leer
       }
     };
     const quita = (c: string, id: string) => {
@@ -363,7 +368,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         try {
           const r = await fuente.enviar({ conversacion_id: c, cuerpo: p.cuerpo, id: p.id, menciones: p.menciones,
             ...(p.hilo_de ? { hilo_de: p.hilo_de, tambien_al_canal: !!p.tambien_al_canal } : {}), ...(p.adjuntos?.length ? { adjuntos: p.adjuntos } : {}),
-            ...(p.registros?.length ? { registros: p.registros } : {}) });
+            ...(p.registros?.length ? { registros: p.registros } : {}), ...(p.formato ? { formato: true } : {}), ...(p.reenviado_de ? { reenviado_de: p.reenviado_de } : {}) });
           despacha({ t: "confirmado", c, id: r.id, seq: r.seq, creado_en: r.creado_en, autor_nombre: s().personas.get(yo)?.full_name ?? "" });
           if (!v.current.vivo) { v.current.guardado?.quita(r.id); return; }   // salió con el chat ya cerrado
           if (p.adjuntos?.length) void leeAdjuntos([r.id]);
@@ -404,8 +409,9 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       reintentaMensajes: (c: string) => primera(c),
       /** La lista dice si el final está a la vista. */
       ponAlFinal(si: boolean) { v.current.alFinal = si; if (si) revisa(); },
-      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[] } = {}) {
-        manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), ...mas });
+      enviar(c: string, cuerpo: string, menciones: string[], mas: { hilo_de?: string; tambien_al_canal?: boolean; adjuntos?: AdjuntoPorEnviar[]; registros?: Registro[]; formato?: boolean; reenviado_de?: string } = {}) {
+        // Fase 3: todo mensaje escrito aquí nace con formato (meta.f). Solo los de antes, y los que no salen de este cuadro, se pintan tal cual.
+        manda({ id: crypto.randomUUID(), conversacion_id: c, cuerpo, menciones, creado_en: new Date().toISOString(), formato: true, ...mas });
       },
       averigua, misHilos, abrirHilo, revisaHilo, reaccionar,
       ponHiloAlFinal(si: boolean) { v.current.hiloAlFinal = si; if (si) revisaHilo(); },
@@ -430,7 +436,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       async preferencias(c: string, cambios: MisPreferencias) {
         const f = s().filas.find((x) => x.conversacion_id === c);
         if (!f) return;
-        const tenia: MisPreferencias = { avisos: f.avisos, silenciado: f.silenciado, destacado: f.destacado, oculto: f.oculto, avisos_hilos: s().misAvisos?.hilos_en[c] ?? null };
+        const tenia: MisPreferencias = { avisos: f.avisos, silenciado: f.silenciado, destacado: f.destacado, seccion: f.seccion, oculto: f.oculto, avisos_hilos: s().misAvisos?.hilos_en[c] ?? null };
         const antes = Object.fromEntries(Object.keys(cambios).map((k) => [k, tenia[k as keyof MisPreferencias]])) as MisPreferencias;
         despacha({ t: "preferencias", c, cambios });
         try { await enOrden(() => fuente.preferencias(c, cambios)); } catch (e) { despacha({ t: "preferencias", c, cambios: antes }); throw e; }
@@ -465,12 +471,21 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
         try { await fuente.marcarNoLeido(c, m.seq); } catch (e) { void resumen(); throw e; }
       },
       /** Sin «c», todas. */
+      /** Fase 3 (1B). Avisa cuando cambian los fijados de una conversación (la señal «fijados»). Devuelve cómo dejar de oír. */
+      oyeFijados(f: (c: string, m?: string) => void): () => void { oyentesDeFijados.add(f); return () => { oyentesDeFijados.delete(f); }; },
+      /** Al reconectar pudo perderse la señal: quien los enseña los vuelve a leer. */
+      repasaFijados(c: string) { for (const f of oyentesDeFijados) f(c); },
       todoLeido(c?: string) {
         for (const f of s().filas) {
           if (c && f.conversacion_id !== c) continue;
-          if (!f.ultimo_seq || (f.sin_leer === 0 && f.menciones === 0)) continue;
-          despacha({ t: "leido", c: f.conversacion_id, hasta: f.ultimo_seq });
-          ritmo.visto(f.conversacion_id, f.ultimo_seq);
+          if (f.sin_leer === 0 && f.menciones === 0) continue;
+          // El número de menciones cuenta también las de los hilos, que pueden ser posteriores al último mensaje de la línea
+          // principal: se marca hasta ahí (la base no deja pasar del último mensaje de la conversación).
+          const enHilos = f.menciones > 0 ? [...s().hilos.values(), ...(s().misHilos ?? [])].filter((h) => h.conversacion_id === f.conversacion_id).map((h) => h.ultimo_seq ?? 0) : [];
+          const hasta = Math.max(f.ultimo_seq ?? 0, ...enHilos);
+          if (!hasta) continue;
+          despacha({ t: "leido", c: f.conversacion_id, hasta });
+          ritmo.visto(f.conversacion_id, hasta);
         }
       },
       /**
@@ -518,7 +533,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     void hace.personas();
     void hace.averigua();
     void hace.misAvisos();
-    const alDia = () => { void hace.resumen(); void hace.misAvisos(); if (vivos.abierta) void hace.repasa(vivos.abierta); hace.ponAlDiaLosHilos(); };
+    const alDia = () => { void hace.resumen(); void hace.misAvisos(); if (vivos.abierta) { void hace.repasa(vivos.abierta); hace.repasaFijados(vivos.abierta); } hace.ponAlDiaLosHilos(); };
     let conecto = false;
     const deja = hace.escuchar((e) => {
       hace.despacha({ t: "en-vivo", estado: e });

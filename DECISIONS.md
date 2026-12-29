@@ -54924,6 +54924,27 @@ Lo declara el manifiesto con la tarea `iFloorStartup`, encendida; la persona la 
 **Límite:** un borrador en otra conversación del chat, que no está en pantalla, no se detecta y se pierde al actualizar.
 **No comprobado:** en un teléfono de verdad ni con Google Play; se simuló en Chromium sin pantalla.
 
+## D-NEXT · La app de Windows avisa con la ventana cerrada (2026-12-27, escritorio 1.7.7, sin migración)
+
+**Pidió:** el dueño: «y quieor que el app sienta que auqneu no lo tegna abierto o que lo tengo un segundo plano qeu ele sepa y ahi me mande la notifiacion».
+**La X:** esconde la ventana junto al reloj y la app sigue avisando. La primera vez lo explica en una frase. En el icono: «Abrir» y «Salir del todo». Si el icono no se pudo poner, la X cierra como antes.
+**Con Time Tracker abierto** la X pregunta cada vez: antes cerrar paraba el cronómetro, y escondida seguiría contando horas.
+**Con Windows** arranca escondida. La de la tienda recibe el argumento desde su manifiesto, declarado de forma que un Windows 10 anterior a la 2004 lo ignore y abra la ventana. En el instalador propio se reescribe el arranque que ya existe, con el mismo nombre, sin prender el que alguien apagó. Escondida y sin sesión, un aviso de Windows dice que hay que entrar, una vez al día: al arrancar, o a la mañana siguiente si la cerró el corte de las 20:00.
+**Al tocar un aviso** la ventana sale al frente en su pantalla; con algo a medias, esa pantalla se abre aparte. El hub sigue sin preload: la página pide abrir una ventana con un nombre acordado, la app no la abre y solo se pone al frente, si la página es nuestra.
+**Instalador propio:** ahora dice a Windows su identidad, que hacía falta para los avisos. Una actualización bajada se ofrece al abrir la ventana, o se instala con «Salir del todo». No se instala sola al esconderla: se perdería lo que quedó a medio escribir.
+**Capturas:** Electron 33 quita la protección contra capturas al mostrar una ventana escondida (electron#45844, arreglado desde la 34). Ahora se muestra transparente, se protege otra vez y entonces se ve; también se repone al restaurar o maximizar, y en las ventanas aparte. Medido leyendo la protección en Windows con una ventana fuera de la pantalla.
+**No cambia:** el cierre de las 20:00. Sin sesión no hay avisos.
+**No comprobado:** en Windows con la app instalada: el icono, los avisos reales, el arranque escondido y la actualización. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, con el icono y los diálogos simulados.
+
+## D-NEXT · App de Windows 1.7.7: las pestañas recuperadas tienen nombre y se cargan solas (2026-12-27, sin migración)
+El dueño: «muchas veces queda una tab y dice cargando en vez de que ya quede ahí». Al abrir la app, las pestañas guardadas nacían en pausa y sin título, y la barra ponía «Cargando…» hasta tocarlas. Además, una pestaña de fondo que fallaba se callaba, y tocarla no la volvía a pedir.
+
+**Ahora:** enseñan su nombre desde el principio, sacado de la ruta con una lista cerrada (no se guarda ningún título: podría llevar un cliente o una orden). Cuando la principal y la activa terminan, las demás se cargan de una en una. Con menos de 1,5 GB libres se quedan en pausa, con su nombre. Sin sesión o con la ventana escondida, la cola espera.
+
+**Si una falla, se cae o el sitio no contesta en 45 s,** se reintenta sola una vez. Después, la que se está viendo pregunta, y la de fondo dice «no cargó» y vuelve al tocarla o al volver la red. El tope nunca corta una página ya abierta ni una descarga.
+
+**No comprobado:** la app instalada ni el sitio real. Se corrió el `main.js` real en Electron 33.4.11 sin enseñar ventanas, contra un servidor de prueba.
+
 ---
 
 ## D-NEXT · Chat: cada quien elige sus avisos, en general y canal por canal (2026-12-27)
@@ -55033,3 +55054,112 @@ La sesión, el dueño y la hora de inicio los pone el servidor y viajan en un pa
 
 ## D-NEXT · La burbuja general también en iFloor Chat (2026-12-27, sin migración)
 El dueño: «el help request para switch todo no está en el chat igual que en las otras apps». Se deshace lo de esconderla en `/home/chat`. En la computadora sale en su sitio y el cuadro de escribir le deja hueco. En el teléfono ese sitio es del cuadro y del teclado: el «?» de la barra abre el mismo menú. «Cambiar usuario» y «Volver» caen en el hub; lo escrito se queda en la pestaña.
+
+## D-NEXT · Chat fase 3 (1A): formato del texto, reenviar, favoritos y secciones, «No leídos»
+
+**Fecha:** 2026-12-28 · **Rama:** chat/fase3-1a · **Sin migración.**
+
+**Qué se decidió.**
+1. **Formato.** El texto de un mensaje sigue siendo texto llano con signos ligeros (`*negrita*`, `_cursiva_`, `~tachado~`,
+   `` `código` ``, `- ` lista, `1. ` numerada, `> ` cita, `[texto](https://…)`). Se pintan SOLO si el mensaje nació con la
+   marca `meta.f = 1`; todo lo que se escribe en el cuadro nace con ella. Lo anterior, lo de iFloor y lo que entra por otro camino
+   se pinta tal cual. Editar no toca `meta`: la marca no se gana ni se pierde. Nunca se arma HTML: el texto pasa a un árbol de datos
+   y de ahí a elementos; solo http(s) es enlace.
+2. **Enlace con texto.** Siempre enseña al lado el dominio real del destino («las medidas (ejemplo.com)»). Además, un rótulo que
+   parece otra dirección se queda literal. La primera barrera es el dominio a la vista; la segunda no pretende conocer todas las variantes.
+3. **Avisos.** El aviso al teléfono y la prueba de aviso llevan el texto sin signos. No cambia a quién se avisa ni cómo se reparte.
+4. **Enter.** En el escritorio Enter envía también dentro de una lista y Mayús+Enter la continúa; en el teléfono Enter continúa y
+   se envía con el botón.
+5. **Reenviar** es una COPIA: el texto y las fichas de órdenes o rutas; ni archivos ni menciones (nadie recibe aviso por un
+   reenvío). `meta.reenviado.m` guarda solo el id del original. «Reenviado de {quién} · {dónde}» se dice ÚNICAMENTE si quien mira
+   puede leer el original y la copia dice lo mismo (texto y fichas); si no, «Reenviado» a secas. `meta` lo escribe el navegador y
+   no se le cree. Primero sale la copia y después la nota. Un aviso de órdenes de iFloor se puede reenviar; un resumen de la
+   tienda no (sus números viven en `meta`).
+6. **Favoritos y secciones.** Usan `destacado` y `seccion`, que ya existían (441). Una sección es solo un nombre puesto en cada
+   conversación: existe mientras tenga alguna. El orden y lo plegado se recuerdan por aparato, en `localStorage`
+   (`ifloor-chat:secciones:v2:<id>`), con huellas y sin nombres; lo de otra persona se borra al entrar. En el teléfono lo que
+   tiene algo nuevo sigue saliendo arriba, en «Sin leer», aunque sea favorita.
+7. **«No leídos»** (`?v=noleidos`). Una lectura corta por conversación (30 mensajes, se enseñan hasta 20), de 15 en 15
+   conversaciones. Mirar no marca nada como leído: solo los botones. Sin sondeos.
+
+**Lo que NO hace.** No reenvía archivos. No hay controles para subir o bajar secciones. El menú de acciones, «Copiar texto», la
+búsqueda y la vista de administrador siguen enseñando el texto con sus signos.
+
+**Comprobado.** tsc, eslint y las pruebas del chat; `next build`; recorrido en navegador sin ventana a 1280 y 390, en español.
+**Sin probar:** base real, tiempo real, aviso en un teléfono de verdad.
+
+## D-NEXT · Chat fase 3 (1B): migración 451 — fijar, guardar para después, buscar con filtros y «Actividad» (sin pantallas)
+
+**Fecha:** 2026-12-28 · **Rama:** chat/fase3-1b (apilada sobre chat/fase3-1a) · **Migración 451: ensayada; se aplica al publicar la 1.711.0.**
+Plan en papel: `docs/PLAN-451-chat-encontrar.md`.
+
+**Qué se decidió.**
+1. Todo es ADITIVO: dos tablas nuevas (`chat_fijados`, `chat_guardados`), funciones nuevas y un índice parcial. No vuelve a crear
+   ninguna función, política ni tabla existente (tampoco las que vigila la 455).
+2. **Fijados:** los lee quien puede leer la conversación; fija y suelta quien puede escribir en ella (en un canal de anuncios,
+   solo el admin). Tope de 50 por conversación. Pasa por la ruta del servidor y manda la señal `fijados`. No deja renglón en
+   `chat_registro`.
+3. **Guardados:** los lee SOLO su dueño, en su propia sesión: ni el servidor ni la vista de administrador. Tope de 500 por persona.
+4. Un mensaje borrado deja de estar fijado y guardado en ese mismo momento (disparador). Si se restaura, no vuelve solo.
+5. **Buscar con filtros** (persona, conversación, fechas, con texto o sin él) en dos pasos, como la búsqueda de la 443: la política
+   tiene la última palabra.
+6. **Actividad** (menciones, respuestas en hilos que sigo, reacciones a lo mío) devuelve solo ids y se pagina por la hora.
+7. El orden no importa: sin la 451 la web contesta «no» a todo lo de aquí y no lo enseña (`chat_parte_3()`).
+
+**Riesgos a mirar en el ensayo.** Crear el disparador y el índice toma candados breves sobre `chat_mensajes` (mientras dura no se
+puede enviar). El plan de la rama «reacciones a lo mío» de `chat_actividad` no está medido. Nada entra en tiempo real.
+
+**Comprobado.** Pruebas de la migración y de RLS en la base local de las pruebas, contrato y las dos fuentes; tsc y eslint.
+**Sin probar:** nada en la base real. Las pantallas van en otra entrega.
+
+## D-NEXT · Pestañas dentro de la web, como en la app de Windows (2026-12-27, sin migración)
+**Pedido por:** el dueño («y pon las pestañas en el web version too») · Hecho por un agente en `feat/pestanas-web`.
+
+**Qué es:** una barra de pestañas arriba, en `/pestanas`. Cada pestaña es la página de siempre, viva, en un iframe del mismo sitio: volver a ella no la recarga ni pierde lo escrito. Se descartó recordar solo la dirección, porque recarga al volver. Las reglas (tope de 6, orden, qué se guarda) son las de `desktop/pestanas.js`, compartidas con Windows.
+
+**Quién (supuesto, por confirmar con el dueño):** solo administradores, solo en computadora, con interruptor por persona en Personalizar, apagado de fábrica. Se guarda en la fila `hub_order` de `user_prefs`. Apagado, la web es la de siempre. Nunca dentro de las apps de Windows y Android.
+
+**Seguridad:** el marco no da datos ni acceso: cada pestaña pasa por el servidor como cualquier página, y `/pestanas` comprueba allí administrador real, sin suplantación e interruptor puesto. No se tocan las cabeceras: nadie de fuera puede enmarcar el sitio. Si una pestaña acaba en el login o cambia la persona, se deja el marco entero: tapa y se va él, una vez, y las pestañas solo dejan de escribir.
+
+**La pestaña tapada** se declara oculta, y lo que ya se paraba en segundo plano se para. Sus canales en vivo siguen abiertos. Las marcas de «ya me recargué» son de cada pestaña, porque los iframes comparten `sessionStorage`.
+
+**Límites:** Ctrl+T, Ctrl+W y Ctrl+Tab son del navegador. No comprobado: Supabase real, clic en un aviso del sistema, compartir pantalla ni imprimir de verdad.
+
+## D-NEXT · Escritorio 1.7.7: pestañas con nombre desde el principio, sin «Cargando…» (2026-12-28, sin migración)
+Las pestañas guardadas nacen con el nombre de su ruta y se cargan de una en una después de la principal. Un fallo se reintenta una vez; la de fondo dice «no cargó» y se recupera al tocarla o al volver la red. Con poca memoria se quedan en pausa. La parte web ya está publicada; el paquete de Windows se sube a la tienda cuando el dueño pruebe la copia.
+
+## D-NEXT — Notification Center para todos, y las tardanzas al gerente de la tienda (2026-12-28, migraciones 466 y 467)
+
+**Pidió el dueño (2026-12-28):** «que cada quien vea lo suyo» y que los avisos de quien llega tarde «se nos quiten y le caigan a los store manager de cada tienda».
+
+**Cambia:** «el Notification Center es solo del admin» (2026-12-08, PR #1118). Desde hoy lo abren todos; Settings sigue siendo solo del admin.
+
+1. **Cada quien lo suyo.** La base ya daba a cada persona solo sus avisos. El centro quita además los de una app que ya no tiene. Los de Time Tracker, RR. HH. y ayuda se ven siempre: casi ningún gerente tiene la app de Time Tracker.
+2. **Settings.** Quien no es admin no la ve ni la descarga. La 466 cierra también su lectura en la base (la podía leer cualquiera con sesión; cambiarla ya era solo del admin).
+3. **Chofer.** Desde la campana de Entregas el centro se abre encima, sin salir: su GPS y su turno viven en esa pantalla.
+4. **Teléfono limitado.** No se ofrece «Abrir en…» hacia una app que ahí está bloqueada.
+5. **Tardanzas** (`mgr_late`, `mgr_away_overdue`, `mgr_forgot_clockout`): solo al gerente de la tienda del empleado (`lib/clockin/gerentes-de-tienda.ts`). Tienda: la de su ficha de Time Tracker y, sin ella, la del hub. Gerente: rol `manager` del hub en esa tienda o entre sus visibles, o nivel manager de Time Tracker con esa tienda. Varios gerentes: todos. Nunca un admin, alguien de baja ni el propio tarde.
+6. **Sin gerente que lo reciba:** no va a nadie. El admin lo ve en Settings, con el motivo.
+7. **Al publicar** no se repite lo que ese día ya salió a los administradores; solo cuentan sus filas. Si no se puede leer quién es gerente o qué salió ya, el aviso espera a la vuelta siguiente.
+8. **467.** En `clockin.notifications` cada quien lee lo suyo y lo marca leído; ya no puede crear, borrar ni reescribir avisos. Antes, quien llegaba tarde podía crear una fila a su nombre.
+
+**No cambia:** horas extra, nómina por aprobar, salida automática, fuera de la tienda, sin almuerzo y tiempo libre.
+
+## D-NEXT · Time Tracker: la cola sin conexión sabe de quién es cada cosa (2026-12-27, sin migración)
+**Qué pasaba:** la cola es del navegador y sus parches no decían de quién eran. Si entraba otra persona, se mandaban con su sesión, la base no encontraba la fila, eso se leía como «ya no hay fila viva» y el parche se borraba: tiempo perdido.
+**Ahora:** cada parche lleva su dueño y las capturas usan el que ya traían. Solo sale lo de quien tiene la sesión en ese momento. Lo de otra persona espera a que vuelva: no se borra, no estorba y no sale en el aviso de la esquina. Los descartes se cuentan por persona.
+**Los parches de antes, sin dueño:** se pregunta a la base de quién es la fila. Si es de quien está dentro, sale; si no se ve, espera sin atribuírselo a nadie.
+**También:** guardar el resultado de un envío podía borrar un parche llegado mientras tanto; ahora se relee la cola.
+**Límite:** si la jornada se cierra en la base antes de que vuelva su dueño, su parche se descarta y se le cuenta, como ya pasaba (D-241).
+**No comprobado:** con la base real ni con un cambio de usuario real.
+
+## D-NEXT · Entregas: formulario de orden nueva, lo de la junta del 2026-12-28 (sin migración)
+
+- Una Intertienda de stock se lee «Stock para tienda» / «Stock for store» en el formulario, el encabezado, la lista de Órdenes y su filtro, el comprobante, la hoja de ruta y el Gestor (cambia el rótulo de D-1174, D-1255 y el «Stock» del Gestor del 2026-12-21). La SO de una factura y la «Intertienda · Customer» se quedan como estaban. Solo texto: se guarda, se filtra y se exporta `Intertienda`.
+- En Customer Sales Order, quien no es de ventas elige al vendedor (obligatorio, sin rellenar). La factura y sus SO quedan a nombre del elegido.
+- Office (`accounting`) y Office Manager (`manager`) abren una orden nueva en Customer Sales Order y lo pueden cambiar (cambia D-084).
+- Ventas elige entre Customer Invoice, Customer Sales Order y Other. Una orden que ya es Transfer, Stock para tienda o Supplier conserva su tipo. Es solo el desplegable; la base no lo impide.
+- La lista roja «Faltan (n)» sale cerrada y se abre sola si el envío se para.
+- El cuadro de franjas no sale con «todo el día» ni en Stock para tienda (cambia D-657).
+- La regla de la fecha inicial (hoy antes de las 12, mañana después) no va aquí: falta que el dueño la confirme. Stock para tienda abre en mañana.
+- **No comprobado:** guardar una orden en la base real.

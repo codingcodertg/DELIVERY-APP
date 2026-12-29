@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ARCHIVOS_POR_MENSAJE, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO, type CodigoDeError, type FuenteDelChat, type Senal } from "./contrato";
+import { ARCHIVOS_POR_MENSAJE, FIJADOS_POR_CONVERSACION, GUARDADOS_POR_PERSONA, SIN_PARTE_2, TAMANO_MAXIMO_DE_ARCHIVO, type CodigoDeError, type FuenteDelChat, type Senal } from "./contrato";
 import { GRUPOS_DE_EMOJI } from "./reacciones";
 import { escribeOtraPersona, fuenteDeMemoria, provocaEnLaParte2, rastroDeArchivos } from "./fuente-memoria";
 
@@ -247,6 +247,17 @@ describe("mis avisos (450)", () => {
     await f.preferencias(v.conversacion_id, { avisos: "nada" });
     expect((await canal(f, "ventas")).avisos).toBe("nada");
   });
+  it("favorita y sección: la sección se guarda como en la base (sin espacios en los bordes, 60 letras, vacía es ninguna)", async () => {
+    const f = nueva();
+    const { conversacion_id: c } = await canal(f, "ventas");
+    const queda = async (x: Parameters<FuenteDelChat["preferencias"]>[1]) => { await f.preferencias(c, x); const { destacado, seccion } = await canal(f, "ventas"); return { destacado, seccion }; };
+    expect(await queda({ seccion: "  Obras  " })).toEqual({ destacado: false, seccion: "Obras" });
+    expect(await queda({ destacado: true })).toEqual({ destacado: true, seccion: "Obras" });
+    expect((await queda({ seccion: "x".repeat(80) })).seccion).toHaveLength(60);
+    expect((await queda({ seccion: "   " })).seccion).toBeNull();
+    await queda({ seccion: "Obras" });
+    expect(await queda({ seccion: null, destacado: false })).toEqual({ destacado: false, seccion: null });
+  });
 });
 
 describe("directos y canales", () => {
@@ -341,7 +352,7 @@ const TODO = Number.MAX_SAFE_INTEGER;
 
 describe("parte 2: qué hay", () => {
   it("todo, salvo con ?parte2=falta o sin red; nunca lanza", async () => {
-    expect(await nueva().capacidades()).toEqual({ hilos: true, reacciones: true, archivos: true, buscar: true });
+    expect(await nueva().capacidades()).toEqual({ hilos: true, reacciones: true, archivos: true, buscar: true, fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: true });
     vi.stubGlobal("window", { location: { search: "?parte2=falta" } });
     expect(await fuenteDeMemoria().capacidades()).toEqual(SIN_PARTE_2);
     vi.stubGlobal("navigator", { onLine: false });
@@ -609,5 +620,163 @@ describe("parte 2: buscar", () => {
     const todos = await f.mensajes(v, { limite: 500 });
     const medio = todos[100];
     expect((await f.mensajesAlrededor(v, medio.seq, 3)).map((m) => m.id)).toEqual(todos.slice(97, 104).map((m) => m.id));
+  });
+});
+
+// ---- Fase 3 · 1B ----------------------------------------------------------------------------------------------------
+describe("1B: qué hay", () => {
+  it("con ?parte3=falta, o sin la parte 2, sus funciones no existen; lo demás sigue", async () => {
+    vi.stubGlobal("window", { location: { search: "?parte3=falta" } });
+    const f = fuenteDeMemoria();
+    vi.unstubAllGlobals();
+    expect(await f.capacidades()).toEqual({ ...SIN_PARTE_2, hilos: true, reacciones: true, archivos: true, buscar: true });
+    for (const x of [f, nueva({ parte2: "falta" })]) {
+      const v = await ventasDe(x);
+      await manda(x, v, 1);
+      for (const p of [x.fijados(v), x.fijar(id(1), true), x.guardados(), x.guardar(id(1), true), x.guardadoHecho(id(1), true), x.buscarConFiltros({ texto: "piso" }), x.actividad(), x.archivosDe(v)]) await dice(p, "no-disponible");
+      await x.borrar(id(1));
+    }
+  });
+});
+
+describe("1B: fijar", () => {
+  it("la siembra trae dos; fijar y soltar señala una vez, y repetir no falla ni señala", async () => {
+    const f = nueva(), v = await ventasDe(f), oidas: Senal[] = [];
+    expect((await f.fijados(v)).map((x) => !!x.mensaje)).toEqual([true, true]);
+    await manda(f, v, 1); await luego();
+    f.escuchar((s) => oidas.push(s));
+    await f.fijar(id(1), true); await f.fijar(id(1), true);
+    expect((await f.fijados(v))[0]).toMatchObject({ mensaje_id: id(1), conversacion_id: v, fijado_por: (await f.acceso()).yo, mensaje: { cuerpo: "texto 1" } });
+    await f.fijar(id(1), false); await f.fijar(id(1), false); await luego();
+    expect(oidas).toEqual(Array(2).fill({ t: "fijados", c: v }));
+    expect(await f.fijados(v)).toHaveLength(2);
+  });
+  it("en anuncios solo el admin; ni sin ser miembro, ni en una archivada, ni lo que no existe", async () => {
+    const f = nueva({ como: "ventas" }), a = (await canal(f, "anuncios")).conversacion_id, m = (await f.mensajes(a))[0];
+    await dice(f.fijar(m.id, true), "sin-permiso");
+    await nueva().fijar(m.id, true);   // la misma siembra: los mismos ids
+    await dice(f.fijar((await f.mensajes((await canal(f, "feria-del-verano")).conversacion_id))[0].id, true), "no-valido");
+    await dice(f.fijar("no-existe", true), "sin-permiso");
+    const e = (await canal(f, "entregas-hoy")).conversacion_id;
+    await f.salir(e);
+    await dice(f.fijar((await f.mensajes(e))[0].id, true), "sin-permiso");
+    expect(await f.fijados(e)).toEqual([]);
+  });
+  it("cincuenta y ni uno más; al borrar uno deja de estar fijado y cabe otro", async () => {
+    const f = nueva(), g = (await canal(f, "general")).conversacion_id;
+    for (let n = 1; n <= FIJADOS_POR_CONVERSACION + 1; n++) { reloj += 2000; await manda(f, g, n); }
+    for (let n = 1; n <= FIJADOS_POR_CONVERSACION; n++) await f.fijar(id(n), true);
+    await dice(f.fijar(id(51), true), "no-valido");
+    await f.fijar(id(1), true);
+    await f.borrar(id(1));
+    await f.fijar(id(51), true);
+    const ids = (await f.fijados(g)).map((x) => x.mensaje_id);
+    expect([ids.length, ids.includes(id(1)), ids.includes(id(51))]).toEqual([50, false, true]);
+    await dice(f.fijar(id(1), true), "sin-permiso");
+  });
+});
+
+describe("1B: guardar", () => {
+  it("por hacer y hecho, por páginas, y repetir «hecho» conserva la fecha", async () => {
+    const f = nueva(), v = await ventasDe(f);
+    expect((await f.guardados()).map((x) => !!x.hecho_en)).toEqual([false, true]);
+    await manda(f, v, 1); await f.guardar(id(1), true); await f.guardar(id(1), true);
+    const [uno] = await f.guardados({ limite: 1 });
+    expect(uno).toMatchObject({ mensaje_id: id(1), hecho_en: null, mensaje: { cuerpo: "texto 1" } });
+    expect((await f.guardados({ antes: uno.guardado_en })).map((x) => x.mensaje_id)).not.toContain(id(1));
+    await f.guardadoHecho(id(1), true);
+    const hecho = (await f.guardados({ hecho: true })).find((x) => x.mensaje_id === id(1))!.hecho_en;
+    reloj += 5000; await f.guardadoHecho(id(1), true);
+    expect((await f.guardados({ hecho: true })).find((x) => x.mensaje_id === id(1))!.hecho_en).toBe(hecho);
+    // guardar otra vez algo hecho lo devuelve a «por hacer», con su fecha de guardado
+    reloj += 5000; await f.guardar(id(1), true);
+    expect((await f.guardados({ hecho: false })).find((x) => x.mensaje_id === id(1))).toMatchObject({ hecho_en: null, guardado_en: uno.guardado_en });
+    await f.guardadoHecho(id(1), true);
+    await f.guardadoHecho(id(1), false);
+    expect((await f.guardados({ hecho: false })).map((x) => x.mensaje_id)).toContain(id(1));
+    await f.borrar(id(1));
+    expect((await f.guardados()).map((x) => x.mensaje_id)).not.toContain(id(1));
+  });
+  it("lo que dejo de poder leer no se ve ni se cambia, no quita sitio, y se puede quitar", async () => {
+    const f = nueva(), yo = (await f.acceso()).yo!, g = (await canal(f, "gerencia")).conversacion_id, m = (await f.mensajes(g))[0].id;
+    await f.guardar(m, true);
+    await f.cambiarMiembros(g, [], [yo]);
+    expect((await f.guardados()).map((x) => x.mensaje_id)).not.toContain(m);
+    await dice(f.guardadoHecho(m, true), "sin-permiso"); await dice(f.guardar(m, true), "sin-permiso");
+    await f.cambiarMiembros(g, [yo], []);
+    expect((await f.guardados()).map((x) => x.mensaje_id)).toContain(m);
+    await f.cambiarMiembros(g, [], [yo]);
+    await f.guardar(m, false); await f.guardar("no-existe", false);
+    await f.cambiarMiembros(g, [yo], []);
+    expect((await f.guardados()).map((x) => x.mensaje_id)).not.toContain(m);
+  });
+  it("quinientos y ni uno más", async () => {
+    const f = nueva(), v = await ventasDe(f), faltan = GUARDADOS_POR_PERSONA - (await f.guardados()).length;
+    for (let n = 1; n <= faltan + 1; n++) { reloj += 2000; await manda(f, v, n); }
+    for (let n = 1; n <= faltan; n++) await f.guardar(id(n), true);
+    await dice(f.guardar(id(faltan + 1), true), "no-valido");
+    await f.guardar(id(1), false); await f.guardar(id(faltan + 1), true);
+  });
+});
+
+describe("1B: buscar con filtros", () => {
+  it("cada filtro y todos juntos; «desde» entra y «hasta» no; «meta» viene; sin nada, nada", async () => {
+    const f = nueva(), g = (await canal(f, "general")).conversacion_id, yo = (await f.acceso()).yo!, H = 3600_000, en = (h: number) => new Date(AHORA + h * H).toISOString();
+    reloj = AHORA + H; await manda(f, g, 1, { cuerpo: "calabaza uno", formato: true });
+    reloj = AHORA + 2 * H; await manda(f, g, 2, { cuerpo: "calabaza dos" });
+    const de = async (x: Parameters<FuenteDelChat["buscarConFiltros"]>[0]) => (await f.buscarConFiltros(x)).map((r) => r.mensaje_id);
+    expect(await de({ desde: en(1) })).toEqual([id(2), id(1)]);
+    expect(await de({ desde: en(1), hasta: en(2) })).toEqual([id(1)]);
+    expect(await de({ texto: "CALAB", autor_id: yo, conversacion_id: g, desde: en(2), hasta: en(3) })).toEqual([id(2)]);
+    expect(await de({ texto: "calabaza", autor_id: await por(f, "Carla Muestra") })).toEqual([]);
+    expect((await f.buscarConFiltros({ texto: "calabaza uno" }))[0]).toMatchObject({ meta: { f: 1 }, tipo: "normal" });
+    for (const nada of [{}, { texto: " " }, { antes: 5 }, { texto: "a", conversacion_id: g }, { texto: "¿?", autor_id: yo }]) expect(await de(nada)).toEqual([]);
+    const carla = await por(f, "Carla Muestra"), suyos = await f.buscarConFiltros({ autor_id: carla, limite: 2 });
+    expect(suyos.every((r) => r.autor_id === carla)).toBe(true);
+    expect((await f.buscarConFiltros({ autor_id: carla, limite: 2, antes: suyos[1].seq })).map((r) => r.seq)[0]).toBeLessThan(suyos[1].seq);
+  });
+  it("nada de un privado ajeno, ni pidiéndolo por su id", async () => {
+    const g = (await canal(nueva(), "gerencia")).conversacion_id, f = nueva({ como: "chofer" });
+    expect(await f.buscarConFiltros({ conversacion_id: g })).toEqual([]);
+    expect((await f.buscarConFiltros({ desde: "2020-01-01T00:00:00Z", limite: 100 })).some((r) => r.conversacion_id === g)).toBe(false);
+  });
+});
+
+describe("1B: actividad", () => {
+  it("la siembra trae las tres clases, de lo más nuevo a lo más viejo; nada mío", async () => {
+    const f = nueva(), yo = (await f.acceso()).yo, a = await f.actividad({ limite: 100 });
+    expect([...new Set(a.map((x) => x.clase))].sort()).toEqual(["mencion", "reaccion", "respuesta"]);
+    expect(a.map((x) => x.creado_en)).toEqual(a.map((x) => x.creado_en).sort().reverse());
+    expect(a.every((x) => x.de !== yo && x.mensaje?.id === x.mensaje_id && (x.clase === "reaccion") === !!x.emoji)).toBe(true);
+  });
+  it("una respuesta que además me nombra sale una vez; una reacción de ahora a algo viejo sale primera; por páginas no se pierde nada", async () => {
+    const f = nueva();
+    reloj += 60_000; provocaEnLaParte2(f, "mencion");
+    const [x] = await f.actividad();
+    expect(x.clase).toBe("mencion");
+    expect((await f.actividad({ limite: 100 })).filter((y) => y.mensaje_id === x.mensaje_id)).toHaveLength(1);
+    const v = await ventasDe(f);
+    await manda(f, v, 1); reloj += 60_000; provocaEnLaParte2(f, "hilo"); reloj += 60_000; provocaEnLaParte2(f, "reaccion");
+    expect((await f.actividad())[0]).toMatchObject({ clase: "reaccion", mensaje_id: id(1), emoji: "🎉" });
+    const entera = await f.actividad({ limite: 100 }), pag: typeof entera = [];
+    for (let antes: string | undefined; ;) { const p = await f.actividad({ antes, limite: 2 }); if (!p.length) break; pag.push(...p); antes = p.at(-1)!.creado_en; }
+    expect(pag).toEqual(entera);
+    await f.borrar(id(1));
+    expect((await f.actividad())[0].clase).toBe("respuesta");
+  });
+});
+
+describe("1B: los archivos de una conversación", () => {
+  it("los más nuevos primero, los de un mensaje en su orden, y por páginas ni repite ni salta; lo borrado y lo ajeno, no", async () => {
+    const f = nueva(), v = await ventasDe(f), sube = () => f.subirArchivo(v, new Blob(["abc"], { type: "image/png" }), { nombre: "f.png", tipo: "image/png" });
+    await f.enviar({ conversacion_id: v, cuerpo: "", id: id(1), adjuntos: [await sube(), await sube(), await sube()] });
+    const todos = await f.archivosDe(v);
+    expect(todos.map((a) => [a.mensaje_id === id(1), a.orden])).toEqual([[true, 0], [true, 1], [true, 2], [false, 0], [false, 0]]);
+    const pag: typeof todos = [];
+    for (;;) { const p = await f.archivosDe(v, { tras: pag.at(-1), limite: 2 }); if (!p.length) break; pag.push(...p); }
+    expect(pag).toEqual(todos);
+    await f.borrar(id(1));
+    expect(await f.archivosDe(v)).toHaveLength(2);
+    expect(await nueva({ como: "chofer" }).archivosDe((await canal(f, "gerencia")).conversacion_id)).toEqual([]);
   });
 });

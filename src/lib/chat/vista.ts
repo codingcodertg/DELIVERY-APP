@@ -355,7 +355,10 @@ export function ponMencion(texto: string, desde: number, cursor: number, nombre:
 /** De las personas elegidas con @, las que siguen escritas en el texto. Dos con el mismo nombre: tantas como veces salga. */
 export function mencionesDelTexto(texto: string, elegidas: readonly Mencionada[]): string[] {
   const unicas = [...new Map(elegidas.map((e) => [e.id, e])).values()];
-  const escritas = conMenciones(texto, ordenDeMenciones(unicas, ""), "");
+  // Para los nombres «_» es una letra: la marca de cursiva pegada a un nombre («_@Ana_», formato.ts) lo escondería y esa persona
+  // no recibiría su aviso. Se cambia por un espacio, que ocupa lo mismo.
+  const sinCursiva = texto.replace(/(?<![\p{L}\p{N}\p{M}_])_(?=@)|(?<=[\p{L}\p{N}\p{M}])_(?![\p{L}\p{N}\p{M}_@])/gu, " ");
+  const escritas = conMenciones(sinCursiva, ordenDeMenciones(unicas, ""), "");
   const out: string[] = [];
   for (const nombre of new Set(unicas.map((e) => e.nombre))) {
     const veces = escritas.filter((x) => x.clase === "mencion" && x.texto === "@" + nombre).length;

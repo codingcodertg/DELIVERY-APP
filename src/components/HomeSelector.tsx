@@ -18,13 +18,14 @@ import { veAppsParaInstalar } from "@/lib/hub-apps";
 import { RUTA_PERSONALIZAR } from "@/lib/personalizar";
 import { RUTA_MAPA_DE_LA_EMPRESA, veElMapa } from "@/lib/mapa-de-apps";
 import { guardaOrdenDelHub, leeOrdenDelHub, puedeOrdenarElHub, tarjetasDelHub } from "@/lib/orden-del-hub";
+import { safeToReload } from "@/lib/app-update";
+import { equipoConPestanas } from "@/lib/pestanas-web/guion";
+import { comoEnLaFila } from "@/lib/pestanas-web/preferencia";
 import { colocaColumna } from "@/lib/orden-de-columnas";
 import type { ClienteDePrefs } from "@/lib/user-prefs";
 import type { IdDeTema, ModoDelTema, TemaActivo } from "@/lib/temas-del-hub";
 import { FondoDelTema, MarcaDelTema, SaludoDelTema, TarjetaDelTema } from "@/components/hub/AdornosDelTema";
 
-/** El Notification Center es solo del admin (2026-12-08). */
-const veNotificationCenter = (p: Profile) => p.role === "admin";
 
 /** Reached by someone with 2+ modules, OR with a hub tool visible to them
  * (D-056) — see src/app/home/page.tsx for the exact gate. */
@@ -50,7 +51,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [tarjeta]);
-  // Las apps de esta persona, el Notification Center incluido (el admin). La misma lista decide dónde se puede caer al entrar.
+  // Las apps de esta persona, el Notification Center incluido. La misma lista decide dónde se puede caer al entrar.
   const available = appsDelHub(me, soloApps);
   // `suplantando` lo decide el servidor (home/page.tsx) y solo lo miran las herramientas del admin real.
   const tools = herramientasDelLanzador(HUB_TOOLS.filter((tool) => tool.visible({ ...me, suplantando })));
@@ -70,11 +71,13 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
   useEffect(() => {
     if (!puedeOrdenarElHub(me)) { setOrdenListo(true); return; }
     let vivo = true;
-    void leeOrdenDelHub(createClient() as unknown as ClienteDePrefs, me.id, (k) => { try { return window.localStorage.getItem(k); } catch { return null; } })
+    void leeOrdenDelHub(createClient() as unknown as ClienteDePrefs, me.id, (k) => { try { return window.localStorage.getItem(k); } catch { return null; } },
+      // Las pestañas de la web van en la misma fila: este navegador se pone como el admin eligió.
+      (fila) => { if (vivo && !suplantando && process.env.NEXT_PUBLIC_LOCAL_MODE !== "true" && equipoConPestanas(window)) comoEnLaFila({ fila, local: localStorage, sesion: sessionStorage, ahora: Date.now(), libre: safeToReload(document), recarga: () => window.location.reload() }); })
       .then((o) => { if (vivo) setOrden(o); })
       .finally(() => { if (vivo) setOrdenListo(true); });
     return () => { vivo = false; };
-  }, [me]);
+  }, [me, suplantando]);
   // La tarjeta del mapa de la empresa entra en la misma lista y se arrastra igual (el admin, 2026-11-05: «Allow me to
   // reorder map as well»); mientras nadie la mueva, sigue primera.
   const tarjetas = tarjetasDelHub(available, orden, veElMapa(me));
@@ -159,7 +162,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
             <div className="modal hub-tarjeta" role="dialog" aria-modal="true" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
               {tarjeta === "perfil"
                 ? <ProfileView id={me.id} nombre={me.full_name} correo={cuenta?.correo ?? null} usuario={cuenta?.usuario ?? null} onCerrar={() => setTarjeta(null)} onPersonalizar={() => setTarjeta("personalizar")} />
-                : <Personalizador onCerrar={() => setTarjeta(null)} yo={me} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} temaSiSeFuerza={temaSiSeFuerza} />}
+                : <Personalizador onCerrar={() => setTarjeta(null)} yo={me} suplantando={suplantando} modoDelTema={me.role === "admin" && !suplantando ? modoDelTema : undefined} temaSiSeFuerza={temaSiSeFuerza} />}
             </div>
           </div>
         )}
@@ -171,7 +174,7 @@ export function HomeSelector({ me, suplantando = false, cuenta, soloApps = null,
           <span style={{ flex: 1 }}>{t("Which one do you want to open?", "¿Cuál quieres abrir?")}</span>
           {/* D-NEXT: la campana general del hub, en la fila de «¿Cuál quieres abrir?» (no flotando en una esquina, y sin
               chocar con la cuenta atrás de Navidad). Abre el mismo centro con los avisos de todas las apps, en tarjeta. */}
-          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} esAdmin={veNotificationCenter(me)} /></div>
+          <div className="hub-campana" data-hub-campana><CampanaPropia appActual="hub" demoYo={me.id} /></div>
           {puedeOrdenarElHub(me) && (
             <button type="button" className={ordenando ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"} data-hub-ordenar onClick={() => setOrdenando((v) => !v)}>
               {ordenando ? t("Done", "Listo") : t("↕ Reorder", "↕ Reordenar")}

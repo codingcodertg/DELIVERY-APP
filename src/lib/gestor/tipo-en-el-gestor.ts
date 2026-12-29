@@ -1,4 +1,4 @@
-import { esIntertiendaCliente, type Bilingue } from "@/lib/intertienda-cliente";
+import { esIntertiendaCliente, TEXTO_DEL_SUBTIPO, type Bilingue } from "@/lib/intertienda-cliente";
 import { orderTypeRule, type OrderTypeRules } from "@/lib/required";
 import type { Delivery } from "@/lib/types";
 
@@ -17,7 +17,7 @@ export type OrdenConTipo = Pick<Partial<Delivery>, "order_type" | "sales_order_o
 
 export const TEXTO_DEL_TRASLADO: Record<TipoDeTraslado, Bilingue> = {
   "Sales order": { en: "Sales order", es: "Orden de venta" },
-  Stock: { en: "Stock", es: "Stock" },
+  Stock: TEXTO_DEL_SUBTIPO.stock, // «Stock para tienda» (dueño, 2026-12-28); el VALOR sigue siendo «Stock»
 };
 
 /** ¿Su tipo es el de Intertienda? Por su nombre, o por las banderas de Ajustes si se renombró (de tienda a tienda, a la que pide). */
@@ -45,6 +45,22 @@ export const etiquetaDelTipoEnElGestor = (valor: unknown, lang: "en" | "es"): st
 
 /** Lo que pinta la celda y se imprime en la hoja de ruta. */
 export const tipoEnElGestor = (d: OrdenConTipo, reglas: OrderTypeRules | undefined, lang: "en" | "es"): string => etiquetaDelTipoEnElGestor(valorDelTipoEnElGestor(d, reglas), lang);
+
+/**
+ * Fuera del Gestor (Órdenes, encabezado, comprobante): solo la de stock cambia de nombre, a «Stock para tienda» (dueño,
+ * 2026-12-28). La SO de una factura y lo demás se leen con su `order_type`. Nunca para guardar, exportar ni comparar.
+ */
+export const tipoQueSeLee = (d: OrdenConTipo, reglas: OrderTypeRules | undefined, lang: "en" | "es"): string =>
+  tipoDeTraslado(d, reglas) === "Stock" ? TEXTO_DEL_SUBTIPO.stock[lang] : (d.order_type ?? "");
+
+/**
+ * El rótulo de un valor en el filtro de «Tipo» de Órdenes. El valor es el `order_type` de siempre (los filtros guardados
+ * valen igual), así que «Intertienda» trae el stock y también las SO de factura: si hay de las dos, dice los dos nombres.
+ */
+export function etiquetaDelFiltroDeTipo(valor: unknown, filas: readonly OrdenConTipo[], reglas: OrderTypeRules | undefined, lang: "en" | "es"): string {
+  const crudo = String(valor ?? "");
+  return [...new Set(filas.filter((d) => (d.order_type ?? "") === crudo).map((d) => tipoQueSeLee(d, reglas, lang)))].sort((a, b) => (a === crudo ? 1 : b === crudo ? -1 : 0)).join(" / ") || crudo || "—";
+}
 
 /** Las columnas de Órdenes tal como las usa el Gestor: las mismas, con la de «Tipo» leída de esta manera (celda, orden y filtro). */
 export function columnasDeOrdenesEnElGestor<C extends { key: string; value: unknown; cell: unknown }>(columnas: readonly C[], reglas: OrderTypeRules | undefined, lang: "en" | "es"): C[] {

@@ -5,6 +5,7 @@ import { stageLabel } from "@/lib/constants";
 import { fmtDate, fmtDateTime, fmtMilitary, fmtMoney, fmtWindows, orderLabel } from "@/lib/utils";
 import { rutaPorChofer, SIN_CHOFER } from "@/lib/ruta-del-dia";
 import { facturasDeLaOrden } from "@/lib/agregar-material";
+import { tipoQueSeLee } from "@/lib/gestor/tipo-en-el-gestor";
 
 /** Escapa texto para HTML, también dentro de un atributo entre comillas (auditoría 2026-12-14, hallazgo 3). */
 export function escHtml(s: unknown): string {
@@ -133,7 +134,7 @@ export function htmlDelComprobante(d: Delivery, settings: Settings, users: Profi
 
     <h2>${T("Order", "Orden")}</h2>
     <div class="cols"><div><table>
-      ${row(T("Type", "Tipo"), d.order_type || "")}
+      ${row(T("Type", "Tipo"), tipoQueSeLee(d, settings.order_type_rules, lang))}
       ${row(T("SO #", "SO #"), d.so_num || "")}
       ${row(T("PO #", "PO #"), d.po2 || "")}
       ${row(T("Invoice #", "Factura #"), facturasDeLaOrden(d).join(", "))}

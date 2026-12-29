@@ -84,12 +84,16 @@ export function leeEnvio(x: unknown): Envio | null {
   const adjuntos = leeAdjuntos(x.adjuntos, x.conversacion_id);
   const registros = validaRegistros(x.registros);
   if (!adjuntos || !registros) return null;
+  // Fase 3: las dos marcas de `meta` (meta.ts). Con otra forma se rechaza el envío entero, como todo lo demás.
+  const { formato = false, reenviado_de = null } = x;
+  if (typeof formato !== "boolean" || (reenviado_de !== null && !esId(reenviado_de))) return null;
   const cuerpo = leeCuerpo(x.cuerpo, adjuntos.length > 0);
   // Lo de la parte 2 solo aparece si viene: un envío de la parte 1 sale de aquí exactamente como antes.
   return cuerpo === null ? null : {
     conversacion_id: x.conversacion_id, id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}),
     ...(hilo_de ? { hilo_de } : {}), ...(tambien_al_canal ? { tambien_al_canal } : {}), ...(adjuntos.length ? { adjuntos } : {}),
     ...(registros.length ? { registros } : {}),
+    ...(formato ? { formato } : {}), ...(reenviado_de ? { reenviado_de: reenviado_de.toLowerCase() } : {}),
   };
 }
 
@@ -97,6 +101,7 @@ export function leeAccionDeMensaje(x: unknown): AccionDeMensaje | null {
   if (!esObjeto(x) || !esId(x.id)) return null;
   if (x.accion === "borrar") return { accion: "borrar", id: x.id };
   if (x.accion === "reaccionar") return esEmoji(x.emoji) ? { accion: "reaccionar", id: x.id, emoji: x.emoji } : null;
+  if (x.accion === "fijar") return typeof x.fijar === "boolean" ? { accion: "fijar", id: x.id, fijar: x.fijar } : null;
   if (x.accion !== "editar" || !esListaOpcional(x.menciones)) return null;
   const cuerpo = leeCuerpo(x.cuerpo);
   return cuerpo === null ? null : { accion: "editar", id: x.id, cuerpo, ...(x.menciones ? { menciones: x.menciones } : {}) };

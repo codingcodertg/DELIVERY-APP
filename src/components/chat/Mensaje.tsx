@@ -5,7 +5,8 @@ import { LARGO_MAXIMO_DE_MENSAJE, type Mensaje, type Persona, type ResumenDeHilo
 import { fuenteDelChat } from "@/lib/chat/fuente";
 import { cuantasNuevas, cuantasRespuestas, enLineaPrincipal, raizDe } from "@/lib/chat/hilos";
 import { avisoDelBot, esDelBot, masOrdenes } from "@/lib/chat/bot";
-import { leeRegistros, metaDeRegistros, textoVisible } from "@/lib/chat/registros";
+import { conFormato, metaDelEnvio } from "@/lib/chat/meta";
+import { leeRegistros, textoVisible } from "@/lib/chat/registros";
 import { horaDe, mencionesDelTexto, textoDeError, troceaCuerpo, ultimaRespuesta } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
@@ -13,8 +14,12 @@ import { CampoConMenciones, largoDe, type Borrador } from "./CuadroDeEscribir";
 import { Dialogo, Fallo, Foto, Icono, Pregunta, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
 import { FotoDelBot, MarcaDeBot, ResumenDelBot, textoQueSeLee } from "./bot/MensajeDelBot";
 import type { Pendiente } from "./estado/reductor";
+import { TextoConFormato } from "./formato/TextoConFormato";
 import { HUECOS } from "./HuecosDeLaParte2";
 import { FilaDeReacciones, QuienReacciono, ReaccionesRapidas, SelectorDeEmoji } from "./Reacciones";
+import { MarcasDeEncontrar, useAccionesDeEncontrar } from "./encontrar/acciones";
+import { DeDondeViene } from "./reenviar/DeDondeViene";
+import { Reenviar, sePuedeReenviar } from "./reenviar/Reenviar";
 import { TarjetasDelMensaje } from "./registros/TarjetasDelMensaje";
 import { alGuardarLaEdicion } from "./registros/vista-de-registros";
 
@@ -46,6 +51,8 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   const [hoja, setHoja] = useState<Mensaje | null>(null);
   const [borrando, setBorrando] = useState<Mensaje | null>(null);
   const [eligiendo, setEligiendo] = useState<Mensaje | null>(null);
+  const deEncontrar = useAccionesDeEncontrar(c, p);   // fase 3 (1B): fijar y guardar para después
+  const [reenviando, setReenviando] = useState<Mensaje | null>(null);
 
   const reacciono = hay.reacciones && p.soyMiembro && !p.archivada;
   const reacciona = (m: Mensaje, emoji: string) => { hace.reaccionar(m, emoji).catch((e: unknown) => avisa(textoDe(e))); };
@@ -61,6 +68,8 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
     return [
       ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
       ...(textoVisible(m) ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
+      ...(sePuedeReenviar(m) ? [{ clave: "reenviar", icono: "reenviar" as const, texto: t("Forward", "Reenviar"), hace: () => setReenviando(m) }] : []),
+      ...deEncontrar(m),
       ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
       ...(puedoEditar(m, yo, p) ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
       ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
@@ -78,6 +87,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
           ))}
         </Dialogo>
       )}
+      {reenviando && <Reenviar m={reenviando} onCerrar={() => setReenviando(null)} />}
       {eligiendo && <SelectorDeEmoji m={eligiendo} onCerrar={() => setEligiendo(null)} onReaccionar={(e) => reacciona(eligiendo, e)} />}
       {borrando && (
         <Pregunta titulo={t("Delete this message?", "¿Borrar este mensaje?")} si={t("Delete", "Borrar")} onCerrar={() => setBorrando(null)} onSi={() => hace.borrar(c, borrando.id)}
@@ -133,7 +143,9 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
         {hay.hilos && m.hilo_de && (enHilo
           ? m.tambien_al_canal && <p className="chat-de-hilo">{t("Also sent to the conversation", "Enviado también a la conversación")}</p>
           : <button type="button" tabIndex={-1} className="chat-de-hilo" onClick={() => abreHilo(m.hilo_de!)}><Icono de="hilo" tam={14} /> {t("Replied in a thread", "Respondió en un hilo")}</button>)}
-        {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} />}
+        <MarcasDeEncontrar m={m} />
+        <DeDondeViene m={m} />
+        {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} formato={conFormato(m.meta)} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
         <ResumenDelBot a={aviso} />
         <TarjetasDelMensaje registros={registros} delBot={delBot} mas={masOrdenes(aviso, registros, t)} />
@@ -201,7 +213,8 @@ export function alMantener(d: Dedo, abre: () => void) {
 }
 
 /** El texto de un mensaje: SIEMPRE nodos de texto; solo una dirección http(s) se vuelve enlace. */
-const Texto = memo(function Texto({ cuerpo, menciones, yo, nombreDe, editado }: { cuerpo: string; menciones: readonly string[]; yo: string; nombreDe: (id: string) => string; editado: string | null }) {
+const Texto = memo(function Texto({ cuerpo, menciones, yo, nombreDe, editado, formato }: { cuerpo: string; menciones: readonly string[]; yo: string; nombreDe: (id: string) => string; editado: string | null; /** Nació con formato. Si no, sus asteriscos se ven. */ formato: boolean }) {
+  if (formato) return <TextoConFormato cuerpo={cuerpo} menciones={menciones} yo={yo} nombreDe={nombreDe} editado={editado} />;
   return (
     <p className="chat-texto">
       {troceaCuerpo(cuerpo, menciones.map((id) => ({ id, nombre: nombreDe(id) })), yo).map((x, i) => (
@@ -218,13 +231,13 @@ export function Saliendo({ p }: { p: Pendiente }) {
   const { t } = usePrefs();
   const { chat, yo, nombreDe } = useEntorno();
   const nombre = nombreDe(yo);
-  const meta = metaDeRegistros(p.registros ?? []), texto = textoVisible({ cuerpo: p.cuerpo, meta });
+  const meta = metaDelEnvio(p), texto = textoVisible({ cuerpo: p.cuerpo, meta });
   return (
     <li className={"chat-mensaje cabeza " + (p.estado === "fallo" ? "fallido" : "saliendo")}>
       <Foto nombre={nombre} url={chat.estado.personas.get(yo)?.avatar_url} />
       <div className="chat-mensaje-cuerpo">
         <p className="chat-mensaje-autor"><strong>{nombre}</strong> {p.estado === "enviando" && <span className="chat-nota">{t("Sending…", "Enviando…")}</span>}</p>
-        {texto && <Texto cuerpo={texto} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} />}
+        {texto && <Texto cuerpo={texto} menciones={p.menciones} yo={yo} nombreDe={nombreDe} editado={null} formato={conFormato(metaDelEnvio(p))} />}
         {!!p.adjuntos?.length && <p className="chat-nota">{p.adjuntos.length === 1 ? p.adjuntos[0].nombre : t(`${p.adjuntos.length} files`, `${p.adjuntos.length} archivos`)}</p>}
         <TarjetasDelMensaje registros={leeRegistros(meta)} />
         {p.estado === "fallo" && (
@@ -256,7 +269,7 @@ export function Edicion({ m, candidatos, onCerrar }: { m: Mensaje; candidatos: r
     <li className="chat-mensaje cabeza editando" data-unsaved="">
       <Foto nombre={m.autor_nombre} url={m.autor_id ? chat.estado.personas.get(m.autor_id)?.avatar_url : null} />
       <div className="chat-mensaje-cuerpo">
-        <CampoConMenciones borrador={b} onCambia={setB} candidatos={candidatos} onIntro={guarda} onEsc={onCerrar} etiqueta={t("Edit message", "Editar mensaje")} enfoca />
+        <CampoConMenciones borrador={b} onCambia={setB} candidatos={candidatos} onIntro={guarda} onEsc={onCerrar} etiqueta={t("Edit message", "Editar mensaje")} enfoca formato={conFormato(m.meta)} />
         <Fallo texto={error} />
         <div className="chat-edicion-pie">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCerrar}>{t("Cancel", "Cancelar")}</button>

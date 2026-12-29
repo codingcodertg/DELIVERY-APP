@@ -33,6 +33,7 @@ import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegre
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { opcionesDeTipo, pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, SUFIJO_IT_CLIENTE, TEXTO_DEL_SUBTIPO, textoDeLosPasos, valorDelTipo } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
+import { tipoQueSeLee } from "@/lib/gestor/tipo-en-el-gestor";
 import { puedeReprogramar } from "@/lib/reprogramar-orden";
 import { PedirAsignacion } from "@/components/PedirAsignacion";
 import { esRolQuePide, puedeDecidirSolicitudes } from "@/lib/solicitud-de-asignacion";
@@ -66,12 +67,12 @@ import { faltaParaAnular, motivoDeAnulacion, motivosDeAnulacion, pideTextoLibre 
 import { tiendasDelGrupo } from "@/lib/store-group";
 import { origenesPermitidos as origenesDelVendedor, origenFijo as origenFijoDelVendedor } from "@/lib/origen-libre";
 import { ordenDeMisTiendas, puedeBorrar } from "@/lib/deshacer-y-borrar";
-import { seOfreceLaVentana, ventanaDelOtroTipoDeDia, ventanaDeTodoElDia, ventanasOfrecidas } from "@/lib/delivery-windows";
+import { saleElCuadroDeFranjas, seOfreceLaVentana, ventanaDelOtroTipoDeDia, ventanaDeTodoElDia, ventanasOfrecidas } from "@/lib/delivery-windows";
 import { decisionAlConfirmar, hayQueAvisar, siguienteIndice, sugerenciasPara } from "@/lib/account-combobox";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { AddressInput } from "@/components/AddressInput";
 import { EtiquetaDeSO, FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
-import { tipoDeLaFichaDeSiempre, TIPOS_NUEVOS, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
+import { opcionesDeLaFichaPara, tipoDeLaFichaDeSiempre, tipoNuevoAlAbrir, TIPOS_NUEVOS, tiposNuevosPara, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { LocationCombo } from "@/components/LocationCombo";
@@ -280,7 +281,7 @@ export function OrderModal({
   const borradorNuevo = veElBorrador(realRole, typeof window !== "undefined" ? window.location.search : "");
   const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendido);
   // D-1269: el tipo de Roberto elegido en la primera pantalla «Nueva orden» (que se queda, con su desplegable).
-  const [tipoNuevo, setTipoNuevo] = useState<TipoNuevo | "">("");
+  const [tipoNuevo, setTipoNuevo] = useState<TipoNuevo | "">(() => tipoNuevoAlAbrir(me.role));
   // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El
   // idioma se cambia dentro de la vista previa (`VistaPreviaDePolitica`), no en la cabecera.
   const [vistaPolitica, setVistaPolitica] = useState(false);
@@ -572,7 +573,8 @@ export function OrderModal({
     motivos.length > 0 && naceAprobada(quienCrea([])) && !naceAprobada(quienCrea(motivos));
   const avisaMotivos = cambiaLaAprobacion(motivosDeOficina);
   // Las franjas del día (D-657): las de la fecha elegida, lo que queda en cada una y lo que D-639 diría de cada una.
-  const franjas = muestraFranjas
+  // Con «todo el día» ya puesto, o en Stock para tienda, el cuadro no sale (D-NEXT, 2026-12-28).
+  const franjas = muestraFranjas && saleElCuadroDeFranjas(d.delivery_windows, orderTypeRule(d.order_type, settings.order_type_rules).homeIsDestination === true)
     ? franjasDelDia({ fecha: fechaDeCupo, tienda: d.store, ocupadas, reglas: reglasVigentes, ahora: new Date(), actual: d.delivery_windows }).filter((f) => seOfreceLaVentana(f.ventana, d.delivery_windows))
     : [];
 
@@ -743,8 +745,7 @@ export function OrderModal({
 
   // A brand-new order defaults to Order Type "Customer" and the store the
   // salesperson is assigned to in Settings (runs once, after settings load).
-  // Office (manager) and accounting default to "Intertienda" instead — most
-  // of what they log is store-to-store, not a customer delivery.
+  // Office (manager and accounting) too: they open in Customer Sales Order (`tipoNuevoAlAbrir`).
   const defaultedRef = useRef(false);
   useEffect(() => {
     if (!isNew || defaultedRef.current || settings.order_types.length === 0) return;
@@ -759,6 +760,8 @@ export function OrderModal({
 
   /** Ya se intentó enviar y algo lo paró: debajo de la tienda o de la recogida que falta se dice qué hacer. */
   const [intentoDeEnvio, setIntentoDeEnvio] = useState(false);
+  /** La lista roja «Faltan» sale cerrada, y se abre sola cuando lo que falta para el envío (D-NEXT, 2026-12-28). */
+  const [faltanAbierto, setFaltanAbierto] = useState(false);
   /** El campo al que hay que llevar a la persona. Un objeto nuevo cada vez, para que un segundo intento vuelva a ir. */
   const [campoAlQueIr, setCampoAlQueIr] = useState<{ campo: string } | null>(null);
   useEffect(() => {
@@ -777,6 +780,7 @@ export function OrderModal({
     // foco va al campo. Vale al crear y al guardar una ya existente que siga sin cuenta.
     if (faltaLaCuenta(me.role, draft, settings.order_type_rules)) {
       notify(t(AVISO_CUENTA_OBLIGATORIA.en, AVISO_CUENTA_OBLIGATORIA.es));
+      setFaltanAbierto(true);
       const campo = fichaRef.current?.querySelector<HTMLInputElement>('input[data-campo="account"]');
       campo?.scrollIntoView({ block: "center" });
       campo?.focus();
@@ -796,6 +800,7 @@ export function OrderModal({
     notify((guardando ? t("Can't save — ", "No se puede guardar — ") : t("Can't submit for approval — ", "No se puede enviar a aprobación — ")) + textoDeBloqueo(blockers, lang), { ms: 9000 });
     // Y se lleva a la persona al primer campo que lo para. Desde la vista (enviar un borrador) se abre antes la edición.
     setIntentoDeEnvio(true);
+    setFaltanAbierto(true);
     if (!editing && alcance === "todo") setEditing(true);
     setCampoAlQueIr({ campo: blockers[0].key });
     return true;
@@ -837,7 +842,7 @@ export function OrderModal({
       if (!(await confirmAction(t(
         `These required fields are still empty:\n\n${list}\n\nContinue anyway?`,
         `Estos campos obligatorios están vacíos:\n\n${list}\n\n¿Continuar de todos modos?`,
-      )))) return false;
+      )))) { setFaltanAbierto(true); return false; }
     }
     const dup = duplicateOf(draft);
     if (dup && !(await confirmAction(t(
@@ -1183,12 +1188,14 @@ export function OrderModal({
   // Supplier, Other) el tipo de cliente ya no se queda aquí: vuelve a la primera pantalla nueva, que lo manda al formulario
   // nuevo. «Intertienda · Customer» (cliente por la ficha vieja) no se ofrece: su lugar es Customer Sales Order.
   const altaConFormularioNuevo = isNew && nuevoFormulario;
-  const opcionesTipoDeLaFicha = opcionesTipo.map((o) => o.value)
+  // Ventas no ve Transfer, Stock para tienda ni Proveedor, salvo el que la orden ya tiene (D-NEXT, 2026-12-28).
+  const valoresDeTipo = opcionesDeLaFichaPara(me.role, opcionesTipo.map((o) => o.value), settings.order_types ?? [], tipoIntertienda, [valorTipo, existing?.order_type]);
+  const opcionesTipoDeLaFicha = valoresDeTipo
     .filter((v) => !(altaConFormularioNuevo && tipoIntertienda && v === tipoIntertienda + SUFIJO_IT_CLIENTE));
   const eligeTipoEnLaFicha = (v: string) => {
     if (altaConFormularioNuevo && tipoCliente && v === tipoCliente) {
       eligeTipo(v);
-      setTipoNuevo("");
+      setTipoNuevo(tipoNuevoAlAbrir(me.role));
       setShowFullForm(false);
       return;
     }
@@ -2368,7 +2375,7 @@ export function OrderModal({
                           ancho y no empujan nada. */}
                   {me.role !== "driver" && (
                     <>
-                      {existing?.order_type && <span className="hdr-chip">{subtipoDelExistente ? t(TEXTO_DEL_SUBTIPO[subtipoDelExistente].en, TEXTO_DEL_SUBTIPO[subtipoDelExistente].es) : existing.order_type}</span>}
+                      {existing?.order_type && <span className="hdr-chip">{subtipoDelExistente === "customer" ? t(TEXTO_DEL_SUBTIPO.customer.en, TEXTO_DEL_SUBTIPO.customer.es) : tipoQueSeLee(existing, settings.order_type_rules, lang)}</span>}
                       {/* Junto a la etapa (D-148): quien abre la orden lo ve antes de leer
                           nada, y sin desplegar los detalles. */}
                       {sinCobrar && (
@@ -2515,7 +2522,7 @@ export function OrderModal({
                         {k === "Store (Sold From)" && sinTiendaQueVende ? (
                           <span className="dv" data-falta-tienda style={{ color: "var(--red)", fontWeight: 600 }}>⚠ {t("Missing — required", "Falta — obligatorio")}</span>
                         ) : (
-                          <span className="dv">{v || "—"}</span>
+                          <span className="dv">{(k === "Order Type" ? tipoQueSeLee(existing, settings.order_type_rules, lang) : v) || "—"}</span>
                         )}
                       </div>
                     ))}
@@ -2763,8 +2770,8 @@ export function OrderModal({
         {existing && <OrdenesDeVentaDeLaFactura campos={CAMPOS_DE_LA_FICHA} factura={existing} todas={deliveries} me={me} />}
         {isNew && borradorNuevo.casilla && (
           <div className="sub" data-nuevo-formulario style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={nuevoFormulario} onChange={(e) => { setNuevoFormulario(e.target.checked); setTipoNuevo(""); }} />
-              <span onClick={() => { setNuevoFormulario((v) => !v); setTipoNuevo(""); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
+              <input id="nuevo-formulario" type="checkbox" style={{ width: "auto", margin: 0 }} checked={nuevoFormulario} onChange={(e) => { setNuevoFormulario(e.target.checked); setTipoNuevo(tipoNuevoAlAbrir(me.role)); }} />
+              <span onClick={() => { setNuevoFormulario((v) => !v); setTipoNuevo(tipoNuevoAlAbrir(me.role)); }} style={{ cursor: "pointer" }}>{t("New form (draft)", "Nuevo formulario (borrador)")}</span>
             </div>
         )}
         {/* ---------- INITIAL NEW-ORDER STEP ---------- */}
@@ -2784,7 +2791,7 @@ export function OrderModal({
                 // los demás van a la ficha de siempre CON el tipo elegido (aún no tienen ficha propia). El desplegable sigue siendo
                 // el nuevo aunque el tipo no tenga ficha propia (Supplier/Other no saltan de paso): así nadie vuelve aquí a
                 // la lista vieja y de ahí a la ficha vieja de cliente.
-                <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={TIPOS_NUEVOS.map((x) => x.valor)} disabled={!salesFields}
+                <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={tiposNuevosPara(me.role).map((x) => x.valor)} disabled={!salesFields}
                   labels={Object.fromEntries(TIPOS_NUEVOS.map((x) => [x.valor, t(x.texto.en, x.texto.es)]))}
                   on={(v) => {
                     const def = TIPOS_NUEVOS.find((x) => x.valor === v);
@@ -2796,7 +2803,7 @@ export function OrderModal({
                   }}
                   placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={!tipoNuevo} />
               ) : (
-              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipo.map((o) => o.value)} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
+              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={valoresDeTipo} labels={etiquetasTipo} on={eligeTipo} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
               )}
               {!sinVenta && !(recogidaLibreDelTipo && !!d.store) && (
               <Sel
@@ -3711,15 +3718,15 @@ export function OrderModal({
 
         {/* ---------- STILL MISSING (moved to the bottom, right above the buttons) ---------- */}
         {editing && !soloFecha && paso === "completo" && missing.length > 0 && (
-          <div className="card" style={{ marginTop: 14, marginBottom: 0, background: "var(--red-tint)", borderColor: "var(--red)" }}>
-            <b style={{ color: "var(--red)" }}>{t("Still missing", "Faltan")} ({missing.length})</b>
+          <details className="card" data-faltan open={faltanAbierto} onToggle={(e) => setFaltanAbierto(e.currentTarget.open)} style={{ marginTop: 14, marginBottom: 0, background: "var(--red-tint)", borderColor: "var(--red)" }}>
+            <summary style={{ cursor: "pointer", color: "var(--red)", fontWeight: 700 }}>{t("Still missing", "Faltan")} ({missing.length})</summary>
             <ul style={{ margin: "6px 0 0 18px", fontSize: 12.5, lineHeight: 1.5 }}>
               {missing.map((m) => <li key={m.key} data-tope={topes.has(m.key) || undefined}>{topes.has(m.key) ? <b>{t(m.en, m.es)} — {t("required", "obligatorio")}</b> : t(m.en, m.es)}</li>)}
             </ul>
             <div className="hint" style={{ marginTop: 4 }}>{topes.size > 0
               ? t("Marked in red above. The ones marked required must be filled in before you can submit; a draft can be saved without them.", "Marcados en rojo arriba. Los obligatorios hay que llenarlos para poder enviar; un borrador se guarda sin ellos.")
               : t("Marked in red above. You can still submit — you'll be asked to confirm.", "Marcados en rojo arriba. Aún puede enviar — se le pedirá confirmar.")}</div>
-          </div>
+          </details>
         )}
 
         {/* ---------- POR QUÉ VA A APROBACIÓN (D-639) ---------- */}

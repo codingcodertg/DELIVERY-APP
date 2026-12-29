@@ -94,9 +94,12 @@ describe("el origen de una orden es siempre «Vendido desde»", () => {
   });
 });
 
+/** Desde el 2026-12-28 el gerente abre en Customer y elige la Intertienda (Stock para tienda) en el desplegable. */
+const intertiendaDelGerente = () => aplicaTipo(borradorInicial({}, GERENTE), "Intertienda", GERENTE);
+
 describe("lo que abre una Intertienda nueva", () => {
   it("la tienda del gerente RECIBE, y la que vende está por elegir", () => {
-    const d = borradorInicial({}, GERENTE);
+    const d = intertiendaDelGerente();
     expect(d.order_type).toBe("Intertienda");
     expect([d.delivery_name, d.delivery_address]).toEqual([NORTE.name, NORTE.address]);
     // Lo que cambió: su tienda ya NO queda como «Vendido desde».
@@ -106,7 +109,7 @@ describe("lo que abre una Intertienda nueva", () => {
   });
 
   it("y la cuenta se rellena sola con la tienda que recibe", () => {
-    expect(borradorInicial({}, GERENTE).account).toBe(NORTE.name);
+    expect(intertiendaDelGerente().account).toBe(NORTE.name);
   });
 
   it("quien no tiene tienda se queda como antes: nada congelado", () => {
@@ -144,7 +147,7 @@ describe("lo que abre una Intertienda nueva", () => {
 });
 
 describe("el desplegable de una Intertienda, que ahora es uno solo", () => {
-  const abierta = borradorInicial({}, GERENTE);
+  const abierta = intertiendaDelGerente();
 
   it("ofrece las demás tiendas, nunca la que recibe", () => {
     expect(opcionesDeOrigen(abierta, TIENDAS, REGLAS.Intertienda)).toEqual([SUR.name, ESTE.name]);

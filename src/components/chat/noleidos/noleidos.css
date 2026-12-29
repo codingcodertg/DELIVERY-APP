@@ -1,0 +1,22 @@
+/* iFloor Chat · la pantalla «No leídos». Los colores son los de globals.css y los --chat-* del marco (chat.css). */
+.chat-noleidos-todo { flex: none; margin-left: auto; }
+.chat-noleidos-arriba { display: flex; justify-content: flex-end; padding: 0 12px 8px; }
+.chat-noleidos-grupo { padding: 8px 0 12px; border-bottom: 1px solid var(--row-line); }
+.chat-noleidos-cabeza { display: flex; align-items: center; gap: 8px; padding: 0 18px; }
+.chat-noleidos-nombre { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
+.chat-noleidos-nombre > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-noleidos-nombre:hover > :last-child { text-decoration: underline; }
+.chat-noleidos-cabeza small { flex: none; color: var(--ink-soft); font-size: 12.5px; }
+.chat-noleidos-cabeza .btn { flex: none; margin-left: auto; }
+.chat-noleidos-grupo > .chat-nota { padding: 4px 18px; }
+.chat-noleido { display: block; width: 100%; padding: 6px 18px; color: var(--text); text-align: left; }
+.chat-noleido:hover { background: var(--card-hover); }
+.chat-noleido-quien { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; }
+.chat-noleido-quien strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-noleido-quien small { flex: none; color: var(--ink-soft); font-size: 12px; }
+.chat-noleido-texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; }
+
+@media (max-width: 899px) {
+  .chat-noleidos-cabeza, .chat-noleido, .chat-noleidos-grupo > .chat-nota { padding-inline: 12px; }
+  .chat-noleidos-nombre, .chat-noleido, .chat-noleidos-grupo .chat-enlace { min-height: 44px; }
+}

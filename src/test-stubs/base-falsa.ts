@@ -34,7 +34,11 @@ export class BaseFalsa {
       const error = this.falla(`${tabla}:${op}`);
       if (error) return { data: null, error };
       if (op === "insert") {
-        const nuevas = (Array.isArray(dato) ? dato : [dato]).map((f) => ({ id: `nuevo-${++this.serie}`, ...(f as Fila) }));
+        const nuevas = (Array.isArray(dato) ? dato : [dato]).map((f) => ({
+          id: `nuevo-${++this.serie}`,
+          // La base pone sola la hora del aviso, y el cron la usa para no repetirlo.
+          ...(tabla === "notifications" ? { created_at: new Date().toISOString() } : {}), ...(f as Fila),
+        }));
         this.t(tabla).push(...nuevas);
         return { data: nuevas.map((f) => ({ ...f })), error: null };
       }
@@ -89,9 +93,10 @@ export class BaseFalsa {
   }
 
   /** Lo mismo, por la puerta REST que usa el cron (`fetch` a /rest/v1/...). */
-  fetch = async (url: string | URL, init?: { method?: string; body?: string }): Promise<Response> => {
+  fetch = async (url: string | URL, init?: { method?: string; body?: string; headers?: Record<string, string> }): Promise<Response> => {
     const u = new URL(String(url));
-    const tabla = u.pathname.split("/").pop()!;
+    // Como en `cliente().schema()`: lo que se pide de `public` a propósito está en «public.tabla».
+    const tabla = (init?.headers?.["Accept-Profile"] === "public" ? "public." : "") + u.pathname.split("/").pop()!;
     const metodo = init?.method ?? "GET";
     const op = metodo === "GET" ? "select" : metodo === "PATCH" ? "update" : metodo === "POST" ? "insert" : "delete";
     const q = this.consulta(tabla, op, init?.body ? JSON.parse(init.body) : undefined) as Record<string, (...a: unknown[]) => unknown>;

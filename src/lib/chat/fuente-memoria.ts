@@ -1,9 +1,9 @@
 import { extensionDe, nombreLimpio, porQueNoSeSube, tipoBase } from "./archivos";
 import {
-  ACCESO_CERRADO, ARCHIVOS_POR_MENSAJE, ErrorDeChat, LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, MENSAJES_POR_PAGINA, NOMBRE_DE_CANAL,
+  ACCESO_CERRADO, ARCHIVOS_POR_MENSAJE, ErrorDeChat, FIJADOS_POR_CONVERSACION, GUARDADOS_POR_PERSONA, LARGO_MAXIMO_DE_MENSAJE, MAXIMO_EN_UN_GRUPO, MENSAJES_POR_PAGINA, NOMBRE_DE_CANAL,
   RESULTADOS_POR_PAGINA, SIN_PARTE_2,
-  type Adjunto, type AdjuntoPorEnviar, type Ajustes, type CodigoDeError, type Conversacion, type FilaDeResumen, type FuenteDelChat, type Mensaje,
-  type MiHilo, type Miembro, type Persona, type Reaccion, type ResumenDeHilo, type Senal,
+  type Actividad, type Adjunto, type AdjuntoPorEnviar, type Ajustes, type CodigoDeError, type Conversacion, type FilaDeResumen, type Fijado, type FuenteDelChat, type Guardado, type Mensaje,
+  type MiHilo, type Miembro, type Persona, type Reaccion, type ResumenDeHilo, type Senal, type TrasElArchivo,
 } from "./contrato";
 import { enLineaPrincipal, ordenaHilos, resumeHilo } from "./hilos";
 import { CHOFER_CON_RUTA, MENSAJE_CON, ORDEN, OTRO_CHOFER, P, hoyDe, uuid } from "./muestra-de-registros";
@@ -11,19 +11,20 @@ import { shiftDateISO } from "@/lib/utils";
 import { AVISOS_DE_FABRICA } from "./niveles";
 import { leePedido, leeSenalDePantalla, type SenalDePantalla } from "./pantalla";
 import { alternaReaccion, cabeLaReaccion, esEmoji } from "./reacciones";
+import { metaDelEnvio } from "./meta";
 import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./registros";
 
 /**
  * La fuente de MEMORIA: el demo del hub (NEXT_PUBLIC_LOCAL_MODE) y las pruebas. Sin base, sin red y sin sesión: personas
- * inventadas y las MISMAS reglas que las migraciones 441 y 443 (cada una dice de qué función sale), para que la pantalla se
+ * inventadas y las MISMAS reglas que las migraciones 441, 443 y 451 (cada una dice de qué función sale), para que la pantalla se
  * encuentre aquí los mismos «no» que en la de verdad. Al recargar, todo vuelve a la siembra.
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
  * Los parámetros de dirección ?como=admin|ventas|chofer|almacen|contabilidad ?acceso=cerrado ?cierre=falta ?parte2=falta (como si la 443
- * no estuviera aplicada) y ?avisos=falta (lo mismo con la 450) se leen aquí y en ningún otro sitio.
+ * no estuviera aplicada), ?avisos=falta (lo mismo con la 450) y ?parte3=falta (con la 451) se leen aquí y en ningún otro sitio.
  */
 export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; /** «1»: con los canales del hub y lo que publica iFloor (455). */ bots?: "1"; ahora?: () => number }
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; parte3?: "falta"; /** «1»: con los canales del hub y lo que publica iFloor (455). */ bots?: "1"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string; avisos_hilos?: boolean | null };
 type FilaDeMensaje = Mensaje & { versiones: number };
@@ -110,6 +111,7 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
     avisos: q.get("avisos") === "falta" ? "falta" : undefined,
     bots: q.get("bots") === "1" ? "1" : undefined,
+    parte3: q.get("parte3") === "falta" ? "falta" : undefined,
   };
 }
 
@@ -147,6 +149,10 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
   const almacen = new Map<string, { conversacion_id: string; subido_por: string; blob: Blob; tipo: string }>();
   const seguidos = new Map<string, Map<string, { sigue: boolean; leido_hasta: number }>>();
   const rastro: Motor["rastro"] = [];
+  // La 451, que va encima de la 443: lo fijado, y lo que YO guardé (lo de otra persona no se ve ni aquí).
+  const hay451 = hayParte2 && opciones.parte3 !== "falta";
+  let fijados: Omit<Fijado, "mensaje">[] = [];
+  let guardados: Omit<Guardado, "mensaje">[] = [];
 
   // ---- Quién puede qué (secciones 0, 3 y 6 de la 441) ----
   const esAdmin = (id: string) => gente.get(id)?.role === "admin" && !gente.get(id)?.left_at;
@@ -179,6 +185,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
   // ---- Hilos (443) ----
   /** Sin la 443, sus funciones no existen. */
   const exigeParte2 = () => { conRed(); if (!hayParte2) no("no-disponible"); };
+  const exigeParte3 = () => { conRed(); if (!hay451) no("no-disponible"); };
   const respuestasDe = (raizId: string) => mensajes.filter((m) => m.hilo_de === raizId && !m.borrado_en);
   const resumenDelHilo = (raiz: Mensaje): ResumenDeHilo | null => resumeHilo(
     { raiz_id: raiz.id, conversacion_id: raiz.conversacion_id, raiz_seq: raiz.seq, raiz_creado_en: raiz.creado_en, raiz_borrada: !!raiz.borrado_en }, respuestasDe(raiz.id));
@@ -304,6 +311,12 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       sigueElHilo(borrado.id, yo, { leido_hasta: seq });
     }
 
+    if (hay451) {   // sobre mensajes que ya hay: un fijado de otra persona y uno mío; un guardado por hacer y uno hecho
+      const marca = (m: Mensaje) => ({ mensaje_id: m.id, conversacion_id: m.conversacion_id });
+      fijados = [{ ...marca(lista), fijado_por: P(4), fijado_en: iso(min(209)) }, { ...marca(editado), fijado_por: yo, fijado_en: iso(min(100)) }];
+      guardados = [{ ...marca(lista), guardado_en: iso(min(180)), hecho_en: iso(min(120)) }, { ...marca(muestra), guardado_en: iso(min(30)), hecho_en: null }];
+    }
+
     guarda(gerencia, P(4), "¿Nos vemos a las cuatro para revisar el mes?", { cuando: min(300) });
     guarda(gerencia, P(8), "Sí, llevo los números.", { cuando: min(290) });
     guarda(anuncios, P(2), "Mañana hay capacitación a las nueve.", { cuando: min(20000) });   // de cuando el canal era abierto
@@ -364,6 +377,8 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
 
   /** Lo que la señal dice de una respuesta de hilo. */
   const deHilo = (m: Mensaje): { h?: string; k?: 1 } => (m.hilo_de ? { h: m.hilo_de, ...(m.tambien_al_canal ? { k: 1 as const } : {}) } : {});
+  const conMensaje = <T extends { mensaje_id: string }>(x: T): T & { mensaje: Mensaje | null } => { const m = mensajeLegible(x.mensaje_id); return { ...x, mensaje: m ? copiaDeMensaje(m) : null }; };
+  const masNuevo = (a: string, b: string): number => (a < b ? 1 : a > b ? -1 : 0);
   const filaPropia = (id: string) => conversaciones.get(id)?.miembros.get(yo);
 
   const fuente: FuenteDelChat = {
@@ -435,7 +450,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       if ((!cuerpo && !archivos.length) || cuerpo.length > LARGO_MAXIMO_DE_MENSAJE) no("no-valido");
       // La ruta del servidor mira la forma; la base, que quepa. La clave «origen», que la base quita, aquí no puede llegar.
       const registros = validaRegistros(e.registros);
-      const meta = registros ? metaDeRegistros(registros) : no("no-valido");
+      const meta = registros ? metaDelEnvio({ registros, formato: e.formato, reenviado_de: e.reenviado_de }) : no("no-valido");
       if (new TextEncoder().encode(JSON.stringify(meta)).length > 2000) no("no-valido");
       if (mensajes.filter((m) => m.autor_id === yo && Date.parse(m.creado_en) > ahora() - 60000).length >= 60) no("muy-seguido");
       const ya = mensajes.find((m) => m.id === e.id);
@@ -473,6 +488,8 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       if (m.autor_id !== yo && !esAdmin(yo)) no("sin-permiso");
       if (conversaciones.get(m.conversacion_id)!.archivado_en) no("no-valido");
       m.borrado_en = iso();
+      // chat_al_borrar_quita_marcas (451): deja de estar fijado y guardado, y no vuelve solo.
+      fijados = fijados.filter((x) => x.mensaje_id !== id); guardados = guardados.filter((x) => x.mensaje_id !== id);
       senala({ t: "cambio", c: m.conversacion_id, m: id });
     },
 
@@ -487,10 +504,12 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
       const f = filaPropia(id);
       if (f && f.leido_hasta >= desde) f.leido_hasta = Math.max(desde - 1, 0);
     },
-    async preferencias(id, { avisos_hilos, ...cambios }) {
+    async preferencias(id, { avisos_hilos, seccion, ...cambios }) {
       exigeEscritor();
       const f = filaPropia(id);
-      if (f) Object.assign(f, cambios, hay450 && avisos_hilos !== undefined ? { avisos_hilos } : {});   // sin la 450, la base no conoce ese campo
+      // Como la base: btrim (solo espacios), 60 letras, y vacía es ninguna. Sin el campo, se queda la que había.
+      const suya = seccion === undefined ? {} : { seccion: [...(seccion ?? "").replace(/^ +| +$/g, "")].slice(0, 60).join("") || null };
+      if (f) Object.assign(f, cambios, suya, hay450 && avisos_hilos !== undefined ? { avisos_hilos } : {});   // sin la 450, la base no conoce ese campo
     },
     // chat_mis_avisos y chat_poner_mis_avisos (450)
     async misAvisos() {
@@ -563,7 +582,8 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     // ---- Parte 2 (443) ----
     async capacidades() {
       const sinRed = typeof navigator !== "undefined" && navigator.onLine === false;
-      return hayParte2 && !sinRed ? { hilos: true, reacciones: true, archivos: true, buscar: true } : { ...SIN_PARTE_2 };
+      if (!hayParte2 || sinRed) return { ...SIN_PARTE_2 };
+      return { hilos: true, reacciones: true, archivos: true, buscar: true, fijar: hay451, guardar: hay451, filtros: hay451, actividad: hay451, archivosDeConversacion: hay451 };
     },
     async hilo(raizId) {
       conRed();
@@ -650,6 +670,84 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
         .reverse().slice(0, Math.min(Math.max(o.limite ?? RESULTADOS_POR_PAGINA, 1), 100))
         .map((m) => ({ mensaje_id: m.id, conversacion_id: m.conversacion_id, seq: m.seq, autor_id: m.autor_id, autor_nombre: m.autor_nombre, cuerpo: m.cuerpo, creado_en: m.creado_en, hilo_de: m.hilo_de }));
     },
+    // ---- Fase 3 · 1B (451) ----
+    async fijados(id) {
+      exigeParte3();
+      return legible(id) ? fijados.filter((x) => x.conversacion_id === id).sort((a, b) => masNuevo(a.fijado_en, b.fijado_en)).map(conMensaje) : [];
+    },
+    // chat_fijar: las puertas de escribir en la línea principal; repetir no falla ni señala
+    async fijar(id, si) {
+      exigeParte3(); exigeEscritor();
+      const m = mensajes.find((x) => x.id === id && !x.borrado_en);
+      if (!m || !soyMiembro(m.conversacion_id)) return no("sin-permiso");
+      const c = conversaciones.get(m.conversacion_id)!;
+      if (c.archivado_en) no("no-valido");
+      if (c.solo_admin_publica && !esAdmin(yo)) no("sin-permiso");
+      if (fijados.some((x) => x.mensaje_id === id) === si) return;
+      if (si && fijados.filter((x) => x.conversacion_id === c.id).length >= FIJADOS_POR_CONVERSACION) no("no-valido");
+      fijados = si ? [...fijados, { mensaje_id: id, conversacion_id: c.id, fijado_por: yo, fijado_en: iso() }] : fijados.filter((x) => x.mensaje_id !== id);
+      senala({ t: "fijados", c: c.id });
+    },
+    async guardados(o = {}) {
+      exigeParte3();
+      return guardados.filter((x) => legible(x.conversacion_id) && (o.hecho === undefined || !!x.hecho_en === o.hecho) && (o.antes === undefined || x.guardado_en < o.antes))
+        .sort((a, b) => masNuevo(a.guardado_en, b.guardado_en)).slice(0, Math.min(Math.max(o.limite ?? MENSAJES_POR_PAGINA, 1), 200)).map(conMensaje);
+    },
+    // chat_guardar: quitar nunca falla; el tope cuenta solo lo que veo
+    async guardar(id, si) {
+      exigeParte3(); exigeEscritor();
+      if (!si) { guardados = guardados.filter((x) => x.mensaje_id !== id); return; }
+      const m = mensajeLegible(id);
+      if (!m) return no("sin-permiso");
+      // Ya lo tenía: vuelve a «por hacer» y conserva su fecha (como la base).
+      if (guardados.some((x) => x.mensaje_id === id)) { guardados = guardados.map((x) => (x.mensaje_id === id ? { ...x, hecho_en: null } : x)); return; }
+      if (guardados.filter((x) => legible(x.conversacion_id)).length >= GUARDADOS_POR_PERSONA) no("no-valido");
+      guardados = [...guardados, { mensaje_id: id, conversacion_id: m.conversacion_id, guardado_en: iso(), hecho_en: null }];
+    },
+    async guardadoHecho(id, hecho) {
+      exigeParte3(); exigeEscritor();
+      if (!guardados.some((x) => x.mensaje_id === id && legible(x.conversacion_id))) no("sin-permiso");
+      guardados = guardados.map((x) => (x.mensaje_id === id ? { ...x, hecho_en: hecho ? x.hecho_en ?? iso() : null } : x));
+    },
+    // chat_buscar_con_filtros: «desde» entra y «hasta» no; un texto que no se puede buscar no da nada, aunque haya filtros
+    async buscarConFiltros(f) {
+      exigeParte3();
+      const texto = f.texto?.trim() ?? "";
+      if (!texto && !f.conversacion_id && !f.autor_id && !f.desde && !f.hasta) return [];
+      const quiere = palabras(texto.slice(0, 200)).slice(0, 10);
+      if (texto && !quiere.some((x) => x.length >= 2)) return [];
+      const desde = f.desde ? Date.parse(f.desde) : -Infinity, hasta = f.hasta ? Date.parse(f.hasta) : Infinity;
+      if (Number.isNaN(desde) || Number.isNaN(hasta)) no("no-valido");
+      return mensajes.filter((m) => !m.borrado_en && legible(m.conversacion_id) && (!f.conversacion_id || m.conversacion_id === f.conversacion_id) && (!f.autor_id || m.autor_id === f.autor_id)
+          && Date.parse(m.creado_en) >= desde && Date.parse(m.creado_en) < hasta && (f.antes === undefined || m.seq < f.antes))
+        .filter((m) => { const tiene = palabras(m.cuerpo); return quiere.every((q) => tiene.some((x) => x.startsWith(q))); })
+        .reverse().slice(0, Math.min(Math.max(f.limite ?? RESULTADOS_POR_PAGINA, 1), 100)).map(copiaDeMensaje)
+        .map((m) => ({ mensaje_id: m.id, conversacion_id: m.conversacion_id, seq: m.seq, autor_id: m.autor_id, autor_nombre: m.autor_nombre, cuerpo: m.cuerpo, creado_en: m.creado_en, hilo_de: m.hilo_de, meta: m.meta, tipo: m.tipo }));
+    },
+    // chat_actividad: por la hora en que pasó; los de la misma hora no se parten entre dos páginas
+    async actividad(o = {}) {
+      exigeParte3();
+      const cosas: Omit<Actividad, "mensaje">[] = [];
+      for (const m of mensajes) {
+        if (m.borrado_en || m.tipo !== "normal" || !legible(m.conversacion_id)) continue;
+        const suyo = { mensaje_id: m.id, conversacion_id: m.conversacion_id, seq: m.seq };
+        if (m.autor_id === yo) {
+          for (const r of reacciones) if (r.mensaje_id === m.id && r.user_id !== yo) cosas.push({ clase: "reaccion", ...suyo, de: r.user_id, emoji: r.emoji, creado_en: r.creado_en });
+        } else if (m.menciones.includes(yo) || (m.mencion_masiva && soyMiembro(m.conversacion_id))) cosas.push({ clase: "mencion", ...suyo, de: m.autor_id, emoji: null, creado_en: m.creado_en });
+        else if (m.hilo_de && seguidos.get(m.hilo_de)?.get(yo)?.sigue) cosas.push({ clase: "respuesta", ...suyo, de: m.autor_id, emoji: null, creado_en: m.creado_en });
+      }
+      const orden = cosas.filter((x) => o.antes === undefined || x.creado_en < o.antes).sort((a, b) => masNuevo(a.creado_en, b.creado_en) || b.seq - a.seq);
+      const corte = orden[Math.min(Math.max(o.limite ?? RESULTADOS_POR_PAGINA, 1), 100) - 1]?.creado_en;
+      return orden.filter((x) => corte === undefined || x.creado_en >= corte).map(conMensaje);
+    },
+    async archivosDe(id, o = {}) {
+      exigeParte3();
+      const t = o.tras;
+      const orden = (a: TrasElArchivo, b: TrasElArchivo) => masNuevo(a.creado_en, b.creado_en) || (a.mensaje_id < b.mensaje_id ? -1 : a.mensaje_id > b.mensaje_id ? 1 : a.orden - b.orden);
+      return adjuntos.filter((a) => a.conversacion_id === id && mensajeLegible(a.mensaje_id) && (!t || orden(a, t) > 0))
+        .sort(orden).slice(0, Math.min(Math.max(o.limite ?? MENSAJES_POR_PAGINA, 1), 200)).map((a) => ({ ...a }));
+    },
+
     async mensajesAlrededor(id, en, cada = 25) {
       conRed();
       if (!legible(id)) return [];

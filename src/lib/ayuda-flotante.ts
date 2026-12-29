@@ -42,6 +42,7 @@ export const RUTAS_SIN_AYUDA: readonly { ruta: string; soloDebajo?: true; porque
   { ruta: "/unsubscribe", porque: "la baja de los avisos del CLIENTE (D-416): no tiene cuenta" },
   { ruta: "/privacidad", porque: "la política de privacidad pública que piden las tiendas: se abre sin cuenta" },
   { ruta: "/privacy", porque: "redirige a /privacidad (política de privacidad pública, sin cuenta)" },
+  { ruta: "/pestanas", porque: "el marco de las pestañas de la web: la burbuja va dentro de cada pestaña" },
   { ruta: "/tarjeta", porque: "la tarjeta de presentación pública (NFC) y su editor por enlace: no tienen cuenta" },
 ];
 

@@ -6,7 +6,7 @@ import type { FilaDeResumen, NivelDeAvisos } from "@/lib/chat/contrato";
 import { AVISOS_DE_FABRICA, NIVELES, comoAvisa, distintas, esDistinta, explicaElNivel, hilosDe, hilosParaGuardar, nivelDe, nivelesPara, nivelParaGuardar, nombreCorto, nombreDelNivel, seSabe, type ComoAvisa } from "@/lib/chat/niveles";
 import { tieneNuevo } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
-import { Dialogo, Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno } from "./Comunes";
+import { Dialogo, Fallo, Icono, Signo, useCapacidades, useCorre, useEntorno, useTextoDeError } from "./Comunes";
 import { tragaElClic, type Dedo } from "./Mensaje";
 
 /**
@@ -187,18 +187,24 @@ export function alPedirMenu(d: Dedo, abre: (p: Punto) => void) {
   };
 }
 
-/** El menú de una fila de la lista. Vive en la lista, no en la fila: al silenciarla puede cambiar de sección. */
-export function MenuDeFila({ c, en, onCerrar }: { c: string; en: Punto; onCerrar: () => void }) {
+/** El menú de una fila de la lista. Vive en la lista, no en la fila: al silenciarla puede cambiar de sección. «alMover»: abrir «Mover a sección». */
+export function MenuDeFila({ c, en, onCerrar, alMover }: { c: string; en: Punto; onCerrar: () => void; alMover: () => void }) {
   const { t } = usePrefs();
-  const { chat } = useEntorno();
+  const { chat, avisa } = useEntorno();
+  const { textoDe } = useTextoDeError();
   const fila = chat.estado.filas.find((f) => f.conversacion_id === c);
-  return fila ? <MenuAbierto fila={fila} en={en} onCerrar={onCerrar} t={t} leida={() => { chat.hace.todoLeido(c); onCerrar(); }} /> : null;
+  if (!fila) return null;
+  // El menú ya se cerró cuando llega un fallo: se dice en la franja de arriba.
+  const favorita = () => { onCerrar(); chat.hace.preferencias(c, { destacado: !fila.destacado }).catch((e: unknown) => avisa(textoDe(e))); };
+  return <MenuAbierto fila={fila} en={en} onCerrar={onCerrar} t={t} leida={() => { chat.hace.todoLeido(c); onCerrar(); }} favorita={favorita} alMover={alMover} />;
 }
-function MenuAbierto({ fila, en, onCerrar, leida, t }: { fila: FilaDeResumen; en: Punto; onCerrar: () => void; leida: () => void; t: (en: string, es: string) => string }) {
+function MenuAbierto({ fila, en, onCerrar, leida, favorita, alMover, t }: { fila: FilaDeResumen; en: Punto; onCerrar: () => void; leida: () => void; favorita: () => void; alMover: () => void; t: (en: string, es: string) => string }) {
   const titulo = useTitulo(fila);
   return (
     <Flotante en={en} titulo={titulo} onCerrar={onCerrar}>
       {(tieneNuevo(fila) || fila.sin_leer > 0) && <button type="button" className="chat-hoja-accion" onClick={leida}><Icono de="noleido" /> {t("Mark as read", "Marcar como leído")}</button>}
+      <button type="button" className="chat-hoja-accion" onClick={favorita}><Icono de="estrella" /> {fila.destacado ? t("Remove from favorites", "Quitar de favoritos") : t("Add to favorites", "Añadir a favoritos")}</button>
+      <button type="button" className="chat-hoja-accion" aria-haspopup="dialog" onClick={alMover}><Icono de="reenviar" /> {t("Move to section", "Mover a sección")}</button>
       <OpcionesDeAvisos fila={fila} />
     </Flotante>
   );

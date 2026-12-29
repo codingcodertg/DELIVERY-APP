@@ -1,0 +1,14 @@
+/* iFloor Chat · reenviar: el diálogo y el renglón «Reenviado de…». Los colores son los de globals.css y los --chat-* del marco (chat.css). */
+.chat-reenviar-original { margin-bottom: 12px; padding: 8px 12px; border-left: 3px solid var(--line); background: var(--paper); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.chat-reenviar-original strong { display: block; font-size: 13px; }
+.chat-reenviar-destino { display: flex; align-items: center; gap: 8px; min-height: 38px; margin-bottom: 12px; }
+.chat-reenviar-destino > span:not(.chat-foto, .chat-signo) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chat-reenviar-nota { display: block; width: 100%; resize: vertical; min-height: 64px; max-height: 30vh; line-height: 1.45; }
+/* Enviando no se usa «disabled»: el botón perdería el foco y Escape dejaría de cerrar. */
+.chat-reenviar .chat-dialogo-pie .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+
+/* Un renglón, y con el mismo alto antes y después de saber de quién era: la lista no salta. */
+.chat-reenviado { max-width: 100%; }
+.chat-reenviado > svg { flex: none; }
+.chat-reenviado > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 899px) { .chat-reenviado { min-height: 44px; font-size: 13.5px; } }

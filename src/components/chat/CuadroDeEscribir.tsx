@@ -8,7 +8,8 @@ import { detalleDePersona, mencionesDelTexto } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { todayISO } from "@/lib/utils";
 import { Foto, Icono, useCapacidades, useEntorno, useTextoDeError } from "./Comunes";
-import { alElegir, alEscribir, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo } from "./estado/campo";
+import { alElegir, alEscribir, alFormatear, alMoverCursor, alTeclear, alTerminarDeComponer, listaDe, type Contexto, type Elegida, type EstadoDeCampo } from "./estado/campo";
+import { BarraDeFormato } from "./formato/BarraDeFormato";
 import { HUECOS, type ArchivoPorEnviar, type CambiaArchivos } from "./HuecosDeLaParte2";
 import { RespuestaDeIFloor, type PreguntaHecha } from "./preguntas/RespuestaDeIFloor";
 import { agrega, cuerpoQueSale, etiquetaGenerica, loQueVuelve, quita, type RegistroElegido } from "./registros/elegidos";
@@ -27,25 +28,27 @@ export const largoDe = (s: string): number => (s.length > LARGO_MAXIMO_DE_MENSAJ
  * El campo de texto con @: lo usan el cuadro de escribir y la edición de un mensaje. La lista de personas se maneja sin
  * soltar el campo (flechas, Enter o Tab eligen, Esc la cierra).
  */
-export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onEsc, onEditarUltimo, etiqueta, enfoca = false }: {
+export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onEsc, onEditarUltimo, etiqueta, enfoca = false, formato = true }: {
   borrador: Borrador; onCambia: (b: Borrador) => void; candidatos: readonly Persona[];
   onIntro: () => void; onEsc?: () => void; etiqueta: string;
   /** Flecha arriba con el campo vacío. Sin él, la flecha no hace nada especial. */
   onEditarUltimo?: () => void;
   /** Toma el foco al montarse y, si pasa a true después, cuando el foco se quedó en el aire. */
   enfoca?: boolean;
+  /** El mensaje lleva formato (conFormato): salen la barra y sus atajos. Todo lo que se escribe nuevo lo lleva; al editar uno de antes, no. */
+  formato?: boolean;
 }) {
   const { t } = usePrefs();
   const { yo, telefono } = useEntorno();
   const campo = useRef<HTMLTextAreaElement>(null);
-  const [suyo, setSuyo] = useState<Pick<EstadoDeCampo, "cursor" | "i" | "cerrada">>({ cursor: borrador.texto.length, i: 0, cerrada: null });
-  const ponCursor = useRef<number | null>(null);
+  const [suyo, setSuyo] = useState<Pick<EstadoDeCampo, "cursor" | "hasta" | "i" | "cerrada">>({ cursor: borrador.texto.length, i: 0, cerrada: null });
+  const ponCursor = useRef<{ desde: number; hasta: number } | null>(null);
   const montado = useRef(false);
   const id = useId();
 
   // Todo lo que decide el campo está en estado/campo.ts: aquí se le pasa cada evento y se pinta lo que devuelve.
   const estado: EstadoDeCampo = { ...suyo, texto: borrador.texto, elegidas: borrador.elegidas };
-  const ctx: Contexto = { candidatos, yo, telefono, sale: !!onEsc, editaUltimo: !!onEditarUltimo, conArchivos: !!borrador.archivos?.length, conRegistros: !!borrador.registros?.length };
+  const ctx: Contexto = { candidatos, yo, telefono, sale: !!onEsc, editaUltimo: !!onEditarUltimo, conArchivos: !!borrador.archivos?.length, conRegistros: !!borrador.registros?.length, formato };
   const { abierta, gente, cual } = listaDe(estado, ctx);
 
   useEffect(() => {
@@ -67,19 +70,19 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
   // Sin dependencias: elegir puede mover el cursor y dejar el mismo texto.
   useLayoutEffect(() => {
     if (ponCursor.current === null) return;
-    campo.current?.setSelectionRange(ponCursor.current, ponCursor.current);
+    campo.current?.setSelectionRange(ponCursor.current.desde, ponCursor.current.hasta);
     ponCursor.current = null;
   });
 
   const pon = (e: EstadoDeCampo) => {
-    const el = campo.current;
+    const el = campo.current, hasta = e.hasta ?? e.cursor;
     // Si el texto o el cursor no son los que ya tiene el campo, el cursor se pone después de pintar.
-    if (el && (el.value !== e.texto || el.selectionStart !== e.cursor)) ponCursor.current = e.cursor;
-    setSuyo({ cursor: e.cursor, i: e.i, cerrada: e.cerrada });
+    if (el && (el.value !== e.texto || el.selectionStart !== e.cursor || el.selectionEnd !== hasta)) ponCursor.current = { desde: e.cursor, hasta };
+    setSuyo({ cursor: e.cursor, hasta: e.hasta, i: e.i, cerrada: e.cerrada });
     if (e.texto !== borrador.texto || e.elegidas !== borrador.elegidas) onCambia({ ...borrador, texto: e.texto, elegidas: e.elegidas });
   };
   const tecla = (e: React.KeyboardEvent) => {
-    const r = alTeclear(estado, { key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, componiendo: e.nativeEvent.isComposing }, ctx);
+    const r = alTeclear(estado, { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, componiendo: e.nativeEvent.isComposing }, ctx);
     if (r.previene) e.preventDefault();
     if (r.frena) e.stopPropagation();
     if (r.estado !== estado) pon(r.estado);
@@ -88,6 +91,8 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
     if (r.hace === "editar-ultimo") onEditarUltimo?.();
   };
   return (
+    <>
+    {formato && <BarraDeFormato estado={estado} telefono={telefono} onMarca={(m) => { campo.current?.focus(); pon(alFormatear(estado, m)); }} />}
     <div className="chat-campo">
       {abierta && (
         <ul className="chat-campo-lista" id={id} role="listbox" aria-label={t("People to mention", "Personas para mencionar")}>
@@ -103,8 +108,9 @@ export function CampoConMenciones({ borrador, onCambia, candidatos, onIntro, onE
         enterKeyHint={telefono ? "enter" : "send"}
         onChange={(e) => pon(alEscribir(estado, e.target.value, e.target.selectionStart, { ...ctx, componiendo: (e.nativeEvent as InputEvent).isComposing }))}
         onCompositionEnd={(e) => pon(alTerminarDeComponer(estado, e.currentTarget.value, e.currentTarget.selectionStart, ctx))}
-        onSelect={(e) => { const n = alMoverCursor(estado, e.currentTarget.selectionStart); if (n !== estado) pon(n); }} onKeyDown={tecla} />
+        onSelect={(e) => { const n = alMoverCursor(estado, e.currentTarget.selectionStart, e.currentTarget.selectionEnd); if (n !== estado) pon(n); }} onKeyDown={tecla} />
     </div>
+    </>
   );
 }
 

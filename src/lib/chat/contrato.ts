@@ -35,7 +35,8 @@ export type AvisosDeConversacion = "predeterminado" | NivelDeAvisos;
 /** chat_mis_avisos() (450): mi valor general para los canales y para los hilos, y las conversaciones con su propio valor de hilos. */
 export interface MisAvisos { canales: NivelDeAvisos; hilos: boolean; hilos_en: Readonly<Record<string, boolean>> }
 /** Lo que cambio de una conversación mía. «avisos_hilos» (450): null vuelve al valor general. */
-export type MisPreferencias = Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "oculto">> & { avisos_hilos?: boolean | null };
+/** «destacado»: favorita. «seccion»: el nombre de mi sección para esa conversación (hasta 60 letras); null o vacío la saca de su sección. */
+export type MisPreferencias = Partial<Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto">> & { avisos_hilos?: boolean | null };
 
 export interface Conversacion {
   id: string;
@@ -163,7 +164,9 @@ export type Senal =
   /** Un mensaje cambió (editado o borrado): se vuelve a leer ese mensaje. r = 1: lo que cambió son sus reacciones. */
   | { t: "cambio"; c: string; m: string; r?: 1 }
   /** Algo de la conversación cambió (nombre, miembros, me agregaron, me quitaron): se vuelve a pedir el resumen. */
-  | { t: "conversacion"; c: string };
+  | { t: "conversacion"; c: string }
+  /** Fase 3 · 1B (451). Se fijó o se soltó un mensaje en c: se vuelve a pedir su lista. Al BORRAR o EDITAR uno fijado llega «cambio», no esta. */
+  | { t: "fijados"; c: string };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Las rutas del servidor. Todas POST, JSON, con la sesión de la persona. Responden { error, codigo } con 4xx si la base dice no.
@@ -186,13 +189,19 @@ export interface Envio {
   adjuntos?: AdjuntoPorEnviar[];
   /** Órdenes y rutas compartidas. Si no hay texto, el navegador pone en «cuerpo» la frase de `fraseDe` (registros.ts). */
   registros?: Registro[];
+  /** Fase 3. El mensaje nace con formato (meta.f): su texto se pinta con las marcas de formato.ts. Sin esto, tal cual. */
+  formato?: boolean;
+  /** Fase 3. Es copia de ese mensaje (meta.reenviado). Solo el id: de quién era lo lee después quien mira, si puede. */
+  reenviado_de?: string;
 }
 export interface Enviado { id: string; seq: number; creado_en: string }
 export type AccionDeMensaje =
   | { accion: "editar"; id: string; cuerpo: string; menciones?: string[] }
   | { accion: "borrar"; id: string }
   /** Parte 2. Pone mi reacción; si ya estaba, la quita. */
-  | { accion: "reaccionar"; id: string; emoji: string };
+  | { accion: "reaccionar"; id: string; emoji: string }
+  /** Fase 3 · 1B (451). Fija el mensaje en su conversación, o lo suelta. Repetirlo no falla. */
+  | { accion: "fijar"; id: string; fijar: boolean };
 export type CambiosDeCanal = { nombre?: string; tema?: string | null; descripcion?: string | null; privado?: boolean; solo_admin_publica?: boolean; archivado?: boolean };
 export type AccionDeConversacion =
   | { accion: "abrir_directo"; otros: string[] }
@@ -213,9 +222,15 @@ export const MENSAJES_POR_PAGINA = 50;
 // Nada de esto se enseña si la 443 no está aplicada: «capacidades()» lo dice, y solo se pregunta DENTRO de /home/chat
 // (nunca desde la burbuja). La web tiene que funcionar igual antes y después de aplicarla.
 // ---------------------------------------------------------------------------------------------------------------------
-/** chat_parte_2(). Si la función no existe o falla: SIN_PARTE_2. */
-export interface Capacidades { hilos: boolean; reacciones: boolean; archivos: boolean; buscar: boolean }
-export const SIN_PARTE_2: Capacidades = { hilos: false, reacciones: false, archivos: false, buscar: false };
+/** chat_parte_2() y, desde «fijar», chat_parte_3() (451). Lo de una función que no existe o falla va en false; si faltan las dos, SIN_PARTE_2. */
+export interface Capacidades {
+  hilos: boolean; reacciones: boolean; archivos: boolean; buscar: boolean;
+  fijar: boolean; guardar: boolean; filtros: boolean; actividad: boolean; archivosDeConversacion: boolean;
+}
+export const SIN_PARTE_2: Capacidades = {
+  hilos: false, reacciones: false, archivos: false, buscar: false,
+  fijar: false, guardar: false, filtros: false, actividad: false, archivosDeConversacion: false,
+};
 
 /** chat_hilos_de(): lo que la línea principal sabe de un hilo SIN leer sus respuestas. Nunca lleva texto. */
 export interface ResumenDeHilo {
@@ -331,6 +346,81 @@ export interface AdminDeLaParte2 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// FASE 3 · 1B (migración 451): fijar, guardar para después, buscar con filtros, actividad y los archivos de una conversación.
+// Nada de esto se enseña si la 451 no está: lo dice «capacidades()». El plan de permisos: docs/PLAN-451-chat-encontrar.md.
+// ---------------------------------------------------------------------------------------------------------------------
+/** Topes que la base también pone (y manda). Al llegar, «no-valido». El de guardados cuenta solo lo que sigo pudiendo leer. */
+export const FIJADOS_POR_CONVERSACION = 50;
+export const GUARDADOS_POR_PERSONA = 500;
+
+/** Un mensaje fijado. «mensaje» se lee aparte, con mis permisos: null si se borró en ese instante (la pantalla se lo salta). */
+export interface Fijado { mensaje_id: string; conversacion_id: string; fijado_por: string | null; fijado_en: string; mensaje: Mensaje | null }
+export const COLUMNAS_DE_FIJADO = "mensaje_id, conversacion_id, fijado_por, fijado_en";
+/** Algo que guardé para después. Solo lo veo yo. «hecho_en» null: por hacer. */
+export interface Guardado { mensaje_id: string; conversacion_id: string; guardado_en: string; hecho_en: string | null; mensaje: Mensaje | null }
+export const COLUMNAS_DE_GUARDADO = "mensaje_id, conversacion_id, guardado_en, hecho_en";
+
+/** chat_buscar_con_filtros(). Todos se cumplen a la vez. Sin texto hace falta al menos uno (conversación, autor o una fecha). */
+export interface FiltrosDeBusqueda {
+  /** Vacío: solo los filtros. Escrito pero sin nada que buscar (una letra, signos): no da nada, aunque haya filtros. */
+  texto?: string;
+  conversacion_id?: string;
+  autor_id?: string;
+  /** Desde esa hora, incluida. */
+  desde?: string;
+  /** Hasta esa hora, SIN incluirla: para «hasta el día 5 inclusive» va el principio del día 6. Con zona (toISOString). */
+  hasta?: string;
+  /** seq del último que tengo, para la página siguiente. */
+  antes?: number;
+  limite?: number;
+}
+/** Con «meta», para saber si el texto lleva formato, registros o es reenviado. */
+export interface ResultadoConFiltros extends ResultadoDeBusqueda { meta: Record<string, unknown>; tipo: Mensaje["tipo"] }
+
+/**
+ * chat_actividad(): algo que me toca. mencion: me nombran, o avisan a todo un canal mío. respuesta: en un hilo que sigo (si además
+ * me nombra, sale solo como mención). reaccion: a un mensaje mío. Nunca lo mío, ni de bots, ni avisos del sistema.
+ */
+export type ClaseDeActividad = "mencion" | "respuesta" | "reaccion";
+export interface Actividad {
+  clase: ClaseDeActividad;
+  mensaje_id: string;
+  conversacion_id: string;
+  /** El del MENSAJE. En una reacción no dice cuándo reaccionaron: el orden y las páginas van por «creado_en». */
+  seq: number;
+  /** Quién escribió o reaccionó. null: su cuenta se borró. */
+  de: string | null;
+  emoji: string | null;
+  /** Cuándo pasó: el del mensaje o, en una reacción, el de la reacción. */
+  creado_en: string;
+  mensaje: Mensaje | null;
+}
+
+/** Dónde se quedó una lista de archivos: vale el último Adjunto tal cual. La fecha sola no basta: los de un mensaje comparten hora. */
+export type TrasElArchivo = Pick<Adjunto, "creado_en" | "mensaje_id" | "orden">;
+
+/** Lo que la 1B añade a la fuente. Las fechas para paginar se devuelven TAL CUAL llegaron: pasarlas por Date les quita precisión. */
+export interface FuenteDeLaParte3 {
+  /** Los de una conversación, lo último que se fijó primero. Todos (como mucho FIJADOS_POR_CONVERSACION). */
+  fijados(conversacionId: string): Promise<Fijado[]>;
+  /** Puede quien puede escribir en la línea principal: miembro, sin archivar, y en un canal de anuncios solo el admin. */
+  fijar(mensajeId: string, si: boolean): Promise<void>;
+
+  /** Los míos, lo último guardado primero. «hecho»: solo los hechos o solo los pendientes. «antes»: guardado_en del último. */
+  guardados(opciones?: { hecho?: boolean; antes?: string; limite?: number }): Promise<Guardado[]>;
+  /** Guardar pide poder leerlo ahora. Quitar nunca falla, aunque ya no exista o ya no lo pueda leer. */
+  guardar(mensajeId: string, si: boolean): Promise<void>;
+  guardadoHecho(mensajeId: string, hecho: boolean): Promise<void>;
+
+  /** Del más nuevo al más viejo; hasta 100 por página. */
+  buscarConFiltros(filtros: FiltrosDeBusqueda): Promise<ResultadoConFiltros[]>;
+  /** De lo más nuevo a lo más viejo. «antes»: creado_en del último. Una página puede traer alguno más que «limite» (los de la misma hora). */
+  actividad(opciones?: { antes?: string; limite?: number }): Promise<Actividad[]>;
+  /** Los archivos de una conversación, los más nuevos primero (dentro de un mensaje, en su orden). */
+  archivosDe(conversacionId: string, opciones?: { tras?: TrasElArchivo; limite?: number }): Promise<Adjunto[]>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Los errores, con un código que la pantalla sabe decir en los dos idiomas.
 // ---------------------------------------------------------------------------------------------------------------------
 export type CodigoDeError =
@@ -355,7 +445,7 @@ export class ErrorDeChat extends Error {
 // (el demo NEXT_PUBLIC_LOCAL_MODE y las pruebas). Cambiar de una a otra no toca ningún componente.
 // Todo lo que falla lanza ErrorDeChat, salvo «acceso()», que NUNCA lanza.
 // ---------------------------------------------------------------------------------------------------------------------
-export interface FuenteDelChat extends FuenteDeLaParte2, FuenteDeLaPantalla {
+export interface FuenteDelChat extends FuenteDeLaParte2, FuenteDeLaPantalla, FuenteDeLaParte3 {
   /** Quién soy para el chat. Nunca lanza: ante cualquier fallo, ACCESO_CERRADO. Se llama UNA vez por carga. */
   acceso(): Promise<Acceso & { yo: string | null }>;
 

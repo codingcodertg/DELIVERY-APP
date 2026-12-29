@@ -48,6 +48,9 @@ const MENSAJES = [
   msj(3, "larga", "<b>Esto se pinta tal cual</b>, y https://ejemplo.test/" + "una-direccion-muy-larga-".repeat(8)),
   msj(4, OTRA, "@Alma Demo ¿lo confirmas con el cliente?", { menciones: [YO] }), msj(5, "nadie", "Un mensaje de alguien que ya no está."),
 ];
+/** Lo mismo escrito con la marca de formato y sin ella (uno de antes, o de un bot): el segundo enseña sus signos. */
+const FORMATEADO = "*Negrita*, _cursiva_, ~tachado~, `código` y [un enlace](https://ejemplo.test/lista).\n- Una viñeta\n- Otra, con *_las dos_*\n3. Tres\n4. Cuatro\n> Una cita\n> de dos renglones\nY 2*3*4 se queda igual.";
+const CON_FORMATO = [msj(1, OTRA, FORMATEADO, { meta: { f: 1 } }), msj(2, YO, FORMATEADO), msj(3, YO, "@Ana Prueba *mira esto*:\n- listo", { menciones: [OTRA], meta: { f: 1 }, editado_en: "2026-12-26T15:00:00Z" })];
 const con = (as: Accion[]): EstadoDelChat => as.reduce(reductor, { ...estadoInicial(YO), personas: new Map(PERSONAS.map((p) => [p.id, p])) });
 const base: Accion[] = [{ t: "resumen", filas: FILAS }, { t: "ficha", c: "ventas", ficha: ficha("ventas") }, { t: "miembros", c: "ventas", ids: PERSONAS.map((p) => p.id) }];
 const abierta = (ms: Mensaje[], hayMas = false): Accion[] => [{ t: "abrir", c: "ventas" }, { t: "mensajes", c: "ventas", parte: "primera", mensajes: ms, hayMas }];
@@ -65,7 +68,7 @@ const hiloDe = (raiz_id: string, raiz_seq: number, mas: Partial<ResumenDeHilo> =
 const PIES = [hiloDe(RAIZ.id, 1), hiloDe(BORRADA, 2.5, { raiz_borrada: true, respuestas: 1, ultimo_seq: 5, autores: [OTRA] })];
 const sigo = (h: ResumenDeHilo, nuevas: number): MiHilo => ({ ...h, sigo: true, leido_hasta: (h.ultimo_seq ?? 0) - nuevas, nuevas });
 const reaccion = (mensaje_id: string, emoji: string, ...quienes: string[]): Reaccion[] => quienes.map((user_id) => ({ mensaje_id, conversacion_id: "ventas", user_id, emoji, creado_en: "2026-12-26T18:00:00Z" }));
-const TODO: Accion = { t: "capacidades", hay: { hilos: true, reacciones: true, archivos: true, buscar: true } };
+const TODO: Accion = { t: "capacidades", hay: { hilos: true, reacciones: true, archivos: true, buscar: true, fijar: true, guardar: true, filtros: true, actividad: true, archivosDeConversacion: true } };
 const conHilos: Accion[] = [
   ...base, TODO, ...abierta([...MENSAJES, RESPUESTAS[2]]), { t: "hilos", c: "ventas", desde: 0, hasta: 99, hilos: PIES }, { t: "mis-hilos", hilos: [sigo(PIES[0], 2), sigo(PIES[1], 0)] },
   { t: "reacciones", ids: ["m1", "m4", "m7"], reacciones: [...reaccion("m1", "👍", OTRA, YO, "larga"), ...reaccion("m1", "🎉", OTRA), ...reaccion("m4", "✅", YO), ...reaccion("m7", "🙏", YO)] },
@@ -93,7 +96,7 @@ const POR_ENVIAR: Borrador = { texto: "", elegidas: [], archivos: [
 ] };
 const hallazgo = (seq: number, conversacion_id: string, cuerpo: string, hilo_de: string | null = null): ResultadoDeBusqueda =>
   ({ mensaje_id: "r" + seq, conversacion_id, seq, autor_id: OTRA, autor_nombre: "Ana Prueba", cuerpo, creado_en: "2026-12-26T17:00:00Z", hilo_de });
-const busca = (resultados: ResultadoDeBusqueda[]) => ({ buscar: async () => resultados }) as Partial<FuenteDelChat> as FuenteDelChat;
+const busca = (resultados: ResultadoDeBusqueda[]) => ({ buscar: async () => resultados, buscarConFiltros: async () => resultados.map((r) => ({ ...r, meta: {}, tipo: "normal" as const })) }) as Partial<FuenteDelChat> as FuenteDelChat;
 const CON_RESULTADOS = busca([hallazgo(9, "ventas", "La lista de precios nueva ya está."), hallazgo(8, "d1", "¿Me pasas la lista?", "m1"), hallazgo(7, "un-canal-con-un-nombre-largo-que-no-cabe-en-la-barra-lateral", "relleno ".repeat(40) + "la lista final")]);
 const SIN_RESULTADOS = busca([]);
 
@@ -120,7 +123,8 @@ export function Piezas() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => provoca("hilo")}>{t("Have someone reply in a thread", "Que otra persona responda en un hilo")}</button>{" "}
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => provoca("reaccion")}>{t("Have someone react", "Que otra persona reaccione")}</button>{" "}
         {/* Carga entera a propósito: la fuente de datos mira la dirección una sola vez. */}
-        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte2=falta"}>{t("The chat without part 2", "El chat sin la parte 2")}</a>
+        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte2=falta"}>{t("The chat without part 2", "El chat sin la parte 2")}</a>{" "}
+        <a className="btn btn-ghost btn-sm" href={RUTA_DEL_CHAT + "?parte3=falta"}>{t("The chat without part 3", "El chat sin la parte 3")}</a>
       </p>
       <Caja titulo={t("List", "Lista")} estado={con(base)} lista />
       <Caja titulo={t("List: loading", "Lista: cargando")} estado={con([])} lista />
@@ -147,6 +151,7 @@ export function Piezas() {
       <Caja titulo={t("Threads", "Hilos")} estado={con([...conHilos, { t: "raices", raices: new Map([[RAIZ.id, RAIZ]]) }])} vista />
       <Caja titulo={t("Threads: none", "Hilos: ninguno")} estado={con([...base, TODO, { t: "mis-hilos", hilos: [] }])} vista />
       <Caja titulo={t("Threads: error", "Hilos: error")} estado={con([...base, TODO, { t: "mis-hilos-error" }])} vista />
+      <Caja titulo={t("Text format", "Formato del texto")} estado={con([...base, TODO, ...abierta(CON_FORMATO)])} borrador={{ texto: "Un mensaje *con formato*", elegidas: [] }} />
       <Caja titulo={t("Messages with photos and a PDF", "Mensajes con fotos y un PDF")} estado={con(conArchivos())} />
       <Caja titulo={t("Files to send: ready, uploading and failed", "Archivos por enviar: listo, subiendo y sin subir")} estado={con([...base, TODO, ...abierta(MENSAJES.slice(0, 2))])} borrador={POR_ENVIAR} />
       <Caja titulo={t("Search: with results", "Búsqueda: con resultados")} estado={con([...base, TODO])}><Busqueda fuente={CON_RESULTADOS} consulta="lista" /></Caja>
@@ -166,7 +171,7 @@ function Caja({ titulo, estado, lista = false, reciente = false, soyAdmin = true
   const entorno = useMemo<Entorno>(() => ({
     chat: { estado: fijo, hilera: fijo.hileras.get("ventas") ?? null, marcada: true, reciente: reciente ? { c: "ventas", id: "m2", cuerpo: "Gracias.", menciones: [] } : null, hace: NADA } satisfies Chat,
     // La lista cambia con el ancho; la conversación va siempre como en la computadora: la barra de arriba es una sola.
-    yo: YO, soyAdmin, vistaAdmin: soyAdmin, telefono: lista && telefono, ve: () => {}, veMensaje: () => {}, abreHilo: () => {}, cierraHilo: () => {}, veHilos: () => {}, abre: () => {}, avisa: () => {},
+    yo: YO, soyAdmin, vistaAdmin: soyAdmin, telefono: lista && telefono, ve: () => {}, veMensaje: () => {}, abreHilo: () => {}, cierraHilo: () => {}, veHilos: () => {}, veNoLeidos: () => {}, veVista: () => {}, abre: () => {}, avisa: () => {},
     nombreDe: (id) => nombreDePersona(id, fijo.personas, new Map(), t), nombreDeFila: (f) => nombreDeConversacion(f, YO, fijo.personas, new Map(), t),
   }), [fijo, reciente, soyAdmin, lista, telefono, t]);
   return (
@@ -174,7 +179,7 @@ function Caja({ titulo, estado, lista = false, reciente = false, soyAdmin = true
       <h3>{titulo}</h3>
       <ProveedorDelEntorno value={entorno}>
         <div className="chat-pieza-caja">
-          {children ?? (lista ? <BarraLateral abierta="general" /> : vista ? <VistaDeHilos /> : <Conversacion c="ventas" hilo={hilo} borrador={() => borrador} onBorrador={() => {}} mensaje={null} alLlegarAlMensaje={() => {}} />)}
+          {children ?? (lista ? <BarraLateral abierta="general" recuerda={false} /> : vista ? <VistaDeHilos /> : <Conversacion c="ventas" hilo={hilo} borrador={() => borrador} onBorrador={() => {}} mensaje={null} alLlegarAlMensaje={() => {}} />)}
         </div>
       </ProveedorDelEntorno>
     </section>

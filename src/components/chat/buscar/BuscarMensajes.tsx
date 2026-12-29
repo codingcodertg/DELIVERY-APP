@@ -4,13 +4,15 @@ import "./buscar.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { LETRAS_PARA_BUSCAR, recorteConMarcas } from "@/lib/chat/buscar";
 import { RESULTADOS_POR_PAGINA, type ResultadoDeBusqueda } from "@/lib/chat/contrato";
+import { aFiltros, cuantosFiltros, fallanLasFechas, SIN_FILTROS, type FiltrosElegidos } from "@/lib/chat/filtros";
 import { cuandoCorto, horaDe, textoDeError } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
 import { isoInTZ } from "@/lib/utils";
-import { Dialogo, Icono, Signo, useEntorno } from "../Comunes";
+import { Dialogo, Icono, Signo, useCapacidades, useEntorno } from "../Comunes";
 import type { PropsDeBuscarMensajes } from "../HuecosDeLaParte2";
 import { aLaVista } from "../SelectorDePersonas";
-import { creaBuscador, SIN_BUSCAR } from "./buscador";
+import { creaBuscador, SIN_BUSCAR, textoDelHallazgo } from "./buscador";
+import { Filtros } from "./Filtros";
 
 interface Props extends Omit<PropsDeBuscarMensajes, "onIr"> {
   /** Lleva el resultado entero: conversación, mensaje, seq e hilo. */
@@ -37,23 +39,31 @@ function Contenido({ consulta, conversacionId, fuente, onIr, enfoca = false }: O
   const { t, lang } = usePrefs();
   const { chat, nombreDeFila } = useEntorno();
   const [texto, setTexto] = useState(consulta);
-  const [soloAqui, setSoloAqui] = useState(false);
+  const { filtros: hayFiltros } = useCapacidades();
+  // «Solo en esta conversación» y el filtro «En» son lo mismo: un solo dato, y nunca dicen cosas distintas.
+  const [elegidos, setElegidos] = useState<FiltrosElegidos>(SIN_FILTROS);
   const [e, setE] = useState(SIN_BUSCAR);
   const [i, setI] = useState(0);
   const laFuente = useRef(fuente);
   const campo = useRef<HTMLInputElement>(null);
-  const [buscador] = useState(() => creaBuscador({ busca: (q, o) => laFuente.current.buscar(q, o), alCambiar: setE, porPagina: RESULTADOS_POR_PAGINA }));
+  const [buscador] = useState(() => creaBuscador({ busca: (q, o) => laFuente.current.buscar(q, o), buscaConFiltros: (f) => laFuente.current.buscarConFiltros(f), alCambiar: setE, porPagina: RESULTADOS_POR_PAGINA }));
   const id = useId();
-  const donde = soloAqui ? conversacionId : null;
+  const puestos = hayFiltros ? cuantosFiltros(elegidos) : 0;
+  const malas = hayFiltros ? fallanLasFechas(elegidos) : null;
 
   useEffect(() => { laFuente.current = fuente; }, [fuente]);
-  useEffect(() => { setI(0); buscador.escribe(texto, donde); }, [buscador, texto, donde]);
+  useEffect(() => {
+    setI(0);
+    if (!hayFiltros) buscador.escribe(texto, elegidos.en || null);
+    else if (fallanLasFechas(elegidos)) buscador.escribe("", null);   // no se busca, y lo que venía de camino ya no vale
+    else buscador.escribe(texto, null, aFiltros(elegidos));
+  }, [buscador, texto, elegidos, hayFiltros]);
   useEffect(() => () => buscador.cierra(), [buscador]);
   useEffect(() => { if (enfoca) campo.current?.focus(); }, [enfoca]);
 
   const { filas, fichas, publicos } = chat.estado;
   const hoy = isoInTZ(new Date());
-  const lista = useMemo(() => e.resultados.map((r) => ({ r, trozos: recorteConMarcas(r.cuerpo, e.de) })), [e.resultados, e.de]);
+  const lista = useMemo(() => e.resultados.map((r) => ({ r, trozos: recorteConMarcas(textoDelHallazgo(r, t), e.de) })), [e.resultados, e.de, t]);
   const cual = Math.min(i, lista.length - 1);
   // Mientras se busca otra cosa, lo que se ve es de antes: Enter no lleva a un sitio que ya no se está buscando.
   const alDia = e.fase !== "buscando" && e.fase !== "corta";
@@ -70,13 +80,18 @@ function Contenido({ consulta, conversacionId, fuente, onIr, enfoca = false }: O
       <input ref={campo} type="text" data-foco value={texto} role="combobox" aria-label={rotulo} placeholder={rotulo} aria-expanded={n > 0} aria-controls={id} aria-autocomplete="list"
         aria-activedescendant={n ? id + cual : undefined} autoComplete="off" enterKeyHint="search" maxLength={200} onChange={(x) => setTexto(x.target.value)} onKeyDown={tecla} />
       {conversacionId && (
-        <label className="chat-casilla"><input type="checkbox" checked={soloAqui} onChange={(x) => setSoloAqui(x.target.checked)} /><span>{t("Only in this conversation", "Solo en esta conversación")}</span></label>
+        <label className="chat-casilla"><input type="checkbox" checked={elegidos.en === conversacionId} onChange={(x) => setElegidos({ ...elegidos, en: x.target.checked ? conversacionId : "" })} /><span>{t("Only in this conversation", "Solo en esta conversación")}</span></label>
       )}
+      {hayFiltros && <Filtros elegidos={elegidos} puestos={puestos} conversacionId={conversacionId} onCambia={setElegidos} alQuitar={() => campo.current?.focus()} />}
+      {malas === "orden" && <p className="chat-fallo" role="alert">{t("“Until” is before “Since”. Change one of the dates.", "«Hasta» es antes que «Desde». Cambia una de las fechas.")}</p>}
       <p className="chat-nota" role="status">
-        {e.fase === "corta" ? t(`Type at least ${LETRAS_PARA_BUSCAR} letters.`, `Escribe al menos ${LETRAS_PARA_BUSCAR} letras.`)
+        {malas ? (malas === "incompleta" ? t("Finish writing the date.", "Termina de escribir la fecha.") : "") : e.fase === "corta" && hayFiltros && !texto.trim() ? t(`Type at least ${LETRAS_PARA_BUSCAR} letters or choose a filter.`, `Escribe al menos ${LETRAS_PARA_BUSCAR} letras o elige un filtro.`)
+          : e.fase === "corta" ? t(`Type at least ${LETRAS_PARA_BUSCAR} letters.`, `Escribe al menos ${LETRAS_PARA_BUSCAR} letras.`)
           : e.fase === "buscando" ? t("Searching…", "Buscando…")
           : e.fase === "fallo" ? "" : n === 0 ? t("No messages with that.", "No hay mensajes con eso.") : cuantos}
       </p>
+      {/* Como el Esqueleto de BarraLateral, que no se importa: por Mensaje y HUECOS volvería a este fichero. «Buscando…» ya se dice arriba. */}
+      {puestos > 0 && e.fase === "buscando" && n === 0 && <div className="chat-esqueleto" aria-hidden>{[0, 1, 2, 0].map((x, k) => <span key={k} className={"chat-esqueleto-renglon ancho-" + x} />)}</div>}
       {e.fase === "fallo" && (
         <p className="chat-fallo" role="alert">{textoDeError(e.codigo ?? "sin-conexion", t)} <button type="button" className="chat-enlace" onClick={buscador.reintenta}>{t("Try again", "Reintentar")}</button></p>
       )}
@@ -93,7 +108,8 @@ function Contenido({ consulta, conversacionId, fuente, onIr, enfoca = false }: O
                 <time dateTime={r.creado_en}>{cuando === hora ? hora : `${cuando}, ${hora}`}</time>
               </div>
               <p><b>{r.autor_nombre}</b>{r.hilo_de && <small> · <Icono de="hilo" tam={12} /> {t("in a thread", "en un hilo")}</small>}</p>
-              <p className="chat-hallazgo-texto">{trozos.map((x, j) => (x.marca ? <mark key={j}>{x.texto}</mark> : x.texto))}</p>
+              {/* Solo con filtros sale también lo que no lleva texto: un mensaje de archivos. */}
+              <p className="chat-hallazgo-texto">{trozos.length ? trozos.map((x, j) => (x.marca ? <mark key={j}>{x.texto}</mark> : x.texto)) : <small>{t("Files", "Archivos")}</small>}</p>
             </li>
           );
         })}
