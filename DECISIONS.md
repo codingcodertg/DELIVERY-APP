@@ -55152,3 +55152,14 @@ Las pestañas guardadas nacen con el nombre de su ruta y se cargan de una en una
 **También:** guardar el resultado de un envío podía borrar un parche llegado mientras tanto; ahora se relee la cola.
 **Límite:** si la jornada se cierra en la base antes de que vuelva su dueño, su parche se descarta y se le cuenta, como ya pasaba (D-241).
 **No comprobado:** con la base real ni con un cambio de usuario real.
+
+## D-NEXT · Entregas: formulario de orden nueva, lo de la junta del 2026-12-28 (sin migración)
+
+- Una Intertienda de stock se lee «Stock para tienda» / «Stock for store» en el formulario, el encabezado, la lista de Órdenes y su filtro, el comprobante, la hoja de ruta y el Gestor (cambia el rótulo de D-1174, D-1255 y el «Stock» del Gestor del 2026-12-21). La SO de una factura y la «Intertienda · Customer» se quedan como estaban. Solo texto: se guarda, se filtra y se exporta `Intertienda`.
+- En Customer Sales Order, quien no es de ventas elige al vendedor (obligatorio, sin rellenar). La factura y sus SO quedan a nombre del elegido.
+- Office (`accounting`) y Office Manager (`manager`) abren una orden nueva en Customer Sales Order y lo pueden cambiar (cambia D-084).
+- Ventas elige entre Customer Invoice, Customer Sales Order y Other. Una orden que ya es Transfer, Stock para tienda o Supplier conserva su tipo. Es solo el desplegable; la base no lo impide.
+- La lista roja «Faltan (n)» sale cerrada y se abre sola si el envío se para.
+- El cuadro de franjas no sale con «todo el día» ni en Stock para tienda (cambia D-657).
+- La regla de la fecha inicial (hoy antes de las 12, mañana después) no va aquí: falta que el dueño la confirme. Stock para tienda abre en mañana.
+- **No comprobado:** guardar una orden en la base real.
