@@ -55173,3 +55173,7 @@ El dueño: «quiero que al admin lo dejes aprobar y entregar y todo sin necesida
 **Dónde vive.** Una sola función: `adminPasaSinDatos` (`src/lib/admin-sin-bloqueos.ts`), con el rol efectivo: con «Ver como» manda el rol que se está viendo; con «Cambiar usuario», el de la persona en la que se entró. En la base, la 469: una línea en `guard_factura_obligatoria`.
 
 **Qué sigue parando a todos.** El motivo al anular, deshacer y rechazar; permisos; lo que no se pudo guardar; el orden de un relevo; el material que no ha llegado; ponerle fecha a una factura con órdenes de venta sin su número; y lo mal escrito en el formulario (una dirección a medias, una SO en la casilla de la factura, crear o editar una orden con la misma dirección en los dos lados).
+
+## D-NEXT · «Stock for store» pasa a «For stock from store» en inglés (2026-12-28, sin migración)
+
+Pedido del dueño. Solo el texto en inglés, en todos los sitios donde sale; en español sigue «Stock para tienda». Se guarda, se filtra y se exporta `Intertienda`, como antes.
