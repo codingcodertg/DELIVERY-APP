@@ -37,6 +37,7 @@ import { repartoParaElMapa } from "@/lib/tracksolid/camion-del-dia";
 import { useCamionesDeTracksolid } from "@/lib/tracksolid/useCamiones";
 import { useCamionDelDia, usePosicionesDeChoferes } from "@/lib/tracksolid/useCamionDelDia";
 import { CamionDelChofer } from "@/components/CamionDelChofer";
+import { RenombrarRutaTemporal } from "@/components/RenombrarRutaTemporal";
 import type { TruckMarker } from "@/lib/tracksolid/marca";
 import { antecedentesDeRutas } from "@/lib/route-plan/historia";
 import { useRutasDelDia } from "@/lib/usa-rutas-del-dia";
@@ -2275,20 +2276,26 @@ export default function RoutesPage() {
     return saveSettings({ route_buckets: (settings.route_buckets ?? []).filter((b) => b !== name) });
   };
   // Rename a temp driver: move its orders onto the new name and update the list.
-  const renameBucket = async (oldName: string) => {
-    const nm = window.prompt(t("Rename temp driver:", "Renombrar chofer temp:"), oldName);
-    if (nm === null) return;
-    const newName = nm.trim();
-    if (!newName || newName === oldName) return;
+  // El nombre se escribe en `RenombrarRutaTemporal` (los lápices solo lo abren). Devuelve el motivo si no se pudo.
+  const [renombrando, setRenombrando] = useState<string | null>(null);
+  const renameBucket = async (oldName: string, newName: string): Promise<string | null> => {
     if ((settings.route_buckets ?? []).includes(newName) || drivers.some((d) => d.full_name === newName)) {
-      notify(t("That name is already taken.", "Ese nombre ya está en uso."));
-      return;
+      return t("That name is already taken.", "Ese nombre ya está en uso.");
     }
     // El nombre de una ruta temporal es uno para todas las fechas (settings.route_buckets): renombrar solo el día en vista
     // dejaba las órdenes de los otros días con un nombre que ya no existe (2026-12-03).
-    for (const d of deliveries.filter((x) => x.assigned_driver === oldName)) await updateDelivery(d.id, { assigned_driver: newName });
-    saveSettings({ route_buckets: (settings.route_buckets ?? []).map((b) => (b === oldName ? newName : b)) });
+    let sinMover = 0;
+    for (const d of deliveries.filter((x) => x.assigned_driver === oldName)) if (!(await updateDelivery(d.id, { assigned_driver: newName }))) sinMover++;
+    // Con una orden sin mover, el nombre viejo sigue en la lista: guardar otra vez mueve las que faltan.
+    if (sinMover) return t(`${sinMover} order(s) could not be moved to the new name. Save again to retry.`, `${sinMover} orden(es) no pasaron al nombre nuevo. Guarde otra vez para reintentar.`);
+    await saveSettings({ route_buckets: (settings.route_buckets ?? []).map((b) => (b === oldName ? newName : b)) });
+    // Lo marcado y lo abierto va por nombre: sigue a la ruta, o su tarjeta desaparecía de la vista al renombrarla.
+    const alNuevo = (s: Set<string>) => (s.has(oldName) ? new Set([...s].map((k) => (k === oldName ? newName : k))) : s);
+    setSelected(alNuevo);
+    setAlternadas(alNuevo);
+    setDesplegada((k) => (k === oldName ? newName : k));
     notify(t(`Renamed to ${newName}`, `Renombrado a ${newName}`));
+    return null;
   };
   // Hand a whole bucket's route to a real driver, keeping its saved sequence, then retire the bucket. Until D-443 it went
   // in as the driver's next LOAD (`load_no`); with no trips, the bucket's list goes AFTER the driver's own list, in one list.
@@ -4906,8 +4913,8 @@ export default function RoutesPage() {
               {!isRealDriver(u.driver) && <span className="sema" style={{ background: "var(--accent)", color: "#fff", fontSize: 10 }}>🧭 {t("route", "ruta")}</span>}
               {bloqueada(u.key) && <span data-candado-en-el-panel title={t("Locked for this day", "Bloqueada este día")}>🔒</span>}
               {u.isBucket && !soloLectura && (
-                <button className="notif-clear" title={t("Rename temp driver", "Renombrar chofer temp")}
-                  onClick={(e) => { e.stopPropagation(); renameBucket(u.key); }}>✏</button>
+                <button className="notif-clear" data-renombrar-ruta-en-el-panel title={t("Rename temp driver", "Renombrar chofer temp")} aria-label={t("Rename temp driver", "Renombrar chofer temp")}
+                  onClick={(e) => { e.stopPropagation(); setRenombrando(u.key); }}>✏</button>
               )}
               {u.isBucket && !soloLectura && (
                 <button className="notif-clear" title={t("Remove this route", "Quitar esta ruta")}
@@ -5109,6 +5116,10 @@ export default function RoutesPage() {
           </div>
         );
       })()}
+
+      {renombrando != null && (
+        <RenombrarRutaTemporal key={renombrando} nombre={renombrando} t={t} onCerrar={() => setRenombrando(null)} guarda={(nuevo) => renameBucket(renombrando, nuevo)} />
+      )}
 
       {camarasDe && (() => {
         const chofer = users.find((u) => u.full_name === camarasDe);
@@ -5432,7 +5443,7 @@ export default function RoutesPage() {
           ...(relevosDeLaCarta.get(u.key) ?? []).map((a) => ({ clave: a.tipo + a.ids.join(), ordenes: a.ids.filter((id) => enEstaRuta.has(id)), titulo: `⇄ ${a[lang]}`, detalle: null })),
         ];
         return (
-          <div className={claseDeTarjeta(modoDeTarjeta, desplegadaAqui)} key={`${modoDeTarjeta}-${u.id}`} data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)}
+          <div className={claseDeTarjeta(modoDeTarjeta, desplegadaAqui)} key={`${modoDeTarjeta}-${u.id}`} data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)} data-sin-chofer={needsDriver || undefined}
             style={{ margin: 0, gridColumn: modoDeTarjeta === "desplegada" ? "1 / -1" : undefined, outline: sobre === claveDeSoltar(u.key, null) ? "2px dashed var(--accent)" : undefined, outlineOffset: -2 }}
             onClick={() => { setSelectedOrders((prev) => (prev.size ? new Set() : prev)); setOrdenesResaltadas((prev) => (prev.size ? new Set() : prev)); }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
@@ -5466,7 +5477,7 @@ export default function RoutesPage() {
                 <span className="hint" style={{ fontSize: 12 }}>{modoDeTarjeta === "ancha" ? "🗺" : desplegadaAqui ? "▾" : "▸"}</span>
               </span>
               )}
-              {needsDriver && <span className="sema" style={{ background: "var(--accent)", color: "#fff" }}>🧭 {t("route (no driver)", "ruta (sin chofer)")}</span>}
+              {needsDriver && <span className="sema" style={{ background: "var(--accent)", color: "#fff" }} title={t("Route with no driver yet", "Ruta todavía sin chofer")}>🧭 <span className="rotulo-temp">{t("route (no driver)", "ruta (sin chofer)")}</span></span>}
               {/* «🚛 camión» (D-903): el camión que este chofer lleva ESTE día. Quien planifica lo cambia aquí, en el sitio
                   (el servidor comprueba el permiso); los demás —el chofer en su ruta, «Ruta de hoy»— lo leen. */}
               {choferIdDe(u.driver) && camionesDelDia.disponible && (
@@ -5503,7 +5514,8 @@ export default function RoutesPage() {
                     "Aún sin orden guardado — póngalo con las flechas ↑/↓ o 📍 Mejor lugar, o planifique el día con «Armar rutas». Las etiquetas P/D en gris siguen el orden de ahora.",
                   )}>{t("no saved order", "sin orden guardado")}</span>
               )}
-              {bucket && acciones && <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} title={t("Rename temp driver", "Renombrar chofer temp")} onClick={() => renameBucket(u.key)}>✏</button>}
+              {bucket && acciones && <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} data-renombrar-ruta={u.key} title={t("Rename temp driver", "Renombrar chofer temp")} aria-label={t("Rename temp driver", "Renombrar chofer temp")}
+                onClick={(e) => { e.stopPropagation(); setRenombrando(u.key); }}>✏{eficienteAqui && <> {t("Temp driver", "Chofer temp")}</>}</button>}
               {/* Órdenes, no paradas (D-443): cada orden son dos paradas —su recogida y su entrega— y las paradas de la lista
                   las cuenta la línea de totales de al lado. Con las dos diciendo «paradas», 4 y 7 se contradecían. */}
               <span className="count-tag">{stops.length} {t("orders", "órdenes")}</span>
@@ -5630,6 +5642,7 @@ export default function RoutesPage() {
               )}
               {needsDriver && (
                 <select
+                  data-asigna-la-ruta={u.key}
                   defaultValue=""
                   disabled={stops.length === 0 || drivers.length === 0}
                   title={t("Hand this whole route to a driver", "Entregar toda esta ruta a un chofer")}
@@ -5658,7 +5671,7 @@ export default function RoutesPage() {
               {stops.length > 0 && puedeCambiarEtapaAqui(me?.role) && (
                 <button type="button" className={`btn btn-sm ${cambiarEtapa ? "btn-amber" : "btn-ghost"}`} aria-pressed={cambiarEtapa} data-cambiar-etapa-toggle
                   title={t("Admin: show the stage actions (picked up / delivered) on each stop", "Admin: mostrar las acciones de etapa (recogido / entregado) en cada parada")}
-                  onClick={(e) => { e.stopPropagation(); setCambiarEtapa((v) => !v); }}>🔁 {t("Change stage", "Cambiar etapa")}</button>
+                  onClick={(e) => { e.stopPropagation(); setCambiarEtapa((v) => !v); }}>🔁 <span className="rotulo-temp">{t("Change stage", "Cambiar etapa")}</span></button>
               )}
               {/* «Marcar por…» (D-1145): marca de un toque las órdenes de una ciudad o de una tienda de recogida, para moverlas
                   juntas (arrastre, flechas o «#»), pasarlas a otro chofer o reprogramarlas con la barra de marcadas. */}

@@ -55200,3 +55200,9 @@ La tabla escondía a quien tiene fecha de baja aunque su cuenta siguiera entrand
 ## D-NEXT · Año Nuevo: cuenta regresiva y la bola (2026-12-28)
 
 El tema corre del 26 de diciembre al 5 de enero (antes, 1–5 de enero). Hasta el 30 cuenta días; el 31, horas, minutos y segundos en vivo, con la bola bajando por su asta: despacio todo el día y el último tramo en el último minuto. A medianoche de Texas cambia sola a «Happy New Year» sin recargar. Antes de esa hora el saludo es «Happy holidays».
+
+## D-NEXT · Gestor: renombrar una ruta temporal funciona también en la app de Windows (2026-12-29, sin migración)
+
+El dueño: «no le puedo poner lo de temp driver». El lápiz abría un `window.prompt`, que la app de Windows no tiene: no pasaba nada. Ahora abre un diálogo dentro de la página (Enter guarda, Escape cancela, «ese nombre ya está en uso» sale ahí sin perder lo escrito). Sigue moviendo las órdenes de todas las fechas; si alguna no se puede mover, lo dice y guardar otra vez la reintenta. La ruta renombrada sigue marcada y abierta.
+
+En la vista eficiente el lápiz dice «✏ Chofer temp». Para que la fila siga siendo una, en las rutas sin chofer la brújula y «Cambiar etapa» van solo con su icono, y por debajo de 1600 px también «sin base» y los dos selectores.
