@@ -42,6 +42,9 @@ describe("al guardar la edición de una pendiente", () => {
       expect(faltaParaAprobarLaSO(antes, "approved", extra)).toBeNull();
     }
   });
+  it("si ya estuvo aprobada y alguien la regresó, no se aprueba sola", () => {
+    expect(guarda({ antes: { approved_at: AHORA } })).toBeNull();
+  });
   it("si el dato ya estaba, se aprueba igual y no se reescribe", () => {
     expect(guarda({ antes: { po2: "PO-1", delivery_date: "2026-12-30" } })).toEqual({});
   });

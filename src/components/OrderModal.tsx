@@ -2965,7 +2965,7 @@ export function OrderModal({
               <Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={d.delivery_date ?? ""} on={ponFecha} disabled={sinMaterial} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
             </div>
             {fechaPendiente && !sinMaterial && (
-              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
+              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6, marginBottom: 10 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
             )}
             {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
             {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}
@@ -3058,7 +3058,7 @@ export function OrderModal({
               <WindowSel val={d.delivery_windows} fecha={d.delivery_date} on={(v) => set("delivery_windows", v)} disabled={!salesFields || fechaPendiente} invalid={!fechaPendiente && missingSet.has("delivery_windows")} t={t} />
             </div>
             {salesFields && fechaPendiente && !sinMaterial && (
-              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
+              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6, marginBottom: 10 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
             )}
             {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
             {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}

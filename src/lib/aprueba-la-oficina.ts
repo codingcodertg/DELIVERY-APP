@@ -63,6 +63,8 @@ export function aprobacionAlGuardar(p: {
   tiendas: NamedLocation[];
 }): Partial<Delivery> | null {
   const despues = { ...p.antes, ...p.guardado } as Delivery;
+  // Ya estuvo aprobada: alguien la regresó a propósito (la fecha de aprobación no se borra). Se aprueba con su botón.
+  if (p.antes.approved_at) return null;
   if (p.antes.stage !== "pending" || despues.stage !== "pending" || !rolQueAprueba(p.rolDelCreador)) return null;
   if (!laApruebaLaOficina(p.yo.role, despues, p.cuentas)) return null;
   if (submitBlockers(despues, p.reglas, p.tiendas, p.yo.role).length) return null;
