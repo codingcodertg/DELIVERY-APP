@@ -9,6 +9,7 @@ import type { NamedLocation, Profile } from "@/lib/types";
 import { configDeTracksolid } from "@/lib/tracksolid/api";
 import { almacenEnSupabase, clienteDeServicioDeTracksolid } from "@/lib/tracksolid/almacen";
 import { camionesDelDia, type CamionDeUnDia, type CamionHabitual } from "@/lib/tracksolid/camion-del-dia";
+import { comoDueno, TABLA_DE_RUTAS } from "@/lib/tracksolid/camion-del-dia-servicio";
 import { historialDeCamiones, historialEnSupabase } from "@/lib/tracksolid/historial";
 import { armaDias, sitiosDeLasOrdenes, type DatosCrudos, type DiaArmado, type FilaDeEntrega, type FilaDeEta, type FilaDeEvento, type FilaDeTelefono, type RastroDeCamion } from "./arma";
 
@@ -59,15 +60,18 @@ export async function conLlaveDeServicio(
   const config = configDeTracksolid();
   if (!config || !pares.length) return out;
   try {
-    const [enlaces, delDia] = await Promise.all([
+    const [enlaces, delDia, deRutas] = await Promise.all([
       db.from("tracksolid_devices").select("imei, driver_id, device_name"),
       db.from("truck_day_assignments").select("day, driver_id, imei").gte("day", desde).lte("day", hasta),
+      db.from(TABLA_DE_RUTAS).select("day, route, imei").gte("day", desde).lte("day", hasta),
     ]);
     if (enlaces.error) return out;
     const habituales = (enlaces.data ?? []) as (CamionHabitual & { device_name: string | null })[];
     if (!habituales.length) return out;
     out.hayTracksolid = true;
-    const excepciones = (delDia.error ? [] : delDia.data ?? []) as (CamionDeUnDia & { day: string })[];
+    const excepciones = [...(delDia.error ? [] : delDia.data ?? [])] as (CamionDeUnDia & { day: string })[];
+    // El camión que ese día llevó una ruta temporal (472) no es de su chofer habitual: sin esto se le cargaba el recorrido.
+    if (!deRutas.error) for (const f of (deRutas.data ?? []) as { day: string; route: string; imei: string }[]) excepciones.push({ day: f.day, ...comoDueno([f])[0] });
     const nombreDe = new Map(habituales.map((h) => [h.imei, h.device_name]));
     const pedidos: { imei: string; fecha: string; choferId: string }[] = [];
     for (const fecha of [...new Set(pares.map((p) => p.fecha))]) {

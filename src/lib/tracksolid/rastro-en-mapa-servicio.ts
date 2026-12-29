@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ConfigDeTracksolid, FetchFn } from "./api";
-import { camionesDelDia } from "./camion-del-dia";
+import { camionesDelDia, rutaDeDueno } from "./camion-del-dia";
 import { leeCamionesDelDia } from "./camion-del-dia-servicio";
 import { historialDeCamiones, type AlmacenDeHistorial } from "./historial";
 import { rastroParaElMapa, type RastroDeCamionEnLaRed } from "./rastro-en-mapa";
@@ -46,7 +46,7 @@ export type DepsDeRastros = {
 async function lee(deps: DepsDeRastros, fecha: string): Promise<{ valor: RastrosDelDia; conCache: boolean }> {
   const delDia = await leeCamionesDelDia(deps.db, fecha);
   const nombreDe = new Map(delDia.habituales.map((h) => [h.imei, h.device_name]));
-  const pedidos = [...camionesDelDia(delDia.habituales, delDia.delDia)].flatMap(([driverId, c]) => (c.imei ? [{ driverId, imei: c.imei, fecha }] : []));
+  const pedidos = [...camionesDelDia(delDia.habituales, delDia.delDia)].flatMap(([driverId, c]) => (c.imei && rutaDeDueno(driverId) == null ? [{ driverId, imei: c.imei, fecha }] : [])); // una ruta temporal no es un chofer: sin rastro
   if (!pedidos.length) return { valor: { rastros: [], pendientes: 0 }, conCache: true };
   const h = await historialDeCamiones(
     { config: deps.config, almacen: deps.almacen, historial: deps.historial, fetch: deps.fetch, ahora: deps.ahora },
