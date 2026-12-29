@@ -425,28 +425,38 @@ export interface Filtros {
 }
 
 /**
+ * Los filtros que NO son chips con número: vendedor, categoría, tipo, ciudad y búsqueda. Los usan la lista (`filtrar`) y
+ * los números de los chips (`contadores.ts`), para que no puedan decir cosas distintas.
+ */
+export function pasaLosCampos(f: Pick<Filtros, "categoria" | "tipo" | "ciudad" | "busca" | "quien" | "textoExtra">): (l: Lead) => boolean {
+  const q = sinAcentos(f.busca.trim());
+  return (l) => {
+    if (f.quien && l.last_by !== f.quien) return false;
+    if (f.categoria === "utiles") { if (categoriaDescartada(l.category)) return false; }
+    else if (f.categoria !== "todas" && l.category !== f.categoria) return false;
+    if (f.tipo && l.project_type !== f.tipo) return false;
+    if (f.ciudad && l.site_city !== f.ciudad) return false;
+    return !q || textoDe(l, f.textoExtra).includes(q);
+  };
+}
+
+/**
  * Los leads del banco que pasan los filtros. Lo archivado no entra nunca. La etapa se mira en `etapaDe`.
  */
 export function filtrar(leads: readonly Lead[], f: Filtros): Lead[] {
-  const q = sinAcentos(f.busca.trim());
+  const pasaCampos = pasaLosCampos(f);
   return leads.filter((l) => {
     if (l.status === "archived") return false;
     if (f.pool !== null && l.pool !== f.pool) return false;
     if (f.coinciden && !coincideConCliente(l)) return false;
     if (f.sinTelefono && !sinTelefono(l)) return false;
-    if (f.quien && l.last_by !== f.quien) return false;
     if (f.origen && !deOrigen(l, f.origen)) return false;
     if (f.soloDeIds && !f.soloDeIds.has(l.id)) return false;
     if (f.buena && !categoriaBuena(l.category)) return false;
     if (f.grupo && grupoDeLaEtapa(etapaDe(l)) !== f.grupo) return false;
     if (f.etapa) { if (etapaDe(l) !== f.etapa) return false; }
     else if (!f.grupo && !enTodasLasEtapas(l)) return false;
-    if (f.categoria === "utiles") { if (categoriaDescartada(l.category)) return false; }
-    else if (f.categoria !== "todas" && l.category !== f.categoria) return false;
-    if (f.tipo && l.project_type !== f.tipo) return false;
-    if (f.ciudad && l.site_city !== f.ciudad) return false;
-    if (q && !textoDe(l, f.textoExtra).includes(q)) return false;
-    return true;
+    return pasaCampos(l);
   });
 }
 

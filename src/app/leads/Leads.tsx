@@ -13,13 +13,14 @@ import { type ClienteCruzado, almacenDeLaBase, type AlmacenDeLeads, type Res } f
 import { ALCANCE_SIN_REGLA, codigoDeTiendaDelPerfil, conCruzadosDeMiTienda, eligeTienda, esCruzadoDeMiTienda, leadsDelBanco, privadosVisibles, veElPoolPrivado, type Alcance } from "@/lib/leads/alcance";
 import { almacenDemo, PERSONAS_DEMO, personaDeLaPractica } from "@/lib/leads/demo";
 import {
-  cuantosVistosMasDeUna, cuentaPorEtapa, delExcel, dinero, enlaceSeguro, etapaDe, etapaIcono, etapaLabel, etapaTono, eventoLabel, fecha, filtrar,
-  filtroDePool, categoriaBuena, coincideConCliente, esPrivado, ETAPAS, mapsUrl, negativaTexto, notaLimpia, NOTA_MAX, numero, ordenar, poolInicial, poolLabel,
+  cuantosVistosMasDeUna, delExcel, dinero, enlaceSeguro, etapaDe, etapaIcono, etapaLabel, etapaTono, eventoLabel, fecha, filtrar,
+  filtroDePool, coincideConCliente, esPrivado, ETAPAS, mapsUrl, negativaTexto, notaLimpia, NOTA_MAX, numero, ordenar, poolInicial, poolLabel,
   poolsDe, POOL_TODAS, resumenDeTodas, tableroPorTienda, tableroPorVendedor, telUrl, TIPOS_DE_ACCION, type TipoDeAccion, type Etapa, valoresDe, vecesVisto,
-  ORDEN_INICIAL, vigentes, enTodasLasEtapas, type EventoLead, type FiltroCategoria, type Lead, type Orden, type Persona, puedeVerEstadisticas,
+  ORDEN_INICIAL, vigentes, type EventoLead, type FiltroCategoria, type Lead, type Orden, type Persona, puedeVerEstadisticas,
   vendedoresDeLeads, leadsDeLaVista, type VistaDePool, origenDe, deOrigen, type FiltroDeOrigen,
-  GRUPOS_DE_ETAPA, grupoDeLaEtapa, type GrupoDeEtapa, requiereNota, faltaNota,
+  GRUPOS_DE_ETAPA, type GrupoDeEtapa, requiereNota, faltaNota,
 } from "@/lib/leads/reglas";
+import { contadores } from "@/lib/leads/contadores";
 import { pasaSemanaSTXP, poolDelFiltro, unirPoolUnico } from "@/lib/leads/pool-unico";
 import { parecidosDe, tituloDeOtros, type Parecido } from "@/lib/leads/parecidos";
 // 337: las llamadas de RingCentral de la ficha y la pestaña de estadísticas (admin y gerente).
@@ -224,12 +225,16 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   const parecidos = useMemo(() => parecidosDe(leads), [leads]);
   const tabsPorId = useMemo(() => new Map(leads.map((l) => [l.id, l.tabs_project])), [leads]);
   const idsPosibles = useMemo(() => new Set([...parecidos].filter(([, p]) => p.clase === "posible_duplicado").map(([id]) => id)), [parecidos]);
-  const delBanco = useMemo(
+  const deTodasLasSemanas = useMemo(
     () => unirPoolUnico(
       conCruzadosDeMiTienda(leadsDelBanco(leads, alcance), leads.filter((l) => l.source !== "privado"), cruzadoDeMiTienda),
-      privados.filter((l) => pasaSemanaSTXP(l, semanasSTXP.semanaDeLead, semanaFiltro)),
+      privados,
     ),
-    [leads, alcance, privados, cruzadoDeMiTienda, semanaFiltro, semanasSTXP],
+    [leads, alcance, privados, cruzadoDeMiTienda],
+  );
+  const delBanco = useMemo(
+    () => deTodasLasSemanas.filter((l) => pasaSemanaSTXP(l, semanasSTXP.semanaDeLead, semanaFiltro)),
+    [deTodasLasSemanas, semanaFiltro, semanasSTXP],
   );
   const pools = useMemo(() => poolsDe(delBanco), [delBanco]);
   const elige = eligeTienda(alcance);
@@ -255,14 +260,21 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
   const delOrigen = useMemo(() => delPool.filter((l) => deOrigen(l, origen)), [delPool, origen]);
   // «Last updated» (D-NEXT): la última carga de lo que se ve con este origen (Roberto, junta 2026-12-08).
   const ultima = useMemo(() => ultimaCarga(delOrigen), [delOrigen]);
-  const cuentaOrigen = (o: FiltroDeOrigen) => vigentes(delPool).filter((l) => deOrigen(l, o)).length;
-  // Cuántos posibles duplicados hay con el origen y la semana elegidos.
-  const posiblesCuenta = delOrigen.filter((l) => idsPosibles.has(l.id)).length;
-  // Los números de cada filtro cuentan lo que hay en el pool elegido (sin el filtro de etapa, para que se vea el total).
-  const porEtapa = useMemo(() => cuentaPorEtapa(delOrigen), [delOrigen]);
-  // Cuántos leads (vigentes) hay en cada grupo de etapas, con el origen elegido.
-  const porGrupo = useMemo(() => Object.fromEntries(GRUPOS_DE_ETAPA.map((g) => [g.clave, vigentes(delOrigen).filter((l) => grupoDeLaEtapa(etapaDe(l)) === g.clave).length])) as Record<GrupoDeEtapa, number>, [delOrigen]);
-  const buenas = useMemo(() => vigentes(delOrigen).filter((l) => categoriaBuena(l.category)).length, [delOrigen]);
+  // Los números de los chips, de la tienda y de la semana respetan TODOS los demás filtros (contadores.ts). Salen de lo
+  // que hay antes de elegir tienda y semana, porque esas dos también llevan su número.
+  const cuentas = useMemo(
+    () => contadores(deTodasLasSemanas, {
+      categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTelefono: sinTel, textoExtra, quien: vendedorElegido, origen, soloPosibles, idsPosibles,
+      semana: semanaFiltro, semanaDeLead: semanasSTXP.semanaDeLead,
+      pasaTienda: (l) => { const p = poolDelFiltro(l, poolFiltro, elige); return p === null || l.pool === p || cruzadoDeMiTienda(l); },
+    }),
+    [deTodasLasSemanas, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTel, textoExtra, vendedorElegido, origen, soloPosibles, idsPosibles, semanaFiltro, semanasSTXP, poolFiltro, elige, cruzadoDeMiTienda],
+  );
+  const { porEtapa, porGrupo, buenas, posibles: posiblesCuenta } = cuentas;
+  // Las tiendas que se ofrecen son siempre las mismas (una en 0 no desaparece); solo cambia su número.
+  const tiendas = pools.map((p) => ({ ...p, total: cuentas.porTienda.get(p.pool) ?? 0 }));
+  // Lo que hay en el pool sin ningún filtro, para explicar una lista vacía.
+  const enElPool = useMemo(() => vigentes(delPool).length, [delPool]);
   // Los mismos que se cuentan arriba: también el cruzado con mi tienda cuyo pool es otra (D-799).
   const visibles = useMemo(
     () => ordenar(filtrar(delPool, { pool: null, categoria, tipo, ciudad, busca, etapa, grupo, buena, coinciden, sinTelefono: sinTel, textoExtra, quien: vendedorElegido, origen, soloDeIds: soloPosibles ? idsPosibles : null }), orden),
@@ -341,14 +353,14 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
       <span aria-hidden="true">🏬</span>
       <select data-pool value={pool ?? ""} aria-label={t("GOV Pool (nearest store)", "GOV Pool (tienda más cercana)")} onChange={(e) => { setPool(e.target.value); setPoolAMano(true); }}>
         {pools.length > 1 && (() => {
-          const todas = resumenDeTodas(pools);
+          const todas = resumenDeTodas(tiendas);
           return (
             <option value={POOL_TODAS}>
               {t("All stores", "Todas las tiendas")} — {todas.total} {t("leads", "leads")}
             </option>
           );
         })()}
-        {pools.map((p) => (
+        {tiendas.map((p) => (
           <option key={p.pool} value={p.pool}>
             {poolLabel(p.pool, lang)} — {p.total} {t("leads", "leads")}
           </option>
@@ -360,7 +372,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
     <p className="ld-selector ld-fijo" data-pool-fijo>
       {t("Leads of your store", "Leads de tu tienda")}
       <br />
-      <b>{pools.length ? pools.map((p) => `${poolLabel(p.pool, lang)} (${p.total})`).join(" → ") : (alcance.tienda ? poolLabel(alcance.tienda, lang) : "—")}</b>
+      <b>{pools.length ? tiendas.map((p) => `${poolLabel(p.pool, lang)} (${p.total})`).join(" → ") : (alcance.tienda ? poolLabel(alcance.tienda, lang) : "—")}</b>
     </p>
   );
   const bloque = (
@@ -390,9 +402,9 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
             {veStxp && semanasSTXP.semanas.length > 0 && (
               <label className="ld-selector" data-semana-stxp title={t("Week", "Semana")}>
                 <select data-semana value={String(semanaActiva)} aria-label={t("Week", "Semana")} onChange={(e) => eligeSemana(e.target.value)}>
-                  <option value="todas">{t("All weeks", "Todas las semanas")} ({privados.length})</option>
+                  <option value="todas">{t("All weeks", "Todas las semanas")} ({cuentas.todasLasSemanas})</option>
                   {semanasSTXP.semanas.map((s) => (
-                    <option key={s.numero} value={String(s.numero)}>{etiquetaDeSemana(s, lang)} ({s.cuenta})</option>
+                    <option key={s.numero} value={String(s.numero)}>{etiquetaDeSemana(s, lang)} ({cuentas.porSemana.get(s.numero) ?? 0})</option>
                   ))}
                 </select>
               </label>
@@ -491,7 +503,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
                   <div className="ld-origen-fila filters-oneline" role="group" aria-label={t("Source", "Origen")} data-filtro-origen-fila>
                     {(["todas", "stxp", "gov"] as const).map((o) => (
                       <button key={o} type="button" className={`chip${origen === o ? " on" : ""}`} data-filtro-origen={o} aria-pressed={origen === o} onClick={() => setOrigen(o)}>
-                        {o === "todas" ? t("All", "Todos") : o === "stxp" ? "STXP" : "GOV"} <span className="ld-cuenta" data-cuenta-origen={o}>{cuentaOrigen(o)}</span>
+                        {o === "todas" ? t("All", "Todos") : o === "stxp" ? "STXP" : "GOV"} <span className="ld-cuenta" data-cuenta-origen={o}>{cuentas.origen[o]}</span>
                       </button>
                     ))}
                   </div>
@@ -501,7 +513,7 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
                   <button type="button" className={`chip${etapa === "" && grupo === null ? " on" : ""}`} data-etapa="" data-grupo-de-etapa="todas"
                     onClick={() => { setGrupo(null); setEtapa(""); }}
                     title={`${t("Pending, Progress and Closed.", "Pendiente, En progreso y Cerrado.")} «${t("No good", "No sirve")}» (${etapaLabel("no_answer", lang)}, ${etapaLabel("lost", lang)}, ${etapaLabel("bad_lead", lang)}) ${t("is its own filter.", "tiene su propio filtro.")}`}>
-                    {t("All stages", "Todas las etapas")} <span className="ld-cuenta">{delOrigen.filter((l) => l.status !== "archived" && enTodasLasEtapas(l)).length}</span>
+                    {t("All stages", "Todas las etapas")} <span className="ld-cuenta">{cuentas.todasLasEtapas}</span>
                   </button>
                   {/* Los cinco chips de grupo (el dueño, 2026-11-24): Pendiente, En progreso, Cerrado y No sirve. */}
                   {GRUPOS_DE_ETAPA.map((g) => (
@@ -515,12 +527,12 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
                   </button>
                   {/* 335: los que no tienen teléfono de contratista (ni de mano ni del Excel): para trabajarlos. */}
                   <button type="button" className={`chip${sinTel ? " on" : ""}`} data-sin-telefono aria-pressed={sinTel} onClick={() => setSinTel((v) => !v)}>
-                    📵 {t("No phone", "Sin teléfono")} <span className="ld-cuenta" data-cuenta-sin-telefono>{delOrigen.filter((l) => l.status !== "archived" && sinTelefono(l)).length}</span>
+                    📵 {t("No phone", "Sin teléfono")} <span className="ld-cuenta" data-cuenta-sin-telefono>{cuentas.sinTelefono}</span>
                   </button>
                   {/* D-760: el cruce con Clientes (lo pone el importador); solo tiene sentido donde hay cruzados. */}
                   {delOrigen.some(coincideConCliente) && (
                     <button type="button" className={`chip${coinciden ? " on" : ""}`} data-coinciden onClick={() => setCoinciden((v) => !v)}>
-                      🤝 {t("Match customers", "Coinciden con clientes")} <span className="ld-cuenta">{delOrigen.filter(coincideConCliente).length}</span>
+                      🤝 {t("Match customers", "Coinciden con clientes")} <span className="ld-cuenta">{cuentas.coinciden}</span>
                     </button>
                   )}
                   {/* El selector de tienda va en esta fila, después de «Match customers», alineado a la izquierda. */}
@@ -588,12 +600,12 @@ export function Leads({ demo, yo: yoReal, cotiza = false }: {
               )}
               {visibles.length === 0 && (
                 /* Vacío con su porqué: o el pool no tiene nada, o lo esconden los filtros (y se ofrece quitarlos). */
-                <div className="ld-vacio" data-vacio={delPool.length === 0 ? "pool" : "filtros"}>
+                <div className="ld-vacio" data-vacio={enElPool === 0 ? "pool" : "filtros"}>
                   <p className="hint">{t("No leads with these filters.", "No hay leads con estos filtros.")}</p>
-                  {delPool.length === 0
+                  {enElPool === 0
                     ? <span>{t("This pool has no leads yet: they arrive with the next import.", "Este pool todavía no tiene leads: llegan con el próximo import.")}</span>
                     : <span>
-                        {t(`This pool has ${delPool.length}, but the stage, filters or search hide them all.`, `Este pool tiene ${delPool.length}, pero la etapa, los filtros o la búsqueda los esconden todos.`)}{" "}
+                        {t(`This pool has ${enElPool}, but the stage, filters or search hide them all.`, `Este pool tiene ${enElPool}, pero la etapa, los filtros o la búsqueda los esconden todos.`)}{" "}
                         <button type="button" className="ld-enlace" data-vacio-quitar onClick={limpiaFiltros}>{t("Reset filters", "Quitar filtros")}</button>
                       </span>}
                 </div>
