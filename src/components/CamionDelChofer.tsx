@@ -2,9 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
+import { rutaDeDueno } from "@/lib/tracksolid/camion-del-dia";
 import type { CamionAsignado, CamionElegible, ConflictoDeCamion, ResultadoDeAsignar } from "@/lib/tracksolid/useCamionDelDia";
 
 type T = (en: string, es: string) => string;
+const ANCHO_DE_LA_VENTANITA = 270;
 
 /**
  * «🚛 EDINBURG PETERBIL» en la cabecera de la ruta de un chofer (D-903): el camión que lleva ESE día.
@@ -12,6 +14,8 @@ type T = (en: string, es: string) => string;
  * Quien planifica rutas lo pulsa y elige en una ventanita, en el sitio: su camión habitual (el de Ajustes), otro, o
  * «sin camión». Si el camión elegido lo lleva otro chofer ese día, no se pisa: se dice quién lo tiene y se ofrece
  * INTERCAMBIAR. El servidor es quien decide (y quien comprueba el permiso); esto solo pregunta.
+ *
+ * Sirve igual para una ruta temporal (472): `driverId` es `duenoRuta(nombre)` y no hay camión habitual que ofrecer.
  *
  * Sin permiso —el chofer en su ruta, «Ruta de hoy»— es la misma pastilla sin botón, y solo si hay camión.
  */
@@ -33,11 +37,13 @@ export function CamionDelChofer({ chofer, driverId, asignado, asignaciones, cami
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflicto, setConflicto] = useState<ConflictoDeCamion | null>(null);
-  const [haciaLaDerecha, setHaciaLaDerecha] = useState(false);
+  /** Con el botón cerca del borde izquierdo la ventanita se abre hacia la derecha, corrida lo justo para caber en un teléfono. */
+  const [haciaLaDerecha, setHaciaLaDerecha] = useState<number | null>(null);
   const caja = useRef<HTMLSpanElement>(null);
   const cierra = () => { setAbierto(false); setConflicto(null); setError(null); };
   useCierraAlSalir(abierto, cierra, () => [caja.current]);
 
+  const esRuta = rutaDeDueno(driverId) != null;
   const nombre = asignado?.truck ?? null;
   const titulo = nombre
     ? t(`${chofer}'s truck this day: ${nombre}${asignado?.origin === "usual" ? " (their usual truck)" : ""}`, `Camión de ${chofer} este día: ${nombre}${asignado?.origin === "usual" ? " (su camión habitual)" : ""}`)
@@ -59,25 +65,25 @@ export function CamionDelChofer({ chofer, driverId, asignado, asignaciones, cami
     setError(r.error);
   };
   // Qué está elegido ahora: «el habitual» solo cuando de verdad lo lleva por ser el habitual.
-  const valor = !asignado || !asignado.imei ? (asignado?.origin === "day" ? "none" : "usual") : asignado.origin === "usual" ? "usual" : asignado.imei;
+  const valor = !asignado || !asignado.imei ? (esRuta || asignado?.origin === "day" ? "none" : "usual") : asignado.origin === "usual" ? "usual" : asignado.imei;
 
   return (
     // La tarjeta entera, pulsada, suelta la parada enfocada: lo de aquí dentro no es «pulsar fuera».
     <span ref={caja} style={{ position: "relative", display: "inline-block" }} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="btn btn-ghost btn-sm" data-camion-del-chofer={driverId} aria-haspopup="dialog" aria-expanded={abierto}
         title={`${titulo} — ${t("click to change it", "pulse para cambiarlo")}`}
-        onClick={(e) => { setHaciaLaDerecha(e.currentTarget.getBoundingClientRect().left < 260); if (abierto) cierra(); else setAbierto(true); }}>
+        onClick={(e) => { const x = e.currentTarget.getBoundingClientRect().left; setHaciaLaDerecha(x < 260 ? Math.min(0, window.innerWidth - ANCHO_DE_LA_VENTANITA - 8 - x) : null); if (abierto) cierra(); else setAbierto(true); }}>
         🚛{soloIcono ? (nombre ? "" : " ?") : ` ${nombre ?? t("no truck", "sin camión")}`}
       </button>
       {abierto && (
         <div className="col-menu" data-popover-camion-del-chofer role="dialog" aria-label={t("Truck for this day", "Camión de este día")}
-          style={{ width: 270, padding: 10, ...(haciaLaDerecha ? { left: 0, right: "auto" } : {}) }}>
+          style={{ width: ANCHO_DE_LA_VENTANITA, padding: 10, ...(haciaLaDerecha != null ? { left: haciaLaDerecha, right: "auto" } : {}) }}>
           {!conflicto ? (
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--gray)", fontWeight: 600 }}>
               🚛 {t(`Truck for ${chofer} this day`, `Camión de ${chofer} este día`)}
               <select data-selector-de-camion value={valor} disabled={ocupado} style={{ width: "100%" }}
                 onChange={(e) => { const v = e.target.value; void pide(v === "none" ? null : v === "usual" ? "usual" : v); }}>
-                <option value="usual">{asignado?.usualTruck ? t(`Usual truck (${asignado.usualTruck})`, `Camión habitual (${asignado.usualTruck})`) : t("Usual truck (none set in Settings)", "Camión habitual (ninguno en Ajustes)")}</option>
+                {!esRuta && <option value="usual">{asignado?.usualTruck ? t(`Usual truck (${asignado.usualTruck})`, `Camión habitual (${asignado.usualTruck})`) : t("Usual truck (none set in Settings)", "Camión habitual (ninguno en Ajustes)")}</option>}
                 <option value="none">{t("No truck this day", "Sin camión este día")}</option>
                 {camiones.map((c) => (
                   <option key={c.imei} value={c.imei}>{c.name}{quienLleva.has(c.imei) ? ` — ${t("with", "con")} ${quienLleva.get(c.imei)}` : ""}</option>

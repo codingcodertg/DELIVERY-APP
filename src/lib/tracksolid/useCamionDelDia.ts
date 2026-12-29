@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUbicacionesDeChoferes } from "@/lib/ubicaciones-de-choferes";
 import { posicionesDeChoferes, type CamionDelChofer, type PosicionDeChofer } from "@/lib/posicion-del-chofer";
 import { todayISO } from "@/lib/utils";
+import { rutaDeDueno } from "./camion-del-dia";
 import { REFRESCO_DE_CAMIONES_MS, tocaRefrescar } from "./useCamiones";
 
 // ============================================================
@@ -20,6 +21,7 @@ import { REFRESCO_DE_CAMIONES_MS, tocaRefrescar } from "./useCamiones";
 // ============================================================
 
 export type CamionAsignado = {
+  /** El id del chofer, o `duenoRuta(nombre)` si lo lleva una ruta temporal (472). */
   driverId: string;
   driver: string;
   /** `null`: ese día va sin camión, a propósito. */
@@ -36,7 +38,7 @@ export type ResultadoDeAsignar = { ok: true } | { ok: false; conflicto: Conflict
 /** Lo avisa quien cambia un camión, para que las demás lecturas abiertas (otra fecha, el mapa en vivo) se refresquen. */
 const AVISO_DE_CAMBIO = "rtg:camion-del-dia";
 
-type Respuesta = { enabled?: boolean; canAssign?: boolean; assignments?: CamionAsignado[]; trucks?: CamionElegible[]; positions?: CamionDelChofer[] };
+type Respuesta = { enabled?: boolean; canAssign?: boolean; canAssignRoutes?: boolean; assignments?: CamionAsignado[]; trucks?: CamionElegible[]; positions?: CamionDelChofer[] };
 
 export type EstadoDelCamionDelDia = {
   /** `null` mientras no se sabe; `false`: no hay TrackSolid o no hay permiso. */
@@ -47,9 +49,15 @@ export type EstadoDelCamionDelDia = {
   /** Dónde está el camión de cada chofer (solo con `vivo`, solo hoy, solo lo que quien mira puede ver). */
   posiciones: CamionDelChofer[];
   puedeAsignar: boolean;
+  /** Lo mismo para una ruta temporal. `false` mientras la base no tenga la 472. */
+  puedeAsignarRutas: boolean;
   /** Sube con cada respuesta: para recalcular «hace X min». */
   pulso: number;
   asigna: (driverId: string, imei: string | null | "usual", intercambia?: boolean) => Promise<ResultadoDeAsignar>;
+  /** El camión sigue a la ruta temporal renombrada. `false` si no se pudo. Sin la 472 no hace nada. */
+  renombraRuta: (de: string, a: string) => Promise<boolean>;
+  /** Suelta el camión de una ruta temporal ese día (y los siguientes, si la ruta ya no existe). */
+  sueltaRuta: (ruta: string) => Promise<boolean>;
 };
 
 export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; vivo?: boolean } = {}): EstadoDelCamionDelDia {
@@ -60,6 +68,7 @@ export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; viv
   const ultima = useRef<{ fecha: string; en: number } | null>(null);
   const apagado = useRef(false);
   const turno = useRef(0);
+  const conRutas = useRef(false); // lo último que dijo el servidor, también mientras llega otra fecha
 
   const pide = useCallback(async (forzar = false) => {
     if (apagado.current) return;
@@ -77,6 +86,7 @@ export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; viv
       if (mio !== turno.current) return;
       if (!j.enabled) { apagado.current = true; setDisponible(false); return; }
       setDisponible(true);
+      conRutas.current = !!j.canAssignRoutes;
       setDatos({ fecha, r: j });
     } catch { /* sin red: se queda lo que había */ } finally {
       setPulso((n) => n + 1);
@@ -98,7 +108,7 @@ export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; viv
     try {
       const r = await fetch("/api/tracksolid/assignments", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: fecha, driver_id: driverId, imei, swap: intercambia }),
+        body: JSON.stringify({ date: fecha, ...(rutaDeDueno(driverId) != null ? { route: rutaDeDueno(driverId) } : { driver_id: driverId }), imei, swap: intercambia }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string; conflict?: ConflictoDeCamion };
       if (r.status === 409 && j.conflict) return { ok: false, conflicto: j.conflict };
@@ -110,6 +120,17 @@ export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; viv
     }
   }, [fecha]);
 
+  const avisaDeRuta = useCallback(async (cuerpo: Record<string, string>): Promise<boolean> => {
+    if (!conRutas.current) return true;
+    try {
+      const r = await fetch("/api/tracksolid/assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+      window.dispatchEvent(new Event(AVISO_DE_CAMBIO));
+      return r.ok;
+    } catch { return false; }
+  }, []);
+  const renombraRuta = useCallback((de: string, a: string) => avisaDeRuta({ action: "rename_route", from: de, to: a }), [avisaDeRuta]);
+  const sueltaRuta = useCallback((ruta: string) => avisaDeRuta({ action: "release_route", route: ruta, date: fecha }), [avisaDeRuta, fecha]);
+
   // Lo leído vale solo para SU fecha: al cambiar de día no se enseña el camión de ayer mientras llega el de hoy.
   const r = activo && datos?.fecha === fecha ? datos.r : null;
   return useMemo(() => ({
@@ -118,8 +139,9 @@ export function useCamionDelDia(fecha: string, opciones: { activo?: boolean; viv
     camiones: r?.trucks ?? SIN_CAMIONES,
     posiciones: r?.positions ?? SIN_POSICIONES,
     puedeAsignar: !!r?.canAssign,
-    pulso, asigna,
-  }), [activo, disponible, r, pulso, asigna]);
+    puedeAsignarRutas: !!r?.canAssignRoutes,
+    pulso, asigna, renombraRuta, sueltaRuta,
+  }), [activo, disponible, r, pulso, asigna, renombraRuta, sueltaRuta]);
 }
 
 const SIN_ASIGNACIONES: CamionAsignado[] = [];

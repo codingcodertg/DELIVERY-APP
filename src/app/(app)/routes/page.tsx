@@ -33,7 +33,7 @@ import { maxFechaDeEntrega, problemaAlAgendar, textoDelProblema } from "@/lib/di
 import { pideConfirmarMismoDia, preguntaMismoDia } from "@/lib/same-day";
 import { colorDeChofer } from "@/lib/map-legend";
 import { COLOR_DE_CAMION_SIN_CHOFER, textoDelCamion } from "@/lib/tracksolid/camiones";
-import { repartoParaElMapa } from "@/lib/tracksolid/camion-del-dia";
+import { duenoRuta, repartoParaElMapa } from "@/lib/tracksolid/camion-del-dia";
 import { useCamionesDeTracksolid } from "@/lib/tracksolid/useCamiones";
 import { useCamionDelDia, usePosicionesDeChoferes } from "@/lib/tracksolid/useCamionDelDia";
 import { CamionDelChofer } from "@/components/CamionDelChofer";
@@ -2248,7 +2248,10 @@ export default function RoutesPage() {
     const cambios = plan.moveIds.map((id) => cambioDeAsignacion(id, plan.targetKey));
     for (const id of plan.moveIds) await updateDelivery(id, plan.patch);
     trasAsignar(cambios);
-    for (const b of plan.removeBuckets) removeBucket(b);
+    if (plan.removeBuckets.length) {
+      await removeBucket(...plan.removeBuckets);
+      for (const b of plan.removeBuckets) await sueltaSuCamion(b);
+    }
     clearRouteFor(plan.targetKey);
     setSelected(new Set([plan.targetKey]));
     notify(t(`Merged ${plan.moveIds.length} stop(s) into ${laneLabel(plan.targetKey)}`, `${plan.moveIds.length} parada(s) unidas en ${laneLabel(plan.targetKey)}`));
@@ -2272,8 +2275,13 @@ export default function RoutesPage() {
     notify(t(`Added ${name}`, `${name} agregada`));
     return name;
   };
-  const removeBucket = (name: string) => {
-    return saveSettings({ route_buckets: (settings.route_buckets ?? []).filter((b) => b !== name) });
+  // Todas de una vez: quitadas una a una, cada guardado partía de la misma lista y volvía a poner la anterior.
+  const removeBucket = (...names: string[]) => {
+    return saveSettings({ route_buckets: (settings.route_buckets ?? []).filter((b) => !names.includes(b)) });
+  };
+  // El camión de una ruta temporal (472) se suelta al vaciarla, unirla o entregarla: no queda ocupado por un nombre que ya no está.
+  const sueltaSuCamion = async (ruta: string) => {
+    if (!(await camionesDelDia.sueltaRuta(ruta))) notify(t(`${ruta}'s truck could not be released. Give it to whoever takes it with 🚛.`, `No se pudo soltar el camión de ${ruta}. Déselo a quien lo lleve con 🚛.`), { ms: 8000 });
   };
   // Rename a temp driver: move its orders onto the new name and update the list.
   // El nombre se escribe en `RenombrarRutaTemporal` (los lápices solo lo abren). Devuelve el motivo si no se pudo.
@@ -2294,7 +2302,10 @@ export default function RoutesPage() {
     setSelected(alNuevo);
     setAlternadas(alNuevo);
     setDesplegada((k) => (k === oldName ? newName : k));
-    notify(t(`Renamed to ${newName}`, `Renombrado a ${newName}`));
+    // Después de guardar la lista: el servidor comprueba que la ruta se llama ya así.
+    const conSuCamion = await camionesDelDia.renombraRuta(oldName, newName);
+    notify(conSuCamion ? t(`Renamed to ${newName}`, `Renombrado a ${newName}`)
+      : t(`Renamed to ${newName}, but its truck did not follow: pick it again with 🚛.`, `Renombrado a ${newName}, pero su camión no la siguió: elíjalo otra vez con 🚛.`), conSuCamion ? undefined : { ms: 8000 });
     return null;
   };
   // Hand a whole bucket's route to a real driver, keeping its saved sequence, then retire the bucket. Until D-443 it went
@@ -2317,8 +2328,12 @@ export default function RoutesPage() {
     if (sueltas.length) setHistorial((h) => ({ ...h, deshacer: h.deshacer.map((m, i) => (i === h.deshacer.length - 1 ? { ...m, sueltas } : m)) }));
     cierraSinRecolocar(driver, huellaDeLaRutaCon(driver, lista, [...suyas, ...stops]));
     for (const d of stops) addNote(d.id, `Route "${bucket}" assigned to ${driver}, after their own stops`);
-    removeBucket(bucket);
-    notify(t(`Route "${bucket}" (${stops.length} stop(s)) → ${driver}, after their own stops${relevoEn}`, `Ruta "${bucket}" (${stops.length} parada(s)) → ${driver}, detrás de sus paradas${relevoEs}`));
+    // Su camión se suelta y no pasa solo al chofer: él ya puede llevar otro, y el camión de un chofer dice dónde está él.
+    const camion = camionesDelDia.asignaciones.find((a) => a.driverId === duenoRuta(bucket))?.truck;
+    await removeBucket(bucket);
+    await sueltaSuCamion(bucket);
+    const libreEn = camion ? `. 🚛 ${camion} is free again: give it to ${driver} if they take it` : "", libreEs = camion ? `. 🚛 ${camion} queda libre: déselo a ${driver} si lo va a llevar` : "";
+    notify(t(`Route "${bucket}" (${stops.length} stop(s)) → ${driver}, after their own stops${relevoEn}${libreEn}`, `Ruta "${bucket}" (${stops.length} parada(s)) → ${driver}, detrás de sus paradas${relevoEs}${libreEs}`), camion ? { ms: 8000 } : undefined);
   };
   // D-1210 «⇄ Intercambiar ruta»: la ruta PENDIENTE de un chofer pasa entera a otro, en el MISMO orden, y si el otro ya
   // tenía ruta ese día, la suya pasa al primero (intercambio). Lo recogido o entregado se queda con quien lo tiene. No se
@@ -2410,6 +2425,7 @@ export default function RoutesPage() {
     // Una ruta temporal se retira solo si ya no le quedan órdenes en otras fechas.
     const vaciadas = new Set(stops.map((d) => d.id));
     if (isBucket(laneKey) && !deliveries.some((d) => d.assigned_driver === laneKey && !vaciadas.has(d.id) && !ETAPAS_HECHAS.has(d.stage))) await removeBucket(laneKey);
+    if (isBucket(laneKey)) await sueltaSuCamion(laneKey);
     clearRouteFor(laneKey);
     const despues = Object.fromEntries(Object.entries(antes).map(([id, e]) => [id, { ...e, assigned_driver: null, route_seq: null, load_no: null }]));
     await anotaMovimiento({ en: `Clear ${nombreDeLaRuta}`, es: `Vaciar ${nombreDeLaRuta}` }, [laneKey], antes, despues);
@@ -2424,6 +2440,9 @@ export default function RoutesPage() {
   const colorFor = (driver: string | null) => colorDeChofer(settings.driver_colors, driver);
   /** El id del perfil de un chofer de verdad, por su nombre (las rutas van por nombre; los camiones, por id). D-903. */
   const choferIdDe = (driver: string | null) => (driver ? users.find((x) => x.role === "driver" && x.full_name === driver)?.id ?? null : null);
+  /** Quién lleva el camión de ese carril (D-903, 472): el id del chofer o, si no es de un chofer, la ruta por su nombre. */
+  const duenoDelCamion = (u: { driver: string }) => choferIdDe(u.driver) ?? duenoRuta(u.driver);
+  const camionDeLaRuta = (u: { driver: string }) => camionesDelDia.asignaciones.find((a) => a.driverId === duenoDelCamion(u));
   // A driver's own capacity, else the fleet-wide default, else the built-in.
   const capacityFor = (driver: string) => settings.driver_capacity?.[driver] ?? settings.default_truck_capacity ?? DEFAULT_CAPACITY;
   // Requisitos del camión (D-418): «Mejor lugar» no le da a un chofer una orden que pide algo que su camión no tiene.
@@ -5480,9 +5499,10 @@ export default function RoutesPage() {
               {needsDriver && <span className="sema" style={{ background: "var(--accent)", color: "#fff" }} title={t("Route with no driver yet", "Ruta todavía sin chofer")}>🧭 <span className="rotulo-temp">{t("route (no driver)", "ruta (sin chofer)")}</span></span>}
               {/* «🚛 camión» (D-903): el camión que este chofer lleva ESTE día. Quien planifica lo cambia aquí, en el sitio
                   (el servidor comprueba el permiso); los demás —el chofer en su ruta, «Ruta de hoy»— lo leen. */}
-              {choferIdDe(u.driver) && camionesDelDia.disponible && (
-                <CamionDelChofer chofer={u.driver} driverId={choferIdDe(u.driver)!} asignado={camionesDelDia.asignaciones.find((a) => a.driverId === choferIdDe(u.driver))}
-                  asignaciones={camionesDelDia.asignaciones} camiones={camionesDelDia.camiones} puedeCambiar={!soloLectura && camionesDelDia.puedeAsignar} asigna={camionesDelDia.asigna} t={t} soloIcono={eficienteAqui} />
+              {/* Una ruta temporal también (472): sin la migración, `puedeAsignarRutas` es falso y no sale nada, como antes. */}
+              {camionesDelDia.disponible && (choferIdDe(u.driver) || camionDeLaRuta(u) || (bucket && camionesDelDia.puedeAsignarRutas)) && (
+                <CamionDelChofer chofer={u.driver} driverId={duenoDelCamion(u)} asignado={camionDeLaRuta(u)}
+                  asignaciones={camionesDelDia.asignaciones} camiones={camionesDelDia.camiones} puedeCambiar={!soloLectura && (choferIdDe(u.driver) ? camionesDelDia.puedeAsignar : bucket && camionesDelDia.puedeAsignarRutas)} asigna={camionesDelDia.asigna} t={t} soloIcono={eficienteAqui} />
               )}
               {/* D-1210 «⇄»: la ruta pendiente entera a otro chofer, en el mismo orden; si el otro tiene ruta, se intercambian. */}
               {!soloLectura && !needsDriver && stops.some((d) => !ETAPAS_HECHAS.has(d.stage)) && (
@@ -5700,7 +5720,7 @@ export default function RoutesPage() {
               })()}
               {/* Una sola foto por ruta: en «Cuadrícula» la pinta la desplegada, que es la que tiene la tabla (D-636). */}
               {pngDe === u.key && modoDeTarjeta !== "compacta" && (
-                <FotoDeLaRuta chofer={u.label} fecha={date} laneKey={u.key} stops={stops} color={colorFor(u.driver)} t={t} onClose={() => setPngDe(null)} camion={camionesDelDia.asignaciones.find((a) => a.driverId === choferIdDe(u.driver))?.truck ?? null}
+                <FotoDeLaRuta chofer={u.label} fecha={date} laneKey={u.key} stops={stops} color={colorFor(u.driver)} t={t} onClose={() => setPngDe(null)} camion={camionDeLaRuta(u)?.truck ?? null}
                   points={puntosDeLaRuta(points, u, new Set([...stops, ...hechasDe(u.key)].map((d) => d.id)), { paradas: diaDe(u.key, stops).paradas, color: colorFor(u.driver), coordsDeTienda })} lines={lineasDeLaRuta(lines, u.key)} />
               )}
               {/* En la eficiente, «⚙ Columnas» sube a esta fila (D-655): «todo va a estar en una sola línea». */}

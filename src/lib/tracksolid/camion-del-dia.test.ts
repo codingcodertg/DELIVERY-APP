@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { camionesDelDia, fechaValida, peticionValida, planDeCamion, puedeVerPosicionDeChoferes, repartoParaElMapa, type CamionDeUnDia, type CamionHabitual, type PasoDeCamion } from "./camion-del-dia";
+import { accionDeRutaValida, camionesDelDia, duenoRuta, fechaValida, peticionValida, planDeCamion, puedeVerPosicionDeChoferes, repartoParaElMapa, rutaDeDueno, type CamionDeUnDia, type CamionHabitual, type PasoDeCamion } from "./camion-del-dia";
 
 /** Qué camión lleva cada chofer cada día (D-903): el habitual de Ajustes, la excepción del día y la regla de «un camión, un chofer». */
 
@@ -141,5 +141,50 @@ describe("lo que llega del selector", () => {
   it("la posición de los choferes: los mismos roles que leen driver_locations", () => {
     expect(["admin", "logistics", "manager", "warehouse"].every(puedeVerPosicionDeChoferes)).toBe(true);
     expect(["sales", "driver", "", null, undefined].some(puedeVerPosicionDeChoferes)).toBe(false);
+  });
+});
+
+describe("una ruta temporal también lleva camión (472)", () => {
+  const RUTA = duenoRuta("Route 2"), OTRA = duenoRuta("Route 3");
+  it("la clave de una ruta se distingue de la de un chofer", () => {
+    expect(rutaDeDueno(RUTA)).toBe("Route 2");
+    expect(rutaDeDueno(ANA)).toBeNull();
+  });
+  it("un camión libre se le da; nunca tiene habitual, así que «sin camión» y «habitual» quitan la fila", () => {
+    expect(planDeCamion(HABITUALES, [], { driverId: RUTA, imei: T3 })).toEqual({ ok: true, pasos: [{ op: "pon", driver_id: RUTA, imei: T3 }] });
+    for (const imei of [null, "usual" as const]) expect(planDeCamion(HABITUALES, [{ driver_id: RUTA, imei: T3 }], { driverId: RUTA, imei })).toEqual({ ok: true, pasos: [{ op: "quita", driver_id: RUTA }] });
+  });
+  it("el habitual de un chofer: conflicto; si se le da, el chofer sale sin camión ese día", () => {
+    expect(planDeCamion(HABITUALES, [], { driverId: RUTA, imei: T1 })).toEqual({ ok: false, conflicto: { driverId: ANA, imei: T1, aCambio: null } });
+    const plan = planDeCamion(HABITUALES, [], { driverId: RUTA, imei: T1, intercambia: true });
+    const filas = aplica([], plan.ok ? plan.pasos : []);
+    expect(camionDe(filas, RUTA)).toBe(T1);
+    expect(camionDe(filas, ANA)).toBeNull();
+    // Y aunque solo exista la fila de la ruta, el habitual no vuelve a salir con dos.
+    expect(camionesDelDia(HABITUALES, [{ driver_id: RUTA, imei: T1 }]).has(ANA)).toBe(false);
+  });
+  it("chofer ⇄ ruta y ruta ⇄ ruta se intercambian en los dos sentidos, sin que un camión quede con dos a medio camino", () => {
+    const delDia = [{ driver_id: RUTA, imei: T3 }];
+    const a = planDeCamion(HABITUALES, delDia, { driverId: ANA, imei: T3, intercambia: true });
+    const fa = aplica(delDia, a.ok ? a.pasos : []);
+    expect([camionDe(fa, ANA), camionDe(fa, RUTA)]).toEqual([T3, T1]);
+    const b = planDeCamion(HABITUALES, delDia, { driverId: RUTA, imei: T1, intercambia: true });
+    const fb = aplica(delDia, b.ok ? b.pasos : []);
+    expect([camionDe(fb, ANA), camionDe(fb, RUTA)]).toEqual([T3, T1]);
+    const dos = [...delDia, { driver_id: OTRA, imei: T1 }];
+    const c = planDeCamion(HABITUALES, dos, { driverId: OTRA, imei: T3, intercambia: true });
+    const fc = aplica(dos, c.ok ? c.pasos : []);
+    expect([camionDe(fc, OTRA), camionDe(fc, RUTA)]).toEqual([T3, T1]);
+  });
+  it("en el mapa su camión cuenta como asignado, con el nombre de la ruta", () => {
+    const r = repartoParaElMapa([T3], [{ driverId: RUTA, driver: "Route 2", imei: T3, origin: "day" }], new Set());
+    expect(r.asignados.get(T3)?.driver).toBe("Route 2");
+  });
+  it("lo que llega: o chofer o ruta, nunca los dos", () => {
+    expect(peticionValida({ date: "2026-12-29", route: "Route 2", imei: T3 })).toMatchObject({ ok: true, peticion: { driverId: RUTA, imei: T3 } });
+    for (const malo of [{ route: "" }, { route: "  " }, { route: 7 }, { route: "x".repeat(201) }, { route: "Route 2", driver_id: ANA }, { driver_id: RUTA }]) expect(peticionValida({ date: "2026-12-29", imei: T3, ...malo }).ok).toBe(false);
+    expect(accionDeRutaValida({ action: "rename_route", from: "Route 2", to: "Juan" })).toEqual({ ok: true, accion: { accion: "renombra", de: "Route 2", a: "Juan" } });
+    expect(accionDeRutaValida({ action: "release_route", route: "Route 2", date: "2026-12-29" })).toEqual({ ok: true, accion: { accion: "suelta", ruta: "Route 2", fecha: "2026-12-29" } });
+    for (const malo of [null, {}, { action: "otra" }, { action: "rename_route", from: "A", to: "A" }, { action: "rename_route", from: "A" }, { action: "release_route", route: "A", date: "ayer" }]) expect(accionDeRutaValida(malo).ok).toBe(false);
   });
 });

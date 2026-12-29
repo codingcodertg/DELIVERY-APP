@@ -55206,3 +55206,14 @@ El tema corre del 26 de diciembre al 5 de enero (antes, 1–5 de enero). Hasta e
 El dueño: «no le puedo poner lo de temp driver». El lápiz abría un `window.prompt`, que la app de Windows no tiene: no pasaba nada. Ahora abre un diálogo dentro de la página (Enter guarda, Escape cancela, «ese nombre ya está en uso» sale ahí sin perder lo escrito). Sigue moviendo las órdenes de todas las fechas; si alguna no se puede mover, lo dice y guardar otra vez la reintenta. La ruta renombrada sigue marcada y abierta.
 
 En la vista eficiente el lápiz dice «✏ Chofer temp». Para que la fila siga siendo una, en las rutas sin chofer la brújula y «Cambiar etapa» van solo con su icono, y por debajo de 1600 px también «sin base» y los dos selectores.
+
+## D-NEXT · Gestor: una ruta temporal puede llevar un camión un día (2026-12-29, migración 472, sin aplicar)
+
+El dueño: «ni asignarle camion a este driver». El camión del día iba solo por el id de un chofer y una ruta temporal no tiene perfil. Ahora se guarda también por el nombre de la ruta, en tabla aparte, y se elige con el mismo 🚛, con el mismo conflicto e intercambio.
+
+- **Un camión, un dueño por día**, sea chofer o ruta: lo decide `camion-del-dia.ts` y la base lo impide también entre las dos tablas. Si la ruta toma el camión habitual de un chofer, ese chofer sale sin camión ese día.
+- **Renombrar:** el camión sigue a la ruta en todas las fechas. **Entregar a un chofer, unir, vaciar o quitar:** se suelta, y al entregar se dice cuál quedó libre. No pasa solo al chofer: él puede llevar ya otro, y el camión de un chofer dice dónde está él.
+- Lo de días pasados no se borra al quitar la ruta: sin eso, los reportes le cargarían ese recorrido al chofer habitual.
+- Una ruta no es una persona: su camión sale en el mapa de camiones de quien planifica, pero nunca como posición ni rastro de un chofer.
+- Sin la 472, todo como antes: no se ofrece camión en rutas temporales.
+- **Límite:** Ctrl+Z tras vaciar devuelve las órdenes, no el camión.

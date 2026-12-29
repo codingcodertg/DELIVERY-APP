@@ -13,9 +13,20 @@ import { IMEI_VALIDO } from "./servicio";
 // que tenía Ana, o sin camión si Ana no tenía).
 // ============================================================
 
+/**
+ * Una RUTA TEMPORAL (`settings.route_buckets`, sin perfil) también puede llevar un camión un día (472). Para la regla es un
+ * dueño más: su clave es «route:» y su nombre, donde un chofer lleva su id. Nunca tiene camión habitual, y nunca es una
+ * persona: quien reparte posiciones o rastros por chofer se la salta (`rutaDeDueno`).
+ */
+const PREFIJO_DE_RUTA = "route:";
+export const LARGO_MAX_DE_RUTA = 200;
+export const duenoRuta = (nombre: string): string => PREFIJO_DE_RUTA + nombre;
+/** El nombre de la ruta temporal, o `null` si el dueño es un chofer. */
+export const rutaDeDueno = (dueno: string): string | null => (dueno.startsWith(PREFIJO_DE_RUTA) ? dueno.slice(PREFIJO_DE_RUTA.length) : null);
+
 /** Enlace habitual (257): rastreador → chofer. */
 export type CamionHabitual = { imei: string; driver_id: string | null };
-/** Una fila de la 261. `imei: null` es «ese día, sin camión», dicho a propósito. */
+/** Una fila de la 261, o de la 472 con `driver_id` = `duenoRuta(nombre)`. `imei: null` es «ese día, sin camión», dicho a propósito. */
 export type CamionDeUnDia = { driver_id: string; imei: string | null };
 
 /** De dónde sale el camión de un chofer ese día. */
@@ -133,14 +144,40 @@ export function fechaValida(texto: unknown): texto is string {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === texto;
 }
 
+const nombreDeRutaValido = (x: unknown): x is string => typeof x === "string" && x.trim() !== "" && x.length <= LARGO_MAX_DE_RUTA;
+
+export type AccionDeRuta = { accion: "renombra"; de: string; a: string } | { accion: "suelta"; ruta: string; fecha: string };
+/** Lo que manda el Gestor cuando una ruta temporal cambia de nombre o deja de llevar órdenes. */
+export function accionDeRutaValida(cuerpo: unknown): { ok: true; accion: AccionDeRuta } | { ok: false; error: string } {
+  const c = (cuerpo ?? {}) as Record<string, unknown>;
+  if (c.action === "rename_route") {
+    if (!nombreDeRutaValido(c.from) || !nombreDeRutaValido(c.to) || c.from === c.to) return { ok: false, error: "Invalid route." };
+    return { ok: true, accion: { accion: "renombra", de: c.from, a: c.to } };
+  }
+  if (c.action === "release_route") {
+    if (!nombreDeRutaValido(c.route)) return { ok: false, error: "Invalid route." };
+    if (!fechaValida(c.date)) return { ok: false, error: "Invalid date." };
+    return { ok: true, accion: { accion: "suelta", ruta: c.route, fecha: c.date } };
+  }
+  return { ok: false, error: "Invalid action." };
+}
+
 /** Lo que llega del selector, validado. `error` en inglés: se le enseña tal cual a quien lo pulsó. */
 export function peticionValida(cuerpo: unknown): { ok: true; fecha: string; peticion: PeticionDeCamion } | { ok: false; error: string } {
   const c = (cuerpo ?? {}) as Record<string, unknown>;
   if (!fechaValida(c.date)) return { ok: false, error: "Invalid date." };
-  if (typeof c.driver_id !== "string" || !UUID.test(c.driver_id)) return { ok: false, error: "Invalid driver." };
+  // O un chofer (`driver_id`) o una ruta temporal (`route`), nunca los dos.
+  let dueno: string;
+  if (c.route !== undefined) {
+    if (c.driver_id !== undefined || !nombreDeRutaValido(c.route)) return { ok: false, error: "Invalid route." };
+    dueno = duenoRuta(c.route);
+  } else {
+    if (typeof c.driver_id !== "string" || !UUID.test(c.driver_id)) return { ok: false, error: "Invalid driver." };
+    dueno = c.driver_id;
+  }
   const imei = c.imei === "usual" ? "usual" : c.imei == null || c.imei === "" ? null : c.imei;
   if (imei !== null && imei !== "usual" && (typeof imei !== "string" || !IMEI_VALIDO.test(imei.trim()))) return { ok: false, error: "Invalid truck." };
-  return { ok: true, fecha: c.date, peticion: { driverId: c.driver_id, imei: typeof imei === "string" && imei !== "usual" ? imei.trim() : (imei as null | "usual"), intercambia: c.swap === true } };
+  return { ok: true, fecha: c.date, peticion: { driverId: dueno, imei: typeof imei === "string" && imei !== "usual" ? imei.trim() : (imei as null | "usual"), intercambia: c.swap === true } };
 }
 
 /**

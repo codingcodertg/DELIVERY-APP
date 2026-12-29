@@ -5,8 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { configDeTracksolid } from "@/lib/tracksolid/api";
 import { almacenEnSupabase, AlmacenNoDisponible, clienteDeServicioDeTracksolid } from "@/lib/tracksolid/almacen";
 import { puedeVerCamiones } from "@/lib/tracksolid/camiones";
-import { camionesDelDia, camionHabitualDe, fechaValida, peticionValida, planDeCamion, puedeVerPosicionDeChoferes } from "@/lib/tracksolid/camion-del-dia";
-import { leeCamionesDelDia, leeChoferes, leeChoferesEnTurno } from "@/lib/tracksolid/camion-del-dia-servicio";
+import { accionDeRutaValida, camionesDelDia, camionHabitualDe, fechaValida, peticionValida, planDeCamion, puedeVerPosicionDeChoferes, rutaDeDueno, type PasoDeCamion } from "@/lib/tracksolid/camion-del-dia";
+import { faltaLaTabla, leeCamionesDelDia, leeChoferes, leeChoferesEnTurno, leeRutasTemporales, renombraCamionesDeRuta, sueltaCamionesDeRuta, TABLA_DE_RUTAS } from "@/lib/tracksolid/camion-del-dia-servicio";
 import { posicionesDeCamiones, type PosicionDeCamion } from "@/lib/tracksolid/posiciones";
 import { todayISO } from "@/lib/utils";
 import type { UserRole } from "@/lib/types";
@@ -29,6 +29,11 @@ import type { UserRole } from "@/lib/types";
 //   Quién: quien planifica rutas (Entregas + `route_plan`), comprobado aquí y no en el navegador.
 //   Un camión no va con dos choferes el mismo día: si lo lleva otro, 409 con quién — y con `swap: true`
 //   se intercambian. Escribe con `createAdminClient`, que en modo enseñanza no toca la base (D-626).
+//   Con `route` en vez de `driver_id`, para una ruta temporal (472): misma regla, mismo conflicto. En las respuestas
+//   sale con `driverId: "route:<nombre>"`. Una ruta no es una persona: nunca lleva posición.
+//
+// POST { action: "rename_route", from, to } | { action: "release_route", route, date }
+//   El camión sigue a la ruta temporal que cambia de nombre, y se suelta cuando la ruta se vacía o se quita.
 // ============================================================
 
 export const runtime = "nodejs";
@@ -80,13 +85,13 @@ export async function GET(request: Request) {
     const planifica = puedeVerCamiones(quien.perfil);
 
     const assignments = [...resueltos].flatMap(([driverId, c]) => {
-      const driver = choferes.get(driverId);
+      const driver = rutaDeDueno(driverId) ?? choferes.get(driverId);
       if (!driver || (esChofer && driverId !== quien.id)) return [];
       const usual = camionHabitualDe(delDia.habituales, driverId);
       return [{ driverId, driver, imei: c.imei, truck: c.imei ? nombres.get(c.imei) ?? c.imei : null, origin: c.origen, usualImei: usual, usualTruck: usual ? nombres.get(usual) ?? usual : null }];
     });
 
-    const cuerpo: Record<string, unknown> = { enabled: true, date: fecha, canAssign: planifica && delDia.hayTablaDelDia, assignments };
+    const cuerpo: Record<string, unknown> = { enabled: true, date: fecha, canAssign: planifica && delDia.hayTablaDelDia, canAssignRoutes: planifica && delDia.hayTablaDeRutas, assignments };
     if (planifica) {
       cuerpo.trucks = [...nombres].map(([imei, name]) => ({ imei, name, usualDriverId: delDia.habituales.find((h) => h.imei === imei)?.driver_id ?? null })).sort((a, b) => a.name.localeCompare(b.name));
     }
@@ -96,7 +101,7 @@ export async function GET(request: Request) {
       const enTurno = veATodos || esChofer ? await leeChoferesEnTurno(db) : new Set<string>();
       const porImei = new Map(posiciones.map((p) => [p.imei, p]));
       cuerpo.positions = assignments.flatMap((a) => {
-        if (!a.imei || !enTurno.has(a.driverId) || !(veATodos || (esChofer && a.driverId === quien.id))) return [];
+        if (!a.imei || rutaDeDueno(a.driverId) != null || !enTurno.has(a.driverId) || !(veATodos || (esChofer && a.driverId === quien.id))) return [];
         const p = porImei.get(a.imei);
         return p ? [{ driverId: a.driverId, ...p }] : [];
       });
@@ -108,6 +113,45 @@ export async function GET(request: Request) {
     if (e instanceof AlmacenNoDisponible) return NextResponse.json({ enabled: false }, { headers: SIN_CACHE });
     console.warn("[tracksolid] /assignments falló:", e instanceof Error ? e.message : "error");
     return NextResponse.json({ error: "Could not read the truck assignments." }, { status: 503, headers: SIN_CACHE });
+  }
+}
+
+/** Un paso del plan, en la tabla que toca: la 261 para un chofer, la 472 para una ruta temporal. */
+function daElPaso(db: ReturnType<typeof createAdminClient>, day: string, paso: PasoDeCamion, quien: string) {
+  const ruta = rutaDeDueno(paso.driver_id);
+  const sello = { updated_at: new Date().toISOString(), updated_by: quien };
+  if (ruta != null) {
+    // Sin habitual, «sin camión» no necesita decirse con una fila: se quita.
+    return paso.op === "quita" || paso.imei == null
+      ? db.from(TABLA_DE_RUTAS).delete().eq("day", day).eq("route", ruta)
+      : db.from(TABLA_DE_RUTAS).upsert({ day, route: ruta, imei: paso.imei, ...sello }, { onConflict: "day,route" });
+  }
+  return paso.op === "quita"
+    ? db.from("truck_day_assignments").delete().eq("day", day).eq("driver_id", paso.driver_id)
+    : db.from("truck_day_assignments").upsert({ day, driver_id: paso.driver_id, imei: paso.imei, ...sello }, { onConflict: "day,driver_id" });
+}
+
+export async function POST(request: Request) {
+  const quien = await quienLlama();
+  if (!quien.ok) return quien.response;
+  if (!puedeVerCamiones(quien.perfil)) return NextResponse.json({ error: "Route planning access is required." }, { status: 403 });
+  const v = accionDeRutaValida(await request.json().catch(() => null));
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  try {
+    const db = createAdminClient();
+    const rutas = await leeRutasTemporales(db);
+    const a = v.accion;
+    let error: { code?: string } | null;
+    if (a.accion === "renombra") {
+      // La lista de rutas ya tiene que decir el nombre nuevo y no el viejo: si no se guardó, el camión no se mueve.
+      if (!rutas.includes(a.a) || rutas.includes(a.de)) return NextResponse.json({ error: "That route was not renamed." }, { status: 409 });
+      ({ error } = await renombraCamionesDeRuta(db, a.de, a.a));
+    } else ({ error } = await sueltaCamionesDeRuta(db, a.ruta, a.fecha, todayISO(), rutas.includes(a.ruta)));
+    // Sin la 472 no hay camión que mover: no es un error.
+    if (error && !faltaLaTabla(error)) return NextResponse.json({ error: "Could not update the route's truck." }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Could not update the route's truck." }, { status: 503 });
   }
 }
 
@@ -130,7 +174,12 @@ export async function PUT(request: Request) {
       almacenEnSupabase(db).leePosiciones().catch(() => null),
     ]);
     if (!delDia.hayTablaDelDia) return NextResponse.json({ error: "Per-day truck assignment is not available yet." }, { status: 503 });
-    if (!choferes.has(v.peticion.driverId)) return NextResponse.json({ error: "That driver does not exist." }, { status: 400 });
+    const ruta = rutaDeDueno(v.peticion.driverId);
+    if (ruta != null) {
+      if (!delDia.hayTablaDeRutas) return NextResponse.json({ error: "Trucks for temporary routes are not available yet." }, { status: 503 });
+      // Un nombre que es de un chofer no es una ruta temporal: su camión va por su id.
+      if (!(await leeRutasTemporales(db)).includes(ruta) || [...choferes.values()].includes(ruta)) return NextResponse.json({ error: "That route does not exist." }, { status: 400 });
+    } else if (!choferes.has(v.peticion.driverId)) return NextResponse.json({ error: "That driver does not exist." }, { status: 400 });
     const nombres = nombresDeCamiones(guardadas?.camiones ?? [], delDia.habituales);
     const imei = v.peticion.imei;
     if (typeof imei === "string" && imei !== "usual" && !nombres.has(imei)) return NextResponse.json({ error: "That truck does not exist." }, { status: 400 });
@@ -139,17 +188,15 @@ export async function PUT(request: Request) {
     if (!plan.ok) {
       const c = plan.conflicto;
       return NextResponse.json({
-        error: "That truck is with another driver that day.",
-        conflict: { driverId: c.driverId, driver: choferes.get(c.driverId) ?? "another driver", imei: c.imei, truck: nombres.get(c.imei) ?? c.imei, inReturn: c.aCambio ? nombres.get(c.aCambio) ?? c.aCambio : null },
+        error: "That truck is already taken that day.",
+        conflict: { driverId: c.driverId, driver: rutaDeDueno(c.driverId) ?? choferes.get(c.driverId) ?? "another driver", imei: c.imei, truck: nombres.get(c.imei) ?? c.imei, inReturn: c.aCambio ? nombres.get(c.aCambio) ?? c.aCambio : null },
       }, { status: 409 });
     }
     for (const paso of plan.pasos) {
-      const res = paso.op === "quita"
-        ? await db.from("truck_day_assignments").delete().eq("day", v.fecha).eq("driver_id", paso.driver_id)
-        : await db.from("truck_day_assignments").upsert({ day: v.fecha, driver_id: paso.driver_id, imei: paso.imei, updated_at: new Date().toISOString(), updated_by: quien.id }, { onConflict: "day,driver_id" });
+      const res = await daElPaso(db, v.fecha, paso, quien.id);
       if (res.error) {
-        // 23505: el índice único — otra persona le dio ese camión a otro chofer hace un instante.
-        if (String(res.error.code) === "23505") return NextResponse.json({ error: "That truck was just given to another driver. Reload and try again." }, { status: 409 });
+        // 23505: el índice único, o la red entre las dos tablas (472) — otra persona dio ese camión hace un instante.
+        if (String(res.error.code) === "23505") return NextResponse.json({ error: "That truck was just given to someone else. Reload and try again." }, { status: 409 });
         return NextResponse.json({ error: "Could not save the truck." }, { status: 500 });
       }
     }
