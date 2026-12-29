@@ -79,7 +79,8 @@ export function filasDeDemo(): FilaAppsPorUsuario[] {
       erp_role: null, customers_role: null, warehouse_ops_role: null, ...extra }, puesto, "f-" + id);
   return [
     base("d1", "Ana Torres", "sales", "RDZ Edinburg", ["customers", "deliveries", "estimator", "leads", "promos"], ["leads_private_pool"], {}, "Sales Representative"),
-    base("d2", "Bruno Díaz", "sales", "RDZ Edinburg", ["deliveries"], [], {}, "Sales Representative"),
+    { ...base("d2", "Bruno Díaz", "sales", "RDZ Edinburg", ["deliveries"], [], {}, "Sales Representative"), bajaAbierta: "2026-11-06" },
+    { ...base("d2b", "Bruno Díaz", "accounting", "RDZ Edinburg", ["customers", "deliveries"], ["create"], {}, "Accounts Payables"), nuncaEntro: true },
     base("d3", "Carla Peña", "manager", "RDZ Pharr", ["deliveries", "leads", "recruiting", "promos", "warehouse_ops", "estimator", "customers"], ["leads_all_stores", "leads_private_pool"], { recruiting_role: "store_manager", timetracker_role: "employee" }, "Store Manager"),
     base("d4", "Dario Leal", "warehouse", "RDZ McAllen", ["deliveries", "warehouse_ops"], [], { warehouse_ops_role: "scrap_only" }, "Warehouse Supervisor"),
     base("d5", "Elena Ruiz", "accounting", "RDZ Brownsville", ["customers", "deliveries"], ["create", "dashboard"], {}, "Accounts Payables"),
