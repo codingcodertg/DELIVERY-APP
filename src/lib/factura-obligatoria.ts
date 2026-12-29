@@ -1,3 +1,4 @@
+import { adminPasaSinDatos } from "./admin-sin-bloqueos";
 import type { Delivery, Stage } from "./types";
 import { escrituraSinTienda, missingFields, textoDeBloqueo, type MissingField, type OrderTypeRules } from "./required";
 
@@ -12,6 +13,9 @@ import { escrituraSinTienda, missingFields, textoDeBloqueo, type MissingField, t
  * Todo lo demás la dejaba pasar: «Marcar entregada ya» (D-361/D-397), enviar, aprobar y entregar en bloque
  * desde la lista, forzar el estado (admin) y la re-entrega. En producción había 5 Customer entregadas sin
  * factura, creadas y entregadas sin pasar nunca por el envío.
+ *
+ * **Desde D-NEXT (2026-12-28) al admin no lo para:** el dueño, «quiero que al admin lo dejes aprobar y entregar y todo». Aquí
+ * se sigue diciendo QUÉ falta; a quién para lo dice `admin-sin-bloqueos`, y la base lo repite en la 469.
  *
  * Por eso vive aquí y la llaman los **dos proveedores de datos**, en `addDelivery`, `updateDelivery` y
  * `setStage`, junto a la guarda de sitio de D-276: por ahí pasa toda escritura de una orden desde el
@@ -74,7 +78,10 @@ export function resumenSinFactura(
   reglas: OrderTypeRules,
   etiqueta: (d: Delivery) => string,
   lang: "en" | "es",
+  /** Al admin no lo para (D-NEXT): sus órdenes sí se movieron, y lo que quedó sin poner lo dice el aviso del proveedor. */
+  rol?: string | null,
 ): string {
+  if (adminPasaSinDatos(rol)) return "";
   const sin = ordenes.filter((d) => escrituraSinFactura(d, { stage: hacia }, reglas).length > 0);
   if (!sin.length) return "";
   const cuales = sin.map((d) => `#${etiqueta(d)}`).join(", ");
@@ -84,7 +91,8 @@ export function resumenSinFactura(
 }
 
 /** Lo mismo con las que no salen del borrador por no tener tienda o sitio de recogida (`escrituraSinTienda`). */
-export function resumenSinTienda(ordenes: Delivery[], hacia: Stage, reglas: OrderTypeRules, etiqueta: (d: Delivery) => string, lang: "en" | "es"): string {
+export function resumenSinTienda(ordenes: Delivery[], hacia: Stage, reglas: OrderTypeRules, etiqueta: (d: Delivery) => string, lang: "en" | "es", rol?: string | null): string {
+  if (adminPasaSinDatos(rol)) return "";
   // Las que además no tienen factura ya las nombra `resumenSinFactura`.
   const sin = ordenes.filter((d) => !escrituraSinFactura(d, { stage: hacia }, reglas).length && escrituraSinTienda(d, { stage: hacia }, reglas).length > 0);
   if (!sin.length) return "";

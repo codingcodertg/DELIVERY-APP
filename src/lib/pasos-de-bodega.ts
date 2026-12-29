@@ -20,9 +20,10 @@ export function palletsPropuestas(pedido: Pick<Delivery, "actual_pallets" | "est
 }
 
 export interface EscrituraAlMarcarListo {
-  pallets: number;
+  /** `null`: el admin la marcó lista sin contar (`listaSinContar`). */
+  pallets: number | null;
   /** Lo que viaja en la MISMA escritura que la etapa: solo el real. El estimado de ventas no se toca. */
-  extra: Pick<Delivery, "actual_pallets">;
+  extra: Partial<Pick<Delivery, "actual_pallets">>;
   /** La nota del evento de etapa. */
   nota: Texto;
   /** El aviso de la pantalla al terminar. */
@@ -40,6 +41,13 @@ export function escrituraAlMarcarListo(tecleado: string): EscrituraAlMarcarListo
     aviso: { en: `Ready — ${n} pallets confirmed`, es: `Listo — ${n} pallets confirmadas` },
   };
 }
+
+/** El admin marca lista sin escribir los pallets (`admin-sin-bloqueos`): solo cambia la etapa, y el historial lo dice. */
+export const listaSinContar = (): EscrituraAlMarcarListo => ({
+  pallets: null, extra: {},
+  nota: { en: "Marked ready without a pallet count", es: "Marcada lista sin contar pallets" },
+  aviso: { en: "Ready — no pallet count", es: "Listo — sin contar pallets" },
+});
 
 export type SetStage = (id: string, stage: Stage, note?: string, extra?: Partial<Delivery>, kind?: string) => Promise<boolean>;
 type T = (en: string, es: string) => string;

@@ -389,7 +389,7 @@ export function faltaParaAprobarLaSO(
   orden: (Pick<Delivery, "stage" | "po2" | "delivery_date"> & { sales_order_of?: string | null }) | null | undefined,
   destino: string,
   extra?: Partial<Delivery> | null,
-): Bilingue | null {
+): (Bilingue & { falta: Bilingue[] }) | null {
   if (!orden?.sales_order_of || destino !== "approved" || orden.stage === "approved") return null;
   const po = extra && "po2" in extra ? extra.po2 : orden.po2;
   const fecha = extra && "delivery_date" in extra ? extra.delivery_date : orden.delivery_date;
@@ -398,6 +398,7 @@ export function faltaParaAprobarLaSO(
   if (!lleno(fecha)) falta.push({ en: "arrival date", es: "fecha de llegada" });
   if (!falta.length) return null;
   return {
+    falta,
     en: `Office: put the ${falta.map((x) => x.en).join(" and ")} on this sales order (Intertienda) before approving it.`,
     es: `Oficina: ponga ${falta.map((x) => x.es).join(" y ")} a esta orden de venta (Intertienda) antes de aprobarla.`,
   };

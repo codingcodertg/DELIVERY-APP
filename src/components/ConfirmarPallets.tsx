@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { ChoferYPallets } from "@/components/ChoferYPallets";
-import { escrituraAlMarcarListo, palletsPropuestas, type EscrituraAlMarcarListo } from "@/lib/pasos-de-bodega";
+import { escrituraAlMarcarListo, listaSinContar, palletsPropuestas, type EscrituraAlMarcarListo } from "@/lib/pasos-de-bodega";
 import type { Delivery } from "@/lib/types";
 
 /**
@@ -13,9 +13,11 @@ import type { Delivery } from "@/lib/types";
  * mismo campo, el mismo número propuesto y los mismos dos botones. Quien lo abre escribe lo que este devuelve con
  * `escribeListo`. Si lo tecleado no vale, `onInvalido` (la ficha y la fila avisan con el mismo texto).
  */
-export function ConfirmarPallets({ pedido, ocupado, onDescartar, onConfirmar, onInvalido }: {
+export function ConfirmarPallets({ pedido, ocupado, opcional = false, onDescartar, onConfirmar, onInvalido }: {
   pedido: Delivery;
   ocupado: boolean;
+  /** El admin puede dejar el número vacío (`adminPasaSinDatos`). */
+  opcional?: boolean;
   onDescartar: () => void;
   onConfirmar: (escritura: EscrituraAlMarcarListo) => void;
   onInvalido: () => void;
@@ -23,7 +25,7 @@ export function ConfirmarPallets({ pedido, ocupado, onDescartar, onConfirmar, on
   const { t } = usePrefs();
   const [readyPallets, setReadyPallets] = useState(() => palletsPropuestas(pedido));
   const confirmar = () => {
-    const escritura = escrituraAlMarcarListo(readyPallets);
+    const escritura = opcional && !readyPallets.trim() ? listaSinContar() : escrituraAlMarcarListo(readyPallets);
     if (!escritura) { onInvalido(); return; }
     onConfirmar(escritura);
   };

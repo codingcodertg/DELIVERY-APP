@@ -250,7 +250,9 @@ describe("la ficha de la orden pide motivo y avisa de lo que se pierde", () => {
   it("sin motivo no se puede confirmar, y la nota del historial lo lleva dentro", () => {
     const i = modal.indexOf("ENTREGAR YA / DESHACER UN PASO");
     const tramo = modal.slice(i, modal.indexOf("{!editing && existing && existing.stage === \"delivered\"", i));
-    expect(tramo).toContain("disabled={busy || !motivoDeSalto.trim()}");
+    // D-NEXT (2026-12-28): solo al admin, y solo al entregar, el motivo le es opcional; deshacer lo pide a todos.
+    expect(tramo).toContain("disabled={busy || (!motivoDeSalto.trim() && !(showEntregarYa && pasaSinDatos))}");
+    expect(modal).toContain("if (!existing || (!motivoDeSalto.trim() && !pasaSinDatos)) return;");
     // Y la función que escribe tampoco sigue sin motivo: el botón deshabilitado no es la única puerta.
     const deshacer = modal.slice(modal.indexOf("const deshacerEtapa"), modal.indexOf("const deshacerEtapa") + 400);
     expect(deshacer).toContain("if (!existing || !atras || !motivoDeSalto.trim()) return;");

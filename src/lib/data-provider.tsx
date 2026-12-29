@@ -55,6 +55,7 @@ import { problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { blankDelivery } from "@/lib/blank-delivery";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
+import { adminPasaSinDatos, avisoDeLaBaseAlAdmin, esFacturaParaAgendar, leDetiene, LoQueQuedoSinPoner, MS_DEL_AVISO } from "@/lib/admin-sin-bloqueos";
 import { escrituraSinTienda, origenDeLaCopia } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { mensajeDelGuard } from "@/lib/recogida-del-chofer";
@@ -546,14 +547,27 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
 
   // D-861: el aviso puede llevar UN botón (p. ej. «Deshacer» tras reprogramar) y quedarse más rato (`ms`).
   const [accionDelAviso, setAccionDelAviso] = useState<AccionDelAviso | null>(null);
-  const notify = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
+  const avisaTalCual = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
     setToast(msg);
     setAccionDelAviso(opciones?.accion ?? null);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setToast(""); setAccionDelAviso(null); }, opciones?.ms ?? 2600);
   }, []);
+  // Lo que el admin dejó sin poner al aprobar, avanzar o entregar (`admin-sin-bloqueos`): sale pegado al aviso siguiente.
+  const sinPoner = useRef<LoQueQuedoSinPoner | null>(null);
+  sinPoner.current ??= new LoQueQuedoSinPoner();
+  const notify = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
+    const falta = sinPoner.current?.toma(lang);
+    if (falta) avisaTalCual(`${msg}. ${falta}`, { ...opciones, ms: Math.max(opciones?.ms ?? 0, MS_DEL_AVISO) });
+    else avisaTalCual(msg, opciones);
+  }, [avisaTalCual, lang]);
+  /** Tras una escritura del admin que salió bien: se apunta lo que quedó sin poner y, si hay algo, se dice ya. */
+  const anotaSinPoner = useCallback((etiqueta: string, faltas: readonly { en: string; es: string }[], callado = false) => {
+    sinPoner.current?.apunta(etiqueta, faltas);
+    if (faltas.length && !callado) avisaTalCual(sinPoner.current?.texto(lang) ?? "", { ms: MS_DEL_AVISO });
+  }, [avisaTalCual, lang]);
   /** El mismo aviso, dándole además el texto a quien llamó (`alFallar` de `addDelivery` y `setStage`). */
-  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { notify(msg); alFallar?.(msg); }, [notify]);
+  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { avisaTalCual(msg); alFallar?.(msg); }, [avisaTalCual]);
 
   // What the app actually renders. In live mode that's just the real rows; in
   // teaching mode it's the real rows with the local sandbox diff applied on top
@@ -601,8 +615,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
             // The server refused it (e.g. the order moved on without us).
             // Retrying forever would never help, so drop it and say so.
             notify(lang === "es"
-              ? `No se pudo enviar un cambio: ${mensajeDelGuard(error.message, lang) ?? error.message}`
-              : `A queued change was rejected: ${mensajeDelGuard(error.message, lang) ?? error.message}`);
+              ? `No se pudo enviar un cambio: ${avisoDeLaBaseAlAdmin(realRole, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message}`
+              : `A queued change was rejected: ${avisoDeLaBaseAlAdmin(realRole, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message}`);
           } else {
             void logEventRef.current?.(it.deliveryId, it.kind ?? it.stage, it.note);
           }
@@ -619,7 +633,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       setSyncing(false);
       if (remaining.length !== items.length) void reloadAllRef.current?.();
     }
-  }, [supabase, notify, lang]);
+  }, [supabase, notify, lang, realRole]);
 
   // D-805 (Roberto: el chofer «skipped the Edinburg stop because it didn't show on the app and he had to refresh
   // it»): al VOLVER a la app (la pestaña vuelve a verse, la ventana recupera el foco, vuelve la red) se recarga todo,
@@ -1346,12 +1360,12 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // No order goes into pending or approved going to its own place, from any screen (D-276).
       const choqueAlCrear = escrituraQueNoVaANingunSitio(undefined, d, settings.order_type_rules, settings.stores);
       if (choqueAlCrear.length) { notify(avisoNoVaANingunSitio(choqueAlCrear, lang)); return null; }
-      // Una orden cuyo tipo pide factura no nace fuera de borrador sin ella (D-399, 146). El admin tambien.
+      // Una orden cuyo tipo pide factura no nace fuera de borrador sin ella (D-399, 146). Al admin no lo para (`admin-sin-bloqueos`).
       const sinFacturaAlCrear = escrituraSinFactura(undefined, d, settings.order_type_rules);
-      if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return null; }
+      if (leDetiene(effectiveMe?.role, sinFacturaAlCrear)) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return null; }
       // Ni sin «Store (Sold From)» (Roberto, 2026-12-17; `escrituraSinTienda`).
       const sinTiendaAlCrear = escrituraSinTienda(undefined, d, settings.order_type_rules, origenDeLaCopia(d, effectiveDeliveries));
-      if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, lang)); return null; }
+      if (leDetiene(effectiveMe?.role, sinTiendaAlCrear)) { notify(avisoSinFactura(sinTiendaAlCrear, lang)); return null; }
       // Teaching mode: build the order entirely client-side and keep it in the
       // local overlay. It never touches the DB, so no order number/code is
       // consumed, no events are logged, and nobody else is notified.
@@ -1403,10 +1417,11 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         break;
       }
       if (error || !data) {
-        informarErrorDeEscritura("deliveries", error); notify("Error: " + (error?.message ?? "insert failed"));
+        informarErrorDeEscritura("deliveries", error); notify(avisoDeLaBaseAlAdmin(effectiveMe?.role, error?.message, lang) ?? "Error: " + (error?.message ?? "insert failed"));
         return null;
       }
       const row = data as Delivery;
+      if (adminPasaSinDatos(effectiveMe?.role)) anotaSinPoner(orderLabel(row), [...sinFacturaAlCrear, ...sinTiendaAlCrear]);
       setDeliveries((prev) => [row, ...prev]);
       // Sin `await`: el pedido ya está creado y la ficha no espera a esto. Si el proveedor tarda
       // o falla, la orden se guardó igual — que es como se comportaba antes.
@@ -1419,7 +1434,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       void partirRef.current?.(row);
       return row;
     },
-    [supabase, me, avisaTambienA, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, effectiveMe?.role, avisaTambienA, anotaSinPoner, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
   );
 
   /**
@@ -1460,14 +1475,16 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (choqueAlEditar.length) { if (!opts?.quiet) notify(avisoNoVaANingunSitio(choqueAlEditar, lang)); return false; }
       // Ni se le vacia la factura, ni se cambia a un tipo que la pide sin ponerla (D-399, 146).
       const sinFacturaAlEditar = escrituraSinFactura(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
-      if (sinFacturaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinFacturaAlEditar, lang)); return false; }
+      if (leDetiene(effectiveMe?.role, sinFacturaAlEditar)) { if (!opts?.quiet) notify(avisoSinFactura(sinFacturaAlEditar, lang)); return false; }
       const sinTiendaAlEditar = escrituraSinTienda(effectiveDeliveries.find((c) => c.id === id), patchIn, settings.order_type_rules);
-      if (sinTiendaAlEditar.length) { if (!opts?.quiet) notify(avisoSinFactura(sinTiendaAlEditar, lang)); return false; }
+      if (leDetiene(effectiveMe?.role, sinTiendaAlEditar)) { if (!opts?.quiet) notify(avisoSinFactura(sinTiendaAlEditar, lang)); return false; }
       // Pending Material (392): ni fecha, ni chofer, ni ruta hasta que llegue el material. La base lo repite.
       const sinMaterial = porQueNoSeProgramaSinMaterial(effectiveDeliveries.find((c) => c.id === id), patchIn);
       if (sinMaterial) { if (!opts?.quiet) notify(sinMaterial[lang]); return false; }
       // Customer Sales Order (377, borrador): la entrega al cliente no recibe fecha mientras falte alguna de sus SO. La base lo repite.
-      if (lePoneFecha(patchIn)) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; }
+      // «Entregada el …» del admin (D-1213) no agenda nada: dice qué día se entregó una orden que ya cerró.
+      const diceCuandoSeEntrego = adminPasaSinDatos(effectiveMe?.role) && !!patchIn.pod_delivered_at;
+      if (lePoneFecha(patchIn) && !diceCuandoSeEntrego) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; }
         const sinVentana = faltaVentanaAlAgendar(effectiveDeliveries.find((c) => c.id === id) ?? { id }, patchIn, effectiveDeliveries);
         if (sinVentana) { if (!opts?.quiet) notify(sinVentana[lang]); return false; }
         // Tercer paso (D-1269): con las SO ya en la tienda, agendar pide el Invoice #.
@@ -1528,7 +1545,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         if (!opts?.quiet) {
           if (r.motivo === "error") {
             // D-1018: lo que rechaza el guard del relevo (fechas, 302; orden, 256) se dice en claro, no como error de la base.
-            notify(mensajeDelRelevo(r.mensaje, lang) ?? "Error: " + r.mensaje);
+            notify(mensajeDelRelevo(r.mensaje, lang) ?? avisoDeLaBaseAlAdmin(effectiveMe?.role, r.mensaje, lang) ?? "Error: " + r.mensaje);
           } else if (r.motivo === "otra_orden") {
             notify(lang === "es" ? AVISO_OTRA_ORDEN.es : AVISO_OTRA_ORDEN.en);
           } else if (r.motivo === "no_leida") {
@@ -1540,6 +1557,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         return false;
       }
       patch = r.patch as Partial<Delivery>;
+      if (before && adminPasaSinDatos(effectiveMe?.role)) anotaSinPoner(orderLabel(before), [...sinFacturaAlEditar, ...sinTiendaAlEditar], opts?.quiet);
       setDeliveries((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch, updated_at: r.updated_at } as Delivery : c)));
       opts?.alGuardar?.(r.updated_at);
       // Being handed the work is its own event. Every way an order gets a
@@ -1593,7 +1611,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (before && ["stage", "store", "pickup_name", "order_type", "delivery_name"].some((k) => k in patch)) void partirRef.current?.({ ...before, ...patch } as Delivery);
       return true;
     },
-    [supabase, notify, logEvent, teaching, deliveries, users, me, ubicarSiHaceFalta, effectiveDeliveries, settings.order_type_rules, settings.stores, lang, parteSiNoCabe, reloadTables],
+    [supabase, notify, logEvent, teaching, deliveries, users, me, effectiveMe?.role, anotaSinPoner, ubicarSiHaceFalta, effectiveDeliveries, settings.order_type_rules, settings.stores, lang, parteSiNoCabe, reloadTables],
   );
   // Publicada para `ubicarSiHaceFalta`, que se declara antes y no puede nombrarla.
   updateDeliveryRef.current = updateDelivery;
@@ -2044,21 +2062,24 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         notify("This order must be approved by a manager first.");
         return false;
       }
-      // No order goes into pending or approved going to its own place, from any screen (D-276). Admins too: this is not a workflow step
-      // they may skip, it's an order with nowhere to go.
+      // No order goes into pending or approved going to its own place, from any screen (D-276).
+      // Al admin no lo para nada de lo que falte (`admin-sin-bloqueos`, con el rol efectivo): pasa y al final se le dice qué quedó.
+      const rol = effectiveMe?.role;
       const choqueAlMover = escrituraQueNoVaANingunSitio(current, { stage, ...extra }, settings.order_type_rules, settings.stores);
-      if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, lang)); return false; }
+      if (leDetiene(rol, choqueAlMover)) { notify(avisoNoVaANingunSitio(choqueAlMover, lang)); return false; }
       // Sin factura no se envia, aprueba ni entrega: «Marcar entregada ya», los botones en bloque y el
-      // «Forzar estado» del admin pasan por aqui (D-399, 146). El admin tambien: el dueno dijo «siempre».
+      // «Forzar estado» del admin pasan por aqui (D-399, 146; el admin pasa desde la 469).
       const sinFacturaAlMover = escrituraSinFactura(current, { stage, ...extra }, settings.order_type_rules);
-      if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
+      if (leDetiene(rol, sinFacturaAlMover)) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return false; }
       // Ni sale del borrador sin tienda o sin sitio de recogida, desde ningún botón. Entre etapas vivas no se para (`escrituraSinTienda`).
       // Una orden que esta pantalla no tiene cargada no se puede juzgar: pasa, como con las otras guardas.
       const sinTiendaAlMover = current ? escrituraSinTienda(current, { stage, ...extra }, settings.order_type_rules) : [];
-      if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, lang)); return false; }
+      if (leDetiene(rol, sinTiendaAlMover)) { notify(avisoSinFactura(sinTiendaAlMover, lang)); return false; }
       // SOP 2026-12-10: la SO (Intertienda de una Customer Sales Order) no se aprueba sin PO y fecha de llegada; los pone la oficina.
       const soSinPO = faltaParaAprobarLaSO(current, stage, extra);
-      if (soSinPO) { notify(soSinPO[lang]); return false; }
+      if (leDetiene(rol, soSinPO)) { notify(soSinPO![lang]); return false; }
+      const quedaSinPoner = [...choqueAlMover, ...sinFacturaAlMover, ...sinTiendaAlMover, ...(soSinPO?.falta ?? [])];
+      const anota = () => { if (current && adminPasaSinDatos(rol)) anotaSinPoner(orderLabel(current), quedaSinPoner); };
       // Anular deja motivo, siempre y desde donde sea (D-291, 122). Es el espejo del guard: la base
       // rechazaría la escritura igual, pero un camino que la manda y falla deja al usuario mirando un
       // error de Postgres. El que llegaba aquí sin motivo era el botón de anular en bloque.
@@ -2086,6 +2107,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (stage === "rejected") patch.rejected_reason = note ?? null;
       // Teaching mode: apply the stage change to the local overlay only.
       if (teaching) {
+        anota();
         setOverlay((o) => {
           if (o.created.some((c) => c.id === id)) {
             return { ...o, created: o.created.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
@@ -2114,7 +2136,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         } else {
           let res = await supabase.from("deliveries").update(patch).eq("id", id);
           // Hoy es un día cerrado (bloquea_dia_cerrado): la recogida no se pierde por la fecha que puso la app; va sin ella.
-          if (res.error && fechaAuto && /closed for deliveries/i.test(res.error.message ?? "")) {
+          // Y una factura con órdenes de venta no admite fecha sin su número (392): el admin la recoge igual, sin fecha.
+          const sinFechaPorFactura = !!res.error && adminPasaSinDatos(rol) && esFacturaParaAgendar(res.error.message);
+          if (res.error && fechaAuto && (/closed for deliveries/i.test(res.error.message ?? "") || sinFechaPorFactura)) {
+            if (sinFechaPorFactura) quedaSinPoner.push({ en: "Delivery Date", es: "Fecha de Entrega" });
             delete patch.delivery_date;
             res = await supabase.from("deliveries").update(patch).eq("id", id);
           }
@@ -2136,9 +2161,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         }
         // El error del guard que el chofer no tiene por qué leer (D-527): sin la 168, «Recoger de todos modos» contesta
         // «driver cannot move an order from approved to picked_up»; se le dice qué pasa y a quién avisar.
-        notify(mensajeDelGuard(error.message, lang) ?? error.message);
+        notify(avisoDeLaBaseAlAdmin(rol, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message);
         return false;
       }
+      anota();
       setDeliveries((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       // The stage itself is saved above — that's what the caller is waiting on.
       // The audit entry and the notification fan-out are two more round trips
@@ -2157,7 +2183,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (current && ETAPAS_PARA_PARTIR.includes(stage) && !ETAPAS_PARA_PARTIR.includes(current.stage)) void partirRef.current?.({ ...current, ...patch } as Delivery);
       return true;
     },
-    [supabase, me, realRole, avisaTambienA, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, effectiveMe?.role, realRole, avisaTambienA, anotaSinPoner, logEvent, deliveries, effectiveDeliveries, emitStageNotifs, teaching, settings.order_type_rules, settings.stores, lang],
   );
 
   // «Restaurar orden» (D-NEXT). No pasa por `setStage`: ese pondría una aprobación nueva, avisaría «aprobada» y partiría
@@ -2203,7 +2229,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     // Sin la 434 la base no deja vaciar el motivo (122). La orden vuelve igual; el motivo viejo se queda guardado y no se
     // enseña, porque ya no está anulada.
     if (res.error && esMotivoIntocable(res.error.message)) { escrito = patch; res = await escribe(patch); }
-    if (res.error) { notify(mensajeDelGuard(res.error.message, lang) ?? res.error.message); return false; }
+    if (res.error) { notify(avisoDeLaBaseAlAdmin(me?.role, res.error.message, lang) ?? mensajeDelGuard(res.error.message, lang) ?? res.error.message); return false; }
     if (!res.data?.length) {
       notify(lang === "es" ? "La orden cambió mientras tanto. Recargue y mírela de nuevo." : "The order changed in the meantime. Reload and check it again.");
       return false;
@@ -2231,9 +2257,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // está en la calle, y si a esa le falta se deja partir igual (`escrituraSinTienda`).
       const resto: Partial<Delivery> = { ...pedido, stage: "ready", order_suffix: pedido.order_suffix ?? "a", est_pallets: restante, actual_pallets: restante, assigned_driver: null };
       const choqueAlCrear = escrituraQueNoVaANingunSitio(undefined, resto, settings.order_type_rules, settings.stores);
-      if (choqueAlCrear.length) { notify(avisoNoVaANingunSitio(choqueAlCrear, lang)); return sinEscribir; }
+      if (leDetiene(effectiveMe?.role, choqueAlCrear)) { notify(avisoNoVaANingunSitio(choqueAlCrear, lang)); return sinEscribir; }
       const sinFacturaAlCrear = escrituraSinFactura(undefined, resto, settings.order_type_rules);
-      if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return sinEscribir; }
+      if (leDetiene(effectiveMe?.role, sinFacturaAlCrear)) { notify(avisoSinFactura(sinFacturaAlCrear, lang)); return sinEscribir; }
 
       // Lo que cambia: la original, con lo que setStage comprobaba.
       const patchOriginal: Partial<Delivery> = { stage: "picked_up", ...cambios, ...fechaAlRecoger(current, "picked_up", cambios) };
@@ -2242,9 +2268,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         return sinEscribir;
       }
       const choqueAlMover = escrituraQueNoVaANingunSitio(current, patchOriginal, settings.order_type_rules, settings.stores);
-      if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, lang)); return sinEscribir; }
+      if (leDetiene(effectiveMe?.role, choqueAlMover)) { notify(avisoNoVaANingunSitio(choqueAlMover, lang)); return sinEscribir; }
       const sinFacturaAlMover = escrituraSinFactura(current, patchOriginal, settings.order_type_rules);
-      if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return sinEscribir; }
+      if (leDetiene(effectiveMe?.role, sinFacturaAlMover)) { notify(avisoSinFactura(sinFacturaAlMover, lang)); return sinEscribir; }
       if (entraEnElCamion(current.stage, "picked_up")) {
         const espera = porQueNoSeRecoge(current, effectiveDeliveries);
         if (espera) { notify(espera[lang]); return sinEscribir; }
@@ -2253,13 +2279,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       const res = await llamarCargaParcial(
         (fn, args) => supabase.rpc(fn, args),
         { orden: pedido.id, pallets, clave, cambios, nota, notaResto },
-        (mensaje) => mensajeDelGuard(mensaje, lang) ?? mensaje,
+        (mensaje) => avisoDeLaBaseAlAdmin(effectiveMe?.role, mensaje, lang) ?? mensajeDelGuard(mensaje, lang) ?? mensaje,
       );
       if (res.estado !== "ok") {
         if (res.estado === "error" && res.mensaje) notify(res.mensaje);
         return res;
       }
 
+      if (adminPasaSinDatos(effectiveMe?.role)) anotaSinPoner(orderLabel(current), [...choqueAlMover, ...sinFacturaAlMover]);
       // La base ya escribió las dos filas y sus historiales. Aquí van los avisos y la vista local, como antes.
       const { data: filaResto } = await leeConOpcionales((columnas) => supabase.from("deliveries").select(columnas).eq("id", res.restoId).maybeSingle(), COLUMNAS_DE_LA_LISTA, COLUMNAS_OPCIONALES_DE_LA_LISTA);
       const resto2 = (filaResto ?? null) as Delivery | null;
@@ -2278,7 +2305,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       }
       return res;
     },
-    [supabase, me, notify, lang, teaching, effectiveDeliveries, deliveries, settings.order_type_rules, settings.stores, emitStageNotifs, ubicarSiHaceFalta],
+    [supabase, me, effectiveMe?.role, notify, anotaSinPoner, lang, teaching, effectiveDeliveries, deliveries, settings.order_type_rules, settings.stores, emitStageNotifs, ubicarSiHaceFalta],
   );
 
   const eventsFor = useCallback(

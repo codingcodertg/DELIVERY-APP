@@ -138,8 +138,8 @@ describe("el error del guard sin la 168, dicho para el chofer", () => {
   });
   it("el proveedor lo usa al escribir la etapa y al vaciar la cola sin red", () => {
     const p = leer("src/lib/data-provider.tsx");
-    expect(p).toContain("notify(mensajeDelGuard(error.message, lang) ?? error.message);");
-    expect(p).toContain("`No se pudo enviar un cambio: ${mensajeDelGuard(error.message, lang) ?? error.message}`");
+    expect(p).toContain("mensajeDelGuard(error.message, lang) ?? error.message);");
+    expect(p).toContain("`No se pudo enviar un cambio: ${avisoDeLaBaseAlAdmin(realRole, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message}`");
   });
 });
 

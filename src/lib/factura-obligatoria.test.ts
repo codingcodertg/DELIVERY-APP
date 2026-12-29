@@ -157,14 +157,18 @@ describe("en bloque: el resumen dice cuáles se quedaron por la factura", () => 
     expect(resumenSinFactura([con, inter], "approved", REGLAS, etiqueta, "es")).toBe("");
     expect(resumenSinFactura([sin], "canceled", REGLAS, etiqueta, "es")).toBe("");
   });
+  it("al admin no se le dice que no se movieron: a él no lo para (D-NEXT)", () => {
+    expect(resumenSinFactura([sin], "approved", REGLAS, etiqueta, "es", "admin")).toBe("");
+    expect(resumenSinFactura([sin], "approved", REGLAS, etiqueta, "es", "manager")).not.toBe("");
+  });
   it("los tres botones en bloque de Órdenes añaden el resumen a su aviso", () => {
     const pagina = leer("src/app/(app)/page.tsx");
-    expect(pagina).toContain("const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);");
-    expect(pagina).toContain(`const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang);`);
+    expect(pagina).toContain("const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang, me.role);");
+    expect(pagina).toContain(`const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang, me.role);`);
     expect(pagina.split("resumenSinFactura(chosen, to,").length - 1).toBe(2);   // enviar/aprobar/anular y forzar estado
-    expect(pagina.split("orden(es) actualizadas`) + sinFactura + sinTienda);").length - 1).toBe(1);
-    expect(pagina.split("marcadas como entregadas`) + sinFactura + sinTienda);").length - 1).toBe(1);
-    expect(pagina.split("orden(es) a ${label}`) + sinFactura + sinTienda);").length - 1).toBe(1);
+    expect(pagina.split("orden(es) actualizadas`) + sinFactura + sinTienda + porQueNo());").length - 1).toBe(1);
+    expect(pagina.split("marcadas como entregadas`) + sinFactura + sinTienda + porQueNo());").length - 1).toBe(1);
+    expect(pagina.split("orden(es) a ${label}`) + sinFactura + sinTienda + porQueNo());").length - 1).toBe(1);
   });
 });
 
@@ -189,7 +193,7 @@ describe("quien llama: los dos proveedores pasan TODA escritura por la guarda", 
         expect(m, nombre).not.toBeNull();
         const guardaEn = m!.index;
         // El resultado se usa: si hay algo, se avisa con `avisoSinFactura` y se sale.
-        expect(cuerpo.slice(guardaEn)).toMatch(/if \(sinFacturaAl\w+\.length\) \{ (if \(!opts\?\.quiet\) )?notify\(avisoSinFactura\(sinFacturaAl\w+, (lang|"en")\)\); return (null|false); \}/);
+        expect(cuerpo.slice(guardaEn)).toMatch(/if \(leDetiene\((rol|me\.role|effectiveMe\?\.role), sinFacturaAl\w+\)\) \{ (if \(!opts\?\.quiet\) )?notify\(avisoSinFactura\(sinFacturaAl\w+, (lang|"en")\)\); return (null|false); \}/);
         // Antes de la primera escritura: el modo enseñanza, la base o el almacén local.
         for (const escritura of ["if (teaching)", "supabase.from(\"deliveries\")", "persist("]) {
           const en = cuerpo.indexOf(escritura);
@@ -198,7 +202,7 @@ describe("quien llama: los dos proveedores pasan TODA escritura por la guarda", 
       });
     }
   }
-  it("en setStage la guarda no depende del rol: el admin también (va fuera del `if` de canTransition)", () => {
+  it("en setStage lo que falta se calcula para todos, también para el admin: a quién para lo dice `leDetiene` (va fuera del `if` de canTransition)", () => {
     for (const f of ["src/lib/data-provider.tsx", "src/lib/local-data-provider.tsx"]) {
       const src = leer(f);
       const ini = src.indexOf('useCallback<DataState["setStage"]>');

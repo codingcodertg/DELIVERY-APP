@@ -10,6 +10,7 @@ import { motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { ordenDeMisTiendas } from "@/lib/deshacer-y-borrar";
 import { escribeComenzar, escribeListo } from "@/lib/pasos-de-bodega";
 import { pideConfirmarTarifa, type EscrituraAlComenzar } from "@/lib/confirmar-tarifa";
+import { adminPasaSinDatos } from "@/lib/admin-sin-bloqueos";
 import { notaDelSalto, saltosEnLaFila, type SaltoDeEtapa } from "@/lib/etapas-en-la-fila";
 import { ConfirmarTarifaAlComenzar } from "@/components/ConfirmarTarifaAlComenzar";
 import { ConfirmarPallets } from "@/components/ConfirmarPallets";
@@ -112,7 +113,7 @@ export function useEtapaEnLaFila(): { celda: (d: Delivery, pastilla: Pastilla, b
         }
         const tarifa = cobra ? tarifaDelSalto ?? null : null;
         dialogo = (
-          <ConfirmarPallets pedido={pedido} ocupado={ocupado} onDescartar={cerrar}
+          <ConfirmarPallets pedido={pedido} ocupado={ocupado} opcional={adminPasaSinDatos(me?.role)} onDescartar={cerrar}
             onConfirmar={(escritura) => void escribe(pedido, salto, async () => {
               const comenzo = await escribeComenzar(setStage, pedido.id, tarifa, t);
               if (!comenzo) return false;
@@ -131,7 +132,7 @@ export function useEtapaEnLaFila(): { celda: (d: Delivery, pastilla: Pastilla, b
         break;
       case "pallets":
         dialogo = (
-          <ConfirmarPallets pedido={pedido} ocupado={ocupado} onDescartar={cerrar}
+          <ConfirmarPallets pedido={pedido} ocupado={ocupado} opcional={adminPasaSinDatos(me?.role)} onDescartar={cerrar}
             onConfirmar={(escritura) => void escribe(pedido, salto, () => escribeListo(setStage, pedido.id, escritura, t), t(escritura.nota.en, escritura.nota.es))}
             onInvalido={() => notify(t("Enter the confirmed pallet count.", "Ingrese la cantidad confirmada de pallets."))} />
         );
@@ -153,7 +154,7 @@ export function useEtapaEnLaFila(): { celda: (d: Delivery, pastilla: Pastilla, b
       case "motivo_deshacer": {
         const clase = salto.confirmacion;
         dialogo = (
-          <MotivoDelSalto ocupado={ocupado} onCancelar={cerrar}
+          <MotivoDelSalto ocupado={ocupado} onCancelar={cerrar} opcional={clase === "motivo_entrega" && adminPasaSinDatos(me?.role)}
             titulo={clase === "motivo_entrega"
               ? t(`Mark #${orderLabel(pedido)} delivered now`, `Marcar #${orderLabel(pedido)} entregada ya`)
               : t(`Undo stage of #${orderLabel(pedido)} → ${stageLabel(salto.destino, lang)}`, `Deshacer etapa de #${orderLabel(pedido)} → ${stageLabel(salto.destino, lang)}`)}

@@ -134,6 +134,8 @@ function confirmacionDelSalto(
 /** La nota del evento de etapa cuando el salto lleva motivo libre; la ficha escribe las mismas. */
 export function notaDelSalto(confirmacion: "motivo_entrega" | "motivo_deshacer", motivo: string): Texto {
   const m = motivo.trim();
+  // Solo el admin llega aquí sin motivo, y solo al entregar (`admin-sin-bloqueos`): el historial lo dice.
+  if (!m && confirmacion === "motivo_entrega") return { en: "Delivered by office (no signature), no reason given", es: "Entregada por oficina (sin firma), sin motivo escrito" };
   return confirmacion === "motivo_entrega"
     ? { en: `Delivered by office (no signature): ${m}`, es: `Entregada por oficina (sin firma): ${m}` }
     : { en: `Stage undone (was a mistake): ${m}`, es: `Etapa deshecha (fue un error): ${m}` };

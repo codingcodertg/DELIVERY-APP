@@ -119,6 +119,8 @@ describe("qué confirma cada salto", () => {
     expect(notaDelSalto("motivo_entrega", "  el cliente se la llevó ")).toEqual({
       en: "Delivered by office (no signature): el cliente se la llevó", es: "Entregada por oficina (sin firma): el cliente se la llevó",
     });
+    // El admin puede entregar sin escribirlo (D-NEXT): el historial lo dice en vez de quedar con los dos puntos colgando.
+    expect(notaDelSalto("motivo_entrega", " ").es).toBe("Entregada por oficina (sin firma), sin motivo escrito");
     expect(notaDelSalto("motivo_deshacer", "fue un toque")).toEqual({
       en: "Stage undone (was a mistake): fue un toque", es: "Etapa deshecha (fue un error): fue un toque",
     });
