@@ -55163,3 +55163,13 @@ Las pestañas guardadas nacen con el nombre de su ruta y se cargan de una en una
 - El cuadro de franjas no sale con «todo el día» ni en Stock para tienda (cambia D-657).
 - La regla de la fecha inicial (hoy antes de las 12, mañana después) no va aquí: falta que el dueño la confirme. Stock para tienda abre en mañana.
 - **No comprobado:** guardar una orden en la base real.
+
+## D-NEXT · Al admin no lo para un dato que falte (2026-12-28)
+
+El dueño: «quiero que al admin lo dejes aprobar y entregar y todo sin necesidad de estos errores».
+
+**Qué cambia.** D-399 decía «siempre, el admin también». Desde hoy, si quien lo hace es admin, lo que falte (factura, tienda, PO y fecha de una orden de venta, foto, quién recibió, motivo de «entregada ya», pallets) no le impide aprobar, avanzar ni entregar, desde ninguna pantalla. Tampoco una orden ya escrita cuya recogida y entrega son el mismo sitio: la aprueba y la avanza. Después, un aviso le dice qué quedó por completar. Los demás roles, exactamente igual.
+
+**Dónde vive.** Una sola función: `adminPasaSinDatos` (`src/lib/admin-sin-bloqueos.ts`), con el rol efectivo: con «Ver como» manda el rol que se está viendo; con «Cambiar usuario», el de la persona en la que se entró. En la base, la 469: una línea en `guard_factura_obligatoria`.
+
+**Qué sigue parando a todos.** El motivo al anular, deshacer y rechazar; permisos; lo que no se pudo guardar; el orden de un relevo; el material que no ha llegado; ponerle fecha a una factura con órdenes de venta sin su número; y lo mal escrito en el formulario (una dirección a medias, una SO en la casilla de la factura, crear o editar una orden con la misma dirección en los dos lados).

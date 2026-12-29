@@ -39,6 +39,7 @@ import { exportExcelByEmployee, exportPDFByEmployee } from "@/lib/export";
 import { ventasVeLaOrden } from "@/lib/visibilidad-ventas";
 import { tiendasDeAlmacen } from "@/lib/almacen";
 import { orderTypeRule } from "@/lib/required";
+import { adminPasaSinDatos } from "@/lib/admin-sin-bloqueos";
 import { resumenSinFactura, resumenSinTienda } from "@/lib/factura-obligatoria";
 import type { Delivery, Stage, UserRole } from "@/lib/types";
 import { todasLasMiasAutoAprueban } from "@/lib/auto-aprueban-las-mias";
@@ -645,16 +646,23 @@ export default function OrdersPage() {
    *  SU orden hasta «Listo» (D-656, 191; D-663, 192). */
   const puedeAnularAlgoDeLaSeleccion = chosen.some((d) => puedeAnular(me.role, d.stage, esSuyaParaAnular(d, me)));
 
+  /** En bloque el resumen tapa el aviso de cada orden. Al admin se le dice dentro el motivo de la última que no se movió. */
+  const motivoDelBloque = () => {
+    let motivo = "";
+    return { alFallar: (m: string) => { motivo = m; }, porQueNo: () => (motivo && adminPasaSinDatos(me.role) ? `. ${motivo}` : "") };
+  };
+
   const bulkStage = async (to: "pending" | "approved" | "canceled", extra?: Partial<Delivery>, nota?: string) => {
     if (!chosen.length) return;
     setBulkBusy(true);
     // Las que se quedan por la factura, nombradas en el resumen (D-399): el aviso de cada una lo pisa este.
-    const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);
-    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang);
+    const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang, me.role);
+    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang, me.role);
+    const { alFallar, porQueNo } = motivoDelBloque();
     let ok = 0;
-    for (const d of chosen) { if (await setStage(d.id, to, nota, extra)) ok++; }
+    for (const d of chosen) { if (await setStage(d.id, to, nota, extra, undefined, { alFallar })) ok++; }
     setBulkBusy(false);
-    notify(t(`${ok} of ${chosen.length} order(s) updated`, `${ok} de ${chosen.length} orden(es) actualizadas`) + sinFactura + sinTienda);
+    notify(t(`${ok} of ${chosen.length} order(s) updated`, `${ok} de ${chosen.length} orden(es) actualizadas`) + sinFactura + sinTienda + porQueNo());
     setSelected(new Set());
   };
 
@@ -671,18 +679,19 @@ export default function OrdersPage() {
     ), { danger: false, confirmLabel: t("Mark delivered", "Marcar entregadas") });
     if (!ok) return;
     setBulkBusy(true);
-    const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang);
-    const sinTienda = resumenSinTienda(chosen, "delivered", settings.order_type_rules, orderLabel, lang);
+    const sinFactura = resumenSinFactura(chosen, "delivered", settings.order_type_rules, orderLabel, lang, me.role);
+    const sinTienda = resumenSinTienda(chosen, "delivered", settings.order_type_rules, orderLabel, lang, me.role);
+    const { alFallar, porQueNo } = motivoDelBloque();
     let done = 0;
     for (const d of chosen) {
       const note = t(
         `Admin ${me.full_name} marked this delivered (closed during system onboarding)`,
         `El administrador ${me.full_name} la marcó como entregada (cierre durante la implementación del sistema)`,
       );
-      if (await setStage(d.id, "delivered", note)) done++;
+      if (await setStage(d.id, "delivered", note, undefined, undefined, { alFallar })) done++;
     }
     setBulkBusy(false);
-    notify(t(`${done} of ${chosen.length} order(s) marked delivered`, `${done} de ${chosen.length} orden(es) marcadas como entregadas`) + sinFactura + sinTienda);
+    notify(t(`${done} of ${chosen.length} order(s) marked delivered`, `${done} de ${chosen.length} orden(es) marcadas como entregadas`) + sinFactura + sinTienda + porQueNo());
     setSelected(new Set());
   };
 
@@ -699,18 +708,19 @@ export default function OrdersPage() {
     ), { danger: true, confirmLabel: t("Override", "Forzar") });
     if (!ok) return;
     setBulkBusy(true);
-    const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang);
-    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang);
+    const sinFactura = resumenSinFactura(chosen, to, settings.order_type_rules, orderLabel, lang, me.role);
+    const sinTienda = resumenSinTienda(chosen, to, settings.order_type_rules, orderLabel, lang, me.role);
+    const { alFallar, porQueNo } = motivoDelBloque();
     let done = 0;
     for (const d of chosen) {
       const note = t(
         `Status overridden ${stageLabel(d.stage, lang)} → ${label} by ${me.full_name}`,
         `Estado forzado ${stageLabel(d.stage, lang)} → ${label} por ${me.full_name}`,
       );
-      if (await setStage(d.id, to, note)) done++;
+      if (await setStage(d.id, to, note, undefined, undefined, { alFallar })) done++;
     }
     setBulkBusy(false);
-    notify(t(`${done} of ${chosen.length} order(s) set to ${label}`, `${done} de ${chosen.length} orden(es) a ${label}`) + sinFactura + sinTienda);
+    notify(t(`${done} of ${chosen.length} order(s) set to ${label}`, `${done} de ${chosen.length} orden(es) a ${label}`) + sinFactura + sinTienda + porQueNo());
     setSelected(new Set());
   };
 

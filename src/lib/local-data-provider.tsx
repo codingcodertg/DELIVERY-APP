@@ -18,6 +18,7 @@ import { nextOrderCode } from "@/lib/order-code";
 import { usePrefs } from "@/lib/prefs";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
+import { adminPasaSinDatos, leDetiene, LoQueQuedoSinPoner, MS_DEL_AVISO } from "@/lib/admin-sin-bloqueos";
 import { escrituraSinTienda, origenDeLaCopia } from "@/lib/required";
 import { faltaParaAnular, motivosDeAnulacion } from "@/lib/cancel-reasons";
 import { deviceId } from "@/lib/device-id";
@@ -126,14 +127,27 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
 
   // D-861: el aviso puede llevar UN botón (p. ej. «Deshacer» tras reprogramar) y quedarse más rato (`ms`).
   const [accionDelAviso, setAccionDelAviso] = useState<AccionDelAviso | null>(null);
-  const notify = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
+  const avisaTalCual = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
     setToast(msg);
     setAccionDelAviso(opciones?.accion ?? null);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setToast(""); setAccionDelAviso(null); }, opciones?.ms ?? 2600);
   }, []);
+  // Lo que el admin dejó sin poner al aprobar, avanzar o entregar (`admin-sin-bloqueos`): sale pegado al aviso siguiente.
+  const sinPoner = useRef<LoQueQuedoSinPoner | null>(null);
+  sinPoner.current ??= new LoQueQuedoSinPoner();
+  const notify = useCallback((msg: string, opciones?: OpcionesDelAviso) => {
+    const falta = sinPoner.current?.toma(lang);
+    if (falta) avisaTalCual(`${msg}. ${falta}`, { ...opciones, ms: Math.max(opciones?.ms ?? 0, MS_DEL_AVISO) });
+    else avisaTalCual(msg, opciones);
+  }, [avisaTalCual, lang]);
+  /** Tras una escritura del admin que salió bien: se apunta lo que quedó sin poner y, si hay algo, se dice ya. */
+  const anotaSinPoner = useCallback((etiqueta: string, faltas: readonly { en: string; es: string }[], callado = false) => {
+    sinPoner.current?.apunta(etiqueta, faltas);
+    if (faltas.length && !callado) avisaTalCual(sinPoner.current?.texto(lang) ?? "", { ms: MS_DEL_AVISO });
+  }, [avisaTalCual, lang]);
   // Como el proveedor real: el mismo aviso, y su texto a quien llamó.
-  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { notify(msg); alFallar?.(msg); }, [notify]);
+  const avisaTambienA = useCallback((alFallar?: (motivo: string) => void) => (msg: string) => { avisaTalCual(msg); alFallar?.(msg); }, [avisaTalCual]);
 
   const addEvent = (s: Store, deliveryId: string, kind: string, note?: string): OrderEvent[] => [
     { id: uid(), delivery_id: deliveryId, kind, note: note ?? null, created_by: me.id, created_at: new Date().toISOString() },
@@ -178,9 +192,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     if (choqueAlCrear.length) { notify(avisoNoVaANingunSitio(choqueAlCrear, "en")); return null; }
     // Same invoice guard as the real provider (D-399).
     const sinFacturaAlCrear = escrituraSinFactura(undefined, d, s.settings.order_type_rules);
-    if (sinFacturaAlCrear.length) { notify(avisoSinFactura(sinFacturaAlCrear, "en")); return null; }
+    if (leDetiene(me.role, sinFacturaAlCrear)) { notify(avisoSinFactura(sinFacturaAlCrear, "en")); return null; }
     const sinTiendaAlCrear = escrituraSinTienda(undefined, d, s.settings.order_type_rules, origenDeLaCopia(d, s.deliveries));
-    if (sinTiendaAlCrear.length) { notify(avisoSinFactura(sinTiendaAlCrear, "en")); return null; }
+    if (leDetiene(me.role, sinTiendaAlCrear)) { notify(avisoSinFactura(sinTiendaAlCrear, "en")); return null; }
     const nextNo = s.deliveries.reduce((m, x) => Math.max(m, x.order_no), 1000) + 1;
     const now = new Date().toISOString();
     const row: Delivery = {
@@ -202,8 +216,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       next = { ...next, notifications: addNotifs(next, { stage: row.stage, order_no: row.order_no, order_code: row.order_code, delivery_id: row.id, creatorId: orderOwner(row) }) };
     }
     persist(conLaPartidaDeLaTienda(next, row.id));
+    if (adminPasaSinDatos(me.role)) anotaSinPoner(orderLabel(row), [...sinFacturaAlCrear, ...sinTiendaAlCrear]);
     return row;
-  }, [me, persist, avisaTambienA, conLaPartidaDeLaTienda]);
+  }, [me, persist, avisaTambienA, anotaSinPoner, conLaPartidaDeLaTienda]);
 
   const updateDelivery = useCallback<DataState["updateDelivery"]>(async (id, patchCrudo) => {
     const patch = conTelefonoEstandar(patchCrudo); // como el proveedor real (D-630)
@@ -212,9 +227,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     const choqueAlEditar = escrituraQueNoVaANingunSitio(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules, s.settings.stores);
     if (choqueAlEditar.length) { notify(avisoNoVaANingunSitio(choqueAlEditar, "en")); return false; }
     const sinFacturaAlEditar = escrituraSinFactura(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules);
-    if (sinFacturaAlEditar.length) { notify(avisoSinFactura(sinFacturaAlEditar, "en")); return false; }
+    if (leDetiene(me.role, sinFacturaAlEditar)) { notify(avisoSinFactura(sinFacturaAlEditar, "en")); return false; }
     const sinTiendaAlEditar = escrituraSinTienda(s.deliveries.find((c) => c.id === id), patch, s.settings.order_type_rules);
-    if (sinTiendaAlEditar.length) { notify(avisoSinFactura(sinTiendaAlEditar, "en")); return false; }
+    if (leDetiene(me.role, sinTiendaAlEditar)) { notify(avisoSinFactura(sinTiendaAlEditar, "en")); return false; }
     // Pending Material (392), como el proveedor real y la base.
     const sinMaterial = porQueNoSeProgramaSinMaterial(s.deliveries.find((c) => c.id === id), patch);
     if (sinMaterial) { notify(sinMaterial.en); return false; }
@@ -512,13 +527,13 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
     }
     // Same write guard as the real provider (D-276).
     const choqueAlMover = escrituraQueNoVaANingunSitio(cur, { stage, ...extra }, s.settings.order_type_rules, s.settings.stores);
-    if (choqueAlMover.length) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
+    if (leDetiene(me.role, choqueAlMover)) { notify(avisoNoVaANingunSitio(choqueAlMover, "en")); return false; }
     const sinFacturaAlMover = escrituraSinFactura(cur, { stage, ...extra }, s.settings.order_type_rules);
-    if (sinFacturaAlMover.length) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
+    if (leDetiene(me.role, sinFacturaAlMover)) { notify(avisoSinFactura(sinFacturaAlMover, "en")); return false; }
     const sinTiendaAlMover = cur ? escrituraSinTienda(cur, { stage, ...extra }, s.settings.order_type_rules) : [];
-    if (sinTiendaAlMover.length) { notify(avisoSinFactura(sinTiendaAlMover, "en")); return false; }
+    if (leDetiene(me.role, sinTiendaAlMover)) { notify(avisoSinFactura(sinTiendaAlMover, "en")); return false; }
     const soSinPO = faltaParaAprobarLaSO(cur, stage, extra);
-    if (soSinPO) { notify(soSinPO.en); return false; }
+    if (leDetiene(me.role, soSinPO)) { notify(soSinPO!.en); return false; }
     // Mismo espejo del guard que el proveedor real (D-291, 122).
     const entrandoEnAnulada = stage === "canceled" && (!cur || cur.stage !== "canceled");
     // Quién anula y desde dónde: aquí no hay guard que lo diga, así que lo dice su espejo (`puedeAnular`, con la dueñez
@@ -569,8 +584,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       final = { ...final, deliveries: final.deliveries.map((c) => (c.id === fid ? { ...c, stage: "approved" as Stage, approved_at: ahora, updated_at: ahora } : c)), events: addEvent(final, fid, "approved", NOTA_MATERIAL_LLEGO) };
     }
     persist(final);
+    if (cur && adminPasaSinDatos(me.role)) anotaSinPoner(orderLabel(cur), [...choqueAlMover, ...sinFacturaAlMover, ...sinTiendaAlMover, ...(soSinPO?.falta ?? [])]);
     return true;
-  }, [me, persist, avisaTambienA, conLaPartidaDeLaTienda]);
+  }, [me, persist, avisaTambienA, anotaSinPoner, conLaPartidaDeLaTienda]);
 
   // «Restaurar orden» (D-NEXT): el mismo plan y la misma escritura que el proveedor real, con lo que hay en el demo.
   const planDeRestaurarOrden = useCallback<DataState["planDeRestaurarOrden"]>(async (id) => {

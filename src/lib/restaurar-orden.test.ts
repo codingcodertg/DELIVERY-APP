@@ -62,6 +62,14 @@ describe("a dónde vuelve", () => {
     expect(p.ok && p.avisos.some((a) => a.en.includes("Store (Sold From)") && a.es.includes("Tienda (Vendido Desde)"))).toBe(true);
     expect(destino(plan(orden({ ...sin, approved_at: null })))).toBe("draft");
   });
+  it("sin factura o yendo a su propio sitio vuelve igual, y se avisa (D-NEXT: al admin no lo para un dato que falte)", () => {
+    const f = plan(orden({ invoice_num: null }));
+    expect(destino(f)).toBe("approved");
+    expect(f.ok && f.avisos.some((a) => a.en.includes("Invoice #") && a.es.includes("Factura #"))).toBe(true);
+    const s = plan(orden({ delivery_address: "1 A St" }));
+    expect(destino(s)).toBe("approved");
+    expect(s.ok && s.avisos.some((a) => a.es.includes("mismo sitio"))).toBe(true);
+  });
   it("lee el último evento de etapa, no el orden de la lista ni las notas", () => {
     expect(etapaAntesDeAnular(ev("draft", "pending", "note", "canceled").reverse())).toBe("pending");
     expect(etapaAntesDeAnular(ev("created", "note"))).toBeNull();

@@ -1,7 +1,7 @@
 import type { Delivery, OrderEvent, Profile, Stage } from "@/lib/types";
 import { stageLabel, STAGES } from "@/lib/constants";
 import { faltaParaAprobarLaSO } from "@/lib/formulario-nuevo-borrador";
-import { avisoSinFactura, escrituraSinFactura } from "@/lib/factura-obligatoria";
+import { escrituraSinFactura } from "@/lib/factura-obligatoria";
 import { escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
 import { escrituraSinTienda } from "@/lib/required";
 import { fechaDeEntregaPasada } from "@/lib/fecha-de-entrega";
@@ -148,8 +148,13 @@ export function planDeRestaurar(p: {
     const sinTienda = escrituraSinTienda(orden, { stage: destino }, p.reglas);
     const incompleta = sinFactura.length > 0 || sinSitio.length > 0 || sinTienda.length > 0;
     if (incompleta && !antes && !orden.approved_at) destino = "draft";
-    else if (sinFactura.length) return no(avisoSinFactura(sinFactura, "en"), avisoSinFactura(sinFactura, "es"));
-    else if (sinSitio.length) return no("Pickup and delivery are the same place: the order can't come back like this.", "Recogida y entrega son el mismo sitio: la orden no puede volver así.");
+    // Restaurar es solo del admin, y a él no lo para un dato que falte (`admin-sin-bloqueos`): vuelve y se le dice.
+    if (sinFactura.length && destino !== "draft") {
+      avisos.push({ en: "It has no Invoice #: add it after restoring it.", es: "No tiene Factura #: póngasela después de restaurarla." });
+    }
+    if (sinSitio.length && destino !== "draft") {
+      avisos.push({ en: "Pickup and delivery are the same place: edit it after restoring it.", es: "Recogida y entrega son el mismo sitio: edítela después de restaurarla." });
+    }
     if (sinTienda.length && destino !== "draft") {
       avisos.push({ en: `It has no ${sinTienda[0].en}: edit it after restoring it.`, es: `No tiene ${sinTienda[0].es}: edítela después de restaurarla.` });
     }

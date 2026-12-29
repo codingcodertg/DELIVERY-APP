@@ -138,6 +138,7 @@ import {
 import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
+import { adminPasaSinDatos } from "@/lib/admin-sin-bloqueos";
 import { notaSinFoto, pideFotoDeLaEntrega, textoDeLaJustificacion, tieneFotoDeLaEntrega, type Justificacion } from "@/lib/foto-o-justificacion";
 import { JustificacionSinFoto } from "@/components/JustificacionSinFoto";
 import { EntregadaSinFoto } from "@/components/EntregadaSinFoto";
@@ -621,8 +622,10 @@ export function OrderModal({
     return base;
   };
   const missing = computeMissing(d);
+  /** Al admin no lo para un dato que falte (la regla, en `lib/admin-sin-bloqueos`): puede guardar, enviar y entregar igual. */
+  const pasaSinDatos = adminPasaSinDatos(me.role);
   /** De lo que falta, lo que NO deja enviar (lo demás se puede confirmar). */
-  const topes = new Set(submitBlockers(d, settings.order_type_rules, settings.stores, me.role).filter((m) => !m.conflict).map((m) => m.key));
+  const topes = new Set(pasaSinDatos ? [] : submitBlockers(d, settings.order_type_rules, settings.stores, me.role).filter((m) => !m.conflict).map((m) => m.key));
   const missingSet = new Set(missingKeys(d, settings.order_type_rules));
   // Junta 2026-12-16: una SO en el campo de factura se rechaza (solo si el valor cambió: las viejas siguen editándose).
   const facturaMal = problemaDeNumeroDeFactura(d.invoice_num, { soDeLaOrden: d.so_num, antes: existing?.invoice_num ?? "" });
@@ -790,7 +793,8 @@ export function OrderModal({
     // bultos con esos campos bloqueados, y «desbloquear» no pasa por el formulario. A quien sí puede ponerla se le pide.
     const deAntes = existing && !salesFields && !esEnvioDeBorrador(existing.stage, "pending")
       ? new Set<string>(faltaTiendaORecogida(existing, settings.order_type_rules).map((m) => m.key)) : new Set<string>();
-    const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role);
+    // Al admin, lo que FALTA no lo para; que la orden vaya a su propio sitio, al escribirla en el formulario, sí.
+    const blockers = submitBlockers(draft, settings.order_type_rules, settings.stores, me.role).filter((m) => !pasaSinDatos || m.conflict);
     if (blockers.every((m) => !m.conflict && deAntes.has(m.key))) return false;
     // What is MISSING and what CONTRADICTS itself read differently (D-267): «still missing: the
     // origin and destination are the same» would make no sense. The wording lives in `textoDeBloqueo`
@@ -835,8 +839,8 @@ export function OrderModal({
     // La tarifa mínima de la tienda, para ventas (D-546). Tope duro, sin «¿continuar?»: es lo que el dueño quitó.
     const bajoMinimo = bloqueoPorTarifaMinima({ rol: me.role, tienda: draft.store, tiendas: settings.stores, tipo: draft.order_type, reglas: settings.order_type_rules, tarifa: draft.delivery_fee });
     if (bajoMinimo) { const m = textoTarifaMinima(bajoMinimo); notify(t(m.en, m.es)); return false; }
-    // 1. Required fields — list them and let the rep decide.
-    const miss = computeMissing(draft);
+    // 1. Required fields — list them and let the rep decide. Al admin no se le pregunta: los tiene en rojo en el formulario.
+    const miss = pasaSinDatos ? [] : computeMissing(draft);
     if (miss.length) {
       const list = miss.map((m) => `• ${t(m.en, m.es)}`).join("\n");
       if (!(await confirmAction(t(
@@ -1304,9 +1308,10 @@ export function OrderModal({
     // dónde SALE la orden y no por a dónde va: si no, enviar un borrador de una tienda que aprueba
     // sola se saltaría entera la puerta de D-049. `to === "pending"` se queda porque el
     // «desbloquear» del gerente —de `approved` a `pending`— también pasaba por aquí.
-    if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && blockSubmit(existing)) return;
+    // Al admin no lo para nada de esto (`pasaSinDatos`): igual que al aprobarla o enviarla desde la lista.
+    if ((to === "pending" || esEnvioDeBorrador(existing.stage, to)) && !pasaSinDatos && blockSubmit(existing)) return;
     // Un borrador guardado ANTES de D-589 puede llevar la dirección a medias: no sale del borrador así.
-    if (esEnvioDeBorrador(existing.stage, to) && !direccionesCompletasDe(existing)) return;
+    if (esEnvioDeBorrador(existing.stage, to) && !pasaSinDatos && !direccionesCompletasDe(existing)) return;
     // Enviar un borrador o reenviar una rechazada (`esEnvioDeBorrador` cubre las dos) AGENDA aunque no se toque la fecha:
     // enviar a programar una orden con fecha de hoy, quien no asigna: confirma que es para hoy (`same-day`).
     if (esEnvioDeBorrador(existing.stage, to) && !(await sigueParaHoy(existing.delivery_date, { agenda: true }))) return;
@@ -1472,7 +1477,7 @@ export function OrderModal({
    * porque el motivo obligatorio ya es la confirmación, y el aviso de abajo dice lo que se pierde.
    */
   const entregarYa = async () => {
-    if (!existing || !motivoDeSalto.trim()) return;
+    if (!existing || (!motivoDeSalto.trim() && !pasaSinDatos)) return;
     setBusy(true);
     const nota = notaDelSalto("motivo_entrega", motivoDeSalto);
     const admin = me.role === "admin";
@@ -1481,15 +1486,16 @@ export function OrderModal({
     const quien = [chofer && t(`by ${chofer}`, `por ${chofer}`), dia && t(`on ${dia}`, `el ${dia}`)].filter(Boolean).join(" ");
     const ok = await setStage(existing.id, "delivered", t(nota.en, nota.es) + (quien ? ` (${t("delivered", "entregada")} ${quien})` : ""));
     // D-1213: el día y el chofer, después de cerrarla (`setStage` sella la entrega con la hora de ahora). Fuera de la ruta.
+    let conDiaYChofer = true;
     if (ok && (dia || chofer)) {
-      await updateDelivery(existing.id, {
+      conDiaYChofer = await updateDelivery(existing.id, {
         ...(chofer ? { assigned_driver: chofer } : {}),
         ...(dia ? { delivery_date: dia, pod_delivered_at: new Date(`${dia}T17:00:00-06:00`).toISOString() } : {}),
         route_seq: null, load_no: null,
       });
     }
     setBusy(false);
-    if (ok) { setShowEntregarYa(false); setMotivoDeSalto(""); setDiaDeEntrega(""); setChoferDeEntrega(""); notify(t("Marked delivered", "Marcada entregada")); }
+    if (ok) { setShowEntregarYa(false); setMotivoDeSalto(""); setDiaDeEntrega(""); setChoferDeEntrega(""); notify(conDiaYChofer ? t("Marked delivered", "Marcada entregada") : t("Marked delivered, but the day and driver were not saved", "Marcada entregada, pero no se guardaron el día ni el chofer")); }
   };
 
   /**
@@ -1616,8 +1622,10 @@ export function OrderModal({
     if (!existing) return;
     const total = existing.actual_pallets ?? existing.est_pallets ?? 0;
     const quick = quickTotal != null;
-    const n = quick ? quickTotal : Number(pickupPallets);
-    if (!quick) {
+    // Sin número, el admin la recoge con los pallets que tenga la orden (o ninguno): no se parte nada.
+    const sinContar = !quick && pasaSinDatos && !pickupPallets.trim();
+    const n = quick ? quickTotal : sinContar ? total : Number(pickupPallets);
+    if (!quick && !sinContar) {
       if (!Number.isFinite(n) || n <= 0) { notify(t("Enter the loaded pallet count.", "Ingrese la cantidad de pallets cargadas.")); return; }
       if (total > 0 && n > total) { notify(t(`Only ${total} pallets on this order.`, `Esta orden solo tiene ${total} pallets.`)); return; }
     }
@@ -1805,10 +1813,11 @@ export function OrderModal({
       rank(a) - rank(b) || new Date(a.at).getTime() - new Date(b.at).getTime());
   }, [existing, events, lang, t]);
 
-  const podBlocker: string | null = (() => {
+  /** Lo que falta para la prueba de entrega. Con `exigeDatos` en falso (el admin) solo queda lo que no se podría guardar bien. */
+  const faltaParaEntregar = (exigeDatos: boolean): string | null => {
     if (!existing) return null;
-    if (podFormNeeded && !podName.trim()) return t("Enter who received the delivery.", "Ingrese quién recibió la entrega.");
-    if (deliveredElsewhere && !deliveredAddress.trim()) {
+    if (exigeDatos && podFormNeeded && !podName.trim()) return t("Enter who received the delivery.", "Ingrese quién recibió la entrega.");
+    if (exigeDatos && deliveredElsewhere && !deliveredAddress.trim()) {
       return t("Enter the address where you actually delivered.", "Ingrese la dirección donde entregó realmente.");
     }
     // D-527: cuentan también las fotos tomadas al entregar, que aún no están en la orden (se guardan con la entrega).
@@ -1816,6 +1825,7 @@ export function OrderModal({
     if (!sinFoto && fotosDeLaEntrega.length && !fotosOrden.listas) {
       return t("Loading the order's photos… try again in a moment.", "Cargando las fotos de la orden… inténtelo en un momento.");
     }
+    if (!exigeDatos) return null;
     if (podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig)) {
       // With signatures switched off there's only one way to satisfy this, so
       // say that rather than offering a choice the driver doesn't have.
@@ -1830,7 +1840,10 @@ export function OrderModal({
       return t("Add a photo of the delivery, or say why you can't take it.", "Ponga la foto de la entrega, o diga por qué no puede tomarla.");
     }
     return null;
-  })();
+  };
+  const podBlocker = faltaParaEntregar(!pasaSinDatos);
+  /** Al admin se le dice lo que falta, pero confirma igual. */
+  const podAviso = podBlocker ? null : faltaParaEntregar(true);
 
   const deliverWithPod = async () => {
     if (!existing) return;
@@ -1890,8 +1903,8 @@ export function OrderModal({
     };
     // The audit note reports an off-address delivery loudly so the office sees it.
     const notaDeLaEntrega = altAddr
-      ? t(`⚠ Delivered at a DIFFERENT address: ${altAddr} (ordered: ${existing.delivery_address || "—"}). Received by ${podName.trim()}`,
-          `⚠ Entregado en OTRA dirección: ${altAddr} (pedido: ${existing.delivery_address || "—"}). Recibido por ${podName.trim()}`)
+      ? t(`⚠ Delivered at a DIFFERENT address: ${altAddr} (ordered: ${existing.delivery_address || "—"}). Received by ${podName.trim() || "—"}`,
+          `⚠ Entregado en OTRA dirección: ${altAddr} (pedido: ${existing.delivery_address || "—"}). Recibido por ${podName.trim() || "—"}`)
       : podName.trim()
         ? t(`Received by ${podName.trim()}`, `Recibido por ${podName.trim()}`)
         : t("Delivered", "Entregado");
@@ -1920,7 +1933,7 @@ export function OrderModal({
     const ok = await setStage(existing.id, "delivered", note, pod);
     setBusy(false);
     if (ok) {
-      notify(motivoSinFoto ? t("Delivered — reason for no photo saved", "Entregado — justificación guardada") : t("Delivered — proof captured", "Entregado — comprobante guardado"));
+      notify(podAviso ? t("Delivered — without the complete proof of delivery", "Entregado — sin la prueba de entrega completa") : motivoSinFoto ? t("Delivered — reason for no photo saved", "Entregado — justificación guardada") : t("Delivered — proof captured", "Entregado — comprobante guardado"));
       // Keep the dialog open on a success screen so the driver can print the slip.
       setShowPod(false);
       setJustDelivered({ ...existing, stage: "delivered", ...pod, updated_at: new Date().toISOString() });
@@ -1943,7 +1956,7 @@ export function OrderModal({
     <div style={{ marginTop: 12 }} data-fotos-de-la-entrega>
       <label>
         📷 {pideFoto ? t("Photo of the delivery", "Foto de la entrega") : t("Delivery photo", "Foto de la entrega")}
-        {(podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig) || (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length)) && (
+        {!pasaSinDatos && (podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig) || (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length)) && (
           <span style={{ color: "var(--amber)", marginLeft: 6 }}>· {t("required", "requerida")}</span>
         )}
       </label>
@@ -3645,7 +3658,7 @@ export function OrderModal({
         {!editing && existing && (puedeEntregarYa(me.role, existing.stage) || deshaceAqui) && (showEntregarYa || showDeshacer) && (
           <div className="field" style={{ marginTop: 14 }}>
             <label>{showEntregarYa
-              ? t("Why is this being marked delivered without a signature?", "¿Por qué se marca entregada sin firma?")
+              ? t("Why is this being marked delivered without a signature?", "¿Por qué se marca entregada sin firma?") + (pasaSinDatos ? t(" (optional)", " (opcional)") : "")
               : t("Why is this stage being undone?", "¿Por qué se deshace esta etapa?")}</label>
             <textarea rows={2} value={motivoDeSalto} onChange={(e) => setMotivoDeSalto(e.target.value)} autoFocus
               placeholder={showEntregarYa
@@ -3689,7 +3702,7 @@ export function OrderModal({
             )}
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button className="btn btn-ghost btn-sm" onClick={() => { setShowEntregarYa(false); setShowDeshacer(false); setMotivoDeSalto(""); }} disabled={busy}>{t("Cancel", "Cancelar")}</button>
-              <button className="btn btn-primary btn-sm" disabled={busy || !motivoDeSalto.trim()} onClick={() => void (showEntregarYa ? entregarYa() : deshacerEtapa())}>
+              <button className="btn btn-primary btn-sm" disabled={busy || (!motivoDeSalto.trim() && !(showEntregarYa && pasaSinDatos))} onClick={() => void (showEntregarYa ? entregarYa() : deshacerEtapa())}>
                 {showEntregarYa ? t("Mark delivered without signature", "Marcar entregada sin firma") : t("Undo stage", "Deshacer etapa")}
               </button>
             </div>
@@ -3725,7 +3738,9 @@ export function OrderModal({
             </ul>
             <div className="hint" style={{ marginTop: 4 }}>{topes.size > 0
               ? t("Marked in red above. The ones marked required must be filled in before you can submit; a draft can be saved without them.", "Marcados en rojo arriba. Los obligatorios hay que llenarlos para poder enviar; un borrador se guarda sin ellos.")
-              : t("Marked in red above. You can still submit — you'll be asked to confirm.", "Marcados en rojo arriba. Aún puede enviar — se le pedirá confirmar.")}</div>
+              : pasaSinDatos
+                ? t("Marked in red above. You can save and submit without them.", "Marcados en rojo arriba. Puede guardar y enviar sin ellos.")
+                : t("Marked in red above. You can still submit — you'll be asked to confirm.", "Marcados en rojo arriba. Aún puede enviar — se le pedirá confirmar.")}</div>
           </details>
         )}
 
@@ -3951,6 +3966,11 @@ export function OrderModal({
                   ⚠ {podBlocker}
                 </div>
               )}
+              {podAviso && (
+                <div className="hint" data-entrega-sin-datos style={{ marginTop: 8 }}>
+                  {t("Optional for you: you can confirm without it.", "Opcional para usted: puede confirmar sin eso.")} {podAviso}
+                </div>
+              )}
               {/* Full-size targets: this is tapped standing at a tailgate. */}
               <div className="modal-actions" style={{ marginTop: 14 }}>
                 <button className="btn btn-ghost" onClick={() => { setShowPod(false); setPodName(""); setPodSig(null); setJustificacion(null); setDeliveredElsewhere(false); setDeliveredAddress(""); }} disabled={busy}>{t("Cancel", "Cancelar")}</button>
@@ -4087,7 +4107,7 @@ export function OrderModal({
     {/* «Marcar listo»: los pallets reales (D-143, D-287). Nota D-551: el diálogo es `ConfirmarPallets`, el mismo de la
         columna «Siguiente paso» de Almacén. */}
     {showReadyConfirm && existing && (
-      <ConfirmarPallets pedido={existing} ocupado={busy} onDescartar={() => setShowReadyConfirm(false)}
+      <ConfirmarPallets pedido={existing} ocupado={busy} opcional={pasaSinDatos} onDescartar={() => setShowReadyConfirm(false)}
         onConfirmar={(escritura) => void confirmReady(escritura)}
         onInvalido={() => notify(t("Enter the confirmed pallet count.", "Ingrese la cantidad confirmada de pallets."))} />
     )}

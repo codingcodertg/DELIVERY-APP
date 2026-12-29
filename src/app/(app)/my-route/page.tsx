@@ -13,6 +13,7 @@ import { AccionesDeParada } from "@/components/AccionesDeParada";
 import { llegadaDeLaParada, llegadasDeParadas, marcasDeParadas, type LlegadaDeParada } from "@/lib/acciones-parada";
 import { llegadaDeLaOrden, llevaBotonDeLlegada, MOSTRAR_SIGUIENTE_PARADA, seRecogeDeUnToque, siguienteDeMiRuta, textoDePosicion } from "@/lib/siguiente-de-mi-ruta";
 import { PalletsAlRecoger } from "@/components/PalletsAlRecoger";
+import { adminPasaSinDatos } from "@/lib/admin-sin-bloqueos";
 import { RecogerSinListo } from "@/components/RecogerSinListo";
 import { abreElCuadroSinListo } from "@/lib/recoger-sin-listo-pantalla";
 import { idsRecibidasPorAlmacen, pastillaDeEtapa } from "@/lib/recibir";
@@ -700,6 +701,7 @@ export default function MyRoutePage() {
       {sinListoDe && <RecogerSinListo pedido={sinListoDe} ocupado={recogiendo === sinListoDe.id} onCancelar={() => setSinListoDe(null)}
         onConfirmar={(nota) => void recogerSinListoDeUnToque(sinListoDe, nota)} />}
       {palletsDe && <PalletsAlRecoger pedido={palletsDe} onCancelar={() => setPalletsDe(null)}
+        opcional={adminPasaSinDatos(me?.role)}
         onConfirmar={(n) => { const d = palletsDe; setPalletsDe(null); void recogerDeUnToque(d, n); }} />}
       {open && <OrderModal me={me} existing={open} startEditing={false} onClose={cerrarFicha} abrirEn={abrirEn} />}
     </div>

@@ -324,7 +324,7 @@ describe("no queda ningún camino que anule sin motivo", () => {
     // Nota D-656: la tanda manda también la nota legible (la del evento y la del aviso a la oficina), como la ficha.
     expect(lista).toContain('const anulacion = { canceled_reason: bulkReason, canceled_reason_note: bulkReasonNote.trim() || null };');
     expect(lista).toContain('await bulkStage("canceled", anulacion, motivoDeAnulacion(anulacion, motivos, lang));');
-    expect(lista).toContain("for (const d of chosen) { if (await setStage(d.id, to, nota, extra)) ok++; }");
+    expect(lista).toContain("for (const d of chosen) { if (await setStage(d.id, to, nota, extra, undefined, { alFallar })) ok++; }");
     // Y el botón sale si algo de la selección se anula, con la dueñez de ventas (D-656).
     expect(lista).toContain("const puedeAnularAlgoDeLaSeleccion = chosen.some((d) => puedeAnular(me.role, d.stage, esSuyaParaAnular(d, me)));");
     // Y el camino viejo, que llamaba a `setStage` sin nada, ya no está.
