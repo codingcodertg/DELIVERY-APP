@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { textoDelMotivo } from "./aprobacion-por-hora-y-cupo";
-import { motivoApuntadoEnEspanol, notaDeEntradaEnPendiente, porQueEsperaAprobacion } from "./por-que-espera-aprobacion";
+import { motivoApuntadoEnEspanol, motivoApuntadoEnIngles, notaDeEntradaEnPendiente, porQueEsperaAprobacion } from "./por-que-espera-aprobacion";
 import type { AccountRecord } from "./types";
 
 /* D-670. Roberto, 2026-10-24, con #FV220 en «Pending Approval»: «Need to know what needs review if it didn't pass the auto
@@ -44,12 +44,31 @@ describe("por qué una orden espera aprobación", () => {
     expect(notaDeEntradaEnPendiente([ev("created", "  ", "2026-10-20T10:00:00Z")])).toBeNull();
     expect(notaDeEntradaEnPendiente([])).toBeNull();
   });
+  it("una SO de la oficina: dice lo que falta, no que su tienda no aprueba sola; la de ventas, como antes", () => {
+    const so = { stage: "pending", store: "Tienda Con Oficina", account: null, order_type: "Intertienda", po2: null, delivery_date: null, sales_order_of: "f1" } as const;
+    const di = (o: object, rolDelCreador: string | null) => porQueEsperaAprobacion({ ...so, ...o } as never, { tiendas, cuentas, eventos: [ev("created", "SO1 de #ZZ1", "2026-12-20T10:00:00Z")], rolDelCreador });
+    for (const rol of ["accounting", "manager", "admin"]) {
+      expect(di({}, rol).map((m) => m.en), rol).toEqual(["Missing: PO # and arrival date", "SO1 of #ZZ1"]);
+      expect(di({ po2: "PO-1" }, rol).map((m) => m.es), rol).toEqual(["Falta: fecha de llegada", "SO1 de #ZZ1"]);
+      expect(di({ po2: "PO-1", delivery_date: "2026-12-30" }, rol).map((m) => m.clave), rol).toEqual(["apuntado"]);
+    }
+    expect(di({ account: "Cuenta Marcada", po2: "PO-1" }, "accounting").map((m) => m.clave)).toEqual(["cuenta", "falta", "apuntado"]);
+    expect(di({}, "sales").map((m) => m.clave)).toEqual(["intertienda_sin_po", "tienda", "apuntado"]);
+    expect(di({ po2: "PO-1" }, null).map((m) => m.clave)).toEqual(["tienda", "apuntado"]);
+  });
+  it("«SO1 de #X» (guardada en español) y «SO1 of #X» se leen en el idioma de quien mira", () => {
+    for (const nota of ["SO1 de #ZZ1", "SO1 of #ZZ1"]) {
+      expect(motivoApuntadoEnIngles(nota)).toBe("SO1 of #ZZ1");
+      expect(motivoApuntadoEnEspanol(nota)).toBe("SO1 de #ZZ1");
+    }
+    expect(motivoApuntadoEnIngles("Algo escrito a mano")).toBe("Algo escrito a mano");
+  });
   it("una nota que no es de las tres formas se deja tal cual en español", () => {
     expect(motivoApuntadoEnEspanol("Algo escrito a mano")).toBe("Algo escrito a mano");
   });
   it("la ficha lo pinta: arriba, para todos menos el chofer, con un renglón por motivo", () => {
     const ficha = readFileSync("src/components/OrderModal.tsx", "utf8");
-    expect(ficha).toContain("const motivosDePendiente = existing ? porQueEsperaAprobacion(existing, { tiendas: settings.stores, cuentas: settings.accounts, eventos: events }) : [];");
+    expect(ficha).toContain("const motivosDePendiente = existing ? porQueEsperaAprobacion(existing, { tiendas: settings.stores, cuentas: settings.accounts, eventos: events, rolDelCreador }) : [];");
     expect(ficha).toContain('{!editing && existing && me.role !== "driver" && motivosDePendiente.length > 0 && (');
     expect(ficha).toContain("{motivosDePendiente.map((m, i) => <li key={i} data-motivo-de-pendiente={m.clave}>{lang === \"es\" ? m.es : m.en}</li>)}");
   });

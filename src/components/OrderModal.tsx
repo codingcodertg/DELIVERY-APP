@@ -22,6 +22,7 @@ import { cuentaRequiereAprobacion, naceAprobada, type QuienCrea } from "@/lib/cu
 import { apruebaSusOrdenes } from "@/lib/auto-aprueban-las-mias";
 import { motivosDeAprobacion, ocupadasPorVentana, reglasDeAprobacion, textoDelMotivo, tiendaSinCupo, type FilaDeCupo, type MotivoDeAprobacion } from "@/lib/aprobacion-por-hora-y-cupo";
 import { porQueEsperaAprobacion } from "@/lib/por-que-espera-aprobacion";
+import { aprobacionAlGuardar } from "@/lib/aprueba-la-oficina";
 import { consultaDelCupo, franjasDelDia } from "@/lib/franjas-del-dia";
 import { FranjasDelDia } from "@/components/FranjasDelDia";
 import { esEnvioDeBorrador, etapaAlEnviar } from "@/lib/enviar-borrador";
@@ -474,7 +475,8 @@ export function OrderModal({
   const events = existing ? eventsFor(existing.id) : [];
   const marcadoPor = useMarcadoPor();
   // D-670: por qué está pendiente (la cuenta, la Intertienda sin PO, la tienda, o lo apuntado al crearla / enviarla).
-  const motivosDePendiente = existing ? porQueEsperaAprobacion(existing, { tiendas: settings.stores, cuentas: settings.accounts, eventos: events }) : [];
+  const rolDelCreador = existing ? users.find((u) => u.id === existing.created_by)?.role : null;
+  const motivosDePendiente = existing ? porQueEsperaAprobacion(existing, { tiendas: settings.stores, cuentas: settings.accounts, eventos: events, rolDelCreador }) : [];
   const userName = (id: string | null | undefined) =>
     users.find((u) => u.id === id)?.full_name ?? "—";
   // A small colored pill showing a person's role, shown beside their name in
@@ -1066,6 +1068,14 @@ export function OrderModal({
         dejaNotaDiaLleno(existing!.id);
         notify(t("Saved", "Guardado")); setEditing(false);
         void pushNotifs(avisosAlGuardarOrden({ antes: existing!, despues: { ...existing!, ...payload } as Delivery, descuento: feeSuggestion.discount, users, actorId: me.id, tiendas: settings.stores }));
+        // La hizo la oficina y ya no le falta nada: queda aprobada, por el mismo camino que el botón «Aprobar».
+        const extra = aprobacionAlGuardar({ yo: me, rolDelCreador, antes: existing!, guardado: payload, cuentas: settings.accounts, reglas: settings.order_type_rules, tiendas: settings.stores });
+        if (extra) {
+          setBusy(true);
+          const aprobada = await setStage(existing!.id, "approved", undefined, extra);
+          setBusy(false);
+          if (aprobada) { notify(t("Saved and approved", "Guardada y aprobada")); onClose(); }
+        }
       }
     }
   };

@@ -138,11 +138,11 @@ describe("respuestas del dueño (2026-12-03)", () => {
     expect(faltaVentanaAlAgendar({ id: "F", delivery_windows: "8-12" }, { delivery_date: "2026-12-09" }, [so("delivered")] as never)).toBeNull();
     expect(faltaVentanaAlAgendar({ id: "F" }, { delivery_date: "2026-12-09" }, [])).toBeNull();
   });
-  it("la Sales Order no pide ventana al crearse; las SO nacen en «pending» (aprobación normal)", () => {
+  it("la Sales Order no pide ventana al crearse; la etapa de las SO la decide `aprueba-la-oficina`", () => {
     const ctx = { me: { id: "u", full_name: "M", store: "P" }, tiendas: [] as never, tipoCliente: "Customer", tipoIntertienda: "Intertienda" };
     expect(filasAlGuardar("customer_sales_order", { ...facturaVacia(), delivery_windows: "8-12" }, [], ctx).factura.delivery_windows).toBeNull();
     const comp = readFileSync(join(__dirname, "../components/FormularioNuevoBorrador.tsx"), "utf8");
-    expect(comp).toContain('stage: "pending", sales_order_of');
+    expect(comp).toContain("...aprobacionDeLaSOAlCrear(me, v, de.id, settings.accounts, new Date().toISOString()), sales_order_of: de.id");
     expect(comp).toContain("{!esSO && (");
     // La parte SO ya no pregunta el tipo de orden (está arriba).
     expect(comp.slice(comp.indexOf('data-bloque="ordenes-de-venta"'), comp.indexOf("data-espera-so"))).not.toMatch(/Order type|Tipo de orden/);
