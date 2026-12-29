@@ -155,7 +155,7 @@ describe("la pantalla usa el corte, en todas sus tarjetas", () => {
 
   it("el panel de «Requiere atención» ya no lee las órdenes por su cuenta", () => {
     expect(atencion).not.toMatch(/const \{[^}]*\bdeliveries\b[^}]*\} = useData\(\)/);
-    expect(atencion).toContain("attentionItems(deliveries, undefined, proofRequired)");
+    expect(atencion).toContain("attentionItems(deliveries, undefined, proofRequired, settings.order_type_rules)");
   });
 
   it("sin tienda: aviso en vez de cifras", () => {

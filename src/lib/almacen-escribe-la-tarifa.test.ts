@@ -51,7 +51,7 @@ describe("no se abre de rebote ningún otro campo de ventas", () => {
     expect((ficha.match(/disabled=\{!salesFields\}/g) ?? []).length).toBe(20);
     // 392: la Fecha de Entrega también se cierra en Pending Material (`|| sinMaterial`); la ventana no.
     expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente\}/g) ?? []).length).toBe(1);
-    expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente \|\| sinMaterial\}/g) ?? []).length).toBe(1);
+    expect((ficha.match(/disabled=\{!salesFields \|\| sinMaterial\}/g) ?? []).length).toBe(1);
     expect((ficha.match(/disabled=\{!tarifaEditable\}/g) ?? []).length).toBe(1);
   });
   it("los campos que son de ventas y NO de la tarifa siguen cerrados para almacén", () => {

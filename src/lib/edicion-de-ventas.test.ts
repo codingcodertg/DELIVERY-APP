@@ -90,8 +90,8 @@ describe("la ficha (OrderModal) usa la regla, no canEditFields a secas", () => {
     expect(ficha).toContain('{editing && !soloFecha && paso === "completo" && missing.length > 0 && (');
     // …y en su lugar hay UN campo: la fecha, habilitado.
     const bloque = ficha.slice(ficha.indexOf("{soloFecha && ("), ficha.indexOf('{editing && !soloFecha && paso === "completo" && ('));
-    expect(bloque).toContain('<Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)}');
-    // La casilla «Fecha pendiente» también está en este bloque (deja la orden sin fecha).
+    expect(bloque).toContain('<Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={d.delivery_date ?? ""} on={ponFecha} disabled={sinMaterial}');
+    // Sin casilla (dueño, 2026-12-28): la fecha vacía ya es «se agenda después», y el renglón lo dice.
     expect(bloque).toContain('data-campo="fecha-pendiente"');
     expect(bloque).toContain("Solo puede cambiar la fecha de entrega de esta orden");
   });

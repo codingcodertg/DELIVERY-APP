@@ -51,7 +51,7 @@ export function claseDeLaOrden(d: Pick<Partial<Delivery>, "order_type" | "accoun
 
 const TEXTO_DE_CLASE: Record<Exclude<ClaseDeOrden, "intertienda">, [string, string]> = {
   builder: ["Builder", "Builder"],
-  counter_sale: ["Counter sale", "Venta al mostrador"],
+  counter_sale: ["Walk-in", "Venta al mostrador"],
   proveedor: ["Supplier", "Proveedor"],
 };
 

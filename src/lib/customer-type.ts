@@ -21,7 +21,7 @@ import type { CustomerType, Delivery } from "./types";
  */
 
 export const TIPOS_DE_CLIENTE: { key: CustomerType; en: string; es: string }[] = [
-  { key: "counter_sale", en: "Counter sale", es: "Mostrador" },
+  { key: "counter_sale", en: "Walk-in", es: "Mostrador" },
   { key: "builder", en: "Builder", es: "Builder" },
 ];
 
@@ -48,14 +48,16 @@ export function esTipoDeCliente(orderType: string | null | undefined, reglas?: O
  * al pintar el botón que la elige.
  */
 export const CUENTA_DE_MOSTRADOR = "Venta al mostrador";
-export const CUENTA_DE_MOSTRADOR_EN = "Counter sale";
+export const CUENTA_DE_MOSTRADOR_EN = "Walk-in";
+/** Como se llamaba en inglés hasta el 2026-12-28; se sigue reconociendo. */
+const CUENTA_DE_MOSTRADOR_EN_ANTES = "Counter sale";
 
 const comparable = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 /** ¿Es la opción de mostrador? Sin importar mayúsculas ni espacios; en cualquiera de sus dos idiomas. */
 export function esCuentaDeMostrador(cuenta: string | null | undefined): boolean {
   const c = comparable(cuenta);
-  return c === comparable(CUENTA_DE_MOSTRADOR) || c === comparable(CUENTA_DE_MOSTRADOR_EN);
+  return c === comparable(CUENTA_DE_MOSTRADOR) || c === comparable(CUENTA_DE_MOSTRADOR_EN) || c === comparable(CUENTA_DE_MOSTRADOR_EN_ANTES);
 }
 
 /** Lo que dice la cuenta: Mostrador solo si es la opción de mostrador; Builder todo lo demás, también sin cuenta. */

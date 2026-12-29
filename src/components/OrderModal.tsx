@@ -31,7 +31,7 @@ import { HablarDeEsto } from "@/components/chat/hablar/HablarDeEsto";
 import { EditarCargas } from "@/components/EditarCargas";
 import { CambioConRegreso, PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo, RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
-import { opcionesDeTipo, pasaACliente, pasaPorLaTiendaQueVende, subtipoDeIntertienda, SUFIJO_IT_CLIENTE, TEXTO_DEL_SUBTIPO, textoDeLosPasos, valorDelTipo } from "@/lib/intertienda-cliente";
+import { opcionesDeTipo, pasaACliente, pasaPorLaTiendaQueVende, sinNumeroDeSO, subtipoDeIntertienda, SUFIJO_IT_CLIENTE, TEXTO_DEL_SUBTIPO, textoDeLosPasos, valorDelTipo } from "@/lib/intertienda-cliente";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
 import { tipoQueSeLee } from "@/lib/gestor/tipo-en-el-gestor";
 import { puedeReprogramar } from "@/lib/reprogramar-orden";
@@ -52,7 +52,7 @@ import { FeeBreakdownDetails } from "@/components/FeeBreakdown";
 import { BotonesDeTarifa } from "@/components/BotonesDeTarifa";
 import { AvisoNoLocal, PastillaDeZona } from "@/components/ZonaDeLaEntrega";
 import { zonaDecidida } from "@/lib/zona-decidida";
-import { bloqueoPorTarifaMinima, ofreceDescuento, textoTarifaMinima } from "@/lib/tarifa-minima";
+import { bloqueoPorTarifaMinima, ofreceDescuento, sinCostoDeEntrega, textoTarifaMinima } from "@/lib/tarifa-minima";
 import { llegaSinTarifa, pideConfirmarTarifa, type EscrituraAlComenzar } from "@/lib/confirmar-tarifa";
 import { ConfirmarTarifaAlComenzar } from "@/components/ConfirmarTarifaAlComenzar";
 import { ConfirmarPallets } from "@/components/ConfirmarPallets";
@@ -729,7 +729,7 @@ export function OrderModal({
    * camión. Aquí no se decide si hay que cobrar —eso es negocio— solo se dice en voz alta
    * que no se cobró, y confirmarlo lo calla. La excepción es una devolución (440): no es una venta y nunca lleva tarifa.
    */
-  const sinCobrar = existing != null && !esDevolucion(existing) && llegaSinTarifa(existing.delivery_fee);
+  const sinCobrar = existing != null && !esDevolucion(existing) && !sinCostoDeEntrega(existing.order_type, settings.order_type_rules) && llegaSinTarifa(existing.delivery_fee);
   // The document this order's type asks for — invoice, PO or estimate — highlighted when viewing it
   // (D-278). Of the SAVED order: the view shows what is stored, not the draft being typed.
   const documento = existing ? documentoPrincipal(existing, settings.order_type_rules) : null;
@@ -1177,6 +1177,10 @@ export function OrderModal({
   const [eligioITCliente, setEligioITCliente] = useState(false);
   const valorTipo = valorDelTipo(d.order_type, tipoIntertienda, tipoCliente,
     eligioITCliente || !!pasaPorTienda || (!!existing && existing.order_type === d.order_type && subtipoDelExistente === "customer"));
+  // Stock para tienda no lleva SO # (dueño, 2026-12-28).
+  const sinSO = sinNumeroDeSO(valorTipo, tipoIntertienda, existing);
+  // Stock para tienda y Transfer no llevan costo de entrega (dueño, 2026-12-28). Si una guardada ya tiene uno, se sigue viendo.
+  const sinCosto = sinCostoDeEntrega(d.order_type, settings.order_type_rules) && !Number(existing?.delivery_fee);
   const eligeTipo = (v: string) => {
     if (tipoIntertienda && tipoCliente && v === tipoIntertienda + SUFIJO_IT_CLIENTE) {
       setEligioITCliente(true);
@@ -1185,7 +1189,13 @@ export function OrderModal({
       return;
     }
     setEligioITCliente(false);
-    setD((p) => withTypeDefaults(p, v));
+    // Se vacía, no solo se esconde: un SO # tecleado con otro tipo viajaría a la base sin verse.
+    setD((p) => {
+      const n = withTypeDefaults(p, v);
+      if (sinNumeroDeSO(v, tipoIntertienda, existing)) n.so_num = "";
+      if (sinCostoDeEntrega(v, settings.order_type_rules) && !Number(existing?.delivery_fee)) { n.delivery_fee = null; n.fee_discounted = false; }
+      return n;
+    });
     if (v && isStoreToStore(v, settings.order_type_rules)) setShowFullForm(true);
   };
   // Alta con el formulario nuevo (dueño, 2026-12-16): en la ficha de siempre de una orden NUEVA (Transfer, Intertienda Stock,
@@ -2179,11 +2189,10 @@ export function OrderModal({
   /** Ventas cambiando SOLO la fecha de una orden suya (D-480): un campo en vez del formulario. */
   const soloFecha = editing && !isNew && alcance === "solo_fecha";
   // Fecha pendiente (pedido del dueño): programar una orden sin fecha todavía; logística le pone el día después
-  // (cae sola en la vista «Expiradas y sin fecha» del Gestor). Pendiente = sin `delivery_date`. Marcar la casilla
-  // la deja en null; desmarcarla vuelve a mañana (el default de same-day). Como una orden nueva nace con fecha,
-  // el null solo aparece al marcar esto o al abrir una orden que ya estaba sin fecha.
+  // (cae sola en la vista «Expiradas y sin fecha» del Gestor). Pendiente = sin `delivery_date`: basta con dejar la fecha
+  // vacía. La casilla que lo repetía se quitó (dueño, 2026-12-28); vaciar la fecha guarda null, como hacía ella.
   const fechaPendiente = !d.delivery_date;
-  const alternarFechaPendiente = (pendiente: boolean) => set("delivery_date", pendiente ? null : fechaPorDefectoManana());
+  const ponFecha = (v: string) => set("delivery_date", v || null);
   // True when an existing order is being pushed to a LATER delivery date (a
   // reprogram) — the cue to offer the "deliver first thing in the morning" flag.
   const rescheduledForward = !!existing?.delivery_date && !!d.delivery_date && d.delivery_date > existing.delivery_date;
@@ -2901,24 +2910,24 @@ export function OrderModal({
 
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
               <button className="btn btn-ghost" onClick={calcRoute} disabled={routing}>
-                {routing ? t("Calculating…", "Calculando…") : t("🚚 Calculate distance & fee", "🚚 Calcular distancia y tarifa")}
+                {routing ? t("Calculating…", "Calculando…") : sinCosto ? t("🚚 Calculate distance", "🚚 Calcular distancia") : t("🚚 Calculate distance & fee", "🚚 Calcular distancia y tarifa")}
               </button>
               <span className="hint" style={{ margin: 0 }}>{t("Route Miles", "Millas")}: <b>{d.route_miles != null ? `${d.route_miles} mi` : "—"}</b></span>
-              <span className="hint" style={{ margin: 0 }}>{t("Delivery Fee", "Costo de Entrega")}: <b>{d.delivery_fee == null ? "—" : fmtMoney(d.delivery_fee)}</b></span>
+              {!sinCosto && <span className="hint" style={{ margin: 0 }}>{t("Delivery Fee", "Costo de Entrega")}: <b>{d.delivery_fee == null ? "—" : fmtMoney(d.delivery_fee)}</b></span>}
             </div>
             {routeErr && <div className="hint" style={{ color: "var(--red)" }}>{routeErr}</div>}
             {!routing && avisoMillas}
             {/* Los dos botones otra vez, Lista y Descuento (D-303): D-283 los dejó en uno y el
                 dueño pidió el descuento de vuelta el mismo día. */}
             {/* Desde D-450 los botones son `BotonesDeTarifa`, el mismo componente en los tres sitios. */}
-            <BotonesDeTarifa tarifa={d.delivery_fee} list={feeSuggestion.list} discount={descuentoOfrecido}
+            {!sinCosto && <BotonesDeTarifa tarifa={d.delivery_fee} list={feeSuggestion.list} discount={descuentoOfrecido}
               descontada={!!d.fee_discounted} alDescontar={(v) => set("fee_discounted", v)}
-              elegir={(v) => set("delivery_fee", v)} t={t} />
+              elegir={(v) => set("delivery_fee", v)} t={t} />}
             {/* Y aquí también (D-249). D-244 puso el desglose solo en el bloque de zona local,
                 y este es el que ve quien crea un pedido paso a paso — el dueño calculó la
                 tarifa desde el mapa y no encontró el «¿Cómo se calculó?». Mismo componente y
                 misma condición: rol REAL admin. */}
-            {realRole === "admin" && feeSuggestion.breakdown && (
+            {realRole === "admin" && !sinCosto && feeSuggestion.breakdown && (
               <FeeBreakdownDetails desglose={feeSuggestion.breakdown} />
             )}
             {(d.delivery_address || "").trim() && <AvisoNoLocal zona={zona} t={t} />}
@@ -2943,12 +2952,11 @@ export function OrderModal({
                  "Solo puede cambiar la fecha de entrega de esta orden. Lo demás queda como está.")}
             </div>
             <div className="grid g2">
-              <Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={fechaPendiente || sinMaterial} invalid={!fechaPendiente && !d.delivery_date} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
+              <Txt label={t("New delivery date", "Nueva fecha de entrega")} type="date" val={d.delivery_date ?? ""} on={ponFecha} disabled={sinMaterial} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
             </div>
-            <label className="check" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, cursor: "pointer" }} data-campo="fecha-pendiente">
-              <input type="checkbox" checked={fechaPendiente} onChange={(e) => alternarFechaPendiente(e.target.checked)} />
-              <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
-            </label>
+            {fechaPendiente && !sinMaterial && (
+              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
+            )}
             {!fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
             {!fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}
             <FranjasDelDia
@@ -3036,14 +3044,11 @@ export function OrderModal({
             {/* ---- Schedule ---- */}
             {sinMaterial && <div className="hint" data-pend-mat style={{ color: "var(--amber)" }}>⏳ {t("Pending Material: no date, driver or route until the linked Intertienda is delivered at the store.", "Pendiente de material: sin fecha, chofer ni ruta hasta que se entregue en la tienda la Intertienda ligada.")}</div>}
             <div className="grid g2">
-              <Txt label={t("Delivery Date", "Fecha de Entrega")} type="date" val={fechaPendiente ? "" : d.delivery_date} on={(v) => set("delivery_date", v)} disabled={!salesFields || fechaPendiente || sinMaterial} invalid={!fechaPendiente && missingSet.has("delivery_date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
+              <Txt label={t("Delivery Date", "Fecha de Entrega")} type="date" val={d.delivery_date ?? ""} on={ponFecha} disabled={!salesFields || sinMaterial} invalid={missingSet.has("delivery_date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
               <WindowSel val={d.delivery_windows} fecha={d.delivery_date} on={(v) => set("delivery_windows", v)} disabled={!salesFields || fechaPendiente} invalid={!fechaPendiente && missingSet.has("delivery_windows")} t={t} />
             </div>
-            {salesFields && (
-              <label className="check" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, cursor: "pointer" }} data-campo="fecha-pendiente">
-                <input type="checkbox" checked={fechaPendiente} onChange={(e) => alternarFechaPendiente(e.target.checked)} />
-                <span>{t("Pending date (schedule later)", "Fecha pendiente (se agenda después)")}</span>
-              </label>
+            {salesFields && fechaPendiente && !sinMaterial && (
+              <div className="hint" data-campo="fecha-pendiente" style={{ marginTop: 6 }}>📅 {t("No date: it will be scheduled later.", "Sin fecha: se agenda después.")}</div>
             )}
             {salesFields && !fechaPendiente && <AvisoDeFecha fecha={d.delivery_date} actual={existing?.delivery_date} rol={me.role} t={t} />}
             {salesFields && !fechaPendiente && <CupoDeDias fecha={d.delivery_date} excluir={existing?.id} rol={me.role} es={lang === "es"} onElige={(v) => set("delivery_date", v)} orden={d} />}
@@ -3219,16 +3224,16 @@ export function OrderModal({
             )}
 
             {/* ---- Order type · fee · pallets ---- */}
-            <div className="grid g3">
+            <div className={sinCosto ? "grid g2" : "grid g3"}>
               <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipoDeLaFicha} labels={etiquetasTipo} on={eligeTipoEnLaFicha} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
-              <Txt label={t("Delivery Fee charged ($)", "Costo de Entrega cobrado ($)")} type="number" val={d.delivery_fee ?? ""} on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable} placeholder="0.00" invalid={missingSet.has("delivery_fee")} />
+              {!sinCosto && <Txt label={t("Delivery Fee charged ($)", "Costo de Entrega cobrado ($)")} type="number" val={d.delivery_fee ?? ""} on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable} placeholder="0.00" invalid={missingSet.has("delivery_fee")} />}
               <Txt label={t("Est. Pallets (sales)", "Pallets Est. (ventas)")} type="number" val={d.est_pallets ?? ""} on={(v) => set("est_pallets", v === "" ? null : Number(v))} disabled={!salesFields} invalid={missingSet.has("est_pallets")} />
             </div>
 
             {/* Intertienda Stock / Customer (346): ahora son dos entradas del desplegable «Tipo de orden» de arriba. */}
             {/* ---- Local-zone fee suggestion ---- */}
             {/* Los botones de Lista y Descuento van con el mismo gate que el campo: teclear la tarifa a ciegas es peor. */}
-            {tarifaEditable && (d.delivery_address || "").trim() && (
+            {tarifaEditable && !sinCosto && (d.delivery_address || "").trim() && (
               <div className="card" style={{ marginTop: -4, marginBottom: 10, padding: 10 }}>
                 <PastillaDeZona zona={zona} t={t}>
                   {zona.city && <span className="hint" style={{ margin: 0 }}>{zona.city}</span>}
@@ -3277,10 +3282,10 @@ export function OrderModal({
               </div>
             ) : (
               <>
-                <div className="grid g3">
+                <div className={sinSO ? "grid g2" : "grid g3"}>
                   <Txt label={t("Invoice #", "Factura #")} val={d.invoice_num} on={(v) => { set("invoice_num", v); setSharedInvoice(false); }} disabled={!salesFields} invalid={missingSet.has("invoice_num") || (!!invoiceDup && !sharedInvoice) || !!facturaMal} />
                   <Txt label="PO #" val={d.po2} on={(v) => set("po2", v)} disabled={!salesFields} invalid={missingSet.has("po2")} />
-                  <Txt label="SO #" val={d.so_num} on={(v) => set("so_num", v)} disabled={!salesFields} invalid={missingSet.has("so_num")} />
+                  {!sinSO && <Txt label="SO #" val={d.so_num} on={(v) => set("so_num", v)} disabled={!salesFields} invalid={missingSet.has("so_num")} />}
                 </div>
                 {facturaMal && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600, marginBottom: 8 }}>⚠ {t(facturaMal.en, facturaMal.es)}</div>}
               </>

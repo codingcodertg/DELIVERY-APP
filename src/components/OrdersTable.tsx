@@ -51,6 +51,7 @@ import { etiquetaDePrioridad, prioridadDe, seDestaca, valorDePrioridad } from "@
 import { DocumentoPendiente } from "@/components/DocumentoPendiente";
 import { EtiquetaDelPasoAnterior, PastillaDeRelevo } from "@/components/RelevoDeLaOrden";
 import { EtiquetaDeSO } from "@/components/FormularioNuevoBorrador";
+import { sinCostoDeEntrega } from "@/lib/tarifa-minima";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import type { CancelReason, Delivery, Profile, UserRole } from "@/lib/types";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -198,7 +199,8 @@ export const ORDER_COLUMNS: OrderColumn[] = [
     key: "fee", en: "Fee", es: "Costo",
     value: (d) => d.delivery_fee,
     filterLabel: (v) => (v == null ? "—" : fmtMoney(Number(v))),
-    cell: (d, { t }) => {
+    cell: (d, { t, reglas }) => {
+      if (!Number(d.delivery_fee) && sinCostoDeEntrega(d.order_type, reglas)) return "—"; // stock para tienda y Transfer no llevan costo
       if (esDevolucion(d)) return "—"; // 440: una devolución no se cobra; no es una tarifa que falte
       if (d.delivery_fee == null) return <span className="no-fee">🚩 {t("NO FEE", "SIN TARIFA")}</span>;
       if (Number(d.delivery_fee) === 0) return <span className="no-fee">🚩 {fmtMoney(0)}</span>;
