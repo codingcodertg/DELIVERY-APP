@@ -61,8 +61,10 @@ describe("temas del hub: Año Nuevo", () => {
   it("la cuenta en vivo: días, luego horas/minutos/segundos todo el 31, y el año a medianoche de Texas", () => {
     const en = (iso: string) => cuentaDelAnio(2027, Date.parse(iso));
     expect(en("2026-12-29T18:00:00Z")).toMatchObject({ enVivo: false, conBola: false, dias: 3, caida: 0 });
-    expect(en("2026-12-31T05:59:00Z")).toMatchObject({ enVivo: false, dias: 2 }); // 30 dic 23:59 en Texas
-    expect(en("2026-12-31T19:29:30Z")).toMatchObject({ enVivo: true, conBola: true, horas: 10, minutos: 30, segundos: 30 });
+    expect(en("2026-12-31T05:59:00Z")).toMatchObject({ enVivo: true, conBola: false, diasDelReloj: 1, horas: 0, minutos: 1 }); // 30 dic 23:59 en Texas
+    expect(en("2026-12-30T22:43:00Z")).toMatchObject({ enVivo: true, conBola: false, diasDelReloj: 1, horas: 7, minutos: 17, segundos: 0 }); // el 30 por la tarde
+    expect(en("2026-12-30T05:59:00Z").enVivo).toBe(false); // 29 dic 23:59: todavía en días
+    expect(en("2026-12-31T19:29:30Z")).toMatchObject({ enVivo: true, conBola: true, diasDelReloj: 0, horas: 10, minutos: 30, segundos: 30 });
     expect(en("2027-01-01T05:59:00Z").caida).toBeCloseTo(0.6);
     expect(en("2027-01-01T05:59:30Z")).toMatchObject({ horas: 0, minutos: 0, segundos: 30 });
     expect(en("2027-01-01T05:59:30Z").caida).toBeCloseTo(0.8);

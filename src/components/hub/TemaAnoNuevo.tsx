@@ -179,19 +179,20 @@ function useCuentaDelAnio(anio: number) {
   return cuenta;
 }
 
-/** 4 · En la esquina de la tarjeta (dueño, 2026-12-28): los días que faltan; el 31, horas, minutos y segundos en vivo; desde el 1
+/** 4 · En la esquina de la tarjeta (dueño, 2026-12-28): los días que faltan; desde el 30, en vivo al segundo; desde el 1
  *  de enero, el año. Y ese último día, la bola. */
 export function AnioDelHub({ anio, faltan, t }: { anio: number; faltan: number; t: T }) {
   const c = useCuentaDelAnio(anio);
-  const dias = c ? c.dias : faltan;
+  // Hasta que monta, el 30 dice 1 y no 2: es lo que va a decir el reloj.
+  const dias = c ? c.dias : faltan === 2 ? 1 : faltan;
   if (c?.enVivo) return (
     <>
-      <div className="tema-anio es-reloj" data-tema-anio={anio} data-tema-reloj role="img" aria-label={t(`Countdown to ${anio}`, `Cuenta regresiva para ${anio}`)}>
-        {([[c.horas, "hr", "h"], [c.minutos, "min", "m"], [c.segundos, t("sec", "seg"), "s"]] as const).map(([n, largo, corto]) => (
-          <i key={corto}><b>{dos(n)}</b><span className="tema-reloj-largo">{largo}</span><span className="tema-reloj-corto">{corto}</span></i>
+      <div className={"tema-anio es-reloj" + (c.diasDelReloj ? " con-dia" : "")} data-tema-anio={anio} data-tema-reloj role="img" aria-label={t(`Countdown to ${anio}`, `Cuenta regresiva para ${anio}`)}>
+        {([...(c.diasDelReloj ? [[c.diasDelReloj, t("day", "día"), "d"] as const] : []), [c.horas, "hr", "h"], [c.minutos, "min", "m"], [c.segundos, t("sec", "seg"), "s"]] as const).map(([n, largo, corto]) => (
+          <i key={corto}><b>{corto === "d" ? n : dos(n)}</b><span className="tema-reloj-largo">{largo}</span><span className="tema-reloj-corto">{corto}</span></i>
         ))}
       </div>
-      <BolaDelHub anio={anio} caida={c.caida} llego={false} />
+      {c.conBola && <BolaDelHub anio={anio} caida={c.caida} llego={false} />}
     </>
   );
   if (dias > 0) return (
