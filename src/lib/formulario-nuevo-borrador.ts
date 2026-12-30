@@ -32,7 +32,7 @@ export const TIPOS_NUEVOS: readonly { valor: TipoNuevo; texto: Bilingue; fichaPr
   { valor: "customer_invoice", texto: { en: "Customer Invoice", es: "Customer Invoice" }, fichaPropia: true },
   { valor: "customer_sales_order", texto: { en: "Customer Sales Order", es: "Customer Sales Order" }, fichaPropia: true },
   { valor: "transfer", texto: { en: "Transfer", es: "Transfer" }, fichaPropia: false },
-  { valor: "intertienda_stock", texto: { en: "For stock from store", es: "Stock para tienda" }, fichaPropia: false },
+  { valor: "intertienda_stock", texto: { en: "For Stock from Store", es: "Stock para tienda" }, fichaPropia: false },
   { valor: "supplier", texto: { en: "Supplier", es: "Supplier" }, fichaPropia: false },
   { valor: "other", texto: { en: "Other", es: "Other" }, fichaPropia: false },
 ];

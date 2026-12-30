@@ -14,7 +14,7 @@ const ficha = (rol: string, ...conserva: string[]) => opcionesDeLaFichaPara(rol,
 
 describe("«Stock para tienda»: solo cambia el texto", () => {
   it("se lee igual en la primera pantalla, en la ficha y en el encabezado", () => {
-    const nuevo = { en: "For stock from store", es: "Stock para tienda" };
+    const nuevo = { en: "For Stock from Store", es: "Stock para tienda" };
     expect(TIPOS_NUEVOS.find((x) => x.valor === "intertienda_stock")?.texto).toEqual(nuevo);
     expect(TEXTO_DEL_SUBTIPO.stock).toEqual(nuevo);
     for (const l of ["en", "es"] as const) expect(opcionesDeTipo(TIPOS, "Intertienda", "Customer", l).find((o) => o.value === "Intertienda")?.label).toBe(nuevo[l]);

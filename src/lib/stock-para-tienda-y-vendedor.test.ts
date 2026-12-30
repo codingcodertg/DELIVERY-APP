@@ -21,14 +21,14 @@ const stock = o({}), so = o({ sales_order_of: "factura" }), paso = o({ relay_ste
 
 describe("la Intertienda de stock se lee «Stock para tienda»", () => {
   it("solo la de stock; la SO de una factura, el paso de Intertienda Customer y los demás tipos, igual que antes", () => {
-    expect([tipoQueSeLee(stock, REGLAS, "es"), tipoQueSeLee(stock, REGLAS, "en")]).toEqual(["Stock para tienda", "For stock from store"]);
+    expect([tipoQueSeLee(stock, REGLAS, "es"), tipoQueSeLee(stock, REGLAS, "en")]).toEqual(["Stock para tienda", "For Stock from Store"]);
     for (const d of [so, paso]) expect(tipoQueSeLee(d, REGLAS, "es")).toBe("Intertienda");
     for (const t of ["Customer", "Transfer", "Proveedor"]) expect(tipoQueSeLee(o({ order_type: t }), REGLAS, "es")).toBe(t);
     expect(tipoQueSeLee(o({ order_type: null as never }), REGLAS, "es")).toBe("");
   });
   it("el filtro conserva el valor guardado y solo cambia el rótulo; si trae también SO, dice los dos", () => {
     expect(etiquetaDelFiltroDeTipo("Intertienda", [stock, o({ order_type: "Customer" })], REGLAS, "es")).toBe("Stock para tienda");
-    expect(etiquetaDelFiltroDeTipo("Intertienda", [so, stock], REGLAS, "en")).toBe("For stock from store / Intertienda");
+    expect(etiquetaDelFiltroDeTipo("Intertienda", [so, stock], REGLAS, "en")).toBe("For Stock from Store / Intertienda");
     expect(etiquetaDelFiltroDeTipo("Intertienda", [so], REGLAS, "en")).toBe("Intertienda");
     expect(etiquetaDelFiltroDeTipo("Customer", [], REGLAS, "en")).toBe("Customer");
     expect(lee("components/OrdersTable.tsx")).toContain('{ key: "type", en: "Type", es: "Tipo", value: (d) => d.order_type,');
