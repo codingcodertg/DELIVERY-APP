@@ -21,7 +21,7 @@ describe("D-1210 · ⇄ Intercambiar ruta", () => {
     expect(trozo).toContain("anotaMovimiento(");
   });
   it("the ⇄ picker sits on the route header, hidden in read-only and on routes without driver", () => {
-    expect(pagina).toContain("{!soloLectura && !needsDriver && stops.some((d) => !ETAPAS_HECHAS.has(d.stage)) && (");
+    expect(pagina).toContain("{!soloLectura && (!needsDriver || temporal) && stops.some((d) => !ETAPAS_HECHAS.has(d.stage)) && (");
     expect(pagina).toContain("void intercambiaRutas(u.key, v)");
   });
 });

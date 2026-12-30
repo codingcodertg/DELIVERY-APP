@@ -23,7 +23,7 @@ describe("renombrar una ruta temporal", () => {
   });
 
   it("conserva las reglas: nombre en uso, órdenes de todas las fechas y la lista de rutas", () => {
-    expect(cuerpo).toContain('(settings.route_buckets ?? []).includes(newName) || drivers.some((d) => d.full_name === newName)');
+    expect(cuerpo).toContain('nombreOcupado(newName, (settings.route_buckets ?? []).filter((b) => b !== oldName), todosLosChoferes.map((d) => d.full_name))');
     expect(cuerpo).toContain('return t("That name is already taken.", "Ese nombre ya está en uso.");');
     expect(cuerpo).toContain("deliveries.filter((x) => x.assigned_driver === oldName)");
     expect(cuerpo).not.toContain("dayOrders");

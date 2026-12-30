@@ -52,7 +52,7 @@ export function computeKpis(deliveries: Delivery[]): Kpis {
       case "canceled": canceled++; break;
     }
     if (isOverdue(d)) overdue++;
-    if (d.stage === "delivered" && d.delivery_date) {
+    if (d.stage === "delivered" && d.delivery_date && deliveredAtMs(d) != null) {
       onTimeEligible++;
       // Delivered on time if the last "delivered" event (or updated_at) is on/before the delivery date.
       const deliveredWhen = new Date(d.updated_at).getTime();
@@ -115,9 +115,13 @@ export function promisedDue(d: Delivery): number | null {
   return new Date(d.delivery_date + "T00:00:00").getTime() + endMin * 60_000;
 }
 // When it was actually delivered — the POD timestamp, else the last update. ms.
+// Sin hora de entrega y tocada después de su día (la oficina la marcó más tarde y se quedó en su día, D-NEXT), no se sabe
+// cuándo se entregó: null, y no se juzga. La hora del clic contaba tarde al chofer.
 export function deliveredAtMs(d: Delivery): number | null {
-  const t = d.pod_delivered_at ?? (d.stage === "delivered" ? d.updated_at : null);
-  return t ? new Date(t).getTime() : null;
+  if (d.pod_delivered_at) return new Date(d.pod_delivered_at).getTime();
+  if (d.stage !== "delivered" || !d.updated_at) return null;
+  const t = new Date(d.updated_at).getTime();
+  return d.delivery_date && t > new Date(d.delivery_date.slice(0, 10) + "T23:59:59.999").getTime() ? null : t;
 }
 
 export interface TrendPoint {

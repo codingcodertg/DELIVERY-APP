@@ -14,6 +14,8 @@ import { faltaParaAprobarLaSO } from "@/lib/formulario-nuevo-borrador";
 import { esSuyaParaAnular } from "@/lib/ordenes-visibles";
 import { borrarOrden, puedeBorrar } from "@/lib/deshacer-y-borrar";
 import { changedFieldsNote, orderOwner, todayISO } from "@/lib/utils";
+import { diaAlMarcarEntregada, loQueSeVacia, marcaLaOficina } from "@/lib/dia-de-la-entrega";
+import { hoyCentral } from "@/lib/hoy-central";
 import { nextOrderCode } from "@/lib/order-code";
 import { usePrefs } from "@/lib/prefs";
 import { avisoNoVaANingunSitio, escrituraQueNoVaANingunSitio } from "@/lib/order-sites";
@@ -557,7 +559,9 @@ export function LocalDataProvider({ children, me }: { children: React.ReactNode;
       const espera = porQueNoSeRecoge(cur, s.deliveries);
       if (espera) { notify(espera.en); return false; }
     }
-    const patch: Partial<Delivery> = { stage, ...extra, updated_at: new Date().toISOString() };
+    const patch: Partial<Delivery> = { stage, ...extra, ...loQueSeVacia(cur, stage, extra, me.role), updated_at: new Date().toISOString() };
+    // Espejo de `entregada_fija_fecha` (473): la oficina la deja en su día programado; el chofer, en el real.
+    if (cur && cur.stage !== "delivered" && stage === "delivered") patch.delivery_date = marcaLaOficina(me.role) ? diaAlMarcarEntregada(cur.delivery_date, hoyCentral()) : hoyCentral();
     if (stage === "approved") { patch.approved_by = me.id; patch.approved_at = new Date().toISOString(); }
     if (stage === "rejected") patch.rejected_reason = note ?? null;
     // Quien y cuando los estampa el guard en producción; aquí no hay guard, así que los pone el

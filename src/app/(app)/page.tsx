@@ -2,6 +2,7 @@
 
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { contextoDeEntregas } from "@/lib/ayuda-contextos";
+import { choferesTemporales } from "@/lib/chofer-temporal";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useData } from "@/lib/data-provider";
@@ -937,6 +938,7 @@ export default function OrdersPage() {
             <select value={choferEnBloque} disabled={bulkBusy} onChange={(e) => setChoferEnBloque(e.target.value)} style={{ width: "auto" }}>
               <option value="">🚚 {t("Assign driver…", "Asignar chofer…")}</option>
               {driverNames(users).map((n) => <option key={n} value={n}>{n}</option>)}
+              {choferesTemporales(settings.route_buckets, users).map((n) => <option key={n} value={n}>{n} {t("(temp)", "(temporal)")}</option>)}
             </select>
           )}
           {/* Elegir no aplica: aplicar es este botón, y pregunta antes (D-372). */}

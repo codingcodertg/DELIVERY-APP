@@ -1,4 +1,7 @@
 "use client";
+import { choferesTemporales, esChoferTemporal, nombreOcupado } from "@/lib/chofer-temporal";
+import { diaAlMarcarEntregada } from "@/lib/dia-de-la-entrega";
+import { hoyCentral } from "@/lib/hoy-central";
 
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { descargaDeLaOrdenMin } from "@/lib/tiempos-de-servicio";
@@ -266,6 +269,8 @@ const SEL_PALETTE = ["#2456c9", "#0f8a8a", "#d1782e", "#7c4dbc", "#1f9d61", "#d6
 const ROUTE_STAGES: Delivery["stage"][] = ["pending", "approved", "fulfilling", "ready"];
 // Used whenever a driver has no capacity set yet in Settings.
 const DEFAULT_CAPACITY = 12;
+/** En el «⇄» de un chofer temporal, la opción que pasa su ruta detrás de la del elegido en vez de intercambiarlas. */
+const DETRAS_DE = "detras:";
 /** En solo lectura no se ubica ninguna dirección: nada se escribe desde «Ruta de hoy». */
 const SIN_ORDENES: Delivery[] = [];
 
@@ -941,6 +946,9 @@ export default function RoutesPage() {
     [settings.route_buckets, todosLosChoferes],
   );
   const isBucket = (name: string) => bucketNames.includes(name);
+  // Un nombre propio es una PERSONA, un chofer sin cuenta, y se trata como a los demás; «Route N» es una ruta sin chofer.
+  const esTemporal = (name: string) => !isRealDriver(name) && esChoferTemporal(name);
+  const temporales = useMemo(() => choferesTemporales(settings.route_buckets, todosLosChoferes), [settings.route_buckets, todosLosChoferes]);
 
   // ---- Loads: a driver can run several routes in a day, each a separate
   // truckload/trip. A "lane" is one such load (or a route bucket). The pure
@@ -1171,7 +1179,7 @@ export default function RoutesPage() {
         {noCuadra && <div data-no-cuadra>⚠ {t("doesn’t come back empty: the count doesn’t add up", "no vuelve vacío: la cuenta no cuadra")}</div>}
       </td>
       {(() => {
-        const texto = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ?? t("(no base: the driver has no store)", "(sin base: el chofer no tiene tienda)");
+        const texto = (cual === "regreso" ? finDeLaFila(laneKey)?.texto : null) ?? pickupAddressFor(laneKey) ?? (esTemporal(driverOf(laneKey)) ? t("(no base: temp driver)", "(sin base: chofer temporal)") : t("(no base: the driver has no store)", "(sin base: el chofer no tiene tienda)"));
         const direccion = cual === "salida" ? controlDeTienda(laneKey, texto) : texto;
         // La hora de la base en la columna «Llegada» (D-647; el dueño: «its missing the eta to the base as well»): la salida y,
         // si el chofer vuelve (tiene base y fin), la llegada a la base, las dos de la misma medida que pone las de cada parada
@@ -2248,10 +2256,10 @@ export default function RoutesPage() {
     const cambios = plan.moveIds.map((id) => cambioDeAsignacion(id, plan.targetKey));
     for (const id of plan.moveIds) await updateDelivery(id, plan.patch);
     trasAsignar(cambios);
-    if (plan.removeBuckets.length) {
-      await removeBucket(...plan.removeBuckets);
-      for (const b of plan.removeBuckets) await sueltaSuCamion(b);
-    }
+    // Un chofer temporal se queda en la lista aunque se quede sin órdenes, como cualquier chofer.
+    const seRetiran = plan.removeBuckets.filter((b) => !esTemporal(b));
+    if (seRetiran.length) await removeBucket(...seRetiran);
+    for (const b of plan.removeBuckets) await sueltaSuCamion(b);
     clearRouteFor(plan.targetKey);
     setSelected(new Set([plan.targetKey]));
     notify(t(`Merged ${plan.moveIds.length} stop(s) into ${laneLabel(plan.targetKey)}`, `${plan.moveIds.length} parada(s) unidas en ${laneLabel(plan.targetKey)}`));
@@ -2261,7 +2269,7 @@ export default function RoutesPage() {
   // (de-duplicated); otherwise auto-names "Route N".
   const addBucket = (customName?: string): string => {
     const existing = settings.route_buckets ?? [];
-    const taken = (nm: string) => existing.includes(nm) || drivers.some((d) => d.full_name === nm);
+    const taken = (nm: string) => nombreOcupado(nm, existing, todosLosChoferes.map((d) => d.full_name));
     let name = (customName ?? "").trim();
     if (name) {
       let base = name, k = 2;
@@ -2287,7 +2295,7 @@ export default function RoutesPage() {
   // El nombre se escribe en `RenombrarRutaTemporal` (los lápices solo lo abren). Devuelve el motivo si no se pudo.
   const [renombrando, setRenombrando] = useState<string | null>(null);
   const renameBucket = async (oldName: string, newName: string): Promise<string | null> => {
-    if ((settings.route_buckets ?? []).includes(newName) || drivers.some((d) => d.full_name === newName)) {
+    if (nombreOcupado(newName, (settings.route_buckets ?? []).filter((b) => b !== oldName), todosLosChoferes.map((d) => d.full_name))) {
       return t("That name is already taken.", "Ese nombre ya está en uso.");
     }
     // El nombre de una ruta temporal es uno para todas las fechas (settings.route_buckets): renombrar solo el día en vista
@@ -2329,8 +2337,9 @@ export default function RoutesPage() {
     cierraSinRecolocar(driver, huellaDeLaRutaCon(driver, lista, [...suyas, ...stops]));
     for (const d of stops) addNote(d.id, `Route "${bucket}" assigned to ${driver}, after their own stops`);
     // Su camión se suelta y no pasa solo al chofer: él ya puede llevar otro, y el camión de un chofer dice dónde está él.
+    // Un chofer temporal no se va de la lista por pasar su ruta.
     const camion = camionesDelDia.asignaciones.find((a) => a.driverId === duenoRuta(bucket))?.truck;
-    await removeBucket(bucket);
+    if (!esTemporal(bucket)) await removeBucket(bucket);
     await sueltaSuCamion(bucket);
     const libreEn = camion ? `. 🚛 ${camion} is free again: give it to ${driver} if they take it` : "", libreEs = camion ? `. 🚛 ${camion} queda libre: déselo a ${driver} si lo va a llevar` : "";
     notify(t(`Route "${bucket}" (${stops.length} stop(s)) → ${driver}, after their own stops${relevoEn}${libreEn}`, `Ruta "${bucket}" (${stops.length} parada(s)) → ${driver}, detrás de sus paradas${relevoEs}${libreEs}`), camion ? { ms: 8000 } : undefined);
@@ -2393,8 +2402,8 @@ export default function RoutesPage() {
       : t(`${pa.length} stop(s) → ${laneLabel(b)}, same order`, `${pa.length} parada(s) → ${laneLabel(b)}, mismo orden`));
   };
   // Delete a whole route/load: unassign every stop (back to the pool) and, if
-  // it was a bucket, retire it.
-  const clearLane = async (laneKey: string) => {
+  // it was a bucket, retire it. A un chofer temporal solo se le vacía la ruta; quitarlo de la lista es `quitar` (la ✕ del panel).
+  const clearLane = async (laneKey: string, quitar = false) => {
     // Lo ya recogido o entregado NO se vacía (D-459): su puesto es fijo (D-433), sigue en la lista de su chofer, y
     // «devolver a Sin asignar» una orden entregada le quitaba quién la entregó. Hasta aquí Vaciar se las llevaba todas.
     // Solo el DÍA en vista (2026-12-03): vaciar a Steven el sábado vació también su ruta de hoy. Antes recorría TODAS las fechas.
@@ -2405,7 +2414,18 @@ export default function RoutesPage() {
     const antes = fotoDe(stops.map(aParadaDelGantt));
     // Confirm first — this sends every stop back to Unassigned (and removes the
     // route if it's a temp route).
-    const ok = await confirmAction(
+    const temporal = esTemporal(laneKey);
+    if (temporal && quitar) {
+      // Con algo suyo pendiente otro día, o en el camión, quitarlo dejaría esas órdenes con un nombre que ya no está.
+      const deHoy = new Set(stops.map((d) => d.id));
+      const leQuedan = deliveries.filter((d) => d.assigned_driver === laneKey && !deHoy.has(d.id) && !["delivered", "canceled", "rejected"].includes(d.stage)).length;
+      if (leQuedan) { notify(t(`${laneKey} still has ${leQuedan} order(s) on other days or on the truck. Move them first.`, `${laneKey} todavía tiene ${leQuedan} orden(es) en otros días o en el camión. Páselas antes.`), { ms: 8000 }); return; }
+    }
+    const ok = temporal && quitar ? await confirmAction(
+      t(`Remove temp driver ${laneKey} from the list?${stops.length ? ` Their ${stops.length} pending order(s) go back to Unassigned.` : ""} What they delivered stays under their name.`,
+        `¿Quitar al chofer temporal ${laneKey} de la lista?${stops.length ? ` Sus ${stops.length} orden(es) pendientes vuelven a Sin asignar.` : ""} Lo que entregó sigue a su nombre.`),
+      { danger: true, confirmLabel: t("Remove temp driver", "Quitar chofer temporal") },
+    ) : await confirmAction(
       t(`Clear ${laneLabel(laneKey)}? Its ${stops.length} order(s) go back to Unassigned.`,
         `¿Vaciar ${laneLabel(laneKey)}? Sus ${stops.length} orden(es) vuelven a Sin asignar.`),
       { danger: true, confirmLabel: t("Clear route", "Vaciar ruta") },
@@ -2424,9 +2444,11 @@ export default function RoutesPage() {
     trasAsignar(cambiosDeLaLimpieza);
     // Una ruta temporal se retira solo si ya no le quedan órdenes en otras fechas.
     const vaciadas = new Set(stops.map((d) => d.id));
-    if (isBucket(laneKey) && !deliveries.some((d) => d.assigned_driver === laneKey && !vaciadas.has(d.id) && !ETAPAS_HECHAS.has(d.stage))) await removeBucket(laneKey);
+    const seRetira = isBucket(laneKey) && (!temporal || quitar);
+    if (seRetira && !deliveries.some((d) => d.assigned_driver === laneKey && !vaciadas.has(d.id) && !ETAPAS_HECHAS.has(d.stage))) await removeBucket(laneKey);
     if (isBucket(laneKey)) await sueltaSuCamion(laneKey);
     clearRouteFor(laneKey);
+    if (temporal && quitar && !stops.length) { notify(t(`${laneKey} removed from the list`, `${laneKey} ya no está en la lista`)); return; }
     const despues = Object.fromEntries(Object.entries(antes).map(([id, e]) => [id, { ...e, assigned_driver: null, route_seq: null, load_no: null }]));
     await anotaMovimiento({ en: `Clear ${nombreDeLaRuta}`, es: `Vaciar ${nombreDeLaRuta}` }, [laneKey], antes, despues);
     notify(t(`Cleared ${stops.length} stop(s) from ${laneLabel(laneKey)}`, `${stops.length} parada(s) quitadas de ${laneLabel(laneKey)}`));
@@ -2609,7 +2631,7 @@ export default function RoutesPage() {
   const opcionesDelRecuadro = opcionesDeConductor({
     rutas: [
       ...drivers.map((u) => ({ clave: u.full_name, etiqueta: u.full_name, esRuta: false })),
-      ...bucketNames.map((n) => ({ clave: n, etiqueta: n, esRuta: true })),
+      ...bucketNames.map((n) => ({ clave: n, etiqueta: n, esRuta: !esTemporal(n) })),
     ],
     paradasDe: (k) => (byDriver.get(k) ?? []).length,
     palletsDe: (k) => sumaPallets(byDriver.get(k) ?? []),
@@ -2713,7 +2735,10 @@ export default function RoutesPage() {
     // 2026-11-25, el dueño: «desde que le cambio a entregado, that's it, no pidas más confirmación». Solo la recogida pregunta.
     if (accion !== "entregar" && !(await confirmAction(mensaje, { confirmLabel: confirmar }))) return;
     const e = escrituraCambiarEtapaAdmin({ accion, pedido: d, me, t });
-    if (await setStage(d.id, e.stage, e.note, e.extra)) notify(t("Stage changed", "Etapa cambiada"));
+    // Entregada se queda en su día programado; sin fecha, o programada para después, pasa a hoy: se dice, porque sale de esta vista.
+    const dia = accion === "entregar" ? diaAlMarcarEntregada(d.delivery_date, hoyCentral()) : null;
+    const seMueve = dia != null && dia !== (d.delivery_date ?? "").slice(0, 10);
+    if (await setStage(d.id, e.stage, e.note, e.extra)) notify(seMueve ? t(`Delivered: it is now on ${fmtDate(dia)}`, `Entregada: quedó en el ${fmtDate(dia)}`) : t("Stage changed", "Etapa cambiada"));
   };
   const tipoDe = (d: Delivery | undefined) => (d ? tipoEnElGestor(d, settings.order_type_rules, lang) : "—");
   const celdaDeParada = (c: ColumnaDelGestor, d: Delivery | undefined, como: { tipo: "P" | "D"; llegada: React.ReactNode; recogida?: React.ReactNode; sinAviso?: boolean; fueraDeOrden?: boolean; ordenes?: Delivery[] }) => {
@@ -4308,13 +4333,14 @@ export default function RoutesPage() {
           else { manualAssign(d.id, target); setSelectedOrders((s) => new Set([...s].filter((x) => x !== d.id))); }
         }} style={{ width: "auto" }}>
           <option value="">{t("Assign to…", "Asignar a…")}</option>
-          {drivers.length > 0 && (
+          {drivers.length + temporales.length > 0 && (
             <optgroup label={t("Drivers", "Choferes")}>
               {drivers.map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
+              {temporales.map((n) => <option key={n} value={n}>{n} {t("(temp)", "(temporal)")}</option>)}
             </optgroup>
           )}
-          <optgroup label={t("Temp drivers / routes", "Choferes temp / rutas")}>
-            {bucketNames.map((n) => <option key={n} value={n}>🧭 {n}</option>)}
+          <optgroup label={t("Routes with no driver", "Rutas sin chofer")}>
+            {bucketNames.filter((n) => !temporales.includes(n)).map((n) => <option key={n} value={n}>🧭 {n}</option>)}
             <option value="__newroute__">＋ {t("New route…", "Nueva ruta…")}</option>
           </optgroup>
         </select>
@@ -4929,15 +4955,17 @@ export default function RoutesPage() {
             const u = lanes.find((l) => l.key === clave);
             if (!u) return null;
             return (<>
-              {!isRealDriver(u.driver) && <span className="sema" style={{ background: "var(--accent)", color: "#fff", fontSize: 10 }}>🧭 {t("route", "ruta")}</span>}
+              {esTemporal(u.driver)
+                ? <span className="sema" data-chofer-temporal style={{ background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid var(--accent)", fontSize: 10 }} title={t("Temp driver: a person with no account in the app", "Chofer temporal: una persona sin cuenta en la app")}>temp</span>
+                : !isRealDriver(u.driver) && <span className="sema" style={{ background: "var(--accent)", color: "#fff", fontSize: 10 }}>🧭 {t("route", "ruta")}</span>}
               {bloqueada(u.key) && <span data-candado-en-el-panel title={t("Locked for this day", "Bloqueada este día")}>🔒</span>}
               {u.isBucket && !soloLectura && (
                 <button className="notif-clear" data-renombrar-ruta-en-el-panel title={t("Rename temp driver", "Renombrar chofer temp")} aria-label={t("Rename temp driver", "Renombrar chofer temp")}
                   onClick={(e) => { e.stopPropagation(); setRenombrando(u.key); }}>✏</button>
               )}
               {u.isBucket && !soloLectura && (
-                <button className="notif-clear" title={t("Remove this route", "Quitar esta ruta")}
-                  onClick={(e) => { e.stopPropagation(); clearLane(u.key); }}>✕</button>
+                <button className="notif-clear" data-quitar-del-panel={u.key} title={esTemporal(u.driver) ? t("Remove this temp driver from the list", "Quitar a este chofer temporal de la lista") : t("Remove this route", "Quitar esta ruta")}
+                  onClick={(e) => { e.stopPropagation(); void clearLane(u.key, true); }}>✕</button>
               )}
             </>);
           }}
@@ -5046,7 +5074,7 @@ export default function RoutesPage() {
         {relevosSinCarta.length > 0 && <IconoDeAvisos avisos={relevosSinCarta.map((a) => ({ clave: a.tipo + a.ids.join(), titulo: `⇄ ${a[lang]}`, detalle: null }))} t={t} />}
         {/* 📥 Solicitudes de asignación (D-560, 176): las que piden ventas, Office y gerente; logística y admin deciden. */}
         {!soloLectura && puedeDecidirSolicitudes(me?.role) && (
-          <BandejaDeSolicitudes ordenes={deliveriesLeidas} usuarios={users} choferes={drivers.map((u) => u.full_name)}
+          <BandejaDeSolicitudes ordenes={deliveriesLeidas} usuarios={users} choferes={[...drivers.map((u) => u.full_name), ...temporales]}
             aprobar={apruebaSolicitud} abrirOrden={setOpenOrder} t={t} />
         )}
       </div>
@@ -5397,6 +5425,8 @@ export default function RoutesPage() {
         // A route that isn't on a real driver (a bucket, or one recovered under
         // a stale name) can be handed to a driver.
         const needsDriver = !isRealDriver(u.driver);
+        // Un chofer temporal no tiene cuenta, pero SÍ es el chofer de esta ruta (D-NEXT).
+        const temporal = esTemporal(u.driver);
         // Stops whose measured ETA lands after the delivery window closes —
         // surfaced as a banner so the dispatcher acts before dispatch, not just
         // as a red cell buried in the table.
@@ -5462,7 +5492,7 @@ export default function RoutesPage() {
           ...(relevosDeLaCarta.get(u.key) ?? []).map((a) => ({ clave: a.tipo + a.ids.join(), ordenes: a.ids.filter((id) => enEstaRuta.has(id)), titulo: `⇄ ${a[lang]}`, detalle: null })),
         ];
         return (
-          <div className={claseDeTarjeta(modoDeTarjeta, desplegadaAqui)} key={`${modoDeTarjeta}-${u.id}`} data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)} data-sin-chofer={needsDriver || undefined}
+          <div className={claseDeTarjeta(modoDeTarjeta, desplegadaAqui)} key={`${modoDeTarjeta}-${u.id}`} data-tarjeta-de-ruta={u.key} data-modo-de-tarjeta={modoDeTarjeta} {...sueltaAqui(u.key, null)} data-sin-chofer={(needsDriver && !temporal) || undefined} data-chofer-temporal={temporal || undefined}
             style={{ margin: 0, gridColumn: modoDeTarjeta === "desplegada" ? "1 / -1" : undefined, outline: sobre === claveDeSoltar(u.key, null) ? "2px dashed var(--accent)" : undefined, outlineOffset: -2 }}
             onClick={() => { setSelectedOrders((prev) => (prev.size ? new Set() : prev)); setOrdenesResaltadas((prev) => (prev.size ? new Set() : prev)); }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
@@ -5496,7 +5526,8 @@ export default function RoutesPage() {
                 <span className="hint" style={{ fontSize: 12 }}>{modoDeTarjeta === "ancha" ? "🗺" : desplegadaAqui ? "▾" : "▸"}</span>
               </span>
               )}
-              {needsDriver && <span className="sema" style={{ background: "var(--accent)", color: "#fff" }} title={t("Route with no driver yet", "Ruta todavía sin chofer")}>🧭 <span className="rotulo-temp">{t("route (no driver)", "ruta (sin chofer)")}</span></span>}
+              {temporal && <span className="sema" data-insignia-temporal style={{ background: "var(--accent-soft)", color: "var(--accent)", border: "1px solid var(--accent)" }} title={t("Temp driver: a person with no account in the app. The office marks their orders.", "Chofer temporal: una persona sin cuenta en la app. Sus órdenes las marca la oficina.")}><span className="temporal-largo">{t("temp driver", "chofer temporal")}</span><span className="temporal-corto">{t("temp", "temporal")}</span></span>}
+              {needsDriver && !temporal && <span className="sema" style={{ background: "var(--accent)", color: "#fff" }} title={t("Route with no driver yet", "Ruta todavía sin chofer")}>🧭 <span className="rotulo-temp">{t("route (no driver)", "ruta (sin chofer)")}</span></span>}
               {/* «🚛 camión» (D-903): el camión que este chofer lleva ESTE día. Quien planifica lo cambia aquí, en el sitio
                   (el servidor comprueba el permiso); los demás —el chofer en su ruta, «Ruta de hoy»— lo leen. */}
               {/* Una ruta temporal también (472): sin la migración, `puedeAsignarRutas` es falso y no sale nada, como antes. */}
@@ -5505,23 +5536,36 @@ export default function RoutesPage() {
                   asignaciones={camionesDelDia.asignaciones} camiones={camionesDelDia.camiones} puedeCambiar={!soloLectura && (choferIdDe(u.driver) ? camionesDelDia.puedeAsignar : bucket && camionesDelDia.puedeAsignarRutas)} asigna={camionesDelDia.asigna} t={t} soloIcono={eficienteAqui} />
               )}
               {/* D-1210 «⇄»: la ruta pendiente entera a otro chofer, en el mismo orden; si el otro tiene ruta, se intercambian. */}
-              {!soloLectura && !needsDriver && stops.some((d) => !ETAPAS_HECHAS.has(d.stage)) && (
+              {!soloLectura && (!needsDriver || temporal) && stops.some((d) => !ETAPAS_HECHAS.has(d.stage)) && (
                 <select data-intercambia-ruta={u.key} defaultValue=""
                   title={t("Swap this route with another driver (same order). Picked-up and delivered orders stay.", "Intercambiar esta ruta con otro chofer (mismo orden). Lo recogido y entregado se queda.")}
-                  onChange={(e) => { const v = e.target.value; e.currentTarget.value = ""; if (v) void intercambiaRutas(u.key, v); }}
+                  onChange={(e) => {
+                    const v = e.target.value; e.currentTarget.value = "";
+                    if (v.startsWith(DETRAS_DE)) void assignRouteToDriver(u.key, v.slice(DETRAS_DE.length));
+                    else if (v) void intercambiaRutas(u.key, v);
+                  }}
                   style={{ width: 44, minWidth: 0, maxWidth: 44, flex: "0 0 44px", padding: "2px 4px", fontSize: 13 }}>
                   <option value="">⇄</option>
                   {[...new Set([...drivers.map((dv) => dv.full_name), ...lanes.map((l) => l.key)])].filter((k) => k && k !== u.key).map((k) => {
                     const tiene = (byDriver.get(k) ?? []).some((d) => !ETAPAS_HECHAS.has(d.stage));
                     return <option key={k} value={k}>{laneLabel(k)}{tiene ? t(" ⇄ (swap)", " ⇄ (intercambia)") : ""}{unavailableToday.has(k) ? t(" · off", " · fuera") : ""}</option>;
                   })}
+                  {/* «Asignar ruta a…» de un chofer temporal: aquí dentro, porque él ya es el chofer; en «Route N», su botón de siempre. */}
+                  {temporal && drivers.length > 0 && (
+                    <optgroup label={t("Assign route to… (after their own stops)", "Asignar ruta a… (detrás de sus paradas)")}>
+                      {drivers.map((dv) => <option key={dv.id} value={DETRAS_DE + dv.full_name}>{dv.full_name}</option>)}
+                    </optgroup>
+                  )}
                 </select>
               )}
               {/* «⚠ sin base» (D-459): era un renglón entero bajo el nombre; el dueño, 2026-10-01, «remueve todo ese texto
                   incesario». El dato no se pierde: una pastilla, con la frase entera al pasar el ratón. */}
               {!tiendaBaseDe(u.key) && stops.length > 0 && (
                 <span className="sema" data-sin-base tabIndex={0} style={{ border: "1px solid var(--amber)", color: "var(--amber-text)", cursor: "help" }}
-                  title={t(
+                  title={temporal ? t(
+                    "A temp driver has no base store yet, so the route is measured and optimized as an open route instead of a round trip.",
+                    "Un chofer temporal todavía no lleva tienda base: su ruta se mide y se optimiza como ruta abierta en vez de ida y vuelta.",
+                  ) : t(
                     "This driver has no base store (Settings → Routes) nor a home store (Users), so the route can't be anchored to a base — it is measured and optimized as an open route instead of a round trip.",
                     "Este chofer no tiene tienda base (Ajustes → Rutas) ni tienda en su perfil (Usuarios), así que la ruta no puede anclarse a una base — se mide y se optimiza como ruta abierta en vez de ida y vuelta.",
                   )}>⚠ {t("no base", "sin base")}</span>
@@ -5535,7 +5579,7 @@ export default function RoutesPage() {
                   )}>{t("no saved order", "sin orden guardado")}</span>
               )}
               {bucket && acciones && <button className="btn btn-ghost btn-sm" style={{ padding: "8px 10px", margin: "-8px 0" }} data-renombrar-ruta={u.key} title={t("Rename temp driver", "Renombrar chofer temp")} aria-label={t("Rename temp driver", "Renombrar chofer temp")}
-                onClick={(e) => { e.stopPropagation(); setRenombrando(u.key); }}>✏{eficienteAqui && <> {t("Temp driver", "Chofer temp")}</>}</button>}
+                onClick={(e) => { e.stopPropagation(); setRenombrando(u.key); }}>✏</button>}
               {/* Órdenes, no paradas (D-443): cada orden son dos paradas —su recogida y su entrega— y las paradas de la lista
                   las cuenta la línea de totales de al lado. Con las dos diciendo «paradas», 4 y 7 se contradecían. */}
               <span className="count-tag">{stops.length} {t("orders", "órdenes")}</span>
@@ -5660,7 +5704,7 @@ export default function RoutesPage() {
                   🧭 <span className="rotulo-del-boton">{optimizando === u.key ? t("Optimizing…", "Optimizando…") : t("Optimize", "Optimizar")}</span>
                 </button>
               )}
-              {needsDriver && (
+              {needsDriver && !temporal && (
                 <select
                   data-asigna-la-ruta={u.key}
                   defaultValue=""
@@ -5691,7 +5735,7 @@ export default function RoutesPage() {
               {stops.length > 0 && puedeCambiarEtapaAqui(me?.role) && (
                 <button type="button" className={`btn btn-sm ${cambiarEtapa ? "btn-amber" : "btn-ghost"}`} aria-pressed={cambiarEtapa} data-cambiar-etapa-toggle
                   title={t("Admin: show the stage actions (picked up / delivered) on each stop", "Admin: mostrar las acciones de etapa (recogido / entregado) en cada parada")}
-                  onClick={(e) => { e.stopPropagation(); setCambiarEtapa((v) => !v); }}>🔁 <span className="rotulo-temp">{t("Change stage", "Cambiar etapa")}</span></button>
+                  onClick={(e) => { e.stopPropagation(); setCambiarEtapa((v) => !v); }}>🔁 {t("Change stage", "Cambiar etapa")}</button>
               )}
               {/* «Marcar por…» (D-1145): marca de un toque las órdenes de una ciudad o de una tienda de recogida, para moverlas
                   juntas (arrastre, flechas o «#»), pasarlas a otro chofer o reprogramarlas con la barra de marcadas. */}

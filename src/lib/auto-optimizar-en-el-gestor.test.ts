@@ -33,7 +33,7 @@ describe("la auto-optimización al asignar (348) en el Gestor", () => {
       ["  const pasaAYa = async (origen: string, ids: readonly string[], destino: string) => {", ["  // ---- ARRASTRAR (D-456)"]],
       ["  const mergeSelectedLanes = async () => {", ["  // Create a temp driver"]],
       ["  const assignRouteToDriver = async (bucket: string, driver: string) => {", ["  // Delete a whole route/load"]],
-      ["  const clearLane = async (laneKey: string) => {", ["  // Friendly", "  const sueltaParadaYa"]],
+      ["  const clearLane = async (laneKey: string, quitar = false) => {", ["  // Friendly", "  const sueltaParadaYa"]],
       ["  const colocaEnElMejorLugar = async (laneKey: string) => {", ["  // ---- «Asignar a…» varios choferes (D-474)"]],
       ["  const guardaElReparto = async (r: Reparto): Promise<boolean> => {", []],
       ["  const mueveParadaYa = async (laneKey: string, indice: number, dir: -1 | 1) => {", ["  /** «Pasar a…» (D-443"]],

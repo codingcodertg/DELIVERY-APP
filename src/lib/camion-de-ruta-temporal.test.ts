@@ -23,7 +23,7 @@ describe("camión de una ruta temporal en el Gestor", () => {
     const e = cuerpo("const assignRouteToDriver = async", "const intercambiaRutas = async");
     expect(e.indexOf("await removeBucket(bucket)")).toBeLessThan(e.indexOf("await sueltaSuCamion(bucket)"));
     const u = cuerpo("const mergeSelectedLanes = async", "const addBucket =");
-    expect(u.indexOf("await removeBucket(...plan.removeBuckets)")).toBeLessThan(u.indexOf("await sueltaSuCamion(b)"));
+    expect(u.indexOf("await removeBucket(...seRetiran)")).toBeLessThan(u.indexOf("await sueltaSuCamion(b)"));
     const v = cuerpo("const clearLane = async", "const unavailableToday");
     expect(v.indexOf("await removeBucket(laneKey)")).toBeLessThan(v.indexOf("if (isBucket(laneKey)) await sueltaSuCamion(laneKey);"));
   });

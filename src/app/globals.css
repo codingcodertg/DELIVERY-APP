@@ -2019,16 +2019,21 @@ body .timetracker-module .wrap { padding-bottom: var(--hueco-de-ayuda); }
 /* La cabecera de cada ruta en la eficiente, en UNA fila (D-655): los botones (↶ ↷ 🔓 🧭 🗑 ⚙) solo con su icono; el rótulo
    queda en el `title`. Con el rótulo, el nombre y sus pastillas de aviso («sin medida», «se pasa…») no cabían a 1440 px. */
 .gestor-eficiente [data-tarjeta-de-ruta] .rotulo-del-boton { display: none; }
-/* La ruta sin chofer lleva más cosas («✏ Chofer temp», «Asignar ruta a…», «sin base»): para que siga en UNA fila, la brújula y
-   «Cambiar etapa» van solo con su icono, y por debajo de 1600 px también «sin base» y los dos selectores. Medido el 2026-12-29. */
+/* La ruta sin chofer y la del chofer temporal llevan más cosas (✏, «Asignar ruta a…», «sin base»): para que sigan en UNA fila, la
+   brújula va solo con su icono y, por debajo de 1600 px, «sin base» y los selectores se estrechan. «Cambiar etapa» conserva su
+   rótulo (el dueño no encontraba el botón sin él, 2026-12-30). */
 @media (min-width: 900px) {
   .gestor-eficiente [data-tarjeta-de-ruta][data-sin-chofer] .rotulo-temp { display: none; }
 }
+.temporal-corto { display: none; }
 @media (min-width: 900px) and (max-width: 1599px) {
-  .gestor-eficiente [data-tarjeta-de-ruta][data-sin-chofer] [data-sin-base] { max-width: 28px; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+  .gestor-eficiente [data-tarjeta-de-ruta][data-chofer-temporal] > :first-child { gap: 5px !important; }
+  .gestor-eficiente .temporal-largo { display: none; }
+  .gestor-eficiente .temporal-corto { display: inline; }
+  .gestor-eficiente [data-tarjeta-de-ruta]:is([data-sin-chofer], [data-chofer-temporal]) [data-sin-base] { max-width: 28px; overflow: hidden; text-overflow: clip; white-space: nowrap; }
   .gestor-eficiente [data-tarjeta-de-ruta][data-sin-chofer] [data-asigna-la-ruta] { width: 56px !important; padding: 6px 4px !important; }
-  .gestor-eficiente [data-tarjeta-de-ruta][data-sin-chofer] [data-marcar-por] { max-width: 52px !important; }
-  .gestor-eficiente [data-tarjeta-de-ruta][data-sin-chofer] [data-sin-orden-guardado] { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gestor-eficiente [data-tarjeta-de-ruta]:is([data-sin-chofer], [data-chofer-temporal]) [data-marcar-por] { max-width: 52px !important; }
+  .gestor-eficiente [data-tarjeta-de-ruta]:is([data-sin-chofer], [data-chofer-temporal]) [data-sin-orden-guardado] { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Un botón por fila al lado del número (OrdersTable `accionDeFila`, D-409: «Recibir» en Recepción). */

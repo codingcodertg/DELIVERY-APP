@@ -2,6 +2,7 @@
 
 import { MarcaContraGpsDeLaOrden } from "@/components/MarcaContraGps";
 import { soloActivos } from "@/lib/baja";
+import { choferesTemporales } from "@/lib/chofer-temporal";
 import { useContextoDeAyuda } from "@/lib/ayuda-ubicacion-hook";
 import { contextoDeOrden } from "@/lib/ayuda-contextos";
 import { lugarDeLaDireccion, lugaresParaEntregarEn } from "@/lib/entregar-en-tienda";
@@ -340,6 +341,8 @@ export function OrderModal({
   const [motivoDeSalto, setMotivoDeSalto] = useState("");
   // D-1213: el admin, al «Marcar entregada ya», puede decir QUÉ DÍA (uno anterior) y QUÉ CHOFER la entregó.
   const [diaDeEntrega, setDiaDeEntrega] = useState("");
+  // Los choferes sin cuenta (Gestor de rutas) se eligen aquí como los demás (D-NEXT).
+  const temporales = useMemo(() => choferesTemporales(settings.route_buckets, users), [settings.route_buckets, users]);
   const [choferDeEntrega, setChoferDeEntrega] = useState("");
   const [redeliverCharge, setRedeliverCharge] = useState("");
   /** Cuántos pallets faltan por entregar (D-618): la carga nueva se crea con ese tamaño. */
@@ -3530,7 +3533,7 @@ export function OrderModal({
                 <div className="section-label">{t("Warehouse / Preparing", "Almacén / Preparación")}</div>
                 <div className="grid g2">
                   <Txt label={t("Actual Pallets (warehouse)", "Pallets Reales (almacén)")} type="number" val={d.actual_pallets ?? ""} on={(v) => set("actual_pallets", v === "" ? null : Number(v))} disabled={!whFields} placeholder={d.est_pallets != null ? t(`est. ${d.est_pallets}`, `est. ${d.est_pallets}`) : ""} />
-                  <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={driverNames(users)} on={(v) => set("assigned_driver", v)} disabled={!adminFields || sinMaterial} placeholder={t("Unassigned", "Sin asignar")} />
+                  <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={[...driverNames(users), ...temporales]} labels={Object.fromEntries(temporales.map((n) => [n, `${n} ${t("(temp)", "(temporal)")}`]))} on={(v) => set("assigned_driver", v)} disabled={!adminFields || sinMaterial} placeholder={t("Unassigned", "Sin asignar")} />
                 </div>
                 {(() => {
                   const v = palletVariance(d);
@@ -3692,6 +3695,7 @@ export function OrderModal({
                     {soloActivos(users).filter((u) => u.role === "driver" && u.full_name && u.full_name !== existing.assigned_driver)
                       .sort((a, b) => a.full_name.localeCompare(b.full_name))
                       .map((u) => <option key={u.id} value={u.full_name}>{u.full_name}</option>)}
+                    {temporales.filter((n) => n !== existing.assigned_driver).map((n) => <option key={n} value={n}>{n} {t("(temp)", "(temporal)")}</option>)}
                   </select>
                 </label>
               </div>

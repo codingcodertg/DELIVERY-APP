@@ -259,12 +259,12 @@ describe("1 · lo ya hecho SIGUE en la lista de su chofer (D-433 lo contaba sin 
       expect(llamada).toContain("pasaFiltro, soloUnChofer: soloAlgunos(filtroChofer), enfocado: focused, atenuada: isDim,");
     });
     it("«Vaciar» no se lleva lo ya recogido o entregado", () => {
-      const vaciar = trozo("const clearLane = async (laneKey: string) => {", "// Drivers on vacation/sick/maintenance");
+      const vaciar = trozo("const clearLane = async (laneKey: string, quitar = false) => {", "// Drivers on vacation/sick/maintenance");
       expect(vaciar).toContain('const stops = deliveries.filter((d) => (d.assigned_driver || "") === laneKey && !ETAPAS_HECHAS.has(d.stage) && delDia.has(d.id));');
       expect(vaciar).not.toContain("across ALL dates");
     });
     it("D-1144: «Vaciar» escribe cada orden UNA vez (estaba dos) y de 6 en 6, no todas a la vez", () => {
-      const vaciar = trozo("const clearLane = async (laneKey: string) => {", "// Drivers on vacation/sick/maintenance");
+      const vaciar = trozo("const clearLane = async (laneKey: string, quitar = false) => {", "// Drivers on vacation/sick/maintenance");
       expect(vaciar.split("updateDelivery(d.id, { assigned_driver: null, route_seq: null, load_no: null })").length - 1).toBe(1);
       expect(vaciar.split("addNote(d.id, `Unassigned (was ${laneKey})`)").length - 1).toBe(1);
       expect(vaciar.split("removeBucket(laneKey)").length - 1).toBe(1);
@@ -446,7 +446,7 @@ describe("7 · ↶ Deshacer / ↷ Rehacer a la vista en la tarjeta de cada ruta"
     expect(pasar).toContain("despues[id] = { ...antes[id], assigned_driver: destino, route_seq: null, load_no: null };");
     expect(pasar).toContain("[origen, destino], antes, despues);");
     expect(pagina).toContain("if (v) void pasaA(u.key, ordenesDeLaFila, v);");
-    const vaciar = trozo("const clearLane = async (laneKey: string) => {", "// Drivers on vacation/sick/maintenance");
+    const vaciar = trozo("const clearLane = async (laneKey: string, quitar = false) => {", "// Drivers on vacation/sick/maintenance");
     expect(vaciar).toContain("const antes = fotoDe(stops.map(aParadaDelGantt));");
     expect(vaciar).toContain("[id, { ...e, assigned_driver: null, route_seq: null, load_no: null }]");
     expect(vaciar).toContain("await anotaMovimiento({ en: `Clear ${nombreDeLaRuta}`, es: `Vaciar ${nombreDeLaRuta}` }, [laneKey], antes, despues);");
@@ -470,7 +470,7 @@ describe("8 · sin el texto de sobra en la tarjeta de cada ruta («remueve todo 
     // Ahora sale justo cuando la ruta no tiene base de verdad (`tiendaBaseDe`): ni en Ajustes ni en el perfil.
     expect(pagina).toContain('{!tiendaBaseDe(u.key) && stops.length > 0 && ( <span className="sema" data-sin-base tabIndex={0}');
     const pastilla = trozo("<span className=\"sema\" data-sin-base", "</span>");
-    expect(pastilla).toContain("title={t( \"This driver has no base store (Settings → Routes) nor a home store (Users), so the route can't be anchored to a base");
+    expect(pastilla).toContain(": t( \"This driver has no base store (Settings → Routes) nor a home store (Users), so the route can't be anchored to a base");
     expect(pastilla).toContain('⚠ {t("no base", "sin base")}');
   });
   it("«sin orden guardado» también es una pastilla; la ayuda de arrastrar, el `title` de la cabecera de la tabla; la del mapa, un ⓘ", () => {
