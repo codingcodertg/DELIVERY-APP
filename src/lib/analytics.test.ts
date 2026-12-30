@@ -50,9 +50,16 @@ describe("computeKpis", () => {
 
   it("counts a delivery completed after its date as late", () => {
     const k = computeKpis([
-      mkDelivery({ stage: "delivered", delivery_date: "2020-01-01", updated_at: "2020-01-05T10:00:00Z" }),
+      mkDelivery({ stage: "delivered", delivery_date: "2020-01-01", pod_delivered_at: "2020-01-05T10:00:00Z", updated_at: "2020-01-05T10:00:00Z" }),
     ]);
     expect(k.onTimePct).toBe(0);
+  });
+
+  it("marcada días después por la oficina, sin hora de entrega: no se juzga, ni en el panel ni al chofer (D-NEXT)", () => {
+    const d = mkDelivery({ assigned_driver: "Temp Juan", order_type: "Customer", stage: "delivered", delivery_date: "2020-01-01", pod_delivered_at: null, updated_at: "2020-01-05T10:00:00Z" });
+    expect(computeKpis([d])).toMatchObject({ delivered: 1, onTimePct: null });
+    expect(driverKpis([d], () => 0)[0]).toMatchObject({ delivered: 1, onTimePct: null });
+    expect(deliveryTrend([d], "2020-01-01", "2020-01-01")[0]).toMatchObject({ delivered: 1, onTimePct: null });
   });
 });
 

@@ -35,7 +35,7 @@ const ms = (iso: string | null | undefined) => { const n = Date.parse(iso ?? "")
 
 /**
  * Desde cuándo una foto puede ser de ESTA entrega: lo último entre la recogida y una entrega anterior que se deshizo
- * (deshacer deja un evento `picked_up` y no borra `pod_delivered_at`). `null`: no se sabe, y entonces ninguna vale.
+ * (deshacer deja un evento `picked_up`; desde D-NEXT también vacía `pod_delivered_at`, que en órdenes de antes puede seguir puesta). `null`: no se sabe, y entonces ninguna vale.
  */
 function desdeCuando(d: Pick<Delivery, "pickup_gps_at" | "pod_delivered_at">, eventos: readonly EventoMinimo[]): number | null {
   const recogidas = [ms(d.pickup_gps_at), ...eventos.filter((e) => e.kind === "picked_up").map((e) => ms(e.created_at))].filter((n): n is number => n != null);

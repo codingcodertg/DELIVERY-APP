@@ -2,6 +2,8 @@
 
 import { faltaFacturaAlAgendar, faltaParaAprobarLaSO, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
 import { porQueNoSeProgramaSinMaterial } from "./pendiente-de-material";
+import { dejaEnSuDia, diaAlMarcarEntregada, loQueSeVacia, marcaLaOficina } from "./dia-de-la-entrega";
+import { hoyCentral } from "./hoy-central";
 import { notaDeArrastre, planDeFechaDelRelevo } from "@/lib/relevo-fechas";
 import { puestoEn, type Numeracion } from "@/lib/mover-parada";
 import { esDeLaOrden, pideEnUnaOrden } from "@/lib/customers/abrir-trato";
@@ -2099,7 +2101,10 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         if (espera) { notify(espera[lang]); return false; }
       }
       const fechaAuto = fechaAlRecoger(current, stage, extra);
-      const patch: Partial<Delivery> = { stage, ...extra, ...fechaAuto };
+      const patch: Partial<Delivery> = { stage, ...extra, ...fechaAuto, ...loQueSeVacia(current, stage, extra, realRole) };
+      // La oficina la marca: se queda en su día programado (473). El chofer, con su cuenta, como siempre: el día real.
+      const diaDeOficina = current && current.stage !== "delivered" && stage === "delivered" && marcaLaOficina(realRole)
+        ? diaAlMarcarEntregada(current.delivery_date, hoyCentral()) : null;
       if (stage === "approved") {
         patch.approved_by = me?.id ?? null;
         patch.approved_at = new Date().toISOString();
@@ -2108,6 +2113,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // Teaching mode: apply the stage change to the local overlay only.
       if (teaching) {
         anota();
+        if (diaDeOficina) patch.delivery_date = diaDeOficina;
         setOverlay((o) => {
           if (o.created.some((c) => c.id === id)) {
             return { ...o, created: o.created.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
@@ -2165,6 +2171,14 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         return false;
       }
       anota();
+      if (diaDeOficina) {
+        const queda = await dejaEnSuDia({
+          leeDia: () => supabase.from("deliveries").select("delivery_date").eq("id", id).maybeSingle(),
+          ponDia: (dia) => supabase.from("deliveries").update({ delivery_date: dia }).eq("id", id).eq("stage", "delivered").select("id"),
+        }, diaDeOficina, !!patch.pod_delivered_at);
+        patch.delivery_date = queda;
+        if (queda !== diaDeOficina) notify(lang === "es" ? `Entregada, pero su fecha quedó en ${queda}.` : `Delivered, but its date stayed on ${queda}.`);
+      }
       setDeliveries((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       // The stage itself is saved above — that's what the caller is waiting on.
       // The audit entry and the notification fan-out are two more round trips

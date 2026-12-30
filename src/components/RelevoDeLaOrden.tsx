@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data-provider";
+import { choferesTemporales } from "@/lib/chofer-temporal";
 import { esIntertiendaCliente } from "@/lib/intertienda-cliente";
 import { TEXTO_DEL_TRASLADO } from "@/lib/gestor/tipo-en-el-gestor";
 import { usePrefs } from "@/lib/prefs";
@@ -159,7 +160,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
   // Quien decide de verdad sigue siendo `deshacer_relevo`, en la base.
   const pasosParaDecidir: readonly { relay_step?: number | null; stage?: string | null; delivery_name?: string | null }[] = pasos.length > familia.length ? pasos : familia;
   const avisos = esRelevo ? avisosDeRelevo(familia) : [];
-  const choferes = driverNames(users);
+  const choferes = [...driverNames(users), ...choferesTemporales(settings.route_buckets, users)];
 
   return (
     <span className={compacto ? "accion-de-fila" : undefined} data-relevo-de-la-orden onClick={(e) => e.stopPropagation()}>

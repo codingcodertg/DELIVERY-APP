@@ -55217,3 +55217,15 @@ El dueño: «ni asignarle camion a este driver». El camión del día iba solo p
 - Una ruta no es una persona: su camión sale en el mapa de camiones de quien planifica, pero nunca como posición ni rastro de un chofer.
 - Sin la 472, todo como antes: no se ofrece camión en rutas temporales.
 - **Límite:** Ctrl+Z tras vaciar devuelve las órdenes, no el camión.
+
+## D-NEXT · Marcada por la oficina, la orden se queda en su día programado; y el chofer temporal es un chofer (2026-12-30, migración 473, sin aplicar)
+
+El dueño: «si le marco como entregada que se marque en el dia que estaba programada no el dia que se puso delivered» y «me sigue tratando a [un chofer temporal] como una ruta y no como un driver». Una orden entregada un día, deshecha y reprogramada al siguiente, volvía al primero al marcarla: deshacer dejaba la hora de la primera entrega y la base usaba esa.
+
+- **Quién marca decide el día.** La oficina: el programado; sin fecha o a futuro, hoy. El propio chofer con su cuenta: el día real, como hasta ahora. En la base lo dice `auth.uid()` contra `profiles`. Cambia 219/222 solo para lo que marca la oficina.
+- **La oficina no pone hora de entrega.** La del clic contaría tarde al chofer y le encendería el GPS. «Entregada el …» (D-1213) sigue poniendo la suya. El Panel y los reportes tampoco juzgan la puntualidad de una sin hora marcada después de su día: usaban la hora del clic.
+- **Sin la 473**, la app corrige la fecha con una segunda escritura. No puede si la oficina llena la prueba de entrega, ni si alguien que no es admin marca una de un día cerrado: la orden queda en hoy y se avisa.
+- **Deshacer una entrega** vacía la hora y la dirección donde se dejó. Firma, quien recibió, fotos y GPS se quedan (D-361).
+- **Chofer temporal:** «Route N» / «Ruta N» es una ruta sin chofer; cualquier otro nombre de esa lista es una persona (`chofer-temporal.ts`). Sale en los menús con los choferes, tiene ⇄, y vaciar, unir o pasar su ruta no lo quita de la lista: solo la ✕ del panel, y no si le quedan órdenes. Sigue sin cuenta: ni «Mi ruta», ni avisos, ni posición.
+- **«Cambiar etapa»** recupera su rótulo; «Chofer temp» queda en ✏.
+- **Pendiente:** la tienda base de un chofer temporal; la de un chofer va por su perfil y él no tiene. Hace falta guardarla por nombre.

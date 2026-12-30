@@ -1,6 +1,6 @@
 # CI de cada PR a main — la puerta que sustituye al "yo ya lo corri en mi maquina".
 #
-# Corre exactamente los tres pasos del flujo de CLAUDE.md, en el mismo orden:
+# Corre los mismos pasos del flujo de CLAUDE.md, A LA VEZ (tipos y las pruebas en 4 grupos), y un cierre que exige todos:
 #   1. npx tsc --noEmit
 #   2. npx vitest run   (reporta "pasados | saltados"; los saltados NO fallan)
 #   3. npx next build   (mas estricto que dev)
@@ -28,6 +28,12 @@ on:
       - "**/*.md"
       - "docs/**"
       - "*.png"
+  # Solo para dejar node_modules en la caché de main: la de un PR no la ven los demás, y cada uno pagaba npm ci.
+  push:
+    branches: [main]
+    paths:
+      - "package-lock.json"
+      - ".github/workflows/ci.yml"
   # Permite correrlo a mano sobre cualquier rama desde la pestana Actions.
   workflow_dispatch:
 
@@ -39,26 +45,54 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # --- PLACEHOLDERS. No son secretos y no apuntan a nada real. ---
+  # Un proyecto Supabase que no existe: el build solo necesita que la URL
+  # parsee y que la llave tenga forma de JWT. Nada en CI hace una peticion.
+  NEXT_PUBLIC_SUPABASE_URL: https://placeholder-ci.supabase.co
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.ci-placeholder-not-a-real-key.ci-placeholder-signature
+  # El resto (GOOGLE_MAPS_API_KEY, RINGCENTRAL_*, TWILIO_*, RESEND_*,
+  # SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, NOTION_TOKEN, JOBS_SECRET,
+  # WAREHOUSE_*) se deja VACIO a proposito: el codigo ya trata su ausencia
+  # como "proveedor apagado", que es justo lo que queremos en CI.
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
-  verify:
-    name: tsc · vitest · build
-    # Borradores fuera (minutos: el repo pasa a privado, 2000 min/mes gratis). A mano siempre corre.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+  cache:
+    name: caché de main
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    steps:
+      - name: Checkout
+        # Fijado a SHA (v4 = 11d5960a…, resuelto con git ls-remote). Dependabot sube el SHA y el comentario.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-    env:
-      # --- PLACEHOLDERS. No son secretos y no apuntan a nada real. ---
-      # Un proyecto Supabase que no existe: el build solo necesita que la URL
-      # parsee y que la llave tenga forma de JWT. Nada en CI hace una peticion.
-      NEXT_PUBLIC_SUPABASE_URL: https://placeholder-ci.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.ci-placeholder-not-a-real-key.ci-placeholder-signature
-      # El resto (GOOGLE_MAPS_API_KEY, RINGCENTRAL_*, TWILIO_*, RESEND_*,
-      # SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, NOTION_TOKEN, JOBS_SECRET,
-      # WAREHOUSE_*) se deja VACIO a proposito: el codigo ya trata su ausencia
-      # como "proveedor apagado", que es justo lo que queremos en CI.
-      NEXT_TELEMETRY_DISABLED: "1"
+      - name: Node 24 (la version con la que se desarrolla)
+        # Fijado a SHA (v4 = 49933ea5…, resuelto con git ls-remote).
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
 
+      # node_modules en caché por lockfile + versión de Node: con acierto se salta npm ci (~1 min por corrida).
+      - name: Caché de node_modules
+        id: nm
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - name: Instalar dependencias (npm ci, exacto al lockfile)
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci
+
+  # Borradores fuera (minutos: el repo pasa a privado, 2000 min/mes gratis). A mano siempre corre.
+  tipos:
+    name: tipos
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         # Fijado a SHA (v4 = 11d5960a…, resuelto con git ls-remote). Dependabot sube el SHA y el comentario.
@@ -87,6 +121,40 @@ jobs:
       - name: Tipos — npx tsc --noEmit
         run: npx tsc --noEmit
 
+  pruebas:
+    name: pruebas ${{ matrix.grupo }}/4
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Un grupo que falla no esconde lo que falle en los demás.
+      fail-fast: false
+      matrix:
+        grupo: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        # Fijado a SHA (v4 = 11d5960a…, resuelto con git ls-remote). Dependabot sube el SHA y el comentario.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Node 24 (la version con la que se desarrolla)
+        # Fijado a SHA (v4 = 49933ea5…, resuelto con git ls-remote).
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      # node_modules en caché por lockfile + versión de Node: con acierto se salta npm ci (~1 min por corrida).
+      - name: Caché de node_modules
+        id: nm
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - name: Instalar dependencias (npm ci, exacto al lockfile)
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci
+
       # ---------------------------------------------------------------- 2/3
       # Vitest ya sale con codigo != 0 si algo falla; los saltados NO fallan
       # (es el comportamiento por defecto y lo queremos: los 3 tests de PDFs
@@ -97,7 +165,7 @@ jobs:
       - name: Pruebas — npx vitest run
         run: |
           set -o pipefail
-          npx vitest run 2>&1 | tee vitest-output.txt
+          npx vitest run --shard=${{ matrix.grupo }}/4 2>&1 | tee vitest-output.txt
 
       - name: Resumen de pruebas (pasados | saltados)
         if: always()
@@ -105,7 +173,7 @@ jobs:
           line="$(grep -E '^\s*Tests\s+' vitest-output.txt | tail -1 || true)"
           files="$(grep -E '^\s*Test Files\s+' vitest-output.txt | tail -1 || true)"
           {
-            echo "### Pruebas"
+            echo "### Pruebas, grupo ${{ matrix.grupo }} de 4"
             echo ""
             if [ -n "$line" ]; then
               echo '```'
@@ -119,12 +187,40 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  build:
+    name: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        # Fijado a SHA (v4 = 11d5960a…, resuelto con git ls-remote). Dependabot sube el SHA y el comentario.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Node 24 (la version con la que se desarrolla)
+        # Fijado a SHA (v4 = 49933ea5…, resuelto con git ls-remote).
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      # node_modules en caché por lockfile + versión de Node: con acierto se salta npm ci (~1 min por corrida).
+      - name: Caché de node_modules
+        id: nm
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - name: Instalar dependencias (npm ci, exacto al lockfile)
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci
+
       # ---------------------------------------------------------------- 3/3
       # En cada PR el build ya lo hace la preview de Vercel (check «Vercel», mismo next build), así que aquí solo corre
       # a mano (workflow_dispatch): eran ~3 de los ~8 min de cada corrida. OJO: Vercel ignora errores de tipos en su
       # build (next.config.mjs, enVercel), por eso tsc se queda aquí arriba.
       - name: Caché de .next/cache
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .next/cache
@@ -132,5 +228,23 @@ jobs:
           restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
 
       - name: Build — npx next build
-        if: github.event_name == 'workflow_dispatch'
         run: npx next build
+
+  # El check que se mira antes de fusionar. Verde solo si TODO lo que tocaba correr salió bien: un grupo cancelado o saltado no cuenta como bueno.
+  verify:
+    name: tsc · vitest · build
+    needs: [tipos, pruebas, build]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Todo en verde
+        env:
+          TIPOS: ${{ needs.tipos.result }}
+          PRUEBAS: ${{ needs.pruebas.result }}
+          BUILD: ${{ needs.build.result }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          echo "tipos=$TIPOS pruebas=$PRUEBAS build=$BUILD"
+          [ "$TIPOS" = success ] && [ "$PRUEBAS" = success ] || exit 1
+          if [ "$EVENTO" = workflow_dispatch ]; then [ "$BUILD" = success ] || exit 1; fi
