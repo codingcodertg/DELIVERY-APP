@@ -4,6 +4,7 @@ import { todayISO } from "@/lib/utils";
 import { sinCostoDeEntrega } from "@/lib/tarifa-minima";
 import type { OrderTypeRules } from "@/lib/required";
 import { conteoDeFotos } from "@/lib/columnas-de-la-lista";
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 
 // ============================================================
 // What is quietly going wrong right now.
@@ -60,7 +61,7 @@ export function overdueUnassigned(deliveries: Delivery[], today: string = todayI
  * they aren't orders yet.
  */
 export function missingPin(deliveries: Delivery[]): Delivery[] {
-  return deliveries.filter((d) => PLANNABLE.includes(d.stage) && d.delivery_lat == null);
+  return deliveries.filter((d) => PLANNABLE.includes(d.stage) && d.delivery_lat == null && !recogeElCliente(d));
 }
 
 /**
@@ -124,7 +125,7 @@ export function noFeeCharged(deliveries: Delivery[], reglas?: OrderTypeRules): D
   return deliveries.filter((d) =>
     // Una devolución (440) no es una venta y nunca lleva tarifa: la única excepción a D-148.
     // Y desde el 2026-12-28 tampoco el stock para tienda ni un Transfer: no llevan costo de entrega (dueño).
-    BILLABLE.includes(d.stage) && !esDevolucion(d) && !sinCostoDeEntrega(d.order_type, reglas) &&
+    BILLABLE.includes(d.stage) && !esDevolucion(d) && !sinCostoDeEntrega(d.order_type, reglas) && !recogeElCliente(d) &&
     (d.delivery_fee == null || Number(d.delivery_fee) === 0));
 }
 

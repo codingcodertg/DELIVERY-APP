@@ -30,7 +30,7 @@ export const ETAPAS_SIN_CUPO = ["canceled", "rejected", "draft", "pending_materi
 export type PerfilDeChofer = { id: string; nombre: string; maxOrdenes: number; maxMillas: number };
 export type Cupo = { ordenes: number; millas: number; minutos: number };
 export type FilaParaCupo = {
-  id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null; route_miles?: number | string | null;
+  id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null; route_miles?: number | string | null; customer_pickup?: boolean | null;
   /** Para el condado (375): tienda de recogida y la que vendió. */
   pickup_name?: string | null; store?: string | null;
 };
@@ -83,7 +83,7 @@ export function usadoDelDia(filas: readonly FilaParaCupo[], fecha: string, exclu
   for (const x of filas) {
     if ((x.delivery_date ?? "").slice(0, 10) !== fecha) continue;
     if (excluir && x.id === excluir) continue;
-    if (x.is_training) continue;
+    if (x.is_training || x.customer_pickup) continue; // la que recoge el cliente no usa camión (474)
     if ((ETAPAS_SIN_CUPO as readonly string[]).includes(x.stage ?? "")) continue;
     const c = cargaDeOrden(x);
     u.ordenes += 1; u.millas += c.millas; u.minutos += c.minutos;

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PastillaDeRegreso } from "@/components/CambioConRegreso";
 import { PastillaDeDevolucion } from "@/components/PastillaDeDevolucion";
 import { esDevolucion, facturaDeLaDevolucion } from "@/lib/devolucion-etiqueta";
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 import { createPortal } from "react-dom";
 import { stageLabel, stageShort } from "@/lib/constants";
 import { fmtCaptura } from "@/lib/fecha-de-captura";
@@ -201,6 +202,7 @@ export const ORDER_COLUMNS: OrderColumn[] = [
     filterLabel: (v) => (v == null ? "—" : fmtMoney(Number(v))),
     cell: (d, { t, reglas }) => {
       if (!Number(d.delivery_fee) && sinCostoDeEntrega(d.order_type, reglas)) return "—"; // stock para tienda y Transfer no llevan costo
+      if (recogeElCliente(d) && !Number(d.delivery_fee)) return "—"; // 474: la recoge el cliente, no hay entrega que cobrar
       if (esDevolucion(d)) return "—"; // 440: una devolución no se cobra; no es una tarifa que falte
       if (d.delivery_fee == null) return <span className="no-fee">🚩 {t("NO FEE", "SIN TARIFA")}</span>;
       if (Number(d.delivery_fee) === 0) return <span className="no-fee">🚩 {fmtMoney(0)}</span>;

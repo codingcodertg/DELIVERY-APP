@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { errorAlCliente } from "@/lib/api-error";
+import { leeConOpcionales } from "@/lib/columnas-opcionales";
 import { ocupadasPorVentana, reglasDeAprobacion, type FilaDeCupo } from "@/lib/aprobacion-por-hora-y-cupo";
 
 /**
@@ -26,9 +27,8 @@ export async function GET(req: Request) {
   // `*` y no la columna: sin la migración 190 la columna no existe, y pedirla por nombre rompería la lectura.
   const { data: ajustes } = await admin.from("settings").select("*").eq("id", 1).maybeSingle();
   const reglas = reglasDeAprobacion((ajustes as { approval_rules?: never } | null)?.approval_rules);
-  const { data, error } = await admin.from("deliveries")
-    .select("id, store, delivery_windows, stage, is_training")
-    .eq("delivery_date", fecha); // todas: «todo el día» las suma (D-712)
+  const { data, error } = await leeConOpcionales<unknown[] | null>((columnas) => admin.from("deliveries").select(columnas)
+    .eq("delivery_date", fecha), "id, store, delivery_windows, stage, is_training", ["customer_pickup"]); // todas: «todo el día» las suma (D-712)
   if (error) return errorAlCliente("cupo-de-la-manana", error, 500);
   return NextResponse.json({ ocupadas: ocupadasPorVentana((data ?? []) as FilaDeCupo[], reglas, excluir) });
 }

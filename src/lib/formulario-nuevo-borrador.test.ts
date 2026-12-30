@@ -17,8 +17,8 @@ const soLlena = (): PestanaSO => ({ ...pestanaVacia(), delivery_date: "2026-12-0
 
 describe("tipos de orden", () => {
   it("son los seis de Roberto; solo los dos de cliente tienen ficha propia", () => {
-    expect(TIPOS_NUEVOS.map((x) => x.texto.en)).toEqual(["Customer Invoice", "Customer Sales Order", "Transfer", "For Stock from Store", "Supplier", "Other"]);
-    expect(TIPOS_NUEVOS.filter((x) => x.fichaPropia).map((x) => x.valor)).toEqual(["customer_invoice", "customer_sales_order"]);
+    expect(TIPOS_NUEVOS.map((x) => x.texto.en)).toEqual(["Customer Invoice", "Sales Order for Delivery", "Sales Order for Customer Pickup", "For Stock from Store", "Transfer", "Supplier", "Other"]);
+    expect(TIPOS_NUEVOS.filter((x) => x.fichaPropia).map((x) => x.valor)).toEqual(["customer_invoice", "customer_sales_order", "customer_pickup"]);
   });
 });
 

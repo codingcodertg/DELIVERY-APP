@@ -128,6 +128,9 @@ export interface Delivery {
   /** Fecha tentativa de una Customer Sales Order (392, SOP 2026-12-10): solo informa al cliente/oficina; NO programa, no
    *  cuenta para cupo ni rutas. Se enseña en la ficha y como sugerencia al agendar cuando llega el material. */
   tentative_date?: string | null;
+  /** 474: el cliente la RECOGE en la tienda («Sales Order for Customer Pickup»). Se lee con `recogeElCliente`. Opcional: una base
+   *  sin la 474 no la trae, y entonces el tipo no se ofrece. */
+  customer_pickup?: boolean;
   relay_step?: number | null;
 
   stage: Stage;

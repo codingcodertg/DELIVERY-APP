@@ -31,10 +31,11 @@ import { aprobacionAlGuardar, aprobacionDeLaSOAlCrear } from "@/lib/aprueba-la-o
 import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
 import { pareceSalesOrder, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import {
-  estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
+  estadoDeLlegada, etapaDeLaFacturaAlCrear, etiquetaDeLaSO, facturaVacia, faltaParaAgendarAlLlegar, llevaSO, faltanEnLaFactura, faltanEnLaSO, filasAlGuardar, obligatoriosDeLaFactura, OBLIGATORIOS_DE_LA_SO,
   ordenesDeVentaDe, pestanaVacia, porQueNoSeAgenda, TIPOS_NUEVOS, todoLoQueFalta, type Factura, type PestanaSO, type TipoNuevo,
 } from "@/lib/formulario-nuevo-borrador";
 import { avisoDeProblemas, avisoDeSOFallida, conSuMotivo, creaFacturaConSusSO, problemasDeLasSO } from "@/lib/alta-con-sus-so";
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 import type { Delivery, Profile } from "@/lib/types";
 
 /**
@@ -74,7 +75,9 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const idioma = lang === "es" ? "es" : "en";
   const tiendas = useMemo(() => settings.stores ?? [], [settings.stores]);
   const direccionDe = (nombre: string) => tiendas.find((x) => x.name === nombre)?.address ?? "";
-  const esSO = tipo === "customer_sales_order";
+  const esSO = llevaSO(tipo);
+  // El cliente la recoge en la tienda a donde llegan las SO (474): sin dirección, fecha tentativa, tarifa ni pin.
+  const recoge = tipo === "customer_pickup";
   // La tienda del vendedor (a donde llegan las SO). Un admin sin tienda: la que vende (Store sold from del primer paso).
   const [tiendaVende, setTiendaVende] = useState(semilla.store ?? "");
   const miTienda = (me.store ?? "").trim() || tiendaVende.trim();
@@ -83,11 +86,11 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
     const base = facturaVacia();
     const tienda = semilla.store ?? "";
     // Sales Order: lo del cliente sale de la tienda del vendedor (ahí llega el material de las SO).
-    const recoge = esSO && miTienda ? miTienda : (semilla.pickup_name ?? tienda);
+    const sale = esSO && miTienda ? miTienda : (semilla.pickup_name ?? tienda);
     return {
       ...base,
       store: tienda,
-      pickup_name: recoge, pickup_address: semilla.pickup_address ?? direccionDe(recoge),
+      pickup_name: sale, pickup_address: semilla.pickup_address ?? direccionDe(sale),
       delivery_address: semilla.delivery_address ?? "",
       delivery_fee: semilla.delivery_fee == null ? "" : String(semilla.delivery_fee),
       pin: semilla.delivery_lat != null && semilla.delivery_lng != null ? [semilla.delivery_lat, semilla.delivery_lng] : null,
@@ -150,7 +153,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
   const sugerida = suggestDeliveryFee({ delivery_address: f.delivery_address, route_miles: f.route_miles, delivery_lat: f.pin?.[0], delivery_lng: f.pin?.[1] }, settings);
   const zona = zonaDecidida(sugerida, f.route_miles, t, sugerida.zoneSource === "pin" && f.pin ? (f.pin_source === "geocoded" ? "geocoded" : "manual") : null);
   const descuento = ofreceDescuento(me.role, f.store, tiendas) ? sugerida.discount : null;
-  const bajoMinimo = bloqueoPorTarifaMinima({ rol: me.role, tienda: f.store, tiendas, tipo: tipoCliente, reglas: settings.order_type_rules, tarifa: f.delivery_fee === "" ? null : Number(f.delivery_fee) });
+  const bajoMinimo = recoge ? null : bloqueoPorTarifaMinima({ rol: me.role, tienda: f.store, tiendas, tipo: tipoCliente, reglas: settings.order_type_rules, tarifa: f.delivery_fee === "" ? null : Number(f.delivery_fee) });
 
   const faltaF = new Set(faltanEnLaFactura(f, tipo));
   const reqF = new Set(obligatoriosDeLaFactura(tipo));
@@ -222,7 +225,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       // Los mismos avisos que la ficha de siempre (matriz 2026-12-07), con la misma función: cada SO nace enviada
       // (como «Crear» en la ficha) y la factura avisa al salir del borrador. Un borrador no avisa de nada.
       const avisa = (antes: Delivery | null, despues: Delivery) =>
-        void pushNotifs(avisosAlGuardarOrden({ antes, despues, descuento: sugerida.discount, users, actorId: me.id, tiendas: settings.stores }));
+        void pushNotifs(avisosAlGuardarOrden({ antes, despues, descuento: recoge ? null : sugerida.discount, users, actorId: me.id, tiendas: settings.stores }));
       for (const fila of filasSO) avisa(null, fila);
       // Cada SO va a aprobación («Pending Approval»), o nace aprobada si la hizo la oficina completa (`aprueba-la-oficina`). La factura de una Sales Order ya no se queda en borrador: entra en
       // Pending Material (392) y espera sus SO; pasa sola a Programmed cuando se entregan. Sin SO (Customer Invoice), como antes.
@@ -317,7 +320,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
               )}
             </div>
           </div>
-          {esSO && (
+          {esSO && !recoge && (
             <div className="fn-g fn-g2" data-fecha-tentativa>
               <Campo label={t("Tentative date (optional)", "Fecha tentativa (opcional)")}>
                 <input type="date" data-campo="tentative_date" value={f.tentative_date} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} onChange={(e) => setFac("tentative_date", e.target.value)} />
@@ -342,12 +345,12 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
             {fac("contact", t("Contact name", "Nombre de contacto"))}
             {fac("delivery_phone", t("Phone number", "Número de teléfono"), "tel")}
           </div>
-          <div className="fn-g fn-g-tarifa">
+          <div className={recoge ? "fn-g fn-g2" : "fn-g fn-g-tarifa"}>
             {lista(t("Store sold from", "Vendido desde"), f.store, (v) => { setFac("store", v); setTiendaVende(v); }, reqF.has("store"), marca(faltaF.has("store")))}
-            {fac("delivery_fee", t("Delivery fee ($)", "Costo de entrega ($)"), "number")}
+            {!recoge && fac("delivery_fee", t("Delivery fee ($)", "Costo de entrega ($)"), "number")}
             {fac("est_pallets", t("Total Pallets", "Pallets totales"), "number")}
           </div>
-          {f.delivery_address.trim() && (
+          {!recoge && f.delivery_address.trim() && (
             <div className="fn-tarifa" data-tarifa>
               <PastillaDeZona zona={zona} t={t}>
                 {zona.city && <span className="hint" style={{ margin: 0 }}>{zona.city}</span>}
@@ -359,6 +362,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
                 : <div className="hint">{t("Go back to the first screen to calculate the route and price it by miles.", "Vuelva a la primera pantalla para calcular la ruta y cotizar por millas.")}</div>}
             </div>
           )}
+          {recoge ? <RecogeEnLaTienda tienda={miTienda} direccion={direccionDe(miTienda)} t={t} /> : (<>
           <div className="fn-g fn-g2">
             {lista(t("Pickup warehouse", "Almacén de recolección"), f.pickup_name, (v) => setF((p) => ({ ...p, pickup_name: v, pickup_address: direccionDe(v) })), true, marca(faltaF.has("pickup_name")))}
             {fac("pickup_address", t("Pickup Address", "Dirección de recolección"))}
@@ -368,6 +372,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           </div>
           <PinDelMapa pin={f.pin} fuente={f.pin_source} abierto={verMapa} setAbierto={setVerMapa} tiendas={marcadores}
             onPin={(p) => setF((x) => ({ ...x, pin: p, pin_source: p ? "manual" : null }))} t={t} />
+          </>)}
           <Campo label={t("Notes", "Notas")}><textarea value={f.notes} onChange={(e) => setFac("notes", e.target.value)} rows={2} /></Campo>
         </div>
       </section>
@@ -412,7 +417,9 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
       )}
       {esSO && (
         <div className="hint" data-espera-so>
-          {t("3 · When all sales orders arrive at the store, the invoice # becomes required and you choose the customer's delivery date and window (in the saved order).",
+          {recoge ? t("3 · When all sales orders arrive at the store, the order is ready for the customer to pick up. The invoice # goes in by the time they take it.",
+            "3 · Cuando lleguen a la tienda todas las órdenes de venta, la orden queda lista para que el cliente la recoja. La factura # va a más tardar al entregársela.")
+          : t("3 · When all sales orders arrive at the store, the invoice # becomes required and you choose the customer's delivery date and window (in the saved order).",
             "3 · Cuando lleguen a la tienda todas las órdenes de venta, la factura # pasa a ser obligatoria y se elige la fecha y ventana de entrega al cliente (en la orden guardada).")}
         </div>
       )}
@@ -433,6 +440,15 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
           {guardando ? t("Saving…", "Guardando…") : t("Submit for approval", "Enviar a aprobación")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Dónde la recoge el cliente (474): la tienda a donde llegan las SO. No se elige aquí. */
+function RecogeEnLaTienda({ tienda, direccion, t }: { tienda: string; direccion: string; t: (en: string, es: string) => string }) {
+  return (
+    <div className="hint" data-recoge-en-tienda style={{ marginBottom: 8 }}>
+      🏬 {t("The customer picks it up at", "El cliente la recoge en")} <b>{tienda || "—"}</b>{direccion ? ` · ${direccion}` : ""}. {t("No delivery address, date or fee.", "Sin dirección, fecha ni costo de entrega.")}
     </div>
   );
 }
@@ -488,8 +504,9 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
     setV((p) => { const w = ventanaPorDefecto(p.delivery_date, p.delivery_windows); return w === p.delivery_windows ? p : { ...p, delivery_windows: w }; });
   }, [v.delivery_date]);
   if (!ventas.length) return null;
+  const recoge = recogeElCliente(factura);
   const espera = porQueNoSeAgenda(factura, todas);
-  const falta = faltaParaAgendarAlLlegar(v);
+  const falta = recoge ? [] : faltaParaAgendarAlLlegar(v);
   // Junta 2026-12-16: el Invoice # del tercer paso tampoco puede ser una SO (ni el SO # de alguna de sus órdenes de venta).
   const malV = problemaDeNumeroDeFactura(v.invoice_num, { antes: factura.invoice_num ?? "", soDeLaOrden: ventas.find((s) => pareceSalesOrder(v.invoice_num, s.so_num))?.so_num ?? factura.so_num });
   const puedeEditar = me.role !== "driver" && me.role !== "warehouse" && factura.stage !== "delivered" && factura.stage !== "canceled";
@@ -515,20 +532,32 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
     }
     if (ok && enviada !== false) notify(t("Customer delivery scheduled" + (factura.stage === "draft" ? " and sent for approval." : "."), "Entrega al cliente agendada" + (factura.stage === "draft" ? " y enviada a aprobación." : ".")));
   };
+  // La que recoge el cliente (474) no se agenda: aquí solo se le pone el Invoice #.
+  const guardaFactura = async () => {
+    if (malV) { notify(t(malV.en, malV.es)); return; }
+    if (!v.invoice_num.trim()) { notify(t("Enter the invoice #.", "Ponga el número de factura.")); return; }
+    setGuardando(true);
+    const guardado = { invoice_num: v.invoice_num.trim() };
+    const ok = await updateDelivery(factura.id, guardado);
+    const extra = ok ? aprobacionAlGuardar({ yo: me, rolDelCreador: users.find((u) => u.id === factura.created_by)?.role, antes: factura, cuentas: settings.accounts, reglas: settings.order_type_rules, tiendas: settings.stores, guardado }) : null;
+    if (extra) await setStage(factura.id, "approved", undefined, extra);
+    setGuardando(false);
+    if (ok) notify(t("Invoice # saved.", "Factura # guardada."));
+  };
   const rojo = (k: string) => intento && falta.some((x) => x.en.toLowerCase().startsWith(k));
   // Fecha tentativa (SOP 2026-12-10): se cambia mientras espera el material; al llegar, es la sugerencia para agendar.
   const tentativa = (factura.tentative_date ?? "").slice(0, 10);
   const cambiaTentativa = async (x: string) => { await updateDelivery(factura.id, { tentative_date: x || null }); };
   return (
     <div data-ordenes-de-venta>
-      <section className="fn-bloque" data-bloque="fecha-tentativa">
+      {!recoge && <section className="fn-bloque" data-bloque="fecha-tentativa">
         <div className="fn-cab"><span>{t("Tentative date", "Fecha tentativa")}</span><span className="fn-cab-nota">{t("informative only: not scheduled", "solo informa: no programa")}</span></div>
         <div className="fn-cuerpo">
           {puedeEditar && !llegada.llegaron
             ? <input type="date" data-campo="tentative_date" defaultValue={tentativa} key={tentativa} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} onBlur={(e) => { if (e.target.value !== tentativa) void cambiaTentativa(e.target.value); }} style={{ maxWidth: 200 }} />
             : <span data-tentativa-valor>{tentativa || "—"}</span>}
         </div>
-      </section>
+      </section>}
       <section className="fn-bloque" data-bloque="ordenes-de-venta">
         <div className="fn-cab"><span>{t("2 · Sales orders", "2 · Órdenes de venta")}</span><span className="fn-cab-nota">{llegada.llegadas}/{llegada.total} {t("at the store", "en la tienda")}</span></div>
         <div className="fn-cuerpo">
@@ -540,14 +569,39 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
           ))}
         </div>
       </section>
-      <section className={"fn-bloque" + (llegada.llegaron ? "" : " fn-cerrado")} data-bloque="factura-al-llegar">
+      <section className={"fn-bloque" + (llegada.llegaron || recoge ? "" : " fn-cerrado")} data-bloque="factura-al-llegar">
         <div className="fn-cab">
-          <span>{t("3 · Invoice (on arrival)", "3 · Factura (al llegar)")}</span>
+          <span>{recoge ? t("3 · Customer pickup", "3 · Recoge el cliente") : t("3 · Invoice (on arrival)", "3 · Factura (al llegar)")}</span>
           {llegada.llegaron
             ? <span className="fn-llego" data-arrived>✓ {t("Arrived", "Llegó")}</span>
             : <span className="fn-cab-nota">{t("waiting for the sales orders", "esperando las órdenes de venta")}</span>}
         </div>
         <div className="fn-cuerpo">
+          {recoge ? (
+            <>
+              <div className="hint" data-listo-para-recoger>
+                {factura.stage === "delivered" ? t("The customer already picked it up.", "El cliente ya la recogió.")
+                  : factura.stage === "canceled" ? t("Canceled.", "Cancelada.")
+                  : llegada.llegaron ? t(`The material is at ${factura.pickup_name || factura.store || "the store"}: ready for the customer to pick up.`, `El material ya está en ${factura.pickup_name || factura.store || "la tienda"}: listo para que el cliente lo recoja.`)
+                  : t("When all its sales orders arrive at the store, it is ready for the customer to pick up.", "Cuando lleguen a la tienda todas sus órdenes de venta, queda lista para que el cliente la recoja.")}
+              </div>
+              {!(factura.invoice_num ?? "").trim() && puedeEditar && (
+                <fieldset disabled={guardando} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                  <div className="fn-g fn-g2">
+                    <Campo label={t("Invoice # (by the time they take it)", "Factura # (a más tardar al entregársela)")} invalido={!!malV}>
+                      <input className={malV ? "invalid" : ""} data-factura-de-la-recogida value={v.invoice_num} onChange={(e) => setV((p) => ({ ...p, invoice_num: e.target.value }))} />
+                      {malV && <div className="hint" data-factura-es-so style={{ color: "var(--red, #b91c1c)", fontWeight: 600 }}>⚠ {t(malV.en, malV.es)}</div>}
+                    </Campo>
+                  </div>
+                  <div className="fn-acciones">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void guardaFactura()} data-guardar-factura>
+                      {guardando ? t("Saving…", "Guardando…") : t("Save invoice #", "Guardar factura #")}
+                    </button>
+                  </div>
+                </fieldset>
+              )}
+            </>
+          ) : (<>
           {espera && <div className="hint">{espera[lang === "es" ? "es" : "en"]}</div>}
           {llegada.llegaron && tentativa && !v.delivery_date && puedeEditar && (
             <div className="hint" data-sugerencia-tentativa>
@@ -574,6 +628,7 @@ export function OrdenesDeVentaDeLaFactura({ factura, todas, me, campos }: { fact
               </div>
             )}
           </fieldset>
+          </>)}
         </div>
       </section>
     </div>

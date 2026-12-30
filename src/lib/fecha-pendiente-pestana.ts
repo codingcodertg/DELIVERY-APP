@@ -1,3 +1,4 @@
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 import type { Delivery } from "@/lib/types";
 
 /**
@@ -17,7 +18,7 @@ export function ordenesSinFecha(...listas: readonly (readonly Delivery[])[]): De
   for (const l of listas) for (const d of l) {
     if (vistas.has(d.id)) continue;
     vistas.add(d.id);
-    if (!(d.delivery_date ?? "").trim() && !SIN_ESPERA.has(d.stage)) out.push(d);
+    if (!(d.delivery_date ?? "").trim() && !SIN_ESPERA.has(d.stage) && !recogeElCliente(d)) out.push(d);
   }
   return out;
 }

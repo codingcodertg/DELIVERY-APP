@@ -84,6 +84,9 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
     setGuardando(false);
   };
 
+  // La que recoge el cliente en la tienda (474) no tiene día de entrega que mover.
+  if (pedido.customer_pickup) return null;
+
   return (
     <>
       {compacto ? (

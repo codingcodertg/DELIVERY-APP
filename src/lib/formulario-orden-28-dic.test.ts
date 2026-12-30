@@ -33,7 +33,7 @@ describe("el tipo que ya viene elegido", () => {
 
 describe("ventas: sin Transfer, Stock para tienda ni Supplier", () => {
   it("en la primera pantalla", () => {
-    expect(tiposNuevosPara("sales").map((x) => x.valor)).toEqual(["customer_invoice", "customer_sales_order", "other"]);
+    expect(tiposNuevosPara("sales").map((x) => x.valor)).toEqual(["customer_invoice", "customer_sales_order", "customer_pickup", "other"]);
     for (const r of ["accounting", "manager", "admin", "logistics", "driver"]) expect(tiposNuevosPara(r)).toEqual([...TIPOS_NUEVOS]);
   });
   it("en la ficha completa, sin perder el tipo que la orden ya tiene (ni el que tenía al abrirla)", () => {

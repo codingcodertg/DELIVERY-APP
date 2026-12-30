@@ -123,7 +123,9 @@ export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): Mis
   if (!filled(d.pickup_address)) out.push({ key: "pickup_address", en: "Pickup Address", es: "Dirección de Recolección" });
   // Dropoff Name is optional **en una entrega a cliente** — ahí lo que importa es la dirección, y el
   // nombre del sitio puede no existir (una obra).
-  if (!filled(d.delivery_address)) out.push({ key: "delivery_address", en: "Delivery Address (dropoff)", es: "Dirección de Entrega (destino)" });
+  // La que recoge el cliente (474) no lleva dirección, día, ventana ni costo de entrega.
+  const laRecogen = d.customer_pickup === true;
+  if (!filled(d.delivery_address) && !laRecogen) out.push({ key: "delivery_address", en: "Delivery Address (dropoff)", es: "Dirección de Entrega (destino)" });
   // En un movimiento tienda-a-tienda NO es opcional: es la tienda destino, se elige de una lista y sin
   // ella la orden no dice a dónde va (D-309). El dueño: «in intertienda the store destination should
   // be in red as well» — o sea, que se marque como los demás campos que faltan.
@@ -138,8 +140,8 @@ export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): Mis
       out.push({ key: "delivery_phone", en: "Delivery Phone Number", es: "Teléfono de Entrega" });
     }
   }
-  if (!filled(d.delivery_date)) out.push({ key: "delivery_date", en: "Delivery Date", es: "Fecha de Entrega" });
-  if (!filled(d.delivery_windows)) out.push({ key: "delivery_windows", en: "Delivery Time Window", es: "Ventana de Entrega" });
+  if (!filled(d.delivery_date) && !laRecogen) out.push({ key: "delivery_date", en: "Delivery Date", es: "Fecha de Entrega" });
+  if (!filled(d.delivery_windows) && !laRecogen) out.push({ key: "delivery_windows", en: "Delivery Time Window", es: "Ventana de Entrega" });
   if (d.est_pallets == null || Number(d.est_pallets) <= 0) {
     out.push({ key: "est_pallets", en: "Est. Pallets", es: "Pallets Estimadas" });
   }
@@ -173,7 +175,7 @@ export function missingFields(d: Partial<Delivery>, rules?: OrderTypeRules): Mis
     if (!filled(d.invoice_num)) {
       out.push({ key: "invoice_num", en: "Invoice #", es: "Factura #" });
     }
-    if (d.delivery_fee == null) {
+    if (d.delivery_fee == null && !laRecogen) {
       out.push({ key: "delivery_fee", en: "Delivery Fee charged ($)", es: "Costo de Entrega cobrado ($)" });
     }
   }

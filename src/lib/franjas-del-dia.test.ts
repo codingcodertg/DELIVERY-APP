@@ -207,7 +207,7 @@ describe("la ruta que cuenta (/api/cupo-de-la-manana)", () => {
     const cuerpo = await r.json();
     expect(cuerpo).toEqual({ ocupadas: { "0830-1000": 1, "0830-1200": 1, "0830-1730": 3, "0830-1530": 3 } });
     expect(JSON.stringify(cuerpo)).not.toContain("Cliente Secreto");
-    expect(h.columnas).toContain("deliveries:id, store, delivery_windows, stage, is_training");
+    expect(h.columnas).toContain("deliveries:id, store, delivery_windows, stage, is_training, customer_pickup");
   });
 
   it("las franjas con cupo salen de Ajustes: una nueva se cuenta también", async () => {

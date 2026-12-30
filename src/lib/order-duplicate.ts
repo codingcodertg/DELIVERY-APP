@@ -42,6 +42,8 @@ export function borradorDuplicado(src: Delivery, hoy: string): Partial<Delivery>
     route_provider: src.route_provider, route_traffic: src.route_traffic,
     // Cuándo: hoy, con la misma ventana
     delivery_date: hoy, delivery_windows: src.delivery_windows,
+    // La que recoge el cliente (474) lo sigue siendo, y sin día. Solo si lo es: sin la 474 no existe la columna.
+    ...(src.customer_pickup ? { customer_pickup: true, delivery_date: null } : {}),
     stage: "draft",
   };
 }

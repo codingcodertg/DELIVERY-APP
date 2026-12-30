@@ -371,7 +371,8 @@ describe("7 · la pantalla: el Gestor de Rutas en solo lectura (D-481)", () => {
     expect(gestor).toContain("const { paradas: paradasDeHoy, origen: origenDeHoy } = useRutasDelDia(date, soloLectura);");
     // Puesto al día por D-506: la lista que sale de aquí es ahora `todasLasDelDia`, y `deliveries` es esa lista acotada al
     // chofer cuando la pantalla va acotada. Sin acotar —el Gestor y «Ruta de hoy»— `deliveries` es exactamente lo de antes.
-    expect(gestor).toContain("const todasLasDelDia = useMemo(() => (soloLectura ? ordenesDeRutaDeHoy(paradasDeHoy, deliveriesLeidas) : deliveriesLeidas), [soloLectura, paradasDeHoy, deliveriesLeidas]);");
+    expect(gestor).toContain("const todasLasDelDia = useMemo(() => sinLasQueRecogenEnTienda(soloLectura ? ordenesDeRutaDeHoy(paradasDeHoy, deliveriesLeidas) : deliveriesLeidas), [soloLectura, paradasDeHoy, deliveriesLeidas]);");
+    // 474: sin las que el cliente recoge en la tienda, que no van en ninguna ruta.
     // Nota D-544: sin acotar al chofer, `deliveries` pasa además por el corte de choferes de «Ruta de hoy»
     // (`ordenesPorChofer`), que en el Gestor —y para quien ve a todos— devuelve la misma lista.
     expect(gestor).toContain("() => (miChofer != null ? soloMisOrdenes(todasLasDelDia, miChofer) : ordenesPorChofer(todasLasDelDia, alcanceChoferes, { me, tiendas: tiendasDeAjustes ?? [], reglas: settings.order_type_rules })),");

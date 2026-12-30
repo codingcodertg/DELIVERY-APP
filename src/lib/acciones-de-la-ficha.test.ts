@@ -102,7 +102,7 @@ describe("la principal: el paso que hace avanzar la orden para quien la mira", (
     expect(accionPrincipal(["editar"], ["anular"], "accounting")).toBeNull();
     expect(accionPrincipal(["aprobar"], ["anular"])).toBeNull();
     // Nota D-527: «Recoger de todos modos…» del chofer, justo detrás de «Recoger».
-    expect(ORDEN_DE_PRINCIPAL).toEqual(["enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado", "restaurar"]);
+    expect(ORDEN_DE_PRINCIPAL).toEqual(["enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado", "cliente_recogio", "restaurar"]);
   });
 });
 

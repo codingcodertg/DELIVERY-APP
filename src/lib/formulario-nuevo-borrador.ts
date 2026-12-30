@@ -13,9 +13,11 @@ import { ordersLikeOfficeManager, WEEKDAY_ALL_DAY_WINDOW } from "./constants";
  * con la ficha de siempre; los dos de cliente tienen su ficha propia:
  *
  *   · CUSTOMER INVOICE: una entrega a cliente normal. La fecha NO tiene valor por defecto: sin fecha = «fecha pendiente».
- *   · CUSTOMER SALES ORDER: UNA orden en dos partes. Primero la FACTURA (el cliente, para atenderlo ya) y después las
+ *   · CUSTOMER SALES ORDER (se lee «Sales Order for Delivery» desde el 2026-12-30): UNA orden en dos partes. Primero la FACTURA (el cliente, para atenderlo ya) y después las
  *     órdenes de venta (SO1, SO2…), una por tienda de donde viene el material, que se traen a la tienda del vendedor.
  *     La entrega al cliente NO se agenda hasta que TODAS sus SO estén entregadas en la tienda.
+ *   · SALES ORDER FOR CUSTOMER PICKUP (2026-12-30): lo mismo, pero el cliente la recoge en la tienda: sin dirección, fecha,
+ *     ventana, tarifa ni pin (`recogida-del-cliente.ts`, columna `customer_pickup` de la 474).
  *
  * Lo guardado: la factura es una orden de cliente (el tipo de cliente de Ajustes) y cada SO es una orden tienda-a-tienda
  * (el tipo Intertienda de Ajustes) con `sales_order_of` = la factura y `sales_order_tab` = 1, 2… (377). No se crean
@@ -26,13 +28,15 @@ import { ordersLikeOfficeManager, WEEKDAY_ALL_DAY_WINDOW } from "./constants";
 
 export type Bilingue = { en: string; es: string };
 
-export type TipoNuevo = "customer_invoice" | "customer_sales_order" | "transfer" | "intertienda_stock" | "supplier" | "other";
+export type TipoNuevo = "customer_invoice" | "customer_sales_order" | "customer_pickup" | "transfer" | "intertienda_stock" | "supplier" | "other";
 
 export const TIPOS_NUEVOS: readonly { valor: TipoNuevo; texto: Bilingue; fichaPropia: boolean }[] = [
   { valor: "customer_invoice", texto: { en: "Customer Invoice", es: "Customer Invoice" }, fichaPropia: true },
-  { valor: "customer_sales_order", texto: { en: "Customer Sales Order", es: "Customer Sales Order" }, fichaPropia: true },
-  { valor: "transfer", texto: { en: "Transfer", es: "Transfer" }, fichaPropia: false },
+  // Los nombres, del dueño (2026-12-30). El valor guardado y la clave interna siguen siendo los de siempre.
+  { valor: "customer_sales_order", texto: { en: "Sales Order for Delivery", es: "Sales Order for Delivery" }, fichaPropia: true },
+  { valor: "customer_pickup", texto: { en: "Sales Order for Customer Pickup", es: "Sales Order for Customer Pickup" }, fichaPropia: true },
   { valor: "intertienda_stock", texto: { en: "For Stock from Store", es: "Stock para tienda" }, fichaPropia: false },
+  { valor: "transfer", texto: { en: "Transfer", es: "Transfer" }, fichaPropia: false },
   { valor: "supplier", texto: { en: "Supplier", es: "Supplier" }, fichaPropia: false },
   { valor: "other", texto: { en: "Other", es: "Other" }, fichaPropia: false },
 ];
@@ -48,9 +52,12 @@ export function tipoNuevoAlAbrir(rol: string | null | undefined): TipoNuevo | ""
 /** Lo que ventas ya no elige en el desplegable (D-NEXT, 2026-12-28). Es solo el desplegable: sus SO se siguen guardando como Intertienda. */
 const TIPOS_FUERA_DE_VENTAS: readonly TipoNuevo[] = ["transfer", "intertienda_stock", "supplier"];
 
-/** Los tipos de la primera pantalla para este rol. */
-export const tiposNuevosPara = (rol: string | null | undefined) =>
-  TIPOS_NUEVOS.filter((x) => rol !== "sales" || !TIPOS_FUERA_DE_VENTAS.includes(x.valor));
+/** Los tipos que llevan sus SO (SO1, SO2…): el cliente la espera en su casa o la recoge en la tienda. */
+export const llevaSO = (tipo: TipoNuevo | ""): boolean => tipo === "customer_sales_order" || tipo === "customer_pickup";
+
+/** Los tipos de la primera pantalla para este rol. `conRecogida` falso (la base no tiene la 474): el de recoger no se ofrece. */
+export const tiposNuevosPara = (rol: string | null | undefined, conRecogida = true) =>
+  TIPOS_NUEVOS.filter((x) => (rol !== "sales" || !TIPOS_FUERA_DE_VENTAS.includes(x.valor)) && (conRecogida || x.valor !== "customer_pickup"));
 
 /**
  * Lo mismo en el desplegable de la ficha completa, que lista los tipos de Ajustes. `conserva`: el tipo que la orden tiene
@@ -121,8 +128,10 @@ const numero = (v: string) => (lleno(v) ? Number(v) : NaN);
  *     y las tres direcciones. (El tipo de orden también es rojo; aquí ya viene elegido.) El Dropoff name es OPCIONAL
  *     desde el 2026-12-10 (Roberto: «Nombre de destino es opcional», aprobado por el dueño), igual que en la Sales Order.
  *   · Customer Sales Order (bloque factura): lo mismo menos el Invoice # (ver arriba).
+ *   · La que recoge el cliente: cuenta, contacto, teléfono, pallets y la tienda que vende. No se entrega: no hay más.
  */
 export function obligatoriosDeLaFactura(tipo: TipoNuevo): (keyof Factura)[] {
+  if (tipo === "customer_pickup") return ["account", "contact", "delivery_phone", "est_pallets", "store"];
   const base: (keyof Factura)[] = ["account", "contact", "delivery_phone", "delivery_fee", "est_pallets", "store", "pickup_name", "pickup_address", "delivery_address"];
   return tipo === "customer_invoice" ? ["invoice_num", ...base] : base;
 }
@@ -169,7 +178,7 @@ export function faltanEnLaSO(s: PestanaSO): (keyof PestanaSO)[] {
 /** Todo lo que falta, con el nombre de la parte: «Factura: Account», «SO2: SO #». Vacío = se puede guardar. */
 export function todoLoQueFalta(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[], faltaElVendedor = false): Bilingue[] {
   const out: Bilingue[] = [...(faltaElVendedor ? ["assigned_sales_rep"] : []), ...faltanEnLaFactura(f, tipo)].map((k) => ({ en: `Invoice: ${textoDelCampo(k).en}`, es: `Factura: ${textoDelCampo(k).es}` }));
-  if (tipo === "customer_sales_order") {
+  if (llevaSO(tipo)) {
     if (!pestanas.length) out.push({ en: "Add at least one sales order (SO1)", es: "Agregue al menos una orden de venta (SO1)" });
     pestanas.forEach((s, i) => faltanEnLaSO(s).forEach((k) => out.push({ en: `SO${i + 1}: ${textoDelCampo(k).en}`, es: `SO${i + 1}: ${textoDelCampo(k).es}` })));
   }
@@ -257,7 +266,8 @@ export function contactoDeLaSO(tienda: string | null | undefined, c: Pick<Contex
  * `contactoDeLaSO`). El vendedor, de la factura y de sus SO, es quien está conectado o el que eligió la oficina (`vendedor`).
  */
 export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly PestanaSO[], c: Contexto): { factura: Partial<Delivery>; ventas: Partial<Delivery>[] } {
-  const esSO = tipo === "customer_sales_order";
+  const esSO = llevaSO(tipo);
+  const recoge = tipo === "customer_pickup";
   const miTienda = (c.me.store ?? "").trim();
   const vendedor = c.vendedor === undefined ? c.me.id : c.vendedor;
   const factura: Partial<Delivery> = {
@@ -266,7 +276,7 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
     delivery_date: esSO ? null : nulo(f.delivery_date),
     delivery_windows: esSO ? null : nulo(f.delivery_windows),
     account: nulo(f.account), contact: nulo(f.contact), delivery_phone: nulo(f.delivery_phone),
-    delivery_fee: lleno(f.delivery_fee) ? Number(f.delivery_fee) : null,
+    delivery_fee: !recoge && lleno(f.delivery_fee) ? Number(f.delivery_fee) : null,
     est_pallets: lleno(f.est_pallets) ? Number(f.est_pallets) : null,
     store: nulo(f.store),
     pickup_name: nulo(f.pickup_name), pickup_address: nulo(f.pickup_address),
@@ -277,9 +287,15 @@ export function filasAlGuardar(tipo: TipoNuevo, f: Factura, pestanas: readonly P
     route_miles: f.route_miles,
     fee_discounted: f.fee_discounted,
     // Solo en una Sales Order (sin existencia): una Customer Invoice ya lleva su fecha de verdad.
-    tentative_date: esSO ? nulo(f.tentative_date ?? "") : null,
+    tentative_date: esSO && !recoge ? nulo(f.tentative_date ?? "") : null,
     customer_type: tipoDeClientePorDefecto(f.account),
     assigned_sales_rep: vendedor,
+    // La recoge el cliente en la tienda a donde llegan sus SO: nada de lo de la entrega, aunque se tecleara con otro tipo. La
+    // marca va en la misma alta, y solo aquí: sin la 474 la base no conoce la columna.
+    ...(recoge ? {
+      customer_pickup: true, pickup_name: miTienda || nulo(f.store), pickup_address: direccionDeTienda(miTienda || f.store, c.tiendas),
+      delivery_name: null, delivery_address: null, delivery_lat: null, delivery_lng: null, delivery_pin_source: null, route_miles: null, fee_discounted: false,
+    } : {}),
   };
   const ventas: Partial<Delivery>[] = esSO
     ? pestanas.map((s, i) => ({

@@ -1,4 +1,5 @@
 import { esIntertiendaCliente, TEXTO_DEL_SUBTIPO, type Bilingue } from "@/lib/intertienda-cliente";
+import { recogeElCliente, TEXTO_RECOGE_EL_CLIENTE } from "@/lib/recogida-del-cliente";
 import { orderTypeRule, type OrderTypeRules } from "@/lib/required";
 import type { Delivery } from "@/lib/types";
 
@@ -13,7 +14,7 @@ import type { Delivery } from "@/lib/types";
  * No se adivina por la factura, el PO ni las notas. `subtipoDeIntertienda` no sirve de rótulo: da `null` en un relevo normal.
  */
 export type TipoDeTraslado = "Sales order" | "Stock";
-export type OrdenConTipo = Pick<Partial<Delivery>, "order_type" | "sales_order_of" | "relay_step" | "store" | "pickup_name" | "delivery_name">;
+export type OrdenConTipo = Pick<Partial<Delivery>, "order_type" | "sales_order_of" | "relay_step" | "store" | "pickup_name" | "delivery_name" | "customer_pickup">;
 
 export const TEXTO_DEL_TRASLADO: Record<TipoDeTraslado, Bilingue> = {
   "Sales order": { en: "Sales order", es: "Orden de venta" },
@@ -48,10 +49,11 @@ export const tipoEnElGestor = (d: OrdenConTipo, reglas: OrderTypeRules | undefin
 
 /**
  * Fuera del Gestor (Órdenes, encabezado, comprobante): solo la de stock cambia de nombre, a «Stock para tienda» (dueño,
- * 2026-12-28). La SO de una factura y lo demás se leen con su `order_type`. Nunca para guardar, exportar ni comparar.
+ * 2026-12-28), y la que recoge el cliente dice «· Pickup» (474). La SO de una factura y lo demás se leen con su `order_type`. Nunca para guardar, exportar ni comparar.
  */
 export const tipoQueSeLee = (d: OrdenConTipo, reglas: OrderTypeRules | undefined, lang: "en" | "es"): string =>
-  tipoDeTraslado(d, reglas) === "Stock" ? TEXTO_DEL_SUBTIPO.stock[lang] : (d.order_type ?? "");
+  tipoDeTraslado(d, reglas) === "Stock" ? TEXTO_DEL_SUBTIPO.stock[lang]
+    : recogeElCliente(d) ? [d.order_type, TEXTO_RECOGE_EL_CLIENTE[lang]].filter(Boolean).join(" · ") : (d.order_type ?? "");
 
 /**
  * El rótulo de un valor en el filtro de «Tipo» de Órdenes. El valor es el `order_type` de siempre (los filtros guardados

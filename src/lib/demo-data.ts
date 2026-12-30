@@ -466,6 +466,22 @@ export function demoDeliveries(settings: Settings): Delivery[] {
       sales_order_of: facturaSO.id, sales_order_tab: 1 }),
   );
 
+  // ---- Sales Order for Customer Pickup (474): el cliente la recoge en la tienda ----
+  // Una espera su SO1; la otra ya la tiene en la tienda, lista para el botón «Customer picked up».
+  const recoge = { store: "McAllen", customer_pickup: true, pickup_name: "McAllen", pickup_address: storeAddr("McAllen"), delivery_name: null, delivery_address: null,
+    delivery_date: null, delivery_windows: null, delivery_fee: null, delivery_lat: null, delivery_lng: null, delivery_pin_source: null, assigned_driver: null,
+    route_miles: null, route_duration: null, created_by: "u-sales", assigned_sales_rep: "u-sales" } satisfies Partial<Delivery>;
+  const recogeEspera = mk(1092, 6, 5.2, { ...recoge, stage: "pending_material", account: "Demo Tile & Stone", invoice_num: null });
+  const recogeLista = mk(1094, 6, 3.1, { ...recoge, stage: "approved", account: "Sample Interiors", invoice_num: "INV-3094", approved_at: stamp(30) });
+  const soDeRecogida = { order_type: "Intertienda", account: "McAllen", delivery_name: "McAllen", delivery_address: storeAddr("McAllen"), delivery_lat: 26.2034, delivery_lng: -98.2300,
+    delivery_pin_source: "geocoded", created_by: "u-sales", assigned_sales_rep: "u-sales", approved_by: "u-mgr", approved_at: stamp(200), sales_order_tab: 1, delivery_windows: "1000-1200" } satisfies Partial<Delivery>;
+  rows.push(
+    recogeEspera,
+    mk(1093, 6, 14.2, { ...soDeRecogida, stage: "approved", store: "Edinburg", so_num: "SO-7801", po2: "PO-5501", sales_order_of: recogeEspera.id }),
+    recogeLista,
+    mk(1095, 6, 14.2, { ...soDeRecogida, stage: "delivered", store: "Weslaco", pickup_name: "Weslaco", pickup_address: storeAddr("Weslaco"), so_num: "SO-7802", po2: "PO-5502", assigned_driver: "Diego Driver", delivery_date: iso(-1), pod_received_by: "Elena R.", pod_delivered_at: stamp(30), sales_order_of: recogeLista.id }),
+  );
+
   // ---- Bulk unassigned pool for testing Route Planning ----
   // 30 more same-day orders, no driver yet, spread across every store — a
   // big sandbox for assigning drivers and optimizing routes. Left unassigned

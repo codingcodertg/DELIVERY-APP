@@ -122,7 +122,7 @@ export function motivoPorHora(
 /** Las órdenes que gastan cupo: las vivas —ni borrador, ni anulada, ni rechazada—, reales, de una tienda con cupo. */
 const ETAPAS_SIN_CUPO = new Set(["draft", "canceled", "rejected", "pending_material"]);
 
-export interface FilaDeCupo { id: string; store: string | null; delivery_windows: string | null; stage: string | null; is_training?: boolean | null }
+export interface FilaDeCupo { id: string; store: string | null; delivery_windows: string | null; stage: string | null; is_training?: boolean | null; customer_pickup?: boolean | null }
 
 /**
  * «Todo el día» se llena con TODAS las órdenes del día (D-712). El dueño: «esas órdenes de la mañana también cuentan para
@@ -140,7 +140,7 @@ export function ocupadasPorVentana(filas: readonly FilaDeCupo[], reglas: ReglasD
   const cuenta: Record<string, number> = {};
   for (const v of [...Object.keys(reglas.cupo), ...VENTANAS_DE_TODO_EL_DIA]) cuenta[v] = 0;
   for (const f of filas) {
-    if (f.id === excluir || f.is_training || ETAPAS_SIN_CUPO.has(f.stage ?? "")) continue;
+    if (f.id === excluir || f.is_training || f.customer_pickup || ETAPAS_SIN_CUPO.has(f.stage ?? "")) continue;
     if (tiendaSinCupo(f.store, reglas)) continue;
     const v = f.delivery_windows ?? "";
     for (const todo of VENTANAS_DE_TODO_EL_DIA) cuenta[todo] += 1;

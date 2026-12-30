@@ -48,7 +48,9 @@ describe("no se abre de rebote ningún otro campo de ventas", () => {
     // 22 desde D-436: se quitan de la ficha la prioridad y los tres de avisos al cliente (el dueño no los pidió ahí).
     // 20 con «Fecha pendiente»: la Fecha de Entrega y su ventana pasan a `disabled={!salesFields || fechaPendiente}`
     // (misma puerta de ventas + se deshabilitan cuando la orden queda sin fecha). Siguen colgando de salesFields.
-    expect((ficha.match(/disabled=\{!salesFields\}/g) ?? []).length).toBe(20);
+    // 19 con la 474: el tipo de orden, además, no se cambia en la que recoge el cliente (`|| laRecogen`).
+    expect((ficha.match(/disabled=\{!salesFields\}/g) ?? []).length).toBe(19);
+    expect((ficha.match(/disabled=\{!salesFields \|\| laRecogen\}/g) ?? []).length).toBe(1);
     // 392: la Fecha de Entrega también se cierra en Pending Material (`|| sinMaterial`); la ventana no.
     expect((ficha.match(/disabled=\{!salesFields \|\| fechaPendiente\}/g) ?? []).length).toBe(1);
     expect((ficha.match(/disabled=\{!salesFields \|\| sinMaterial\}/g) ?? []).length).toBe(1);

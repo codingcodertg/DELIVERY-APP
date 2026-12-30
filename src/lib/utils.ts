@@ -340,8 +340,8 @@ export function deliveryRisk(d: Delivery, now: Date = new Date()): DeliveryRisk 
  * pre-plan work the warehouse hasn't prepared (D-004). This is about the
  * "unscheduled" views, not about what can be planned.
  */
-export function awaitingDriver(d: { assigned_driver?: string | null; stage?: string | null }): boolean {
-  if (d.assigned_driver) return false;
+export function awaitingDriver(d: { assigned_driver?: string | null; stage?: string | null; customer_pickup?: boolean }): boolean {
+  if (d.assigned_driver || d.customer_pickup) return false; // la que recoge el cliente no espera chofer (474)
   return !["draft", "delivered", "canceled", "rejected", "pending_material"].includes(d.stage ?? "");
 }
 
