@@ -132,6 +132,10 @@ export function mensajeDelGuard(mensaje: string | null | undefined, lang: "en" |
   if (/A split load needs its original order/.test(mensaje ?? "")) {
     return lang === "es" ? "No se pudo partir: la orden original no está aprobada o ya no la tienes a la vista" : "Couldn't split it: the original order isn't approved or you can no longer see it";
   }
+  // 474: la que recoge el cliente en la tienda no lleva día, chofer ni ruta.
+  if (/PICKUP_(NO_DATE|NO_ROUTE|FIXED)/.test(mensaje ?? "")) {
+    return lang === "es" ? "Esta orden la recoge el cliente en la tienda: no lleva fecha, chofer ni ruta" : "The customer picks this order up at the store: it gets no date, driver or route";
+  }
   if (!/cannot move an order from (approved|fulfilling) to picked_up/.test(mensaje ?? "")) return null;
   return lang === "es"
     ? "Aún no disponible: falta una actualización del sistema — avisa a la oficina"

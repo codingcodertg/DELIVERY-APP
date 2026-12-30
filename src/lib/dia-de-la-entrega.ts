@@ -32,10 +32,11 @@ export function loQueSeVacia(
 ): Partial<Delivery> {
   if (!actual) return {};
   const vacia: Partial<Delivery> = {};
-  const pon = (k: "pod_delivered_at" | "delivered_address" | "done_sort_at") => { if (actual[k] != null && !(extra && k in extra)) vacia[k] = null; };
+  const pon = (k: "pod_delivered_at" | "delivered_address" | "done_sort_at" | "delivery_date") => { if (actual[k] != null && !(extra && k in extra)) vacia[k] = null; };
   if (actual.stage === "delivered" && etapa !== "delivered") {
     pon("pod_delivered_at");
     pon("delivered_address");
+    if (actual.customer_pickup) pon("delivery_date"); // 474: sin día hasta que la recojan
     if (rolReal === "admin") pon("done_sort_at");
   } else if (etapa === "delivered" && actual.stage !== "delivered" && marcaLaOficina(rolReal)) pon("pod_delivered_at");
   return vacia;

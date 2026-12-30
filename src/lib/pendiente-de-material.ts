@@ -1,5 +1,6 @@
 import type { Delivery, Stage } from "@/lib/types";
 import { ordenesDeVentaDe } from "@/lib/formulario-nuevo-borrador";
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 
 /**
  * PENDING MATERIAL («PEND MAT», migración 392). El dueño (2026-12-10): «if you create a customer sales order and you save it
@@ -27,18 +28,23 @@ const lleno = (x: unknown) => x != null && String(x).trim() !== "";
 
 /**
  * ¿Esta escritura programa una orden que sigue en Pending Material? Programar = ponerle fecha, chofer o puesto en la ruta.
- * Quitarlos siempre pasa. `null` = pasa.
+ * Quitarlos siempre pasa. La que recoge el cliente (474) no se programa nunca. `null` = pasa.
  */
 export function porQueNoSeProgramaSinMaterial(
-  orden: Pick<Delivery, "stage"> | null | undefined,
+  orden: Pick<Delivery, "stage" | "customer_pickup"> | null | undefined,
   patch: Partial<Delivery>,
 ): { en: string; es: string } | null {
   const etapa = (patch.stage ?? orden?.stage) as Stage | undefined;
-  if (etapa !== PEND_MAT) return null;
+  const laRecogen = recogeElCliente(orden) && etapa !== "delivered" && etapa !== "canceled";
+  if (etapa !== PEND_MAT && !laRecogen) return null;
   const programa = ("delivery_date" in patch && lleno(patch.delivery_date))
     || ("assigned_driver" in patch && lleno(patch.assigned_driver))
     || ("plan_rank" in patch && patch.plan_rank != null);
   if (!programa) return null;
+  if (laRecogen) return {
+    en: "The customer picks this order up at the store: it gets no date, driver or route.",
+    es: "Esta orden la recoge el cliente en la tienda: no lleva fecha, chofer ni ruta.",
+  };
   return {
     en: "Pending Material: this order cannot be scheduled (date, driver or route) until its material — the linked Intertienda — is delivered at the store.",
     es: "Pendiente de material: esta orden no se programa (fecha, chofer ni ruta) hasta que su material —la Intertienda ligada— se entregue en la tienda.",

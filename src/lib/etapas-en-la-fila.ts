@@ -48,7 +48,7 @@ export interface SaltoDeEtapa {
 const ROLES_CON_BURBUJA: readonly string[] = ["admin", "warehouse", "manager", "accounting"];
 
 export type QuienElige = Pick<Profile, "id" | "role" | "full_name" | "permissions">;
-export type OrdenDeLaFila = Pick<Delivery, "stage" | "order_type">;
+export type OrdenDeLaFila = Pick<Delivery, "stage" | "order_type" | "customer_pickup">;
 
 /**
  * Los saltos de etapa que la burbuja ofrece a `yo` en `pedido`, en el orden de `STAGES`. Vacío si ninguno (la celda

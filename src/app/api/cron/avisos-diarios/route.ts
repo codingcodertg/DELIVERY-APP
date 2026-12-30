@@ -6,6 +6,8 @@ import { correoDelReinicio, duenoDeLosAvisos, planReinicioDeSupabase, planResume
 import { proveedorDelEntorno } from "@/lib/mensajeria";
 import { KIND_SIN_FECHA_UNA_SEMANA } from "@/lib/avisos-matriz";
 import { filtroActivos } from "@/lib/baja";
+import { leeConOpcionales } from "@/lib/columnas-opcionales";
+import { recogeElCliente } from "@/lib/recogida-del-cliente";
 import { BUSINESS_TZ, todayISO } from "@/lib/utils";
 import type { NotifSeed } from "@/lib/notifications";
 import { planDelAvisoSemanal } from "@/lib/aviso-semanal-metas-servidor";
@@ -94,10 +96,12 @@ async function planDe(admin: Admin, t: TrabajoDiario, hoy: string): Promise<Noti
     return planResumenDeMerma({ mermaDeHoy: deHoy as { store: string | null }[], personas: (personas ?? []) as never });
   }
   const hace7 = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const { data: ordenes } = await admin.from("deliveries")
-    .select("id, order_no, order_code, created_by, assigned_sales_rep")
+  const { data: sinDia } = await leeConOpcionales<unknown[] | null>((columnas) => admin.from("deliveries").select(columnas)
     .is("delivery_date", null).not("stage", "in", "(draft,delivered,canceled,rejected)")
-    .eq("is_training", false).lte("created_at", hace7).limit(500);
+    .eq("is_training", false).lte("created_at", hace7).limit(500),
+  "id, order_no, order_code, created_by, assigned_sales_rep", ["customer_pickup"]);
+  // La que recoge el cliente en la tienda (474) no espera día.
+  const ordenes = ((sinDia ?? []) as (OrdenSinFecha & { customer_pickup?: boolean })[]).filter((o) => !recogeElCliente(o));
   const ids = (ordenes ?? []).map((o) => o.id as string);
   if (!ids.length) return [];
   const { data: ya } = await admin.from("notifications").select("delivery_id").eq("kind", KIND_SIN_FECHA_UNA_SEMANA).in("delivery_id", ids);

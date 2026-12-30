@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireDeliveries } from "@/lib/api-auth";
 import { errorAlCliente } from "@/lib/api-error";
 import { limita, respuesta429 } from "@/lib/rate-limit";
+import { leeConOpcionales } from "@/lib/columnas-opcionales";
 import { masDias } from "@/lib/cupo-del-dia";
 import { horasDeVariosDias, type FilaParaHoras } from "@/lib/dia-lleno-en-horas";
 
@@ -26,9 +27,9 @@ export async function GET(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return NextResponse.json({ error: "Bad date." }, { status: 400 });
   let admin;
   try { admin = createAdminClient(); } catch { return NextResponse.json({ error: "Server not configured." }, { status: 500 }); }
-  const { data, error } = await admin.from("deliveries")
-    .select("id, delivery_date, stage, is_training, pickup_name, store, assigned_driver, route_duration, route_miles, est_pallets, actual_pallets")
-    .gte("delivery_date", desde).lte("delivery_date", masDias(desde, n - 1));
+  const { data, error } = await leeConOpcionales<unknown[] | null>((columnas) => admin.from("deliveries").select(columnas)
+    .gte("delivery_date", desde).lte("delivery_date", masDias(desde, n - 1)),
+  "id, delivery_date, stage, is_training, pickup_name, store, assigned_driver, route_duration, route_miles, est_pallets, actual_pallets", ["customer_pickup"]);
   if (error) return errorAlCliente("carga-del-dia", error, 500);
   return NextResponse.json({ dias: horasDeVariosDias((data ?? []) as FilaParaHoras[], desde, n, tienda, excluir) });
 }

@@ -75,6 +75,7 @@ import { ReprogramarOrden } from "@/components/ReprogramarOrden";
 import { EditarCargas } from "@/components/EditarCargas";
 import { RelevoDeLaOrden } from "@/components/RelevoDeLaOrden";
 import { IconoDeAvisos, type AvisoDeLaRuta } from "@/components/IconoDeAvisos";
+import { sinLasQueRecogenEnTienda } from "@/lib/recogida-del-cliente";
 import { avisosDeRelevo, type AvisoDeRelevo } from "@/lib/relevo";
 import { esPasoDeRelevo } from "@/lib/relevo-etiqueta";
 import { puedeReprogramar } from "@/lib/reprogramar-orden";
@@ -317,7 +318,8 @@ export default function RoutesPage() {
   // Las paradas de «Ruta de hoy» (D-467, `useRutasDelDia`: con la 160, las rutas enteras de cualquier rol): solo en solo
   // lectura; el Gestor pinta lo que ya lee. Cada parada se completa con la orden entera si esta persona ya la tiene.
   const { paradas: paradasDeHoy, origen: origenDeHoy } = useRutasDelDia(date, soloLectura);
-  const todasLasDelDia = useMemo(() => (soloLectura ? ordenesDeRutaDeHoy(paradasDeHoy, deliveriesLeidas) : deliveriesLeidas), [soloLectura, paradasDeHoy, deliveriesLeidas]);
+  // La que recoge el cliente en la tienda (474) no va en ninguna ruta: fuera en el origen, como lo de arriba.
+  const todasLasDelDia = useMemo(() => sinLasQueRecogenEnTienda(soloLectura ? ordenesDeRutaDeHoy(paradasDeHoy, deliveriesLeidas) : deliveriesLeidas), [soloLectura, paradasDeHoy, deliveriesLeidas]);
   // El acotado de D-506, en UN sitio: todo lo que esta pantalla pinta cuelga de `deliveries`, así que acotarlo aquí acota
   // las paradas, los carriles, el mapa, las tablas, las cuentas, Cuadrícula y Horario de una vez.
   // Qué choferes ve esta persona en «Ruta de hoy» (D-544): la tienda con choferes dedicados ve solo esos, las demás no los

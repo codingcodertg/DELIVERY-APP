@@ -42,7 +42,7 @@ import { esRolQuePide, puedeDecidirSolicitudes } from "@/lib/solicitud-de-asigna
 import { facturaNuevaAlEditar, notaAlJuntar, ofreceJuntar, parcheAlJuntar, puedeJuntarEn } from "@/lib/juntar-intertienda";
 import { useJuntarExistente } from "@/components/PreguntaJuntarExistente";
 import { agendaEnDiaPasado, AVISO_FECHA_PASADA, minFechaDeEntrega } from "@/lib/fecha-de-entrega";
-import { AVISO_ES_SO, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
+import { AVISO_ES_SO, pareceSalesOrder, problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import { pideConfirmarMismoDia, preguntaMismoDia, fechaPorDefectoManana } from "@/lib/same-day";
 import { maxFechaDeEntrega, problemaAlAgendar, textoDelProblema } from "@/lib/dia-de-entrega";
 import { AvisoDeFecha } from "@/components/AvisoDeFecha";
@@ -74,7 +74,7 @@ import { decisionAlConfirmar, hayQueAvisar, siguienteIndice, sugerenciasPara } f
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
 import { AddressInput } from "@/components/AddressInput";
 import { EtiquetaDeSO, FormularioNuevoBorrador, OrdenesDeVentaDeLaFactura } from "@/components/FormularioNuevoBorrador";
-import { opcionesDeLaFichaPara, tipoDeLaFichaDeSiempre, tipoNuevoAlAbrir, TIPOS_NUEVOS, tiposNuevosPara, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
+import { opcionesDeLaFichaPara, ordenesDeVentaDe, tipoDeLaFichaDeSiempre, tipoNuevoAlAbrir, TIPOS_NUEVOS, tiposNuevosPara, veElBorrador, type TipoNuevo } from "@/lib/formulario-nuevo-borrador";
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { LocationCombo } from "@/components/LocationCombo";
@@ -141,6 +141,7 @@ import { autoresDeFotos, fotosAlEntregar } from "@/lib/fotos-de-entrega";
 import { fotosParaContar, leerFotosDeLaOrden, useFotosDeLaOrden, useUrlsDeFotos, type LectorDeFotos } from "@/lib/fotos-de-la-orden";
 import { subirFotosDeEntrega, type AlmacenDeFotos } from "@/lib/fotos-en-storage";
 import { adminPasaSinDatos } from "@/lib/admin-sin-bloqueos";
+import { comoMarcaLaRecogida, hayRecogidaDelCliente, recogeElCliente } from "@/lib/recogida-del-cliente";
 import { notaSinFoto, pideFotoDeLaEntrega, textoDeLaJustificacion, tieneFotoDeLaEntrega, type Justificacion } from "@/lib/foto-o-justificacion";
 import { JustificacionSinFoto } from "@/components/JustificacionSinFoto";
 import { EntregadaSinFoto } from "@/components/EntregadaSinFoto";
@@ -285,6 +286,18 @@ export function OrderModal({
   const [nuevoFormulario, setNuevoFormulario] = useState(borradorNuevo.encendido);
   // D-1269: el tipo de Roberto elegido en la primera pantalla «Nueva orden» (que se queda, con su desplegable).
   const [tipoNuevo, setTipoNuevo] = useState<TipoNuevo | "">(() => tipoNuevoAlAbrir(me.role));
+  // «Sales Order for Customer Pickup» solo se ofrece si la base ya tiene la 474. Lo dice la lista; si no trae ninguna orden, se
+  // pregunta una vez.
+  const [recogidaEnLaBase, setRecogidaEnLaBase] = useState(false);
+  const recogidaSegunLaLista = hayRecogidaDelCliente(deliveries);
+  const hayRecogida = recogidaSegunLaLista ?? recogidaEnLaBase;
+  const preguntaPorLaRecogida = !existing && recogidaSegunLaLista === null;
+  useEffect(() => {
+    if (!preguntaPorLaRecogida) return;
+    let vivo = true;
+    void createClient().from("deliveries").select("customer_pickup").limit(1).then(({ error }) => { if (vivo && !error) setRecogidaEnLaBase(true); });
+    return () => { vivo = false; };
+  }, [preguntaPorLaRecogida]);
   // La «Política de entrega» sale en el idioma del cliente si se sabe; si no, en el de la app (Roberto, 2026-12-03). El
   // idioma se cambia dentro de la vista previa (`VistaPreviaDePolitica`), no en la cabecera.
   const [vistaPolitica, setVistaPolitica] = useState(false);
@@ -734,7 +747,7 @@ export function OrderModal({
    * camión. Aquí no se decide si hay que cobrar —eso es negocio— solo se dice en voz alta
    * que no se cobró, y confirmarlo lo calla. La excepción es una devolución (440): no es una venta y nunca lleva tarifa.
    */
-  const sinCobrar = existing != null && !esDevolucion(existing) && !sinCostoDeEntrega(existing.order_type, settings.order_type_rules) && llegaSinTarifa(existing.delivery_fee);
+  const sinCobrar = existing != null && !esDevolucion(existing) && !recogeElCliente(existing) && !sinCostoDeEntrega(existing.order_type, settings.order_type_rules) && llegaSinTarifa(existing.delivery_fee);
   // The document this order's type asks for — invoice, PO or estimate — highlighted when viewing it
   // (D-278). Of the SAVED order: the view shows what is stored, not the draft being typed.
   const documento = existing ? documentoPrincipal(existing, settings.order_type_rules) : null;
@@ -1193,7 +1206,9 @@ export function OrderModal({
   // Stock para tienda no lleva SO # (dueño, 2026-12-28).
   const sinSO = sinNumeroDeSO(valorTipo, tipoIntertienda, existing);
   // Stock para tienda y Transfer no llevan costo de entrega (dueño, 2026-12-28). Si una guardada ya tiene uno, se sigue viendo.
-  const sinCosto = sinCostoDeEntrega(d.order_type, settings.order_type_rules) && !Number(existing?.delivery_fee);
+  // La que recoge el cliente en la tienda (474), tampoco: ni dirección, fecha, ventana ni pin.
+  const laRecogen = isNew ? nuevoFormulario && tipoNuevo === "customer_pickup" : recogeElCliente(existing);
+  const sinCosto = laRecogen || (sinCostoDeEntrega(d.order_type, settings.order_type_rules) && !Number(existing?.delivery_fee));
   const eligeTipo = (v: string) => {
     if (tipoIntertienda && tipoCliente && v === tipoIntertienda + SUFIJO_IT_CLIENTE) {
       setEligioITCliente(true);
@@ -1836,9 +1851,18 @@ export function OrderModal({
       rank(a) - rank(b) || new Date(a.at).getTime() - new Date(b.at).getTime());
   }, [existing, events, lang, t]);
 
+  /** El Invoice # de la que recoge el cliente (474), si aún no lo tiene: se pone aquí mismo y se guarda con la entrega. */
+  const [facturaDeLaRecogida, setFacturaDeLaRecogida] = useState("");
+  const pideFactura = recogeElCliente(existing) && !(existing?.invoice_num ?? "").trim();
+
   /** Lo que falta para la prueba de entrega. Con `exigeDatos` en falso (el admin) solo queda lo que no se podría guardar bien. */
   const faltaParaEntregar = (exigeDatos: boolean): string | null => {
     if (!existing) return null;
+    if (pideFactura) {
+      if (exigeDatos && !facturaDeLaRecogida.trim()) return t("Enter the invoice # before the customer takes it.", "Ponga la factura # antes de que el cliente se la lleve.");
+      const mal = problemaDeNumeroDeFactura(facturaDeLaRecogida, { soDeLaOrden: ordenesDeVentaDe(deliveries, existing.id).find((s) => pareceSalesOrder(facturaDeLaRecogida, s.so_num))?.so_num ?? existing.so_num });
+      if (mal) return t(mal.en, mal.es);
+    }
     if (exigeDatos && podFormNeeded && !podName.trim()) return t("Enter who received the delivery.", "Ingrese quién recibió la entrega.");
     if (exigeDatos && deliveredElsewhere && !deliveredAddress.trim()) {
       return t("Enter the address where you actually delivered.", "Ingrese la dirección donde entregó realmente.");
@@ -1880,9 +1904,11 @@ export function OrderModal({
     // Stamp where the driver actually is. Never blocks: resolves to null if the
     // device refuses, has no signal, or the page isn't served over HTTPS — and
     // a fix that's still coming is attached afterwards rather than waited on.
-    const { immediate, eventual } = captureLocationSplit();
+    // La que recoge el cliente (474) se marca en la tienda: ahí no hay parada que ubicar.
+    const recoge = recogeElCliente(existing);
+    const { immediate, eventual } = recoge ? { immediate: Promise.resolve(null), eventual: Promise.resolve(null) } : captureLocationSplit();
     const gps = await immediate;
-    if (!gps) void attachLateFix(existing.id, eventual, "pod");
+    if (!gps && !recoge) void attachLateFix(existing.id, eventual, "pod");
     const altAddr = deliveredElsewhere ? deliveredAddress.trim() : "";
     // Las fotos tomadas al entregar (D-527) van en ESTA escritura, firmadas por quien entrega: es la única en la que el
     // guard le deja al chofer tocar las fotos (al pasar de `picked_up` a `delivered`).
@@ -1923,11 +1949,14 @@ export function OrderModal({
       pod_accuracy: gps?.accuracy ?? null,
       delivered_address: altAddr || null,
       ...(fotos ? { photos: fotos, photo_meta: autoresDeFotos(fotos, enBase?.photo_meta ?? null, me.id, ahora) } : {}),
+      ...(pideFactura && facturaDeLaRecogida.trim() ? { invoice_num: facturaDeLaRecogida.trim() } : {}),
     };
     // The audit note reports an off-address delivery loudly so the office sees it.
     const notaDeLaEntrega = altAddr
       ? t(`⚠ Delivered at a DIFFERENT address: ${altAddr} (ordered: ${existing.delivery_address || "—"}). Received by ${podName.trim() || "—"}`,
           `⚠ Entregado en OTRA dirección: ${altAddr} (pedido: ${existing.delivery_address || "—"}). Recibido por ${podName.trim() || "—"}`)
+      : recoge
+        ? t(`Customer picked up at the store${podName.trim() ? ` — ${podName.trim()}` : ""}`, `El cliente la recogió en la tienda${podName.trim() ? ` — ${podName.trim()}` : ""}`)
       : podName.trim()
         ? t(`Received by ${podName.trim()}`, `Recibido por ${podName.trim()}`)
         : t("Delivered", "Entregado");
@@ -1936,7 +1965,12 @@ export function OrderModal({
     // «Entregado» sin haberla recogido antes (`puedeEntregarSinRecoger`): la base no deja ese salto al chofer, así que
     // primero va la recogida, con la misma escritura que «Recogido» (y la nota de «sin listo» si la etapa lo pide), y luego
     // la entrega. Si la recogida falla, no se entrega nada. Si la entrega falla, la orden se queda recogida (`picked_up`).
-    if (existing.stage !== "picked_up") {
+    if (recoge) {
+      const como = comoMarcaLaRecogida(me, existing);
+      if (!como) { setBusy(false); return; }
+      // Almacén, desde «Lista»: sus dos pasos de siempre. Si el segundo falla, queda recogida y el botón sigue.
+      if (como === "con_recogida" && !(await setStage(existing.id, "picked_up", t("Customer pickup", "Recoge el cliente"), pod.invoice_num ? { invoice_num: pod.invoice_num } : undefined))) { setBusy(false); return; }
+    } else if (existing.stage !== "picked_up") {
       if (!puedeEntregarSinRecoger(me, existing)) { setBusy(false); return; }
       const sinListo = (ETAPAS_QUE_SE_RECOGEN_SIN_LISTO as readonly string[]).includes(existing.stage ?? "");
       const notaSinListoDefecto = NOTA_SIN_LISTO_POR_OMISION[lang];
@@ -1956,7 +1990,7 @@ export function OrderModal({
     const ok = await setStage(existing.id, "delivered", note, pod);
     setBusy(false);
     if (ok) {
-      notify(podAviso ? t("Delivered — without the complete proof of delivery", "Entregado — sin la prueba de entrega completa") : motivoSinFoto ? t("Delivered — reason for no photo saved", "Entregado — justificación guardada") : t("Delivered — proof captured", "Entregado — comprobante guardado"));
+      notify(recoge ? t("Picked up by the customer", "Recogida por el cliente") : podAviso ? t("Delivered — without the complete proof of delivery", "Entregado — sin la prueba de entrega completa") : motivoSinFoto ? t("Delivered — reason for no photo saved", "Entregado — justificación guardada") : t("Delivered — proof captured", "Entregado — comprobante guardado"));
       // Keep the dialog open on a success screen so the driver can print the slip.
       setShowPod(false);
       setJustDelivered({ ...existing, stage: "delivered", ...pod, updated_at: new Date().toISOString() });
@@ -1978,7 +2012,7 @@ export function OrderModal({
   const fotosDeLaPrueba = (!!settings.require_pod || entregaConCamara(me.role) || fotosDeLaEntrega.length > 0 || pideFoto) && (
     <div style={{ marginTop: 12 }} data-fotos-de-la-entrega>
       <label>
-        📷 {pideFoto ? t("Photo of the delivery", "Foto de la entrega") : t("Delivery photo", "Foto de la entrega")}
+        📷 {pideFoto && laRecogen ? t("Photo of the pickup", "Foto de la recogida") : pideFoto ? t("Photo of the delivery", "Foto de la entrega") : t("Delivery photo", "Foto de la entrega")}
         {!pasaSinDatos && (podSinCumplir(settings, fotosAlEntregar(fotosQueCuentan, fotosDeLaEntrega), podSig) || (faltaLaFoto && !sinFoto && !fotosDeLaEntrega.length)) && (
           <span style={{ color: "var(--amber)", marginLeft: 6 }}>· {t("required", "requerida")}</span>
         )}
@@ -2284,6 +2318,8 @@ export function OrderModal({
       // D-527: el chofer, al pulsar «Marcar entregado», va siempre a la prueba de entrega. Nota D-637: ya NO abre la
       // cámara por su cuenta («no que se lo imponga»): la prueba enseña «📸 Varias fotos», «📷 Una foto» y «🖼 Galería»
       // y él elige. Los demás, como antes.
+      // El cliente se la llevó (474): siempre por la hoja, para la foto o la justificación y el Invoice # si falta.
+      onClienteRecogio={() => setShowPod(true)}
       onRequestDeliver={() => {
         if (entregaConCamara(me.role)) { setShowPod(true); return; }
         // D-NEXT: y quien no es chofer (almacén, admin), también, si es de cliente y le falta la foto de la entrega.
@@ -2462,12 +2498,12 @@ export function OrderModal({
           {/* D-898 (256): «⇄ Transferencia por relevo». En un paso de relevo abre la tarjeta (el estado de la orden entera y
               cada paso con quién y cuándo); en cualquier otra orden, quien planifica rutas lo activa desde aquí (el componente
               decide si aplica). */}
-          {!editing && existing && (
+          {!editing && existing && !laRecogen && (
             <span style={{ flex: "0 0 auto" }} data-editar-cargas-en-ficha>
               <EditarCargas pedido={existing} />
             </span>
           )}
-          {!editing && existing && (
+          {!editing && existing && !laRecogen && (
             <span style={{ flex: "0 0 auto" }} data-relevo-en-ficha>
               <RelevoDeLaOrden pedido={existing} />
             </span>
@@ -2521,7 +2557,7 @@ export function OrderModal({
         {!editing && existing && (
           <>
             {/* 367: cambio con regreso a tienda (el interruptor; el chofer lo ve en Mi ruta como parada R). */}
-            {me.role !== "driver" && !esDevolucion(existing) && <CambioConRegreso pedido={existing} />}
+            {me.role !== "driver" && !esDevolucion(existing) && !laRecogen && <CambioConRegreso pedido={existing} />}
             {me.role === "driver" ? (
               <>
                 {/* D-NEXT (380): el chofer corrige los pallets de SU orden lista, con el mismo diálogo que almacén. */}
@@ -2590,9 +2626,12 @@ export function OrderModal({
                   <div className="detail-grid">
                     {([
                       [t("Account", "Cuenta"), existing.account || "—"],
+                      // La que recoge el cliente (474) no lleva costo, ventana, dirección ni millas; su fecha es el día en que la recogió.
+                      ...(laRecogen ? (existing.stage === "delivered" ? [[t("Customer picked it up on", "El cliente la recogió el"), existing.delivery_date || "—"]] : []) : [
                       [t("Delivery Fee", "Costo de Entrega"), existing.delivery_fee == null ? "—" : fmtMoney(existing.delivery_fee)],
                       [t("Delivery Date", "Fecha de Entrega"), existing.delivery_date || t("Pending date", "Fecha pendiente")],
                       [t("Delivery Windows", "Ventana de Entrega"), fmtWindows(existing.delivery_windows)],
+                      ]),
                       ...(filaFacturaOEstimacion(existing, documento) ? [[t("Invoice / Estimate #", "Factura / Estimación #"), filaFacturaOEstimacion(existing, documento)!]] : []),
                       // Las facturas AÑADIDAS después (D-339), solo cuando hay alguna: la orden lleva más
                       // material del que se agendó y quien la prepara tiene que verlas todas.
@@ -2606,11 +2645,15 @@ export function OrderModal({
                         </span>
                       ) : existing.actual_pallets == null ? "—" : String(existing.actual_pallets)],
                       // En tienda, la tienda y no su dirección (D-584, «When pickup is at a store, no need to put address»).
+                      ...(laRecogen ? [[t("Customer picks it up at", "El cliente la recoge en"), `🏬 ${existing.pickup_name || "—"}`]] : [
                       ...(recogida.enTienda ? [[t("Pickup (store)", "Recolección (tienda)"), `🏬 ${recogida.tienda}`]] : [[t("Pickup Address", "Dir. Recolección"), existing.pickup_address || "—"]]),
+                      ]),
                       // Solo una ciudad (D-454): se dice en la misma fila de la ficha.
+                      ...(laRecogen ? [] : [
                       [t("Delivery Address", "Dir. Entrega"), (existing.delivery_address || "—") + (ordenSoloCiudad(existing) ? ` — ⚠ ${t(AVISO_SOLO_CIUDAD.en, AVISO_SOLO_CIUDAD.es)}` : "")],
                       [t("Route Miles", "Millas"), existing.route_miles == null ? "—" : `${existing.route_miles} mi`],
                       [t("Travel Time", "Tiempo de Viaje"), existing.route_duration || "—"],
+                      ]),
                     ] as [string, React.ReactNode][]).map(([k, v]) => (
                       <div className="detail-row" key={k}>
                         <span className="dk">{k}</span>
@@ -2673,7 +2716,7 @@ export function OrderModal({
               esDevolucion(existing) ? null : <ShareTracking order={existing} enabled={!!settings.rc_auto_sms_enabled} notify={notify} t={t} />
             )}
             {me.role !== "accounting" && (
-            <div style={{ marginTop: 10 }} hidden={esDevolucion(existing)}>
+            <div style={{ marginTop: 10 }} hidden={esDevolucion(existing) || laRecogen}>
               <button className="btn btn-ghost btn-sm" onClick={() => {
                 const url = `${location.origin}/track/${existing.id}`;
                 navigator.clipboard?.writeText(url).then(
@@ -2684,7 +2727,7 @@ export function OrderModal({
             </div>
             )}
             {/* «📍 Ver en el mapa» (Roberto, ayuda 62770f89): la orden en un mapa aquí mismo, en la ficha, sin salir. */}
-            <VerEnElMapa orden={existing} tiendas={tiendasDelMapa} t={t} />
+            {!laRecogen && <VerEnElMapa orden={existing} tiendas={tiendasDelMapa} t={t} />}
             {canDeliver(me) && me.role !== "driver" && existing.delivery_address && (
               <NavButtons
                 origin={(existing.pickup_address || settings.stores.find((s) => s.name === existing.store)?.address || existing.store || "").trim()}
@@ -2826,7 +2869,7 @@ export function OrderModal({
                 // los demás van a la ficha de siempre CON el tipo elegido (aún no tienen ficha propia). El desplegable sigue siendo
                 // el nuevo aunque el tipo no tenga ficha propia (Supplier/Other no saltan de paso): así nadie vuelve aquí a
                 // la lista vieja y de ahí a la ficha vieja de cliente.
-                <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={tiposNuevosPara(me.role).map((x) => x.valor)} disabled={!salesFields}
+                <Sel label={t("Order Type", "Tipo de Orden")} val={tipoNuevo} opts={tiposNuevosPara(me.role, hayRecogida).map((x) => x.valor)} disabled={!salesFields}
                   labels={Object.fromEntries(TIPOS_NUEVOS.map((x) => [x.valor, t(x.texto.en, x.texto.es)]))}
                   on={(v) => {
                     const def = TIPOS_NUEVOS.find((x) => x.valor === v);
@@ -2853,6 +2896,9 @@ export function OrderModal({
               />
               )}
             </div>
+            {laRecogen ? (
+              <div className="hint" data-recoge-en-tienda>🏬 {t("The customer picks it up at the store: no delivery address or fee.", "El cliente la recoge en la tienda: sin dirección ni costo de entrega.")}</div>
+            ) : (<>
             <AddressInput
               label={t("Delivery Address", "Dirección de Entrega")}
               value={d.delivery_address}
@@ -2949,6 +2995,8 @@ export function OrderModal({
                 ⚡ {t(`Same-day delivery — includes ${fmtMoney(feeSuggestion.sameDaySurcharge)} surcharge.`, `Entrega mismo día — incluye recargo de ${fmtMoney(feeSuggestion.sameDaySurcharge)}.`)}
               </div>
             )}
+
+            </>)}
 
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
               <button className="btn btn-primary" onClick={() => setShowFullForm(true)} disabled={!salesFields || (nuevoFormulario && !tipoNuevo)}>{t("Next →", "Siguiente →")}</button>
@@ -3055,6 +3103,9 @@ export function OrderModal({
               </div>
             )}
             {/* ---- Schedule ---- */}
+            {laRecogen ? (
+              <div className="hint" data-recoge-en-tienda>🏬 {t("The customer picks this order up at the store: no delivery date, window, address, fee or driver.", "Esta orden la recoge el cliente en la tienda: sin fecha, ventana, dirección, costo ni chofer.")}</div>
+            ) : (<>
             {sinMaterial && <div className="hint" data-pend-mat style={{ color: "var(--amber)" }}>⏳ {t("Pending Material: no date, driver or route until the linked Intertienda is delivered at the store.", "Pendiente de material: sin fecha, chofer ni ruta hasta que se entregue en la tienda la Intertienda ligada.")}</div>}
             <div className="grid g2">
               <Txt label={t("Delivery Date", "Fecha de Entrega")} type="date" val={d.delivery_date ?? ""} on={ponFecha} disabled={!salesFields || sinMaterial} invalid={missingSet.has("delivery_date")} min={minFechaDeEntrega()} max={maxFechaDeEntrega()} />
@@ -3106,6 +3157,7 @@ export function OrderModal({
                 <div className="hint">{t("Only a driver whose truck has all of these gets it automatically.", "Solo se le da en automático a un chofer cuyo camión lo tenga todo.")}</div>
               </div>
             )}
+            </>)}
             {scheduleWarnings.length > 0 && (
               <div className="card" style={{ marginTop: 10, background: "var(--amber-soft)", borderColor: "var(--amber)" }}>
                 <b style={{ color: "var(--amber-text)" }}>⚠ {t("Scheduling conflict", "Conflicto de programación")}</b>
@@ -3238,7 +3290,7 @@ export function OrderModal({
 
             {/* ---- Order type · fee · pallets ---- */}
             <div className={sinCosto ? "grid g2" : "grid g3"}>
-              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipoDeLaFicha} labels={etiquetasTipo} on={eligeTipoEnLaFicha} disabled={!salesFields} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
+              <Sel label={t("Order Type", "Tipo de Orden")} val={valorTipo} opts={opcionesTipoDeLaFicha} labels={etiquetasTipo} on={eligeTipoEnLaFicha} disabled={!salesFields || laRecogen} placeholder={t("Select order type", "Seleccione tipo de orden")} invalid={missingSet.has("order_type")} />
               {!sinCosto && <Txt label={t("Delivery Fee charged ($)", "Costo de Entrega cobrado ($)")} type="number" val={d.delivery_fee ?? ""} on={(v) => set("delivery_fee", v === "" ? null : Number(v))} disabled={!tarifaEditable} placeholder="0.00" invalid={missingSet.has("delivery_fee")} />}
               <Txt label={t("Est. Pallets (sales)", "Pallets Est. (ventas)")} type="number" val={d.est_pallets ?? ""} on={(v) => set("est_pallets", v === "" ? null : Number(v))} disabled={!salesFields} invalid={missingSet.has("est_pallets")} />
             </div>
@@ -3372,6 +3424,7 @@ export function OrderModal({
             )}
 
             {/* ---- Delivery ---- */}
+            {!laRecogen && (<>
             {isIntraStore ? (
               // Intra-store transfer: the destination is another known store, picked
               // from the dropdown — but the dropoff address is always shown too.
@@ -3483,6 +3536,7 @@ export function OrderModal({
               </div>
             )}
 
+            </>)}
             {origenIgualDestino && (
               <div className="hint" style={{ color: "var(--red)", fontWeight: 600, marginBottom: 10 }}>
                 ⚠ {t("The origin store and the destination store are the same — they must be different.", "La tienda de origen y la de destino son la misma — deben ser diferentes.")}
@@ -3500,6 +3554,7 @@ export function OrderModal({
                 was folded into this "Add note" section. */}
             <RoleNotes notes={d.role_notes ?? []} me={me} onAdd={addDraftNote} onRemove={removeDraftNote} t={t} lang={lang} />
 
+            {!laRecogen && (<>
             <div className="section-label">{t("Route", "Ruta")}</div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button className="btn btn-ghost" onClick={calcRoute} disabled={routing}>
@@ -3528,12 +3583,13 @@ export function OrderModal({
               <div className="hint" style={{ color: "var(--amber)" }}>⚠ {t("Delivery address not verified yet — recalculate to confirm it maps to a real location.", "Dirección de entrega no verificada — recalcule para confirmar que corresponde a una ubicación real.")}</div>
             )}
 
+            </>)}
             {showWarehouse && (
               <>
                 <div className="section-label">{t("Warehouse / Preparing", "Almacén / Preparación")}</div>
                 <div className="grid g2">
                   <Txt label={t("Actual Pallets (warehouse)", "Pallets Reales (almacén)")} type="number" val={d.actual_pallets ?? ""} on={(v) => set("actual_pallets", v === "" ? null : Number(v))} disabled={!whFields} placeholder={d.est_pallets != null ? t(`est. ${d.est_pallets}`, `est. ${d.est_pallets}`) : ""} />
-                  <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={[...driverNames(users), ...temporales]} labels={Object.fromEntries(temporales.map((n) => [n, `${n} ${t("(temp)", "(temporal)")}`]))} on={(v) => set("assigned_driver", v)} disabled={!adminFields || sinMaterial} placeholder={t("Unassigned", "Sin asignar")} />
+                  {!laRecogen && <Sel label={t("Assigned Driver", "Chofer Asignado")} val={d.assigned_driver} opts={[...driverNames(users), ...temporales]} labels={Object.fromEntries(temporales.map((n) => [n, `${n} ${t("(temp)", "(temporal)")}`]))} on={(v) => set("assigned_driver", v)} disabled={!adminFields || sinMaterial} placeholder={t("Unassigned", "Sin asignar")} />}
                 </div>
                 {(() => {
                   const v = palletVariance(d);
@@ -3546,7 +3602,7 @@ export function OrderModal({
                     </div>
                   ) : null;
                 })()}
-                {adminFields && (
+                {adminFields && !laRecogen && (
                   <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
                     <button className="btn btn-ghost btn-sm" onClick={suggestAndSet}>✨ {t("Suggest least-busy driver", "Sugerir chofer menos ocupado")}</button>
                   </div>
@@ -3910,13 +3966,19 @@ export function OrderModal({
     {showPod && existing && (
       <div className="overlay" style={{ zIndex: 60 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal" style={{ maxWidth: 460 }}>
-          <h3 style={{ marginTop: 0 }}>✅ {t("Confirm delivery", "Confirmar entrega")}</h3>
+          <h3 style={{ marginTop: 0 }}>✅ {laRecogen ? t("Customer picked up", "El cliente la recogió") : t("Confirm delivery", "Confirmar entrega")}</h3>
           <div className="hint" style={{ marginTop: -6, marginBottom: 12 }}>
             #{orderLabel(existing)}{existing.account ? ` · ${existing.account}` : ""}
           </div>
+              {pideFactura && (
+                <div className="field" style={{ marginBottom: 12 }}>
+                  <label>{t("Invoice #", "Factura #")}{!pasaSinDatos && <span className="req-star"> *</span>}</label>
+                  <input data-factura-de-la-recogida value={facturaDeLaRecogida} onChange={(e) => setFacturaDeLaRecogida(e.target.value)} />
+                </div>
+              )}
               {pideFoto && fotosDeLaPrueba}
-              <label style={pideFoto ? { marginTop: 14 } : undefined}>{t("Received by", "Recibido por")}</label>
-              <input value={podName} onChange={(e) => setPodName(e.target.value)} placeholder={t("Name of person who received it", "Nombre de quien recibió")} />
+              <label style={pideFoto ? { marginTop: 14 } : undefined}>{laRecogen ? t("Who picked it up", "Quién la recogió") : t("Received by", "Recibido por")}</label>
+              <input value={podName} onChange={(e) => setPodName(e.target.value)} placeholder={laRecogen ? t("Name of the person who took it", "Nombre de quien se la llevó") : t("Name of person who received it", "Nombre de quien recibió")} />
               {signatureOn && (
                 <>
                   <label style={{ marginTop: 10 }}>{t("Signature", "Firma")}</label>
@@ -3926,6 +3988,7 @@ export function OrderModal({
 
               {!pideFoto && fotosDeLaPrueba}
 
+              {!laRecogen && (<>
               {/* Override: delivered somewhere other than the ordered address. */}
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer", textTransform: "none", letterSpacing: 0 }}>
                 <input type="checkbox" style={{ width: "auto", margin: 0 }} checked={deliveredElsewhere} onChange={(e) => setDeliveredElsewhere(e.target.checked)} />
@@ -3977,6 +4040,7 @@ export function OrderModal({
                   {t("📍 Location can't be recorded here (needs a secure https connection).", "📍 No se puede registrar la ubicación aquí (requiere conexión https segura).")}
                 </div>
               )}
+              </>)}
               {/* Say what's still missing BEFORE the driver taps. This gate used
                   to be invisible until the button was pressed and a toast said
                   no — which reads as "I pressed delivered and nothing happened". */}
@@ -3993,7 +4057,7 @@ export function OrderModal({
               {/* Full-size targets: this is tapped standing at a tailgate. */}
               <div className="modal-actions" style={{ marginTop: 14 }}>
                 <button className="btn btn-ghost" onClick={() => { setShowPod(false); setPodName(""); setPodSig(null); setJustificacion(null); setDeliveredElsewhere(false); setDeliveredAddress(""); }} disabled={busy}>{t("Cancel", "Cancelar")}</button>
-                <button className="btn btn-green" data-confirmar-entregado disabled={busy || !!podBlocker || fotosProcesando} onClick={deliverWithPod}>{t("Confirm delivered", "Confirmar entregado")}</button>
+                <button className="btn btn-green" data-confirmar-entregado disabled={busy || !!podBlocker || fotosProcesando} onClick={deliverWithPod}>{laRecogen ? t("Confirm customer pickup", "Confirmar que la recogió") : t("Confirm delivered", "Confirmar entregado")}</button>
               </div>
         </div>
       </div>
@@ -4268,7 +4332,7 @@ function RoleNotes({ notes, me, onAdd, onRemove, t, lang }: {
 function StageActions({
   me, stage, busy, pedido, onEdit, edicion, onMove, etapaDeEnvio, showReject, setShowReject, rejectReason,
   showCancel, setShowCancel, cancelListo, onPrint, onPrintPolicy, onRequestDeliver, podOpen,
-  onAddMaterial, onRequestStart, onRequestReady,
+  onClienteRecogio, onAddMaterial, onRequestStart, onRequestReady,
   pickupConfirmOpen, onRequestPickup, onConfirmPickup, onCancelPickup, onQuickPickup,
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
   deshaceAqui, deshacerRecogida: deshacerLaRecogida, onDeshacerRecogida, sinListo,
@@ -4278,6 +4342,8 @@ function StageActions({
   me: Profile; stage: Stage; busy: boolean;
   /** El pedido, para las acciones que necesitan sus datos y no solo su etapa. */
   pedido: Delivery;
+  /** «El cliente la recogió» (474). */
+  onClienteRecogio: () => void;
   onEdit: () => void;
   /** Qué abre «Editar» para esta persona (D-480): el formulario, solo la fecha, o no hay botón. */
   edicion: AlcanceDeEdicion;
@@ -4350,6 +4416,7 @@ function StageActions({
     deshacer_recogida: onDeshacerRecogida,
     recibir: onReceive,
     marcar_entregado: onRequestDeliver,
+    cliente_recogio: onClienteRecogio,
     editar: onEdit,
     agregar_material: onAddMaterial,
     iniciar_viaje: onDepart,

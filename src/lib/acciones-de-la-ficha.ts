@@ -6,6 +6,7 @@ import { puedeAgregarMaterial } from "@/lib/agregar-material";
 import { esSuyaParaAnular } from "@/lib/ordenes-visibles";
 import { puedeDejarEnTienda } from "@/lib/leave-at-store";
 import { puedeEntregarSinRecoger, puedeRecogerSinListo, type DeshacerRecogida } from "@/lib/recogida-del-chofer";
+import { comoMarcaLaRecogida, recogeElCliente } from "@/lib/recogida-del-cliente";
 import { puedeRestaurar } from "@/lib/restaurar-orden";
 import type { AlcanceDeEdicion } from "@/lib/edicion-de-ventas";
 import type { Delivery, Profile, Stage } from "@/lib/types";
@@ -31,6 +32,8 @@ import type { Delivery, Profile, Stage } from "@/lib/types";
 export type IdDeAccion =
   // Las que pueden ser la principal: el paso que hace avanzar la orden.
   | "enviar" | "reenviar" | "aprobar" | "comenzar" | "marcar_listo" | "recoger" | "recoger_sin_listo" | "recibir" | "marcar_entregado"
+  // La orden que el cliente recoge en la tienda (474).
+  | "cliente_recogio"
   // Las del menú.
   // Solo admin, en una anulada (D-NEXT): la devuelve a su etapa, sin chofer.
   | "restaurar"
@@ -77,7 +80,7 @@ export type Aviso = { id: "en_camino" | "llego"; desde: string };
 
 export interface EntradaDeAcciones {
   yo: Pick<Profile, "id" | "role" | "full_name" | "permissions">;
-  pedido: Pick<Delivery, "stage" | "created_by" | "assigned_sales_rep" | "assigned_driver" | "store">;
+  pedido: Pick<Delivery, "stage" | "created_by" | "assigned_sales_rep" | "assigned_driver" | "store" | "customer_pickup">;
   /** Qué abre «Editar» para esta persona (D-480). */
   edicion: AlcanceDeEdicion;
   /** Dónde aterriza si se envía (D-313): el botón lo dice. */
@@ -151,6 +154,7 @@ export const MOTIVO_OCUPADO: Texto = {
  *   | `picked_up` | chofer, almacén, admin                           | Marcar entregado             |
  *
  *   | `canceled`  | admin                                            | Restaurar orden              |
+ *   | aprobada…`picked_up`, si la recoge el cliente (474) | oficina; almacén desde `ready` | El cliente la recogió |
  *
  * Quien no tiene ninguno de esos botones en esa etapa (ventas en una pendiente, cualquiera en una entregada
  * o anulada) no tiene principal: todo va al menú. Menos botones fuera es lo que pidió el dueño.
@@ -159,7 +163,7 @@ export const MOTIVO_OCUPADO: Texto = {
  */
 export const ORDEN_DE_PRINCIPAL: readonly IdDeAccion[] = [
   // D-527: «Recoger de todos modos…» es la principal del CHOFER en `approved`/`fulfilling` (su orden): la única que tiene.
-  "enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado",
+  "enviar", "reenviar", "aprobar", "comenzar", "marcar_listo", "recoger", "recoger_sin_listo", "recibir", "marcar_entregado", "cliente_recogio",
   // En una anulada, a un admin le queda un solo paso: traerla de vuelta. Va fuera del menú, a la vista.
   "restaurar",
 ];
@@ -177,6 +181,8 @@ const PELIGRO: ReadonlySet<IdDeAccion> = new Set<IdDeAccion>(["rechazar", "anula
 /** La principal, si la hay: la primera de `ORDEN_DE_PRINCIPAL` que esté. Con un paso abierto, ninguna. */
 export function accionPrincipal(ids: readonly IdDeAccion[], pasos: readonly PasoAbierto[], rol?: string | null): IdDeAccion | null {
   if (pasos.length > 0) return null;
+  // La que recoge el cliente (474): ya está en la tienda, y lo único que falta es que se la lleve. También para oficina.
+  if (ids.includes("cliente_recogio")) return "cliente_recogio";
   // Oficina vive de editar (D-498): Carlos Fuentes, 173 ediciones en 30 días, dejó de encontrar «Editar» cuando D-497 lo
   // metió en el menú. El dueño, 2026-10-08: «dice carlos fuetnets que no puede editar ordenes». Para oficina, «Editar»
   // es su botón de afuera. Los demás roles no cambian.
@@ -188,6 +194,12 @@ export function accionPrincipal(ids: readonly IdDeAccion[], pasos: readonly Paso
 function registraReentrega(rol: string): boolean {
   return ["admin", "warehouse", "driver"].includes(rol) || ordersLikeOfficeManager(rol);
 }
+
+/** Lo que no tiene sentido en una orden que el cliente recoge en la tienda (474): todo lo del camión y la entrega. */
+const NO_VAN_SI_LA_RECOGEN: ReadonlySet<IdDeAccion> = new Set<IdDeAccion>([
+  "recoger", "recoger_sin_listo", "iniciar_viaje", "entregar_sin_recoger", "llegue", "dejar_en_tienda", "recibir", "marcar_entregado", "entregar_ya",
+  "deshacer_recogida", "iniciar_devolucion", "reentrega", "politica",
+]);
 
 /**
  * Todas las acciones de la ficha de esta orden para esta persona, repartidas en principal, menú, pasos abiertos
@@ -362,7 +374,16 @@ export function accionesDeLaFicha(e: EntradaDeAcciones): AccionesDeLaFicha {
   }
   if (e.borraAqui) hay.push({ id: "eliminar", texto: { en: "Delete", es: "Eliminar" }, estilo: "btn-danger" });
 
+  // «El cliente la recogió» (474): esa orden no sale en ningún camión, así que lo del viaje, la recogida, la parada y la
+  // reentrega no va con ella. Quién la marca, `comoMarcaLaRecogida`. «Deshacer etapa» y «Cancelar» siguen.
+  const laRecogen = recogeElCliente(pedido);
+  if (comoMarcaLaRecogida(yo, pedido) && !abierto.pod) {
+    hay.push({ id: "cliente_recogio", texto: { en: "✓ Customer picked up", es: "✓ El cliente la recogió" }, estilo: "btn-green",
+      titulo: { en: "The customer took it at the store: it closes as delivered", es: "El cliente se la llevó de la tienda: queda entregada" } });
+  }
+
   const acciones: AccionDeLaFicha[] = hay
+    .filter((a) => !laRecogen || !NO_VAN_SI_LA_RECOGEN.has(a.id))
     .map((a) => ({
       id: a.id,
       texto: a.texto,

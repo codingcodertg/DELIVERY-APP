@@ -32,6 +32,7 @@ export function PedirAsignacion({ pedido, me, esSuya, choferes, t, notify }: {
   const [guardando, setGuardando] = useState(false);
 
   if (disponible !== true) return null;
+  if (pedido.customer_pickup) return null; // la que recoge el cliente (474) no pide chofer
   const abierta = abiertaDe(lista, pedido.id);
   const ultima = ultimaDe(lista, pedido.id);
   const valida = solicitudValida(fecha, pedido.delivery_date, hoy);

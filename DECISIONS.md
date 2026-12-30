@@ -55229,3 +55229,12 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 - **Chofer temporal:** «Route N» / «Ruta N» es una ruta sin chofer; cualquier otro nombre de esa lista es una persona (`chofer-temporal.ts`). Sale en los menús con los choferes, tiene ⇄, y vaciar, unir o pasar su ruta no lo quita de la lista: solo la ✕ del panel, y no si le quedan órdenes. Sigue sin cuenta: ni «Mi ruta», ni avisos, ni posición.
 - **«Cambiar etapa»** recupera su rótulo; «Chofer temp» queda en ✏.
 - **Pendiente:** la tienda base de un chofer temporal; la de un chofer va por su perfil y él no tiene. Hace falta guardarla por nombre.
+
+## D-NEXT · Una orden que el cliente recoge en la tienda («Sales Order for Customer Pickup») (2026-12-30)
+
+- **Nombres** (dueño): Customer Sales Order se lee «Sales Order for Delivery»; nuevo, «Sales Order for Customer Pickup»; y «For Stock from Store» sube al cuarto lugar. Solo el texto: ni el valor guardado ni la clave interna cambian.
+- **Cómo se distingue:** `deliveries.customer_pickup` (474, sin aplicar). No por la dirección vacía: una orden a medio llenar tampoco la tiene. Sigue siendo una orden de cliente con sus SO (`sales_order_of`).
+- **Recorrido:** Pending Material → (llegan sus SO) aprobada o Pending Approval, como hoy → «Customer picked up» → entregada, con el día de hoy (473). Sin etapa nueva. Pide la foto o la justificación de siempre, y el Invoice # si falta.
+- **Quién la marca:** quien ya podía. La oficina desde cualquier etapa aprobada; almacén desde Lista (sus dos pasos en un botón). Ni ventas ni el chofer.
+- **Fuera de rutas:** no lleva fecha, chofer ni puesto (lo repite la base, admin incluido), así que no la ven el Gestor, el motor, el cupo ni los avisos. Sus SO sí van en ruta.
+- **Sin la 474** la web no ofrece el tipo y lo demás sigue igual: ninguna otra alta nombra la columna.

@@ -30,7 +30,7 @@ export const TURNO_HORAS_SABADO = 7.5;
 export const PREFIJO_NOTA_DIA_LLENO = "⚠ Día lleno:";
 
 export type FilaParaHoras = {
-  id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null;
+  id?: string; delivery_date?: string | null; stage?: string | null; is_training?: boolean | null; customer_pickup?: boolean | null;
   pickup_name?: string | null; store?: string | null; assigned_driver?: string | null;
   route_duration?: string | null; route_miles?: number | string | null;
   est_pallets?: number | null; actual_pallets?: number | null;
@@ -57,7 +57,7 @@ export function minutosDeLaOrden(f: Pick<FilaParaHoras, "route_duration" | "rout
   return Math.round(minutos); // minutos de tiempo
 }
 
-const viva = (f: FilaParaHoras) => !f.is_training && !(ETAPAS_SIN_CUPO as readonly string[]).includes(f.stage ?? "");
+const viva = (f: FilaParaHoras) => !f.is_training && !f.customer_pickup && !(ETAPAS_SIN_CUPO as readonly string[]).includes(f.stage ?? "");
 
 /** La carga de una fecha en una tienda: horas usadas, capacidad y camiones. `excluir` = la propia orden. */
 export function horasDelDia(filas: readonly FilaParaHoras[], fecha: string, tienda: string, excluir?: string | null): HorasDelDia {

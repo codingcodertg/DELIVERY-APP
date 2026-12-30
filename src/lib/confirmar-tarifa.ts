@@ -32,7 +32,8 @@ import { changedFieldsNote, fmtMoney } from "@/lib/utils";
  * el reflejo que la confirmación viene a romper—. La 🚩 SIN TARIFA de D-148, que sí vale para todos los
  * tipos, **no se toca**: esa sigue avisando de los traslados sin tarifa en la tabla y en la ficha.
  */
-export function pideConfirmarTarifa(orden: Pick<Delivery, "order_type">, reglas: OrderTypeRules): boolean {
+export function pideConfirmarTarifa(orden: Pick<Delivery, "order_type" | "customer_pickup">, reglas: OrderTypeRules): boolean {
+  if (orden.customer_pickup) return false; // la recoge el cliente: no hay entrega que cobrar (474)
   return (orderTypeRule(orden.order_type, reglas).docRef ?? "invoice") === "invoice";
 }
 

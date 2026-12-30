@@ -9,7 +9,7 @@ import { hoyCentral } from "@/lib/hoy-central";
  * relevo (`guard_relevo_fecha` cuida el orden de fechas entre pasos; ahí decide la oficina).
  */
 export function fechaAlRecoger(
-  actual: { delivery_date?: string | null; relay_step?: number | null } | null | undefined,
+  actual: { delivery_date?: string | null; relay_step?: number | null; customer_pickup?: boolean } | null | undefined,
   etapa: string,
   extra: Record<string, unknown> | null | undefined,
   ahora: Date = new Date(),
@@ -17,6 +17,7 @@ export function fechaAlRecoger(
   if (etapa !== "picked_up" || !actual) return null;
   if (actual.delivery_date) return null;
   if (actual.relay_step != null) return null;
+  if (actual.customer_pickup) return null; // la recoge el cliente: el día se lo pone la entrega (474)
   if (extra && "delivery_date" in extra) return null;
   return { delivery_date: hoyCentral(ahora) };
 }

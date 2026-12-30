@@ -31,7 +31,7 @@ export function alcanceDeEdicion(args: {
   /** El id de quien mira. */
   miId: string;
   /** `null` cuando la orden es nueva: todavía no es de nadie y se rellena entera. */
-  orden: Pick<Delivery, "stage" | "created_by" | "assigned_sales_rep"> | null;
+  orden: Pick<Delivery, "stage" | "created_by" | "assigned_sales_rep" | "customer_pickup"> | null;
 }): AlcanceDeEdicion {
   const { rol, miId, orden } = args;
   if (!orden) return "todo";
@@ -40,6 +40,7 @@ export function alcanceDeEdicion(args: {
   if (orden.stage === "draft") return "todo";
   // Pending Material (392): su dueño la sigue editando entera (la fecha no: la bloquea la etapa).
   if (orden.stage === "pending_material") return orderOwner(orden) === miId ? "todo" : "nada";
+  if (orden.customer_pickup) return "nada"; // la recoge el cliente (474): no hay fecha que cambiar
   return orderOwner(orden) === miId ? "solo_fecha" : "nada";
 }
 
