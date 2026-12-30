@@ -250,7 +250,7 @@ export function SaludoDeAnioNuevo({ anio, faltan, nombre: n, t }: { anio: number
     : n ? t(`Happy New Year, ${n}!`, `¡Feliz Año Nuevo, ${n}!`) : t("Happy New Year!", "¡Feliz Año Nuevo!");
   return (
     <>
-      <span className={"tema-saludo" + (c?.enVivo ? " con-reloj" : "")} data-tema-saludo style={{ "--largo": texto.length } as CSSProperties}>{texto}</span>
+      <span className={"tema-saludo" + (c?.enVivo ? " con-reloj" : "") + (c?.enVivo && c.diasDelReloj ? " con-dia" : "")} data-tema-saludo style={{ "--largo": texto.length } as CSSProperties}>{texto}</span>
       {!c?.conBola && <FueguitosDelHub />}
     </>
   );
