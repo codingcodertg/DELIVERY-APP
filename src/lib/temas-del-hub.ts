@@ -80,8 +80,9 @@ export function diasHastaAnioNuevo(fecha: string): number {
   return Math.max(0, Math.round((Date.UTC(anioNuevo(fecha), 0, 1) - Date.UTC(p.anio, p.mes - 1, p.dia)) / 86_400_000));
 }
 
-/** La cuenta en vivo hacia el 1 de enero de `anio` a medianoche de Texas (en enero siempre es UTC-6). Con más de un día se cuentan
- *  días; en las últimas 24 horas (el 31 entero), horas, minutos y segundos. `caida`: por dónde va la bola, 0 arriba y 1 abajo:
+/** La cuenta en vivo hacia el 1 de enero de `anio` a medianoche de Texas (en enero siempre es UTC-6). Con más de dos días se cuentan
+ *  días; en los dos últimos corre al segundo: el 30, un día más horas, minutos y segundos (el dueño: «dice 2 días pero solo es 1»); el 31,
+ *  sin el día y con la bola. `caida`: por dónde va la bola, 0 arriba y 1 abajo:
  *  baja despacio todo el día hasta 0,6 y el resto en el último minuto, como la de Times Square. */
 export function cuentaDelAnio(anio: number, ahoraMs: number) {
   const DIA = 86_400_000, MIN = 60_000;
@@ -90,11 +91,13 @@ export function cuentaDelAnio(anio: number, ahoraMs: number) {
   const caida = falta <= 0 ? 1 : falta >= DIA ? 0 : falta > MIN ? 0.6 * (1 - (falta - MIN) / (DIA - MIN)) : 0.6 + 0.4 * (1 - falta / MIN);
   return {
     llego: falta <= 0,
-    enVivo: falta > 0 && falta <= DIA,
+    enVivo: falta > 0 && falta <= 2 * DIA,
     /** La bola se queda encendida abajo la primera hora del año. */
     conBola: falta <= DIA && falta > -3_600_000,
     dias: Math.max(0, Math.ceil(falta / DIA)),
-    horas: Math.floor(s / 3600), minutos: Math.floor(s / 60) % 60, segundos: s % 60,
+    /** Los días enteros que le quedan al reloj: 1 el 30, 0 el 31. */
+    diasDelReloj: Math.floor(s / 86_400),
+    horas: Math.floor(s / 3600) % 24, minutos: Math.floor(s / 60) % 60, segundos: s % 60,
     caida,
   };
 }

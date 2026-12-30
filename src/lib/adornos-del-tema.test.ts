@@ -45,6 +45,7 @@ describe("cada tema del hub enseña solo lo suyo", () => {
     expect(html).toContain("days to 2027");
     expect(html).toContain("Happy holidays, Ana!");
     expect(html).not.toContain("Happy New Year");
+    expect(pinta(temaActivo("2026-12-30"))).toContain('data-tema-faltan="1"'); // el 30 falta un día y unas horas
     expect(pinta(temaActivo("2026-12-31"), true)).toContain("día para 2027");
   });
   it("sin nombre, el saludo no deja una coma suelta", () => {

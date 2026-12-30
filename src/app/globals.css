@@ -2502,10 +2502,12 @@ html[data-tarjetas] .marco-hub { display: none !important; }
 .tema-fueguitos { display: none; }
 /* El 31: reloj en vivo (hr/min/seg) y la bola. Cada unidad con ancho fijo para que no baile al cambiar el segundo. */
 .tema-anio.es-reloj { flex-direction: row; gap: 4px; width: 112px; }
+.tema-anio.es-reloj.con-dia { width: 144px; }
 .tema-anio.es-reloj i { display: flex; flex-direction: column; align-items: center; width: 30px; font-style: normal; }
 .tema-anio.es-reloj b { font-size: 20px; }
 .tema-reloj-corto { display: none; }
 [data-tema="ano-nuevo"] h1 .tema-saludo.con-reloj { right: 104px; font-size: clamp(13px, calc(310px / (var(--largo) * .56)), 24px); }
+@media (min-width: 481px) { [data-tema="ano-nuevo"] h1 .tema-saludo.con-reloj.con-dia { right: 138px; font-size: clamp(13px, calc(284px / (var(--largo) * .56)), 24px); } }
 .tema-bola { --alto: 74vh; --bola: 104px; position: fixed; left: calc(75vw + 120px); top: 9vh; height: var(--alto); width: 0; pointer-events: none; }
 .tema-bola-asta { position: absolute; left: -2px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: linear-gradient(90deg, #8d9cb8, #e6ebf5, #8d9cb8); }
 .tema-bola-esfera { position: absolute; left: calc(var(--bola) / -2); top: 0; width: var(--bola); height: var(--bola); transform: translateY(calc((var(--alto) - var(--bola)) * var(--caida))); transition: transform 1s linear; filter: drop-shadow(0 0 14px rgba(255, 215, 106, .65)); }
