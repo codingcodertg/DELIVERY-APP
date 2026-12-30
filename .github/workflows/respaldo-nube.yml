@@ -59,7 +59,7 @@ jobs:
           rm -f base.dump
           echo "Respaldo: $((SIZE / 1048576)) MB sin cifrar"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: respaldo-${{ env.HOY }}
           path: base-${{ env.HOY }}.dump.gpg
