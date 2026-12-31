@@ -27,6 +27,9 @@ export const KINDS = [
   // Faltas de ventas (365, kpi-ventas): las reporta admin/logística/gerente desde la orden; SOLO el admin las lee (RLS).
   // El tipo de falta, la orden y el vendedor van en `data` (ver lib/faltas-de-ventas.ts); la nota en `reason`.
   "employee_sales_fault",
+  // Reportes de órdenes (476): se escriben en un canal privado del chat y SOLO los leen sus miembros (RLS), ni siquiera otro admin.
+  // El tipo, la orden y de dónde vino van en `data` (ver lib/chat/reportes.ts); lo que pasó, en `reason`.
+  "employee_order_report",
 ] as const;
 
 /** D-807: las dos acciones disciplinarias del menú «Acciones del empleado» (Roberto: «give warning or reprimand»). */
@@ -50,7 +53,7 @@ export interface EntradaDeHistorial {
   reason: string | null;
   detail: string | null;
   data: Record<string, unknown>;
-  /** Falta de ventas borrada por error (migración 368): sigue aquí, marcada. */
+  /** Falta de ventas (368) o reporte de orden (476) anulado: sigue aquí, marcado. */
   voided_at?: string | null;
   voided_by_name?: string | null;
   voided_reason?: string | null;
@@ -89,6 +92,7 @@ const ETIQUETAS: Record<TipoDeHistorial, { en: string; es: string }> = {
   employee_positive_observation: { en: "Positive observation", es: "Observación positiva" },
   employee_profile_synced: { en: "Role profile applied", es: "Perfil de puesto aplicado" },
   employee_sales_fault: { en: "Sales fault", es: "Falta de ventas" },
+  employee_order_report: { en: "Order report", es: "Reporte de orden" },
 };
 
 /** D-806: una amonestación necesita motivo (sin él no se registra); la nota es opcional. */
