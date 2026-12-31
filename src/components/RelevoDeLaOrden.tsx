@@ -186,7 +186,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
 
       {abierto && !esRelevo && (
         <div className="overlay" data-dialogo-relevo="activar" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 460 }}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 460, whiteSpace: "normal", fontWeight: 400 }}>
             <h3 style={{ marginTop: 0 }}>⇄ {t("Relay transfer", "Transferencia por relevo")} · #{orderLabel(pedido)}</h3>
             <p className="hint" style={{ marginTop: 0 }}>
               {t(`${pedido.pickup_name} → ${pedido.delivery_name}. One driver takes it to a relay store; another one, the same day or later, takes it from there.`,
@@ -227,7 +227,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
 
       {abierto && esRelevo && (
         <div className="overlay" data-dialogo-relevo="tarjeta" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 520, whiteSpace: "normal", fontWeight: 400 }}>
             <h3 style={{ marginTop: 0 }}>⇄ {t("Relay transfer", "Transferencia por relevo")} · #{numero}</h3>
             <p data-estado-del-relevo={estado.etapa} style={{ margin: "0 0 10px", fontWeight: 700 }}>{textoDelEstado(estado, lang === "es")}</p>
             <div style={{ display: "grid", gap: 10 }}>
