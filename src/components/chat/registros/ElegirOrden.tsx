@@ -39,7 +39,7 @@ function useOrdenes(texto: string) {
 }
 
 /** Elegir una o varias órdenes para el mensaje. El foco no sale del buscador: flechas para moverse, Intro marca. */
-export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonly RegistroElegido[]; onAnade: (nuevos: RegistroElegido[]) => void; onCerrar: () => void }) {
+export function ElegirOrden({ elegidos, onAnade, onCerrar, una = false }: { elegidos: readonly RegistroElegido[]; /** Solo una: marcar otra la cambia. */ una?: boolean; onAnade: (nuevos: RegistroElegido[]) => void; onCerrar: () => void }) {
   const { t, lang } = usePrefs();
   const [texto, setTexto] = useState("");
   const [i, setI] = useState(0);
@@ -50,8 +50,8 @@ export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonl
   const hoy = todayISO();
   const ordenes = leido && "ordenes" in leido ? leido.ordenes : [];
   const cual = Math.min(i, ordenes.length - 1);
-  const lleno = marcadas.length >= cupoDe(elegidos);
-  const marca = (o: OrdenBreve) => setMarcadas((m) => alternaMarca(m, o, elegidos));
+  const lleno = !una && marcadas.length >= cupoDe(elegidos);
+  const marca = (o: OrdenBreve) => setMarcadas((m) => (una ? [o] : alternaMarca(m, o, elegidos)));
   const tecla = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ordenes.length) { e.preventDefault(); setI((cual + (e.key === "ArrowDown" ? 1 : -1) + ordenes.length) % ordenes.length); }
@@ -59,7 +59,7 @@ export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonl
   };
   const buscar = t("Invoice, order number or customer", "Factura, número de orden o cliente");
   return (
-    <Dialogo titulo={t("Add an order", "Añadir una orden")} onCerrar={onCerrar} clase="chat-elegir">
+    <Dialogo titulo={una ? t("Choose the order", "Elegir la orden") : t("Add an order", "Añadir una orden")} onCerrar={onCerrar} clase="chat-elegir">
       <div data-elegir="orden">
         <input type="search" data-foco="" value={texto} role="combobox" aria-label={buscar} placeholder={buscar} autoComplete="off" enterKeyHint="enter"
           aria-expanded={ordenes.length > 0} aria-controls={id} aria-autocomplete="list" aria-activedescendant={ordenes.length ? id + cual : undefined}
@@ -73,7 +73,7 @@ export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonl
           {leido && "codigo" in leido && (
             <div className="chat-elegir-fallo" role="alert"><p>{textoDeError(leido.codigo, t)}</p><button type="button" className="btn btn-ghost" onClick={reintenta}>{t("Retry", "Reintentar")}</button></div>
           )}
-          <ul id={id} role="listbox" aria-multiselectable aria-label={t("Orders", "Órdenes")}>
+          <ul id={id} role="listbox" aria-multiselectable={!una} aria-label={t("Orders", "Órdenes")}>
             {ordenes.map((o, n) => {
               const puesta = yaEsta(elegidos, { t: "orden", id: o.id }), marcada = puesta || marcadas.some((x) => x.id === o.id);
               return (
@@ -92,7 +92,7 @@ export function ElegirOrden({ elegidos, onAnade, onCerrar }: { elegidos: readonl
         </div>
         <div className="chat-dialogo-pie">
           <button type="button" className="btn btn-primary" data-anadir disabled={!marcadas.length} onClick={() => onAnade(marcadas.map((o) => ({ registro: { t: "orden", id: o.id }, etiqueta: etiquetaDeOrden(o.numero, t) })))}>
-            {t("Add", "Añadir")}{marcadas.length > 0 && ` (${marcadas.length})`}
+            {una ? t("Choose", "Elegir") : t("Add", "Añadir")}{!una && marcadas.length > 0 && ` (${marcadas.length})`}
           </button>
         </div>
       </div>

@@ -18,6 +18,7 @@ import { CrearCanal, Detalles, ExplorarCanales, MensajeNuevo, SaltarA } from "./
 import { useMarco } from "./MarcoDelChat";
 import { etiquetaGenerica } from "./registros/elegidos";
 import { ProveedorDeRegistros } from "./registros/useRegistros";
+import { ProveedorDeReportes } from "./reportes/useReportes";
 import { VistaDeNoLeidos } from "./noleidos/VistaDeNoLeidos";
 import { VistaDeActividad } from "./actividad/VistaDeActividad";
 import { ArchivosDeLaConversacion } from "./archivos/ArchivosDeLaConversacion";
@@ -185,6 +186,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
   return (
     <ProveedorDelEntorno value={entorno}>
     <ProveedorDeRegistros>
+    <ProveedorDeReportes>
       {estado.enVivo === "sin-conexion" && <p className="chat-franja" role="status">{t("No connection. New messages will appear when it comes back.", "Sin conexión. Los mensajes nuevos aparecerán cuando vuelva.")}</p>}
       <p className={"chat-franja chat-dicho" + (dicho ? "" : " vacia")} role="status">{dicho?.texto}</p>
       <TarjetaDeAvisosWeb donde="chat" />
@@ -207,6 +209,7 @@ function Chat({ yo, acceso }: { yo: string; acceso: Acceso }) {
       {ventana === "avisos" && <MisNotificaciones />}
       {ventana === "fijados" && abierta && <FijadosDeLaConversacion c={abierta} />}
       {ventana === "archivos" && abierta && <ArchivosDeLaConversacion c={abierta} />}
+    </ProveedorDeReportes>
     </ProveedorDeRegistros>
     </ProveedorDelEntorno>
   );

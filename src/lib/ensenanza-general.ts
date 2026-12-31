@@ -64,6 +64,7 @@ export const RPC_QUE_SOLO_LEEN = [
   "chat_parte_3", "chat_buscar_con_filtros", "chat_actividad", // 451: qué hay, buscar con filtros y Actividad; solo leen.
   "chat_puede_leer_archivo", "chat_huella_de_objeto", // 443: ¿puedo leer este archivo?, y qué objeto hay en esa ruta; solo leen.
   "chat_admin_hub", // 455: los canales que lleva el hub y quién entraría; solo lee.
+  "chat_reportes_canal_id", "chat_reportes_gente", "chat_reportes_ver", "chat_reportes_lista", // 476: el canal de los reportes de órdenes; solo leen.
   "chat_mis_avisos", // 450: mis propios avisos del chat; solo lee.
   "chat_admin_real", // 441: ¿soy admin de verdad?; solo lee.
   "chat_a_quien_avisar", // 441: a quién le suena un mensaje; solo service_role, solo lee.
@@ -100,6 +101,8 @@ export const RPC_QUE_SOLO_LEEN = [
 /** Las que escriben: se cortan. Están nombradas solo para que la prueba sepa que alguien las miró. */
 export const RPC_QUE_ESCRIBEN = [
   "chat_admin_hub_canales", "chat_admin_bots", "chat_bot_trabajo", // 455: crear los canales y encender los avisos es configurar; la última, solo service_role.
+  // 476: los reportes de órdenes acaban en el expediente de una persona: eso no es conversar. En práctica se cortan (el mensaje sí sale).
+  "chat_reporte_proponer", "chat_reporte_editar", "chat_reporte_guardar", "chat_reporte_cancelar", "chat_reporte_ligar", "chat_reporte_anular",
   "chat_admin_ajustes", // 441: encender el chat o cambiar la lista del ensayo es configurar, no conversar: en práctica se corta.
   "guardar_mi_handoff", // 439: la persona deja o corrige su propio handoff del día.
   "borrar_mi_captura_reciente", // 383: el empleado borra su captura recién tomada (aviso del escritorio); queda en audit.

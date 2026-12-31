@@ -12,10 +12,10 @@ import { saltos } from "./vista";
  * Los archivos no viajan (habría que copiarlos en el servidor): sin texto no queda nada que mandar. Los de un bot sí. Los míos que
  * aún van saliendo no pasan por aquí: no son un Mensaje.
  */
-/** Un resumen de iFloor son números que viven en su `meta`: la copia llevaría solo el saludo. Sus avisos de órdenes sí se reenvían: frase y fichas. */
+/** Un resumen de iFloor son números que viven en su `meta`: la copia llevaría solo el saludo. La tarjeta de un reporte (476) no sale de su canal. Sus avisos de órdenes sí se reenvían: frase y fichas. */
 const esResumenDeIFloor = (m: { tipo: Mensaje["tipo"]; meta?: unknown }): boolean => {
   const aviso = m.tipo === "bot" ? (m.meta as { bot?: { aviso?: unknown } } | null | undefined)?.bot?.aviso : null;
-  return aviso === "manana" || aviso === "cierre";
+  return aviso === "manana" || aviso === "cierre" || aviso === "reporte";
 };
 export const sePuedeReenviar = (m: Pick<Mensaje, "tipo" | "borrado_en" | "cuerpo"> & { meta?: unknown }): boolean =>
   m.tipo !== "sistema" && m.borrado_en === null && m.cuerpo.trim() !== "" && !esResumenDeIFloor(m);

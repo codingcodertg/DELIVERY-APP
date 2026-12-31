@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LARGO_MAXIMO_DE_MENSAJE, type AdjuntoPorEnviar, type Persona } from "@/lib/chat/contrato";
 import { leePregunta, sugerencias } from "@/lib/chat/preguntas";
+import { leeConsulta } from "@/lib/chat/reportes";
 import { claveDeRegistro, fraseDe, type Registro } from "@/lib/chat/registros";
 import { detalleDePersona, mencionesDelTexto } from "@/lib/chat/vista";
 import { usePrefs } from "@/lib/prefs";
@@ -17,6 +18,8 @@ import { ElegirOrden } from "./registros/ElegirOrden";
 import { ElegirRuta } from "./registros/ElegirRuta";
 import { MasDelCuadro } from "./registros/MasDelCuadro";
 import { TiraDeRegistros } from "./registros/TiraDeRegistros";
+import { RespuestaDeReportes, type ConsultaHecha } from "./reportes/RespuestaDeReportes";
+import { useReportes } from "./reportes/useReportes";
 
 export type { Elegida };
 export interface Borrador { texto: string; elegidas: Elegida[]; archivos?: readonly ArchivoPorEnviar[]; registros?: readonly RegistroElegido[] }
@@ -140,6 +143,9 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   const [tambien, setTambien] = useState(false);
   // Lo que se le preguntó a iFloor (/orden, /ruta, /hoy, @iFloor): no se envía, y se contesta solo aquí.
   const [hecha, setHecha] = useState<PreguntaHecha | null>(null);
+  // Y en el canal de los reportes de órdenes, «reports Filomena this month»: igual.
+  const enReportes = useReportes()?.canal === c;
+  const [consulta, setConsulta] = useState<ConsultaHecha | null>(null);
   const ultimo = useRef(borrador);
   const cambia = (b: Borrador) => { ultimo.current = b; setBorrador(b); onCambia(b); };
   const cambiaArchivos: CambiaArchivos = (f) => cambia({ ...ultimo.current, archivos: f(ultimo.current.archivos ?? []) });
@@ -160,6 +166,9 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
   const envia = (comoMensaje = false) => {
     if (!puede) return;
     const p = comoMensaje ? null : leePregunta(borrador.texto);
+    const q = !comoMensaje && !p && enReportes ? leeConsulta(borrador.texto, todayISO()) : null;
+    setConsulta((x) => (q ? { c: q, texto: borrador.texto.trim(), n: (x?.n ?? 0) + 1 } : null));
+    if (q) { setHecha(null); cambia({ ...ultimo.current, texto: "", elegidas: [] }); return; }
     if (p) {
       setHecha((x) => ({ p, texto: borrador.texto.trim(), n: (x?.n ?? 0) + 1 }));
       if (p.es !== "ayuda") cambia({ ...ultimo.current, texto: "", elegidas: [] });   // lo que no entiende se queda escrito
@@ -181,6 +190,8 @@ export function CuadroDeEscribir({ c, inicial, onCambia, candidatos, etiqueta, c
     <>
     {hecha && <RespuestaDeIFloor key={hecha.n} hecha={hecha} onCerrar={() => { setHecha(null); if (!telefono) alCampo(); }} onComoMensaje={() => envia(true)}
       onCompartir={(r) => onEnviar({ texto: fraseDe([r], lang), registros: [r], menciones: [], adjuntos: [], tambien: false })} />}
+    {consulta && <RespuestaDeReportes key={"r" + consulta.n} hecha={consulta} onCerrar={() => { setConsulta(null); if (!telefono) alCampo(); }}
+      onComoMensaje={() => { onEnviar({ texto: consulta.texto, registros: [], menciones: [], adjuntos: [], tambien: false }); setConsulta(null); }} />}
     <form ref={form} className="chat-cuadro" data-unsaved={hayAlgo ? "" : undefined} onSubmit={(e) => { e.preventDefault(); envia(); }}>
       <div className="chat-cuadro-caja">
         {hay.archivos && archivos.length > 0 && <div className="chat-cuadro-tira"><TiraDeArchivos hay={hay.archivos} archivos={archivos} onCambia={cambiaArchivos} /></div>}
