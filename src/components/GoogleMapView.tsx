@@ -153,6 +153,18 @@ export function GoogleMapView({
   const onClickRef = useRef(onPointClick); onClickRef.current = onPointClick;
   const onLineClickRef = useRef(onLineClick); onLineClickRef.current = onLineClick;
 
+  /**
+   * En el selector de pin, el clic derecho SOBRE una marca (la tienda, el punto de la dirección) también marca: Google se lo
+   * da a la marca y no al mapa, y «Guardar pin» se quedaba apagado sin decir nada (dueño, 2026-12-30). Va al punto exacto de
+   * la marca: quien pulsa encima de la tienda quiere la tienda.
+   */
+  const marcaTambienElige = (marker: google.maps.Marker) => {
+    marker.addListener("rightclick", () => {
+      const p = marker.getPosition();
+      if (p) onPickRef.current?.(p.lat(), p.lng());
+    });
+  };
+
   // ---- Create the map once ----
   useEffect(() => {
     let cancelled = false;
@@ -355,6 +367,7 @@ export function GoogleMapView({
           : { url: dotIcon(p.color, p.dimmed), anchor: new maps.Point(9 - (p.offset?.x ?? 0), 9 - (p.offset?.y ?? 0)) },
       });
       marker.addListener("click", () => onClickRef.current?.(p.id));
+      if (pickable) marcaTambienElige(marker);
       markersRef.current.push(marker);
     }
   }, [points, ready]);
@@ -371,7 +384,7 @@ export function GoogleMapView({
       // SVG que dibuja el mapa de Leaflet. Sin papel: la casita azul de los mapas de despacho (D-348).
       const estilo = s.papel ? estiloTienda(s.papel) : null;
       const dib = estilo ? dibujoTiendaUrl(estilo, s.name) : null;
-      storeMarkersRef.current.push(new maps.Marker({
+      const marker = new maps.Marker({
         map,
         position: { lat: s.lat, lng: s.lng },
         title: `🏬 ${s.name}`,
@@ -380,7 +393,9 @@ export function GoogleMapView({
         icon: dib
           ? { url: dib.url, anchor: new maps.Point(dib.anclaX, dib.anclaY) }
           : { url: storeIcon(), anchor: new maps.Point(13, 13) },
-      }));
+      });
+      if (pickable) marcaTambienElige(marker);
+      storeMarkersRef.current.push(marker);
     }
   }, [stores, ready]);
 
@@ -519,6 +534,8 @@ export function GoogleMapView({
       pickMarkerRef.current = new maps.Marker({
         map,
         position: { lat: pickedPoint[0], lng: pickedPoint[1] },
+        zIndex: 1000,       // por delante de la tienda (900): puesto encima de ella quedaba tapado
+        clickable: false,   // el clic derecho pasa al mapa: así el pin se puede corregir un poco sin moverse de encima
         icon: {
           url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
             `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><text x="2" y="24" font-size="24">📍</text></svg>`)}`,
