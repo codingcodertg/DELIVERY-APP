@@ -37,12 +37,12 @@ import type { Delivery } from "@/lib/types";
 const ESTILO_PASTILLA: React.CSSProperties = { background: "#6d28d9", color: "#fff", whiteSpace: "nowrap" };
 
 /** La pastilla. `null` si la orden no es un paso de relevo. */
-export function PastillaDeRelevo({ d, lang, style, enElGestor }: { d: Pick<Delivery, "relay_step" | "order_suffix" | "store"> & { pickup_name?: string | null; delivery_name?: string | null }; lang: "en" | "es"; style?: React.CSSProperties; /** En el Gestor no se lee «Intertienda» (D-NEXT). */ enElGestor?: boolean }) {
+export function PastillaDeRelevo({ d, lang, style, enElGestor }: { d: Pick<Delivery, "relay_step" | "order_suffix" | "store"> & { order_type?: string | null; pickup_name?: string | null; delivery_name?: string | null }; lang: "en" | "es"; style?: React.CSSProperties; /** En el Gestor no se lee «Intertienda» (D-NEXT). */ enElGestor?: boolean }) {
   if (!esPasoDeRelevo(d)) return null;
   const letra = d.order_suffix ?? letraDelPaso(d.relay_step as number);
   const tramo = d.pickup_name || d.delivery_name ? `: ${d.pickup_name ?? "?"} → ${d.delivery_name ?? "?"}` : "";
   // Intertienda Customer (346): el paso de relevo que va por la tienda que vende se nombra así, en la misma pastilla.
-  const customer = esIntertiendaCliente({ relay_step: d.relay_step, store: d.store, pickup_name: d.pickup_name ?? null, delivery_name: d.delivery_name ?? null });
+  const customer = esIntertiendaCliente({ order_type: d.order_type ?? null, relay_step: d.relay_step, store: d.store, pickup_name: d.pickup_name ?? null, delivery_name: d.delivery_name ?? null });
   return (
     <span className="sema pastilla-relevo" data-relevo={d.relay_step} data-intertienda-cliente-pastilla={customer ? true : undefined} style={{ ...ESTILO_PASTILLA, ...style }}
       title={lang === "es" ? `Transferencia por relevo, paso ${letra}${tramo}` : `Relay transfer, step ${letra}${tramo}`}>
@@ -186,7 +186,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
 
       {abierto && !esRelevo && (
         <div className="overlay" data-dialogo-relevo="activar" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 460 }}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 460, whiteSpace: "normal", fontWeight: 400 }}>
             <h3 style={{ marginTop: 0 }}>⇄ {t("Relay transfer", "Transferencia por relevo")} · #{orderLabel(pedido)}</h3>
             <p className="hint" style={{ marginTop: 0 }}>
               {t(`${pedido.pickup_name} → ${pedido.delivery_name}. One driver takes it to a relay store; another one, the same day or later, takes it from there.`,
@@ -227,7 +227,7 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
 
       {abierto && esRelevo && (
         <div className="overlay" data-dialogo-relevo="tarjeta" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 520, whiteSpace: "normal", fontWeight: 400 }}>
             <h3 style={{ marginTop: 0 }}>⇄ {t("Relay transfer", "Transferencia por relevo")} · #{numero}</h3>
             <p data-estado-del-relevo={estado.etapa} style={{ margin: "0 0 10px", fontWeight: 700 }}>{textoDelEstado(estado, lang === "es")}</p>
             <div style={{ display: "grid", gap: 10 }}>

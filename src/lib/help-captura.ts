@@ -24,9 +24,9 @@ export type Punto = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Tamano = { ancho: number; alto: number };
 
-/** El fotograma se encoge a 1920 por el lado largo. Una pantalla 4K en PNG se acerca a los 10 MB que
- *  acepta el cubo, y a 1920 el texto de la app sigue leyéndose, que es para lo que sirve la foto. */
-export const MAX_LADO_DE_CAPTURA = 1920;
+/** El fotograma se encoge a 3840 por el lado largo. Era 1920, y en una ventana de 2752 px (la del dueño, 2026-12-31: «el
+ *  screenshot sale todo blurred») el texto salía borroso. Si el PNG no cabe en los 10 MB del cubo, va en JPEG. */
+export const MAX_LADO_DE_CAPTURA = 3840;
 
 /** Un arrastre más corto que esto es un clic, no un recuadro: pulsar sin querer no deja una marca. */
 export const LADO_MINIMO_DEL_RECUADRO = 8;
@@ -156,8 +156,8 @@ export function grosorDelRecuadro(fotograma: Tamano): number {
 
 /** El nombre con el que se sube. Lleva la hora porque en una solicitud caben varias capturas, y pasa
  *  intacto por `nombreSaneado`: lo que se ve en el correo es lo que se eligió aquí. */
-export function nombreDeCaptura(cuando: Date): string {
-  return `captura-${cuando.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`;
+export function nombreDeCaptura(cuando: Date, tipo: string = TIPO_DE_CAPTURA): string {
+  return `captura-${cuando.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${tipo === "image/jpeg" ? "jpg" : "png"}`;
 }
 
 /** Lo mismo que `validaAdjuntos` hace con lo elegido a mano, para lo que sale del lienzo: el cubo de la

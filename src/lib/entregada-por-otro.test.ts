@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaFijoPorLaEntrega, diaQueSeGuarda, esFechaISO, LARGO_MAX_QUIEN, notaDeEntregadaPorOtro, parcheDeEntregadaPorOtro, sugerenciasDeQuien, validaEntregadaPorOtro } from "./entregada-por-otro";
+import { diaDeLaOrden, esFechaISO, horaRegistrada, LARGO_MAX_QUIEN, notaDeCambioDeEntrega, parcheDeCambioDeEntrega, queCambia, sugerenciasDeQuien, validaCambioDeEntrega } from "./entregada-por-otro";
 
 // 23:30 del 24 de noviembre en Texas (UTC-6) cae el 25 en UTC: el día que cuenta es el de Texas.
 const ENTREGA_TARDE = "2026-11-25T05:30:00.000Z";
@@ -20,35 +20,6 @@ describe("sugerenciasDeQuien", () => {
   });
 });
 
-describe("validaEntregadaPorOtro", () => {
-  const base = { quien: "Warehouse BRO", dia: "2026-11-24", hoy: "2026-11-25", choferActual: "Max" };
-  it("una entrada buena no tiene motivo", () => {
-    expect(validaEntregadaPorOtro(base)).toBeNull();
-  });
-  it("«quien» vacío o solo espacios no vale", () => {
-    expect(validaEntregadaPorOtro({ ...base, quien: "   " })).toBe("quien-vacio");
-  });
-  it("«quien» de más de 80 caracteres no vale; 80 sí", () => {
-    expect(validaEntregadaPorOtro({ ...base, quien: "x".repeat(LARGO_MAX_QUIEN) })).toBeNull();
-    expect(validaEntregadaPorOtro({ ...base, quien: "x".repeat(LARGO_MAX_QUIEN + 1) })).toBe("quien-largo");
-  });
-  it("no puede ser el chofer que ya tiene la orden (sin mayúsculas)", () => {
-    expect(validaEntregadaPorOtro({ ...base, quien: " max " })).toBe("mismo-chofer");
-  });
-  it("el día tiene que existir de verdad en formato yyyy-mm-dd", () => {
-    expect(validaEntregadaPorOtro({ ...base, dia: "2026-02-31" })).toBe("dia-no-valido");
-    expect(validaEntregadaPorOtro({ ...base, dia: "24/11/2026" })).toBe("dia-no-valido");
-    expect(validaEntregadaPorOtro({ ...base, dia: "" })).toBe("dia-no-valido");
-  });
-  it("el día no puede ser después de hoy; hoy sí vale", () => {
-    expect(validaEntregadaPorOtro({ ...base, dia: "2026-11-26" })).toBe("dia-futuro");
-    expect(validaEntregadaPorOtro({ ...base, dia: "2026-11-25" })).toBeNull();
-  });
-  it("sin chofer actual no compara", () => {
-    expect(validaEntregadaPorOtro({ quien: "Max", dia: "2026-11-24", hoy: "2026-11-25" })).toBeNull();
-  });
-});
-
 describe("esFechaISO", () => {
   it("acepta años bisiestos y rechaza fechas que no existen", () => {
     expect(esFechaISO("2028-02-29")).toBe(true);
@@ -56,51 +27,67 @@ describe("esFechaISO", () => {
   });
 });
 
-describe("parcheDeEntregadaPorOtro", () => {
-  it("sin hora de entrega: cambia chofer y día, y pone los puestos a null; la etapa no va en el parche", () => {
-    const p = parcheDeEntregadaPorOtro({ quien: "  Warehouse BRO ", dia: "2026-11-24", conRecogida: false, podDeLaEntrega: null });
-    expect(p).toEqual({ assigned_driver: "Warehouse BRO", delivery_date: "2026-11-24", route_seq: null, load_no: null });
-    expect("stage" in p).toBe(false);
-    expect("pickup_seq" in p).toBe(false);
+const ORDEN = { assigned_driver: "Max", delivery_date: "2026-11-25", pod_delivered_at: "2026-11-25T18:05:00.000Z" }; // 12:05 en Texas
+const SIN_HORA = { ...ORDEN, pod_delivered_at: null };
+const HOY = "2026-11-25";
+
+describe("validaCambioDeEntrega", () => {
+  it("vale cambiar solo el día, solo quién, o las dos cosas", () => {
+    expect(validaCambioDeEntrega(ORDEN, { quien: "", dia: "2026-11-24", hoy: HOY })).toBeNull();
+    expect(validaCambioDeEntrega(ORDEN, { quien: "Warehouse BRO", dia: "2026-11-25", hoy: HOY })).toBeNull();
+    expect(validaCambioDeEntrega(ORDEN, { quien: "Warehouse BRO", dia: "2026-11-24", hoy: HOY })).toBeNull();
   });
-  it("con hora de entrega registrada: NO lleva delivery_date (la fecha se queda en su día)", () => {
-    const p = parcheDeEntregadaPorOtro({ quien: "Warehouse BRO", dia: "2026-11-20", conRecogida: false, podDeLaEntrega: ENTREGA_TARDE });
-    expect(p).toEqual({ assigned_driver: "Warehouse BRO", route_seq: null, load_no: null });
-    expect("delivery_date" in p).toBe(false);
+  it("sin cambios no se guarda; el mismo chofer escrito de otra forma no es un cambio", () => {
+    expect(validaCambioDeEntrega(ORDEN, { quien: "  ", dia: "2026-11-25", hoy: HOY })).toBe("sin-cambios");
+    expect(validaCambioDeEntrega(ORDEN, { quien: " max ", dia: "2026-11-25", hoy: HOY })).toBe("sin-cambios");
   });
-  it("con la columna de recogida (154) también pone pickup_seq a null", () => {
-    const p = parcheDeEntregadaPorOtro({ quien: "Warehouse BRO", dia: "2026-11-24", conRecogida: true, podDeLaEntrega: null });
-    expect(p.pickup_seq).toBeNull();
+  it("el día existe y no es después de hoy; el nombre, hasta 80 caracteres", () => {
+    expect(validaCambioDeEntrega(ORDEN, { quien: "", dia: "", hoy: HOY })).toBe("dia-no-valido");
+    expect(validaCambioDeEntrega(ORDEN, { quien: "", dia: "2026-02-31", hoy: HOY })).toBe("dia-no-valido");
+    expect(validaCambioDeEntrega(ORDEN, { quien: "", dia: "2026-11-26", hoy: HOY })).toBe("dia-futuro");
+    expect(validaCambioDeEntrega(ORDEN, { quien: "x".repeat(LARGO_MAX_QUIEN + 1), dia: HOY, hoy: HOY })).toBe("quien-largo");
+    expect(validaCambioDeEntrega(ORDEN, { quien: "x".repeat(LARGO_MAX_QUIEN), dia: HOY, hoy: HOY })).toBeNull();
   });
 });
 
-describe("diaFijoPorLaEntrega y diaQueSeGuarda", () => {
-  it("la hora de entrega se lee en el día de Texas, no en UTC", () => {
-    expect(diaFijoPorLaEntrega(ENTREGA_TARDE)).toBe("2026-11-24");
-    expect(diaFijoPorLaEntrega("2026-11-24T18:00:00.000Z")).toBe("2026-11-24");
+describe("parcheDeCambioDeEntrega", () => {
+  it("solo el día: quita la hora registrada (es de otro día) y no toca al chofer ni la etapa", () => {
+    expect(parcheDeCambioDeEntrega(ORDEN, { quien: "", dia: "2026-11-24", conRecogida: true }))
+      .toEqual({ delivery_date: "2026-11-24", pod_delivered_at: null, route_seq: null, load_no: null, pickup_seq: null });
   });
-  it("sin hora (o con una que no es fecha), no hay día fijo", () => {
-    expect(diaFijoPorLaEntrega(null)).toBeNull();
-    expect(diaFijoPorLaEntrega("")).toBeNull();
-    expect(diaFijoPorLaEntrega("no es fecha")).toBeNull();
+  it("solo quién: el día y la hora se quedan", () => {
+    expect(parcheDeCambioDeEntrega(ORDEN, { quien: " Warehouse BRO ", dia: "2026-11-25", conRecogida: false }))
+      .toEqual({ assigned_driver: "Warehouse BRO", route_seq: null, load_no: null });
   });
-  it("lo que se guarda: el día de la hora si la hay; si no, el elegido", () => {
-    expect(diaQueSeGuarda({ dia: "2026-11-20", podDeLaEntrega: ENTREGA_TARDE })).toBe("2026-11-24");
-    expect(diaQueSeGuarda({ dia: "2026-11-23", podDeLaEntrega: null })).toBe("2026-11-23");
+  it("sin hora registrada no manda la hora", () => {
+    expect(parcheDeCambioDeEntrega(SIN_HORA, { quien: "", dia: "2026-11-24", conRecogida: false }))
+      .toEqual({ delivery_date: "2026-11-24", route_seq: null, load_no: null });
+  });
+  it("si la hora ya es del día elegido, se queda", () => {
+    const o = { ...ORDEN, delivery_date: "2026-11-24" };
+    expect(queCambia(o, { quien: "", dia: "2026-11-25" })).toEqual({ cambiaQuien: false, cambiaDia: true, quitaHora: false });
   });
 });
 
-describe("notaDeEntregadaPorOtro", () => {
-  it("escribe las dos lenguas en una línea, con el chofer anterior", () => {
-    expect(notaDeEntregadaPorOtro({ quien: "Warehouse BRO", dia: "2026-11-24", anterior: "Max", podDeLaEntrega: null })).toBe(
-      "Delivered on 2026-11-24 by Warehouse BRO, not by Max. / Entregada el 2026-11-24 por Warehouse BRO, no por Max.");
+describe("horaRegistrada y diaDeLaOrden", () => {
+  it("se leen en Texas, no en UTC", () => {
+    expect(horaRegistrada(ENTREGA_TARDE)).toEqual({ dia: "2026-11-24", hora: "23:30" });
+    expect(horaRegistrada(null)).toBeNull();
+    expect(horaRegistrada("no es fecha")).toBeNull();
   });
-  it("sin chofer anterior no pone la parte de «no por»", () => {
-    expect(notaDeEntregadaPorOtro({ quien: "Warehouse BRO", dia: "2026-11-24", anterior: null, podDeLaEntrega: null })).toBe(
-      "Delivered on 2026-11-24 by Warehouse BRO. / Entregada el 2026-11-24 por Warehouse BRO.");
+  it("manda la fecha de la orden; sin ella, la de la hora", () => {
+    expect(diaDeLaOrden({ delivery_date: "2026-11-20", pod_delivered_at: ENTREGA_TARDE })).toBe("2026-11-20");
+    expect(diaDeLaOrden({ delivery_date: null, pod_delivered_at: ENTREGA_TARDE })).toBe("2026-11-24");
   });
-  it("con hora de entrega, la nota dice el día que de verdad queda guardado (el de la hora)", () => {
-    expect(notaDeEntregadaPorOtro({ quien: "Warehouse BRO", dia: "2026-11-20", anterior: "Max", podDeLaEntrega: ENTREGA_TARDE })).toBe(
-      "Delivered on 2026-11-24 by Warehouse BRO, not by Max. / Entregada el 2026-11-24 por Warehouse BRO, no por Max.");
+});
+
+describe("notaDeCambioDeEntrega", () => {
+  it("solo el día: dice dónde estaba y la hora que se quitó", () => {
+    expect(notaDeCambioDeEntrega(ORDEN, { quien: "", dia: "2026-11-24" })).toBe(
+      "Delivered on 2026-11-24 by Max; it was on 2026-11-25 (recorded time 2026-11-25 12:05 removed). / Entregada el 2026-11-24 por Max; estaba en el 2026-11-25 (se quitó la hora registrada, 2026-11-25 12:05).");
+  });
+  it("solo quién: dice por quién no fue", () => {
+    expect(notaDeCambioDeEntrega(ORDEN, { quien: "Warehouse BRO", dia: "2026-11-25" })).toBe(
+      "Delivered on 2026-11-25 by Warehouse BRO, not by Max. / Entregada el 2026-11-25 por Warehouse BRO, no por Max.");
   });
 });

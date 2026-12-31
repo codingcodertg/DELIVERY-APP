@@ -89,11 +89,13 @@ describe("de la imagen como se ve a los píxeles del fotograma", () => {
 });
 
 describe("lo que va a medir la captura", () => {
-  it("una pantalla grande se encoge a 1920 por el lado largo, guardando la proporción", () => {
-    expect(MAX_LADO_DE_CAPTURA).toBe(1920);
-    expect(tamanoDeCaptura({ ancho: 3840, alto: 2160 })).toEqual({ ancho: 1920, alto: 1080 });
+  it("una pantalla grande se encoge a 3840 por el lado largo, guardando la proporción", () => {
+    expect(MAX_LADO_DE_CAPTURA).toBe(3840);
+    expect(tamanoDeCaptura({ ancho: 7680, alto: 4320 })).toEqual({ ancho: 3840, alto: 2160 });
+    // La ventana del dueño (2026-12-31) se queda a su tamaño: a 1920 el texto salía borroso.
+    expect(tamanoDeCaptura({ ancho: 2752, alto: 1070 })).toEqual({ ancho: 2752, alto: 1070 });
     // Vertical: el lado largo es el alto, y es ese el que manda.
-    expect(tamanoDeCaptura({ ancho: 1080, alto: 2400 })).toEqual({ ancho: 864, alto: 1920 });
+    expect(tamanoDeCaptura({ ancho: 2160, alto: 4800 })).toEqual({ ancho: 1728, alto: 3840 });
   });
 
   it("nunca agranda: una ventana pequeña se queda como está", () => {

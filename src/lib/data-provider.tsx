@@ -1485,7 +1485,9 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       if (sinMaterial) { if (!opts?.quiet) notify(sinMaterial[lang]); return false; }
       // Customer Sales Order (377, borrador): la entrega al cliente no recibe fecha mientras falte alguna de sus SO. La base lo repite.
       // «Entregada el …» del admin (D-1213) no agenda nada: dice qué día se entregó una orden que ya cerró.
-      const diceCuandoSeEntrego = adminPasaSinDatos(effectiveMe?.role) && !!patchIn.pod_delivered_at;
+      // «Cambiar entrega» del Gestor (2026-12-31), igual: la orden ya está entregada y no cambia de etapa.
+      const yaEntregada = !("stage" in patchIn) && effectiveDeliveries.find((c) => c.id === id)?.stage === "delivered";
+      const diceCuandoSeEntrego = adminPasaSinDatos(effectiveMe?.role) && (!!patchIn.pod_delivered_at || yaEntregada);
       if (lePoneFecha(patchIn) && !diceCuandoSeEntrego) { const espera = porQueNoSeAgenda({ id }, effectiveDeliveries); if (espera) { if (!opts?.quiet) notify(espera[lang]); return false; }
         const sinVentana = faltaVentanaAlAgendar(effectiveDeliveries.find((c) => c.id === id) ?? { id }, patchIn, effectiveDeliveries);
         if (sinVentana) { if (!opts?.quiet) notify(sinVentana[lang]); return false; }

@@ -7,6 +7,7 @@ import {
   porcentajesDelRecuadro, recuadroDelArrastre, tamanoDeCaptura,
   type FalloDeCaptura, type Punto, type Rect, type Tamano,
 } from "@/lib/help-captura";
+import { LIMITES_DE_ADJUNTOS } from "@/lib/help-attachments";
 import { recorteDeLaVista } from "@/lib/recorte-de-la-vista";
 import {
   MAX_RECUADROS, agregaRecuadro, escribeProblema, etiquetaDelRecuadro, porcentajesDeLaEtiqueta, quitaRecuadro,
@@ -257,13 +258,16 @@ export async function tomaFotogramaDeLaPagina(): Promise<FotogramaDeCaptura> {
   }
   const r = recorteDeLaVista(lienzo, document.body.getBoundingClientRect(), window);
   if (!r) return aFotograma(lienzo, { ancho: lienzo.width, alto: lienzo.height });
+  // Con los píxeles que pintó snapdom, no los de CSS: en una pantalla al 125 % o 150 % se tiraban y el texto salía borroso.
+  const escala = Math.min(2, Math.max(1, r.sw / r.ancho));
+  const ancho = Math.round(r.ancho * escala), alto = Math.round(r.alto * escala);
   const vista = document.createElement("canvas");
-  vista.width = r.ancho;
-  vista.height = r.alto;
+  vista.width = ancho;
+  vista.height = alto;
   const ctx = vista.getContext("2d");
   if (!ctx) throw new ErrorDeCaptura("sin-fotograma");
-  ctx.drawImage(lienzo, r.sx, r.sy, r.sw, r.sh, 0, 0, r.ancho, r.alto);
-  return aFotograma(vista, { ancho: r.ancho, alto: r.alto });
+  ctx.drawImage(lienzo, r.sx, r.sy, r.sw, r.sh, 0, 0, ancho, alto);
+  return aFotograma(vista, { ancho, alto });
 }
 
 /**
@@ -347,9 +351,14 @@ export async function ficheroDeCaptura(fotograma: FotogramaDeCaptura, recuadros:
     ctx.textBaseline = "middle";
     ctx.fillText(String(n), etiqueta.x + etiqueta.lado / 2, etiqueta.y + etiqueta.lado / 2);
   }
-  const blob = await new Promise<Blob | null>((listo) => lienzo.toBlob(listo, TIPO_DE_CAPTURA));
+  let tipo = TIPO_DE_CAPTURA;
+  let blob = await new Promise<Blob | null>((listo) => lienzo.toBlob(listo, tipo));
+  if (blob && blob.size > LIMITES_DE_ADJUNTOS.maxBytes) {
+    tipo = "image/jpeg";
+    blob = await new Promise<Blob | null>((listo) => lienzo.toBlob(listo, tipo, 0.92));
+  }
   if (!blob) throw new ErrorDeCaptura("sin-fotograma");
-  return new File([blob], nombreDeCaptura(cuando), { type: TIPO_DE_CAPTURA });
+  return new File([blob], nombreDeCaptura(cuando, tipo), { type: tipo });
 }
 
 /** La captura con sus recuadros encima, cada uno con su número, y el que se está arrastrando (`borrador`)

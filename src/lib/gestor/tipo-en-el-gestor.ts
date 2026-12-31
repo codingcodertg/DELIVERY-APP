@@ -29,7 +29,7 @@ export function esTipoIntertienda(tipo: string | null | undefined, reglas?: Orde
 }
 
 export const esPasoDeVenta = (d: OrdenConTipo): boolean =>
-  esIntertiendaCliente({ relay_step: d.relay_step ?? null, store: d.store ?? "", pickup_name: d.pickup_name ?? null, delivery_name: d.delivery_name ?? null });
+  esIntertiendaCliente({ order_type: d.order_type ?? null, relay_step: d.relay_step ?? null, store: d.store ?? "", pickup_name: d.pickup_name ?? null, delivery_name: d.delivery_name ?? null });
 
 /** Qué es una Intertienda; `null` si la orden es de otro tipo (Customer, Transfer… se leen como siempre). */
 export function tipoDeTraslado(d: OrdenConTipo, reglas?: OrderTypeRules): TipoDeTraslado | null {
