@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useData } from "@/lib/recruiting-data-provider";
 import { usePrefs } from "@/lib/prefs";
+import { pideTexto } from "@/lib/pide-texto";
 import { useUI } from "@/components/recruiting/ModalHost";
 import { CandidateRow } from "@/components/recruiting/CandidateRow";
 import { VistaDelGerente } from "@/components/recruiting/VistaDelGerente";
@@ -13,7 +14,7 @@ import { stageOf } from "@/lib/recruiting/constants";
 
 export default function CandidatesPage() {
   const { candidates, roles, me, jobs, recruiters, stages, addCandidate, updateCandidate, addContact, deleteCandidate, notify } = useData();
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const ui = useUI();
 
   const [filter, setFilter] = useState("all");
@@ -42,8 +43,8 @@ export default function CandidatesPage() {
     setViews(next);
     try { localStorage.setItem("recruit_saved_views", JSON.stringify(next)); } catch { /* ignore */ }
   };
-  const saveView = () => {
-    const name = prompt(t("Name this view (e.g. 'My overdue Sales'):", "Nombra esta vista (p. ej. 'Mis Ventas atrasadas'):"));
+  const saveView = async () => {
+    const name = await pideTexto({ titulo: t("Name this view (e.g. 'My overdue Sales'):", "Nombra esta vista (p. ej. 'Mis Ventas atrasadas'):"), es: lang === "es", obligatorio: true });
     if (!name || !name.trim()) return;
     const v: SavedView = { name: name.trim(), filter, onlyFav, onlyInterviewed, showArchived, tagFilter, jobFilter, search };
     persistViews([...views.filter((x) => x.name !== v.name), v]);
@@ -196,10 +197,10 @@ export default function CandidatesPage() {
     // a lost stage needs a reason on record — ask once and apply it to all
     let reason: string | null = null;
     if (target.type === "lost") {
-      reason = prompt(t(
+      reason = await pideTexto({ titulo: t(
         `Reason for discarding these ${selectedList.length} candidates (required):`,
         `Motivo para descartar a estos ${selectedList.length} candidatos (obligatorio):`,
-      ));
+      ), es: lang === "es", largo: true, obligatorio: true });
       if (!reason || !reason.trim()) return;
     }
     await runBulk(t("Moved", "Movidos"), async (c) => {

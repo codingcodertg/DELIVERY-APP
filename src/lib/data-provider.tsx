@@ -1,5 +1,6 @@
 "use client";
 
+import { rechazoAlCrear } from "./tienda-fuera-de-alcance";
 import { faltaFacturaAlAgendar, faltaParaAprobarLaSO, faltaVentanaAlAgendar, lePoneFecha, porQueNoSeAgenda } from "./formulario-nuevo-borrador";
 import { porQueNoSeProgramaSinMaterial } from "./pendiente-de-material";
 import { dejaEnSuDia, diaAlMarcarEntregada, loQueSeVacia, marcaLaOficina } from "./dia-de-la-entrega";
@@ -1419,7 +1420,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         break;
       }
       if (error || !data) {
-        informarErrorDeEscritura("deliveries", error); notify(avisoDeLaBaseAlAdmin(effectiveMe?.role, error?.message, lang) ?? "Error: " + (error?.message ?? "insert failed"));
+        informarErrorDeEscritura("deliveries", error); notify(rechazoAlCrear(error?.message, effectiveMe, d)?.[lang === "es" ? "es" : "en"] ?? avisoDeLaBaseAlAdmin(effectiveMe?.role, error?.message, lang) ?? "Error: " + (error?.message ?? "insert failed"));
         return null;
       }
       const row = data as Delivery;
@@ -1436,7 +1437,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       void partirRef.current?.(row);
       return row;
     },
-    [supabase, me, effectiveMe?.role, avisaTambienA, anotaSinPoner, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
+    [supabase, me, effectiveMe, avisaTambienA, anotaSinPoner, logEvent, emitStageNotifs, teaching, deliveries, effectiveDeliveries, ubicarSiHaceFalta, settings.order_type_rules, settings.stores, lang],
   );
 
   /**

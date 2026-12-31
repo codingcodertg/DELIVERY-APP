@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useData } from "@/lib/recruiting-data-provider";
 import { useUI } from "@/components/recruiting/ModalHost";
 import { usePrefs } from "@/lib/prefs";
+import { pideTexto } from "@/lib/pide-texto";
 import { stageOf, CALL_AGAIN_TAG, recommendationOf, RECRUITER_MAX_SCORE } from "@/lib/recruiting/constants";
 import type { Candidate } from "@/lib/recruiting/types";
 import { avatarColor, fmtDateTime, fmtPct, initials, isOverdue, rcCall, rcSms, scoreColor, slaExceeded, terminalKeys } from "@/lib/recruiting/utils";
@@ -25,7 +26,7 @@ export default function BoardPage() {
       return;
     }
     {
-      const note = prompt(t(`Optional note for moving ${c.name} to ${to}:`, `Nota opcional al mover a ${c.name} a ${to}:`), "");
+      const note = await pideTexto({ titulo: t(`Optional note for moving ${c.name} to ${to}:`, `Nota opcional al mover a ${c.name} a ${to}:`), es: lang === "es", largo: true, aceptar: t("Move", "Mover") });
       if (note === null) return;
       await updateCandidate(c.id, { status: ns });
       await addContact(c.id, { type: "Stage", result: `${from} → ${to}`, note });

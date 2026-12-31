@@ -187,3 +187,7 @@ export function avisoDeDiaSinCupo(d: EstadoDelDia, siguiente: string | null, es:
   const sig = siguiente ? (es ? ` El siguiente día con lugar es el ${siguiente}.` : ` Next available day: ${siguiente}.`) : "";
   return es ? `El ${d.fecha} ${que} para entregas.${sig}` : `${d.fecha} ${que} for deliveries.${sig}`;
 }
+
+/** Los roles que la base deja leer `cupo_de_dias` (362). A los demás ni se les pide: contestaba 403 en cada formulario abierto. */
+const LEEN_EL_CUPO: readonly string[] = ["sales", "manager", "logistics", "admin"];
+export const leeElCupo = (rol: string | null | undefined): boolean => !!rol && LEEN_EL_CUPO.includes(rol);
