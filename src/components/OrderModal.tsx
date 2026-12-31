@@ -11,6 +11,8 @@ import { useData } from "@/lib/data-provider";
 import { claveDeIntento } from "@/lib/carga-parcial";
 import { usePrefs } from "@/lib/prefs";
 import { useConfirm } from "@/lib/confirm";
+import { pideTexto } from "@/lib/pide-texto";
+import { AvisoDeTiendaSinAcceso } from "@/components/AvisoDeTiendaSinAcceso";
 import { ChoferYPallets } from "@/components/ChoferYPallets";
 import { canCreate, canDeliver, canEditFields, DELIVERY_WINDOW_PRESETS, driverNames, ROLE_INFO, roleLabel, stageInfo, stageLabel, ordersLikeOfficeManager, etapaAnterior, puedeDeshacer, puedeEntregarYa } from "@/lib/constants";
 import { avisosAlGuardarOrden } from "@/lib/avisos-al-guardar-orden";
@@ -2721,7 +2723,7 @@ export function OrderModal({
                 const url = `${location.origin}/track/${existing.id}`;
                 navigator.clipboard?.writeText(url).then(
                   () => notify(t("Tracking link copied", "Enlace de seguimiento copiado")),
-                  () => window.prompt(t("Copy this tracking link:", "Copie este enlace de seguimiento:"), url),
+                  () => void pideTexto({ titulo: t("Copy this tracking link:", "Copie este enlace de seguimiento:"), inicial: url, es: lang === "es", soloCopiar: true }),
                 );
               }}>🔗 {t("Copy tracking link", "Copiar enlace")}</button>
             </div>
@@ -2896,6 +2898,7 @@ export function OrderModal({
               />
               )}
             </div>
+            <AvisoDeTiendaSinAcceso yo={me} orden={d} t={t} />
             {laRecogen ? (
               <div className="hint" data-recoge-en-tienda>🏬 {t("The customer picks it up at the store: no delivery address or fee.", "El cliente la recoge en la tienda: sin dirección ni costo de entrega.")}</div>
             ) : (<>
