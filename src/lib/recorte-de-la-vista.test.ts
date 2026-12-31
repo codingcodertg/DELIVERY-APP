@@ -32,6 +32,6 @@ describe("recorteDeLaVista (D-733): la foto entera se recorta por donde está la
     expect(captura).not.toContain('clip: "viewport"');
     const cuerpo = captura.slice(captura.indexOf("export async function tomaFotogramaDeLaPagina"), captura.indexOf("export async function tomaFotograma(): Promise"));
     expect(cuerpo).toContain("recorteDeLaVista(lienzo, document.body.getBoundingClientRect(), window)");
-    expect(cuerpo).toContain("ctx.drawImage(lienzo, r.sx, r.sy, r.sw, r.sh, 0, 0, r.ancho, r.alto)");
+    expect(cuerpo).toContain("ctx.drawImage(lienzo, r.sx, r.sy, r.sw, r.sh, 0, 0, ancho, alto)");
   });
 });

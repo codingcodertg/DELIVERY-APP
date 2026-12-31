@@ -1,7 +1,12 @@
 /**
- * Entregada por otro (solo admin): una orden YA entregada que sale en la ruta de un chofer, cuando en realidad la entregó
- * otra persona (p. ej. un gerente de almacén el día anterior). El admin la saca de esa ruta dejándola «entregada»: se
- * cambia el chofer por quien la entregó, el día real de la entrega y se quitan los puestos de ruta. La etapa no se toca.
+ * Cambiar la entrega (solo admin), en una orden YA entregada del Gestor: quién la entregó, qué día, o las dos cosas.
+ *
+ * Nació como «No fue este chofer»: pedía siempre a otra persona y, con hora de entrega registrada, dejaba el día fijo. El dueño
+ * (2026-12-31): «que se cambie a Change Delivery para que ahí se elija si fue el día anterior poder elegir fechas o si se
+ * entregó por alguien más». La etapa no se toca: sigue entregada.
+ *
+ * La hora registrada es la del toque. Si el admin dice que fue otro día, esa hora no es la de la entrega: se quita (como cuando
+ * la marca la oficina, 473) y queda escrita en la nota. Además, con hora de otro día la base no deja mover la fecha (222).
  *
  * Reglas puras (sin base ni pantalla): el Gestor las usa en el diálogo y los tests las fijan.
  */
@@ -11,17 +16,20 @@ import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
 /** Largo máximo de «Quién la entregó». */
 export const LARGO_MAX_QUIEN = 80;
 
-/** Lo que el diálogo escribe en la orden: el nuevo chofer (quien la entregó), el día real y los puestos a null.
- *  Sin `delivery_date` cuando la orden tiene hora de entrega (trigger 222: su día se queda en el de esa hora). */
-export interface ParcheDeEntregadaPorOtro {
-  assigned_driver: string;
+/** Lo que se lee de la orden. */
+export interface OrdenEntregada { assigned_driver?: string | null; delivery_date?: string | null; pod_delivered_at?: string | null }
+
+/** Lo que el diálogo escribe: solo lo que cambia, y los puestos a null (eran de la ruta o del día de antes). */
+export interface ParcheDeLaEntrega {
+  assigned_driver?: string;
   delivery_date?: string;
+  pod_delivered_at?: null;
   route_seq: null;
   load_no: null;
   pickup_seq?: null;
 }
 
-export type MotivoDeEntregadaPorOtro = "quien-vacio" | "quien-largo" | "mismo-chofer" | "dia-no-valido" | "dia-futuro";
+export type MotivoDeCambioDeEntrega = "sin-cambios" | "quien-largo" | "dia-no-valido" | "dia-futuro";
 
 const TIENDA_CON_PREFIJO = /^warehouse\s/i;
 const FECHA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -53,53 +61,61 @@ export function sugerenciasDeQuien(tienda: string | null | undefined, lanes: rea
   return out;
 }
 
-/** Devuelve el motivo por el que no se puede guardar, o null si está bien. `hoy` es el día de Texas (yyyy-mm-dd). */
-export function validaEntregadaPorOtro({ quien, dia, hoy, choferActual }: {
-  quien: string; dia: string; hoy: string; choferActual?: string | null;
-}): MotivoDeEntregadaPorOtro | null {
+/** El día y la hora de Texas de la hora de entrega registrada; null si la orden no la tiene. */
+export function horaRegistrada(pod: string | null | undefined): { dia: string; hora: string } | null {
+  if (!pod) return null;
+  const instante = new Date(pod);
+  if (Number.isNaN(instante.getTime())) return null;
+  const hora = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" }).format(instante);
+  return { dia: ahoraDelNegocio(instante).fecha, hora };
+}
+
+/** El día en que está la orden ahora: el que decide en qué ruta sale. */
+export function diaDeLaOrden(o: OrdenEntregada): string {
+  return (o.delivery_date ?? "").slice(0, 10) || (horaRegistrada(o.pod_delivered_at)?.dia ?? "");
+}
+
+/** Qué cambia. «Quién» vacío, o el mismo chofer, es dejarlo como está. `quitaHora`: la registrada es de otro día. */
+export function queCambia(o: OrdenEntregada, { quien, dia }: { quien: string; dia: string }) {
   const q = quien.trim();
-  if (!q) return "quien-vacio";
-  if (q.length > LARGO_MAX_QUIEN) return "quien-largo";
-  if (choferActual && q.toLowerCase() === choferActual.trim().toLowerCase()) return "mismo-chofer";
+  const cambiaQuien = q !== "" && q.toLowerCase() !== (o.assigned_driver ?? "").trim().toLowerCase();
+  const cambiaDia = dia !== (o.delivery_date ?? "").slice(0, 10);
+  const registrada = horaRegistrada(o.pod_delivered_at);
+  return { cambiaQuien, cambiaDia, quitaHora: cambiaDia && !!registrada && registrada.dia !== dia };
+}
+
+/** El motivo por el que no se puede guardar, o null si está bien. `hoy` es el día de Texas (yyyy-mm-dd). */
+export function validaCambioDeEntrega(o: OrdenEntregada, { quien, dia, hoy }: { quien: string; dia: string; hoy: string }): MotivoDeCambioDeEntrega | null {
+  if (quien.trim().length > LARGO_MAX_QUIEN) return "quien-largo";
   if (!esFechaISO(dia)) return "dia-no-valido";
   if (dia > hoy) return "dia-futuro";
-  return null;
+  const c = queCambia(o, { quien, dia });
+  return c.cambiaQuien || c.cambiaDia ? null : "sin-cambios";
 }
 
-/** El día de la hora de entrega registrada (`pod_delivered_at`), en el día de Texas; null si la orden no tiene hora. */
-export function diaFijoPorLaEntrega(podDeLaEntrega: string | null | undefined): string | null {
-  if (!podDeLaEntrega) return null;
-  const instante = new Date(podDeLaEntrega);
-  return Number.isNaN(instante.getTime()) ? null : ahoraDelNegocio(instante).fecha;
-}
-
-/** El día que la base va a dejar: el de la hora de entrega si la hay (trigger 222), o el que se eligió. */
-export function diaQueSeGuarda({ dia, podDeLaEntrega }: { dia: string; podDeLaEntrega: string | null | undefined }): string {
-  return diaFijoPorLaEntrega(podDeLaEntrega) ?? dia;
-}
-
-/** El parche de la orden. Con hora de entrega no lleva `delivery_date` (la fecha no se mueve). La recogida (`pickup_seq`)
- *  solo va si la base tiene esa columna (154). */
-export function parcheDeEntregadaPorOtro({ quien, dia, conRecogida, podDeLaEntrega }: {
-  quien: string; dia: string; conRecogida: boolean; podDeLaEntrega: string | null | undefined;
-}): ParcheDeEntregadaPorOtro {
-  const fijo = diaFijoPorLaEntrega(podDeLaEntrega);
+/** El parche de la orden. La recogida (`pickup_seq`) solo va si la base tiene esa columna (154). */
+export function parcheDeCambioDeEntrega(o: OrdenEntregada, { quien, dia, conRecogida }: { quien: string; dia: string; conRecogida: boolean }): ParcheDeLaEntrega {
+  const c = queCambia(o, { quien, dia });
   return {
-    assigned_driver: quien.trim(),
-    ...(fijo ? {} : { delivery_date: dia }),
+    ...(c.cambiaQuien ? { assigned_driver: quien.trim() } : {}),
+    ...(c.cambiaDia ? { delivery_date: dia } : {}),
+    ...(c.quitaHora ? { pod_delivered_at: null } : {}),
     route_seq: null,
     load_no: null,
     ...(conRecogida ? { pickup_seq: null } : {}),
   };
 }
 
-/** La nota del historial, en las dos lenguas (una línea, como las demás notas bilingües), con el día que se guarda de verdad. */
-export function notaDeEntregadaPorOtro({ quien, dia, anterior, podDeLaEntrega }: {
-  quien: string; dia: string; anterior: string | null | undefined; podDeLaEntrega?: string | null;
-}): string {
-  const q = quien.trim();
-  const a = (anterior ?? "").trim();
-  const d = diaQueSeGuarda({ dia, podDeLaEntrega });
-  const porAnterior = a && a.toLowerCase() !== q.toLowerCase() ? { en: `, not by ${a}`, es: `, no por ${a}` } : { en: "", es: "" };
-  return `Delivered on ${d} by ${q}${porAnterior.en}. / Entregada el ${d} por ${q}${porAnterior.es}.`;
+/** La nota del historial, en las dos lenguas (una línea, como las demás notas bilingües), con lo que había antes. */
+export function notaDeCambioDeEntrega(o: OrdenEntregada, { quien, dia }: { quien: string; dia: string }): string {
+  const c = queCambia(o, { quien, dia });
+  const antes = (o.assigned_driver ?? "").trim();
+  const q = c.cambiaQuien ? quien.trim() : antes;
+  const diaAntes = diaDeLaOrden(o);
+  const reg = c.quitaHora ? horaRegistrada(o.pod_delivered_at) : null;
+  const en = `Delivered on ${dia}${q ? ` by ${q}` : ""}${c.cambiaQuien && antes ? `, not by ${antes}` : ""}`
+    + (c.cambiaDia && diaAntes ? `; it was on ${diaAntes}` : "") + (reg ? ` (recorded time ${reg.dia} ${reg.hora} removed)` : "") + ".";
+  const es = `Entregada el ${dia}${q ? ` por ${q}` : ""}${c.cambiaQuien && antes ? `, no por ${antes}` : ""}`
+    + (c.cambiaDia && diaAntes ? `; estaba en el ${diaAntes}` : "") + (reg ? ` (se quitó la hora registrada, ${reg.dia} ${reg.hora})` : "") + ".";
+  return `${en} / ${es}`;
 }
