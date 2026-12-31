@@ -2,7 +2,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { checksum, problemasParaAplicar, shaDeclarado } from "../../../scripts/db/ledger.mjs";
 import { type Amr, type BaseDePrueba, CON_CLAVE, type Fila, P, PAPELES_SIN_ADMIN, type Respuesta, lista } from "./pruebas/base-de-prueba";
 import { F, NOMBRE_476, O, baseCon476, baseSin476, lee476 } from "./pruebas/base-de-reportes";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { avisoDelBot } from "./bot";
+import { fuenteDeMemoria } from "./fuente-memoria";
+import { ORDEN } from "./muestra-de-registros";
+import { reportesDeMemoria } from "./reportes-memoria";
 
 // La 476 en un Postgres de verdad, en memoria: quién lee un reporte (solo los miembros del canal), quién puede escribirlo, y que
 // guardar es todo o nada. «admin» y «gerente» son miembros del canal; «admin2» es el tercer admin: ve todo lo demás del hub.
@@ -290,6 +295,56 @@ describe("476 · con el canal puesto", () => {
     // Una falta de ventas de otra cosa no se anula por aquí.
     const otra = (await b.uno("insert into recruiting.hr_history (kind, employee_id) values ('employee_sales_fault', $1) returning id", [F.ana])).id;
     rechaza(await b.pide(P.admin, "select * from public.chat_reporte_anular($1, 'x')", [otra]), "22023");
+  });
+
+  it("lo que contesta la base tiene la misma forma que el demo, en cada paso (las pantallas se probaron con el demo)", async () => {
+    const chat = fuenteDeMemoria({ como: "admin", reportes: "1" }), demo = reportesDeMemoria(chat), c = (await demo.canal())!, m = crypto.randomUUID();
+    await chat.enviar({ conversacion_id: c, id: m, cuerpo: "report" });
+    const [e1, e2] = await demo.gente();
+    await demo.hace({ accion: "proponer", mensaje: m, datos: { ...DATOS, tipo: "order_not_entered", pendiente: true, orden_id: null, personas: [{ escrito: "a", id: e1.id }, { escrito: "b", id: e2.id }] } });
+    /** Las claves y el tipo de cada valor; lo que de verdad llega al navegador es JSON. */
+    const forma = (x: unknown): unknown => { const v = JSON.parse(JSON.stringify(x)) as unknown; return Array.isArray(v) ? v.map(forma) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort().map(([k, y]) => [k, forma(y)])) : v === null ? "null" : typeof v; };
+    const r = await nueva(P.admin, { ...DATOS, pendiente: true, orden_id: null });
+    const iguales = async (paso: string) => {
+      const d = (await demo.ver([m]))[0], s = await ver(P.admin, r.reporte_id);
+      expect(forma(s), paso).toEqual(forma(d));
+      expect([s.estado, s.version, s.pendiente], paso).toEqual([d.estado, d.version, d.pendiente]);
+      // Las del SQL se leen como JSON, igual que las manda PostgREST.
+      expect(forma(pasa(await b.pide(P.admin, "select to_jsonb(l) r from public.chat_reportes_lista() l")).filas.map((x) => x.r)), paso + " · lista").toEqual(forma(await demo.lista({})));
+      return d;
+    };
+    expect(forma(pasa(await b.pide(P.admin, "select to_jsonb(g) r from public.chat_reportes_gente() g where g.tienda is not null and g.puesto is null limit 1")).filas[0].r)).toEqual({ id: "string", nombre: "string", puesto: "null", tienda: "string" });
+    expect(Object.keys(e1).sort()).toEqual(["id", "nombre", "puesto", "tienda"]);
+    let d = await iguales("propuesto");
+    await demo.hace({ accion: "guardar", id: d.id, version: d.version }); pasa(await guarda(P.admin, r.reporte_id));
+    d = await iguales("guardado");
+    await demo.hace({ accion: "ligar", id: d.id, orden: ORDEN.manana }); pasa(await b.pide(P.admin, "select public.chat_reporte_ligar($1, $2)", [r.reporte_id, O.otra]));
+    d = await iguales("ligado");
+    await demo.hace({ accion: "anular", historial: d.personas[0].historial!, motivo: "x" }); pasa(await b.pide(P.admin, "select * from public.chat_reporte_anular($1, 'x')", [(await ver(P.admin, r.reporte_id)).personas[0].historial]));
+    await iguales("anulado");
+  });
+
+  it("la fila del expediente trae lo que lee el historial de RR. HH.", async () => {
+    await guardado();
+    const [f] = (await b.dueno("select to_jsonb(h) r from recruiting.hr_history h where kind = 'employee_order_report' order by employee_name")).map((x) => x.r as Fila);
+    const lee = readFileSync(join(process.cwd(), "src/components/recruiting/HistorialDeRrhh.tsx"), "utf8").replace(/\r/g, "").match(/function QueDeReporte[\s\S]*?\n}\n/)![0];
+    const claves = [...new Set([...lee.matchAll(/txt\("(\w+)"\)|\bd\.(\w+)/g)].map((x) => x[1] ?? x[2]))].sort();
+    expect(claves).toEqual(["card_id", "conversation_id", "delivery_id", "order_label", "photos", "report_type"]);
+    for (const k of claves) expect(Object.keys(f.data), k).toContain(k);
+    expect(f).toMatchObject({ kind: "employee_order_report", reason: DATOS.texto, actor_name: "Persona admin", data: { report_type: "order_not_entered", order_label: "DM101", delivery_id: O.una, photos: [] } });
+  });
+
+  it("cada argumento que manda la web existe en su función de la base", async () => {
+    let n = 0;
+    for (const a of ["src/lib/chat/reportes-fuente.ts", "src/app/api/chat/reporte/route.ts"])
+      for (const [, f, args] of readFileSync(join(process.cwd(), a), "utf8").matchAll(/\.rpc\("(chat_reporte\w*)"(?:, \{([^)]*?)\})?\)/g)) {
+        n++;
+        const manda = [...(args ?? "").matchAll(/(p_\w+):/g)].map((x) => x[1]);
+        const { nombres, faltan } = await b.uno("select p.proargnames[1:p.pronargs] nombres, p.pronargs - p.pronargdefaults faltan from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = $1", [f]);
+        expect(manda.filter((x) => !((nombres ?? []) as string[]).includes(x)), f).toEqual([]);
+        expect(manda.length, f).toBeGreaterThanOrEqual(Number(faltan));
+      }
+    expect(n).toBe(11);
   });
 
   it("si iFloor llegó a su tope de mensajes, lo dice y no deja un reporte a medias", async () => {
