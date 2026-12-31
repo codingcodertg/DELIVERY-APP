@@ -87,6 +87,9 @@ export function accionParada(
 export interface GpsRecogida { lat: number; lng: number; at: string }
 
 export interface PedidoRecogida {
+  /** La posición que ya traiga: solo la tiene una orden cuya recogida se deshizo. */
+  pickup_lat?: number | null;
+  pickup_lng?: number | null;
   actual_pallets?: number | null;
   est_pallets?: number | null;
   assigned_driver?: string | null;
@@ -124,7 +127,7 @@ export function escrituraRecogida(input: {
     pallets: n,
     note: n > 0 ? input.t(`Loaded: ${n} pallets`, `Cargadas: ${n} pallets`) : input.t("Loaded", "Cargada"),
     extra: {
-      ...extraRecogida(input.gps),
+      ...extraRecogida(input.gps, input.pedido),
       ...claimDelChofer(input.me, input.pedido.assigned_driver),
       ...(n > 0 ? { actual_pallets: n } : {}),
     },
@@ -133,12 +136,16 @@ export function escrituraRecogida(input: {
 
 /**
  * Lo que se escribe al recoger. Si el GPS no llegó a tiempo se guarda solo la hora: la posición
- * la parchea después quien capture el arreglo tardío. Nunca bloquea la recogida.
+ * la parchea después quien capture el arreglo tardío. Nunca bloquea la recogida. Si la orden ya traía una posición (se
+ * recogió antes y la oficina lo deshizo), se vacía: la vieja no puede quedarse junto a la hora nueva.
  */
-export function extraRecogida(gps: GpsRecogida | null): Record<string, unknown> {
+export function extraRecogida(
+  gps: GpsRecogida | null, pedido?: { pickup_lat?: number | null; pickup_lng?: number | null } | null,
+): Record<string, unknown> {
+  const traeUna = pedido?.pickup_lat != null || pedido?.pickup_lng != null;
   return gps
     ? { pickup_lat: gps.lat, pickup_lng: gps.lng, pickup_gps_at: gps.at }
-    : { pickup_gps_at: new Date().toISOString() };
+    : { ...(traeUna ? { pickup_lat: null, pickup_lng: null } : {}), pickup_gps_at: new Date().toISOString() };
 }
 
 /**

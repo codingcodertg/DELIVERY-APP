@@ -367,7 +367,7 @@ function fechaCorta(iso: string, lang: "en" | "es"): string {
 
 function seccionDelTalon(t: TalonDePago, empresa: Empresa, acumulado: Acumulado, lang: "en" | "es"): string {
   const T = (en: string, es: string) => (lang === "es" ? es : en);
-  const m = empresa.currency || "$";
+  const m = escapa(empresa.currency || "$");
   const tipo = t.kind === "onsite" ? T("On-site", "Presencial") : T("Remote", "Remoto");
 
   const filas: string[] = [];

@@ -4,6 +4,7 @@ import type { CredencialesRingCentral } from "@/lib/recruiting/agendas-ringcentr
 import { urlDeGrabacionSegura } from "@/lib/ringcentral-choferes/choferes";
 import {
   clavesDeLeads,
+  clavesPosibles,
   filaDeLlamadaDeLead,
   tocaBarrer,
   type FilaDeLlamadaDeLead,
@@ -96,7 +97,46 @@ async function cargarClaves(db: Db): Promise<Set<string>> {
     todos.push(...lote);
     if (lote.length < PAGINA_LEADS) break;
   }
-  return clavesDeLeads(todos);
+  const hayDeMano = todos.some((l) => l.owner_phone_manual || l.tenant_phone_manual);
+  return clavesDeLeads(todos, hayDeMano ? await telefonosAjenos(db) : new Set());
+}
+
+/**
+ * Los teléfonos de la empresa, de los empleados (expediente, fichaje y tarjetas de presentación) y de los candidatos, como
+ * claves; null si no se pudieron leer. Lo que no se puede leer se cuenta y se avisa, sin escribirlo.
+ */
+async function telefonosAjenos(db: Db): Promise<Set<string> | null> {
+  const claves = new Set<string>();
+  const sinLeer: Record<string, number> = {};
+  const lee = async (esquema: string, tabla: string, columnas: string, solo: Record<string, string> = {}) => {
+    for (let desde = 0; ; desde += PAGINA_LEADS) {
+      const { data, error } = await db.schema(esquema).from(tabla).select(columnas).match(solo).order("id").range(desde, desde + PAGINA_LEADS - 1);
+      if (error) throw error;
+      const filas = (data ?? []) as unknown as Record<string, string | string[] | null>[];
+      for (const telefono of filas.flatMap((f) => Object.values(f)).flat()) {
+        const suyas = clavesPosibles(telefono);
+        for (const clave of suyas) claves.add(clave);
+        if (!suyas.length && telefono?.trim()) sinLeer[tabla] = (sinLeer[tabla] ?? 0) + 1;
+      }
+      if (filas.length < PAGINA_LEADS) return;
+    }
+  };
+  try {
+    await Promise.all([
+      lee("recruiting", "employee_files", "phone, personal_phone, previous_phone, emergency_phone"),
+      lee("recruiting", "company_assets", "value", { kind: "phone" }),
+      lee("recruiting", "candidates", "phone, extra_phones"),
+      lee("clockin", "employee_settings", "phone"),
+      lee("public", "business_cards", "phone, whatsapp"),
+      lee("public", "settings", "help_phone"),
+    ]);
+    const cuentas = Object.entries(sinLeer).map(([tabla, n]) => `${tabla} ${n}`).join(", ");
+    if (cuentas) console.warn("[leads-llamadas] teléfonos que no se pudieron leer:", cuentas);
+    return claves;
+  } catch (err) {
+    console.error("[leads-llamadas] teléfonos ajenos:", (err as { code?: string } | null)?.code ?? "error");
+    return null;
+  }
 }
 
 async function filasDeLeads(db: Db, desde: number) {

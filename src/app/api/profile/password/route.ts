@@ -59,7 +59,8 @@ export async function POST(request: Request) {
   // La sesión de comprobación no se queda viva: se cierra ya, y solo ella.
   await comprobacion.auth.signOut({ scope: "local" }).catch(() => {});
 
-  const { error: errorAlGuardar } = await supabase.auth.updateUser({ password: nueva });
+  // La actual viaja también a Supabase.
+  const { error: errorAlGuardar } = await supabase.auth.updateUser({ password: nueva, current_password: actual });
   if (errorAlGuardar) {
     // El motivo de Supabase se DICE (D-271): igual a la anterior, o débil y por qué. Antes todo era
     // «no_guardada», cuyo texto invita a reintentar algo que va a fallar igual.

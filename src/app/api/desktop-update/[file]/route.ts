@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { get } from "@vercel/blob";
+import { limita, respuesta429 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { CABECERA_DISPOSITIVO, idDeDispositivoValido } from "@/lib/security/reglas";
 
@@ -32,6 +33,14 @@ export const maxDuration = 300;
 const FICHEROS: Record<string, { blob: string; tipo: string }> = {
   "latest.yml": { blob: "apps/latest.yml", tipo: "text/yaml; charset=utf-8" },
 };
+// Topes, cada uno con su contador. Todas las computadoras de una tienda salen por la misma
+// IP. `latest.yml` lo pide cada una al abrir y cada 4 horas: holgado y por hora. El instalador, una vez por versión: el de la
+// conexión da para toda la plantilla con varias versiones el mismo día. A quien se le corta, la app vuelve a probar sola en la
+// siguiente vuelta. El de todos solo AVISA en el registro: nunca deja a la empresa sin actualizar.
+const TOPE_YML = { clave: "desktop-update-yml", max: 1200, ventanaSeg: 3600 } as const;
+const TOPE_EXE = { clave: "desktop-update-exe", max: 300, ventanaSeg: 86400 } as const;
+const AVISO_EXE_TODOS = { clave: "desktop-update-exe-dia", max: 1500, ventanaSeg: 86400, usuario: "todos" } as const;
+
 const ES_INSTALADOR = /^RTG-Hub-Setup-[\w.-]+\.exe$/;
 
 export async function GET(req: Request, ctx: { params: Promise<{ file: string }> }) {
@@ -47,6 +56,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ file: string }>
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  }
+
+  const tope = file === "latest.yml" ? TOPE_YML : TOPE_EXE;
+  const lim = await limita(req, tope);
+  if (!lim.ok) {
+    console.error("[desktop-update] tope alcanzado:", tope.clave);
+    return respuesta429(lim.reset);
+  }
+  if (tope === TOPE_EXE && !(await limita(req, AVISO_EXE_TODOS)).ok) {
+    console.error("[desktop-update] más descargas de lo normal entre todos (solo aviso, no se corta):", AVISO_EXE_TODOS.clave);
   }
 
   try {

@@ -126,6 +126,7 @@ import { contactoAlElegirCuenta, laCuentaRecuerda } from "@/lib/cuenta-elegida";
 import { clienteDeLaCuenta, contactoDeLaCuenta, opcionesDeCuenta, type ClienteParaOrden, type OrigenDeCuenta } from "@/lib/clientes-para-ordenes";
 import { ordenConEsaFactura } from "@/lib/misma-factura";
 import { createClient } from "@/lib/supabase/client";
+import { facturaEnOtraOrden, type OrdenConEsaFactura } from "@/lib/factura-en-otra-orden";
 import { telHref, type PersonaDirectorio } from "@/lib/phone-book";
 import { almacenDeLaTienda, codigoDeTienda } from "@/lib/almacen-de-tienda";
 import { idsRecibidasPorAlmacen, KIND_RECIBIDA, pastillaDeEtapa, puedeRecibir, recibirOrden, type Pastilla } from "@/lib/recibir";
@@ -399,6 +400,17 @@ export function OrderModal({
   const [showDevolucion, setShowDevolucion] = useState(false);
   const [showRestaurar, setShowRestaurar] = useState(false);
   const [matFactura, setMatFactura] = useState("");
+  // El aviso de factura repetida al agregar material pregunta también a la base: la lista cargada puede no traerlas todas.
+  const [matEnOtra, setMatEnOtra] = useState<OrdenConEsaFactura | null>(null);
+  useEffect(() => {
+    setMatEnOtra(null);
+    if (!matFactura.trim()) return;
+    let vivo = true;
+    const espera = setTimeout(() => {
+      void facturaEnOtraOrden((fn, args) => createClient().rpc(fn, args), me, matFactura, existing?.id).then((r) => { if (vivo) setMatEnOtra(r); });
+    }, 400);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [matFactura, me, existing?.id]);
   const [matPallets, setMatPallets] = useState("");
   // El plan PUBLICADO del día de la orden, solo con el diálogo abierto (D-342). Es la lectura que ya hace el
   // Gestor; a quien la RLS de la 133 no le deja leer planes le llega `null`, que es «sin aviso».
@@ -876,7 +888,8 @@ export function OrderModal({
 
     // Una Intertienda nueva que repite la factura de otra abierta ya respondió «Crear duplicada» en la pregunta de tres
     // salidas (D-549): no se le vuelve a preguntar lo mismo con otras palabras.
-    const dupInv = duplicateInvoiceOf(draft);
+    const dupInv = duplicateInvoiceOf(draft) ?? (sharedInvoice || opts.facturaYaDecidida ? null
+      : await facturaEnOtraOrden((fn, args) => createClient().rpc(fn, args), me, draft.invoice_num, existing?.id));
     if (dupInv && !sharedInvoice && !opts.facturaYaDecidida && !(await confirmAction(t(
       `⚠ Duplicate invoice: order #${orderLabel(dupInv)} already uses invoice #${dupInv.invoice_num}. Create anyway?`,
       `⚠ Factura duplicada: la orden #${orderLabel(dupInv)} ya usa la factura #${dupInv.invoice_num}. ¿Crear de todos modos?`,
@@ -1374,9 +1387,7 @@ export function OrderModal({
       // coords too when the driver allows location, but never require them.
       const { immediate, eventual } = captureLocationSplit();
       const gps = await immediate;
-      extra = gps
-        ? { pickup_lat: gps.lat, pickup_lng: gps.lng, pickup_gps_at: gps.at }
-        : { pickup_gps_at: new Date().toISOString() };
+      extra = extraRecogida(gps, existing);
       // No fix yet? Save now and attach the coordinates when they land, rather
       // than holding the driver at a spinner while the GPS chip wakes up.
       if (!gps) latePickupFix = eventual;
@@ -1672,7 +1683,7 @@ export function OrderModal({
     setBusy(true);
     const { immediate, eventual } = captureLocationSplit();
     const gps = await immediate;
-    const gpsExtra = extraRecogida(gps);
+    const gpsExtra = extraRecogida(gps, existing);
     if (!gps) void attachLateFix(existing.id, eventual, "pickup");
     // A driver who physically loads an order that was never assigned to anyone
     // becomes its driver. Otherwise it goes "out for delivery" belonging to
@@ -4086,7 +4097,7 @@ export function OrderModal({
       const palletsPedidos = matPallets.trim() === "" ? null : Number(matPallets);
       const palletsSuben = palletsPedidos != null && Number.isFinite(palletsPedidos) && palletsPedidos > palletsAhora;
       const palletsBajan = palletsPedidos != null && Number.isFinite(palletsPedidos) && palletsPedidos < palletsAhora;
-      const enOtra = matFactura.trim() && !problema ? avisoDeFacturaEnOtraOrden(deliveries, matFactura, existing.id) : null;
+      const enOtra = matFactura.trim() && !problema ? avisoDeFacturaEnOtraOrden(deliveries, matFactura, existing.id) ?? matEnOtra : null;
       const hayAlgo = (!!matFactura.trim() && !problema) || palletsSuben;
       // Camión que se pasa y plan ya publicado (D-342): lo decide `lib/agregar-material-avisos`; aquí solo se pinta.
       const avisos = avisosDeAgregarMaterial({

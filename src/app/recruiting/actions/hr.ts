@@ -659,7 +659,7 @@ export async function darDeBajaPorPerfil(profileId: string, motivo?: string | nu
 }
 
 /**
- * Alta en un clic (hueco de la baja): la ficha de Time Tracker seguía `active` (Alberto Garza y Anthony Hernandez, medido
+ * Alta en un clic (hueco de la baja): la ficha de Time Tracker seguía `active` (dos personas, medido
  * 2026-12-01) y la de chofer seguía enrutable. Se apagan aquí. Sin borrar nada (su historial cuelga de esas filas) y sin
  * hundir la baja si falla: la nómina ya filtra por la fecha de salida.
  */

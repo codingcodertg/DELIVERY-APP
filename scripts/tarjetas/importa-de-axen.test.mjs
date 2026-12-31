@@ -3,7 +3,7 @@ import { descargable, hostsDeFotos, leeTarjetas, planDe } from "./importa-de-axe
 
 const JSON_DE_PRUEBA = [
   { slug: "jose-perez", full_name: "Pilar Prueba", role_es: "Marketing", role_en: "Marketing", store: "brownsville",
-    phone: "+19568171588", whatsapp: "+19566172659", email: "jose@axen-growth.com",
+    phone: "+19565550188", whatsapp: "+19565550159", email: "persona@ejemplo.test",
     photo_url: "https://contratista.example.supabase.co/storage/v1/object/public/avatars/jose.png", cover_url: "" },
   { slug: "ana-x", full_name: "Ana X", store: "", photo_url: "http://contratista.example.supabase.co/a.jpg", cover_url: "" },
   { slug: "editar", full_name: "Reservada", store: "pharr" },

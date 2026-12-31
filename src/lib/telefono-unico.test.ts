@@ -45,7 +45,7 @@ describe("un solo formato de teléfono en todo el hub (D-850)", () => {
       expect(telefonoDeCliente(t), t).toBe(e);
       expect(valorDeActivo("phone", t), t).toBe(e || null);
     }
-    expect(textoDeTelefono({ value: "956-817-1583", ext: "111" })).toBe("(956) 817-1583 · ext. 111");
+    expect(textoDeTelefono({ value: "956-555-0183", ext: "199" })).toBe("(956) 555-0183 · ext. 199");
   });
 
   it("el Estimador, cuando el número es válido, da la misma forma (y null si no lo es)", () => {

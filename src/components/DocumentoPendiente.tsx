@@ -8,6 +8,8 @@ import { camposCapturablesEnFila, documentosPendientes, etiquetaDePendiente, otr
 import type { DocumentoDeLaOrden } from "@/lib/order-document";
 import { usePrefs } from "@/lib/prefs";
 import { orderLabel } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { facturaEnOtraOrden } from "@/lib/factura-en-otra-orden";
 import { problemaDeNumeroDeFactura } from "@/lib/factura-no-es-so";
 import type { Delivery } from "@/lib/types";
 
@@ -35,7 +37,7 @@ export function DocumentoPendiente({ d, vacio = null }: { d: Delivery; /** Lo qu
 
 /** Una pastilla, con su captura si `capturable`. El campo que se escribe es SIEMPRE el de la pastilla pulsada. */
 function UnDocumentoPendiente({ d, doc, capturable }: { d: Delivery; doc: DocumentoDeLaOrden; capturable: boolean }) {
-  const { deliveries, ponerDocumento, notify } = useData();
+  const { me, deliveries, ponerDocumento, notify } = useData();
   const { lang, t } = usePrefs();
   const confirmAction = useConfirm();
   const [abierto, setAbierto] = useState(false);
@@ -74,9 +76,10 @@ function UnDocumentoPendiente({ d, doc, capturable }: { d: Delivery; doc: Docume
     if (salida.r === "parar") return;
     // Se avisa, no se bloquea: una factura repartida en varias entregas existe. Como en la ficha.
     const otra = campo === "invoice_num" && !salida.decidida ? otraConLaMismaFactura(d.id, valor, deliveries) : undefined;
-    if (otra && !(await confirmAction(t(
-      `⚠ Duplicate invoice: order #${orderLabel(otra)} already uses invoice #${otra.invoice_num}. Save anyway?`,
-      `⚠ Factura duplicada: la orden #${orderLabel(otra)} ya usa la factura #${otra.invoice_num}. ¿Guardar de todos modos?`,
+    const repetida = otra ?? (campo === "invoice_num" && !salida.decidida ? await facturaEnOtraOrden((fn, args) => createClient().rpc(fn, args), me, valor, d.id) : null);
+    if (repetida && !(await confirmAction(t(
+      `⚠ Duplicate invoice: order #${orderLabel(repetida)} already uses invoice #${repetida.invoice_num}. Save anyway?`,
+      `⚠ Factura duplicada: la orden #${orderLabel(repetida)} ya usa la factura #${repetida.invoice_num}. ¿Guardar de todos modos?`,
     )))) return;
     setGuardando(true);
     const ok = await ponerDocumento(d.id, campo, valor);

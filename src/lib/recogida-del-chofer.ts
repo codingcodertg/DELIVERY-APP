@@ -132,6 +132,13 @@ export function mensajeDelGuard(mensaje: string | null | undefined, lang: "en" |
   if (/A split load needs its original order/.test(mensaje ?? "")) {
     return lang === "es" ? "No se pudo partir: la orden original no está aprobada o ya no la tienes a la vista" : "Couldn't split it: the original order isn't approved or you can no longer see it";
   }
+  // Columnas que no son de quien escribe, y tienda obligatoria.
+  if (/^ORDER_FIELDS:/.test(mensaje ?? "")) {
+    return lang === "es" ? "Almacén no cambia ese dato en una orden aprobada: pídelo a la oficina" : "Warehouse can't change that on an approved order: ask the office";
+  }
+  if (/^STORE_REQUIRED:/.test(mensaje ?? "")) {
+    return lang === "es" ? "Falta la tienda (Vendido Desde)" : "Store (Sold From) is missing";
+  }
   // 474: la que recoge el cliente en la tienda no lleva día, chofer ni ruta.
   if (/PICKUP_(NO_DATE|NO_ROUTE|FIXED)/.test(mensaje ?? "")) {
     return lang === "es" ? "Esta orden la recoge el cliente en la tienda: no lleva fecha, chofer ni ruta" : "The customer picks this order up at the store: it gets no date, driver or route";

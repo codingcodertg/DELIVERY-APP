@@ -94,10 +94,12 @@ describe("lo que se escribe al recoger: una sola construcción para las dos vía
     expect(e.note).toBe("Loaded");
     expect(e.extra).not.toHaveProperty("actual_pallets");
   });
-  it("sin GPS: se guarda igual, solo con la hora (nunca bloquea)", () => {
+  it("sin GPS: se guarda igual, con la hora (nunca bloquea); la posición de una recogida anterior no se queda", () => {
     const e = escrituraRecogida({ pedido: { est_pallets: 1, assigned_driver: "Ana" }, me: chofer, gps: null, t });
     expect(e.extra).not.toHaveProperty("pickup_lat");
     expect(typeof e.extra.pickup_gps_at).toBe("string");
+    const otraVez = escrituraRecogida({ pedido: { est_pallets: 1, assigned_driver: "Ana", pickup_lat: 26.1, pickup_lng: -98.2 }, me: chofer, gps: null, t });
+    expect(otraVez.extra).toMatchObject({ pickup_lat: null, pickup_lng: null });
   });
   it("el chofer se queda el pedido de nadie; si ya tiene dueño, no se toca", () => {
     expect(claimDelChofer(chofer, null)).toEqual({ assigned_driver: "Ana" });

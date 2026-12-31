@@ -13,7 +13,7 @@ import type { Delivery, OrderEvent } from "@/lib/types";
 // cómo se guarda (en la nota del evento «delivered») y cómo se vuelve a leer. La ficha (`OrderModal`) solo la pinta.
 //
 // No sustituye a `require_pod` (`podSinCumplir`): si la oficina exige comprobante, esa regla va antes y no admite
-// justificación. La base no comprueba nada de esto.
+// justificación.
 // ============================================================
 
 type T = (en: string, es: string) => string;

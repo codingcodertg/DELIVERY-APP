@@ -14,20 +14,20 @@ const a = (x: Partial<Activo>): Activo => ({
 });
 
 describe("activos de la empresa", () => {
-  it("el valor se guarda con el formato de la app: correo en minúsculas, número «(956) 817-1583» (D-850)", () => {
-    expect(valorDeActivo("email", " SalesRHC@RDZTileGroup.net ")).toBe("salesrhc@rdztilegroup.net");
-    expect(valorDeActivo("phone", "19568171583")).toBe("(956) 817-1583");
-    expect(valorDeActivo("phone", "956-817-1529")).toBe("(956) 817-1529");
+  it("el valor se guarda con el formato de la app: correo en minúsculas, número «(956) 555-0183» (D-850)", () => {
+    expect(valorDeActivo("email", " Puesto1@RDZTileGroup.net ")).toBe("puesto1@rdztilegroup.net");
+    expect(valorDeActivo("phone", "19565550183")).toBe("(956) 555-0183");
+    expect(valorDeActivo("phone", "956-555-0129")).toBe("(956) 555-0129");
     expect(valorDeActivo("email", "")).toBeNull();
     // D-731/D-850: la misma forma que el expediente y que `telefonoEstandar`, sin importarlas (el guion de carga importa
     // este fichero con node). Si alguien cambia una sola copia, esto falla.
-    for (const n of ["19568171583", "(956) 817-1529", "956-817-1529", "ext. 12", "956 563-9505", "956-555-0114 - Viya", "555-0123", "+1 956.555.0123"]) {
+    for (const n of ["19565550183", "(956) 555-0129", "956-555-0129", "ext. 12", "956 555-0105", "956-555-0114 - Viya", "555-0123", "+1 956.555.0123"]) {
       expect(valorDeActivo("phone", n)).toBe(telefonoDeFicha(n));
       expect(valorDeActivo("phone", n)).toBe(telefonoEstandar(n));
     }
-    // El número guardado de antes de D-850 se enseña ya en la forma de hoy; la extensión, aparte como «ext. 111».
-    expect(textoDeTelefono({ value: "956-817-1583", ext: "111" })).toBe("(956) 817-1583 · ext. 111");
-    expect(textoDeTelefono({ value: "(956) 817-1583", ext: null })).toBe("(956) 817-1583");
+    // El número guardado de antes de D-850 se enseña ya en la forma de hoy; la extensión, aparte como «ext. 199».
+    expect(textoDeTelefono({ value: "956-555-0183", ext: "199" })).toBe("(956) 555-0183 · ext. 199");
+    expect(textoDeTelefono({ value: "(956) 555-0183", ext: null })).toBe("(956) 555-0183");
   });
   it("solo se asigna lo disponible; al liberar, el correo queda pendiente de respaldo y el número disponible", () => {
     expect(parcheAsignar({ status: "available" }, "e1")).toEqual({ status: "assigned", employee_id: "e1" });
@@ -55,25 +55,25 @@ describe("activos de la empresa", () => {
     expect(etiquetaDeEstado("pending_backup", "es")).toBe("Pendiente de respaldo");
   });
   it("una fila del archivo RTG EMAILS da su correo (con plan y costo) y su número (ext., físico o app)", () => {
-    const fila = { "FIRST NAME": "Bruno", "LAST NAME": "Ejemplo", "EMAIL": "SalesRHC@rdztilegroup.net", "EMAIL TYPE": "Microsoft 365 Email Essentials with Security",
-      " COST/YR ": " $116.91 ", "WORK PHONE": "19568171583", "EXT #": "111", "SERIAL #": "F04EA467AC52", "QB Initials": "ZR" };
+    const fila = { "FIRST NAME": "Bruno", "LAST NAME": "Ejemplo", "EMAIL": "Puesto1@rdztilegroup.net", "EMAIL TYPE": "Microsoft 365 Email Essentials with Security",
+      " COST/YR ": " $116.91 ", "WORK PHONE": "19565550183", "EXT #": "199", "SERIAL #": "0A1B2C3D4E5F", "QB Initials": "XX" };
     const r = activosDeLaFila(fila);
     expect(r.nombre).toBe("Bruno Ejemplo");
-    expect(r.email).toEqual({ kind: "email", value: "salesrhc@rdztilegroup.net", ext: null, phone_type: null, plan: "Microsoft 365 Email Essentials with Security", cost_year: 116.91, note: null });
-    expect(r.phone).toMatchObject({ kind: "phone", value: "(956) 817-1583", ext: "111", phone_type: "physical" });
+    expect(r.email).toEqual({ kind: "email", value: "puesto1@rdztilegroup.net", ext: null, phone_type: null, plan: "Microsoft 365 Email Essentials with Security", cost_year: 116.91, note: null });
+    expect(r.phone).toMatchObject({ kind: "phone", value: "(956) 555-0183", ext: "199", phone_type: "physical" });
     expect(activosDeLaFila({ ...fila, "SERIAL #": "Wireless" }).phone?.phone_type).toBe("app");
     expect(activosDeLaFila({ ...fila, "EMAIL TYPE": "Currently No Email", "EMAIL": "" }).email).toBeNull();
     expect(activosDeLaFila({ ...fila, "WORK PHONE": "CURRENT RC?" }).phone).toBeNull();
   });
   it("el estado con que nace: con persona asignado; TERMINATED deja el correo por respaldar y el número libre; DELETE-BACKUP por respaldar", () => {
-    const sinPersona = activosDeLaFila({ "FIRST NAME": "Pending", "LAST NAME": "EXTRA", "EMAIL": "salesrhc2@rdztilegroup.net" });
+    const sinPersona = activosDeLaFila({ "FIRST NAME": "Pending", "LAST NAME": "EXTRA", "EMAIL": "puesto3@rdztilegroup.net" });
     expect(sinPersona.nombre).toBeNull();
     expect(estadoInicial("email", sinPersona, false)).toBe("available");
-    const term = activosDeLaFila({ "FIRST NAME": "Hugo", "LAST NAME": "Demo", "QB Initials": "TERMINATED", "EMAIL": "projects@rdztilegroup.net", "WORK PHONE": "19568171656" });
+    const term = activosDeLaFila({ "FIRST NAME": "Hugo", "LAST NAME": "Demo", "QB Initials": "TERMINATED", "EMAIL": "puesto5@rdztilegroup.net", "WORK PHONE": "19565550156" });
     expect(term.nombre).toBeNull(); expect(term.terminado).toBe(true);
     expect(estadoInicial("email", term, false)).toBe("pending_backup");
     expect(estadoInicial("phone", term, false)).toBe("available");
-    const borrar = activosDeLaFila({ "FIRST NAME": "EXTRA", "LAST NAME": "DELETE-BACKUP", "EMAIL": "hresendez@rdztilegroup.net" });
+    const borrar = activosDeLaFila({ "FIRST NAME": "EXTRA", "LAST NAME": "DELETE-BACKUP", "EMAIL": "puesto4@rdztilegroup.net" });
     expect(estadoInicial("email", borrar, false)).toBe("pending_backup");
     expect(estadoInicial("phone", term, true)).toBe("assigned");
   });

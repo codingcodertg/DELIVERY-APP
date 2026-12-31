@@ -27,7 +27,9 @@ export function dispositivoDeLaPeticion(p: { cabecera: string | null | undefined
   const h = (p.cabecera ?? "").trim();
   if (idDeDispositivoValido(h)) return { id: h, ligado: true };
   const m = new RegExp(`(?:^|;\\s*)${COOKIE_DISPOSITIVO}=([^;]+)`).exec(p.cookie ?? "");
-  const c = m ? decodeURIComponent(m[1]).trim() : "";
+  let c = "";
+  // Una cookie mal formada es lo mismo que no traerla: este lector no lanza nunca.
+  try { c = m ? decodeURIComponent(m[1]).trim() : ""; } catch { c = ""; }
   return idDeDispositivoValido(c) ? { id: c, ligado: false } : null;
 }
 

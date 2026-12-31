@@ -805,7 +805,7 @@ input.invalid, select.invalid, textarea.invalid {
 }
 
 /* Cuatro columnas, y el nombre en una sola línea. Antes era una caja flexible con el nombre y
-   el rol dentro del mismo hueco: «Patricia Hernández Gerente de Oficina» partía en tres líneas
+   el rol dentro del mismo hueco: «Nombre Apellido Gerente de Oficina» partía en tres líneas
    y el rol se pegaba al nombre. */
 .switch-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
