@@ -12,8 +12,11 @@ export type ClaveDeResumen = "manana" | "cierre";
 export type ClaveDeBot = ClaveDeAviso | ClaveDeResumen | "gente";
 type Traduce = (en: string, es: string) => string;
 
-export type AvisoDelBot = { aviso: ClaveDeAviso; n: number } | { aviso: ClaveDeResumen; cuentas: Record<string, number>; lunes: boolean };
+export type AvisoDelBot = { aviso: ClaveDeAviso; n: number } | { aviso: ClaveDeResumen; cuentas: Record<string, number>; lunes: boolean }
+  /** La tarjeta de un reporte de una orden (476): solo su id y su versión. Lo que dice se lee aparte, y solo quien es miembro. */
+  | { aviso: "reporte"; reporte: string; v: number };
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const esDelBot = (m: Pick<Mensaje, "tipo" | "autor_id">): boolean => m.tipo === "bot" && m.autor_id === null;
 
 const CUENTAS: Record<ClaveDeResumen, readonly string[]> = {
@@ -31,6 +34,7 @@ export function avisoDelBot(m: Pick<Mensaje, "tipo" | "autor_id" | "meta">): Avi
     const n = entero(b.n);
     return n ? { aviso: b.aviso, n } : null;
   }
+  if (b.aviso === "reporte") return typeof b.reporte === "string" && UUID.test(b.reporte) ? { aviso: "reporte", reporte: b.reporte, v: entero(b.v) ?? 1 } : null;
   if (b.aviso !== "manana" && b.aviso !== "cierre") return null;
   const suyas = b.cuentas as Record<string, unknown> | undefined, cuentas: Record<string, number> = {};
   for (const k of CUENTAS[b.aviso]) { const n = entero(suyas?.[k]); if (n === null) return null; cuentas[k] = n; }
@@ -44,6 +48,7 @@ export function fraseDelBot(a: AvisoDelBot, t: Traduce): string {
     case "anulada": return a.n === 1 ? t("An order was canceled", "Se anuló una orden") : t(`${a.n} orders were canceled`, `Se anularon ${a.n} órdenes`);
     case "no_salio": return a.n === 1 ? t("An order missed its day and was rescheduled", "Una orden no salió en su día y cambió de fecha")
       : t(`${a.n} orders missed their day and were rescheduled`, `${a.n} órdenes no salieron en su día y cambiaron de fecha`);
+    case "reporte": return t("Order report", "Reporte de orden");
     case "manana": return t("Good morning. This is how the store starts today:", "Buenos días. Así empieza la tienda hoy:");
     case "cierre": return t("This is how the store closes today:", "Así cierra la tienda hoy:");
   }
