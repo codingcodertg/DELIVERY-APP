@@ -55254,3 +55254,12 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 ## D-NEXT · Los botones de una orden abierta van en su propia fila (2026-12-31)
 
 - **Dueño:** «mira cómo se mira de feo eso de invoice y desproporcionado». Con cuatro botones junto al título, la factura salía letra por letra en vertical. En computadora queda como ya estaba en el teléfono: título, pastillas y ✕ arriba; los botones, debajo.
+
+## D-NEXT · iFloor Chat: reportes de órdenes desde un canal privado (2026-12-31)
+
+- **Dueño:** en un canal se escribe «report», la orden (o pendiente), los nombres y qué pasó, y va al expediente de cada persona. Interno: a la persona reportada no le llega nada. Se puede reportar a cualquier empleado activo; un gerente, solo a los de su tienda.
+- **Nada se guarda sin pulsar Guardar.** iFloor contesta con una tarjeta; un nombre repetido o una orden que no aparece se eligen ahí, no se adivinan. Reglas fijas, sin IA.
+- **Solo lo leen los miembros del canal**, por una regla de la base (476): ni otro admin, ni la vista de administrador del chat. Es un tipo aparte en el historial de RR. HH., para que no lo lean las faltas de ventas ni los KPIs.
+- **Una vez guardado no se borra:** se anula con motivo y queda tachado.
+- **Se enciende aparte:** aplicar la 476 no crea el canal; eso lo hace `chat_reportes_configura`, una vez, con los ids fuera del repo. Sin ella la web no ofrece nada.
+- De paso, el chat podía perder un mensaje recién llegado si el aviso caía justo al terminar la lectura anterior; corregido.
