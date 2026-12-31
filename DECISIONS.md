@@ -55250,3 +55250,7 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 - **Dueño:** «al momento de hacer el relevo no me sale Pharr, revisa». La orden era de Pharr y va de McAllen a Weslaco: la lista quitaba también a la tienda dueña. Ahora solo quita el origen y el destino; la dueña cuenta como origen solo si la orden no trae recogida.
 - **Base:** la misma regla en `activar_relevo`, migración 475, que va antes de publicar la web.
 - Un traslado de stock que pasa por su tienda dueña se sigue leyendo como stock, no como orden de venta.
+
+## D-NEXT · Los botones de una orden abierta van en su propia fila (2026-12-31)
+
+- **Dueño:** «mira cómo se mira de feo eso de invoice y desproporcionado». Con cuatro botones junto al título, la factura salía letra por letra en vertical. En computadora queda como ya estaba en el teléfono: título, pastillas y ✕ arriba; los botones, debajo.
