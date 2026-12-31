@@ -21,6 +21,8 @@ import { MarcasDeEncontrar, useAccionesDeEncontrar } from "./encontrar/acciones"
 import { DeDondeViene } from "./reenviar/DeDondeViene";
 import { Reenviar, sePuedeReenviar } from "./reenviar/Reenviar";
 import { TarjetasDelMensaje } from "./registros/TarjetasDelMensaje";
+import { SinTarjeta, TarjetaDeReporte } from "./reportes/TarjetaDeReporte";
+import { useReportes } from "./reportes/useReportes";
 import { alGuardarLaEdicion } from "./registros/vista-de-registros";
 
 /** Un mensaje y lo que se puede hacer con él. Lo usan la conversación y el panel de un hilo, para que sean el mismo. */
@@ -47,6 +49,7 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
   const { textoDe } = useTextoDeError();
   const hay = useCapacidades();
   const { hace } = chat;
+  const deReportes = useReportes()?.canal === c;   // lo que se dice en ese canal no se reenvía a otro (476)
   const [editando, setEditando] = useState<string | null>(null);
   const [hoja, setHoja] = useState<Mensaje | null>(null);
   const [borrando, setBorrando] = useState<Mensaje | null>(null);
@@ -68,11 +71,12 @@ export function useAcciones(c: string, p: Permisos, enHilo: boolean) {
     return [
       ...(conHilo ? [{ clave: "hilo", icono: "hilo" as const, texto: p.puedoResponder ? t("Reply in thread", "Responder en hilo") : t("See thread", "Ver el hilo"), hace: () => abreHilo(raizDe(m)) }] : []),
       ...(textoVisible(m) ? [{ clave: "copiar", icono: "copiar" as const, texto: t("Copy text", "Copiar texto"), hace: () => void copia(m) }] : []),
-      ...(sePuedeReenviar(m) ? [{ clave: "reenviar", icono: "reenviar" as const, texto: t("Forward", "Reenviar"), hace: () => setReenviando(m) }] : []),
+      ...(sePuedeReenviar(m) && !deReportes ? [{ clave: "reenviar", icono: "reenviar" as const, texto: t("Forward", "Reenviar"), hace: () => setReenviando(m) }] : []),
       ...deEncontrar(m),
       ...(!enHilo && m.autor_id !== yo && p.soyMiembro ? [{ clave: "noleido", icono: "noleido" as const, texto: t("Mark as unread from here", "Marcar como no leído desde aquí"), hace: () => void noLeido(m) }] : []),
       ...(puedoEditar(m, yo, p) ? [{ clave: "editar", icono: "editar" as const, texto: t("Edit", "Editar"), hace: () => setEditando(m.id) }] : []),
-      ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
+      // La tarjeta de un reporte no se borra: es desde donde se anula o se le liga la orden (476).
+      ...((m.autor_id === yo || soyAdmin) && p.soyMiembro && !p.archivada && avisoDelBot(m)?.aviso !== "reporte" ? [{ clave: "borrar", icono: "borrar" as const, texto: t("Delete", "Borrar"), hace: () => setBorrando(m) }] : []),
     ];
   };
   const ventanas = (
@@ -148,6 +152,8 @@ export function MensajeEnLista({ m, cabeza, resaltado, conTab, a, enHilo = false
         {(texto || editado) && <Texto cuerpo={texto} menciones={m.menciones} yo={yo} nombreDe={nombreDe} editado={editado} formato={conFormato(m.meta)} />}
         {!!adjuntos?.length && <AdjuntosDelMensaje hay={hay.archivos} mensajeId={m.id} adjuntos={adjuntos} fuente={fuenteDelChat()} />}
         <ResumenDelBot a={aviso} />
+        {aviso?.aviso === "reporte" && <TarjetaDeReporte id={aviso.reporte} v={aviso.v} />}
+        <SinTarjeta m={m} />
         <TarjetasDelMensaje registros={registros} delBot={delBot} mas={masOrdenes(aviso, registros, t)} />
         {hay.reacciones && <FilaDeReacciones m={m} puedo={a.reacciono} onReaccionar={(e) => a.reacciona(m, e)} onMas={() => a.abreSelector(m)} />}
         {pie && <PieDelHilo h={pie} />}

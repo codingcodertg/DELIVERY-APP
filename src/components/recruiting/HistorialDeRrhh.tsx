@@ -12,14 +12,27 @@ import { KIND_FALTA_DE_VENTAS, detalleDeFalta, estaAnulada, etiquetaDeFalta, fal
 import { useData } from "@/lib/recruiting-data-provider";
 import { BorrarFalta } from "@/components/BorrarFalta";
 import { OrdenEnTarjeta } from "@/components/OrdenEnTarjeta";
+import Link from "next/link";
+import { urlDeConversacion } from "@/lib/chat/contrato";
+import { etiquetaDeReporte } from "@/lib/chat/reportes";
 
 /** Demo: unas faltas de ventas inventadas en el expediente, para ver cómo salen (sin base). */
 function historialDemo(employeeId?: string): EntradaDeHistorial[] {
   if (!employeeId) return [];
-  return faltasDemo().filter((f) => f.salesperson_id === "u-sales-1").map((f) => ({
+  const reporte = (id: string, at: string, data: Record<string, unknown>, mas: Partial<EntradaDeHistorial> = {}): EntradaDeHistorial => ({
+    id, at, kind: "employee_order_report", employee_id: employeeId, employee_name: null, asset_id: null, asset_text: null, actor_id: null, actor_name: "Alma Demo",
+    reason: "failed to enter the order into the app", detail: null, data: { report_type: "order_not_entered", conversation_id: "demo", card_id: "demo", photos: [], ...data }, ...mas,
+  });
+  const reportes = [
+    reporte("demo-reporte-1", "2026-12-30T16:20:00Z", { pending: false, delivery_id: "demo-o-1", order_label: "DM101", photos: ["1"] }),
+    reporte("demo-reporte-2", "2026-12-29T15:05:00Z", { pending: true, delivery_id: null, order_label: null }),
+    reporte("demo-reporte-3", "2026-12-22T19:40:00Z", { report_type: "wrong_address", pending: false, delivery_id: "demo-o-2", order_label: "DM102" },
+      { reason: "wrong address", voided_at: "2026-12-23T14:00:00Z", voided_by_name: "Alma Demo", voided_reason: "It was another person" }),
+  ];
+  return [...reportes, ...faltasDemo().filter((f) => f.salesperson_id === "u-sales-1").map((f) => ({
     id: f.id, at: f.at, kind: KIND_FALTA_DE_VENTAS, employee_id: employeeId ?? null, employee_name: f.salesperson_name, asset_id: null, asset_text: null,
     actor_id: null, actor_name: f.reporter_name, reason: f.note, detail: detalleDeFalta(f), data: { ...f },
-  }));
+  }))];
 }
 
 /** «Qué» de una falta de ventas: el tipo y la orden (se abre AQUÍ, en tarjeta). Borrada (368): tachada, con quién y por qué. */
@@ -40,6 +53,28 @@ function QueDeFalta({ e, lang, onOrden }: { e: EntradaDeHistorial; lang: "en" | 
         <span className="hint" style={{ display: "block", margin: 0, color: "var(--red)" }} data-falta-borrada>
           {lang === "es" ? "Borrada" : "Deleted"}{e.voided_by_name ? (lang === "es" ? " por " : " by ") + e.voided_by_name : ""}{e.voided_at ? " · " + fmtDateTime(e.voided_at) : ""}
           {e.voided_reason ? " — " + e.voided_reason : ""}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** «Qué» de un reporte de orden (476): el tipo, su orden (se abre AQUÍ) y su tarjeta en el chat. Anulado: tachado, con quién y por qué. */
+function QueDeReporte({ e, lang, onOrden }: { e: EntradaDeHistorial; lang: "en" | "es"; onOrden: (id: string, etiqueta: string | null) => void }) {
+  const t = (en: string, es: string) => (lang === "es" ? es : en);
+  const d = e.data as Record<string, unknown>, txt = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null);
+  const id = txt("delivery_id"), orden = txt("order_label"), c = txt("conversation_id"), tarjeta = txt("card_id"), fotos = Array.isArray(d.photos) ? d.photos.length : 0;
+  const anulado = estaAnulada(e);
+  const enlace: React.CSSProperties = { background: "none", border: 0, padding: 0, color: "var(--blue)", textDecoration: "underline", cursor: "pointer", font: "inherit" };
+  return (
+    <span data-reporte-de-orden data-anulado={anulado ? "" : undefined}>
+      <b style={anulado ? { textDecoration: "line-through", color: "var(--gray)" } : undefined}>{etiquetaDeHistorial(e.kind, lang)}: {etiquetaDeReporte(txt("report_type") ?? "other", lang)}</b>
+      {" · "}{id ? <button type="button" data-abrir-orden onClick={(ev) => { ev.stopPropagation(); onOrden(id, orden); }} style={enlace}>{orden}</button> : t("order pending", "orden pendiente")}
+      {fotos > 0 && <> · {fotos === 1 ? t("1 file", "1 archivo") : t(`${fotos} files`, `${fotos} archivos`)}</>}
+      {c && tarjeta && <> · <Link href={urlDeConversacion(c, tarjeta)} style={{ color: "var(--blue)" }} onClick={(ev) => ev.stopPropagation()}>{t("See in the chat", "Ver en el chat")}</Link></>}
+      {anulado && (
+        <span className="hint" style={{ display: "block", margin: 0, color: "var(--red)" }}>
+          {t("Voided", "Anulado")}{e.voided_by_name ? t(" by ", " por ") + e.voided_by_name : ""}{e.voided_at ? " · " + fmtDateTime(e.voided_at) : ""}{e.voided_reason ? " — " + e.voided_reason : ""}
         </span>
       )}
     </span>
@@ -85,7 +120,7 @@ export function HistorialDeRrhh({ employeeId, assetId, recarga = 0, compacto = f
   const columnas: ColumnaEstandar<EntradaDeHistorial>[] = [
     { key: "cuando", en: "When", es: "Cuándo", ancho: 160, valor: (e) => e.at, celda: (e) => <span style={{ whiteSpace: "nowrap" }}>{fmtDateTime(e.at)}</span> },
     { key: "quien", en: "By", es: "Quién", ancho: 160, valor: (e) => e.actor_name ?? null },
-    { key: "que", en: "What", es: "Qué", ancho: 170, envuelve: true, valor: (e) => etiquetaDeHistorial(e.kind, lang), celda: (e) => e.kind === KIND_FALTA_DE_VENTAS ? <QueDeFalta e={e} lang={lang} onOrden={(id, etiqueta) => setOrden({ id, etiqueta })} /> : <b>{etiquetaDeHistorial(e.kind, lang)}</b> },
+    { key: "que", en: "What", es: "Qué", ancho: 170, envuelve: true, valor: (e) => etiquetaDeHistorial(e.kind, lang), celda: (e) => e.kind === KIND_FALTA_DE_VENTAS ? <QueDeFalta e={e} lang={lang} onOrden={(id, etiqueta) => setOrden({ id, etiqueta })} /> : e.kind === "employee_order_report" ? <QueDeReporte e={e} lang={lang} onOrden={(id, etiqueta) => setOrden({ id, etiqueta })} /> : <b>{etiquetaDeHistorial(e.kind, lang)}</b> },
     ...(employeeId ? [] : [{ key: "empleado", en: "Employee", es: "Empleado", ancho: 170, valor: (e: EntradaDeHistorial) => e.employee_name ?? (esDeEmpleado(e.kind) ? null : "") }]),
     ...(assetId ? [] : [{ key: "activo", en: "Asset", es: "Activo", ancho: 170, valor: (e: EntradaDeHistorial) => e.asset_text ?? null }]),
     ...(compacto ? [] : [{ key: "detalle", en: "Detail", es: "Detalle", ancho: 240, envuelve: true as const, valor: (e: EntradaDeHistorial) => e.detail ?? null }]),

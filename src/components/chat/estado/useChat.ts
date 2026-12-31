@@ -27,15 +27,19 @@ const IDS_POR_TANDA = 100;
 export const RAICES_DE_UNA_VEZ = 20;
 const HASTA_EL_FINAL = Number.MAX_SAFE_INTEGER;
 
+/** Un mensaje mío que la base ya tiene. */
+export interface Enviado { c: string; id: string; cuerpo: string; hilo_de: string | null; registros: readonly Registro[] }
+
 export const codigoDe = (e: unknown): CodigoDeError => (e instanceof ErrorDeChat ? e.codigo : "sin-conexion");
 
 /** Una llamada a la vez; si la piden otra vez mientras va, se repite UNA al terminar (no se amontonan). */
-function deUnaEnUna(hazla: () => Promise<void>) {
+export function deUnaEnUna(hazla: () => Promise<void>) {
   let va: Promise<void> | null = null;
   let otra = false;
   const pide = (): Promise<void> => {
     if (va) { otra = true; return va; }
-    va = (async () => { do { otra = false; await hazla(); } while (otra); })().finally(() => { va = null; });
+    // «va» se suelta en el mismo paso en que se mira «otra»: con un .finally() quedaba un hueco, y lo pedido ahí se perdía.
+    va = (async () => { try { do { otra = false; await hazla(); } while (otra); } finally { va = null; } })();
     return va;
   };
   return pide;
@@ -358,6 +362,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
     // ---- Enviar: uno detrás de otro, para que lleguen en el orden en que se escribieron ----
     let cola: Promise<void> = Promise.resolve();
     let relojDeDeshacer: ReturnType<typeof setTimeout> | undefined;
+    /** Quien hace algo con lo que acabo de enviar (los reportes de órdenes). */
+    const oyentesDeEnviados = new Set<(e: Enviado) => void>();
     const olvidaReciente = () => { clearTimeout(relojDeDeshacer); setReciente(null); };
     const manda = (p: Omit<Pendiente, "estado" | "codigo">) => {
       const c = p.conversacion_id;
@@ -373,6 +379,7 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
           if (!v.current.vivo) { v.current.guardado?.quita(r.id); return; }   // salió con el chat ya cerrado
           if (p.adjuntos?.length) void leeAdjuntos([r.id]);
           if (p.hilo_de && !s().misHilos?.some((h) => h.raiz_id === p.hilo_de)) void misHilos();   // al responder, lo sigo
+          for (const f of oyentesDeEnviados) f({ c, id: r.id, cuerpo: p.cuerpo, hilo_de: p.hilo_de ?? null, registros: p.registros ?? [] });
           clearTimeout(relojDeDeshacer);
           setReciente({ c, id: r.id, cuerpo: p.cuerpo, menciones: p.menciones, hilo: p.hilo_de ?? null, registros: p.registros ?? [] });
           relojDeDeshacer = setTimeout(() => setReciente(null), PARA_DESHACER_MS);
@@ -473,6 +480,8 @@ export function useChat(yo: string, abierta: string | null, hilo: string | null 
       /** Sin «c», todas. */
       /** Fase 3 (1B). Avisa cuando cambian los fijados de una conversación (la señal «fijados»). Devuelve cómo dejar de oír. */
       oyeFijados(f: (c: string, m?: string) => void): () => void { oyentesDeFijados.add(f); return () => { oyentesDeFijados.delete(f); }; },
+      /** Avisa de cada mensaje mío ya guardado, también al reintentar. Devuelve cómo dejar de oír. */
+      oyeEnviados(f: (e: Enviado) => void): () => void { oyentesDeEnviados.add(f); return () => { oyentesDeEnviados.delete(f); }; },
       /** Al reconectar pudo perderse la señal: quien los enseña los vuelve a leer. */
       repasaFijados(c: string) { for (const f of oyentesDeFijados) f(c); },
       todoLeido(c?: string) {

@@ -16,11 +16,15 @@ describe("historial de RR. HH. (D-734)", () => {
     // Faltas de ventas (365): el check vigente es el de la 365 (la lista viva de la 363 + employee_sales_fault).
     const sql = readFileSync(join(process.cwd(), "supabase/migrations/365_faltas_de_ventas_en_expediente.sql"), "utf8");
     const enSql = [...sql.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((k) => (KINDS as readonly string[]).includes(k) || k.includes("_"));
-    for (const k of KINDS) expect(enSql, k).toContain(k);
+    // Los reportes de órdenes: la 476 añade el suyo al check que haya EN VIVO (lo prueba migracion-476.test.ts con la base).
+    const deLa476 = "employee_order_report";
+    expect(readFileSync(join(process.cwd(), "supabase/migrations/476_chat_reportes_de_ordenes.sql"), "utf8")).toContain("''" + deLa476 + "''::text");
+    const deAntes = KINDS.filter((k) => k !== deLa476);
+    for (const k of deAntes) expect(enSql, k).toContain(k);
     const desde = sql.indexOf("hr_history_kind_check check (kind = any (array["); // la 363/365 escriben el check con «= any (array[».
     const check = sql.slice(desde, sql.indexOf("]", desde));
     const enCheck = [...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-    expect(enCheck.sort()).toEqual([...KINDS].sort());
+    expect(enCheck.sort()).toEqual([...deAntes].sort());
   });
   it("la migración 212 no deja editar ni borrar: sin política de update/delete/all y sin grant", () => {
     const sql = readFileSync(join(process.cwd(), "supabase/migrations/212_historial_de_rrhh.sql"), "utf8");

@@ -21,16 +21,16 @@ import { fraseDe, metaDeRegistros, validaRegistros, type Registro } from "./regi
  *
  * A producción no llega: solo la pide `fuenteDelChat()` (fuente.ts) y solo con la variable de compilación del demo.
  * Los parámetros de dirección ?como=admin|ventas|chofer|almacen|contabilidad ?acceso=cerrado ?cierre=falta ?parte2=falta (como si la 443
- * no estuviera aplicada), ?avisos=falta (lo mismo con la 450) y ?parte3=falta (con la 451) se leen aquí y en ningún otro sitio.
+ * no estuviera aplicada), ?reportes=1 (con el canal de la 476), ?avisos=falta (lo mismo con la 450) y ?parte3=falta (con la 451) se leen aquí y en ningún otro sitio.
  */
-export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad";
-export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; parte3?: "falta"; /** «1»: con los canales del hub y lo que publica iFloor (455). */ bots?: "1"; ahora?: () => number }
+export type Papel = "admin" | "ventas" | "chofer" | "almacen" | "contabilidad" | "gerente";
+export interface OpcionesDeMemoria { como?: Papel; acceso?: "cerrado"; cierre?: "falta"; parte2?: "falta"; avisos?: "falta"; parte3?: "falta"; /** «1»: con los canales del hub y lo que publica iFloor (455). */ bots?: "1"; /** «1»: con el canal privado de los reportes de órdenes (476). */ reportes?: "1"; ahora?: () => number }
 
 type FilaDeMiembro = Pick<FilaDeResumen, "avisos" | "silenciado" | "destacado" | "seccion" | "oculto" | "leido_hasta"> & { rol: Miembro["rol"]; unido_en: string; avisos_hilos?: boolean | null };
 type FilaDeMensaje = Mensaje & { versiones: number };
 type FilaDeConversacion = Conversacion & { clave: string | null; miembros: Map<string, FilaDeMiembro> };
 
-const QUIEN: Record<Papel, string> = { admin: P(1), ventas: P(2), chofer: P(3), almacen: P(7), contabilidad: P(6) };
+const QUIEN: Record<Papel, string> = { admin: P(1), ventas: P(2), chofer: P(3), almacen: P(7), contabilidad: P(6), gerente: P(4) };
 /** Quién soy en el demo: el papel que se pida o, si no, el de la dirección. Para que la fuente de registros mire como la misma persona. */
 export const quienMiraElDemo = (como: Papel | undefined = opcionesDeLaDireccion().como): string => QUIEN[como ?? "admin"];
 
@@ -60,6 +60,18 @@ interface Motor {
   /** Otra persona responde en el hilo de la siembra, o reacciona al último mensaje de #ventas. */
   provoca: (que: "hilo" | "mencion" | "reaccion") => boolean;
   rastro: { adjunto_id: string; admin_id: string; en: string }[];
+  reportes: MotorDeReportes;
+}
+/** Lo que la fuente de reportes del demo (reportes-memoria.ts) necesita del chat: lo que en la base hace la 476. */
+export interface MotorDeReportes {
+  yo: string;
+  /** null: no soy miembro, o el demo no lo lleva. */
+  canal: string | null;
+  esMio: (mensajeId: string) => boolean;
+  fotos: (mensajeId: string) => number;
+  /** Un mensaje de iFloor en el canal; su id. */
+  publica: (meta: Record<string, unknown>) => string;
+  cambia: (mensajeId: string, meta: Record<string, unknown>) => void;
 }
 const motores = new WeakMap<FuenteDelChat, Motor>();
 /** Otra persona de la siembra escribe ahora (y me menciona). false si la fuente no es la de memoria. */
@@ -67,6 +79,7 @@ export const escribeOtraPersona = (fuente: FuenteDelChat, conversacionId?: strin
 /** Dónde están la foto y el PDF de la siembra, para enseñarlos en la página de piezas. */
 export const archivosDeMuestra = (fuente: FuenteDelChat): readonly Pick<Adjunto, "ruta" | "tipo">[] => motores.get(fuente)?.muestras() ?? [];
 export const provocaEnLaParte2 = (fuente: FuenteDelChat, que: "hilo" | "mencion" | "reaccion"): boolean => motores.get(fuente)?.provoca(que) ?? false;
+export const motorDeReportes = (fuente: FuenteDelChat): MotorDeReportes | null => motores.get(fuente)?.reportes ?? null;
 /** Lo que la vista de administrador dejó apuntado al abrir archivos ajenos. */
 export const rastroDeArchivos = (fuente: FuenteDelChat): readonly Motor["rastro"][number][] => motores.get(fuente)?.rastro ?? [];
 
@@ -111,10 +124,12 @@ function opcionesDeLaDireccion(): OpcionesDeMemoria {
     parte2: q.get("parte2") === "falta" ? "falta" : undefined,
     avisos: q.get("avisos") === "falta" ? "falta" : undefined,
     bots: q.get("bots") === "1" ? "1" : undefined,
+    reportes: q.get("reportes") === "1" ? "1" : undefined,
     parte3: q.get("parte3") === "falta" ? "falta" : undefined,
   };
 }
 
+const CLAVE_DE_REPORTES = "reportes";
 const CANAL_DE_PANTALLA = "demo-chat-pantalla";
 /** Los turnos de ESTA página: en el demo hacen de firma del servidor. */
 const turnosDePantalla = new Map<string, { c: string; s: string; d: number }>();
@@ -271,6 +286,7 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     const anuncios = crea({ tipo: "canal", nombre: "anuncios", solo_admin_publica: true, tema: "Solo escriben los administradores" }, activas);
     crea({ tipo: "canal", nombre: "ideas", tema: "Ideas para mejorar", descripcion: "Todavía sin mensajes: escribe la primera." }, [P(4), P(5)]);
     const feria = crea({ tipo: "canal", nombre: "feria-del-verano", archivado_en: iso(min(90000)), tema: "Terminada" }, activas);
+    if (opciones.reportes) crea({ tipo: "canal", nombre: "order-reports", privado: true, tema: "report DM101, name, what happened · reporte DM101, nombre, qué pasó" }, [P(1), P(4), P(12)], CLAVE_DE_REPORTES);
     const directo = (...ids: string[]) => crea({ tipo: ids.length === 2 ? "directo" : "grupo" }, ids, clavePara(ids));
 
     guarda(feria, yo, "Gracias a todos por ayudar.", { cuando: min(90010) });
@@ -858,7 +874,23 @@ export function fuenteDeMemoria(opciones: OpcionesDeMemoria = opcionesDeLaDirecc
     senala({ t: "mensaje", c: c.id, m: m.id, s: m.seq, a: P(5), ...deHilo(m), ...(m.menciones.includes(yo) ? { x: 1 as const } : {}) });
     return true;
   };
-  motores.set(fuente, { rastro, provoca, muestras: () => adjuntos.map((a) => ({ ruta: a.ruta, tipo: a.tipo })), escribe: (id) => {
+  const canalDeReportes = [...conversaciones.values()].find((c) => c.clave === CLAVE_DE_REPORTES);
+  const reportes: MotorDeReportes = {
+    yo, canal: canalDeReportes?.miembros.has(yo) ? canalDeReportes.id : null,
+    esMio: (id) => mensajes.some((m) => m.id === id && m.autor_id === yo && m.conversacion_id === canalDeReportes?.id && !m.hilo_de && !m.borrado_en),
+    fotos: (id) => adjuntos.filter((a) => a.mensaje_id === id).length,
+    publica(meta) {
+      const m = guarda(canalDeReportes!, yo, "Order report · Reporte de orden", { meta });
+      Object.assign(m, { tipo: "bot", autor_id: null, autor_nombre: "iFloor" });
+      senala({ t: "mensaje", c: m.conversacion_id, m: m.id, s: m.seq, a: null });
+      return m.id;
+    },
+    cambia(id, meta) {
+      const m = mensajes.find((x) => x.id === id);
+      if (m) { m.meta = meta; senala({ t: "cambio", c: m.conversacion_id, m: id }); }
+    },
+  };
+  motores.set(fuente, { rastro, reportes, provoca, muestras: () => adjuntos.map((a) => ({ ruta: a.ruta, tipo: a.tipo })), escribe: (id) => {
     const c = id ? conversaciones.get(id) : deVentas();
     const autor = c && [...c.miembros.keys()].find((x) => x !== yo && puedeUsar(x) && (!c.solo_admin_publica || esAdmin(x)));
     if (!c || !autor || c.archivado_en) return false;

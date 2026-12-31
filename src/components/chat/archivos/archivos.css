@@ -42,12 +42,12 @@
 .chat-archivo-bajar:hover { background: var(--card-hover); }
 .chat-archivo-bajar:disabled { color: var(--gray); cursor: default; }
 /* En el hilo no cabe todo: queda el icono, que ya tiene su nombre para un lector de pantalla. */
-.chat-adjuntos { container-type: inline-size; display: grid; gap: 6px; max-width: 860px; margin: 4px 0; }
+.chat-adjuntos { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 860px; margin: 4px 0; }
 @container (max-width: 330px) { .chat-archivo-bajar span { display: none; } }
 
 /* ---- Las fotos de un mensaje ---- */
 .chat-fotos { display: grid; gap: 4px; }
-.chat-fotos.columnas-1 { justify-items: start; }
+.chat-fotos.columnas-1 { grid-template-columns: minmax(0, 1fr); justify-items: start; }
 .chat-fotos.columnas-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 400px; }
 .chat-fotos.columnas-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 460px; }
 .chat-foto-hueco { position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; max-width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); color: var(--ink-soft); font-size: 13px; text-align: center; }
