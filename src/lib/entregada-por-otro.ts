@@ -11,6 +11,7 @@
  * Reglas puras (sin base ni pantalla): el Gestor las usa en el diálogo y los tests las fijan.
  */
 
+import { formateadorDeFecha } from "@/lib/formateador";
 import { ahoraDelNegocio } from "@/lib/salida-de-la-medida";
 
 /** Largo máximo de «Quién la entregó». */
@@ -66,7 +67,7 @@ export function horaRegistrada(pod: string | null | undefined): { dia: string; h
   if (!pod) return null;
   const instante = new Date(pod);
   if (Number.isNaN(instante.getTime())) return null;
-  const hora = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" }).format(instante);
+  const hora = formateadorDeFecha("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" }).format(instante);
   return { dia: ahoraDelNegocio(instante).fecha, hora };
 }
 
