@@ -2603,6 +2603,15 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .orden-cabecera > span { order: 2; }
 }
 
+/* Una orden abierta, también en computadora: el título, las pastillas y la ✕ arriba, y los botones en su propia fila. En una
+   sola fila los botones dejaban al título sin ancho y la factura salía en vertical (dueño, 2026-12-31). */
+.orden-cabecera-abierta { flex-wrap: wrap; justify-content: flex-start !important; gap: 8px !important; }
+.orden-cabecera-abierta > div:first-child { flex: 1 1 calc(100% - 56px) !important; }
+.orden-cabecera-abierta .sub { margin-bottom: 4px; }
+.orden-cabecera-abierta > button:last-child { order: 1; }
+.orden-cabecera-abierta > span, .orden-cabecera-abierta > button:not(:last-child) { order: 2; }
+.orden-cabecera-abierta + * { margin-top: 12px; }
+
 /* La campana general del hub (D-NEXT): en la fila de «¿Cuál quieres abrir?». Sobre la tarjeta clara del hub el
    botón no puede ser blanco translúcido como en las barras oscuras. */
 .hub-campana .notif-btn { background: var(--card-hover, #eef2f7) !important; color: var(--ink, #111); }

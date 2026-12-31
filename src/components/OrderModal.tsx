@@ -2407,7 +2407,7 @@ export function OrderModal({
             renglón, porque un contenedor con `flex-wrap` y ancho estrecho apila
             en vez de envolver. Cinco renglones de cabecera en un móvil son media
             pantalla gastada antes de llegar a la primera parada. */}
-        <div className="orden-cabecera" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div className={isNew ? "orden-cabecera" : "orden-cabecera orden-cabecera-abierta"} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3>
               {isNew ? t("New delivery order", "Nueva orden de entrega") : `${t("Order", "Orden")} #${orderLabel(existing!)}`}
