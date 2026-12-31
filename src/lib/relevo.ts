@@ -125,9 +125,17 @@ export const TEXTO_NO_SE_ACTIVA: Record<PorQueNoSeActiva, Bilingue> = {
   etapa: { en: "A relay is set up on an approved order that has not been delivered yet.", es: "El relevo se activa en una orden aprobada que todavía no se ha entregado." },
 };
 
+/**
+ * De dónde sale y a dónde va: las que no pueden ser la tienda de relevo. La tienda dueña (`store`) solo cuenta como origen
+ * si la orden no dice dónde se recoge. El dueño, 2026-12-31: una orden de Pharr que va de McAllen a Weslaco no dejaba elegir
+ * Pharr. Igual en `activar_relevo` (475).
+ */
+const extremosDelRelevo = (d: Pick<Delivery, "pickup_name" | "delivery_name" | "store">): string[] =>
+  [normalizaLugar(d.pickup_name) || normalizaLugar(d.store), normalizaLugar(d.delivery_name)].filter(Boolean);
+
 /** Las tiendas que se ofrecen como relevo: las de Ajustes, menos el origen y el destino. */
 export function tiendasDeRelevo(d: Pick<Delivery, "pickup_name" | "delivery_name" | "store">, tiendas: readonly NamedLocation[]): NamedLocation[] {
-  const fuera = new Set([d.pickup_name, d.delivery_name, d.store].map(normalizaLugar).filter(Boolean));
+  const fuera = new Set(extremosDelRelevo(d));
   return tiendas.filter((t) => normalizaLugar(t.name) && !fuera.has(normalizaLugar(t.name)));
 }
 
@@ -167,7 +175,7 @@ export const TEXTO_DEL_DIA: Record<ProblemaDelDia, Bilingue> = {
  * `null` si la tienda no vale.
  */
 export function alActivar(madre: Delivery, tienda: NamedLocation, fecha: string, a: { id: string; ahora: string; creador: string | null }): { madre: Partial<Delivery>; paso: Delivery } | null {
-  const fuera = [madre.pickup_name, madre.delivery_name, madre.store].map(normalizaLugar);
+  const fuera = extremosDelRelevo(madre);
   if (!normalizaLugar(tienda.name) || fuera.includes(normalizaLugar(tienda.name))) return null;
   const punto = tienda.lat != null && tienda.lng != null ? { lat: tienda.lat, lng: tienda.lng } : null;
   

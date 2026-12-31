@@ -55244,3 +55244,9 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 - **Dueño:** «que se cambie a Change Delivery para que ahí se elija si fue el día anterior poder elegir fechas o si se entregó por alguien más». Sustituye a «No fue este chofer…»: el admin cambia el día, quién la entregó, o las dos cosas. Sigue entregada.
 - **La hora registrada** es la del toque: si el día elegido es otro, se quita y queda escrita en la nota. Sin migración: la base ya deja mover la fecha de una entregada sin hora.
 - **Foto de Ayuda:** hasta 3840 px (era 1920) y con los píxeles reales de la pantalla. Si pasa de 10 MB, va en JPEG.
+
+## D-NEXT · La tienda dueña de una orden también puede ser la tienda de relevo (2026-12-31)
+
+- **Dueño:** «al momento de hacer el relevo no me sale Pharr, revisa». La orden era de Pharr y va de McAllen a Weslaco: la lista quitaba también a la tienda dueña. Ahora solo quita el origen y el destino; la dueña cuenta como origen solo si la orden no trae recogida.
+- **Base:** la misma regla en `activar_relevo`, migración 475, que va antes de publicar la web.
+- Un traslado de stock que pasa por su tienda dueña se sigue leyendo como stock, no como orden de venta.

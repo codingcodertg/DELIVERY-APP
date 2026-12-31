@@ -27,6 +27,7 @@ import {
   relevoParaElAviso, sePuedeDeshacer, textoDelEstado, textoDeRelevoParaBuscar, tiendasDeRelevo, notaDelRelevoYaRecogido, TEXTO_NO_SE_ACTIVA,
   estadoDelPasoAnterior, TEXTO_DEL_PASO_ANTERIOR,
 } from "./relevo";
+import { esIntertiendaCliente } from "./intertienda-cliente";
 
 /**
  * TRANSFERENCIA POR RELEVO (D-898, migración 256). El dueño, 2026-11-05: una intertienda McAllen → Brownsville que Julio
@@ -149,6 +150,19 @@ describe("activar: la orden pasa a ser el paso a y nace el paso b", () => {
     expect(alActivar(madre, TIENDAS[0], "2026-11-06", { id: "b", ahora: "x", creador: null })).toBeNull();   // el origen
     expect(alActivar(madre, TIENDAS[2], "2026-11-06", { id: "b", ahora: "x", creador: null })).toBeNull();   // el destino
     expect(tiendasDeRelevo(madre, TIENDAS).map((s) => s.name)).toEqual(["RDZ Weslaco", "RDZ Pharr"]);
+  });
+
+  it("la tienda dueña vale de relevo si no es el origen ni el destino (475); sin recogida, cuenta como origen", () => {
+    const dePharr = { ...intertienda(), store: "RDZ Pharr", pickup_name: "RDZ McAllen", delivery_name: "RDZ Weslaco" };
+    const pharr = TIENDAS.find((s) => s.name === "RDZ Pharr")!;
+    expect(tiendasDeRelevo(dePharr, TIENDAS).map((s) => s.name)).toEqual(["RDZ Brownsville", "RDZ Pharr"]);
+    const r = alActivar(dePharr, pharr, "2026-11-06", { id: "b", ahora: "x", creador: null })!;
+    expect(r.madre.delivery_name).toBe("RDZ Pharr");
+    // Es un traslado de stock: pasar por la tienda dueña no lo vuelve una orden de venta.
+    expect(esIntertiendaCliente({ ...dePharr, ...r.madre } as Delivery)).toBe(false);
+    expect(esIntertiendaCliente({ ...dePharr, ...r.madre, order_type: "Customer" } as Delivery)).toBe(true);
+    expect(tiendasDeRelevo({ ...dePharr, pickup_name: "" }, TIENDAS).map((s) => s.name)).not.toContain("RDZ Pharr");
+    expect(alActivar({ ...dePharr, pickup_name: "" }, pharr, "2026-11-06", { id: "b", ahora: "x", creador: null })).toBeNull();
   });
 
   it("qué orden lo admite: CUALQUIER tipo (también de cliente), aprobada, sin recoger, sin partir y sin relevo", () => {

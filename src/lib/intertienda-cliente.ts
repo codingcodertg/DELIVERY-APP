@@ -1,4 +1,4 @@
-import { hayClienteDetras, orderTypeRule, type OrderTypeRules } from "./required";
+import { hayClienteDetras, isStoreToStore, orderTypeRule, type OrderTypeRules } from "./required";
 import { normalizaLugar, origenEsDestino } from "./order-endpoints";
 import { alActivar, primerDiaDelPasoB } from "./relevo";
 import { mismaTiendaOGrupo } from "./store-group";
@@ -57,8 +57,10 @@ export function hayQuePartirla(
   return pasaPorLaTiendaQueVende(d, reglas, tiendas) !== null;
 }
 
-/** ¿Este paso de relevo es de una Intertienda Customer? = el relevo pasa por la tienda que vende. */
-export function esIntertiendaCliente(d: Pick<Delivery, "relay_step" | "store" | "pickup_name" | "delivery_name">): boolean {
+/** ¿Este paso de relevo es de una Intertienda Customer? = el relevo pasa por la tienda que vende. Un traslado de tienda a
+ *  tienda (stock) no lo es aunque pase por su tienda dueña (475); sin `order_type` a la vista se responde como siempre. */
+export function esIntertiendaCliente(d: Pick<Delivery, "relay_step" | "store" | "pickup_name" | "delivery_name"> & { order_type?: string | null }): boolean {
+  if ((d.order_type ?? "").trim() && isStoreToStore(d.order_type)) return false;
   const tienda = normalizaLugar(d.store);
   if (!tienda) return false;
   if (d.relay_step === 1) return normalizaLugar(d.delivery_name) === tienda;
@@ -116,8 +118,8 @@ export function alPartir(
 ): { madre: Partial<Delivery>; paso: Delivery } | null {
   const hit = pasaPorLaTiendaQueVende(madre, reglas, tiendas);
   if (!hit) return null;
-  // `alActivar` rechaza como tienda de relevo la que figura como `store` (su guarda «fuera»). Aquí la tienda de relevo ES
-  // la que vende, así que la llamada va con `store` vacío y el `store` de verdad se devuelve al paso después.
+  // La tienda de relevo ES la que vende: la llamada va con `store` vacío (sin recogida, `alActivar` la tomaría por el
+  // origen) y el `store` de verdad se devuelve al paso después.
   const r = alActivar({ ...madre, store: "" }, hit.tienda, primerDiaDelPasoB(madre.delivery_date, a.hoy), a);
   if (!r) return null;
   return {

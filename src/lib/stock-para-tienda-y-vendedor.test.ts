@@ -20,9 +20,10 @@ const o = (x: Partial<Delivery>) => ({ order_type: "Intertienda", store: "Norte"
 const stock = o({}), so = o({ sales_order_of: "factura" }), paso = o({ relay_step: 1, store: "Sur" });
 
 describe("la Intertienda de stock se lee «Stock para tienda»", () => {
-  it("solo la de stock; la SO de una factura, el paso de Intertienda Customer y los demás tipos, igual que antes", () => {
+  it("la de stock, también en un relevo por su tienda dueña (475); la SO de una factura y los demás tipos, igual que antes", () => {
     expect([tipoQueSeLee(stock, REGLAS, "es"), tipoQueSeLee(stock, REGLAS, "en")]).toEqual(["Stock para tienda", "For Stock from Store"]);
-    for (const d of [so, paso]) expect(tipoQueSeLee(d, REGLAS, "es")).toBe("Intertienda");
+    expect(tipoQueSeLee(paso, REGLAS, "es")).toBe("Stock para tienda");
+    expect(tipoQueSeLee(so, REGLAS, "es")).toBe("Intertienda");
     for (const t of ["Customer", "Transfer", "Proveedor"]) expect(tipoQueSeLee(o({ order_type: t }), REGLAS, "es")).toBe(t);
     expect(tipoQueSeLee(o({ order_type: null as never }), REGLAS, "es")).toBe("");
   });

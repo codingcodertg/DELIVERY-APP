@@ -16,9 +16,9 @@ const o = (x: Partial<Delivery>) => ({ order_type: "Intertienda", store: "Tienda
 const stock = o({ id: "1" }), venta = o({ id: "2", sales_order_of: "factura-1" }), cliente = o({ id: "3", order_type: "Customer", delivery_name: "Ana Cliente" });
 
 describe("una Intertienda se lee Stock u Orden de venta", () => {
-  it("con factura detrás, o como paso de Intertienda Customer, es Orden de venta; lo demás, Stock", () => {
+  it("con factura detrás es Orden de venta; lo demás es Stock, también el relevo que pasa por su tienda dueña (475)", () => {
     expect(tipoDeTraslado(venta, REGLAS)).toBe("Sales order");
-    expect(tipoDeTraslado(o({ relay_step: 1 }), REGLAS)).toBe("Sales order");
+    expect(tipoDeTraslado(o({ relay_step: 1 }), REGLAS)).toBe("Stock");
     expect(tipoDeTraslado(stock, REGLAS)).toBe("Stock");
   });
   it("un relevo normal por una tercera tienda es Stock, aunque `subtipoDeIntertienda` no sepa decirlo", () => {
