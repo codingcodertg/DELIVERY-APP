@@ -55269,3 +55269,27 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 - **Ayuda:** «No me deja guardar este Delivery, me sale error». La tienda elegida no estaba en «Tiendas que ve» de quien capturaba. Ahora se dice al elegirla, con el nombre de la tienda, y el rechazo de la base al guardar dice lo mismo. Solo avisa: quien decide sigue siendo la base.
 - **Cupo por día:** solo se pide para los roles que la base deja leerlo. Antes se pedía para todos y contestaba 403 en cada formulario abierto.
 - **`pideTexto`** (lib/pide-texto) sustituye a `window.prompt`, que no existe en la app de Windows: nota al mover un candidato, motivo de descarte en grupo, nombre de una vista, copiar un dato. Una prueba no deja volver a usarlo.
+
+## D-NEXT · Las colas sin señal de Entregas saben de quién es cada cosa (2026-12-31, sin migración)
+
+**Pidió:** el dueño («haz los arreglos de security»).
+
+- Órdenes, fichajes y posiciones guardados sin señal salen solo con la sesión de quien los hizo. Lo de otra persona espera: no se manda, no se borra y no se pinta. Cerrar sesión no limpia la cola.
+- Lo guardado por una versión anterior, sin dueño, sale con el chofer de esa orden. Si las fotos de esa entrega las firmó otra persona, no.
+- Lo que no se puede atribuir se queda guardado. A la oficina y a almacén se les dice qué orden marcar de nuevo, una vez al día mientras le falte ese paso. No se manda a nombre de nadie.
+- El aviso de cambios de otra persona sale una vez por persona, no por pestaña. Vuelve a salir si llega algo nuevo.
+- Al reenviar va la lista fija de columnas de cada etapa (`COLUMNAS_DE_LA_COLA`). Una columna nueva al recoger o entregar se suma ahí.
+- Un fallo del servidor ya no borra lo guardado: espera en orden.
+- Recoger sin GPS vacía la posición solo si la orden ya traía una de una recogida que se deshizo.
+
+**No comprobado:** un cambio de usuario real en un teléfono.
+
+## D-NEXT · Otros arreglos (2026-12-31, sin migración)
+
+- **Instalador de iFloor:** el enlace público lleva a uno que caduca a los minutos, con un tope diario por conexión; lo de todos juntos solo se avisa. La actualización automática tiene los suyos.
+- **Leads 0.43.1:** un teléfono puesto a mano no trae llamadas si es de la empresa, de un empleado (expediente, fichaje o tarjeta de presentación) o de un candidato. De cada valor cuenta cada 10 cifras seguidas. Los del Excel cuentan siempre.
+- **Límites por conexión:** una IPv6 cuenta por su red (/64), como una tienda con su IPv4.
+- **Copiar para Claude:** lo que escribió la persona va entre dos marcas, como texto suyo.
+- **Time Tracker 1.53.1:** el símbolo de moneda del talón sale como texto.
+- **Dependabot** ya no crea vistas previas.
+- Datos de ejemplo ficticios en pruebas y comentarios.
