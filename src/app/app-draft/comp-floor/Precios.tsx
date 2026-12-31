@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { usePrefs } from "@/lib/prefs";
+import { pideTexto } from "@/lib/pide-texto";
 import { TablaEstandar, type ColumnaEstandar } from "@/components/TablaEstandar";
 import { precioPara } from "@/lib/app-draft/compfloor/logica";
 import type { Articulo, NivelDePrecio, TipoCliente } from "@/lib/app-draft/compfloor/tipos";
@@ -13,7 +14,7 @@ const TIPOS: TipoCliente[] = ["retail", "contractor", "dealer"];
 
 /** Niveles de precio: cada tipo de cliente tiene un % sobre lista o precios fijos por producto. */
 export function Precios() {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const { e, d } = useCf();
   const x = useTextos();
   const columnas = useMemo<ColumnaEstandar<Articulo>[]>(() => [
@@ -43,10 +44,10 @@ export function Precios() {
                   <button type="button" className="btn btn-sm btn-ghost" aria-label={t("Remove", "Quitar")} onClick={() => { const f = { ...n.fijos }; delete f[id]; pon({ ...n, fijos: f }); }}>✕</button>
                 </div>
               ))}
-              <select value="" aria-label={t("Add a fixed price", "Agregar precio fijo")} onChange={(ev) => {
+              <select value="" aria-label={t("Add a fixed price", "Agregar precio fijo")} onChange={async (ev) => {
                 const a = e.articulos.find((y) => y.id === ev.target.value);
                 if (!a) return;
-                const v = window.prompt(t(`Fixed price per box for ${a.nombre}`, `Precio fijo por caja para ${a.nombre}`), String(precioPara(a, n.tipo, e.niveles).precio));
+                const v = await pideTexto({ titulo: t(`Fixed price per box for ${a.nombre}`, `Precio fijo por caja para ${a.nombre}`), inicial: String(precioPara(a, n.tipo, e.niveles).precio), es: lang === "es" });
                 const num = Number(v);
                 if (v != null && num > 0) pon({ ...n, fijos: { ...n.fijos, [a.id]: Math.round(num * 100) / 100 } });
               }}>

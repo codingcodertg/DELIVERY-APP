@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/erp/supabase/client";
 import { usePrefs } from "@/lib/prefs";
+import { pideTexto } from "@/lib/pide-texto";
 // G-10 (D-204): texto de pantalla por pares inline (usePrefs).
 // Los nombres de las vistas (guardadas y prefijadas) son dato: los da quien las guarda o el llamador.
 
@@ -24,12 +25,12 @@ export function SavedViews({
   onApply: (s: Record<string, unknown>) => void;
 }) {
   const router = useRouter();
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function save() {
-    const name = window.prompt(t("Name this view:", "Nombre de la vista:"));
+    const name = await pideTexto({ titulo: t("Name this view:", "Nombre de la vista:"), es: lang === "es", obligatorio: true });
     if (!name?.trim()) return;
     setBusy(true);
     const sb = createClient();
@@ -41,7 +42,7 @@ export function SavedViews({
     router.refresh();
   }
   async function rename(v: SavedView) {
-    const name = window.prompt(t("Rename view:", "Renombrar vista:"), v.name);
+    const name = await pideTexto({ titulo: t("Rename view:", "Renombrar vista:"), inicial: v.name, es: lang === "es", obligatorio: true });
     if (!name?.trim()) return;
     await createClient().from("saved_views").update({ name: name.trim() }).eq("id", v.id);
     router.refresh();

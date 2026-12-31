@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { aplicaAvisoMismoDia } from "@/lib/same-day";
 import { horasDeVariosDias, minutosDeLaOrden, notaDiaLleno, proximoDiaConEspacio, textoDiaLleno, tiendaDeLaFila, vaLleno, type FilaParaHoras, type HorasDelDia } from "@/lib/dia-lleno-en-horas";
 import { useData } from "@/lib/data-provider";
-import { avisoDeDiaSinCupo, masDias, siguienteDiaDisponible, textoDelDia, type EstadoDelDia } from "@/lib/cupo-del-dia";
+import { avisoDeDiaSinCupo, leeElCupo, masDias, siguienteDiaDisponible, textoDelDia, type EstadoDelDia } from "@/lib/cupo-del-dia";
 import { CUPO_LOCAL, cupoDeLaBase, cupoLocal, leeCalendario, useCupoDeDias, type ChoferDelCalendario, type FiltroDeCondado } from "@/lib/usa-cupo-de-dias";
 import { condadoDeOrden, type Condado } from "@/lib/condado";
 import { todayISO } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function CupoDeDias({ fecha, excluir, onElige, rol, es, dias: n = 14, ord
   const choferes = useChoferes();
   const hoy = todayISO();
   const filtro = useFiltroDeCondado(orden);
-  const { dias } = useCupoDeDias(hoy, n, excluir, deliveries, choferes, filtro);
+  const { dias } = useCupoDeDias(CUPO_LOCAL || leeElCupo(rol) ? hoy : null, n, excluir, deliveries, choferes, filtro);
   // Horas de ruta de los mismos días (un pedido, cacheado): un día que ya pasa el turno se pinta «Lleno · X h» aunque el
   // cupo viejo diga que quedan órdenes, para que la tira y el aviso de abajo no se contradigan.
   const horas = useHorasDeLaTira(hoy, orden, excluir);
@@ -219,6 +219,7 @@ export async function revisaCupoAlGuardar(p: {
 }): Promise<{ aviso: string; siguiente: string | null } | null> {
   const fecha = (p.fecha ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha === (p.actual ?? "").slice(0, 10)) return null;
+  if (!CUPO_LOCAL && !leeElCupo(p.rol)) return null;
   let dias: EstadoDelDia[] | null;
   if (CUPO_LOCAL) {
     const cal = await leeCalendario(p.choferes);

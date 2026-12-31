@@ -2,6 +2,7 @@
 
 import { AvisoDeFallo } from "@/components/AvisoDeFallo";
 import { mensajeDeError, mensajeDeErrorAlCargar } from "@/lib/mensaje-de-error";
+import { pideTexto } from "@/lib/pide-texto";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/erp/ui/badge";
 import { Button } from "@/components/erp/ui/button";
@@ -314,7 +315,7 @@ function BotonCopiar({ texto, t }: { texto: string; t: T }) {
       setHecho(true);
       setTimeout(() => setHecho(false), 1500);
     } catch {
-      window.prompt(t("Copy it from here:", "Cópialo de aquí:"), texto);
+      void pideTexto({ titulo: t("Copy it from here:", "Cópialo de aquí:"), inicial: texto, es: t("en", "es") === "es", soloCopiar: true });
     }
   };
   return (

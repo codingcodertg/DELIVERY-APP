@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AddressInput } from "@/components/AddressInput";
+import { AvisoDeTiendaSinAcceso } from "@/components/AvisoDeTiendaSinAcceso";
 import { CupoDeDias } from "@/components/CupoDeDias";
 import { BotonesDeTarifa } from "@/components/BotonesDeTarifa";
 import { MapView } from "@/components/MapView";
@@ -350,6 +351,7 @@ export function FormularioNuevoBorrador({ me, tipo, semilla, onClose, onAtras, c
             {!recoge && fac("delivery_fee", t("Delivery fee ($)", "Costo de entrega ($)"), "number")}
             {fac("est_pallets", t("Total Pallets", "Pallets totales"), "number")}
           </div>
+          <AvisoDeTiendaSinAcceso yo={me} orden={f} t={t} />
           {!recoge && f.delivery_address.trim() && (
             <div className="fn-tarifa" data-tarifa>
               <PastillaDeZona zona={zona} t={t}>

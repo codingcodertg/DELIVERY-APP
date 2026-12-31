@@ -55263,3 +55263,9 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 - **Una vez guardado no se borra:** se anula con motivo y queda tachado.
 - **Se enciende aparte:** aplicar la 476 no crea el canal; eso lo hace `chat_reportes_configura`, una vez, con los ids fuera del repo. Sin ella la web no ofrece nada.
 - De paso, el chat podía perder un mensaje recién llegado si el aviso caía justo al terminar la lectura anterior; corregido.
+
+## D-NEXT · Una orden nueva avisa si la tienda no está en la cuenta, y nadie usa `window.prompt` (2026-12-31)
+
+- **Ayuda:** «No me deja guardar este Delivery, me sale error». La tienda elegida no estaba en «Tiendas que ve» de quien capturaba. Ahora se dice al elegirla, con el nombre de la tienda, y el rechazo de la base al guardar dice lo mismo. Solo avisa: quien decide sigue siendo la base.
+- **Cupo por día:** solo se pide para los roles que la base deja leerlo. Antes se pedía para todos y contestaba 403 en cada formulario abierto.
+- **`pideTexto`** (lib/pide-texto) sustituye a `window.prompt`, que no existe en la app de Windows: nota al mover un candidato, motivo de descarte en grupo, nombre de una vista, copiar un dato. Una prueba no deja volver a usarlo.
