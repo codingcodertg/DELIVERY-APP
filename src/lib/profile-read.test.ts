@@ -133,7 +133,8 @@ describe("la pantalla de fallo no vuelve al bucle", () => {
   it("el botón recarga la misma dirección; no manda al login", () => {
     // Mandar al login desde la pantalla de error sería reconstruir el bucle a mano.
     const src = sinComentarios(leer("src/components/RetryButton.tsx"));
-    expect(src).toContain("window.location.reload()");
+    expect(src).toContain("recargaCuandoConteste()");
+    expect(sinComentarios(leer("src/lib/conexion/recarga.ts"))).toContain("window.location.reload()");
     expect(src).not.toContain("/login");
   });
 

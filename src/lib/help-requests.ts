@@ -122,6 +122,11 @@ export type FiltroDeSolicitudes = {
   hasta?: string;
 };
 
+/** La mandó la app sola (/api/diagnostico, 2027-01-01): no tiene autor a quien avisar ni salió por correo. */
+export function esAutomatica(s: Pick<SolicitudDeAyuda, "user_id" | "device">): boolean {
+  return !s.user_id && !!(s.device as { automatico?: unknown } | null | undefined)?.automatico;
+}
+
 /** El nombre con el que se agrupa y se filtra: el guardado, y si falta, el correo o «—». */
 export function quienEscribe(s: Pick<SolicitudDeAyuda, "sender_name" | "sender_email">): string {
   return (s.sender_name || "").trim() || (s.sender_email || "").trim() || "—";

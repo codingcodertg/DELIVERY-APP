@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { recargaCuandoConteste } from "@/lib/conexion/recarga";
 import { enAppDeEscritorio } from "@/lib/desktop-shell";
 
 /**
@@ -23,7 +24,7 @@ export function BotonRecargar({ titulo, className = "tab tab-icon" }: { titulo: 
     <button
       type="button"
       className={className}
-      onClick={() => window.location.reload()}
+      onClick={() => void recargaCuandoConteste()}
       title={titulo}
       aria-label={titulo}
     >

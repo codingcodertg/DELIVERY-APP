@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePrefs } from "@/lib/prefs";
 import { APP_VERSIONS, type AppKey } from "@/lib/app-versions";
+import { recargaCuandoConteste } from "@/lib/conexion/recarga";
 import { EVENTO_MIRA_LA_VERSION, avisaALasDemas } from "@/lib/pestanas-juntas";
 import {
   APK_DOWNLOAD_URL,
@@ -230,11 +231,11 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 /**
  * Reload, automatic or by the button. Un aviso, no un freno (D-195): la actualización se hace
  * igual. Quien tenga algo que dejar grabado antes del salto —el cronómetro de Time Tracker, que
- * manda su último latido y deja la marca de reanudación— escucha este evento. Nadie puede cancelarlo.
+ * manda su último latido y deja la marca de reanudación— escucha `rtg:before-reload`. Nadie puede cancelarlo.
+ * Desde el 2027-01-01 espera a que el sitio conteste (`recarga.ts`): sin red, recargar dejaba la página de error del navegador.
  */
 export function reloadNow() {
-  window.dispatchEvent(new Event("rtg:before-reload"));
-  window.location.reload();
+  void recargaCuandoConteste();
 }
 
 export const pill: React.CSSProperties = {

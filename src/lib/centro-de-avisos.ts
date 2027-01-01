@@ -39,6 +39,7 @@ const ETIQUETAS_DE_TIPO = new Map<string, EtiquetaBilingue>([
   ["ayuda_atendida", { en: "Help request handled", es: "Ayuda atendida" }],
   ["ayuda_respuesta", { en: "Help reply", es: "Respuesta de ayuda" }],
   ["ayuda_mensaje", { en: "Help message", es: "Mensaje de ayuda" }],
+  ["ayuda_automatica", { en: "Automatic app report", es: "Reporte automático de la app" }],
   // Clientes: solicitudes de cliente (lib/customers/avisos-de-solicitud.ts).
   ["cliente_solicitud_nueva", { en: "New customer request", es: "Solicitud de cliente nuevo" }],
   ["cliente_solicitud_aprobada", { en: "Customer approved", es: "Cliente aprobado" }],
@@ -143,7 +144,7 @@ const NOMBRE_DE_CATEGORIA: Record<CategoriaDelCentro, EtiquetaBilingue> = {
 };
 export const nombreDeCategoria = (c: CategoriaDelCentro): EtiquetaBilingue => NOMBRE_DE_CATEGORIA[c];
 
-const KINDS_DE_AYUDA = new Set(["ayuda_respuesta", "ayuda_mensaje", "ayuda_atendida"]);
+const KINDS_DE_AYUDA = new Set(["ayuda_respuesta", "ayuda_mensaje", "ayuda_atendida", "ayuda_automatica"]);
 const KINDS_DE_ALMACEN = new Set(["scrap_adjusted", "scrap_approved", "scrap_daily_summary", "inventory_request_new", "inventory_request_updated"]);
 const KINDS_DE_VENTAS = new Set(["lead_appointment", "quote_created"]);
 const KINDS_DE_RRHH = new Set(["employee_added"]);

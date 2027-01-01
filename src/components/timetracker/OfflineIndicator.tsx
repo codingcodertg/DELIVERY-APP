@@ -23,6 +23,7 @@ export function OfflineIndicator() {
     <div
       style={{ position: "fixed", left: 16, bottom: 16, zIndex: 9997, maxWidth: 320 }}
       className="box"
+      data-aviso-sin-conexion={s.online ? undefined : ""}
       title={t("offline.tooltip")}
     >
       <div className="small" style={{ fontWeight: 700 }}>
