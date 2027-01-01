@@ -273,3 +273,11 @@ describe("8 · las pantallas llaman a esto", () => {
     expect(ts).toContain("imprimeDocumento(htmlDeTalones(items, empresa, lang)");
   });
 });
+
+describe("el símbolo de moneda", () => {
+  it("sale como texto en todo el talón", () => {
+    const html = htmlDelTalon(talon({ adjustments: [{ label: "Bono", amount: 5 }] }), { ...EMPRESA, currency: "<b>$</b>" }, { gross: 1, adjustments: 1, net: 1 }, "es");
+    expect(html).not.toContain("<b>$</b>");
+    expect(html).toContain("&lt;b&gt;$&lt;/b&gt; ");
+  });
+});

@@ -66,8 +66,8 @@ export function valorDeActivo(kind: TipoDeActivo, raw: string | null | undefined
   return kind === "email" ? v.toLowerCase() : (telefonoDeActivo(v) ?? v);
 }
 
-/** El número con su extensión, para enseñarlo: «(956) 817-1583 · ext. 111». Un número guardado antes de D-850
- * («956-817-1583») sale igual en la forma de hoy: lo que se ve no depende de cómo quedó guardado. */
+/** El número con su extensión, para enseñarlo: «(956) 555-0183 · ext. 199». Un número guardado antes de D-850
+ * («956-555-0183») sale igual en la forma de hoy: lo que se ve no depende de cómo quedó guardado. */
 export function textoDeTelefono(a: Pick<Activo, "value" | "ext">): string {
   const numero = telefonoDeActivo(a.value) ?? a.value;
   return a.ext ? `${numero} · ext. ${a.ext}` : numero;

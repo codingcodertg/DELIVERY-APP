@@ -16,6 +16,9 @@
 // start is worth more than no trail, and the newest fix is the one the map
 // needs.
 //
+// Cada posición lleva su chofer (`driver_id`) y solo sale con su sesión: la cola es del teléfono, y el recorrido de uno no
+// puede quedar a nombre de otro. El tope también es por chofer.
+//
 // Pure: no React, no window. Storage access takes the Storage as a parameter so
 // it can be tested with a fake.
 // ============================================================
@@ -27,6 +30,8 @@ export const GPS_OUTBOX_MAX = 2000;
 export const GPS_FLUSH_BATCH = 200;
 
 export interface QueuedFix {
+  /** De quién es. Sin él no se sabe, y no se manda a nombre de nadie. */
+  driver_id?: string;
   lat: number;
   lng: number;
   accuracy_m: number | null;
@@ -44,7 +49,21 @@ export interface QueuedFix {
 /** Append one fix, keeping the queue under `max` by dropping the OLDEST. Does not mutate. */
 export function enqueueFix(items: QueuedFix[], fix: QueuedFix, max: number = GPS_OUTBOX_MAX): QueuedFix[] {
   const next = [...items, fix];
-  return next.length > max ? next.slice(next.length - max) : next;
+  let sobran = posicionesDe(next, fix.driver_id).length - max;
+  return sobran > 0 ? next.filter((f) => f.driver_id !== fix.driver_id || sobran-- <= 0) : next;
+}
+
+/** Las posiciones de este chofer. */
+export function posicionesDe(items: QueuedFix[], driverId: string | undefined): QueuedFix[] {
+  return items.filter((f) => f.driver_id === driverId);
+}
+
+const claveDe = (f: QueuedFix) => `${f.driver_id}|${f.recorded_at}|${f.lat}|${f.lng}`;
+/** Lo guardado ahora menos lo que ya se resolvió: `mias` salieron a enviarse y quedaron `remaining`. */
+export function quitaEnviadas(guardado: QueuedFix[], mias: QueuedFix[], remaining: QueuedFix[]): QueuedFix[] {
+  const quedan = new Set(remaining.map(claveDe));
+  const resueltas = new Set(mias.map(claveDe).filter((c) => !quedan.has(c)));
+  return guardado.filter((f) => !resueltas.has(claveDe(f)));
 }
 
 /** Replay order: by recorded_at, oldest first, so the trail is written the way it was driven. */

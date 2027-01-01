@@ -78,6 +78,17 @@ describe("miraElTrabajo", () => {
     window.localStorage.setItem("rtg_outbox_v1", JSON.stringify([{ id: "a", deliveryId: "d1", stage: "picked_up", at }]));
     expect(await mira()).toBe("ruta");
   });
+  it("lo que dejó otra persona en el teléfono no es la ruta de quien lo lleva ahora", async () => {
+    const at = new Date().toISOString();
+    const pon = (de: string) => {
+      window.localStorage.setItem("rtg_outbox_v1", JSON.stringify([{ id: "a", deliveryId: "d1", stage: "picked_up", at, userId: de }]));
+      window.localStorage.setItem("rtg_shift_outbox_v1", JSON.stringify([{ id: "s", kind: "in", driverId: de, at }]));
+    };
+    pon("u2");
+    expect(await mira()).toBe("libre");
+    pon("u1");
+    expect(await mira()).toBe("ruta");
+  });
   it("algo sin guardar en la pantalla: se sabe sin gastar una consulta", async () => {
     pantalla.pierde = true;
     expect(await mira()).toBe("sin_guardar");

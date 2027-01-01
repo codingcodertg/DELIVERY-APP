@@ -18,6 +18,9 @@ import type { DriverShift } from "@/lib/types";
 // comes back); a queued "in" shows a local open shift so the day can start.
 // Replay writes the timestamp the driver tapped, not the replay time.
 //
+// La cola es del teléfono, no de la persona: cada fichaje solo sale con la sesión de su chofer (`driverId`). El de otro
+// espera a que vuelva; antes la base lo rechazaba con la sesión equivocada y se borraba.
+//
 // Pure: no React, no window.
 // ============================================================
 
@@ -83,6 +86,18 @@ export async function flushShiftOps(
     if (r === "ok") sent++; else dropped++;
   }
   return { remaining: ordered.slice(i), sent, dropped };
+}
+
+/** Los fichajes de este chofer. */
+export function fichajesDe(items: ShiftOp[], driverId: string | null | undefined): ShiftOp[] {
+  return driverId ? items.filter((o) => o.driverId === driverId) : [];
+}
+
+/** Lo guardado ahora menos lo que ya se resolvió: `mios` salieron a enviarse y quedaron `remaining`. */
+export function quitaResueltos(guardado: ShiftOp[], mios: ShiftOp[], remaining: ShiftOp[]): ShiftOp[] {
+  const quedan = new Set(remaining.map((o) => o.id));
+  const resueltos = new Set(mios.map((o) => o.id).filter((id) => !quedan.has(id)));
+  return guardado.filter((o) => !resueltos.has(o.id));
 }
 
 // ---- storage ------------------------------------------------------------------------------

@@ -37,12 +37,12 @@ import { leeRespuestaDeContrasena, type ResultadoDeContrasena } from "@/lib/cont
 import { EVENTO_NO_ENCONTRADA, NOTA_NO_ENCONTRADA, avisoUbicacion, claveDireccion, necesitaUbicacion, parcheDeUbicacion, resultadoDeRespuesta } from "@/lib/geocode-on-save";
 import { EVENTO_FUERA_DE_REGION, NOTA_FUERA_DE_REGION, avisoFueraDeLaRegion, puntoDentroDeLaRegion } from "@/lib/direccion-completa";
 import { nextOrderCode, codeBand } from "@/lib/order-code";
-import { applyOutbox, isOfflineError, loadOutbox, pendingIds, saveOutbox, type OutboxItem } from "@/lib/outbox";
+import { applyOutbox, avisoParaEstaPersona, esFalloPasajero, ETAPAS_DE_LA_COLA, guardaEnOutbox, isOfflineError, loadOutbox, outboxDe, pendingIds, vaciaOutbox, type OrdenDelHito, type OutboxItem, type SinDueno } from "@/lib/outbox";
 import { APP_VERSIONS } from "@/lib/app-versions";
-import { enqueueFix, flushFixes, loadGpsOutbox, saveGpsOutbox, type QueuedFix } from "@/lib/gps-outbox";
+import { enqueueFix, flushFixes, loadGpsOutbox, posicionesDe, quitaEnviadas, saveGpsOutbox, type QueuedFix } from "@/lib/gps-outbox";
 import { appDelTurno } from "@/lib/gps-del-turno";
 import { isNativeApp } from "@/lib/native-bridge";
-import { applyShiftOutbox, enqueueShiftOp, flushShiftOps, loadShiftOutbox, saveShiftOutbox, type ShiftOp } from "@/lib/shift-outbox";
+import { applyShiftOutbox, enqueueShiftOp, fichajesDe, flushShiftOps, loadShiftOutbox, quitaResueltos, saveShiftOutbox, type ShiftOp } from "@/lib/shift-outbox";
 import { ALL_QUERIES, queriesForTables, type QueryName } from "@/lib/realtime-reload";
 import { conReintentosDeRed, esFalloDeRed } from "@/lib/reintenta-la-red";
 import { crearAlmacenDeUbicaciones, UbicacionesDeChoferesCtx, type FuenteDeUbicaciones } from "@/lib/ubicaciones-de-choferes";
@@ -543,7 +543,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // (and stops the GPS) the moment the driver taps.
   const [shiftOutbox, setShiftOutbox] = useState<ShiftOp[]>([]);
   useEffect(() => { if (typeof window !== "undefined") setShiftOutbox(loadShiftOutbox(window.localStorage)); }, []);
-  const shiftsView = useMemo(() => applyShiftOutbox(shifts, shiftOutbox), [shifts, shiftOutbox]);
+  const shiftsView = useMemo(() => applyShiftOutbox(shifts, fichajesDe(shiftOutbox, me?.id)), [shifts, shiftOutbox, me?.id]);
   const [incidents, setIncidents] = useState<DriverIncident[]>([]);
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -576,13 +576,18 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   // teaching mode it's the real rows with the local sandbox diff applied on top
   // (hide deleted, patch updated, prepend sandbox-created).
   // ---- Outbox: milestones completed with no signal -------------------------
-  const [outbox, setOutbox] = useState<OutboxItem[]>([]);
+  const [colaEntera, setOutbox] = useState<OutboxItem[]>([]);
+  /** Solo lo de esta persona: es lo que se pinta y lo que se cuenta como pendiente. */
+  const outbox = useMemo(() => outboxDe(colaEntera, me, deliveries), [colaEntera, me, deliveries]);
+  /** De quién es la sesión del navegador ahora: pudo cambiar en otra pestaña después de cargar esta. */
+  const quienTieneLaSesion = useCallback(async () => (await supabase.auth.getSession()).data.session?.user.id ?? null, [supabase]);
   const [syncing, setSyncing] = useState(false);
   // Loaded after mount so the server render and the first client render agree.
   useEffect(() => { setOutbox(loadOutbox()); }, []);
 
   const enqueue = useCallback((item: OutboxItem) => {
-    setOutbox((prev) => { const next = [...prev, item]; saveOutbox(next); return next; });
+    guardaEnOutbox(item);
+    setOutbox((prev) => [...prev, item]);
   }, []);
 
   /** Message shown when a milestone is stored instead of sent. */
@@ -596,47 +601,63 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   /**
    * Replay everything waiting. Each item is removed only once the server has
    * taken it, so a failure mid-queue leaves the rest to try again rather than
-   * dropping work.
+   * dropping work. Solo sale lo de quien tiene la sesión (`vaciaOutbox`).
    */
+  const sinDuenoPreguntados = useRef({ de: "", mapa: new Map<string, SinDueno>() });
   const flushOutbox = useCallback(async () => {
-    if (flushingRef.current) return;
-    const items = loadOutbox();
-    if (!items.length) return;
+    if (flushingRef.current || !me) return;
+    if (!loadOutbox().length) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     flushingRef.current = true;
     setSyncing(true);
-    let remaining = items;
+    let resueltos: string[] = [];
+    const hoy = new Date().toLocaleDateString("en-CA");
+    // Con otra persona, u otro día, se vuelve a preguntar.
+    if (sinDuenoPreguntados.current.de !== `${me.id}@${hoy}`) sinDuenoPreguntados.current = { de: `${me.id}@${hoy}`, mapa: new Map() };
     try {
-      for (const it of items) {
-        try {
-          const { error } = await supabase
-            .from("deliveries")
-            .update({ ...it.patch, stage: it.stage })
-            .eq("id", it.deliveryId);
+      const r = await vaciaOutbox({
+        yo: me,
+        quien: quienTieneLaSesion,
+        preguntados: sinDuenoPreguntados.current.mapa,
+        ordenDe: async (id) => {
+          const { data, error } = await supabase.from("deliveries").select("assigned_driver, stage, order_no, order_code, order_suffix").eq("id", id).maybeSingle();
+          if (error) throw error;
+          return data as OrdenDelHito;
+        },
+        envia: async (it, parche) => {
+          const escribe = (p: Partial<Delivery>) => supabase.from("deliveries").update({ ...p, stage: it.stage }).eq("id", it.deliveryId);
+          let { error, status } = await escribe(parche);
+          // Como en `setStage`: si hoy es un día cerrado, la recogida va sin la fecha que puso la app.
+          if (error && parche.delivery_date && /closed for deliveries/i.test(error.message ?? "")) {
+            const sinFecha = { ...parche };
+            delete sinFecha.delivery_date;
+            ({ error, status } = await escribe(sinFecha));
+          }
           if (error) {
-            if (isOfflineError(error)) break;      // still offline — stop, keep the rest
+            if (esFalloPasajero(error, status)) return "offline";
+            if (await quienTieneLaSesion() !== me.id) return "offline";   // lo rechazó la sesión de otra persona
             // The server refused it (e.g. the order moved on without us).
             // Retrying forever would never help, so drop it and say so.
             notify(lang === "es"
               ? `No se pudo enviar un cambio: ${avisoDeLaBaseAlAdmin(realRole, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message}`
               : `A queued change was rejected: ${avisoDeLaBaseAlAdmin(realRole, error.message, lang) ?? mensajeDelGuard(error.message, lang) ?? error.message}`);
-          } else {
-            void logEventRef.current?.(it.deliveryId, it.kind ?? it.stage, it.note);
+            return "rejected";
           }
-          remaining = remaining.filter((r) => r.id !== it.id);
-          saveOutbox(remaining);
-        } catch {
-          break;   // network died again — leave the rest queued
-        }
-      }
+          if (await quienTieneLaSesion() === me.id) void logEventRef.current?.(it.deliveryId, it.kind ?? it.stage, it.note);
+          return "ok";
+        },
+      });
+      resueltos = r.resueltos;
+      // Una vez por persona, en cualquier pestaña; lo que hay que marcar de nuevo, una vez al día y más rato en pantalla.
+      const aviso = await quienTieneLaSesion() === me.id ? avisoParaEstaPersona(me, r, lang, hoy) : null;
+      if (aviso) notify(aviso, { ms: r.porMarcar.length ? 20_000 : 9000 });
     } finally {
-      setOutbox(remaining);
-      saveOutbox(remaining);
+      if (resueltos.length) setOutbox((prev) => prev.filter((i) => !resueltos.includes(i.id)));
       flushingRef.current = false;
       setSyncing(false);
-      if (remaining.length !== items.length) void reloadAllRef.current?.();
+      if (resueltos.length) void reloadAllRef.current?.();
     }
-  }, [supabase, notify, lang, realRole]);
+  }, [supabase, notify, lang, me, realRole, quienTieneLaSesion]);
 
   // D-805 (Roberto: el chofer «skipped the Edinburg stop because it didn't show on the app and he had to refresh
   // it»): al VOLVER a la app (la pestaña vuelve a verse, la ventana recupera el foco, vuelve la red) se recarga todo,
@@ -1550,7 +1571,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         if (!opts?.quiet) {
           if (r.motivo === "error") {
             // D-1018: lo que rechaza el guard del relevo (fechas, 302; orden, 256) se dice en claro, no como error de la base.
-            notify(mensajeDelRelevo(r.mensaje, lang) ?? avisoDeLaBaseAlAdmin(effectiveMe?.role, r.mensaje, lang) ?? "Error: " + r.mensaje);
+            notify(mensajeDelGuard(r.mensaje, lang) ?? avisoDeLaBaseAlAdmin(effectiveMe?.role, r.mensaje, lang) ?? "Error: " + r.mensaje);
           } else if (r.motivo === "otra_orden") {
             notify(lang === "es" ? AVISO_OTRA_ORDEN.es : AVISO_OTRA_ORDEN.en);
           } else if (r.motivo === "no_leida") {
@@ -1928,26 +1949,27 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
     if (!me || teaching || gpsFlushingRef.current) return;
     if (typeof window === "undefined") return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-    const items = loadGpsOutbox(window.localStorage);
+    const items = posicionesDe(loadGpsOutbox(window.localStorage), me.id);
     if (!items.length) return;
     gpsFlushingRef.current = true;
     try {
       const { remaining } = await flushFixes(items, async (batch) => {
+        if (await quienTieneLaSesion() !== me.id) return "offline";   // la sesión ya es de otra persona: esperan a su dueño
         const rows = batch.map((f) => ({
           driver_id: me.id, lat: f.lat, lng: f.lng, accuracy_m: f.accuracy_m, speed_mps: f.speed_mps,
           heading: f.heading, battery_pct: f.battery_pct, recorded_at: f.recorded_at,
         }));
         try {
-          const { error } = await supabase.from("driver_locations").insert(rows);
+          const { error, status } = await supabase.from("driver_locations").insert(rows);
           if (!error) return "ok";
-          return isOfflineError(error) ? "offline" : "rejected";
+          return esFalloPasajero(error, status) || await quienTieneLaSesion() !== me.id ? "offline" : "rejected";
         } catch { return "offline"; }
       });
-      saveGpsOutbox(window.localStorage, remaining);
+      saveGpsOutbox(window.localStorage, quitaEnviadas(loadGpsOutbox(window.localStorage), items, remaining));
     } finally {
       gpsFlushingRef.current = false;
     }
-  }, [supabase, me, teaching]);
+  }, [supabase, me, teaching, quienTieneLaSesion]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -2128,7 +2150,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
       // A milestone the driver just completed must not be lost to a dead zone.
       // If the write can't reach the server, it goes to the outbox and replays
       // when there's signal; the row still reads as done in the meantime.
-      const queueable = stage === "picked_up" || stage === "delivered";
+      const queueable = ETAPAS_DE_LA_COLA.includes(stage);
       let error: { message: string } | null = null;
       // «Dejar en tienda» del CHOFER (412): la escritura directa deja assigned_driver = null y el chofer deja de ver la
       // orden, así que RLS la rechaza. La hace la función dejar_en_tienda (comprueba que es su orden, en su camión, y
@@ -2163,7 +2185,7 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
         if (queueable && isOfflineError(error)) {
           enqueue({
             id: `q${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            deliveryId: id, stage, patch, note, kind, at: new Date().toISOString(), tries: 0,
+            deliveryId: id, stage, patch, note, kind, at: new Date().toISOString(), tries: 0, userId: me?.id,
           });
           notify(t_offlineSaved());
           return true;   // as far as the driver is concerned, it's done
@@ -2979,11 +3001,8 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
   }, [supabase, notify, reloadAll]);
 
   const queueShiftOp = useCallback((op: ShiftOp) => {
-    setShiftOutbox((prev) => {
-      const next = enqueueShiftOp(prev, op);
-      if (typeof window !== "undefined") saveShiftOutbox(window.localStorage, next);
-      return next;
-    });
+    if (typeof window !== "undefined") saveShiftOutbox(window.localStorage, enqueueShiftOp(loadShiftOutbox(window.localStorage), op));
+    setShiftOutbox((prev) => enqueueShiftOp(prev, op));
   }, []);
 
   /**
@@ -2994,36 +3013,38 @@ export function DataProvider({ children, me, soloOrden }: { children: React.Reac
    */
   const shiftFlushingRef = useRef(false);
   const flushShiftOutbox = useCallback(async () => {
-    if (shiftFlushingRef.current || typeof window === "undefined") return;
+    if (!me || shiftFlushingRef.current || typeof window === "undefined") return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-    const items = loadShiftOutbox(window.localStorage);
+    const items = fichajesDe(loadShiftOutbox(window.localStorage), me.id);
     if (!items.length) return;
     shiftFlushingRef.current = true;
     try {
+      const deOtro = async () => await quienTieneLaSesion() !== me.id;
       const { remaining } = await flushShiftOps(items, async (op) => {
         try {
+          if (await deOtro()) return "offline";   // la sesión ya es de otra persona: espera a su dueño
           if (op.kind === "in") {
-            const { error } = await supabase.from("driver_shifts").insert({ driver_id: op.driverId, device_id: op.deviceId, started_at: op.at, app: op.app ?? null, note: op.note ?? null });
+            const { error, status } = await supabase.from("driver_shifts").insert({ driver_id: op.driverId, device_id: op.deviceId, started_at: op.at, app: op.app ?? null, note: op.note ?? null });
             if (!error) return "ok";
-            return isOfflineError(error) ? "offline" : "rejected";
+            return esFalloPasajero(error, status) || await deOtro() ? "offline" : "rejected";
           }
-          const { data: open, error: readErr } = await supabase
+          const { data: open, error: readErr, status: readStatus } = await supabase
             .from("driver_shifts").select("id").eq("driver_id", op.driverId).is("ended_at", null)
             .order("started_at", { ascending: false }).limit(1).maybeSingle();
-          if (readErr) return isOfflineError(readErr) ? "offline" : "rejected";
-          if (!open) return "rejected"; // nothing open on the server: nothing to close
-          const { error } = await supabase.from("driver_shifts").update({ ended_at: op.at }).eq("id", open.id);
+          if (readErr) return esFalloPasajero(readErr, readStatus) || await deOtro() ? "offline" : "rejected";
+          if (!open) return await deOtro() ? "offline" : "rejected"; // nothing open on the server: nothing to close
+          const { error, status } = await supabase.from("driver_shifts").update({ ended_at: op.at }).eq("id", open.id);
           if (!error) return "ok";
-          return isOfflineError(error) ? "offline" : "rejected";
+          return esFalloPasajero(error, status) || await deOtro() ? "offline" : "rejected";
         } catch { return "offline"; }
       });
-      saveShiftOutbox(window.localStorage, remaining);
-      setShiftOutbox(remaining);
+      saveShiftOutbox(window.localStorage, quitaResueltos(loadShiftOutbox(window.localStorage), items, remaining));
+      setShiftOutbox((prev) => quitaResueltos(prev, items, remaining));
       if (remaining.length !== items.length) void reloadAllRef.current?.();
     } finally {
       shiftFlushingRef.current = false;
     }
-  }, [supabase]);
+  }, [supabase, me, quienTieneLaSesion]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

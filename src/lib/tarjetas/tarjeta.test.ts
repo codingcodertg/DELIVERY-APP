@@ -14,9 +14,9 @@ const fila: FilaPublica = {
   role_es: "Marketing",
   role_en: "",
   store: "brownsville",
-  phone: "+19568171588",
-  whatsapp: "+19566172659",
-  email: "jose@axen-growth.com",
+  phone: "+19565550188",
+  whatsapp: "+19565550159",
+  email: "persona@ejemplo.test",
   photo_path: "5b0f3c2e-8a1d-4e6b-9c7f-123456789abc/foto-1.jpg",
   cover_path: null,
 };
@@ -26,7 +26,7 @@ describe("la tarjeta pública", () => {
     const t = tarjetaPublicaDesdeFila(fila, BASE);
     expect(t).toMatchObject({
       slug: "jose-perez", nombre: "Pilar Prueba", rolEs: "Marketing", rolEn: "Marketing", tienda: "brownsville",
-      telefono: "+19568171588", celular: "+19566172659", correo: "jose@axen-growth.com", portadaUrl: null,
+      telefono: "+19565550188", celular: "+19565550159", correo: "persona@ejemplo.test", portadaUrl: null,
     });
     expect(t.fotoUrl).toBe(`${BASE}/storage/v1/object/public/business-cards/${fila.photo_path}`);
   });
@@ -43,7 +43,7 @@ describe("la tarjeta pública", () => {
   });
 
   it("el celular es el de WhatsApp, o el de la tienda si no hay WhatsApp", () => {
-    expect(tarjetaPublicaDesdeFila({ ...fila, whatsapp: "" }, BASE).celular).toBe("+19568171588");
+    expect(tarjetaPublicaDesdeFila({ ...fila, whatsapp: "" }, BASE).celular).toBe("+19565550188");
   });
 
   it("las iniciales y el primer nombre", () => {

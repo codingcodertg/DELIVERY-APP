@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  SHIFT_OUTBOX_KEY, enqueueShiftOp, applyShiftOutbox, flushShiftOps, loadShiftOutbox, saveShiftOutbox,
+  SHIFT_OUTBOX_KEY, enqueueShiftOp, applyShiftOutbox, fichajesDe, flushShiftOps, quitaResueltos, loadShiftOutbox, saveShiftOutbox,
   type ShiftOp, type StorageLike,
 } from "./shift-outbox";
 import type { DriverShift } from "./types";
@@ -86,5 +86,17 @@ describe("almacenamiento", () => {
     expect(s.data[SHIFT_OUTBOX_KEY]).toBeUndefined();
     expect(loadShiftOutbox(fakeStorage({ [SHIFT_OUTBOX_KEY]: "{nope" }))).toEqual([]);
     expect(loadShiftOutbox(fakeStorage({ [SHIFT_OUTBOX_KEY]: JSON.stringify([{ kind: "sideways" }, op("out", T(17))]) }))).toHaveLength(1);
+  });
+});
+
+describe("cada fichaje es de su chofer", () => {
+  it("solo sale lo de quien está; lo de otro y lo que llegó mientras tanto se quedan", async () => {
+    const guardado = [op("in", T(8), "d1"), op("in", T(9), "d2"), op("out", T(17), "d1")];
+    const mios = fichajesDe(guardado, "d1");
+    expect(mios.map((o) => o.at)).toEqual([T(8), T(17)]);
+    expect(fichajesDe(guardado, undefined)).toEqual([]);
+    const { remaining } = await flushShiftOps(mios, async (o) => (o.kind === "in" ? "ok" : "offline"));
+    const nuevo = op("in", T(18), "d1");
+    expect(quitaResueltos([...guardado, nuevo], mios, remaining).map((o) => o.at)).toEqual([T(9), T(17), T(18)]);
   });
 });

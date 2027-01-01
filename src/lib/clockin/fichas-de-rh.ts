@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 // D-1217: la nómina sigue a Recursos Humanos (help 0fb0f505, Roberto: «employees are not updated. It shows ex employees
 // and not new/all employees»). La lista salía solo de quien tenía ficha de Time Tracker (`clockin.employee_settings`), que
-// nadie creaba ni daba de baja: faltaban 23 empleados con usuario y seguía Alberto Garza, de baja desde el 9 nov.
+// nadie creaba ni daba de baja: faltaban 23 empleados con usuario y seguía una persona de baja desde hacía semanas.
 
 export interface EmpleadoDeRH { profile_id: string | null; date_left: string | null; store: string | null }
 export interface TiendaDelFichaje { id: string; name: string }

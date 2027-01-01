@@ -48,10 +48,10 @@ export function AltaUnClic({ fileId, nombre, puesto, onClose, onDone }: {
           department: "Ventas", job_title: puesto, store: "Edinburg", directory_group: null, date_left: null },
         clockin: { store_id: "s-edg", active: true }, timetracker: null, chofer: null, correoDeEntrada: "demo@users.rdztilegroup.net",
       }, { perfil, tienda: tienda || "RDZ Edinburg", clockinStoreId: "s-edg", timeTracker: tt, quitarExtras: quitar, correoComoEntrada: comoEntrada,
-        relevo: relevo ? { expedienteId: "x", nombre: "Persona de baja", correo: "salesdemo@rdztilegroup.net", ext: "613",
+        relevo: relevo ? { expedienteId: "x", nombre: "Persona de baja", correo: "salesdemo@rdztilegroup.net", ext: "699",
           activos: [{ id: "a1", kind: "email", value: "salesdemo@rdztilegroup.net", ext: null, status: "pending_backup" }] } : null });
       setTiendas(["RDZ Brownsville", "RDZ Edinburg", "RDZ McAllen", "RDZ Mission", "RDZ Pharr", "RDZ Weslaco"]);
-      setRelevos([{ expedienteId: "x", nombre: "Persona de baja", correo: "salesdemo@rdztilegroup.net", ext: "613", date_left: "2026-11-03" }]);
+      setRelevos([{ expedienteId: "x", nombre: "Persona de baja", correo: "salesdemo@rdztilegroup.net", ext: "699", date_left: "2026-11-03" }]);
       if (demo.ok) { setPlan(demo); setError(null); } else { setPlan(null); setError(demo.message); }
       return;
     }

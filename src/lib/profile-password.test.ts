@@ -76,7 +76,7 @@ describe("POST /api/profile/password: la actual protege de verdad", () => {
 
     expect(falso.signInDeComprobacion.mock.calls).toEqual([[{ email: "ana@empresa.test", password: "vieja-123" }]]);
     expect(falso.signOutDeComprobacion.mock.calls).toEqual([[{ scope: "local" }]]);
-    expect(falso.updateUser.mock.calls).toEqual([[{ password: "nueva-4567890" }]]);
+    expect(falso.updateUser.mock.calls).toEqual([[{ password: "nueva-4567890", current_password: "vieja-123" }]]);
     // Primero se comprueba y después se cambia; al revés, la comprobación no protege nada.
     expect(falso.signInDeComprobacion.mock.invocationCallOrder[0]).toBeLessThan(falso.updateUser.mock.invocationCallOrder[0]);
   });

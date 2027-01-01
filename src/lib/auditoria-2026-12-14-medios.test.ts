@@ -15,7 +15,7 @@ const cuerpo = (src: string, fn: string) => { const i = src.indexOf(`export asyn
 
 describe("#6 alta en un clic: el correo de entrada solo de la empresa (X-903c63a203)", () => {
   it("dominio exacto, sin subdominios ni parecidos", () => {
-    expect(esCorreoDeLaEmpresa("salesrtg@rdztilegroup.net")).toBe(true);
+    expect(esCorreoDeLaEmpresa("puesto2@rdztilegroup.net")).toBe(true);
     expect(esCorreoDeLaEmpresa(" SalesRTG@RDZTILEGROUP.NET ")).toBe(true);
     for (const malo of ["x@gmail.com", "x@users.rdztilegroup.net", "x@baja.users.rdztilegroup.net", "x@rdztilegroup.net.evil.com",
       "x@rdztilegroup-net.com", "x@evil.com@rdztilegroup.net", "@rdztilegroup.net", "", null, undefined]) {
@@ -37,8 +37,8 @@ describe("#6 alta en un clic: el correo de entrada solo de la empresa (X-903c63a
     expect(p.pasos.some((x) => x.clave === "login_email_externo" && x.tipo === "manual")).toBe(true);
   });
   it("el de la empresa sigue funcionando como antes", () => {
-    const p = planDeAlta(estado(), { ...op, relevo: relevo("salesrtg@rdztilegroup.net") }) as PlanDeAlta;
-    expect(p.parches.correoDeEntrada).toBe("salesrtg@rdztilegroup.net");
+    const p = planDeAlta(estado(), { ...op, relevo: relevo("puesto2@rdztilegroup.net") }) as PlanDeAlta;
+    expect(p.parches.correoDeEntrada).toBe("puesto2@rdztilegroup.net");
   });
   it("y la escritura en Auth lo vuelve a revisar", () => {
     const s = leer("src/app/recruiting/actions/alta-un-clic.ts");

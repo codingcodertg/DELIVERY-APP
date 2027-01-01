@@ -60,15 +60,24 @@ export async function sePerderiaAlgo(espera = 1_000): Promise<boolean> {
   return sePierdeAlActualizar() || (await escriturasTrasEsperar(espera)) > 0;
 }
 
+/** De quién es la sesión, sin ir a la base. null: no se sabe, y entonces cuenta toda la cola. */
+async function deQuienEsLaSesion(): Promise<string | null> {
+  if (SIN_BASE) return null;
+  try { return (await createClient().auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
+}
+
 export async function miraElTrabajo(): Promise<Trabajo> {
   // Si la pantalla ya lo deja claro, no se gasta una consulta.
   if (sePierdeAlActualizar()) return "sin_guardar";
-  const [gps, base, enVuelo] = await Promise.all([subidaDeGps(), leeLaBase(), escriturasTrasEsperar(ESPERA_DE_ESCRITURAS_MS)]);
+  const [gps, base, enVuelo, yo] = await Promise.all([subidaDeGps(), leeLaBase(), escriturasTrasEsperar(ESPERA_DE_ESCRITURAS_MS), deQuienEsLaSesion()]);
+  // Lo que dejó otra persona en este teléfono no es la ruta de quien lo lleva ahora.
+  const turnos = loadShiftOutbox(window.localStorage).filter((o) => !yo || o.driverId === yo);
+  const hitos = loadOutbox().filter((h) => !yo || !h.userId || h.userId === yo);
   const ahora = Date.now();
   return trabajoEnCurso({
     sinGuardar: sePierdeAlActualizar(),   // otra vez: pudo empezar a escribir mientras contestaba la base
     escriturasEnVuelo: enVuelo,
-    rutaEnCola: rutaEnLaCola(loadShiftOutbox(window.localStorage), loadOutbox(), ahora),
+    rutaEnCola: rutaEnLaCola(turnos, hitos, ahora),
     gpsActivo: gps.activa, base, ahora,
   });
 }

@@ -123,3 +123,45 @@ describe("barrido de llamadas de leads sin pasarse del límite de RingCentral (D
     expect(guardado.estado).toMatchObject({ last_run_at: hace10 }); // el estado del barrido no se toca
   });
 });
+
+describe("un teléfono puesto a mano", () => {
+  const AMANO = "(956) 555-0140";
+  function conRecruiting(empleados: unknown[], falla = false, tabla = "employee_files") {
+    const { db, guardado } = baseFalsa(null);
+    const base = db as unknown as { from: (t: string) => unknown };
+    const cadena = (r: unknown) => { const b: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok) }; for (const m of ["select", "match", "order", "range"]) b[m] = () => b; return b; };
+    const nueva = {
+      from: (t: string) => (t === "leads" ? cadena({ data: [{ owner_phone: null, owner_phone_manual: AMANO, tenant_phone: null, tenant_phone_manual: null }], error: null }) : base.from(t)),
+      schema: () => ({ from: (t: string) => cadena(falla ? { data: null, error: { code: "42501" } } : { data: t === tabla ? empleados : [], error: null }) }),
+    };
+    return { db: nueva as unknown as SupabaseClient, guardado };
+  }
+  const barre = async (empleados: unknown[], falla = false, tabla?: string) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => new Response(JSON.stringify(String(url).includes("/oauth/token")
+      ? { access_token: "t" }
+      : { records: [{ id: "1", startTime: "2026-11-20T10:00:00Z", direction: "Outbound", to: { phoneNumber: "+19565550140" }, from: {} }], navigation: {} }), { status: 200 })));
+    const { db, guardado } = conRecruiting(empleados, falla, tabla);
+    const r = await sincronizarLlamadasDeLeads({ db, credenciales, ahora: AHORA, server: "https://rc.test" });
+    return { ok: r?.ok, filas: guardado.filas.length };
+  };
+  it("trae sus llamadas si no es de nadie de la casa", async () => {
+    expect((await barre([])).filas).toBeGreaterThan(0);
+  });
+  it("no trae ninguna si es de un empleado, ni si no se pudo comprobar; el barrido sigue", async () => {
+    expect(await barre([{ phone: null, personal_phone: "956-555-0140" }])).toEqual({ ok: true, filas: 0 });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await barre([], true)).toEqual({ ok: true, filas: 0 });
+  });
+  it("mira también el fichaje, las tarjetas de presentación y el teléfono de ayuda, y el segundo número de un valor", async () => {
+    const dos = "+528995550103 / 956-555-0101 / 956-555-0140";
+    for (const [tabla, fila] of [["employee_settings", { phone: dos }], ["business_cards", { phone: "", whatsapp: dos }], ["settings", { help_phone: dos }], ["candidates", { phone: null, extra_phones: ["x", dos] }]] as const) {
+      expect((await barre([fila], false, tabla)).filas, tabla).toBe(0);
+    }
+  });
+  it("un valor que no se puede leer se cuenta y se avisa sin escribirlo; los vacíos no", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect((await barre([{ phone: "555-0140", personal_phone: " " }, { phone: "pendiente", personal_phone: null }])).filas).toBeGreaterThan(0);
+    expect(aviso.mock.calls).toEqual([["[leads-llamadas] teléfonos que no se pudieron leer:", "employee_files 2"]]);
+    aviso.mockRestore();
+  });
+});

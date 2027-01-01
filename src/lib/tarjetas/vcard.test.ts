@@ -8,9 +8,9 @@ const base: DatosDeVcard = {
   idioma: "es",
   marca: "Rodriguez Tile Group",
   tienda: { ciudad: "Brownsville", direccion: "3913 North Expy, Brownsville, TX 78520" },
-  celular: "+19566172659",
-  trabajo: "+19568171588",
-  correo: "jose@axen-growth.com",
+  celular: "+19565550159",
+  trabajo: "+19565550188",
+  correo: "persona@ejemplo.test",
   url: "https://businesscard.rdztilegroup.com/jose-perez",
 };
 
@@ -26,9 +26,9 @@ describe("la tarjeta de contacto (vCard)", () => {
     expect(v).toContain("FN:José Pérez");
     expect(v).toContain("ORG:Rodriguez Tile Group — Brownsville");
     expect(v).toContain("TITLE:Ventas");
-    expect(v).toContain("TEL;TYPE=CELL:+19566172659");
-    expect(v).toContain("TEL;TYPE=WORK:+19568171588");
-    expect(v).toContain("EMAIL;TYPE=WORK:jose@axen-growth.com");
+    expect(v).toContain("TEL;TYPE=CELL:+19565550159");
+    expect(v).toContain("TEL;TYPE=WORK:+19565550188");
+    expect(v).toContain("EMAIL;TYPE=WORK:persona@ejemplo.test");
     expect(v).toContain("URL:https://businesscard.rdztilegroup.com/jose-perez");
     expect(v.endsWith("END:VCARD\r\n")).toBe(true);
   });
@@ -38,7 +38,7 @@ describe("la tarjeta de contacto (vCard)", () => {
   });
 
   it("no repite el teléfono de la tienda si es el mismo celular, y omite lo que falta", () => {
-    const v = construyeVcard({ ...base, trabajo: "+19566172659", tienda: null, correo: null });
+    const v = construyeVcard({ ...base, trabajo: "+19565550159", tienda: null, correo: null });
     expect(v).not.toContain("TEL;TYPE=WORK");
     expect(v).not.toContain("EMAIL");
     expect(v).not.toContain("ADR");

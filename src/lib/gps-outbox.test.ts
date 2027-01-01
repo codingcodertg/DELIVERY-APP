@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  GPS_OUTBOX_KEY, GPS_OUTBOX_MAX, enqueueFix, orderedForFlush, flushFixes,
+  GPS_OUTBOX_KEY, GPS_OUTBOX_MAX, enqueueFix, orderedForFlush, flushFixes, posicionesDe, quitaEnviadas,
   loadGpsOutbox, saveGpsOutbox, type QueuedFix, type StorageLike,
 } from "./gps-outbox";
 
@@ -99,5 +99,20 @@ describe("almacenamiento", () => {
     expect(loadGpsOutbox(fakeStorage({ [GPS_OUTBOX_KEY]: "{nope" }))).toEqual([]);
     expect(loadGpsOutbox(fakeStorage({ [GPS_OUTBOX_KEY]: JSON.stringify([null, { lat: "x" }, fix(T(1))]) }))).toHaveLength(1);
     expect(loadGpsOutbox({ getItem: () => { throw new Error("blocked"); }, setItem() {}, removeItem() {} })).toEqual([]);
+  });
+});
+
+describe("cada posición es de su chofer", () => {
+  const de = (d: string | undefined, i: number) => fix(T(i), { driver_id: d });
+  it("solo salen las de quien está; las de otro, las sin dueño y las nuevas se quedan", () => {
+    const guardado = [de("d1", 1), de("d2", 2), de(undefined, 3), de("d1", 4)];
+    const mias = posicionesDe(guardado, "d1");
+    expect(mias.map((f) => f.recorded_at)).toEqual([T(1), T(4)]);
+    expect(quitaEnviadas([...guardado, de("d1", 5)], mias, [mias[1]]).map((f) => f.recorded_at)).toEqual([T(2), T(3), T(4), T(5)]);
+  });
+  it("el tope de uno no tira las de otro", () => {
+    let q = [de("d2", 0)];
+    for (let i = 1; i < 6; i++) q = enqueueFix(q, de("d1", i), 3);
+    expect(q.map((f) => f.recorded_at)).toEqual([T(0), T(3), T(4), T(5)]);
   });
 });

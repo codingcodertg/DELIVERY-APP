@@ -64,6 +64,16 @@ export function claveDeTelefono(telefono: string | null | undefined): string | n
   return diezDigitos(sinExtension);
 }
 
+/**
+ * Las claves de un valor escrito a mano, SOLO para la lista de los que no cuentan: cada 10 cifras seguidas del valor, sin mirar
+ * lo que haya entre medias. Así sale cualquier número, escrito como sea y aunque haya varios, y también la clave de uno con
+ * código de país (sus últimas 10). Que una de las que sobran sea el teléfono de un cliente es casi imposible. Vacío si no llega a 10 cifras.
+ */
+export function clavesPosibles(valor: string | null | undefined): string[] {
+  const cifras = String(valor ?? "").replace(/[^0-9]/g, "");
+  return [...new Set(Array.from({ length: Math.max(0, cifras.length - 9) }, (_, i) => cifras.slice(i, i + 10)))];
+}
+
 /** Todos los teléfonos de un lead (Excel y de mano, contratista y propietario) como claves, sin repetir. */
 export function telefonosDeLead(
   l: Pick<Lead, "owner_phone" | "owner_phone_manual" | "tenant_phone" | "tenant_phone_manual">,
@@ -83,10 +93,21 @@ export function telefonosDeLead(
   return salida;
 }
 
-/** El conjunto de claves de todos los leads: lo que el sincronizador busca en cada llamada. */
-export function clavesDeLeads(leads: readonly Pick<Lead, "owner_phone" | "owner_phone_manual" | "tenant_phone" | "tenant_phone_manual">[]): Set<string> {
+/**
+ * El conjunto de claves de todos los leads: lo que el sincronizador busca en cada llamada.
+ * Un teléfono puesto A MANO no cuenta si es de la empresa, de un empleado o de un candidato (`ajenos`): esas llamadas no son
+ * del lead. `null` = no se pudo saber de quién son: esta vez no cuenta ninguno de los de mano. El del Excel cuenta siempre.
+ */
+export function clavesDeLeads(
+  leads: readonly Pick<Lead, "owner_phone" | "owner_phone_manual" | "tenant_phone" | "tenant_phone_manual">[],
+  ajenos: ReadonlySet<string> | null,
+): Set<string> {
   const claves = new Set<string>();
-  for (const l of leads) for (const t of telefonosDeLead(l)) claves.add(t.clave);
+  for (const l of leads) {
+    for (const t of telefonosDeLead({ ...l, owner_phone_manual: null, tenant_phone_manual: null })) claves.add(t.clave);
+    if (!ajenos) continue;
+    for (const t of telefonosDeLead({ ...l, owner_phone: null, tenant_phone: null })) if (!ajenos.has(t.clave)) claves.add(t.clave);
+  }
   return claves;
 }
 

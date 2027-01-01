@@ -25,6 +25,23 @@ describe("ipDe", () => {
   it("cae a x-real-ip", () => {
     expect(ipDe(pet({ "x-real-ip": "9.9.9.9" }))).toBe("9.9.9.9");
   });
+  it.each([
+    ["2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64"],
+    ["2001:0DB8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8:1:3::1", "2001:db8:1:3::/64"],
+    ["2001:db8::9", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["[2001:db8:1:2::1]:443", "2001:db8:1:2::/64"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    ["::ffff:7.7.7.7", "7.7.7.7"],
+    ["0:0:0:0:0:ffff:7.7.7.7", "7.7.7.7"],
+    ["7.7.7.7", "7.7.7.7"],
+    ["1:2:3", "1:2:3"],
+    ["1::2::3", "1::2::3"],
+    ["zz::1", "zz::1"],
+  ])("cuenta por conexión: %s", (ip, esperado) => {
+    for (const cabecera of ["x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"]) expect(ipDe(pet({ [cabecera]: ip }))).toBe(esperado);
+  });
   it("sin cabeceras, devuelve un marcador", () => {
     expect(ipDe(pet({}))).toBe("ip-desconocida");
   });

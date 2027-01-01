@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  claveDeTelefono, clavesDeLeads, filaDeLlamadaDeLead, telefonosDeLead, tocaBarrer, type RegistroDeLlamadaDeLead,
+  claveDeTelefono,
+  clavesPosibles, clavesDeLeads, filaDeLlamadaDeLead, telefonosDeLead, tocaBarrer, type RegistroDeLlamadaDeLead,
 } from "./llamadas-rc";
+import { TELEFONOS_ESCRITOS, telefonosGenerados } from "./pruebas/telefonos-escritos";
 
 const LEAD = {
   owner_phone: "(956) 555-0123",
@@ -43,8 +45,14 @@ describe("telefonosDeLead: contratista y propietario, a mano y del Excel", () =>
     expect(telefonosDeLead({ owner_phone: null, owner_phone_manual: null, tenant_phone: null, tenant_phone_manual: null })).toEqual([]);
   });
   it("el conjunto de claves junta todos los leads", () => {
-    const claves = clavesDeLeads([LEAD, { ...LEAD, owner_phone: "(956) 555-1111" }]);
+    const claves = clavesDeLeads([LEAD, { ...LEAD, owner_phone: "(956) 555-1111" }], new Set());
     expect([...claves].sort()).toEqual(["9565550123", "9565551111"]);
+  });
+  it("uno puesto a mano no cuenta si es de la empresa, de un empleado o de un candidato; el del Excel, siempre", () => {
+    const leads = [LEAD, { ...LEAD, owner_phone: null, owner_phone_manual: "(956) 555-0140 ext. 2" }, { ...LEAD, owner_phone: null, tenant_phone_manual: "(956) 555-0141" }];
+    expect([...clavesDeLeads(leads, new Set(["9565550140", "9565550123"]))].sort()).toEqual(["9565550123", "9565550141"]);
+    // No se pudo saber de quién son: esta vez, solo los del Excel.
+    expect([...clavesDeLeads(leads, null)]).toEqual(["9565550123"]);
   });
 });
 
@@ -112,5 +120,18 @@ describe("tocaBarrer: el barrido de las llamadas es cada 2 horas", () => {
   it("hace casi 2 horas (con el margen del cron): sí", () => {
     expect(tocaBarrer(hace(115), ahora)).toBe(true);
     expect(tocaBarrer(hace(130), ahora)).toBe(true);
+  });
+});
+
+describe("clavesPosibles: los números de un valor escrito a mano, para la lista de los que no cuentan", () => {
+  it.each(TELEFONOS_ESCRITOS)("%j", (valor, numeros) => {
+    expect(clavesPosibles(valor)).toEqual(expect.arrayContaining(numeros));
+    if (!numeros.length) expect(clavesPosibles(valor)).toEqual([]);
+  });
+  it("un número suelto da solo su clave, y siempre incluye la que se usa para emparejar", () => {
+    expect(clavesPosibles("(956) 555-0101")).toEqual(["9565550101"]);
+    for (const [valor, numeros] of telefonosGenerados(600)) {
+      expect([valor, clavesPosibles(valor)]).toEqual([valor, expect.arrayContaining([...numeros, claveDeTelefono(valor)])]);
+    }
   });
 });
