@@ -3,10 +3,12 @@
  *
  *  1. `__rtgFranja(estado)`: la franja de conexión. Va arriba, empujando el contenido (no tapa nada), y no sale si la
  *     pantalla ya tiene su propio aviso (`.offline-banner` de Entregas, o algo con `data-aviso-sin-conexion`).
+ *     Es una etiqueta propia y no un `div`: puede salir antes de que React arranque, y React tomaría un `div` por suyo.
  *  2. Los ficheros con los que ARRANCA la app. Si se corta la red mientras bajan, no hay React que enseñe un error: queda una
  *     página pintada que no responde. Aquí se quita la etiqueta que falló, se espera a que conteste el sitio y se pone otra.
  *     El orden da igual (webpack junta los trozos lleguen como lleguen). Quitarla importa: si se queda, webpack la encuentra,
  *     cree que sigue bajando y espera dos minutos.
+ *     Un fichero a medias (llegó, pero no se puede leer) cuenta igual: se baja otra vez saltándose la copia guardada.
  *     Las etiquetas que pone webpack (`data-webpack`) no son de aquí: las reintenta `trozos.ts`.
  *
  * JavaScript plano y sin barras invertidas: va tal cual dentro de un `<script>`. Lo ejecuta `guion.test.ts`.
@@ -22,12 +24,12 @@ w.__rtgFranja=function(estado){
   if(d.querySelector('.offline-banner,[data-aviso-sin-conexion]')){if(barra){barra.remove();barra=null;}return;}
   if(!barra){
     if(estado==='vuelve')return;
-    barra=d.createElement('div');barra.setAttribute('role','status');barra.setAttribute('data-franja-de-conexion','');
+    barra=d.createElement('rtg-franja');barra.setAttribute('role','status');barra.setAttribute('data-franja-de-conexion','');
     d.body.insertBefore(barra,d.body.firstChild);
   }
   var es=d.documentElement.lang==='es';
   barra.textContent=TEXTOS[estado][es?1:0];
-  barra.style.cssText='position:relative;z-index:1;padding:6px 16px;text-align:center;font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:'+(estado==='vuelve'?'#1f7a4d':'#8a4b08');
+  barra.style.cssText='display:block;position:relative;z-index:1;padding:6px 16px;text-align:center;font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:'+(estado==='vuelve'?'#1f7a4d':'#8a4b08');
   if(estado==='vuelve')quita=setTimeout(function(){if(barra){barra.remove();barra=null;}},2500);
 };
 var faltan=[],veces={},fallidos=0,reloj=null;
@@ -68,6 +70,10 @@ function falta(x){
 }
 w.addEventListener('error',function(ev){
   var e=ev.target;
+  if(e===w&&ev.error&&ev.error.name==='SyntaxError'&&String(ev.filename).indexOf('/_next/static/')>0){
+    var todos=d.getElementsByTagName('script');
+    for(var i=0;i<todos.length;i++)if(todos[i].src===ev.filename&&!todos[i].hasAttribute('data-webpack')){e=todos[i];break;}
+  }
   if(!e||!e.tagName||e.hasAttribute('data-webpack'))return;
   var css=e.tagName==='LINK'&&e.rel==='stylesheet',url=e.tagName==='SCRIPT'?e.src:css?e.href:'';
   if(!url||url.indexOf('/_next/static/')<0)return;

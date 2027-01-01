@@ -192,7 +192,8 @@ export function DemoDataProvider({ children, me: meInicial }: { children: React.
   }, [mutate, me.id]);
 
   const listLiveSessions = useCallback<DataState["listLiveSessions"]>(async () =>
-    storeRef.current.sessions.filter((s) => s.employeeUid === me.id && s.isLive), [me.id]);
+    // De lo guardado, no de `storeRef`: al recargar, el cronómetro pregunta antes de que el demo lo haya leído, y perdía el reloj.
+    load().sessions.filter((s) => s.employeeUid === me.id && s.isLive), [me.id]);
 
   const getSession = useCallback<DataState["getSession"]>(async (id) =>
     storeRef.current.sessions.find((s) => s.id === id && s.employeeUid === me.id) ?? null, [me.id]);

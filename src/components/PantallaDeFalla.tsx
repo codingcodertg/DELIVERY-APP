@@ -129,6 +129,8 @@ export function PantallaDeFalla({ error, componente, alReintentar, detalles }: P
 
   useEffect(() => {
     vivo.current = true;
+    // Si la franja estaba puesta, se quita: esta pantalla ya lo dice (`data-aviso-sin-conexion`).
+    window.__rtgFranja?.("sin_internet");
     void revisaRef.current();
     const alVolver = () => { if (reloj.current && fallidos.current > 0) void revisaRef.current(); };
     window.addEventListener("online", alVolver);

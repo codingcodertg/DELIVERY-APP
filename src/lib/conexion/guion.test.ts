@@ -20,7 +20,7 @@ function monta(red: { version: () => unknown; fichero: () => { status: number } 
   const oyentes: Record<string, (ev: unknown) => void> = {};
   const head = new Nodo("HEAD"), body = new Nodo("BODY");
   let propio = false;
-  const d = { head, body, documentElement: { lang: "es" }, createElement: (t: string) => new Nodo(t.toUpperCase()), querySelector: () => (propio ? {} : null) };
+  const d = { head, body, documentElement: { lang: "es" }, createElement: (t: string) => new Nodo(t.toUpperCase()), getElementsByTagName: () => head.hijos, querySelector: () => (propio ? {} : null) };
   const w = { recargas: 0, location: { reload: () => { w.recargas++; } }, addEventListener: (t: string, f: (ev: unknown) => void) => { oyentes[t] = f; } } as unknown as Ventana & { location: unknown };
   const almacen = new Map<string, string>();
   const pedidos: string[] = [];
@@ -36,7 +36,12 @@ function monta(red: { version: () => unknown; fichero: () => { status: number } 
     oyentes.error({ target: s });
     return s;
   };
-  return { w, head, body, pedidos, rompe, ponPropio: (v: boolean) => { propio = v; } };
+  const aMedias = () => {
+    const s = new Nodo("SCRIPT"); s.src = "https://x/_next/static/chunks/main.js"; head.appendChild(s);
+    oyentes.error({ target: w, filename: s.src, error: new SyntaxError("Unexpected end of input") });
+    return s;
+  };
+  return { w, head, body, pedidos, rompe, aMedias, ponPropio: (v: boolean) => { propio = v; } };
 }
 const BIEN = { versions: { deliveries: "1" } };
 
@@ -71,6 +76,13 @@ describe("el guion de arranque", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(p.pedidos.filter((u) => u !== "/api/version")).toHaveLength(5);
     expect(p.w.recargas).toBe(0);
+  });
+  it("uno que llegó a medias también se cambia por otro", async () => {
+    const p = monta({ version: () => BIEN, fichero: () => ({ status: 200 }) });
+    const mala = p.aMedias();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(p.head.hijos).toHaveLength(1);
+    expect(p.head.hijos[0]).not.toBe(mala);
   });
   it("las etiquetas de webpack las reintenta otro", async () => {
     const p = monta({ version: () => BIEN, fichero: () => ({ status: 200 }) });
