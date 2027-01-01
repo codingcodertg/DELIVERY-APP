@@ -7,16 +7,21 @@
 --   1. Renglón 41 del Notification Center, «Automatic app report», con una celda (admin) reservada a las mismas personas que
 --      el renglón 24 (471). Esa celda es la única lista: quien está en ella los ve y recibe el aviso. Solo campana.
 --   2. Política RESTRICTIVE de lectura: una solicitud automática (sin autor y con `device.automatico`) la lee solo quien esté
---      en esa celda. Las que escriben las personas no cambian. Como un UPDATE con filtro necesita leer, tampoco la atiende otro.
---   3. Disparador al insertar una automática: un aviso en la campana que lleva a «Solicitudes de ayuda».
+--      en esa celda, y otra igual para cambiarla. Las que escriben las personas no cambian.
+--   3. La misma regla en las funciones que trabajan por id: can_see_help_request (126: el hilo y sus leídos) y
+--      delete_help_request / restore_help_request (262). Lo añadido va marcado «-- 478».
+--      ANTES DE APLICAR: comparar las tres con su definición VIVA; aquí parten de la 126 y la 262.
+--   4. Disparador al insertar una automática: un aviso en la campana que lleva a «Solicitudes de ayuda».
 --
--- Qué NO hace: no toca las políticas que ya hay, ni crea correos ni push, ni toca roles de conexión.
+-- Qué NO hace: no toca las políticas que ya hay ni el cubo de adjuntos (una automática no lleva), ni crea correos ni push, ni toca roles de conexión.
 --
 -- ORDEN: antes o después de publicar la web, da igual. Se puede repetir (no pisa una celda ya cambiada a mano).
 -- PARA APLICARLA: con el plan de RLS aprobado (CLAUDE.md), y probarla después con un admin que NO esté en la celda.
 -- Para deshacer:
 --   drop trigger if exists avisa_ayuda_automatica on public.help_requests; drop function if exists public.avisa_ayuda_automatica();
---   drop policy if exists "help_requests automaticas" on public.help_requests; drop function if exists public.atiende_ayuda_automatica();
+--   volver a crear can_see_help_request, delete_help_request y restore_help_request sin lo marcado «-- 478»; y después:
+--   drop policy if exists "help_requests automaticas" on public.help_requests; drop policy if exists "help_requests automaticas cambio" on public.help_requests;
+--   drop function if exists public.atiende_ayuda_automatica();
 --   delete from public.avisos_config where fila = 41; delete from public.schema_migrations where name = '478_ayuda_automatica_solo_para_uno.sql';
 
 set local lock_timeout = '5s';
@@ -49,6 +54,60 @@ drop policy if exists "help_requests automaticas" on public.help_requests;
 create policy "help_requests automaticas" on public.help_requests as restrictive for select to authenticated
   using (user_id is not null or device is null or not (device ? 'automatico') or (select public.atiende_ayuda_automatica()));
 
+drop policy if exists "help_requests automaticas cambio" on public.help_requests;
+create policy "help_requests automaticas cambio" on public.help_requests as restrictive for update to authenticated
+  using (user_id is not null or device is null or not (device ? 'automatico') or (select public.atiende_ayuda_automatica()));
+
+create or replace function public.can_see_help_request(rid uuid)
+  returns boolean language sql stable security definer set search_path = public as $$
+  select (coalesce(public.is_admin(), false)
+      or exists (select 1 from public.help_requests r where r.id = rid and r.user_id = auth.uid()))
+     and (public.atiende_ayuda_automatica() or not exists ( -- 478
+       select 1 from public.help_requests r where r.id = rid and r.user_id is null and r.device ? 'automatico')); -- 478
+$$;
+revoke execute on function public.can_see_help_request(uuid) from public, anon;
+grant execute on function public.can_see_help_request(uuid) to authenticated;
+
+create or replace function public.delete_help_request(p_id uuid)
+  returns timestamptz language plpgsql security definer set search_path = public as $$
+declare
+  s      public.help_requests%rowtype;
+  cuando timestamptz;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in to remove a help request' using errcode = '42501';
+  end if;
+  select * into s from public.help_requests r where r.id = p_id for update;
+  if not found or not (coalesce(public.is_admin(), false) or coalesce(s.user_id = auth.uid(), false))
+     or (s.user_id is null and coalesce(s.device ? 'automatico', false) and not public.atiende_ayuda_automatica()) then -- 478
+    raise exception 'Help request not found, or it is not yours to remove' using errcode = '42501';
+  end if;
+  if s.deleted_at is not null then return s.deleted_at; end if;
+  update public.help_requests set deleted_at = now(), deleted_by = auth.uid()
+   where id = p_id returning deleted_at into cuando;
+  return cuando;
+end $$;
+
+create or replace function public.restore_help_request(p_id uuid)
+  returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  s public.help_requests%rowtype;
+begin
+  if auth.uid() is null or not coalesce(public.is_admin(), false) then
+    raise exception 'Only an admin can restore a removed help request' using errcode = '42501';
+  end if;
+  select * into s from public.help_requests r where r.id = p_id for update;
+  if not found
+     or (s.user_id is null and coalesce(s.device ? 'automatico', false) and not public.atiende_ayuda_automatica()) then -- 478
+    raise exception 'Help request not found' using errcode = '42501';
+  end if;
+  if s.deleted_at is null then return false; end if;
+  update public.help_requests set deleted_at = null, deleted_by = null, deleted_by_name = null where id = p_id;
+  return true;
+end $$;
+revoke execute on function public.delete_help_request(uuid), public.restore_help_request(uuid) from public, anon;
+grant  execute on function public.delete_help_request(uuid), public.restore_help_request(uuid) to authenticated;
+
 create or replace function public.avisa_ayuda_automatica()
   returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -73,13 +132,18 @@ begin
   if not exists (select 1 from public.avisos_config_celdas where fila = 41 and columna = 'admin' and cardinality(solo_para) > 0) then
     raise exception '478: el renglon 41 no quedo reservado a nadie';
   end if;
-  if not exists (select 1 from pg_policy where polrelid = 'public.help_requests'::regclass and polname = 'help_requests automaticas' and not polpermissive) then
-    raise exception '478: falta la politica';
+  if (select count(*) from pg_policy where polrelid = 'public.help_requests'::regclass and polname like 'help\_requests automaticas%' and not polpermissive) <> 2 then
+    raise exception '478: faltan las politicas';
   end if;
   if not (select relrowsecurity from pg_class where oid = 'public.help_requests'::regclass) then raise exception '478: help_requests no lleva RLS'; end if;
-  if has_function_privilege('anon', 'public.atiende_ayuda_automatica()', 'execute') then raise exception '478: anon puede ejecutar la funcion'; end if;
+  if has_function_privilege('anon', 'public.atiende_ayuda_automatica()', 'execute') or has_function_privilege('anon', 'public.can_see_help_request(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.delete_help_request(uuid)', 'execute') or has_function_privilege('anon', 'public.restore_help_request(uuid)', 'execute') then
+    raise exception '478: anon puede ejecutar alguna de las funciones';
+  end if;
+  -- La lista de quien los atiende no se cambia desde el navegador.
+  if has_column_privilege('authenticated', 'public.avisos_config_celdas', 'solo_para', 'update') then raise exception '478: solo_para queda abierta al navegador'; end if;
 end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('478_ayuda_automatica_solo_para_uno.sql', '1421765da23d2f398a1e982e4e9b455d6f3e1876a443fae640f0c617e4069388') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('478_ayuda_automatica_solo_para_uno.sql', '26d43e3689673270edbddd07567c0dcdde0a42bdbfa964c89831f74ba71bd375') on conflict (name) do nothing;
