@@ -55298,7 +55298,7 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 
 El dueño: «quiero que haya un icono que se note pero igual pequeño cuando la orden tenga alguna nota ligada a ella»; «todos esos botones los quiero en un solo botón que es de acciones»; «todo esto en un solo row»; «no solo 1 sino máximo 29… en el tercer puesto pon lo de adjuntar archivo».
 
-- **Gestor de Rutas:** junto al número de la parada sale una nota ámbar si la orden tiene una nota escrita por alguien. Al pasar por encima se lee; al pulsarla se abre la orden. Las líneas que apunta la app al partir o pasar a relevo no cuentan (`lib/notas-de-la-orden`).
+- **Gestor de Rutas:** junto al número de la parada sale una nota ámbar si la orden tiene una nota escrita por alguien. Es un botón con borde (1.723.0): al pulsarlo sale la nota ahí mismo, y desde ella se abre la orden. Las líneas que apunta la app al partir o pasar a relevo no cuentan (`lib/notas-de-la-orden`).
 - **Cabecera de la ficha:** reprogramar, pedir para hoy, editar cargas, relevo, cambio / regreso y «Hablar de esto» están en «Acciones ▾», arriba a la derecha, en el renglón del número; «Ver detalles» va en el de las pastillas. El del pie abre la misma lista. Lo que informa sigue a la vista: la pastilla del relevo, en qué quedó la solicitud y un regreso activo. El chofer no cambia.
 - **Ubicación:** «Navegar» (pregunta Google Maps o Waze), «Ver en el mapa» y «Copiar enlace» van en un renglón.
 - **Fotos del material, en la oficina:** «Tomar fotos», «Galería» y «Adjuntar archivo», con un máximo de 29 fotos por orden; las que no caben se dicen. El chofer sigue sin tope (D-726) y con sus tres opciones (D-637).

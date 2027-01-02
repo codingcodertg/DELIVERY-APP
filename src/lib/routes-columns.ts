@@ -596,6 +596,9 @@ export function anchoDelNumeroDeParada(guardado: number): number {
   return Math.max(guardado, ANCHO_FIJO_DE_PARADAS._n);
 }
 
+/** Con el botón de nota en alguna parada, lo que hace falta para que quepa en el renglón del número y no suba el alto de la fila. */
+export const anchoConNota = (ancho: number, hayNota: boolean): number => (hayNota ? Math.max(ancho, 111) : ancho);
+
 /** Lo menos que mide la de las acciones, por la misma razón: más estrecha, sus botones se salen encima de la columna de al lado. */
 export const anchoDeLasAcciones = (guardado: number): number => Math.max(guardado, ANCHO_FIJO_DE_PARADAS._acciones);
 

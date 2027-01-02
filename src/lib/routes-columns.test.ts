@@ -281,7 +281,7 @@ describe("la página del Gestor", () => {
     expect(pagina.split("<td colSpan={columnasDeParadas}").length - 1).toBe(1);
     // Desde D-444 la fila P pinta sus columnas (una orden por fila): quedan las Base y «otra carga».
     expect(pagina.split("<td colSpan={colsParadas.length}").length - 1).toBe(3); // 367: + la fila R
-    expect(pagina).toContain('width: ["_n", "_factura", "_cuenta", ...colsParadas.map((c) => c.key), "_acciones"].reduce((sum, k) => sum + anchoDeParada(k), 0)');
+    expect(pagina).toContain('width: anchoDelNumero(u.key) + ["_factura", "_cuenta", ...colsParadas.map((c) => c.key), "_acciones"].reduce((sum, k) => sum + anchoDeParada(k), 0)');
   });
   it("D-410: los anchos de paradas van por CLAVE, en la llave nueva, sembrada antes de que el hook la lea", () => {
     expect(pagina).toContain("const stopCols = useColWidthMap(LLAVE_DE_ANCHOS_DE_PARADAS, 100);");
