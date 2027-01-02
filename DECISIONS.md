@@ -55308,3 +55308,7 @@ El dueño: «quiero que haya un icono que se note pero igual pequeño cuando la 
 El dueño: la pantalla de error se quedaba puesta al perder internet y hacían falta muchos clics. Decisión: se pregunta a dos proveedores independientes y a nuestro sitio; manda nuestro sitio, y basta un proveedor para saber que hay internet. Un trozo que no baja se reintenta antes de dar error, y nunca se recarga sin que el sitio haya contestado. El freno de recargas es por falla (2 por trozo, 1 por lo demás, 4 en total en 10 min), más una del guion de arranque si un fichero ya no existe.
 
 Una falla de la app, un servidor caído más de un minuto o un trozo que no se recupera crean una solicitud de ayuda automática, sin autor y sin correo. Nunca por falta de internet. Time Tracker tiene su propio `error.tsx` dentro del layout para que el reloj no se desmonte. Las reglas de pago no cambian.
+
+## D-NEXT · Una ruta que no cambió se pide a Google una vez al día (2027-01-01)
+
+El dueño aprobó bajar las llamadas de pago. La clave de `route_opt_cache` llevaba la hora y ahora lleva el día de Texas, y lo guardado vale ese día. Si cambia una parada, el orden, la fecha o la hora de salida, la clave cambia y se vuelve a pedir. A cambio, las horas de llegada de una ruta sin cambios usan el tráfico de cuando se midió, no el de cada hora. La purga diaria (lo de más de 1 día) no cambia.

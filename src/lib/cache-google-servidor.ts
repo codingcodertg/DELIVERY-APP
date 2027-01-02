@@ -89,7 +89,7 @@ export function guardaPlaces(clave: string, places: unknown): Promise<void> {
   return guardaFila("places_cache", "cache_key", clave, places);
 }
 
-// ---- Optimización de rutas (60 minutos) ----
+// ---- Optimización de rutas (el día entero) ----
 
 export function leeRutaOptimizada<T>(clave: string): Promise<T | null> {
   return leeFresca<T>("route_opt_cache", "cache_key", clave, TTL_RUTA_OPT_MS);

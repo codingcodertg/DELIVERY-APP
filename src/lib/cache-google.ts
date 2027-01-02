@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isoInTZ } from "@/lib/utils";
 
 // ============================================================
 // Caché de las llamadas de pago a Google Maps Platform — las partes PURAS: cómo se
@@ -15,8 +16,8 @@ const DIA_MS = 24 * HORA_MS;
 
 /** Caché de lugares del mercado: 7 días, compartida por todos. */
 export const TTL_PLACES_MS = 7 * DIA_MS;
-/** Caché de rutas optimizadas: 60 minutos (el tráfico cambia). */
-export const TTL_RUTA_OPT_MS = HORA_MS;
+/** Caché de rutas: el día entero. La clave ya lleva el día de Texas, así que al día siguiente se vuelve a medir. */
+export const TTL_RUTA_OPT_MS = DIA_MS;
 /** Caché de distancia entre dos direcciones: 30 días. */
 export const TTL_DISTANCIA_MS = 7 * DIA_MS;
 
@@ -51,19 +52,19 @@ export interface ParadaParaClave {
   lng: number;
 }
 
-/** Hora (en horas desde 1970) en la que se mide el tráfico: la clave de ruta cambia cada hora. */
-export function cubetaDeHora(ahora: number = Date.now()): number {
-  return Math.floor(ahora / HORA_MS);
+/** Día de Texas en el que se mide: una ruta que no cambió se pide a Google una sola vez al día. */
+export function cubetaDelDia(ahora: number = Date.now()): string {
+  return isoInTZ(new Date(ahora));
 }
 
-/** Clave de una optimización de ruta: paradas en orden, opciones, fecha y cubeta de hora. */
+/** Clave de una optimización de ruta: paradas en orden, opciones, fecha y día en que se mide. */
 export function claveDeRuta(p: {
   paradas: readonly ParadaParaClave[];
   roundtrip: boolean;
   dateISO: string | null;
   trafficOptimal: boolean;
   optimize: boolean;
-  cubeta: number;
+  cubeta: string;
   /** La hora de salida del día (360), solo si se cambió: sin ella, la clave de siempre. */
   salidaMin?: number | null;
 }): string {
