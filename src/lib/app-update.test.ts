@@ -193,8 +193,10 @@ describe("AppUpdateBanner feeds shouldSoftReload", () => {
     expect(recarga.indexOf('new Event("rtg:before-reload")')).toBeLessThan(recarga.indexOf("window.location.reload()"));
     const i = code.indexOf("if (!go) return;");
     expect(i).toBeGreaterThan(-1);
-    expect(code.indexOf("reloadNow();", i)).toBeGreaterThan(i);
-    expect(code.slice(0, i)).not.toContain("reloadNow();");
+    expect(code.indexOf("reloadSola();", i)).toBeGreaterThan(i);
+    expect(code.slice(0, i)).not.toMatch(/reload(?:Now|Sola)\(\);/);
+    // La que decide la app vuelve a mirar si hay algo a medias DESPUÉS de esperar al sitio.
+    expect(recarga.replace(/\r\n/g, "\n")).toContain("await esperaAlSitio();\n  if (paginaLibre()) recarga();");
   });
 });
 

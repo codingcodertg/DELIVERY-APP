@@ -5,7 +5,7 @@ import { APP_VERSIONS } from "@/lib/app-versions";
 import { appForPath } from "@/lib/app-for-path";
 import { dispositivoDeEsteNavegador } from "@/lib/ayuda-ubicacion";
 import { enAppDeEscritorio } from "@/lib/desktop-shell";
-import { identidadDeLaCookie } from "@/lib/identidad-de-la-pestana";
+import { claveDeLaSesion, identidadDeLaCookie } from "@/lib/identidad-de-la-pestana";
 import { huellaDelDiagnostico, limpiaDiagnostico, rutaSinFichas, TOPES, type Diagnostico, type TipoDeDiagnostico } from "./informe";
 import type { Sonda } from "./reglas";
 
@@ -29,10 +29,8 @@ const DEMO = process.env.NEXT_PUBLIC_LOCAL_MODE === "true" ? "demo" : null;
 /** De quién es la sesión, sin ir a la red. `null` si no hay o no se sabe. */
 export function quienSoy(): string | null {
   if (DEMO) return DEMO;
-  try {
-    const clave = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`;
-    return identidadDeLaCookie(document.cookie, clave) ?? null;
-  } catch { return null; }
+  const clave = claveDeLaSesion();
+  return clave ? identidadDeLaCookie(document.cookie, clave) ?? null : null;
 }
 
 function lee<T>(clave: string, vacio: T): T {

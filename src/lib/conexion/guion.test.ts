@@ -26,7 +26,7 @@ function monta(red: { version: () => unknown; fichero: () => { status: number } 
   const pedidos: string[] = [];
   const fetch = async (url: string) => {
     pedidos.push(url);
-    if (url === "/api/version") return { json: async () => red.version() };
+    if (url === "/api/version") { const v = red.version(); return { status: v === NUESTRO_404 ? 404 : 200, headers: { get: () => (v === NUESTRO_404 ? "none" : null) }, json: async () => v }; }
     const { status } = red.fichero();
     return { status, ok: status === 200, arrayBuffer: async () => new ArrayBuffer(1) };
   };
@@ -43,6 +43,8 @@ function monta(red: { version: () => unknown; fichero: () => { status: number } 
   };
   return { w, head, body, pedidos, rompe, aMedias, ponPropio: (v: boolean) => { propio = v; } };
 }
+/** El dominio de las tarjetas: /api/version no existe, pero quien contesta es nuestro sitio. */
+const NUESTRO_404 = "404";
 const BIEN = { versions: { deliveries: "1" } };
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -63,6 +65,12 @@ describe("el guion de arranque", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(p.body.hijos).toHaveLength(0);
     expect(p.w.recargas).toBe(0);
+  });
+  it("en el dominio de las tarjetas nuestra 404 también es el sitio contestando", async () => {
+    const p = monta({ version: () => NUESTRO_404, fichero: () => ({ status: 200 }) });
+    p.rompe();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(p.head.hijos).toHaveLength(1);
   });
   it("si ya no existe recarga UNA vez, no en bucle", async () => {
     const p = monta({ version: () => BIEN, fichero: () => ({ status: 404 }) });

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // La base, la sesión y el límite son dobles: aquí no se toca nada de verdad.
@@ -51,6 +53,20 @@ describe("POST /api/diagnostico", () => {
     estado.alInsertar = { code: "23505", message: "dup" };
     expect(await manda(cuerpo())).toMatchObject({ status: 200, estado: "repetida" });
   });
+  it("la fila cabe en la tabla de verdad (120, 258 y 262), y la segunda choca por el id", async () => {
+    await manda(cuerpo({ mensaje: "m".repeat(5000), pila: "p ".repeat(3000), dispositivo: { tipo: "computadora", ancho: 1400 } }));
+    const lee = (f: string) => readFileSync(`supabase/migrations/${f}`, "utf8").split("\r\n").join("\n");
+    const corta = (sql: string, desde: string, hasta: string) => { const i = sql.indexOf(desde); expect(i, desde).toBeGreaterThan(-1); return sql.slice(i, sql.indexOf(hasta, i) + hasta.length); };
+    const db = new PGlite();
+    await db.exec(["create table public.profiles (id uuid primary key);",
+      corta(lee("120_help_requests.sql"), "create table if not exists public.help_requests", ");\n"),
+      corta(lee("258_ayuda_ubicacion_clara.sql"), "alter table public.help_requests", ";"), corta(lee("258_ayuda_ubicacion_clara.sql"), "do $limites$", "end $limites$;"),
+      corta(lee("262_ayuda_eliminar_solicitud.sql"), "alter table public.help_requests", ";"), corta(lee("262_ayuda_eliminar_solicitud.sql"), "do $limites$", "end $limites$;")].join("\n"));
+    const inserta = () => db.query("insert into public.help_requests (" + Object.keys(estado.filas[0]).join(", ") + ") select " + Object.keys(estado.filas[0]).map((c) => `r.${c}`).join(", ")
+      + " from jsonb_populate_record(null::public.help_requests, $1::jsonb) r returning status", [JSON.stringify(estado.filas[0])]);
+    expect((await inserta()).rows).toEqual([{ status: "pendiente" }]);
+    await expect(inserta()).rejects.toMatchObject({ code: "23505" });
+  }, 30_000);
   it("de otra persona: 409 y nada escrito", async () => {
     expect((await manda(cuerpo({ usuario: "u2" }))).status).toBe(409);
     expect((await manda(cuerpo({ usuario: undefined }))).status).toBe(409);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bar, pill, reloadNow } from "@/components/AppUpdateBanner";
+import { Bar, pill, reloadNow, reloadSola } from "@/components/AppUpdateBanner";
 import { markSoftReload, softReloadTried, type VersionInfo } from "@/lib/app-update";
 import { vigila } from "@/lib/atras-android/pagina";
 import { pestanaTapada } from "@/lib/identidad-de-la-pestana";
@@ -50,7 +50,7 @@ export function ActualizaConLasDemas() {
         if (!vieja || softReloadTried(marca)) { suelta(); return; }
         if (!momento()) { setEspera(true); luego(CADA_MS); return; }   // pudo cambiar mientras contestaba
         markSoftReload(marca);
-        reloadNow();
+        reloadSola();
       } catch {
         luego(CADA_MS * 10);
       } finally { preguntando = false; }

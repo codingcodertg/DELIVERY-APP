@@ -1,3 +1,5 @@
+import { NUESTRA_CABECERA } from "./reglas";
+
 /**
  * El guion de arranque, para `<head>` (2027-01-01). Hace dos cosas que no pueden esperar a que cargue la app:
  *
@@ -35,7 +37,7 @@ w.__rtgFranja=function(estado){
 var faltan=[],veces={},fallidos=0,reloj=null;
 function contesta(si,no){
   var c=new AbortController(),t=setTimeout(function(){c.abort();},6000);
-  fetch('/api/version',{cache:'no-store',credentials:'omit',signal:c.signal}).then(function(r){return r.json();}).then(function(j){clearTimeout(t);if(j&&j.versions)si();else no();}).catch(function(){clearTimeout(t);no();});
+  fetch('/api/version',{cache:'no-store',credentials:'omit',signal:c.signal}).then(function(r){return r.status<500&&r.headers.get('${NUESTRA_CABECERA}')?{versions:1}:r.json();}).then(function(j){clearTimeout(t);if(j&&j.versions)si();else no();}).catch(function(){clearTimeout(t);no();});
 }
 function pon(x){
   fetch(x.url,{cache:'reload'}).then(function(r){

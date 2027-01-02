@@ -1,5 +1,5 @@
 // Las tres preguntas a la red (reglas en `reglas.ts`). No llevan nada de nadie: ni cookies, ni de dónde vienen, ni parámetros.
-import { esNuestraVersion, PROVEEDORES, TOPE_DE_SONDA_MS, type QuienContesta, type Sonda, type Sondeo } from "./reglas";
+import { esNuestraVersion, NUESTRA_CABECERA, PROVEEDORES, TOPE_DE_SONDA_MS, type QuienContesta, type Sonda, type Sondeo } from "./reglas";
 
 /** El `fetch` del navegador tal como venía: el que envuelve `trozos.ts` avisa de los fallos, y preguntarle daría vueltas. */
 const fetchDeVerdad: typeof fetch | null = typeof window === "undefined" ? null : window.fetch.bind(window);
@@ -23,6 +23,7 @@ async function sonda(quien: QuienContesta, pide: (senal: AbortSignal) => Promise
 export function sondeaElSitio(): Promise<Sonda> {
   return sonda("sitio", async (signal) => {
     const res = await fetchDeVerdad!("/api/version", { cache: "no-store", credentials: "omit", signal });
+    if (res.status < 500 && res.headers.has(NUESTRA_CABECERA)) return { r: "ok", http: res.status };
     if (!res.ok) return { r: "fallo", http: res.status };
     return { r: esNuestraVersion(await res.json().catch(() => null)) ? "ok" : "raro", http: res.status };
   });

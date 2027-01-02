@@ -33,6 +33,12 @@ export function recargaPorFalla(huella: string): boolean {
   return true;
 }
 
+/** La que decide la app (una versión nueva): si mientras se esperaba al sitio alguien se puso a escribir, no se recarga. */
+export async function recargaSolaCuandoConteste(): Promise<void> {
+  await esperaAlSitio();
+  if (paginaLibre()) recarga();
+}
+
 let pedida = false;
 /** La de los botones. Sin conexión no se va de la página: la franja lo dice y recarga sola en cuanto el sitio contesta. */
 export async function recargaCuandoConteste(): Promise<void> {

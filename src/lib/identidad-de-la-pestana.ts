@@ -22,6 +22,11 @@ import { isPublicPath } from "@/lib/route-guard";
 /** Un id, `null` sin sesión, `undefined` si no se pudo leer (entonces no se decide nada). */
 export type Identidad = string | null | undefined;
 
+/** La cookie de sesión de supabase-js, por el proyecto (`sb-<ref>-auth-token`). */
+export function claveDeLaSesion(): string | null {
+  try { return `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`; } catch { return null; }
+}
+
 export function identidadDeLaCookie(cookies: string, clave: string): Identidad {
   const trozos: { n: number; valor: string }[] = [];
   for (const c of cookies.split(/;\s*/)) {

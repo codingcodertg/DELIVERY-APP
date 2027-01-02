@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePrefs } from "@/lib/prefs";
 import { APP_VERSIONS, type AppKey } from "@/lib/app-versions";
-import { recargaCuandoConteste } from "@/lib/conexion/recarga";
+import { recargaCuandoConteste, recargaSolaCuandoConteste } from "@/lib/conexion/recarga";
 import { EVENTO_MIRA_LA_VERSION, avisaALasDemas } from "@/lib/pestanas-juntas";
 import {
   APK_DOWNLOAD_URL,
@@ -144,7 +144,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
       // Recorded before reloading: if the page comes back still stale for this same
       // version, it must not reload again — the banner's button stays instead.
       markSoftReload(served);
-      reloadNow();
+      reloadSola();
     };
     attemptRef.current = attempt;
     // Coming back to the tab is NOT a reason to reload: it counts as activity, so the idle
@@ -168,7 +168,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
     const intenta = () => {
       if (!safeToReload(document) && Date.now() - desde < ESPERA_MAXIMA_OBLIGATORIA_MS) return;
       markSoftReload(served);
-      reloadNow();
+      if (safeToReload(document)) reloadSola(); else reloadNow();
     };
     intenta();
     const id = setInterval(intenta, 10_000);
@@ -237,6 +237,8 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 export function reloadNow() {
   void recargaCuandoConteste();
 }
+/** La que no pidió nadie con un clic: no se lleva lo que alguien empezara a escribir mientras no había red. */
+export const reloadSola = () => void recargaSolaCuandoConteste();
 
 export const pill: React.CSSProperties = {
   background: "rgba(255,255,255,.22)", color: "#fff", textDecoration: "none",

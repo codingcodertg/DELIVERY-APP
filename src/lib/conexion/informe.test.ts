@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { queHacerCon } from "./envio";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { queHacerCon, quienSoy } from "./envio";
 import { huellaDelDiagnostico, limpiaDiagnostico, rutaSinFichas, textoDelDiagnostico, TOPES } from "./informe";
 
 const AHORA = Date.parse("2027-01-01T18:00:00Z");
@@ -41,6 +41,19 @@ describe("el diagnóstico", () => {
     expect(h({})).not.toBe(h({ mensaje: "otra cosa" }));
     expect(h({ tipo: "servidor" })).toBe(h({ tipo: "servidor", ruta: "/b", mensaje: "z" }));
     expect(rutaSinFichas("/timetracker/team")).toBe("/timetracker/team");
+  });
+});
+
+describe("de quién es", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("el mismo id que ve el servidor (el `sub` de la sesión), con la cookie en trozos como la deja Supabase", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+    const id = "3f2b8c1e-1111-4222-8333-444455556666", b64 = (s: string) => Buffer.from(s).toString("base64url");
+    const v = "base64-" + b64(JSON.stringify({ access_token: `x.${b64(JSON.stringify({ sub: id }))}.y` }));
+    vi.stubGlobal("document", { cookie: `a=1; sb-abc-auth-token.0=${v.slice(0, 50)}; sb-abc-auth-token.1=${v.slice(50)}` });
+    expect(quienSoy()).toBe(id);
+    vi.stubGlobal("document", { cookie: "a=1" });
+    expect(quienSoy()).toBeNull();
   });
 });
 

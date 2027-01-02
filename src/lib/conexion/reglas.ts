@@ -42,6 +42,9 @@ export function esNuestraVersion(cuerpo: unknown): boolean {
   return !!v && typeof v === "object" && typeof (v as Record<string, unknown>).deliveries === "string";
 }
 
+/** Va en todas las respuestas del sitio (`next.config.mjs`), también en las de la tarjeta y la invitación, donde /api/version no existe. */
+export const NUESTRA_CABECERA = "x-permitted-cross-domain-policies";
+
 // ---- Qué clase de error es ---------------------------------------------------------------------------------------
 
 /**
