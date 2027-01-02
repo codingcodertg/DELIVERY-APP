@@ -622,7 +622,9 @@ table.orders.tabla-de-paradas thead .th-filter-btn { flex: none; padding: 2px 3p
 .panel-de-nota p { margin: 8px 0 0; white-space: pre-line; }
 .panel-de-nota-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* En una columna estrecha (el teléfono, o si la encogen) el botón baja de renglón en vez de cortar el «P3». */
-table.orders.tabla-de-paradas tbody td:has(> .boton-de-nota-caja) { white-space: normal !important; }
+table.orders.tabla-de-paradas tbody td:has(> .boton-de-nota-caja) { white-space: normal !important; padding-right: 0; }
+/* En el teléfono la tabla ya se desplaza de lado: la columna puede ser más ancha y el botón queda en el renglón del número. */
+@media (max-width: 640px) { table.orders.tabla-de-paradas:has(.boton-de-nota-caja) col:first-child { width: 140px !important; } }
 .acciones-de-parada { display: flex; gap: 3px; justify-content: flex-end; align-items: center; }
 /* Una fila ya HECHA (D-459): recogida o entregada, sigue en la lista de su chofer, apagada y sin controles. El verde es
    el de `row-done`; la entrega de una orden recogida y aún en camino va sin verde, en gris. */
