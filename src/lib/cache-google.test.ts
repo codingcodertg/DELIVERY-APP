@@ -7,7 +7,7 @@ import {
   claveDeRuta,
   clavePlaces,
   clavePorPar,
-  cubetaDeHora,
+  cubetaDelDia,
   estaVigente,
   hashClave,
 } from "@/lib/cache-google";
@@ -65,7 +65,7 @@ describe("claveDeRuta", () => {
     { id: "a", lat: 26.2034561, lng: -98.2301234 },
     { id: "b", lat: 26.1900001, lng: -97.7000009 },
   ];
-  const base = { paradas, roundtrip: false, dateISO: "2026-11-16", trafficOptimal: false, optimize: true, cubeta: 500 };
+  const base = { paradas, roundtrip: false, dateISO: "2026-11-16", trafficOptimal: false, optimize: true, cubeta: "2026-11-16" };
 
   it("redondea las coordenadas a 5 decimales: diferencias en el sexto no cambian la clave", () => {
     const movida = paradas.map((s) => ({ ...s, lat: s.lat + 0.0000001 }));
@@ -78,38 +78,40 @@ describe("claveDeRuta", () => {
   it("el orden de las paradas importa", () => {
     expect(claveDeRuta({ ...base, paradas: [paradas[1], paradas[0]] })).not.toBe(claveDeRuta(base));
   });
-  it("cambian las opciones, la fecha y la hora", () => {
+  it("cambian las opciones, la fecha y el día en que se mide", () => {
     const k = claveDeRuta(base);
     expect(claveDeRuta({ ...base, roundtrip: true })).not.toBe(k);
     expect(claveDeRuta({ ...base, trafficOptimal: true })).not.toBe(k);
     expect(claveDeRuta({ ...base, optimize: false })).not.toBe(k);
     expect(claveDeRuta({ ...base, dateISO: "2026-11-17" })).not.toBe(k);
-    expect(claveDeRuta({ ...base, cubeta: 501 })).not.toBe(k);
+    expect(claveDeRuta({ ...base, cubeta: "2026-11-17" })).not.toBe(k);
   });
   it("es un hash SHA-256 de 64 caracteres", () => {
     expect(claveDeRuta(base)).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
-describe("cubetaDeHora", () => {
-  it("cambia cada hora y se mantiene dentro de la misma hora", () => {
-    const inicio = 1_700_000_000_000 - (1_700_000_000_000 % HORA);
-    expect(cubetaDeHora(inicio)).toBe(cubetaDeHora(inicio + HORA - 1));
-    expect(cubetaDeHora(inicio + HORA)).toBe(cubetaDeHora(inicio) + 1);
+describe("cubetaDelDia", () => {
+  it("es la misma todo el día de Texas, también cuando en UTC ya es mañana", () => {
+    expect(cubetaDelDia(Date.parse("2027-01-04T06:00:00Z"))).toBe("2027-01-04");
+    expect(cubetaDelDia(Date.parse("2027-01-05T05:59:59Z"))).toBe("2027-01-04");
+  });
+  it("cambia a la medianoche de Texas: la ruta se vuelve a medir una vez al día", () => {
+    expect(cubetaDelDia(Date.parse("2027-01-05T06:00:00Z"))).toBe("2027-01-05");
   });
 });
 
 describe("estaVigente (TTL)", () => {
   const ahora = Date.parse("2026-11-16T12:00:00.000Z");
-  it("una fila de hace menos del TTL está vigente", () => {
-    expect(estaVigente("2026-11-16T11:30:00.000Z", TTL_RUTA_OPT_MS, ahora)).toBe(true);
+  it("una ruta medida esta mañana sigue valiendo el mismo día", () => {
+    expect(estaVigente("2026-11-15T12:30:00.000Z", TTL_RUTA_OPT_MS, ahora)).toBe(true);
   });
   it("una fila de hace más del TTL ya no vale", () => {
-    expect(estaVigente("2026-11-16T10:30:00.000Z", TTL_RUTA_OPT_MS, ahora)).toBe(false);
+    expect(estaVigente("2026-11-15T11:30:00.000Z", TTL_RUTA_OPT_MS, ahora)).toBe(false);
   });
-  it("los TTL son 7 días (lugares), 60 min (rutas) y 30 días (distancias)", () => {
+  it("los TTL son 7 días (lugares), 1 día (rutas) y 30 días (distancias)", () => {
     expect(TTL_PLACES_MS).toBe(7 * 24 * HORA);
-    expect(TTL_RUTA_OPT_MS).toBe(HORA);
+    expect(TTL_RUTA_OPT_MS).toBe(24 * HORA);
     expect(TTL_DISTANCIA_MS).toBe(7 * 24 * HORA);
   });
   it("a los 7 días exactos ya caduca la lista de lugares", () => {

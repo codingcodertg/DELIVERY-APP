@@ -3,7 +3,7 @@ import { computeRoute, METERS_PER_MILE, type RoutePoint } from "@/lib/google-rou
 
 import { requireUser } from "@/lib/api-auth";
 import { limita, respuesta429 } from "@/lib/rate-limit";
-import { claveDeRuta, cubetaDeHora } from "@/lib/cache-google";
+import { claveDeRuta, cubetaDelDia } from "@/lib/cache-google";
 import { guardaRutaOptimizada, leeRutaOptimizada } from "@/lib/cache-google-servidor";
 
 // ============================================================
@@ -144,14 +144,14 @@ export async function POST(req: Request) {
   const cached = cacheGet(key);
   if (cached) return NextResponse.json({ ...cached, cached: true });
 
-  // Segunda capa: la tabla route_opt_cache (60 min). Misma petición, más la hora: el tráfico cambia cada hora.
+  // Segunda capa: la tabla route_opt_cache (el día entero). Misma petición, más el día de Texas: una ruta que no cambió se paga una vez al día.
   const claveBase = claveDeRuta({
     paradas: stops,
     roundtrip,
     dateISO,
     trafficOptimal: !!body.traffic_optimal,
     optimize,
-    cubeta: cubetaDeHora(),
+    cubeta: cubetaDelDia(),
     salidaMin,
   });
   const persistida = await leeRutaOptimizada<Payload>(claveBase);
@@ -197,7 +197,7 @@ export async function POST(req: Request) {
   try {
     const payload = await viaOSRM(stops, roundtrip, optimize);
     cacheSet(key, payload);
-    // Si Google falló justo ahora, este resultado (sin tráfico) no se guarda 60 min: lo siguiente es volver a intentar Google.
+    // Si Google falló justo ahora, este resultado (sin tráfico) no se guarda para todo el día: lo siguiente es volver a intentar Google.
     if (!googleError) await guardaRutaOptimizada(claveBase, payload);
     // Surfaced so the UI can say the numbers aren't traffic-aware yet.
     return NextResponse.json(googleError ? { ...payload, google_error: googleError } : payload);
