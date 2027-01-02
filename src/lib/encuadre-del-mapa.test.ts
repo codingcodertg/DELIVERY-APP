@@ -135,6 +135,8 @@ describe("los dos mapas pasan por aquí (D-580)", () => {
     expect(vista).toContain("data-centrar-el-mapa");
     expect(vista).toContain("onClick={(e) => { e.stopPropagation(); setRecentrar((n) => n + 1); }}");
     expect(vista).toContain("recentrar={recentrar}");
+    // Encerrado en su mapa: sin esto se asoma encima de las ventanas que se abren sobre el mapa.
+    expect(vista).toContain('isolation: "isolate"');
     expect(readFileSync("src/components/FotoDeLaRuta.tsx", "utf8")).not.toContain("recentrar");
   });
   it("Google: fitBounds recibe los puntos filtrados, no fitTo tal cual", () => {

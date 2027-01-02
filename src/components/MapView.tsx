@@ -46,6 +46,9 @@ export interface MapViewProps {
  * TODOS los mapas de la app (este componente es el único que las pantallas montan), arriba a la derecha, donde ninguno de
  * los dos mapas pone nada suyo (Leaflet tiene el zoom arriba a la izquierda; Google, abajo a la derecha). La foto de la
  * ruta (PNG) monta `LeafletMap` directo y no lo lleva.
+ *
+ * `isolation: isolate`: el botón va en la capa 800 y las ventanas en la 50; sin encerrarlo en su mapa, se asomaba encima
+ * de cualquier ventana abierta sobre el mapa (el dueño, 2027-01-01, en la ventana del PNG).
  */
 export function MapView(props: MapViewProps) {
   const { t } = usePrefs();
@@ -55,7 +58,7 @@ export function MapView(props: MapViewProps) {
   const enPorciento = typeof props.height === "string" && props.height.trim().endsWith("%");
   const dentro = enPorciento ? { ...props, height: "100%" } : props;
   return (
-    <div data-mapa-con-centrar style={{ position: "relative", ...(enPorciento ? { height: props.height } : {}) }}>
+    <div data-mapa-con-centrar style={{ position: "relative", isolation: "isolate", ...(enPorciento ? { height: props.height } : {}) }}>
       {googleMapsEnabled() ? <GoogleMapView {...dentro} recentrar={recentrar} /> : <LeafletMap {...dentro} recentrar={recentrar} />}
       {/* El aspecto, en globals.css (`.mapa-centrar`): con los colores del tema, sin colores a pelo aquí. */}
       <button type="button" className="mapa-centrar" data-centrar-el-mapa aria-label={texto} title={texto}
