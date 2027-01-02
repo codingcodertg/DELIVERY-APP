@@ -127,6 +127,10 @@ drop trigger if exists avisa_ayuda_automatica on public.help_requests;
 create trigger avisa_ayuda_automatica after insert on public.help_requests
   for each row when (new.user_id is null and new.device ? 'automatico') execute function public.avisa_ayuda_automatica();
 
+-- Desde el navegador solo se cambian la campana y el push, como quiso la 387. Quitar el permiso de la tabla quita también el de sus columnas: se vuelve a dar.
+revoke insert, update, delete, references, trigger on public.avisos_config_celdas from authenticated;
+grant update (campana, push) on public.avisos_config_celdas to authenticated;
+
 do $chk$
 begin
   if not exists (select 1 from public.avisos_config_celdas where fila = 41 and columna = 'admin' and cardinality(solo_para) > 0) then
@@ -146,4 +150,4 @@ end $chk$;
 
 notify pgrst, 'reload schema';
 -- @ledger-below
-insert into public.schema_migrations (name, checksum) values ('478_ayuda_automatica_solo_para_uno.sql', '26d43e3689673270edbddd07567c0dcdde0a42bdbfa964c89831f74ba71bd375') on conflict (name) do nothing;
+insert into public.schema_migrations (name, checksum) values ('478_ayuda_automatica_solo_para_uno.sql', 'f29629d824375d8f7b04e71974ccb1d352981fa55f1a7cdb04475666089208fe') on conflict (name) do nothing;
