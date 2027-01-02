@@ -6,10 +6,11 @@ import { describe, expect, it } from "vitest";
 const lee = (f: string) => readFileSync(join(process.cwd(), f), "utf8").replace(/\r\n/g, "\n");
 
 describe("el encabezado de una orden abierta", () => {
-  it("lleva los botones en su propia fila, en cualquier ancho; la orden nueva se queda como estaba", () => {
-    expect(lee("src/components/OrderModal.tsx")).toContain('className={isNew ? "orden-cabecera" : "orden-cabecera orden-cabecera-abierta"}');
+  it("son dos renglones: el número con «Acciones» y la ✕, y las pastillas con «Ver detalles»; la orden nueva se queda como estaba", () => {
+    const ficha = lee("src/components/OrderModal.tsx");
+    expect(ficha).toContain('className={isNew ? "orden-cabecera" : "orden-cabecera orden-cabecera-abierta"}');
+    expect(ficha.split("setShowAllDetails((v) => !v)").length - 1).toBe(1);
     const css = lee("src/app/globals.css");
-    expect(css).toMatch(/\n\.orden-cabecera-abierta \{ flex-wrap: wrap;/);
-    expect(css).toMatch(/\n\.orden-cabecera-abierta > div:first-child \{ flex: 1 1 calc\(100% - 56px\) !important; \}/);
+    expect(css).toMatch(/\n\.orden-cabecera-abierta > div:first-child \{ display: contents; \}/);
+    expect(css).toMatch(/\n\.orden-cabecera-abierta > \.ranura-de-acciones \{ order: 0;/);
   });
-});

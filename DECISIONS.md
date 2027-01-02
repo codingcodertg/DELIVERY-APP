@@ -55299,6 +55299,12 @@ El dueño: «si le marco como entregada que se marque en el dia que estaba progr
 El dueño: «quiero que haya un icono que se note pero igual pequeño cuando la orden tenga alguna nota ligada a ella»; «todos esos botones los quiero en un solo botón que es de acciones»; «todo esto en un solo row»; «no solo 1 sino máximo 29… en el tercer puesto pon lo de adjuntar archivo».
 
 - **Gestor de Rutas:** junto al número de la parada sale una nota ámbar si la orden tiene una nota escrita por alguien. Al pasar por encima se lee; al pulsarla se abre la orden. Las líneas que apunta la app al partir o pasar a relevo no cuentan (`lib/notas-de-la-orden`).
-- **Cabecera de la ficha:** reprogramar, pedir para hoy, editar cargas, relevo, cambio / regreso y «Hablar de esto» están en «Acciones ▾», arriba. El del pie abre la misma lista. Lo que informa sigue a la vista: la pastilla del relevo, en qué quedó la solicitud y un regreso activo. El chofer no cambia.
+- **Cabecera de la ficha:** reprogramar, pedir para hoy, editar cargas, relevo, cambio / regreso y «Hablar de esto» están en «Acciones ▾», arriba a la derecha, en el renglón del número; «Ver detalles» va en el de las pastillas. El del pie abre la misma lista. Lo que informa sigue a la vista: la pastilla del relevo, en qué quedó la solicitud y un regreso activo. El chofer no cambia.
 - **Ubicación:** «Navegar» (pregunta Google Maps o Waze), «Ver en el mapa» y «Copiar enlace» van en un renglón.
 - **Fotos del material, en la oficina:** «Tomar fotos», «Galería» y «Adjuntar archivo», con un máximo de 29 fotos por orden; las que no caben se dicen. El chofer sigue sin tope (D-726) y con sus tres opciones (D-637).
+
+## D-NEXT · La app distingue internet, servidor, trozo y falla (2027-01-01, migración 478 aparte)
+
+El dueño: la pantalla de error se quedaba puesta al perder internet y hacían falta muchos clics. Decisión: se pregunta a dos proveedores independientes y a nuestro sitio; manda nuestro sitio, y basta un proveedor para saber que hay internet. Un trozo que no baja se reintenta antes de dar error, y nunca se recarga sin que el sitio haya contestado. El freno de recargas es por falla (2 por trozo, 1 por lo demás, 4 en total en 10 min), más una del guion de arranque si un fichero ya no existe.
+
+Una falla de la app, un servidor caído más de un minuto o un trozo que no se recupera crean una solicitud de ayuda automática, sin autor y sin correo. Nunca por falta de internet. Time Tracker tiene su propio `error.tsx` dentro del layout para que el reloj no se desmonte. Las reglas de pago no cambian.
