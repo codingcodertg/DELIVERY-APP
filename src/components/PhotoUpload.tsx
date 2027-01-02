@@ -56,6 +56,7 @@ export function PhotoUpload({
   t,
   galeria = false,
   rafaga = false,
+  adjuntar,
   onOcupado,
 }: {
   photos: string[];
@@ -85,6 +86,12 @@ export function PhotoUpload({
    * múltiple, sin `capture`). Manda sobre `galeria`.
    */
   rafaga?: boolean;
+  /**
+   * La ficha de la oficina (D-NEXT): «Una foto» y «Varias fotos» son un solo botón, y el tercer puesto es «📎 Adjuntar
+   * archivo», que abre el selector de los adjuntos de la orden. Con esto las tres opciones quedan a la vista aunque las
+   * fotos estén cargando o llenas: adjuntar no depende de ellas.
+   */
+  adjuntar?: { abrir: () => void; subiendo: boolean };
   /** Avisa mientras hay fotos leyéndose o subiendo, para que quien guarda espere (la entrega no sale sin ellas). */
   onOcupado?: (ocupado: boolean) => void;
 }) {
@@ -95,6 +102,7 @@ export function PhotoUpload({
   const [err, setErr] = useState("");
   const [rafagaAbierta, setRafagaAbierta] = useState(false);
   const [sinCamara, setSinCamara] = useState(false);
+  const [sobraron, setSobraron] = useState(0);
   const ocupadoRef = useRef(onOcupado);
   ocupadoRef.current = onOcupado;
   useEffect(() => { ocupadoRef.current?.(busy); }, [busy]);
@@ -120,6 +128,7 @@ export function PhotoUpload({
     try {
       const room = huecoDeFotos(photos.length, max);
       const picked = [...files].slice(0, room);
+      setSobraron(files.length - picked.length);
       const encoded: string[] = [];
       for (const f of picked) {
         if (!f.type.startsWith("image/")) continue;
@@ -156,7 +165,20 @@ export function PhotoUpload({
 
   return (
     <div>
-      {rafaga && !disabled && !full && (
+      {rafaga && adjuntar && (
+        <div className="foto-opciones" data-opciones-de-foto>
+          <button type="button" className="foto-opcion" data-foto-rafaga onClick={abrirRafaga} disabled={disabled || full || busy}>
+            📷<span>{t("Take photos", "Tomar fotos")}</span>
+          </button>
+          <button type="button" className="foto-opcion" data-foto-galeria onClick={() => galeriaRef.current?.click()} disabled={disabled || full || busy}>
+            🖼<span>{t("Gallery", "Galería")}</span>
+          </button>
+          <button type="button" className="foto-opcion" data-adjuntar-archivo onClick={adjuntar.abrir} disabled={adjuntar.subiendo}>
+            📎<span>{adjuntar.subiendo ? t("Uploading…", "Subiendo…") : t("Attach file", "Adjuntar archivo")}</span>
+          </button>
+        </div>
+      )}
+      {rafaga && !adjuntar && !disabled && !full && (
         <div className="foto-opciones" data-opciones-de-foto>
           <button type="button" className="foto-opcion" data-foto-rafaga onClick={abrirRafaga} disabled={busy}>
             📸<span>{t("Several photos", "Varias fotos")}</span>
@@ -171,7 +193,10 @@ export function PhotoUpload({
       )}
       {rafaga && sinCamara && !full && (
         <div className="hint" data-aviso-sin-camara style={{ marginTop: 0, marginBottom: 8, color: "var(--amber)", fontWeight: 600 }}>
-          ⚠ {t(AVISO_SIN_CAMARA.en, AVISO_SIN_CAMARA.es)}
+          {adjuntar
+            ? <>⚠ {t("The camera can't be opened here. Choose the photos from 🖼 Gallery, or", "Aquí no se puede abrir la cámara. Elija las fotos en 🖼 Galería, o")}{" "}
+                <button type="button" className="btn btn-ghost btn-sm" data-foto-una onClick={() => inputRef.current?.click()}>{t("use the phone's camera", "use la cámara del teléfono")}</button></>
+            : <>⚠ {t(AVISO_SIN_CAMARA.en, AVISO_SIN_CAMARA.es)}</>}
         </div>
       )}
       {rafaga && busy && (
@@ -221,6 +246,7 @@ export function PhotoUpload({
       )}
 
       {err && <div className="hint" style={{ color: "var(--red)" }}>{err}</div>}
+      {sobraron > 0 && <div className="hint" role="status" data-fotos-que-sobraron style={{ color: "var(--amber)", fontWeight: 600 }}>{t(`${sobraron} photo(s) were not added: the maximum is ${max}.`, `${sobraron} foto(s) no se agregaron: el máximo es ${max}.`)}</div>}
       {full && Number.isFinite(max) && <div className="hint">{t(`Maximum ${max} photos.`, `Máximo ${max} fotos.`)}</div>}
       {photos.length === 0 && disabled && <div className="hint">{t("No photos.", "Sin fotos.")}</div>}
 

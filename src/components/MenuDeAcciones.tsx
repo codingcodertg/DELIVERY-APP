@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useCierraAlSalir } from "@/lib/menu-desplegable";
-import { altoDelMenu, colocacionDelMenu, focoAlTeclear } from "@/lib/menu-de-acciones";
+import { altoDelMenu, ANCHO_MENU_ACCIONES, colocacionDelMenu, focoAlTeclear } from "@/lib/menu-de-acciones";
 
 /** Una opción del menú, ya traducida. Qué opciones hay lo decide quien lo usa. */
 export type OpcionDelMenu = {
@@ -78,10 +78,13 @@ export function MenuDeAcciones({
   rotulo,
   opciones,
   className = "btn btn-ghost",
+  desdeLaIzquierda = false,
 }: {
   rotulo: string;
   opciones: readonly OpcionDelMenu[];
   className?: string;
+  /** El borde izquierdo del menú va con el del botón (D-NEXT): un botón a la izquierda de su tarjeta no abre hacia fuera de ella. */
+  desdeLaIzquierda?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [estilo, setEstilo] = useState<CSSProperties>({});
@@ -128,7 +131,7 @@ export function MenuDeAcciones({
     const r = b.getBoundingClientRect();
     const rayas = indiceDeLaRaya(opciones) > 0 ? 1 : 0;
     setEstilo(colocacionDelMenu(
-      { top: r.top, bottom: r.bottom, right: r.right },
+      { top: r.top, bottom: r.bottom, right: desdeLaIzquierda ? r.left + ANCHO_MENU_ACCIONES : r.right },
       { ancho: window.innerWidth, alto: window.innerHeight },
       altoDelMenu(opciones.length, rayas),
     ));

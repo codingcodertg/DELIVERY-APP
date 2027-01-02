@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AccionEnElMenu } from "@/components/AccionEnElMenu";
 import { useConfirm } from "@/lib/confirm";
 import { abreCalendario, fechaPropuesta, motivoObligatorio, notaAEnviar, reprogramacionValida } from "@/lib/reprogramar-orden";
 import { maxFechaDeEntrega, problemaAlAgendar } from "@/lib/dia-de-entrega";
@@ -98,10 +99,12 @@ export function ReprogramarOrden({ pedido, rol, lang, t, reprogramarOrden, notif
           📅
         </button>
       ) : (
+        <AccionEnElMenu id="reprogramar" texto={`📅 ${t("Reschedule", "Reprogramar")}`} titulo={t("Reschedule: pick the next date and add a note", "Reprogramar: elige la siguiente fecha y deja una nota")} alPulsar={abrir}>
         <button type="button" className="btn btn-ghost btn-sm" data-reprogramar={pedido.id} onClick={abrir}
           title={t("Reschedule: pick the next date and add a note", "Reprogramar: elige la siguiente fecha y deja una nota")}>
           📅 {t("Reschedule", "Reprogramar")}
         </button>
+        </AccionEnElMenu>
       )}
       {abierto && (
         <div className="overlay" data-dialogo-reprogramar onClick={(e) => { if (e.target === e.currentTarget && !guardando) setAbierto(false); }}>

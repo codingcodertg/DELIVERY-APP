@@ -4,6 +4,7 @@ import "./hablar.css";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AccionEnElMenu } from "@/components/AccionEnElMenu";
 import { queChatToca } from "@/components/chat/entrada/useEntradaDelChat";
 import { enElChat } from "@/lib/chat/entrada";
 import { usePrefs } from "@/lib/prefs";
@@ -50,10 +51,12 @@ export function HablarDeEsto({ orden, stores, yo }: { orden: Delivery; stores: S
   const dice = t("Talk about this", "Hablar de esto");
   return (
     <>
+      <AccionEnElMenu id="hablar" texto={`💬 ${dice}`} titulo={t("Send a chat message about this order", "Escribir en el chat sobre esta orden")} alPulsar={() => setAbierta(true)}>
       <button ref={boton} type="button" className="btn btn-ghost btn-sm hablar-boton" aria-label={dice} title={t("Send a chat message about this order", "Escribir en el chat sobre esta orden")} onClick={() => setAbierta(true)}>
         <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false"><path d="M5 5h14v10h-8l-4 4v-4H5zM9 9h6M9 12h4" /></svg>
         <span>{dice}</span>
       </button>
+      </AccionEnElMenu>
       {abierta && <TarjetaDeHablar orden={orden} stores={stores} texto={texto} onTexto={setTexto} onCerrar={() => { setAbierta(false); boton.current?.focus(); }} />}
     </>
   );

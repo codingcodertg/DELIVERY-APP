@@ -188,6 +188,15 @@ describe("PhotoUpload con `rafaga`: tres opciones del mismo tamaño", () => {
     // Ni el «Add photo» de siempre ni el par de D-523: las tres opciones lo sustituyen.
     expect(html).not.toContain("photo-add");
   });
+  it("en la oficina (`adjuntar`): «Take photos», «Gallery» y «Attach file»; llena, adjuntar sigue encendido", async () => {
+    const { PhotoUpload } = await import("@/components/PhotoUpload");
+    const pinta = (fotos: string[], max: number) => renderToStaticMarkup(createElement(PhotoUpload, { photos: fotos, onChange: () => {}, t, max, rafaga: true, adjuntar: { abrir: () => {}, subiendo: false } }));
+    const botones = (html: string) => html.match(/<button[^>]*class="foto-opcion"[^>]*>[^<]*<span>[^<]*<\/span><\/button>/g) ?? [];
+    const b = botones(pinta([], 29));
+    expect(b.map((x) => x.replace(/<[^>]+>/g, ""))).toEqual(["📷Take photos", "🖼Gallery", "📎Attach file"]);
+    expect(b.every((x) => !x.includes("disabled"))).toBe(true);
+    expect(botones(pinta([FOTO(1)], 1)).map((x) => x.includes("disabled"))).toEqual([true, true, false]);
+  });
   it("llena o de solo ver, no hay opciones; con hueco, sí", async () => {
     const { PhotoUpload } = await import("@/components/PhotoUpload");
     const llena = renderToStaticMarkup(createElement(PhotoUpload, { photos: [FOTO(1)], onChange: () => {}, t, max: 1, rafaga: true }));
