@@ -604,6 +604,11 @@ table.orders.tabla-de-paradas thead .th-filter-btn { flex: none; padding: 2px 3p
   height: 20px; padding: 0 5px; margin-right: 5px; border-radius: 10px; color: #fff; font-size: 11px; font-weight: 800;
   line-height: 1; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .numero-de-parada.sigue { background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+/* El icono de nota de la fila: pequeño y en ámbar, para que se note sin empujar la columna. */
+.icono-de-nota { display: inline-flex; margin-left: 4px; vertical-align: -3px; cursor: pointer; }
+.icono-de-nota svg { display: block; }
+/* En una columna estrecha (el teléfono, o si la encogen) el icono baja de renglón en vez de cortar el «P3». */
+table.orders.tabla-de-paradas tbody td:has(> .icono-de-nota) { white-space: normal !important; }
 .acciones-de-parada { display: flex; gap: 3px; justify-content: flex-end; align-items: center; }
 /* Una fila ya HECHA (D-459): recogida o entregada, sigue en la lista de su chofer, apagada y sin controles. El verde es
    el de `row-done`; la entrega de una orden recogida y aún en camino va sin verde, en gris. */
@@ -1020,6 +1025,13 @@ table.orders th.th-cae-detras { box-shadow: inset -3px 0 0 var(--accent); backgr
 
 /* ---------- Fotos del chofer: tres opciones y la ráfaga (D-637) ----------
    «📸 Varias fotos», «📷 Una foto» y «🖼 Galería», del mismo tamaño y de pulgar: se pulsan de pie junto al camión. */
+/* Navegar, mapa y enlace de la ficha, en un renglón también en el teléfono. */
+/* Las piezas de la cabecera que solo apuntan su acción en «Acciones ▾» no dejan hueco. */
+.orden-cabecera > span:empty { display: none; }
+.orden-cabecera > span:has(> span:only-child:empty) { display: none; }
+.fila-de-ubicacion { display: flex; gap: 8px; }
+.fila-de-ubicacion > .btn { white-space: nowrap; justify-content: center; }
+@media (max-width: 640px) { .fila-de-ubicacion { gap: 6px; } .fila-de-ubicacion > .btn { flex: 1 1 auto; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 12px; } }
 .foto-opciones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .foto-opcion {
   min-height: 68px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { AccionEnElMenu } from "@/components/AccionEnElMenu";
 import { useData } from "@/lib/data-provider";
 import { choferesTemporales } from "@/lib/chofer-temporal";
 import { esIntertiendaCliente } from "@/lib/intertienda-cliente";
@@ -177,10 +178,12 @@ export function RelevoDeLaOrden({ pedido, compacto = false, soloLectura = false,
           ⇄
         </button>
       ) : (
+        <AccionEnElMenu id="relevo" texto={`⇄ ${t("Relay transfer", "Transferencia por relevo")}`} titulo={t("One driver takes it to a relay store, another takes it from there", "Un chofer la lleva a una tienda de relevo y otro la lleva desde ahí")} alPulsar={abrir}>
         <button type="button" className="btn btn-ghost btn-sm" data-activar-relevo={pedido.id} onClick={abrir}
           title={t("One driver takes it to a relay store, another takes it from there", "Un chofer la lleva a una tienda de relevo y otro la lleva desde ahí")}>
           ⇄ {t("Relay transfer", "Transferencia por relevo")}
         </button>
+        </AccionEnElMenu>
       )}
       {esRelevo && <EtiquetaDelPasoAnterior d={pedido} todas={deliveries} lang={lang} style={{ marginLeft: 6 }} />}
 

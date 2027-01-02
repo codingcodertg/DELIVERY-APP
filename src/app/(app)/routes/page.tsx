@@ -212,6 +212,7 @@ import { AVISOS_DEL_GESTOR, cierraAviso, guardaAvisosOcultos, leeAvisosOcultos, 
 import { BuscadorConBorrar } from "@/components/BuscadorConBorrar";
 import { lineasDelRecorridoReal, planContraRecorrido } from "@/lib/recorrido-contra-plan";
 import { useRecorridoDelDia } from "@/lib/useRecorridoDelDia";
+import { notasDeLaOrden } from "@/lib/notas-de-la-orden";
 
 // ============================================================
 // Logistics Manager tool: assign the day's approved-but-undelivered orders
@@ -2203,6 +2204,18 @@ export default function RoutesPage() {
         title={t("Placed by hand — automatic optimisation won't move it. Click to release.", "Colocada a mano — la optimización automática no la mueve. Pulse para soltarla.")}
         onClick={(e) => { e.stopPropagation(); void fijaParadas(ids, false).catch(() => false); }}
         style={{ marginLeft: 3, cursor: "pointer" }}>📌</span>
+    );
+  };
+  /** El icono de nota de una fila (D-NEXT): sale si alguna de sus órdenes tiene una nota escrita. Al pasar, las notas; al pulsar, abre la orden. */
+  const iconoDeNota = (ordenes: readonly Delivery[]) => {
+    const con = ordenes.map((d) => ({ d, notas: notasDeLaOrden(d, lang === "es") })).filter((x) => x.notas.length > 0);
+    if (con.length === 0) return null;
+    const texto = con.map((x) => (ordenes.length > 1 ? `#${orderLabel(x.d)}\n` : "") + x.notas.join("\n")).join("\n\n");
+    const gesto = abreLaOrden(con[0].d);
+    return (
+      <span {...gesto} className="icono-de-nota" data-nota={con.map((x) => x.d.id).join(",")} style={undefined} title={texto} aria-label={`${t("Note", "Nota")}: ${texto}`}>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2h11v7.5L9.5 14h-7z" fill="#ffc933" stroke="#8a5a00" strokeWidth="1.2" strokeLinejoin="round" /><path d="M13.5 9.5h-4V14M5 5.2h6M5 7.7h4" fill="none" stroke="#8a5a00" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </span>
     );
   };
   /** El botón «↻ sin optimizar — reintentar» de la tarjeta: vuelve a intentar esa ruta ya, con su último lote. */
@@ -5949,7 +5962,7 @@ export default function RoutesPage() {
                                   aria-label={t(`Select ${suyas.map((x) => facturaYId(x).principal).join(", ")}`, `Marcar ${suyas.map((x) => facturaYId(x).principal).join(", ")}`)}
                                   style={{ width: 13, height: 13, margin: "0 3px 0 0", verticalAlign: "middle" }} />;
                               })()}
-                              {numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}
+                              {numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}{iconoDeNota(suyas)}
                             </td>
                             {/* D-592: el 📅 de «Reprogramar» (D-500/D-574) también aquí, en la tabla de paradas, junto a cada factura. El
                                 dueño: «Route Manager view needs the calendar icon to reschedule». Misma condición que en la tabla de órdenes. */}
@@ -5985,7 +5998,7 @@ export default function RoutesPage() {
                         // La entrega de OTRA carga de una orden que el motor repartió: informa, no se mueve.
                         return (
                           <tr key={`D2-${fi}-${d.id}`} className={claseDeLaFilaDelPlan("D") || undefined}>
-                            <td style={{ borderLeft: `4px solid ${colorFor(u.driver)}`, fontWeight: 700, whiteSpace: "nowrap" }}>{numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}</td>
+                            <td style={{ borderLeft: `4px solid ${colorFor(u.driver)}`, fontWeight: 700, whiteSpace: "nowrap" }}>{numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}{iconoDeNota([d])}</td>
                             <td className="ordno">{facturaDeLaParada(d)}{iconoDeReprogramar(d)}</td>
                             {celdaDeCuenta}
                             <td colSpan={colsParadas.length}>{t("Deliver another load of", "Entregar otra carga de")} {nombraLaOrden(deliveries, d.id, lang === "es")}</td>
@@ -6030,7 +6043,7 @@ export default function RoutesPage() {
                             {acciones && <input type="checkbox" data-marca-orden={d.id} checked={marcadas.has(d.id)} onChange={() => alternaMarca(d.id)} onClick={(e) => e.stopPropagation()}
                               aria-label={t(`Select ${facturaYId(d).principal} to assign it to another driver`, `Marcar ${facturaYId(d).principal} para asignarla a otro chofer`)}
                               style={{ width: 13, height: 13, margin: "0 3px 0 0", verticalAlign: "middle" }} />}
-                            {numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}
+                            {numeroDeParada(k)}{etiquetaDeLaFila}{pinDeLaParada(k)}{iconoDeNota([d])}
                           </td>
                           {/* La factura, subrayada: abre la orden (D-408); debajo, el ID (D-456; D-444 había dejado solo el ID); y
                               «carga 1 de 2» si es una carga de una orden partida (D-452). */}

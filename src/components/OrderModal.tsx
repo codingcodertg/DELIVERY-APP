@@ -80,6 +80,7 @@ import { opcionesDeLaFichaPara, ordenesDeVentaDe, tipoDeLaFichaDeSiempre, tipoNu
 import { AvisoSoloCiudad } from "@/components/AvisoSoloCiudad";
 import { AVISO_SOLO_CIUDAD, ordenSoloCiudad } from "@/lib/solo-ciudad";
 import { LocationCombo } from "@/components/LocationCombo";
+import { createPortal } from "react-dom";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { AdjuntosDeLaOrden } from "@/components/AdjuntosDeLaOrden";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
@@ -88,7 +89,8 @@ import { MapView, type StoreMarker } from "@/components/MapView";
 import { mapaDeLaOrden } from "@/lib/orden-en-el-mapa";
 import { LeaveAtStore } from "@/components/LeaveAtStore";
 import { RestaurarOrden } from "@/components/RestaurarOrden";
-import { MenuDeAcciones } from "@/components/MenuDeAcciones";
+import { MenuDeAcciones, type OpcionDelMenu } from "@/components/MenuDeAcciones";
+import { RegistroDeAcciones, useAccionesRegistradas } from "@/components/AccionEnElMenu";
 import { accionesDeLaFicha, type IdDeAccion, type Texto } from "@/lib/acciones-de-la-ficha";
 import { ReportarFalta } from "@/components/ReportarFalta";
 import { IniciarDevolucion, ofertaDeDevolucion } from "@/components/IniciarDevolucion";
@@ -153,6 +155,7 @@ import { CupoDeDias, revisaCupoAlGuardar, revisaDiaLleno, useChoferes } from "@/
 import { condadoDeOrden } from "@/lib/condado";
 import { CorregirPallets } from "@/components/CorregirPallets";
 import { puedeCorregirPallets } from "@/lib/corregir-pallets";
+import { NOTE_ROLE_META } from "@/lib/notas-de-la-orden";
 
 /** El aviso de capacidad de programación (checkSchedule). Oculto por ahora a petición del dueño. */
 const MOSTRAR_CONFLICTO_DE_PROGRAMACION = false;
@@ -272,6 +275,9 @@ export function OrderModal({
    * guardar «las de la orden + la nueva» sin las de la orden cargadas borraría las que ya había.
    */
   const fotosOrden = useFotosDeLaOrden(existing);
+  // «Acciones ▾» de la cabecera (D-NEXT): lo que apuntan las piezas de arriba, y el hueco donde se pinta el menú.
+  const deArriba = useAccionesRegistradas();
+  const [ranuraDeAcciones, setRanuraDeAcciones] = useState<HTMLElement | null>(null);
   const fotosQueCuentan = fotosParaContar(fotosOrden, existing);
   // Las fotos viven en el cubo `delivery-photos` y la fila guarda rutas (178, D-565): se firman SOLO las de esta orden.
   const urlsDeLasFotos = useUrlsDeFotos(fotosOrden.photos);
@@ -2316,6 +2322,7 @@ export function OrderModal({
   // Marcar entregada ya, Deshacer etapa y Registrar reentrega, que eran botones sueltos fuera de aquí—.
   const stageActions = existing ? (
     <StageActions me={me} stage={stage} busy={busy} pedido={existing}
+      deArriba={deArriba.acciones} ranura={ranuraDeAcciones}
       onEdit={() => setEditing(true)}
       edicion={alcance}
       onMove={move}
@@ -2511,6 +2518,10 @@ export function OrderModal({
           {/* D-898 (256): «⇄ Transferencia por relevo». En un paso de relevo abre la tarjeta (el estado de la orden entera y
               cada paso con quién y cuándo); en cualquier otra orden, quien planifica rutas lo activa desde aquí (el componente
               decide si aplica). */}
+          {/* D-NEXT: todo lo de aquí abajo vive en UN «Acciones ▾»; el menú se pinta en esta ranura, con la lista entera (la misma del
+              pie). Cada pieza sigue aquí con su cuadro y con lo que informa: la pastilla del relevo, en qué quedó la solicitud. */}
+          {!editing && existing && me.role !== "driver" && <span ref={setRanuraDeAcciones} className="ranura-de-acciones" style={{ flex: "0 0 auto" }} />}
+          <RegistroDeAcciones value={me.role === "driver" ? null : deArriba.registra}>
           {!editing && existing && !laRecogen && (
             <span style={{ flex: "0 0 auto" }} data-editar-cargas-en-ficha>
               <EditarCargas pedido={existing} />
@@ -2539,6 +2550,7 @@ export function OrderModal({
                 choferes={driverNames(users)} t={t} notify={notify} />
             </span>
           )}
+          </RegistroDeAcciones>
           {/* «🖨 Política de entrega» al crear (Roberto, 2026-12-02): la hoja que firma el cliente, con la dirección en blanco. */}
           {isNew && editing && (
             <span style={{ flex: "0 0 auto", display: "inline-flex", gap: 4, alignItems: "center" }} data-politica-en-ficha>
@@ -2570,7 +2582,7 @@ export function OrderModal({
         {!editing && existing && (
           <>
             {/* 367: cambio con regreso a tienda (el interruptor; el chofer lo ve en Mi ruta como parada R). */}
-            {me.role !== "driver" && !esDevolucion(existing) && !laRecogen && <CambioConRegreso pedido={existing} />}
+            {me.role !== "driver" && !esDevolucion(existing) && !laRecogen && <RegistroDeAcciones value={deArriba.registra}><CambioConRegreso pedido={existing} /></RegistroDeAcciones>}
             {me.role === "driver" ? (
               <>
                 {/* D-NEXT (380): el chofer corrige los pallets de SU orden lista, con el mismo diálogo que almacén. */}
@@ -2728,41 +2740,43 @@ export function OrderModal({
               // 440: una devolución no le llega al cliente: no hay seguimiento que mandarle.
               esDevolucion(existing) ? null : <ShareTracking order={existing} enabled={!!settings.rc_auto_sms_enabled} notify={notify} t={t} />
             )}
-            {me.role !== "accounting" && (
-            <div style={{ marginTop: 10 }} hidden={esDevolucion(existing) || laRecogen}>
-              <button className="btn btn-ghost btn-sm" onClick={() => {
+            {/* Navegar, el mapa y el enlace en UN renglón (D-NEXT). «📍 Ver en el mapa» (Roberto, ayuda 62770f89) se abre aquí mismo. */}
+            <UbicacionDeLaOrden orden={existing} tiendas={tiendasDelMapa} t={t} conMapa={!laRecogen}
+              viaje={canDeliver(me) && me.role !== "driver" && existing.delivery_address ? {
+                origin: (existing.pickup_address || settings.stores.find((s) => s.name === existing.store)?.address || existing.store || "").trim(),
+                destination: existing.delivery_address,
+              } : null}
+              alCopiar={me.role === "accounting" || esDevolucion(existing) || laRecogen ? undefined : () => {
                 const url = `${location.origin}/track/${existing.id}`;
                 navigator.clipboard?.writeText(url).then(
                   () => notify(t("Tracking link copied", "Enlace de seguimiento copiado")),
                   () => void pideTexto({ titulo: t("Copy this tracking link:", "Copie este enlace de seguimiento:"), inicial: url, es: lang === "es", soloCopiar: true }),
                 );
-              }}>🔗 {t("Copy tracking link", "Copiar enlace")}</button>
-            </div>
-            )}
-            {/* «📍 Ver en el mapa» (Roberto, ayuda 62770f89): la orden en un mapa aquí mismo, en la ficha, sin salir. */}
-            {!laRecogen && <VerEnElMapa orden={existing} tiendas={tiendasDelMapa} t={t} />}
-            {canDeliver(me) && me.role !== "driver" && existing.delivery_address && (
-              <NavButtons
-                origin={(existing.pickup_address || settings.stores.find((s) => s.name === existing.store)?.address || existing.store || "").trim()}
-                destination={existing.delivery_address}
-                t={t}
-              />
-            )}
+              }} />
             {/* ---------- Material photos (driver captures; sales reps don't see these: `puedeVerFotos`, la misma regla que
                 pone la cámara en la pastilla de etapa, D-577) ---------- */}
-            {puedeVerFotos(me) && (canDeliver(me) || fotosQueCuentan.length > 0) && (
+            {((fotos: (adjuntar?: { abrir: () => void; subiendo: boolean }) => React.ReactNode) =>
+              // D-NEXT: en la oficina, adjuntar un archivo es el tercer botón de las fotos. Quien no puede poner fotos, o no las
+              // ve, conserva la zona de adjuntos de siempre; el chofer no adjunta archivos.
+              !teaching && me.role !== "driver" && puedeVerFotos(me) && canDeliver(me)
+                ? <AdjuntosDeLaOrden deliveryId={existing.id} puedeEditar t={t}>{fotos}</AdjuntosDeLaOrden>
+                : <>{fotos()}{!teaching && <AdjuntosDeLaOrden deliveryId={existing.id} puedeEditar={me.role !== "driver"} t={t} />}</>
+            )((adjuntar) => puedeVerFotos(me) && (canDeliver(me) || fotosQueCuentan.length > 0) && (
               <>
                 <div className="section-label">
                   📷 {t("Material photos", "Fotos del material")}
                   {fotosQueCuentan.length > 0 && <span className="count-tag" style={{ marginLeft: 8 }}>{fotosQueCuentan.length}</span>}
                 </div>
-                {/* D-637: «📸 Varias fotos», «📷 Una foto» y «🖼 Galería», como en la prueba de entrega. */}
+                {/* D-637: «📸 Varias fotos», «📷 Una foto» y «🖼 Galería», como en la prueba de entrega. En la oficina (D-NEXT), «📷 Tomar
+                    fotos» (de 1 a 29), «🖼 Galería» y «📎 Adjuntar archivo»; el chofer sigue sin tope (D-726). */}
                 <PhotoUpload
                   photos={fotosOrden.photos ?? []}
                   credits={photoCredits}
                   urls={urlsDeLasFotos}
                   subir={subirFotos}
                   rafaga
+                  adjuntar={adjuntar}
+                  max={adjuntar ? FOTOS_POR_ORDEN : undefined}
                   disabled={!canDeliver(me) || photoBusy || !fotosOrden.listas}
                   onChange={async (next) => {
                     // `next` sale de las fotos que se enseñan: sin las de la orden cargadas, guardarlo las borraría.
@@ -2777,12 +2791,11 @@ export function OrderModal({
                   t={t}
                 />
                 {!fotosOrden.listas && fotosQueCuentan.length > 0 && <div className="hint">{t("Loading photos…", "Cargando fotos…")}</div>}
-                {canDeliver(me) && <div className="hint">{t("Photos of the load / material: several in a row, one with the phone's camera, or from the gallery.", "Fotos de la carga / material: varias seguidas, una con la cámara del teléfono, o de la galería.")}</div>}
+                {canDeliver(me) && <div className="hint">{adjuntar
+                  ? t(`From 1 to ${FOTOS_POR_ORDEN} photos at once. Files: PDF, images or Office, up to 25 MB; you can also drop them here or paste them (Ctrl+V / ⌘V).`, `De 1 a ${FOTOS_POR_ORDEN} fotos de una vez. Archivos: PDF, imágenes u Office, hasta 25 MB; también puede arrastrarlos aquí o pegarlos (Ctrl+V / ⌘V).`)
+                  : t("Photos of the load / material: several in a row, one with the phone's camera, or from the gallery.", "Fotos de la carga / material: varias seguidas, una con la cámara del teléfono, o de la galería.")}</div>}
               </>
-            )}
-
-            {/* ---------- Adjuntos (204): factura, capturas; pegar / arrastrar / elegir. Fuera del modo práctica. ---------- */}
-            {!teaching && <AdjuntosDeLaOrden deliveryId={existing.id} puedeEditar={me.role !== "driver"} t={t} />}
+            ))}
             {/* Customer satisfaction was removed from the order view. In
                 fifty-three orders it was never once filled in — a control
                 nobody uses still costs a reading of the screen every time
@@ -4246,13 +4259,6 @@ function BuscaFactura({ busca, onPick, t }: {
 }
 
 /** Visual meta for each note tag (label + color). */
-const NOTE_ROLE_META: Record<NoteRole, { en: string; es: string; emoji: string; bg: string; fg: string }> = {
-  everyone:  { en: "Everyone",  es: "Todos",     emoji: "🗣", bg: "#eef1f5", fg: "#3a4a5a" },
-  sales:     { en: "Sales",     es: "Ventas",    emoji: "💼", bg: "#e8f0fe", fg: "#1a56c4" },
-  warehouse: { en: "Warehouse", es: "Almacén",   emoji: "📦", bg: "#fff3e0", fg: "#b26a00" },
-  logistics: { en: "Logistics", es: "Logística", emoji: "🧭", bg: "#e7f6ec", fg: "#1a7f37" },
-  driver:    { en: "Driver",    es: "Chofer",    emoji: "🚚", bg: "#f0e9fb", fg: "#6b3fb5" },
-};
 
 /** Role-targeted notes: a tagged list plus an on-demand "Add note" composer.
  * Everyone sees every note; the tag says who it's for. Added only when needed,
@@ -4351,8 +4357,10 @@ function StageActions({
   departedAt, onDepart, arrivedAt, onArrive, puedeRecibirla, onReceive,
   deshaceAqui, deshacerRecogida: deshacerLaRecogida, onDeshacerRecogida, sinListo,
   borraAqui, motivoDeSaltoAbierto, onEntregarYa, onDeshacer, reentregaAbierta, onReentrega, onDuplicate, onDelete,
-  reportaFalta, onReportarFalta, devolucion, onIniciarDevolucion, onRestaurar,
+  reportaFalta, onReportarFalta, devolucion, onIniciarDevolucion, onRestaurar, deArriba, ranura,
 }: {
+  /** Las acciones de la cabecera (D-NEXT), y el hueco de arriba donde también se pinta el menú. El chofer no tiene ninguno. */
+  deArriba: readonly OpcionDelMenu[]; ranura: HTMLElement | null;
   me: Profile; stage: Stage; busy: boolean;
   /** El pedido, para las acciones que necesitan sus datos y no solo su etapa. */
   pedido: Delivery;
@@ -4455,6 +4463,19 @@ function StageActions({
   const tx = (x: Texto) => t(x.en, x.es);
   const hora = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const p = fa.principal;
+  // La misma lista arriba y abajo (D-NEXT): primero lo de la cabecera, luego lo de la etapa, y lo destructivo al final.
+  const opciones: OpcionDelMenu[] = [...deArriba, ...fa.menu.map((a) => ({
+    id: a.id,
+    texto: tx(a.texto),
+    titulo: a.titulo && tx(a.titulo),
+    peligro: a.peligro,
+    deshabilitada: a.deshabilitada && tx(a.deshabilitada),
+    alPulsar: alPulsar[a.id],
+  }))];
+  // Un paso que se abre en el pie (el motivo, el recuento…), elegido desde el menú de arriba, quedaría fuera de la vista.
+  const pie = useRef<HTMLSpanElement>(null);
+  const hayPaso = fa.pasos.length > 0 || motivoDeSaltoAbierto || reentregaAbierta;
+  useEffect(() => { if (hayPaso && ranura) pie.current?.parentElement?.scrollIntoView({ block: "end" }); }, [hayPaso, ranura]);
 
   return (
     <>
@@ -4465,17 +4486,9 @@ function StageActions({
             : <>🚦 {t("Arrived", "Llegó")} {hora(a.desde)}</>}
         </span>
       ))}
-      <MenuDeAcciones
-        rotulo={t("Actions", "Acciones")}
-        opciones={fa.menu.map((a) => ({
-          id: a.id,
-          texto: tx(a.texto),
-          titulo: a.titulo && tx(a.titulo),
-          peligro: a.peligro,
-          deshabilitada: a.deshabilitada && tx(a.deshabilitada),
-          alPulsar: alPulsar[a.id],
-        }))}
-      />
+      <span ref={pie} hidden />
+      <MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} />
+      {ranura && createPortal(<MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} className="btn btn-ghost btn-sm" desdeLaIzquierda />, ranura)}
       {fa.pasos.includes("anular") && (
         <>
           <button className="btn btn-ghost" onClick={() => setShowCancel(false)} disabled={busy}>{t("Back", "Atrás")}</button>
@@ -5008,42 +5021,49 @@ function ShareTracking({
   );
 }
 
-// «📍 Ver en el mapa» (ayuda 62770f89, 12 nov): abre, dentro de la ficha, un mapa con el pin de la entrega y la tienda de
-// recogida. Nada navega fuera (regla del dueño «abrir en tarjeta»). Sin punto de entrega, lo dice.
-function VerEnElMapa({ orden, tiendas, t }: { orden: Delivery; tiendas: StoreMarker[]; t: (en: string, es: string) => string }) {
-  const [abierto, setAbierto] = useState(false);
-  const m = mapaDeLaOrden(orden, tiendas);
+/** Cuántas fotos caben en «Fotos del material» desde la oficina (D-NEXT: «no solo 1 sino máximo 29»). */
+const FOTOS_POR_ORDEN = 29;
+
+// El renglón de la ubicación (D-NEXT): «🧭 Navegar», que pregunta con qué app (Google Maps con el viaje recogida → entrega, o
+// Waze hasta la entrega), «📍 Ver en el mapa» y «🔗 Copiar enlace». Lo que abre cada uno sale debajo del renglón.
+// El mapa (ayuda 62770f89, 12 nov) se ve aquí mismo, con el pin de la entrega y la tienda de recogida: nada navega fuera
+// (regla del dueño «abrir en tarjeta»). Sin punto de entrega, lo dice.
+function UbicacionDeLaOrden({ orden, tiendas, viaje, conMapa, alCopiar, t }: {
+  orden: Delivery; tiendas: StoreMarker[]; viaje: { origin: string; destination: string } | null; conMapa: boolean;
+  alCopiar?: () => void; t: (en: string, es: string) => string;
+}) {
+  const [abierto, setAbierto] = useState<"navegar" | "mapa" | null>(null);
+  const alterna = (q: "navegar" | "mapa") => setAbierto((v) => (v === q ? null : q));
+  if (!viaje && !conMapa && !alCopiar) return null;
+  const m = abierto === "mapa" ? mapaDeLaOrden(orden, tiendas) : null;
+  const ir = (url: string) => { window.open(url, "_blank", "noopener"); setAbierto(null); };
   return (
     <div style={{ marginTop: 10 }} data-ver-en-el-mapa={orden.id}>
-      <button type="button" className={"btn btn-sm " + (abierto ? "btn-primary" : "btn-ghost")} aria-pressed={abierto}
-        onClick={() => setAbierto((v) => !v)} data-accion="ver-en-el-mapa">
-        📍 {abierto ? t("Hide map", "Ocultar mapa") : t("Show on map", "Ver en el mapa")}
-      </button>
-      {abierto && (m.sinUbicacion
+      <div className="fila-de-ubicacion">
+        {viaje && (
+          <button type="button" className="btn btn-primary btn-sm" aria-expanded={abierto === "navegar"} onClick={() => alterna("navegar")} data-accion="navegar">
+            🧭 {t("Navigate", "Navegar")} {abierto === "navegar" ? "▴" : "▾"}
+          </button>
+        )}
+        {conMapa && (
+          <button type="button" className={"btn btn-sm " + (abierto === "mapa" ? "btn-primary" : "btn-ghost")} aria-pressed={abierto === "mapa"}
+            onClick={() => alterna("mapa")} data-accion="ver-en-el-mapa">
+            📍 {abierto === "mapa" ? t("Hide map", "Ocultar mapa") : t("Show on map", "Ver en el mapa")}
+          </button>
+        )}
+        {alCopiar && <button type="button" className="btn btn-ghost btn-sm" onClick={alCopiar} data-accion="copiar-enlace">🔗 {t("Copy link", "Copiar enlace")}</button>}
+      </div>
+      {viaje && abierto === "navegar" && (
+        <div className="fila-de-ubicacion" data-con-que-navegar style={{ marginTop: 8 }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => ir(
+            "https://www.google.com/maps/dir/?api=1" + (viaje.origin ? `&origin=${encodeURIComponent(viaje.origin)}` : "") +
+            `&destination=${encodeURIComponent(viaje.destination)}&travelmode=driving`)}>🗺️ Google Maps</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => ir(`https://www.waze.com/ul?q=${encodeURIComponent(viaje.destination)}&navigate=yes`)}>🚗 Waze</button>
+        </div>
+      )}
+      {m && (m.sinUbicacion
         ? <div className="hint" data-sin-ubicacion-orden style={{ marginTop: 6 }}>{t("This order has no location on the map yet (no pin for the delivery address).", "Esta orden todavía no tiene ubicación en el mapa (la dirección de entrega no tiene pin).")}</div>
         : <div style={{ marginTop: 8 }}><MapView points={m.puntos} stores={tiendas} fitTo={m.encuadre} height="min(45vh, 340px)" /></div>)}
-    </div>
-  );
-}
-
-// One-tap navigation: hands the trip (pickup → delivery) off to the driver's
-// maps app. Google Maps builds full turn-by-turn directions from origin →
-// destination; Waze navigates to the dropoff. Opens the native app on a phone.
-function NavButtons({ origin, destination, t }: { origin: string; destination: string; t: (en: string, es: string) => string }) {
-  const gmaps =
-    "https://www.google.com/maps/dir/?api=1" +
-    (origin ? `&origin=${encodeURIComponent(origin)}` : "") +
-    `&destination=${encodeURIComponent(destination)}&travelmode=driving`;
-  const waze = `https://www.waze.com/ul?q=${encodeURIComponent(destination)}&navigate=yes`;
-  const open = (url: string) => window.open(url, "_blank", "noopener");
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div className="section-label" style={{ marginTop: 0 }}>{t("Navigation", "Navegación")}</div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button className="btn btn-primary" onClick={() => open(gmaps)}>🧭 {t("Navigate (Google Maps)", "Navegar (Google Maps)")}</button>
-        <button className="btn btn-ghost" onClick={() => open(waze)}>{t("Open in Waze", "Abrir en Waze")}</button>
-      </div>
-      <div className="hint">{t("Opens your maps app with the route to the delivery.", "Abre tu app de mapas con la ruta a la entrega.")}</div>
     </div>
   );
 }

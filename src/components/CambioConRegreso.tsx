@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { AccionEnElMenu, EnElMenuDeAcciones } from "@/components/AccionEnElMenu";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { numeroDePallets } from "@/lib/lista-unica";
@@ -133,7 +134,16 @@ export function CambioConRegreso({ pedido }: { pedido: Delivery }) {
   const porDefecto = tiendaDelRegreso({ ...pedido, return_store: null }) ?? "";
   const tiendas = (settings.stores ?? []).map((s) => s.name).filter(Boolean);
 
+  // En la ficha con «Acciones ▾» (D-NEXT), apagado y cerrado no ocupa sitio: se abre desde el menú. Activo, su renglón sigue a la vista.
+  const enElMenu = useContext(EnElMenuDeAcciones) !== null;
+
   if (!tieneRegreso(pedido) && !puede) return null;
+  const accion = puede && !abierto && (
+    <AccionEnElMenu id="cambio_regreso" texto={`🔁 ${t("Exchange / return to store", "Cambio / regreso a tienda")}`} alPulsar={() => setAbierto(true)}>
+      <button type="button" className="btn btn-sm" data-editar-regreso onClick={() => setAbierto(true)}>{t("Edit", "Editar")}</button>
+    </AccionEnElMenu>
+  );
+  if (enElMenu && !tieneRegreso(pedido) && !abierto) return <>{accion}</>;
   const guarda = async () => {
     setGuardando(true);
     try {
@@ -148,7 +158,7 @@ export function CambioConRegreso({ pedido }: { pedido: Delivery }) {
         {tieneRegreso(pedido)
           ? <span className="hint" style={{ margin: 0 }}>{t("On", "Activo")} · {numeroDePallets(palletsDelRegreso(pedido))} {t("pallets back to", "pallets de regreso a")} {tiendaDelRegreso(pedido) ?? "?"}{pedido.return_dropped_at ? ` · ✓ ${t("dropped", "dejado")}` : ""}</span>
           : <span className="hint" style={{ margin: 0 }}>{t("Off", "Apagado")}</span>}
-        {puede && !abierto && <button type="button" className="btn btn-sm" data-editar-regreso onClick={() => setAbierto(true)}>{t("Edit", "Editar")}</button>}
+        {accion}
       </div>
       {pedido.return_note && !abierto && <div className="hint" style={{ margin: "4px 0 0" }}>{pedido.return_note}</div>}
       {!abierto && <RegresoEnOtraTienda pedido={pedido} />}

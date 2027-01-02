@@ -420,7 +420,8 @@ describe("la ficha (OrderModal) pinta lo que dice la función", () => {
   });
 
   it("pinta el menú con `fa.menu`, los pasos con su Atrás y su Confirmar, y la principal con `fa.principal`", () => {
-    expect(acciones).toContain('<MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={fa.menu.map((a) => ({');
+    expect(acciones).toContain('<MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} />');
+    expect(acciones).toContain('const opciones: OpcionDelMenu[] = [...deArriba, ...fa.menu.map((a) => ({');
     expect(acciones).toContain("deshabilitada: a.deshabilitada && tx(a.deshabilitada), alPulsar: alPulsar[a.id],");
     expect(acciones).toContain('{fa.pasos.includes("anular") && (');
     expect(acciones).toContain('disabled={busy || !cancelListo} onClick={() => onMove("canceled")}');

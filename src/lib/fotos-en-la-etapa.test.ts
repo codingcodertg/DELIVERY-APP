@@ -28,7 +28,7 @@ describe("puedeVerFotos: la regla de la ficha, sacada a una función", () => {
 
   it("la ficha la usa para la rejilla de fotos: una sola regla para la pastilla y para las fotos", () => {
     const ficha = plano(leer("src/components/OrderModal.tsx"));
-    expect(ficha).toContain("{puedeVerFotos(me) && (canDeliver(me) || fotosQueCuentan.length > 0) && (");
+    expect(ficha).toContain("puedeVerFotos(me) && (canDeliver(me) || fotosQueCuentan.length > 0) && (");
     expect(ficha).not.toContain('me.role !== "sales" && (canDeliver(me)');
   });
 });

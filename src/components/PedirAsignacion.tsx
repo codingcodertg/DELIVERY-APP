@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AccionEnElMenu } from "@/components/AccionEnElMenu";
 import { useSolicitudesDeAsignacion } from "@/lib/usa-solicitudes-de-asignacion";
 import {
   abiertaDe, fechaPropuestaDeSolicitud, puedePedirAsignacion, solicitudValida, ultimaDe,
@@ -82,11 +83,13 @@ export function PedirAsignacion({ pedido, me, esSuya, choferes, t, notify }: {
     <>
       {estado}
       {puede && !abierta && (
+        <AccionEnElMenu id="pedir_asignacion" texto={`📅 ${t("Request for today", "Pedir para hoy")}`} alPulsar={abrir}>
         <button type="button" className="btn btn-ghost btn-sm" data-pedir-asignacion={pedido.id} onClick={abrir}
           title={t("Ask logistics to move this order to another day (today by default) and assign it",
             "Pedirle a logística que pase esta orden a otro día (hoy por defecto) y la asigne")}>
           📅 {t("Request for today", "Pedir para hoy")}
         </button>
+        </AccionEnElMenu>
       )}
       {abierto && (
         <div className="overlay" data-dialogo-pedir-asignacion onClick={(e) => { if (e.target === e.currentTarget && !guardando) setAbierto(false); }}>

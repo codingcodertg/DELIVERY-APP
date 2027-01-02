@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { AccionEnElMenu } from "@/components/AccionEnElMenu";
 import { useData } from "@/lib/data-provider";
 import { usePrefs } from "@/lib/prefs";
 import { aLaDecima, palletsDeLaOrden } from "@/lib/pallets";
@@ -78,8 +79,10 @@ export function EditarCargas({ pedido, compacto = false, soloLectura = false }: 
         <button type="button" className="btn-icono-fila" data-abre-editar-cargas={pedido.id} onClick={abrir}
           aria-label={entera ? t("Split into loads", "Partir en cargas") : t("Edit loads", "Editar cargas")} title={entera ? t("Split this order into loads, choosing the pallets of each", "Partir esta orden en cargas, eligiendo los pallets de cada una") : t("Edit the pallets of each load", "Editar los pallets de cada carga")}>✎</button>
       ) : (
+        <AccionEnElMenu id="editar_cargas" texto={`✎ ${t("Edit loads", "Editar cargas")}`} titulo={t("Change how many pallets each load takes", "Cambiar cuántos pallets lleva cada carga")} alPulsar={abrir}>
         <button type="button" className="btn btn-ghost btn-sm" data-abre-editar-cargas={pedido.id} onClick={abrir}
           title={t("Change how many pallets each load takes", "Cambiar cuántos pallets lleva cada carga")}>✎ {t("Edit loads", "Editar cargas")}</button>
+        </AccionEnElMenu>
       )}
 
       {/* En un portal: dentro de una celda de tabla (nowrap, desplazable) la tarjeta no se ajustaba al teléfono. */}

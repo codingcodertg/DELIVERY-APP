@@ -5,7 +5,7 @@
  * arrastrando a la zona, o PEGANDO (Ctrl+V / Cmd+V) en cualquier sitio mientras la orden está abierta. Un pegado de
  * texto en un campo sigue siendo del campo (`decisionAlPegar`). Sin la 204 aplicada, la sección se esconde con una nota.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   almacenDeAdjuntos, decisionAlPegar, esCampoDeTexto, ficherosDeLaTransferencia, problemaDeAdjunto, tamanoLegible,
@@ -14,7 +14,14 @@ import {
 
 type T = (en: string, es: string) => string;
 
-export function AdjuntosDeLaOrden({ deliveryId, puedeEditar, t }: { deliveryId: string; puedeEditar: boolean; t: T }) {
+export function AdjuntosDeLaOrden({ deliveryId, puedeEditar, t, children }: {
+  deliveryId: string; puedeEditar: boolean; t: T;
+  /**
+   * Lo que va arriba cuando el botón de adjuntar vive en otra parte (D-NEXT: el tercer puesto de «Fotos del material»).
+   * Recibe cómo abrir el selector; sin la 204, nada. Toda la sección, con eso dentro, es la zona donde se sueltan archivos.
+   */
+  children?: (adjuntar: { abrir: () => void; subiendo: boolean } | undefined) => ReactNode;
+}) {
   const almacen = useMemo(() => almacenDeAdjuntos(createClient()), []);
   const [lista, setLista] = useState<AdjuntoDeOrden[] | null>(null);
   const [sinTabla, setSinTabla] = useState(false);
@@ -76,17 +83,29 @@ export function AdjuntosDeLaOrden({ deliveryId, puedeEditar, t }: { deliveryId: 
     setLista((l) => (l ?? []).filter((x) => x.id !== a.id));
   };
 
+  const zona = {
+    onDragOver: (e: React.DragEvent) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); setEncima(true); } },
+    onDragLeave: () => setEncima(false),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setEncima(false); void sube(ficherosDeLaTransferencia(e.dataTransfer)); },
+  };
+  const selector = <input ref={entrada} type="file" multiple hidden accept={TIPOS_DE_ADJUNTO.join(",")} onChange={(e) => { void sube(Array.from(e.target.files ?? [])); e.target.value = ""; }} />;
+  const aparte = !!children;
+  const sueltaAqui = aparte && puedeEditar && !sinTabla;
+
   return (
-    <div data-adjuntos-de-la-orden={lista?.length ?? ""}>
-      <div className="section-label">
+    <div data-adjuntos-de-la-orden={lista?.length ?? ""} {...(sueltaAqui ? { "data-zona-de-adjuntos": "", ...zona } : {})}
+      style={sueltaAqui && encima ? { outline: "2px dashed var(--accent, #c2410c)", outlineOffset: 6, borderRadius: 10 } : undefined}>
+      {children?.(sueltaAqui ? { abrir: () => entrada.current?.click(), subiendo: subiendo > 0 } : undefined)}
+      {sueltaAqui && selector}
+      {(!aparte || !!lista?.length) && <div className="section-label">
         📎 {t("Attachments", "Adjuntos")}
         {!!lista?.length && <span className="count-tag" style={{ marginLeft: 8 }}>{lista.length}</span>}
-      </div>
+      </div>}
       {sinTabla ? (
         <div className="hint">{t("Attachments are not available yet (migration 204).", "Los adjuntos aún no están disponibles (migración 204).")}</div>
       ) : (
         <>
-          {lista === null ? (
+          {lista === null ? !aparte && (
             <div className="hint">{t("Loading…", "Cargando…")}</div>
           ) : lista.length > 0 && (
             <ul style={{ listStyle: "none", padding: 0, margin: "4px 0" }}>
@@ -103,18 +122,16 @@ export function AdjuntosDeLaOrden({ deliveryId, puedeEditar, t }: { deliveryId: 
               ))}
             </ul>
           )}
-          {puedeEditar && (
+          {puedeEditar && !aparte && (
             <div
               data-zona-de-adjuntos
-              onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); setEncima(true); } }}
-              onDragLeave={() => setEncima(false)}
-              onDrop={(e) => { e.preventDefault(); setEncima(false); void sube(ficherosDeLaTransferencia(e.dataTransfer)); }}
+              {...zona}
               style={{
                 border: `2px dashed ${encima ? "var(--accent, #c2410c)" : "var(--border, #cbd5e1)"}`, borderRadius: 10,
                 padding: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8,
               }}
             >
-              <input ref={entrada} type="file" multiple hidden accept={TIPOS_DE_ADJUNTO.join(",")} onChange={(e) => { void sube(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+              {selector}
               <button type="button" className="btn btn-sm" disabled={subiendo > 0} onClick={() => entrada.current?.click()}>
                 {subiendo > 0 ? t("Uploading…", "Subiendo…") : `📎 ${t("Attach file", "Adjuntar archivo")}`}
               </button>

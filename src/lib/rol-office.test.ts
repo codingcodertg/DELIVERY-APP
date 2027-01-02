@@ -142,6 +142,6 @@ describe("OrderModal: donde decía manager, ahora dice office también", () => {
   it("lo que NO cambia: notas privadas del gerente, y el enlace de seguimiento de D-044", () => {
     expect(modal).toContain('(me.role === "admin" || me.role === "manager" || existing.created_by === me.id)');
     expect(modal).toContain('me.role !== "sales" && me.role !== "warehouse" && me.role !== "accounting" && (');
-    expect(modal).toContain('{me.role !== "accounting" && (');
+    expect(modal).toContain('alCopiar={me.role === "accounting" || esDevolucion(existing) || laRecogen ? undefined : () => {');
   });
 });
