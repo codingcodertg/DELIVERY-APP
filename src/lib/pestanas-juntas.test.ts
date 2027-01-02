@@ -53,7 +53,7 @@ describe("cómo está puesto", () => {
     expect(oyente).toContain("onClick={() => { avisaALasDemas(); reloadNow(); }}");
   });
   it("se apunta la versión antes de recargar, y va en el layout raíz", () => {
-    expect(oyente).toMatch(/markSoftReload\(marca\);\s+reloadNow\(\);/);
+    expect(oyente).toMatch(/markSoftReload\(marca\);\s+reloadSola\(\);/);
     expect(readFileSync("src/app/layout.tsx", "utf8")).toContain("<ActualizaConLasDemas />");
   });
 });

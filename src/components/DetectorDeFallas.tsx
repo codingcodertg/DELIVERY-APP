@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { enviaDiagnosticosPendientes } from "@/lib/conexion/envio";
 import { informarFalla, instalarRastreoDeRed, vaciarAlSalir } from "@/lib/fallas/cliente";
 
 /**
@@ -22,10 +23,16 @@ export function DetectorDeFallas() {
     const alOcultarse = () => {
       if (document.visibilityState === "hidden") vaciarAlSalir();
     };
+    // Un diagnóstico que no se pudo mandar cuando pasó (2027-01-01): ahora, o cuando vuelva la red.
+    const mandaPendientes = () => void enviaDiagnosticosPendientes();
+    const alRato = setTimeout(mandaPendientes, 4_000);
+    window.addEventListener("online", mandaPendientes);
     window.addEventListener("error", alError);
     window.addEventListener("unhandledrejection", alRechazo);
     document.addEventListener("visibilitychange", alOcultarse);
     return () => {
+      clearTimeout(alRato);
+      window.removeEventListener("online", mandaPendientes);
       window.removeEventListener("error", alError);
       window.removeEventListener("unhandledrejection", alRechazo);
       document.removeEventListener("visibilitychange", alOcultarse);

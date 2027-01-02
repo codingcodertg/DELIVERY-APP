@@ -42,7 +42,7 @@ describe("el botón", () => {
   });
 
   it("recarga la página, y dice lo que hace también para un lector de pantalla", () => {
-    expect(boton).toContain("onClick={() => window.location.reload()}");
+    expect(boton).toContain("onClick={() => void recargaCuandoConteste()}");
     expect(boton).toContain("title={titulo}");
     expect(boton).toContain("aria-label={titulo}");
   });

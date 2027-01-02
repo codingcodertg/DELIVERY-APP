@@ -1,5 +1,7 @@
 "use client";
 
+import { recargaCuandoConteste } from "@/lib/conexion/recarga";
+
 /**
  * «Reintentar» de la pantalla de fallo de lectura (D-234).
  *
@@ -11,7 +13,7 @@
 export function RetryButton() {
   return (
     <button
-      onClick={() => window.location.reload()}
+      onClick={() => void recargaCuandoConteste()}
       style={{
         padding: "9px 16px", borderRadius: 10, border: "1px solid var(--line, #c9d3e4)",
         background: "var(--accent, #2456c9)", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer",

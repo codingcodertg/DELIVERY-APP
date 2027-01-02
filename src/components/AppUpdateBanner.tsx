@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePrefs } from "@/lib/prefs";
 import { APP_VERSIONS, type AppKey } from "@/lib/app-versions";
+import { recargaCuandoConteste, recargaSolaCuandoConteste } from "@/lib/conexion/recarga";
 import { EVENTO_MIRA_LA_VERSION, avisaALasDemas } from "@/lib/pestanas-juntas";
 import {
   APK_DOWNLOAD_URL,
@@ -143,7 +144,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
       // Recorded before reloading: if the page comes back still stale for this same
       // version, it must not reload again — the banner's button stays instead.
       markSoftReload(served);
-      reloadNow();
+      reloadSola();
     };
     attemptRef.current = attempt;
     // Coming back to the tab is NOT a reason to reload: it counts as activity, so the idle
@@ -167,7 +168,7 @@ export function AppUpdateBanner({ app }: { app: AppKey }) {
     const intenta = () => {
       if (!safeToReload(document) && Date.now() - desde < ESPERA_MAXIMA_OBLIGATORIA_MS) return;
       markSoftReload(served);
-      reloadNow();
+      if (safeToReload(document)) reloadSola(); else reloadNow();
     };
     intenta();
     const id = setInterval(intenta, 10_000);
@@ -230,12 +231,14 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 /**
  * Reload, automatic or by the button. Un aviso, no un freno (D-195): la actualización se hace
  * igual. Quien tenga algo que dejar grabado antes del salto —el cronómetro de Time Tracker, que
- * manda su último latido y deja la marca de reanudación— escucha este evento. Nadie puede cancelarlo.
+ * manda su último latido y deja la marca de reanudación— escucha `rtg:before-reload`. Nadie puede cancelarlo.
+ * Desde el 2027-01-01 espera a que el sitio conteste (`recarga.ts`): sin red, recargar dejaba la página de error del navegador.
  */
 export function reloadNow() {
-  window.dispatchEvent(new Event("rtg:before-reload"));
-  window.location.reload();
+  void recargaCuandoConteste();
 }
+/** La que no pidió nadie con un clic: no se lleva lo que alguien empezara a escribir mientras no había red. */
+export const reloadSola = () => void recargaSolaCuandoConteste();
 
 export const pill: React.CSSProperties = {
   background: "rgba(255,255,255,.22)", color: "#fff", textDecoration: "none",

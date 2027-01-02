@@ -85,6 +85,7 @@ const nextConfig = {
     // desde el navegador, iframes, fuentes, workers). Lo que se pide desde el servidor (Google Routes,
     // Twilio, Resend, RingCentral...) NO entra aquí: CSP solo gobierna lo que pide el navegador.
     //  - img-src: mapas de Leaflet en CrewMap (server.arcgisonline.com) y OSM en LeafletMap.
+    //  - connect-src: cp.cloudflare.com y www.gstatic.com son la prueba de «¿hay internet?» (src/lib/conexion/reglas.ts).
     //  - frame-src: tutoriales (YouTube, Loom, Vimeo, Drive /preview) y el PDF de la orden de compra
     //    (URL firmada de Supabase). El iframe de VistaMovil es del mismo origen ('self').
     //  - media-src: los tutoriales en fichero de video (<video>); la URL la pone quien crea el tutorial,
@@ -96,7 +97,7 @@ const nextConfig = {
       "font-src 'self' https://fonts.gstatic.com data:",
       `img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.google.com https://*.supabase.co https://*.public.blob.vercel-storage.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com${imgExtra.map((h) => " " + h).join("")}`,
 
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.blob.vercel-storage.com",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.blob.vercel-storage.com https://cp.cloudflare.com https://www.gstatic.com",
       "frame-src 'self' blob: https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://drive.google.com https://*.supabase.co",
       "media-src 'self' blob: https://*.supabase.co https://*.public.blob.vercel-storage.com",
       "worker-src 'self' blob:",

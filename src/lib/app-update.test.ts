@@ -185,11 +185,18 @@ describe("AppUpdateBanner feeds shouldSoftReload", () => {
   });
 
   it("reloads in exactly one place, and only after the rule said yes", () => {
-    expect(code.split("location.reload()").length - 1).toBe(1);
+    // La recarga vive en `conexion/recarga.ts`, que espera a que el sitio conteste y avisa al cronómetro antes.
+    expect(code).not.toContain("location.reload()");
+    expect(code.split("recargaCuandoConteste();").length - 1).toBe(1);
+    const recarga = readFileSync(join(process.cwd(), "src/lib/conexion/recarga.ts"), "utf8");
+    expect(recarga.split("window.location.reload()").length - 1).toBe(1);
+    expect(recarga.indexOf('new Event("rtg:before-reload")')).toBeLessThan(recarga.indexOf("window.location.reload()"));
     const i = code.indexOf("if (!go) return;");
     expect(i).toBeGreaterThan(-1);
-    expect(code.indexOf("reloadNow();", i)).toBeGreaterThan(i);
-    expect(code.slice(0, i)).not.toContain("reloadNow();");
+    expect(code.indexOf("reloadSola();", i)).toBeGreaterThan(i);
+    expect(code.slice(0, i)).not.toMatch(/reload(?:Now|Sola)\(\);/);
+    // La que decide la app vuelve a mirar si hay algo a medias DESPUÉS de esperar al sitio.
+    expect(recarga.replace(/\r\n/g, "\n")).toContain("await esperaAlSitio();\n  if (paginaLibre()) recarga();");
   });
 });
 

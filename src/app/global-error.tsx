@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { PantallaDeFalla } from "@/components/PantallaDeFalla";
 import { informarFalla } from "@/lib/fallas/cliente";
 
 /**
- * La última red (2026-11-25): cae aquí si falla el layout raíz. No hay providers ni CSS en este punto, así que el texto
- * va en los dos idiomas a la vez y con estilos en línea. La falla se registra (origen cliente) antes de mostrar nada.
+ * La última red (2026-11-25): cae aquí si falla el layout raíz. No hay providers ni CSS en este punto, así que la pantalla
+ * (`PantallaDeFalla`, 2027-01-01) va con estilos en línea y lee sola el idioma y el tema. La falla se registra (origen
+ * cliente) antes de mostrar nada.
  */
 export default function GlobalError({
   error,
@@ -14,28 +16,16 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [oscuro] = useState(() => typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark");
   useEffect(() => {
     informarFalla(error, { origen: "cliente", componente: "global-error.tsx" });
   }, [error]);
 
   return (
-    <html lang="en">
-      <body>
-        <div role="alert" style={{ maxWidth: 520, margin: "80px auto", padding: "0 16px", textAlign: "center", fontFamily: "sans-serif" }}>
-          <div style={{ fontSize: 34 }} aria-hidden="true">⚠️</div>
-          <h2 style={{ margin: "10px 0" }}>Something went wrong · Algo salió mal</h2>
-          <p style={{ margin: "0 0 18px", opacity: 0.8 }}>
-            It was reported to the team. You can try again.
-            <br />
-            Quedó reportado para el equipo. Puedes intentarlo otra vez.
-          </p>
-          <button type="button" onClick={() => reset()} style={{ marginRight: 8 }}>
-            Retry · Reintentar
-          </button>
-          <button type="button" onClick={() => location.reload()}>
-            Reload · Recargar
-          </button>
-        </div>
+    <html lang="en" data-theme={oscuro ? "dark" : "light"}>
+      <head><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
+      <body style={{ margin: 0, minHeight: "100vh", background: oscuro ? "#0f1420" : "#f3f6fa" }}>
+        <PantallaDeFalla error={error} componente="global-error.tsx" alReintentar={() => reset()} />
       </body>
     </html>
   );

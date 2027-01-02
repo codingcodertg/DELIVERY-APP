@@ -23,6 +23,7 @@ import { DetectorDeFallas } from "@/components/DetectorDeFallas";
 import { PruebaDeFallas } from "@/components/PruebaDeFallas";
 import { GUION_DE_TEMA } from "@/lib/tema";
 import { GUION_DE_PESTANAS } from "@/lib/pestanas-web/guion";
+import { GUION_DE_CONEXION } from "@/lib/conexion/guion";
 import { GUION_DE_HOST_DE_TARJETAS } from "@/lib/tarjetas/host";
 
 // Runs before paint to apply the saved theme immediately (no flash). The
@@ -57,6 +58,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* La franja de «sin conexión» y el reintento de los ficheros con los que arranca la app: antes que nada que los pida. */}
+        <script dangerouslySetInnerHTML={{ __html: GUION_DE_CONEXION }} />
         {/* El dominio de las tarjetas NFC marca el <html> antes de pintar: el CSS esconde el marco del hub (burbujas y avisos). */}
         <script dangerouslySetInnerHTML={{ __html: GUION_DE_HOST_DE_TARJETAS }} />
         {/* Las pestañas de la web: con el interruptor puesto lleva al marco antes de pintar. Apagado, lee una clave y termina. */}

@@ -37,7 +37,7 @@ describe("etiquetaDelTipo: un nombre en los dos idiomas para cada tipo que exist
     for (const kind of [
       "assigned", "tomada_por_chofer", "chat",
       "assign_request", "assign_request_approved", "assign_request_rejected",
-      "ayuda_atendida", "ayuda_respuesta", "ayuda_mensaje",
+      "ayuda_atendida", "ayuda_respuesta", "ayuda_mensaje", "ayuda_automatica",
     ]) {
       const e = etiquetaDelTipo(kind);
       expect([kind, e.en !== kind && e.es !== kind]).toEqual([kind, true]);

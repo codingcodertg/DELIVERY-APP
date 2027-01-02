@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePrefs } from "@/lib/prefs";
 import { clienteDelHub as createClient } from "@/lib/home/cliente-del-hub";
 import {
-  adjuntosDe, asomoEnLaLista, avisoDeAtendida, filtraSolicitudes, parcheDeEstado, personasDeSolicitudes, quienEscribe,
+  adjuntosDe, asomoEnLaLista, avisoDeAtendida, esAutomatica, filtraSolicitudes, parcheDeEstado, personasDeSolicitudes, quienEscribe,
   resumenDelEnvio, separaPorEstado, listaSegunEstado, leeSolicitudes, estaEliminada, parcheDeEliminacion, sePuedeEliminar, separaEliminadas,
   type FiltroDeEstado, type SolicitudDeAyuda,
 } from "@/lib/help-requests";
@@ -116,6 +116,7 @@ export default function SolicitudesDeAyudaPage() {
     if (!semilla) {
       setAviso(s.user_id
         ? t("Handled — you wrote it yourself, so there's nobody to notify.", "Atendida — la escribiste tú, así que no hay a quién avisar.")
+        : esAutomatica(s) ? t("Handled.", "Atendida.")
         : t("Handled — that account no longer exists, so there was nobody to notify.", "Atendida — sin cuenta a la que avisar: esa cuenta ya no existe."));
       return;
     }
@@ -268,13 +269,13 @@ export default function SolicitudesDeAyudaPage() {
               <div className="detail-row" data-dispositivo-solicitud><span className="dk">{t("Device", "Dispositivo")}</span><span className="dv hint" style={{ margin: 0 }}>{aparato}</span></div>
             )}
             <div className="detail-row"><span className="dk">{t("Version", "Versión")}</span><span className="dv">{s.app_version || "—"}</span></div>
-            <div className="detail-row"><span className="dk">{t("Email", "Correo")}</span><span className="dv">{resumenDelEnvio(s, t)}</span></div>
+            {!esAutomatica(s) && <div className="detail-row"><span className="dk">{t("Email", "Correo")}</span><span className="dv">{resumenDelEnvio(s, t)}</span></div>}
             {s.attended_at && (
               <div className="detail-row"><span className="dk">{t("Handled at", "Atendida el")}</span><span className="dv">{fecha(s.attended_at)}</span></div>
             )}
             {/* Quien la escribió ya no tiene cuenta: no hubo a quién avisar, y eso se dice aquí en vez
                 de dejar creer que se avisó. */}
-            {s.status === "atendida" && !s.user_id && (
+            {s.status === "atendida" && !s.user_id && !esAutomatica(s) && (
               <div className="detail-row">
                 <span className="dk">{t("Notice", "Aviso")}</span>
                 <span className="dv">{t("That account no longer exists — nobody was notified.", "Esa cuenta ya no existe — no se avisó a nadie.")}</span>

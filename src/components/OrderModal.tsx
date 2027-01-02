@@ -2521,6 +2521,11 @@ export function OrderModal({
           {/* D-NEXT: todo lo de aquí abajo vive en UN «Acciones ▾»; el menú se pinta en esta ranura, con la lista entera (la misma del
               pie). Cada pieza sigue aquí con su cuadro y con lo que informa: la pastilla del relevo, en qué quedó la solicitud. */}
           {!editing && existing && me.role !== "driver" && <span ref={setRanuraDeAcciones} className="ranura-de-acciones" style={{ flex: "0 0 auto" }} />}
+          {!editing && existing && me.role !== "driver" && (
+            <button type="button" className="btn btn-ghost btn-sm ver-detalles" aria-expanded={showAllDetails} onClick={() => setShowAllDetails((v) => !v)}>
+              {showAllDetails ? t("Back to summary", "Volver al resumen") : t("All details", "Ver detalles")} <span aria-hidden>{showAllDetails ? "▴" : "▾"}</span>
+            </button>
+          )}
           <RegistroDeAcciones value={me.role === "driver" ? null : deArriba.registra}>
           {!editing && existing && !laRecogen && (
             <span style={{ flex: "0 0 auto" }} data-editar-cargas-en-ficha>
@@ -2599,9 +2604,6 @@ export function OrderModal({
             ) : showAllDetails ? (
               // Full detail table (opened from the preview).
               <>
-                <button className="btn btn-ghost btn-sm" style={{ marginBottom: 10 }} onClick={() => setShowAllDetails(false)}>
-                  ◂ {t("Back to preview", "Volver al resumen")}
-                </button>
                 <div className="detail-grid">
                   {deliveryColumns(existing).slice(1)
                     // Route/redelivery details only show when they actually have a
@@ -2626,11 +2628,8 @@ export function OrderModal({
               </>
             ) : (
               // Compact preview — the essentials at a glance (two pairs per row).
-              // The toggle sits at the top-left, above the preview.
+              // The toggle lives in the header, next to the chips.
               <>
-                <button className="btn btn-ghost btn-sm" style={{ marginBottom: 8 }} onClick={() => setShowAllDetails(true)}>
-                  {t("Show all details ▾", "Ver todos los detalles ▾")}
-                </button>
                 {sinTiendaQueVende && (
                   <div className="hint" data-falta-tienda style={{ color: "var(--red)", fontWeight: 600, marginBottom: 8 }}>
                     ⚠ {t("Store (Sold From) is missing. It's required: edit the order and pick the store.", "Falta «Tienda (Vendido Desde)». Es obligatoria: edite la orden y elija la tienda.")}
@@ -4488,7 +4487,7 @@ function StageActions({
       ))}
       <span ref={pie} hidden />
       <MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} />
-      {ranura && createPortal(<MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} className="btn btn-ghost btn-sm" desdeLaIzquierda />, ranura)}
+      {ranura && createPortal(<MenuDeAcciones rotulo={t("Actions", "Acciones")} opciones={opciones} className="btn btn-ghost btn-sm" />, ranura)}
       {fa.pasos.includes("anular") && (
         <>
           <button className="btn btn-ghost" onClick={() => setShowCancel(false)} disabled={busy}>{t("Back", "Atrás")}</button>

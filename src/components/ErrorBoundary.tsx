@@ -4,7 +4,8 @@ import { Component, type ReactNode } from "react";
 import { installedApkVersion } from "@/lib/app-update";
 import { APP_VERSIONS } from "@/lib/app-versions";
 import { appForPath } from "@/lib/app-for-path";
-import { canAutoReload, isStaleChunkError, markAutoReload } from "@/lib/stale-chunk";
+import { PantallaDeFalla } from "@/components/PantallaDeFalla";
+import { informarFalla } from "@/lib/fallas/cliente";
 import type { UserRole } from "@/lib/types";
 
 // ============================================================
@@ -21,32 +22,24 @@ import type { UserRole } from "@/lib/types";
 // ============================================================
 
 interface Props { children: ReactNode; role?: UserRole; }
-interface State { error: Error | null; componentStack: string | null; copied: boolean; when: string | null }
+interface State { error: Error | null; componentStack: string | null; when: string | null }
 
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, componentStack: null, copied: false, when: null };
+  state: State = { error: null, componentStack: null, when: null };
 
   static getDerivedStateFromError(error: Error): State {
     // La hora se fija AQUÍ, cuando revienta. Calcularla al pintar daría la hora de mirar la
     // tarjeta, que no es el dato que sirve para cruzarla con un log.
-    return { error, componentStack: null, copied: false, when: new Date().toISOString() };
+    return { error, componentStack: null, when: new Date().toISOString() };
   }
 
   componentDidCatch(error: Error, info: { componentStack?: string | null }) {
-    // Antes que nada: si es el bundle viejo, recargar y ya. Es exactamente lo que la
-    // persona iba a hacer con el botón de abajo, y no hay motivo para hacérselo pedir.
-    // Se avisa a Sentry igual —con su etiqueta— porque si esto empieza a pasar veinte
-    // veces al día deja de ser una anécdota de despliegue.
-    if (isStaleChunkError(error) && canAutoReload()) {
-      markAutoReload();
-      location.reload();
-      return;
-    }
-
+    // Si es el bundle viejo o un trozo que no bajó, `PantallaDeFalla` recarga sola, con su freno y cuando el sitio contesta.
     const apk = typeof navigator !== "undefined" ? installedApkVersion(navigator.userAgent) : null;
     // Se guarda además de mandarse: es lo que hace falta para el botón de copiar.
     this.setState({ componentStack: info.componentStack ?? null });
+    informarFalla(error, { origen: "cliente", componente: "ErrorBoundary" });
     console.error(error, { role: this.props.role ?? "unknown", apkVersion: apk ?? "web", componentStack: info.componentStack });
   }
 
@@ -73,49 +66,14 @@ export class ErrorBoundary extends Component<Props, State> {
     ].join("\n");
   }
 
-  private async copy() {
-    const texto = this.details();
-    try {
-      await navigator.clipboard.writeText(texto);
-      this.setState({ copied: true });
-    } catch {
-      // El portapapeles falla sin HTTPS y dentro del WebView de la app de escritorio — que es
-      // justo donde más falta hace. Se cae a enseñar el texto para copiarlo a mano en vez de
-      // no dar nada.
-      const ta = document.getElementById("eb-detalle") as HTMLTextAreaElement | null;
-      if (ta) { ta.hidden = false; ta.focus(); ta.select(); }
-    }
-  }
-
   render() {
     if (this.state.error) {
       return (
         <div className="wrap">
-          <div className="card" style={{ maxWidth: 560, margin: "40px auto", textAlign: "center" }}>
-            <div style={{ fontSize: 34 }}>⚠️</div>
-            <h2 style={{ margin: "10px 0" }}>Something went wrong</h2>
-            <p className="hint" style={{ marginBottom: 16, userSelect: "text" }}>{this.state.error.message}</p>
-            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-              <button className="btn btn-ghost" onClick={() => this.setState({ error: null, componentStack: null, copied: false, when: null })}>Try again</button>
-              <button className="btn btn-primary" onClick={() => location.reload()}>Reload app</button>
-              <button className="btn btn-ghost" onClick={() => void this.copy()}>
-                {this.state.copied ? "✓ Copied" : "Copy details"}
-              </button>
-            </div>
-            <p className="hint" style={{ marginTop: 12, fontSize: 12 }}>
-              Copy the details and send them over — they say which file and line broke, which the
-              message alone does not.
-            </p>
-            {/* Salida de emergencia cuando el portapapeles no está disponible. Oculto hasta que
-                hace falta: si no, la tarjeta de error se convierte en un muro de texto. */}
-            <textarea
-              id="eb-detalle"
-              hidden
-              readOnly
-              value={this.details()}
-              style={{ width: "100%", height: 180, marginTop: 12, fontFamily: "monospace", fontSize: 11 }}
-            />
-          </div>
+          <PantallaDeFalla
+            error={this.state.error} componente="ErrorBoundary" detalles={() => this.details()}
+            alReintentar={() => this.setState({ error: null, componentStack: null, when: null })}
+          />
         </div>
       );
     }

@@ -2615,13 +2615,20 @@ html[data-tarjetas] .marco-hub { display: none !important; }
   .orden-cabecera > span { order: 2; }
 }
 
-/* Una orden abierta, también en computadora: el título, las pastillas y la ✕ arriba, y los botones en su propia fila. En una
-   sola fila los botones dejaban al título sin ancho y la factura salía en vertical (dueño, 2026-12-31). */
-.orden-cabecera-abierta { flex-wrap: wrap; justify-content: flex-start !important; gap: 8px !important; }
-.orden-cabecera-abierta > div:first-child { flex: 1 1 calc(100% - 56px) !important; }
-.orden-cabecera-abierta .sub { margin-bottom: 4px; }
+/* Una orden abierta, en cualquier ancho: dos renglones. Arriba el número, «Acciones ▾» y la ✕; debajo las pastillas y «Ver detalles».
+   El primer hijo se deshace (`contents`) para que el título y las pastillas vayan cada uno en su renglón: así los botones no le
+   quitan ancho a la factura (dueño, 2026-12-31) ni gastan renglones propios (dueño, 2027-01-01). Lo que informa, si lo hay, va al final. */
+.orden-cabecera-abierta { flex-wrap: wrap !important; align-items: center !important; gap: 0 8px !important; }
+.orden-cabecera-abierta > div:first-child { display: contents; }
+.orden-cabecera-abierta h3 { flex: 1 1 0; min-width: 0; margin: 0; }
 .orden-cabecera-abierta > button:last-child { order: 1; }
-.orden-cabecera-abierta > span, .orden-cabecera-abierta > button:not(:last-child) { order: 2; }
+.orden-cabecera-abierta::before, .orden-cabecera-abierta::after { content: ""; flex: 0 0 100%; order: 2; }
+.orden-cabecera-abierta > div:first-child > .sub { order: 3; flex: 1 1 0; min-width: 0; margin: 6px 0 0; }
+.orden-cabecera-abierta > .ver-detalles { order: 3; flex: 0 0 auto; margin-top: 6px; }
+.orden-cabecera-abierta::after { order: 4; }
+.orden-cabecera-abierta > span { order: 5; margin-top: 8px; }
+.orden-cabecera-abierta > .ranura-de-acciones { order: 0; margin-top: 0; }
+@media (max-width: 640px) { .orden-cabecera-abierta > .btn-primary { order: 5; margin-top: 8px; } }
 .orden-cabecera-abierta + * { margin-top: 12px; }
 
 /* La campana general del hub (D-NEXT): en la fila de «¿Cuál quieres abrir?». Sobre la tarjeta clara del hub el
