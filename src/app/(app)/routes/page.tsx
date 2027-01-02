@@ -118,7 +118,7 @@ import { usePlanPublicadoDelGestor } from "@/lib/route-plan/usePlanPublicado";
 import { facturaYId, nombraLaOrden } from "@/lib/route-plan/etiqueta";
 import { textoBajoLaFactura, tituloDeLaFactura } from "@/lib/po-en-la-factura";
 import {
-  COLUMNAS_DEL_GESTOR_POR_DEFECTO, LLAVE_DE_ANCHOS_DE_PARADAS, alternaColumna, anchoDePartida, anchoDePartidaDeParada, anchoDelNumeroDeParada, anchoDeLasAcciones, claveDelOrdenEnElNavegador,
+  COLUMNAS_DEL_GESTOR_POR_DEFECTO, LLAVE_DE_ANCHOS_DE_PARADAS, alternaColumna, anchoDePartida, anchoDePartidaDeParada, anchoDelNumeroDeParada, anchoConNota, anchoDeLasAcciones, claveDelOrdenEnElNavegador,
   columnaDeOrdenes, columnasDeLaTabla, columnasDePlantillaDelGestor, columnasDelSelector, columnasDelSelectorDeLasOrdenes, columnasDeLasOrdenes, preferenciasDelGestorAlLeer, fotoDePlantillaDelGestor,
   mueveEnElGestor, ordenDePlantillaDelGestor, ordenDelGestorEnElNavegador, restableceOrdenDelGestor, seMueveEnElGestor, siembraAnchosDeParadas,
   seVeEnLaRecogida, sinElNombreDeLaTabla, sinLaFacturaDelPlan, TABLA_DE_LAS_ORDENES, tieneOrdenPropio, type ColumnaDelGestor, type TablaDelGestor,
@@ -213,6 +213,7 @@ import { BuscadorConBorrar } from "@/components/BuscadorConBorrar";
 import { lineasDelRecorridoReal, planContraRecorrido } from "@/lib/recorrido-contra-plan";
 import { useRecorridoDelDia } from "@/lib/useRecorridoDelDia";
 import { notasDeLaOrden } from "@/lib/notas-de-la-orden";
+import { BotonDeNota } from "@/components/BotonDeNota";
 
 // ============================================================
 // Logistics Manager tool: assign the day's approved-but-undelivered orders
@@ -2206,17 +2207,11 @@ export default function RoutesPage() {
         style={{ marginLeft: 3, cursor: "pointer" }}>📌</span>
     );
   };
-  /** El icono de nota de una fila (D-NEXT): sale si alguna de sus órdenes tiene una nota escrita. Al pasar, las notas; al pulsar, abre la orden. */
+  const anchoDelNumero = (lane: string) => anchoConNota(anchoDeParada("_n"), (byDriver.get(lane) ?? []).some((d) => notasDeLaOrden(d, false).length > 0));
+  /** El botón de nota de una fila: sale si alguna de sus órdenes tiene una nota escrita, y la enseña ahí mismo. */
   const iconoDeNota = (ordenes: readonly Delivery[]) => {
-    const con = ordenes.map((d) => ({ d, notas: notasDeLaOrden(d, lang === "es") })).filter((x) => x.notas.length > 0);
-    if (con.length === 0) return null;
-    const texto = con.map((x) => (ordenes.length > 1 ? `#${orderLabel(x.d)}\n` : "") + x.notas.join("\n")).join("\n\n");
-    const gesto = abreLaOrden(con[0].d);
-    return (
-      <span {...gesto} className="icono-de-nota" data-nota={con.map((x) => x.d.id).join(",")} style={undefined} title={texto} aria-label={`${t("Note", "Nota")}: ${texto}`}>
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2h11v7.5L9.5 14h-7z" fill="#ffc933" stroke="#8a5a00" strokeWidth="1.2" strokeLinejoin="round" /><path d="M13.5 9.5h-4V14M5 5.2h6M5 7.7h4" fill="none" stroke="#8a5a00" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </span>
-    );
+    const con = ordenes.map((d) => ({ id: d.id, rotulo: `#${orderLabel(d)}`, notas: notasDeLaOrden(d, lang === "es"), abrir: abreLaOrden(d).onClick })).filter((x) => x.notas.length > 0);
+    return con.length === 0 ? null : <BotonDeNota ordenes={con} t={t} />;
   };
   /** El botón «↻ sin optimizar — reintentar» de la tarjeta: vuelve a intentar esa ruta ya, con su último lote. */
   const reintentaAuto = (laneKey: string) => {
@@ -5815,11 +5810,11 @@ export default function RoutesPage() {
                     expand/contract toggle, so Windows + the action arrows never
                     get pushed off the right edge. Width pinned to the column
                     sum; columns still draggable. */}
-                <table className="orders tbl-resize tabla-de-paradas" data-tabla-de-la-ruta={u.key} style={{ width: ["_n", "_factura", "_cuenta", ...colsParadas.map((c) => c.key), "_acciones"].reduce((sum, k) => sum + anchoDeParada(k), 0) }}>
+                <table className="orders tbl-resize tabla-de-paradas" data-tabla-de-la-ruta={u.key} style={{ width: anchoDelNumero(u.key) + ["_factura", "_cuenta", ...colsParadas.map((c) => c.key), "_acciones"].reduce((sum, k) => sum + anchoDeParada(k), 0) }}>
                   {/* Número de parada, factura y la CUENTA DE PALLETS (D-443, fija y visible siempre), las elegidas en el orden de
                       la persona (D-410), y las acciones al final. Todo por CLAVE: el ancho viaja con la columna cuando se mueve. */}
                   <colgroup>
-                    <col style={{ width: anchoDeParada("_n") }} />
+                    <col style={{ width: anchoDelNumero(u.key) }} />
                     <col style={{ width: anchoDeParada("_factura") }} />
                     <col style={{ width: anchoDeParada("_cuenta") }} />
                     {colsParadas.map((c) => <col key={c.key} style={{ width: anchoDeParada(c.key) }} />)}

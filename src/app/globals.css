@@ -604,11 +604,25 @@ table.orders.tabla-de-paradas thead .th-filter-btn { flex: none; padding: 2px 3p
   height: 20px; padding: 0 5px; margin-right: 5px; border-radius: 10px; color: #fff; font-size: 11px; font-weight: 800;
   line-height: 1; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .numero-de-parada.sigue { background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
-/* El icono de nota de la fila: pequeño y en ámbar, para que se note sin empujar la columna. */
-.icono-de-nota { display: inline-flex; margin-left: 4px; vertical-align: -3px; cursor: pointer; }
-.icono-de-nota svg { display: block; }
-/* En una columna estrecha (el teléfono, o si la encogen) el icono baja de renglón en vez de cortar el «P3». */
-table.orders.tabla-de-paradas tbody td:has(> .icono-de-nota) { white-space: normal !important; }
+/* El botón de nota de la fila: ámbar con borde, para que se vea que se pulsa también sobre las filas amarillas y rosas. */
+.boton-de-nota-caja { display: inline-flex; margin-left: 4px; vertical-align: middle; }
+.boton-de-nota {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; cursor: pointer;
+  color: #6b4300; background: #ffc933; border: 1.5px solid #8a5a00; border-radius: 7px; box-shadow: 0 1px 2px rgba(60,40,0,.3);
+}
+.boton-de-nota:hover, .boton-de-nota[aria-expanded="true"] { background: #ffb300; }
+.boton-de-nota:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.boton-de-nota svg { display: block; }
+@media (max-width: 640px) { .boton-de-nota { height: 34px; } .boton-de-nota-caja { margin-left: 2px; } }
+.panel-de-nota {
+  position: fixed; z-index: 1000; box-sizing: border-box; display: grid; gap: 12px; overflow-y: auto; padding: 12px;
+  background: var(--card); color: var(--text); border: 1.5px solid #b77900; border-radius: 10px; box-shadow: 0 12px 30px rgba(10,20,40,.25);
+  font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; outline: none;
+}
+.panel-de-nota p { margin: 8px 0 0; white-space: pre-line; }
+.panel-de-nota-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* En una columna estrecha (el teléfono, o si la encogen) el botón baja de renglón en vez de cortar el «P3». */
+table.orders.tabla-de-paradas tbody td:has(> .boton-de-nota-caja) { white-space: normal !important; }
 .acciones-de-parada { display: flex; gap: 3px; justify-content: flex-end; align-items: center; }
 /* Una fila ya HECHA (D-459): recogida o entregada, sigue en la lista de su chofer, apagada y sin controles. El verde es
    el de `row-done`; la entrega de una orden recogida y aún en camino va sin verde, en gris. */
